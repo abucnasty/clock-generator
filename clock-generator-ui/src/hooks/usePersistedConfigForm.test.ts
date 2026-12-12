@@ -5,9 +5,9 @@ import { configToFormData, formDataToConfig } from '../utils/configForm/configMa
 import * as edits from '../utils/configForm/edits';
 import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
 import { backupKey } from '../utils/buildLibrary';
-import { backUpSavedConfig, readSavedConfig, serializeConfig } from './usePersistedConfigForm';
+import { backUpSavedConfig, readConfigFile, readSavedConfig, serializeConfig } from './usePersistedConfigForm';
 import { outputChestIssues } from '../utils/outputChestIssues';
-import { beltPickupSinkRefusal } from 'clock-generator/browser';
+import { beltPickupSinkRefusal, BufferChestConfigSchema } from 'clock-generator/browser';
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -133,37 +133,39 @@ describe('backUpSavedConfig', () => {
 
 
 describe('fractional library document serialization', () => {
-    it.each([0.0625, 0.0001, 1 / 3])('retains Copies %s and all metadata distinctions', copies => {
-        const form = createDefaultConfig();
-        form.setpoint.copies = copies;
-        form.inserters = ([
-            { prototype: 'bulk-inserter', quality: 'normal' },
-            { prototype: 'fast-inserter', quality: 'normal' },
-            { prototype: 'bulk-inserter', quality: 'normal', stack_size: 8 },
-            { prototype: 'bulk-inserter', quality: 'normal', stack_size: 16 },
-            { stack_size: 16 },
-            {},
-        ] as const).map((metadata, i) => ({ ...metadata, id: i + 1, _uuid: `original-${i}`,
-            source: { type: 'machine' as const, id: 1 }, sink: { type: 'belt' as const, id: 1 } }));
-        const text = serializeConfig(form);
-        const saved = JSON.parse(text);
-        const reopened = readSavedConfig(text)!;
-        const exported = JSON.parse(JSON.stringify(formDataToConfig(reopened)));
-        expect(reopened.setpoint.copies).toBe(copies);
-        expect(exported.setpoint.copies).toBe(copies);
-        expect(serializeConfig(reopened)).toBe(text);
-        // Check metadata once; the remaining rows protect preservation of unsupported editable Copies.
-        if (copies === 0.0625) {
-            for (let i = 0; i < saved.inserters.length; i++) {
-                for (const field of ['prototype', 'quality', 'stack_size']) {
-                    expect(Object.hasOwn(exported.inserters[i], field)).toBe(Object.hasOwn(saved.inserters[i], field));
-                    expect(exported.inserters[i][field]).toEqual(saved.inserters[i][field]);
+    it('preserves fractional Copies and the distinction between Automatic and explicit inserter metadata', () => {
+        for (const copies of [0.0625, 0.0001, 1 / 3]) {
+            const form = createDefaultConfig();
+            form.setpoint.copies = copies;
+            form.inserters = ([
+                { prototype: 'bulk-inserter', quality: 'normal' },
+                { prototype: 'fast-inserter', quality: 'normal' },
+                { prototype: 'bulk-inserter', quality: 'normal', stack_size: 8 },
+                { prototype: 'bulk-inserter', quality: 'normal', stack_size: 16 },
+                { stack_size: 16 },
+                {},
+            ] as const).map((metadata, i) => ({ ...metadata, id: i + 1, _uuid: `original-${i}`,
+                source: { type: 'machine' as const, id: 1 }, sink: { type: 'belt' as const, id: 1 } }));
+            const text = serializeConfig(form);
+            const saved = JSON.parse(text);
+            const reopened = readSavedConfig(text)!;
+            const exported = JSON.parse(JSON.stringify(formDataToConfig(reopened)));
+            expect(reopened.setpoint.copies).toBe(copies);
+            expect(exported.setpoint.copies).toBe(copies);
+            expect(serializeConfig(reopened)).toBe(text);
+            // Check metadata once; the remaining rows protect preservation of unsupported editable Copies.
+            if (copies === 0.0625) {
+                for (let i = 0; i < saved.inserters.length; i++) {
+                    for (const field of ['prototype', 'quality', 'stack_size']) {
+                        expect(Object.hasOwn(exported.inserters[i], field)).toBe(Object.hasOwn(saved.inserters[i], field));
+                        expect(exported.inserters[i][field]).toEqual(saved.inserters[i][field]);
+                    }
+                    expect(reopened.inserters[i]._uuid).not.toBe(form.inserters[i]._uuid);
                 }
-                expect(reopened.inserters[i]._uuid).not.toBe(form.inserters[i]._uuid);
             }
+            // This reader preserves editable data; the real worker/schema boundary is tested separately.
+            expect(serializeConfig(form)).toBe(text);
         }
-        // This reader preserves editable data; the real worker/schema boundary is tested separately.
-        expect(serializeConfig(form)).toBe(text);
     });
 });
 
@@ -174,4 +176,46 @@ it('saves and reopens the total rate when Copies makes it too precise to run', (
     const saved = serializeConfig(form);
     expect(JSON.stringify(JSON.parse(saved).setpoint.items_per_second)).toBe('{"numerator":1,"denominator":100000000000000}');
     expect(readSavedConfig(saved)?.setpoint).toEqual(form.setpoint);
+});
+
+const setpoint = { item: 'electromagnetic-science-pack', items_per_second: 240, copies: 5 };
+/** The native metadata of a steel chest, besides its id and position */
+const steelChest = { storage_size: 48, item_filter: 'electromagnetic-science-pack', prototype: 'steel-chest' };
+const typedChest = { type: ChestType.BUFFER_CHEST, id: 3, ...steelChest, position: { x: -598.5, y: 0 } };
+
+function serializedConfig(chest: object): string {
+    return JSON.stringify({ ...formDataToConfig(createDefaultConfig()), setpoint, chests: [chest] });
+}
+
+/** The one chest of the list, after checking it is the only one */
+function onlyChest<T>(chests: T[] | undefined): T {
+    expect(chests).toHaveLength(1);
+    return chests![0]!;
+}
+
+describe('saved buffer chest metadata', () => {
+    it('takes a typed buffer chest as a valid buffer chest config as it is', () => {
+        expect(BufferChestConfigSchema.parse(typedChest)).toEqual(typedChest);
+    });
+
+    it('through saved-form round trips, with a UI-only UUID', () => {
+        const inForm = { ...typedChest, _uuid: expect.any(String) };
+        const first = readSavedConfig(serializedConfig(typedChest))!;
+        expect(onlyChest(first.chests)).toStrictEqual(inForm);
+        expect(BufferChestConfigSchema.parse(onlyChest(formDataToConfig(first).chests))).toEqual(typedChest);
+
+        const saved = serializeConfig(first);
+        expect(JSON.parse(saved).chests[0]).not.toHaveProperty('_uuid');
+        const reopened = readSavedConfig(saved)!;
+        expect(onlyChest(reopened.chests)).toStrictEqual(inForm);
+
+        const exported = onlyChest(formDataToConfig(reopened).chests);
+        expect(exported).not.toHaveProperty('_uuid');
+        expect(BufferChestConfigSchema.parse(exported)).toEqual(typedChest);
+    });
+
+    it('from an imported config file', () => {
+        const imported = readConfigFile(serializedConfig(typedChest)) as { chests: unknown[] };
+        expect(BufferChestConfigSchema.parse(imported.chests[0])).toEqual(typedChest);
+    });
 });

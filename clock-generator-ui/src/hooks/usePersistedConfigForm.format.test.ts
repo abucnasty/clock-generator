@@ -25,16 +25,13 @@ beforeEach(() => {
 });
 
 describe('savedFormatProblem', () => {
-    it('reads the format before anything else, and leaves text that is no JSON object to the shape test', () => {
+    it('reads the format before checking the build and writes it first on save', () => {
         expect(savedFormatProblem(serializeConfig(gears))).toBeNull();
         expect(savedFormatProblem(oldText)).toBe('old');
         expect(savedFormatProblem(ancientText)).toBe('old');
         expect(savedFormatProblem(JSON.stringify({ format: 2, ...gears }))).toBe('newer');
         expect(savedFormatProblem('not json')).toBeNull();
         expect(savedFormatProblem('[1]')).toBeNull();
-    });
-
-    it('is written first by the save', () => {
         expect(Object.keys(JSON.parse(serializeConfig(gears)))[0]).toBe('format');
     });
 });
@@ -58,7 +55,7 @@ describe('a saved build made before this format', () => {
             expect(ask).not.toHaveBeenCalled();
         });
 
-    it('is not opened from the list: the notice says why, and the open build stays', async () => {
+    it('refuses to open an old build and allows removing it from the list', async () => {
         localStorage.setItem(LIBRARY_KEY, index(['old', 'new']));
         localStorage.setItem(buildKey('old'), oldText);
         localStorage.setItem(buildKey('new'), serializeConfig(gears));
@@ -73,14 +70,7 @@ describe('a saved build made before this format', () => {
         expect(result.current.loadNotice).toBe(refusedOpenNotice('old'));
         expect(localStorage.getItem(buildKey('old'))).toBe(oldText);
         expect(localStorage.getItem(backupKey('old'))).toBeNull();
-    });
 
-    it('goes on Remove, from the storage and the list', async () => {
-        localStorage.setItem(LIBRARY_KEY, index(['old', 'new']));
-        localStorage.setItem(buildKey('old'), oldText);
-        localStorage.setItem(buildKey('new'), serializeConfig(gears));
-        const { result } = renderHook(usePersistedConfigForm);
-        await tick();
         act(() => result.current.library.removeRefused('old'));
         expect(localStorage.getItem(buildKey('old'))).toBeNull();
         expect(result.current.library.builds.map(build => build.id)).toEqual(['new']);

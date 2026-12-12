@@ -1,6 +1,6 @@
 import { coreAssets } from '../test/coreWasm';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { Config } from 'clock-generator/browser';
 import { ConfigPaths } from '../../../clock-generator/dist/config/config-paths.js';
 import type { EngineAnswers, EngineQuery, WorkerRequest, WorkerResponse } from './types';
@@ -14,19 +14,24 @@ import { decodeShareLink, encodeShareLink, readShareHash } from '../utils/shareL
 
 let send: (data: WorkerRequest) => Promise<WorkerResponse>;
 
-beforeEach(async () => {
-    vi.resetModules();
+beforeAll(async () => {
     const posted: WorkerResponse[] = [];
     const port = { postMessage: (response: WorkerResponse) => posted.push(response), onmessage: null as ((event: { data: WorkerRequest }) => Promise<void>) | null };
     vi.stubGlobal('self', port);
     await import('./simulation.worker');
-    send = async data => { await port.onmessage!({ data }); return posted.at(-1)!; };
+    send = async data => {
+        posted.length = 0;
+        await port.onmessage!({ data });
+        return posted.at(-1)!;
+    };
     expect(await send({ type: 'initialize', factorioData, core: coreAssets })).toEqual({ type: 'initialized' });
 });
-afterEach(() => { vi.unstubAllGlobals(); });
+afterAll(() => { vi.unstubAllGlobals(); });
+
+let requestId = 0;
 
 async function ask<K extends EngineQuery['kind']>(query: Extract<EngineQuery, { kind: K }>): Promise<EngineAnswers[K]> {
-    const response = await send({ type: 'query', requestId: 3, query });
+    const response = await send({ type: 'query', requestId: ++requestId, query });
     if (response.type !== 'answer') throw new Error(`no answer: ${JSON.stringify(response)}`);
     return (response as unknown as { answer: EngineAnswers[K] }).answer;
 }
@@ -80,10 +85,12 @@ const PATHS: Record<string, (text: string) => Promise<Config>> = {
     },
 };
 
-describe.each(Object.keys(PATHS))('%s', path => {
-    it.each(samples)('keeps the copy spacing and every lane fact of %s, and adds none', async (_name, file) => {
-        const text = sampleText(file);
-        const stated = statedLaneFacts(JSON.parse(text) as Config);
-        expect(statedLaneFacts(await PATHS[path](text))).toEqual(stated);
-    });
-});
+for (const [name, open] of Object.entries(PATHS)) {
+    it(`keeps the copy spacing and every lane fact when ${name}`, async () => {
+        for (const [sample, file] of samples) {
+            const text = sampleText(file);
+            const stated = statedLaneFacts(JSON.parse(text) as Config);
+            expect(statedLaneFacts(await open(text)), sample).toEqual(stated);
+        }
+    }, 30_000);
+}

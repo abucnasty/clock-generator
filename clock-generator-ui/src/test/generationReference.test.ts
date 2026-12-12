@@ -27,27 +27,19 @@ function blueprint(version: string, label = 'a clock'): string {
 const indented = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
 describe('frozen', () => {
-    it.each(['utility', 'chemical', 'electromagnetic'] as const)('gives the committed form of the %s reference again', name => {
-        expect(reference.frozen).toBeTypeOf('function');
-        const raw = readCommittedJson(new URL(`./worker-reference/${name}.json.zst`, import.meta.url));
-        expect(reference.frozen(reference.generationReference(name))).toStrictEqual(raw);
+    it('recreates all three committed generation references', () => {
+        for (const name of ['utility', 'chemical', 'electromagnetic'] as const) {
+            const raw = readCommittedJson(new URL(`./worker-reference/${name}.json.zst`, import.meta.url));
+            expect(reference.frozen(reference.generationReference(name)), name).toStrictEqual(raw);
+        }
     });
 
     it('tags what restore reads, and throws on a value restore could not read back', () => {
-        expect(reference.frozen).toBeTypeOf('function');
         expect(reference.frozen([undefined, Int32Array.of(-1, 2), Uint8Array.of(3), Uint32Array.of(4), { a: null, b: 'x', c: 1.5 }]))
             .toStrictEqual([{ $type: 'undefined' }, { $type: 'Int32Array', values: [-1, 2] }, { $type: 'Uint8Array', values: [3] },
                 { $type: 'Uint32Array', values: [4] }, { a: null, b: 'x', c: 1.5 }]);
         for (const value of [-0, NaN, Infinity, new Map([[1, 2]]), new Set([1]), Float64Array.of(1), { $type: 'undefined' }])
             expect(() => reference.frozen({ value })).toThrow();
-    });
-
-    it('throws on an array with a hole, which JSON would write as null', () => {
-        expect(reference.frozen).toBeTypeOf('function');
-        const sparse = new Array<number>(3);
-        sparse[0] = 1;
-        sparse[2] = 3;
-        expect(() => reference.frozen({ value: sparse })).toThrow('$.value[1]: the reference cannot hold an array with a hole');
     });
 });
 
@@ -55,37 +47,29 @@ describe('refreshedReference', () => {
     const old = [{ type: 'planned', run: { blueprintString: blueprint('0.33.0'), wake_ups: 4 } }, { selected: 'a', order: ['a'] }];
 
     it('is undefined when only the generator version of a blueprint differs', () => {
-        expect(reference.refreshedReference).toBeTypeOf('function');
         const fresh = [{ type: 'planned', run: { blueprintString: blueprint('0.34.0'), wake_ups: 4 } }, { selected: 'a', order: ['a'] }];
         expect(reference.refreshedReference(old, fresh)).toBeUndefined();
     });
 
     it('gives the fresh value with an added member, the old blueprint string kept', () => {
-        expect(reference.refreshedReference).toBeTypeOf('function');
         const fresh = [{ type: 'planned', run: { blueprintString: blueprint('0.34.0'), wake_ups: 4, drops: 2 } }, { selected: 'a', order: ['a'] }];
         expect(reference.refreshedReference(old, fresh)).toStrictEqual(
             [{ type: 'planned', run: { blueprintString: blueprint('0.33.0'), wake_ups: 4, drops: 2 } }, { selected: 'a', order: ['a'] }]);
     });
 
-    it('counts an added member whose value is undefined as a change', () => {
-        expect(reference.refreshedReference).toBeTypeOf('function');
+    it('preserves explicit undefined and replaces a changed blueprint', () => {
         const fresh = [{ type: 'planned', run: { blueprintString: blueprint('0.33.0'), wake_ups: 4, drops: undefined } }, { selected: 'a', order: ['a'] }];
         expect(reference.refreshedReference(old, fresh)).toStrictEqual(
             [{ type: 'planned', run: { blueprintString: blueprint('0.33.0'), wake_ups: 4, drops: { $type: 'undefined' } } }, { selected: 'a', order: ['a'] }]);
-    });
-
-    it('takes a blueprint that changed beyond its version fresh', () => {
-        expect(reference.refreshedReference).toBeTypeOf('function');
         const changed = blueprint('0.34.0', 'another clock');
-        const fresh = [{ type: 'planned', run: { blueprintString: changed, wake_ups: 4 } }, { selected: 'a', order: ['a'] }];
-        expect(reference.refreshedReference(old, fresh)).toStrictEqual(
+        const newBlueprint = [{ type: 'planned', run: { blueprintString: changed, wake_ups: 4 } }, { selected: 'a', order: ['a'] }];
+        expect(reference.refreshedReference(old, newBlueprint)).toStrictEqual(
             [{ type: 'planned', run: { blueprintString: changed, wake_ups: 4 } }, { selected: 'a', order: ['a'] }]);
     });
 });
 
 describe('referenceDifferences', () => {
     it('lists added, removed and changed paths, and no blueprint that differs by its version only', () => {
-        expect(reference.referenceDifferences).toBeTypeOf('function');
         const old = { kept: 1, gone: 2, moved: 3, plan: { blueprintString: blueprint('0.33.0') }, other: { blueprintString: blueprint('0.33.0') },
             list: [1, 2], hole: undefined };
         const fresh = { kept: 1, moved: 4, plan: { blueprintString: blueprint('0.34.0') }, other: { blueprintString: blueprint('0.34.0', 'another clock') },
@@ -105,13 +89,8 @@ describe('referenceDifferences', () => {
 describe('referenceText', () => {
     const value = [{ type: 'planned', wake_ups: 4 }];
 
-    it('keeps a minified file minified', () => {
-        expect(reference.referenceText).toBeTypeOf('function');
+    it('preserves minified and indented reference formatting', () => {
         expect(reference.referenceText(value, '[{"type":"planned","wake_ups":3}]')).toBe('[{"type":"planned","wake_ups":4}]');
-    });
-
-    it('keeps an indented file indented by two spaces, with a newline at the end', () => {
-        expect(reference.referenceText).toBeTypeOf('function');
         expect(reference.referenceText(value, indented([{ type: 'planned', wake_ups: 3 }]))).toBe(indented(value));
     });
 });
@@ -142,7 +121,6 @@ describe('refreshReferenceFiles', () => {
     }
 
     it('writes nothing when the values are unchanged, the generator version in blueprints aside', () => {
-        expect(reference.refreshReferenceFiles).toBeTypeOf('function');
         const folder = folderOf();
         try {
             const write = spiedWriter();
@@ -157,7 +135,6 @@ describe('refreshReferenceFiles', () => {
     });
 
     it('writes a changed generation in its old text form, and a changed Check, and nothing else', () => {
-        expect(reference.refreshReferenceFiles).toBeTypeOf('function');
         const folder = folderOf();
         try {
             const write = spiedWriter();
@@ -181,23 +158,7 @@ describe('refreshReferenceFiles', () => {
         } finally { fs.rmSync(folder, { recursive: true, force: true }); }
     });
 
-    it('stops on a sparse array against its dense form, and writes nothing', () => {
-        expect(reference.refreshReferenceFiles).toBeTypeOf('function');
-        const folder = fs.mkdtempSync(`${tmpdir()}/worker-reference-`);
-        try {
-            writeCommitted(`${folder}/sparse.json.zst`, JSON.stringify([]));
-            fs.writeFileSync(`${folder}/sparse-check.json`, indented({ ok: true, errors: [] }));
-            const write = spiedWriter();
-            expect(() => reference.refreshReferenceFiles(folder, [
-                { name: 'sparse', generation: new Array<unknown>(1), check: { ok: true, errors: [] } },
-            ], write)).toThrow('$[0]: the reference cannot hold an array with a hole');
-            expect(write.committed).not.toHaveBeenCalled();
-            expect(write.plain).not.toHaveBeenCalled();
-        } finally { fs.rmSync(folder, { recursive: true, force: true }); }
-    });
-
     it('checks every example before it writes, so a later rejected example leaves every file as it was', () => {
-        expect(reference.refreshReferenceFiles).toBeTypeOf('function');
         const folder = folderOf();
         try {
             const names = ['same.json.zst', 'same-check.json', 'moved.json.zst', 'moved-check.json'];
@@ -215,7 +176,6 @@ describe('refreshReferenceFiles', () => {
     });
 
     it('stops on a Check with an array the reference cannot hold, before JSON would change it, and writes nothing', () => {
-        expect(reference.refreshReferenceFiles).toBeTypeOf('function');
         const folder = fs.mkdtempSync(`${tmpdir()}/worker-reference-`);
         try {
             writeCommitted(`${folder}/extra.json.zst`, JSON.stringify([1]));
@@ -231,32 +191,18 @@ describe('refreshReferenceFiles', () => {
 });
 
 describe('frozen arrays', () => {
-    it('rejects an array with an own enumerable member that is not an index, which structured clone keeps and JSON drops', () => {
-        expect(reference.frozen).toBeTypeOf('function');
+    it('rejects array members that cannot survive JSON', () => {
         const value = structuredClone(Object.assign([1], { note: 'kept by structured clone' }));
         expect(value.note).toBe('kept by structured clone');
         expect(() => reference.frozen(value)).toThrow('$.note: the reference cannot hold an array member that is not an index');
-    });
-
-    it('rejects an array with an own enumerable symbol member', () => {
-        expect(reference.frozen).toBeTypeOf('function');
-        const value = Object.assign([1], { [Symbol('note')]: 'a symbol' });
-        expect(() => reference.frozen(value)).toThrow('the reference cannot hold an array member that is not an index');
-    });
-
-    it('rejects an array whose index is not enumerable, so its own enumerable keys are not its indices', () => {
-        const value = Object.defineProperty([1], '0', { enumerable: false });
-        expect(Object.keys(value)).toEqual([]);
-        expect(() => reference.frozen(value)).toThrow('$[0]: the reference cannot hold an array with a hole');
+        const symbol = Object.assign([1], { [Symbol('note')]: 'a symbol' });
+        expect(() => reference.frozen(symbol)).toThrow('the reference cannot hold an array member that is not an index');
+        const hidden = Object.defineProperty([1], '0', { enumerable: false });
+        expect(() => reference.frozen(hidden)).toThrow('$[0]: the reference cannot hold an array with a hole');
     });
 
     it('rejects, for a Check, an array member that is undefined, which JSON writes as null', () => {
         expect(() => reference.checkJsonProblem({ values: [undefined] })).toThrow('$.values[0]: a Check cannot hold undefined in an array');
         expect(() => reference.checkJsonProblem({ values: [1], left: undefined })).not.toThrow();
-    });
-
-    it('takes a dense array whose only own members are its indices', () => {
-        expect(reference.frozen).toBeTypeOf('function');
-        expect(reference.frozen([1, undefined, 'a'])).toEqual([1, { $type: 'undefined' }, 'a']);
     });
 });

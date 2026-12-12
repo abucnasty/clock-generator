@@ -1,16 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { alpha } from '@mui/material/styles';
-import { AA, contrastRatio, parseColor } from './contrast';
-import { createAppTheme } from './theme';
-import { CONTROL, ROLE, SURFACE, TEXT, TOKEN_PAIRS, tokenPairsFor, tokensFor, type ResolvedColorScheme } from './tokens';
+import { COLOR_BLIND_PALETTE as colors } from '../components/colors';
+import { BELT_CHART, itemChartStyles } from './beltCharts';
+import { AA, contrastRatio, parseColor, relativeLuminance } from './contrast';
+import { flowRouteStyle, flowNodeTitleColor, type FlowRouteKind } from './flowDiagram';
+import { appTheme, createAppTheme } from './theme';
+import { TILE_GRID_SHADE } from './tileGrid';
+import { timingColor, timingPaint, UNRECORDED_PAINT } from './timingPaint';
+import { CONTROL, ROLE, SURFACE, TEXT, TOKEN_PAIRS, tokenPairsFor, tokensFor } from './tokens';
+
+const modes = ['dark', 'light'] as const;
 
 const has = (fg: string, bg: string) => TOKEN_PAIRS.some(pair => pair.fg === fg && pair.bg === bg);
 
 describe('TOKEN_PAIRS', () => {
-    it.each((['dark', 'light'] as const).flatMap(mode => tokenPairsFor(mode).map(pair => [`${mode}: ${pair.name}`, pair] as const)))('%s meets WCAG 2.2 AA', (_, pair) => {
-        const ratio = contrastRatio(pair.fg, pair.bg);
-        const needed = pair.kind === 'text' ? AA.text : AA.nonText;
-        expect(ratio, `${pair.name}: ${ratio.toFixed(2)}:1, needs ${needed}:1`).toBeGreaterThanOrEqual(needed);
+    it('meets WCAG 2.2 AA for every pair in both modes', () => {
+        for (const mode of modes) {
+            for (const pair of tokenPairsFor(mode)) {
+                const ratio = contrastRatio(pair.fg, pair.bg);
+                const needed = pair.kind === 'text' ? AA.text : AA.nonText;
+                expect(ratio, `${mode}: ${pair.name}: ${ratio.toFixed(2)}:1, needs ${needed}:1`).toBeGreaterThanOrEqual(needed);
+            }
+        }
     });
 
     it('has primary and secondary text on every surface', () => {
@@ -55,7 +66,7 @@ function composite(tint: string, under: string): string {
 }
 
 describe('the grey mark of a clock with no lane check (text.secondary) in the clock list', () => {
-    const cases = (['dark', 'light'] as const).flatMap((mode: ResolvedColorScheme) => {
+    const cases = modes.flatMap(mode => {
         const tokens = tokensFor(mode);
         const { palette } = createAppTheme(mode);
         const { selectedOpacity, hoverOpacity } = palette.action;
@@ -74,9 +85,11 @@ describe('the grey mark of a clock with no lane check (text.secondary) in the cl
         }).map(([name, background]) => ({ name, mode, background }));
     });
 
-    it.each(cases)('holds 3:1 on a row background: $name', ({ mode, background }) => {
-        const ratio = contrastRatio(tokensFor(mode).text.secondary, background);
-        expect(ratio, `${ratio.toFixed(2)}:1 on ${background}, needs ${AA.nonText}:1`).toBeGreaterThanOrEqual(AA.nonText);
+    it('holds 3:1 on every row background', () => {
+        for (const { mode, name, background } of cases) {
+            const ratio = contrastRatio(tokensFor(mode).text.secondary, background);
+            expect(ratio, `${name}: ${ratio.toFixed(2)}:1 on ${background}, needs ${AA.nonText}:1`).toBeGreaterThanOrEqual(AA.nonText);
+        }
     });
 });
 
@@ -92,20 +105,206 @@ describe('timing colours', () => {
         expect(dark.studio).not.toHaveProperty('--studio-series-filter');
     });
 
-    it.each(['dark', 'light'] as const)('keeps timing marks opaque and distinct in %s mode', mode => {
-        const { studio } = tokensFor(mode);
-        function check(mark: string, ...surfaces: string[]) {
-            const color = studio[`--studio-${mark}`];
-            expect(parseColor(color).a, mark).toBe(1);
-            for (const surface of surfaces) {
-                const ratio = contrastRatio(color, studio[`--studio-${surface}`]);
-                expect(ratio, `${mark} on ${surface}`).toBeGreaterThanOrEqual(AA.nonText);
+    it('keeps timing marks opaque and distinct in both modes', () => {
+        for (const mode of modes) {
+            const { studio } = tokensFor(mode);
+            function check(mark: string, ...surfaces: string[]) {
+                const color = studio[`--studio-${mark}`];
+                expect(parseColor(color).a, mark).toBe(1);
+                for (const surface of surfaces) {
+                    const ratio = contrastRatio(color, studio[`--studio-${surface}`]);
+                    expect(ratio, `${mark} on ${surface}`).toBeGreaterThanOrEqual(AA.nonText);
+                }
+            }
+            for (const hue of series) check(hue, 'track');
+            check('thumb', 'panel', 'rail', 'canvas', 'ruler');
+            check('control', 'panel', 'ruler', 'track', 'canvas');
+            check('other', 'panel', 'bar', 'canvas');
+            check('stripe', 'stripe-alt');
+        }
+    });
+});
+
+describe('belt-charts identity', () => {
+    it('keeps every plotted brand hue visible on the actual black plotting surface', () => {
+        const styles = itemChartStyles(Array.from({ length: 28 }, (_, index) => String(index).padStart(2, '0')));
+        expect(BELT_CHART.background).toBe('#000000');
+        expect(contrastRatio(BELT_CHART.muted, BELT_CHART.background)).toBeGreaterThanOrEqual(4.5);
+        for (const { color } of styles.values()) expect(contrastRatio(color, BELT_CHART.background)).toBeGreaterThanOrEqual(3);
+        expect(new Set([...styles.values()].map(style => `${style.color}:${style.pattern}`)).size).toBe(28);
+    });
+});
+
+const { palette } = appTheme;
+const ROLES = ['primary', 'secondary', 'success', 'warning', 'error', 'info'] as const;
+
+describe('appTheme', () => {
+    it('keeps button and chip text readable on every shade of every role', () => {
+        for (const role of ROLES) {
+            const color = palette[role];
+            for (const shade of [color.main, color.light, color.dark]) {
+                expect(contrastRatio(color.contrastText, shade), `${role} ${shade}`).toBeGreaterThanOrEqual(AA.text);
             }
         }
-        for (const hue of series) check(hue, 'track');
-        check('thumb', 'panel', 'rail', 'canvas', 'ruler');
-        check('control', 'panel', 'ruler', 'track', 'canvas');
-        check('other', 'panel', 'bar', 'canvas');
-        check('stripe', 'stripe-alt');
+    });
+
+    // a filled Alert is the role's dark shade, in MUI's own choice of text for the main shade; the info Alert is never
+    // filled (4.28:1)
+    it('keeps filled Alert text at 4.5:1', () => {
+        for (const role of ROLES.filter(role => role !== 'info')) {
+            const color = palette[role];
+            expect(contrastRatio(palette.getContrastText(color.main), color.dark), role).toBeGreaterThanOrEqual(AA.text);
+        }
+    });
+
+    it('keeps 1.11\'s focus ring and removes no outline', () => {
+        const components = JSON.stringify(appTheme.components);
+        expect(components).not.toMatch(/"outline":\s*("none"|0)/);
+        const buttonBase = appTheme.components?.MuiButtonBase?.styleOverrides?.root as Record<string, { outline: string }>;
+        expect(buttonBase['&.Mui-focusVisible'].outline).toBe(`2px solid ${ROLE.orange.main}`);
+    });
+});
+
+describe('studio colours', () => {
+    it('exposes the native colour scheme and timing colours in both modes', () => {
+        for (const mode of modes) {
+            const { studio } = tokensFor(mode);
+            expect(studio, mode).toHaveProperty('--studio-track');
+            const { components } = createAppTheme(mode);
+            expect(components?.MuiCssBaseline?.styleOverrides, mode).toMatchObject({
+                ':root': { colorScheme: mode, ...studio },
+            });
+        }
+    });
+});
+
+describe('diagram contrast', () => {
+    it('keeps node titles, values and boundaries readable on the app background', () => {
+        for (const mode of modes) {
+            const tokens = tokensFor(mode);
+            for (const role of ['orange', 'blue', 'green'] as const) {
+                expect(contrastRatio(flowNodeTitleColor(tokens, role), tokens.surface.page)).toBeGreaterThanOrEqual(AA.text);
+            }
+            for (const text of [tokens.text.primary, tokens.text.secondary]) {
+                expect(contrastRatio(text, tokens.surface.page)).toBeGreaterThanOrEqual(AA.text);
+            }
+            expect(contrastRatio(tokens.control.border, tokens.surface.page)).toBeGreaterThanOrEqual(AA.nonText);
+        }
+    });
+
+    it('keeps every route visible on canvas and node surfaces in both modes', () => {
+        const kinds = ['neutral', 'selected', 'transfer', 'recent'] satisfies FlowRouteKind[];
+        for (const mode of modes) {
+            const tokens = tokensFor(mode);
+            const shadedTile = composite(TILE_GRID_SHADE, tokens.surface.inset);
+            for (const kind of kinds) {
+                const style = flowRouteStyle(tokens, kind);
+                const { r, g, b } = parseColor(style.stroke);
+                // Measure the rendered stroke, including opacity.
+                const rendered = `rgba(${r}, ${g}, ${b}, ${style.opacity})`;
+                for (const surface of [tokens.surface.inset, shadedTile, tokens.surface.panel, tokens.hover.panel, tokens.surface.page]) {
+                    expect(contrastRatio(rendered, surface), `${mode}: ${kind} on ${surface}`).toBeGreaterThanOrEqual(AA.nonText);
+                }
+            }
+        }
+    });
+
+    it('distinguishes transfers, recent activity and selection without fading the line', () => {
+        for (const mode of modes) {
+            const tokens = tokensFor(mode);
+            const current = flowRouteStyle(tokens, 'transfer');
+            const recent = flowRouteStyle(tokens, 'recent');
+            const selected = flowRouteStyle(tokens, 'selected');
+            expect(current.strokeWidth).toBeGreaterThan(recent.strokeWidth);
+            expect(current.strokeDasharray).toBeUndefined();
+            expect(recent.strokeDasharray).not.toBe(selected.strokeDasharray);
+            expect(recent.strokeDasharray).toBeTruthy();
+            expect(selected.strokeDasharray).toBeTruthy();
+        }
+    });
+});
+
+describe('timing paint', () => {
+    it('maps series colours to readable tokens with original fallbacks', () => {
+        const series = [
+            ['blue', colors.blue], ['skyBlue', colors.skyBlue], ['orange', colors.orange], ['yellow', colors.yellow],
+            ['green', colors.green], ['vermillion', colors.vermillion], ['reddishPurple', colors.reddishPurple], ['neutral', '#707070'],
+        ] as const;
+        for (const [key, color] of series) {
+            const variable = `--studio-${key}`;
+            expect(timingColor(color)).toBe(`var(${variable}, ${color})`);
+            for (const mode of modes) {
+                const { studio } = tokensFor(mode);
+                expect(contrastRatio(studio[variable], studio['--studio-track']), mode).toBeGreaterThanOrEqual(AA.nonText);
+            }
+        }
+    });
+
+    it('preserves unmapped colours', () => {
+        for (const color of [colors.darkGrey, colors.lightGrey, colors.white, '#123456']) {
+            expect(timingColor(color), color).toBe(color);
+        }
+    });
+
+    it('draws patterned marks in the track colour', () => {
+        for (const pattern of ['diagonal', 'horizontal', 'dots'] as const) {
+            const { background } = timingPaint({ color: colors.blue, pattern });
+            expect(background).toContain('var(--studio-track)');
+            expect(background).not.toContain('#000000');
+            expect(background).toContain(timingColor(colors.blue));
+        }
+    });
+
+    it('frames idle bands with the series colour and vertical stripes', () => {
+        const color = timingColor(colors.orange);
+        const paint = timingPaint({ color: colors.orange, pattern: 'solid' }, true);
+        expect(paint.background).toContain(`repeating-linear-gradient(90deg, ${color} 0 1px, transparent 1px 4px)`);
+        expect(paint.boxShadow).toBe(`inset 0 0 0 1px ${color}`);
+    });
+
+    it('marks unrecorded time with a two-pixel stripe every ten pixels', () => {
+        expect(UNRECORDED_PAINT).toBe('repeating-linear-gradient(135deg, var(--studio-stripe) 0 2px, var(--studio-stripe-alt) 2px 10px)');
+    });
+});
+
+describe('contrastRatio', () => {
+    it('measures opaque colours symmetrically and distinguishes the AA boundary', () => {
+        expect(contrastRatio('#ffffff', '#000000')).toBeCloseTo(21, 5);
+        expect(contrastRatio('#5eb664', '#5eb664')).toBeCloseTo(1, 5);
+        expect(contrastRatio('#fca300', '#232323')).toBeCloseTo(contrastRatio('#232323', '#fca300'), 10);
+
+        expect(contrastRatio('#767676', '#ffffff')).toBeCloseTo(4.54, 2);
+        expect(contrastRatio('#767676', '#ffffff')).toBeGreaterThanOrEqual(AA.text);
+        expect(contrastRatio('#777777', '#ffffff')).toBeCloseTo(4.48, 2);
+        expect(contrastRatio('#777777', '#ffffff')).toBeLessThan(AA.text);
+    });
+
+    it('blends a translucent colour over the surface under it', () => {
+        // 70% white over #232323: 0.7 * 255 + 0.3 * 35 = 189
+        expect(contrastRatio('rgba(255, 255, 255, 0.7)', '#232323')).toBeCloseTo(contrastRatio('#bdbdbd', '#232323'), 2);
+        expect(contrastRatio('rgba(255,255,255,0.7)', '#232323')).toBeCloseTo(8.37, 2);
+    });
+
+    it('checks luminance endpoints and the AA thresholds', () => {
+        expect(relativeLuminance('#000000')).toBe(0);
+        expect(relativeLuminance('#fff')).toBeCloseTo(1, 10);
+        expect(AA.text).toBe(4.5);
+        expect(AA.nonText).toBe(3);
+    });
+});
+
+describe('parseColor', () => {
+    it('reads the short and long hex and rgb() and rgba()', () => {
+        expect(parseColor('#fff')).toEqual({ r: 255, g: 255, b: 255, a: 1 });
+        expect(parseColor('#ffffff')).toEqual({ r: 255, g: 255, b: 255, a: 1 });
+        expect(parseColor('rgb(1, 2, 3)')).toEqual({ r: 1, g: 2, b: 3, a: 1 });
+        expect(parseColor('rgba(1, 2, 3, 0.5)')).toEqual({ r: 1, g: 2, b: 3, a: 0.5 });
+    });
+
+    it('throws on anything else', () => {
+        expect(() => parseColor('red')).toThrow();
+        expect(() => parseColor('#12')).toThrow();
+        expect(() => parseColor('')).toThrow();
+        expect(() => parseColor('rgb(300, 0, 0)')).toThrow();
     });
 });

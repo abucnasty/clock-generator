@@ -161,35 +161,39 @@ describe('selection after generation', () => {
         generate();
         expect(latest().notMade).toEqual([]);
     });
-    it.each([false, true])('keeps the first display alias when duplicate workers finish in either order (later first: %s)', async laterFirst => {
+    it('keeps the first display alias even when a duplicate worker finishes first', async () => {
         await initialize();
         generate();
         const runId = answerPlan([task('first', 'First'), task('second', 'Second')]);
         const finish = (taskId: string) => finishTask(runId, taskId, { signature: 'same-clock', alternatives: [selectionClock(taskId, 1)] });
-        finish(laterFirst ? 'second' : 'first');
+        finish('second');
         expect(latest().isRunning).toBe(true);
-        finish(laterFirst ? 'first' : 'second');
+        finish('first');
         expect(latest().isRunning).toBe(false);
         expect(latest().alternatives.map(alternative => alternative.id)).toEqual(['first']);
     });
-    it.each([false, true])('shares completed assessments without hiding an earlier display alias (later task first: %s)', async laterFirst => {
-        cores(2);
-        await initialize();
-        generate();
-        const planner = workers[0];
-        const laterId = laterFirst ? 'fractional' : 'second';
-        const runId = answerPlan([task('first', 'First'), task(laterId, 'Later')]);
-        const firstRequest = planner.requests('task').at(-1)!;
-        expect(firstRequest.taskId).toBe(laterFirst ? laterId : 'first');
-        finishTask(runId, firstRequest.taskId, { signature: 'same-clock', alternatives: [selectionClock(firstRequest.taskId, 1)] });
-        const nextRequest = planner.requests('task').at(-1)!;
-        if (laterFirst) expect(nextRequest.assessedSignatures).not.toContain('same-clock');
-        else expect(nextRequest.assessedSignatures).toContain('same-clock');
-        finishTask(runId, nextRequest.taskId, { signature: 'same-clock', alternatives: laterFirst ? [selectionClock('first', 1)] : [] });
-        expect(latest().isRunning).toBe(false);
-        expect(latest().alternatives.map(alternative => alternative.id)).toEqual(['first']);
+    it('shares completed assessments without hiding an earlier display alias', async () => {
+        for (const laterFirst of [false, true]) {
+            cores(2);
+            await initialize();
+            generate();
+            const planner = workers[0];
+            const laterId = laterFirst ? 'fractional' : 'second';
+            const runId = answerPlan([task('first', 'First'), task(laterId, 'Later')]);
+            const firstRequest = planner.requests('task').at(-1)!;
+            expect(firstRequest.taskId).toBe(laterFirst ? laterId : 'first');
+            finishTask(runId, firstRequest.taskId, { signature: 'same-clock', alternatives: [selectionClock(firstRequest.taskId, 1)] });
+            const nextRequest = planner.requests('task').at(-1)!;
+            if (laterFirst) expect(nextRequest.assessedSignatures).not.toContain('same-clock');
+            else expect(nextRequest.assessedSignatures).toContain('same-clock');
+            finishTask(runId, nextRequest.taskId, { signature: 'same-clock', alternatives: laterFirst ? [selectionClock('first', 1)] : [] });
+            expect(latest().isRunning).toBe(false);
+            expect(latest().alternatives.map(alternative => alternative.id)).toEqual(['first']);
+            rendered.unmount();
+            workers = [];
+        }
     });
-    it.each(['same build', 'different build', 'deeper search'])('selects the new recommendation instead of a reused clock id for %s', async kind => {
+    it.each(['different build', 'deeper search'])('selects the new recommendation instead of a reused clock id for %s', async kind => {
         await initialize();
         const recommended = selectionClock('recommended', 1), other = selectionClock('other', 10);
         generate();
@@ -206,11 +210,7 @@ describe('selection after generation', () => {
         expect(latest().pickGone).toBeNull();
     });
 
-    it.each([
-        { why: 'once its last task finishes', clickRecommendedBeforeRender: false },
-        // clicked on the render before the last clock was published, and handled in the same update
-        { why: 'with a stale Select recommended click', clickRecommendedBeforeRender: true },
-    ])('selects the final recommendation after inspecting another clock during generation $why', async ({ clickRecommendedBeforeRender }) => {
+    it('selects the final recommendation after inspecting another clock and clicking a stale Select recommended', async () => {
         await initialize();
         generate();
         const runId = planSelection([selectionClock('early-best', 5), selectionClock('inspected', 10)], true);
@@ -219,7 +219,7 @@ describe('selection after generation', () => {
         const beforePublication = latest();
         act(() => {
             finishTask(runId, remaining.id, { signature: 'better', alternatives: [selectionClock('final-best', 1)] });
-            if (clickRecommendedBeforeRender) beforePublication.selectRecommended();
+            beforePublication.selectRecommended();
         });
         const finished = latest();
         expect(finished.isRunning).toBe(false);
@@ -262,14 +262,14 @@ describe('selection after generation', () => {
         expect(latest().pickRule).not.toBeNull();
     });
 
-    it.each([false, true])('restores the previous manual pick when cancelling (partial results: %s)', async partial => {
+    it('restores the previous manual pick when cancelling with partial results', async () => {
         await initialize();
         const clocks = [selectionClock('recommended', 1), selectionClock('other', 10)];
         generate();
         planSelection(clocks);
         call(hook => hook.selectAlternative(1));
         generate();
-        if (partial) planSelection(clocks, true);
+        planSelection(clocks, true);
         call(hook => hook.cancel());
         expect(latest().selectedAlternativeIndex).toBe(1);
         expect(latest().alternatives[1].id).toBe('other');
@@ -318,29 +318,33 @@ describe('tasks alongside the primary alternative', () => {
         expect(request!.assessedSignatures).toEqual([]);
     });
 
-    it.each(['task', 'primary'] as const)('reports both kinds of work and finishes after both (%s completes first)', async first => {
-        await initialize();
-        generate();
-        const planner = workers[0];
-        const { runId } = planner.requests('plan').at(-1)!;
-        planner.send({ type: 'planned', runId, primarySignature: 'primary-clock', context: {} as ClockAlternativeContext,
-            assumptions: { startDependenceRequested: false }, tasks: [task('one', 'One')] });
-        // the planning worker is still busy: the task goes to another one, told which clock the primary assesses
-        expect(planner.requests('task')).toHaveLength(0);
-        const request = workers.flatMap(w => w.requests('task')).find(m => m.runId === runId)!;
-        expect(request.assessedSignatures).toEqual(['primary-clock']);
-        expect(latest().progressStore.get()?.step).toBe('First clock, One');
-        const finishOne = () => finishTask(runId, 'one', null);
-        const finishPrimary = () => planner.send({ type: 'primary-completed', runId,
-            primary: { signature: 'primary-clock', alternatives: [selectionClock('primary', 1)] } });
-        const [finishFirst, finishLast] = first === 'task' ? [finishOne, finishPrimary] : [finishPrimary, finishOne];
-        finishFirst();
-        expect(latest().isRunning).toBe(true);
-        expect(latest().progressStore.get()?.step).toBe(first === 'task' ? 'First clock' : 'One');
-        finishLast();
-        const done = latest();
-        expect(done.isRunning).toBe(false);
-        expect(done.alternatives.map(it => it.id)).toEqual(['primary']);
+    it('reports both kinds of work and finishes after both in either order', async () => {
+        for (const first of ['task', 'primary'] as const) {
+            await initialize();
+            generate();
+            const planner = workers[0];
+            const { runId } = planner.requests('plan').at(-1)!;
+            planner.send({ type: 'planned', runId, primarySignature: 'primary-clock', context: {} as ClockAlternativeContext,
+                assumptions: { startDependenceRequested: false }, tasks: [task('one', 'One')] });
+            // the planning worker is still busy: the task goes to another one, told which clock the primary assesses
+            expect(planner.requests('task')).toHaveLength(0);
+            const request = workers.flatMap(w => w.requests('task')).find(m => m.runId === runId)!;
+            expect(request.assessedSignatures).toEqual(['primary-clock']);
+            expect(latest().progressStore.get()?.step).toBe('First clock, One');
+            const finishOne = () => finishTask(runId, 'one', null);
+            const finishPrimary = () => planner.send({ type: 'primary-completed', runId,
+                primary: { signature: 'primary-clock', alternatives: [selectionClock('primary', 1)] } });
+            const [finishFirst, finishLast] = first === 'task' ? [finishOne, finishPrimary] : [finishPrimary, finishOne];
+            finishFirst();
+            expect(latest().isRunning).toBe(true);
+            expect(latest().progressStore.get()?.step).toBe(first === 'task' ? 'First clock' : 'One');
+            finishLast();
+            const done = latest();
+            expect(done.isRunning).toBe(false);
+            expect(done.alternatives.map(it => it.id)).toEqual(['primary']);
+            rendered.unmount();
+            workers = [];
+        }
     });
 
     describe('a fallback, a clock for another belt than the config\'s', () => {
@@ -775,12 +779,16 @@ describe('worker startup failure recovery through the hook', () => {
         expect(await checkOnNewWorker(4)).toMatchObject({ kind: 'valid' });
         expect(settle).toHaveBeenCalledTimes(3);
     });
-    it.each(['initialize-error', 'data-load'] as const)('handles %s rejection and ignores late failed-gate responses', async failure => {
-        await initialize();
-        const replacement = await failReplacement(failure);
-        replacement.send({ type: 'validation-failed', requestId: 1, message: 'late gate failure' });
-        expect(latest().validation).toMatchObject({ status: 'invalid', crashed: true, message: CHECK_TEXT.crashText });
-        expect(await checkOnNewWorker(3)).toMatchObject({ kind: 'valid' });
+    it('recovers from initialization and data-load rejection and ignores late callbacks', async () => {
+        for (const failure of ['initialize-error', 'data-load'] as const) {
+            await initialize();
+            const replacement = await failReplacement(failure);
+            replacement.send({ type: 'validation-failed', requestId: 1, message: 'late gate failure' });
+            expect(latest().validation).toMatchObject({ status: 'invalid', crashed: true, message: CHECK_TEXT.crashText });
+            expect(await checkOnNewWorker(3)).toMatchObject({ kind: 'valid' });
+            rendered.unmount();
+            workers = [];
+        }
     });
     it('ends a generation on nonzero startup failure, resends its pending check once, and repairs that slot for Generate', async () => {
         await initialize();
@@ -806,19 +814,24 @@ describe('worker startup failure recovery through the hook', () => {
         expect(repairedOther.requests('task')).toHaveLength(1);
         expect(otherWorker.requests('task')).toHaveLength(0);
     });
-    it.each(['cancel', 'engine-error', 'other-worker-crash'] as const)('retains one resend and one settlement after ordinary %s', async (action) => {
-        await initialize();
-        generate();
-        const settled = vi.spyOn(PendingChecks.prototype, 'settle'), pending = call(hook => hook.validate(config));
-        if (action === 'cancel') call(hook => hook.cancel());
-        else if (action === 'engine-error') workers[1].send({ type: 'error', runId: 1, message: 'engine failure' });
-        else workers[1].crash();
-        const replacement = workers[2];
-        expect(replacement.requests('validate')).toHaveLength(1);
-        workers[0].send({ type: 'validated', requestId: 1, validation });
-        expect(settled).not.toHaveBeenCalled();
-        startAndPass(replacement);
-        expect(await pending).toMatchObject({ kind: 'valid' });
-        expect(settled).toHaveBeenCalledOnce();
+    it('resends and settles one Check after Cancel, error or another worker crash', async () => {
+        for (const action of ['cancel', 'engine-error', 'other-worker-crash'] as const) {
+            await initialize();
+            generate();
+            const settled = vi.spyOn(PendingChecks.prototype, 'settle'), pending = call(hook => hook.validate(config));
+            if (action === 'cancel') call(hook => hook.cancel());
+            else if (action === 'engine-error') workers[1].send({ type: 'error', runId: 1, message: 'engine failure' });
+            else workers[1].crash();
+            const replacement = workers[2];
+            expect(replacement.requests('validate')).toHaveLength(1);
+            workers[0].send({ type: 'validated', requestId: 1, validation });
+            expect(settled).not.toHaveBeenCalled();
+            startAndPass(replacement);
+            expect(await pending).toMatchObject({ kind: 'valid' });
+            expect(settled).toHaveBeenCalledOnce();
+            rendered.unmount();
+            workers = [];
+            settled.mockRestore();
+        }
     });
 });

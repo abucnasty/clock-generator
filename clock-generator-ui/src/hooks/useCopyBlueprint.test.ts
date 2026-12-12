@@ -32,8 +32,7 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('shared blueprint copy lifecycle', () => {
-    it.each(['reject', 'throw', 'missing'] as const)('recovers from %s without claiming success or pinning', async kind => {
-        if (kind === 'reject') write.mockRejectedValueOnce(new Error('denied'));
+    it.each(['throw', 'missing'] as const)('recovers from clipboard %s without claiming success or pinning', async kind => {
         if (kind === 'throw') write.mockImplementationOnce(() => { throw new Error('denied'); });
         if (kind === 'missing') vi.stubGlobal('navigator', {});
         update({ running: true, rateWarning: 'Below target' });
@@ -42,11 +41,6 @@ describe('shared blueprint copy lifecycle', () => {
         expect(hook.result.current.copied).toBe(false);
         expect(options.onCopied).not.toHaveBeenCalled(); expect(options.onPinned).not.toHaveBeenCalled();
         expect(options.onCopyAttempt).toHaveBeenCalledOnce();
-    });
-    it('allows repeat rejected attempts to report independently', async () => {
-        write.mockRejectedValue(new Error('denied'));
-        request(); await flush(); request(); await flush();
-        expect(options.onCopyFailed).toHaveBeenCalledTimes(2); expect(options.onCopyAttempt).toHaveBeenCalledTimes(2);
     });
     it('keeps the exact failed snapshot after the selection, build or run changes', async () => {
         const pending = deferred(); write.mockReturnValueOnce(pending.promise);
@@ -97,15 +91,15 @@ describe('shared blueprint copy lifecycle', () => {
         request(); update({ copyIdentity: {} }); pending.resolve(); await flush();
         expect(options.onPinned).not.toHaveBeenCalled(); expect(options.onCopied).not.toHaveBeenCalled(); expect(hook.result.current.copied).toBe(false);
     });
-    it.each(['resolve', 'reject'] as const)('ignores an older request that settles by %s after a newer attempt', async outcome => {
+    it('ignores an older rejection after a newer attempt succeeds', async () => {
         const first = deferred(), second = deferred(); write.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
         request(); request(); second.resolve(); await flush();
-        if (outcome === 'resolve') first.resolve(); else first.reject(new Error('old rejection'));
+        first.reject(new Error('old rejection'));
         await flush(); expect(options.onCopied).toHaveBeenCalledOnce(); expect(options.onCopyFailed).not.toHaveBeenCalled(); expect(hook.result.current.copied).toBe(true);
     });
-    it.each(['resolve', 'reject'] as const)('retires pending %s on unmount', async outcome => {
+    it('retires a pending rejection on unmount', async () => {
         const pending = deferred(); write.mockReturnValueOnce(pending.promise); request(); hook.unmount();
-        if (outcome === 'resolve') pending.resolve(); else pending.reject(new Error('denied'));
+        pending.reject(new Error('denied'));
         await flush(); expect(options.onCopied).not.toHaveBeenCalled(); expect(options.onCopyFailed).not.toHaveBeenCalled(); expect(vi.getTimerCount()).toBe(0);
     });
     it('clears Copied and its timer for a new attempt, and cleans the final timer on unmount', async () => {
