@@ -2,6 +2,8 @@ import { rateDecimal, rateText } from "../config/setpoint-rate";
 import assert from "../common/assert";
 import { judgedStartOf, type TargetCounts } from "../config/schema";
 import { fraction } from "../data-types/fraction";
+import { OpenRange } from "../data-types/open-range";
+import { windowCycleTicks } from "../common/subtick-window-cycle";
 import { Config } from "../config";
 import { isPlainJsonConfiguration } from "../config/json-configuration";
 import { FeasibilityError, InserterCoverageError, LaneCapacityError } from "../config/errors";
@@ -18,7 +20,10 @@ import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { decimalOf } from "../entities/traits/ratio";
 import { machinesInOrder, traitsOf } from "../entities/traits/traits-of";
 import { Logger, defaultLogger } from "../common/logger";
-import { DisturbanceTrialVerdict, needsSampledCounterRecovery, withSampledCounterRecovery } from "./disturbance-trial";
+import {
+    disturbanceTrialsOf, DisturbanceTrialVerdict, lossLabel, lossLimitOf, needsSampledCounterRecovery, recoveredOnSampledCounter,
+    reportOf, verdictOf, withEveryTrialCounted, withSampledCounterRecovery, type LossOutcome, type SkippedTrial,
+} from "./disturbance-trial";
 import { SharedItemDeadlockRisk, sharedItemDeadlockRisks } from "./deadlock-risk";
 import { disturbanceTrialInsight, regionsJoinedInsights, beltPickupNotTestedInsights, chestDrillInsights, ClockInsight, clockInsights, deadlockRiskInsight, dropSpacingInsights, lanesExactlyFullInsights, onePerCopyFeedInsights, assumedCopySpacingInsights, droppedOntoSharedLaneInsights, outputLineNotJudgedInsights, sideLoadedDropInsights, startDependenceInsight, withWakeUpsFromStarts } from "./insights";
 import { chestDrillFallbackConfig, ChestDrillClock, hasPlannedChestDrill } from "./chest-drill-windows";
@@ -43,7 +48,7 @@ import { BlueprintGenerationResult, clockedByConfig, GenerateClockOptions, Simul
 import { plannedTerminalSwingCount, plannedWithFractionalSwings } from "./sequence/cycle/output-cycle";
 import { EntityTransferCountMap } from "./sequence/cycle/swing-counts";
 import { currentRunMemo, withQuietSampledStarts, withRunMemo } from "./plan/run-memo";
-import { CodedError, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, noteClockLanes, noteClockRun, reasonOf, reasonOfError, timedMaker, withMakerLog, type MakerLogEvent } from "./maker-log";
+import { CodedError, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, noteClockLanes, noteClockRun, reasonOf, reasonOfError, timedCheck, timedMaker, withMakerLog, type MakerLogEvent } from "./maker-log";
 import { ClockWindowCycleLimitError } from "./plan/clock-window-cycle-limit";
 import { outputWitnessClock, witnessRefusal } from "./plan/takt-output-witness";
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible, taktWitnessTaskOf } from "./takt-witness-task";
@@ -52,7 +57,7 @@ import { madeCompositionEvent, notMadeEvent, resultEvents } from "./maker-log-ev
 import { clockCost, ClockRanking, combineClockAlternativeRuns, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, searchesToRun, searchesAreNeeded, stableClockOnOffer, type StableClockOnOffer } from "./rank";
 import { TargetProductionRate } from "./target-production-rate";
 import { loopStockBoundOf } from "./candidates/loop-stock-bound";
-import { AsBuiltStabilityCheck, DisturbanceTrialAssessment, disturbanceTrialVerdictOf, ClockAssessment, ClockVerdict, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, fractionalSwingsChangeChecksOf, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withSettledOutput } from "./trial";
+import { AsBuiltStabilityCheck, DisturbanceTrialAssessment, disturbanceTrialOf, disturbanceTrialVerdictOf, ClockAssessment, ClockVerdict, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, fractionalSwingsChangeChecksOf, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withSettledOutput } from "./trial";
 import { WakeUpsFromStarts } from "./wake-ups-from-starts";
 import { alternativeIdOf, ChestDrillFallbackKind, ClockStrategy, DefinitionSettings, DefinitionStrategyId, ListingSettings, StrategyId, StrategyRef, strategyListedAs, strategyOf } from "./clock-strategy";
 import { catalogRowOf, fixedTuningMethodOf, routerRowOf, settingChipsOf, strategyRowOf } from "./strategy-catalog";
@@ -61,8 +66,11 @@ import { signalsPerMinuteOf } from "./clock-signals";
 import { StartDependence, startDependenceNote, startDependenceNotChecked } from "./start-dependence";
 import { NotMadeClock, notTriedSentence, WhyNotStable, whyNotStable, whyNotStableClockOf } from "./why-not-stable";
 import { DEFAULT_KICK_START_ITEMS } from "./kick-start";
-import { ClockSharedLaneLoss, isNotChecked } from "./shared-lane-verdict";
-import { currentLaneFeeders, isInternalError, SharedLaneCheck, verdictWithCopies, VerdictWithCopies, withBuildFeeders } from "./copies-verdict";
+import { ClockSharedLaneLoss, isNotChecked, judgeSharedLanes, sharedLaneRunsOf } from "./shared-lane-verdict";
+import { buildFeeders, currentLaneFeeders, isInternalError, SharedLaneCheck, verdictWithCopies, VerdictWithCopies,
+    withBuildFeeders, type CopiesChecks } from "./copies-verdict";
+import { lossOutcomeOnSharedLanes } from "./shared-lane-model";
+import { withTickPurpose } from "./tick-ledger";
 import { buildRegionsOf, currentBuildRegions, withBuildRegions, type BuildRegions } from "./graph/build-regions";
 import { currentRegionScope, withRegionScope, type RegionScope } from "./candidates/region-lift";
 import { clocksToLift, liftedClockOf, regionCutOf, regionStaggerEvents, type CutClock } from "./region-layer";
@@ -1096,6 +1104,86 @@ function planningRunMovedNothingError(result: BlueprintGenerationResult): CodedE
         reasonOf("planning_run_moved_nothing", { window_cycle_ticks: ticks, expected_items: result.stability_check.expected_output_items }));
 }
 
+/**
+ * A witness promises whole hands in every counter bin. A normal recovery can also pass by averaging a repeating
+ * branch. Read the outcomes before they are reduced to the listing's verdict, so each loss runs only once.
+ */
+function exactWitnessRecovery(outcome: LossOutcome, period: number): boolean {
+    if (!outcome.recovers || outcome.bin_ticks !== period || outcome.window_cycles_per_bin !== 1
+        || outcome.trials.length !== outcome.planned_trials) return false;
+    const indexes = new Set(outcome.trials.map(trial => trial.plan_index));
+    return outcome.trials.every((trial, i) => {
+        if (!indexes.has(i) || !trial.recovers || trial.copies_not_judged?.length) return false;
+        const copies = trial.copies ?? [trial];
+        return copies.length > 0 && copies.every(copy => {
+            const counter = copy.ends_in_on_the_clock ?? (copies.length === 1 ? trial.ends_in_on_the_clock : undefined);
+            if (copies.length > 1 && counter === undefined) return false;
+            const tail = counter ?? copy.ends_in;
+            const bins = trial.proven ? tail : tail.slice(-8);
+            return copy.recovers && bins.length >= (trial.proven ? 1 : 8)
+                && bins.every(items => items === outcome.expected_per_bin);
+        });
+    });
+}
+
+function witnessDisturbanceVerdict(config: Config, result: BlueprintGenerationResult, logger: Logger,
+    progress?: (detail: string) => void): DisturbanceTrialAssessment {
+    const built = withExportedWiring(verificationPlanningConfigOf(config, result), result);
+    const { ticks, exact_ticks } = result.simulation_duration;
+    const expected = result.stability_check.expected_output_items;
+    const quiet: Logger = { log: () => {}, warn: () => {}, error: logger.error.bind(logger), debug: () => {} };
+    try {
+        const report = timedCheck("loss_trials_one_copy", () => withTickPurpose("trial_one_copy", () => disturbanceTrialOf(
+            built, result.clock_windows, ticks, expected, quiet, {},
+            (_loss, i, total) => progress?.(`Trying loss trial ${i + 1}/${total}`), undefined, [],
+            fractionalSwingsOf(result.output_cycle_plan, exact_ticks)), { claim: true }));
+        const losses = report.losses.map(outcome => exactWitnessRecovery(outcome, ticks)
+            ? outcome : { ...outcome, recovers: false, recovered_after_bins: null });
+        return { disturbance_trial: verdictOf(reportOf(ticks, expected, report.undisturbed, losses, report.loss_limit, report.not_tried)) };
+    } catch (error) {
+        if (isInternalError(error)) throw error;
+        const reason = error instanceof Error ? error.message : String(error);
+        return { disturbance_trial: null, disturbance_trial_not_tried: reason };
+    }
+}
+
+const WITNESS_COPY_CHECKS: CopiesChecks = {
+    sharedLanes: (config, windows, window_cycle, logger, options) => judgeSharedLanes(config, windows, window_cycle, logger,
+        { for_log: options?.for_log === true, feeders: buildFeeders() }),
+    trials: (config, clock_windows, window_cycle, expected, logger) => {
+        const model = sharedLaneRunsOf(config, undefined, buildFeeders());
+        const lanes = model.lanes.filter(lane => lane.shared).map(lane => `${lane.belt_id}/${lane.lane}`);
+        if (lanes.length === 0) return null;
+        const period = windowCycleTicks(window_cycle);
+        const windows = new Map(Object.entries(clock_windows).map(([arm, ranges]) =>
+            [arm, ranges.map(range => OpenRange.from(range.start, range.end))]));
+        const registry = createEntityRegistryFromConfig(config);
+        const losses = disturbanceTrialsOf(registry, config.setpoint.item);
+        const limit = lossLimitOf(registry);
+        const base = { lanes, expected_output_items: expected };
+        let recovered = 0;
+        let sampled = false;
+        for (const { under, layouts } of model.readings) {
+            for (const layout of layouts) {
+                for (const loss of [{ kind: "none" as const }, ...losses]) {
+                    const run = (skipped?: readonly SkippedTrial[]) => lossOutcomeOnSharedLanes(under, windows, window_cycle, layout, 1, logger, {
+                        loss, window_cycle_ticks: period, expected_output_items: expected, loss_limit_ticks: limit?.ticks,
+                        ...(skipped !== undefined && { skipped_trials: skipped }),
+                    });
+                    const outcome = withEveryTrialCounted(run(), skipped => run(skipped));
+                    if (!outcome.recovers || (loss.kind !== "none" && !exactWitnessRecovery(outcome, period))
+                        || outcome.trials.some(trial => Boolean(trial.copies_not_judged?.length))) {
+                        return { ...base, survives: false, broken_by: lossLabel(loss), recovered_after_window_cycles: null };
+                    }
+                    recovered = Math.max(recovered, (outcome.recovered_after_bins ?? 0) * outcome.window_cycles_per_bin);
+                    sampled ||= recoveredOnSampledCounter(outcome);
+                }
+            }
+        }
+        return withSampledCounterRecovery({ ...base, survives: true, recovered_after_window_cycles: recovered }, sampled);
+    },
+};
+
 export function runAlternativeOf(
     definition: AlternativeDefinition,
     config: Config,
@@ -1153,7 +1241,9 @@ export function runAlternativeOf(
         disturbance_trial_not_tried: undefined, start_dependence: completed.start_dependence } : verification_cache?.get(signature);
     let loss: DisturbanceTrialAssessment = cached
         ? { disturbance_trial: cached.disturbance_trial, disturbance_trial_not_tried: cached.disturbance_trial_not_tried }
-        : held ? disturbanceTrialVerdictOf(definition.planned_on ?? config, result, logger, report) : { disturbance_trial: null };
+        : !held ? { disturbance_trial: null } : result.output_witness?.feed_gates
+            ? witnessDisturbanceVerdict(definition.planned_on ?? config, result, logger, report)
+            : disturbanceTrialVerdictOf(definition.planned_on ?? config, result, logger, report);
     let used = definition;
     // the inserters of a loop on windows: a clock that does not meet goal 1 with them is made again with the loop's own
     // inserters always enabled, then with those out of the loop always enabled too, as every clock was before they had
@@ -1319,7 +1409,8 @@ export function runAlternativeOf(
             verdicts_with_copies_of.set(trial, verdictWithCopies({ config: withExportedWiring(
                 { ...on, overrides: { ...on.overrides, terminal_swing_count: trial.result.used_terminal_swing_count } }, trial.result, trial !== exact_trial),
                 windows: trial.result.clock_windows, window_cycle_ticks: trial.exact_window_cycle ?? trial.clock_window_cycle, expected_output_items: trial.result.stability_check.expected_output_items },
-            () => trial.loss.disturbance_trial?.survives === true, config.overrides?.disturbance_trials_on_copies !== false, label, logger));
+            () => trial.loss.disturbance_trial?.survives === true, config.overrides?.disturbance_trials_on_copies !== false, label, logger,
+            trial.result.output_witness?.feed_gates ? WITNESS_COPY_CHECKS : undefined));
         }
         return verdicts_with_copies_of.get(trial)!;
     };
@@ -1389,7 +1480,8 @@ export function runAlternativeOf(
         const assessment: ClockAssessment = { holds: trial.held, disturbance_trial, ...(disturbance_trial_not_tried !== undefined && { disturbance_trial_not_tried }),
             ...(row.result.output_cycle_plan.fluid_per_cycle !== undefined && { product_kind: "fluid" }),
             items_per_second: itemsPerSecondOverCopies(achieved_output_items, trial.clock_window_cycle, copies),
-            wake_ups_per_minute: as_built?.wake_ups?.wake_ups_per_minute ?? null,
+            wake_ups_per_minute: row.result.output_witness?.feed_gates?.wake_ups_per_minute
+                ?? as_built?.wake_ups?.wake_ups_per_minute ?? null,
             signals_per_minute: as_built?.wake_ups === undefined ? null : signalsPerMinuteOf(as_built.counters, row.result.blueprint, row.result.chest_drills, trial.clock_window_cycle),
             start_dependence: trial.start_dependence, ...(shared_lane_losses.length > 0 && { shared_lane_losses: [...shared_lane_losses] }),
             ...loopStockBoundOf(config, row.result, trial.clock_window_cycle) };
@@ -1972,14 +2064,14 @@ function runTaktWitnessOnBuild(config: Config, options: GenerateClockOptions, as
             emitMakerLog(() => notMadeEvent(TAKT_WITNESS_MAKER, error.reason));
             return null;
         };
-        let result: BlueprintGenerationResult;
+        let witness: ReturnType<typeof outputWitnessClock>;
         try {
             if (config.inserters.some(arm => arm.overrides?.enable_control?.mode === "CLOCKED"
                 || arm.overrides?.enable_control?.mode === "CONDITIONAL")
                 || config.drills?.configs.some(drill => drill.overrides?.enable_control?.mode === "CLOCKED")) {
                 witnessRefusal("The build has a configured enable rule that the output clock cannot preserve.");
             }
-            result = outputWitnessClock(unclockedRun(config, options), options).result;
+            witness = outputWitnessClock(unclockedRun(config, options), options);
         } catch (error) {
             if (error instanceof CodedError) return refuse(error);
             if (error instanceof EntityRouteError || error instanceof ClockWindowCycleLimitError || error instanceof LaneCapacityError
@@ -1989,26 +2081,39 @@ function runTaktWitnessOnBuild(config: Config, options: GenerateClockOptions, as
             }
             throw error;
         }
-        const run = runAlternativeOf({
-            id: TAKT_WITNESS_MAKER, label, strategy: "batched_swings",
-            description: "Times the target output inserters and leaves the verified supply inserters always on.",
-            run: () => result,
-        }, config, logger, options.on_progress_detail, new Set(assessed_signatures));
-        if (run === null) return null;
         const sharedRecoveryNeeded = modelLanesOf(config).some(lane => lane.shared);
-        const alternatives = run.alternatives.filter(clock => {
-            const recovery = clock.assessment.disturbance_trial;
-            const copies = recovery?.on_copies;
-            return clock.assessment.holds && clock.verdict === "stable" && recovery?.survives === true
-                && (recovery.not_tried?.length ?? 0) === 0
-                && (!sharedRecoveryNeeded || (copies?.survives === true && copies.not_tried === undefined
-                    && (copies.copies_not_judged?.length ?? 0) === 0));
-        });
-        if (alternatives.length === 0) {
-            const cause = "The output clock did not pass the recovery trials.";
-            return refuse(new CodedError(cause, reasonOf("takt_witness_unproved", { cause })));
+        for (const result of [witness.compiled, witness.result]) {
+            if (result === undefined) continue;
+            const run = runAlternativeOf({
+                id: TAKT_WITNESS_MAKER, label, strategy: "batched_swings",
+                description: result.output_witness?.feed_gates
+                    ? "Times the target output inserters and verified supply inserters together."
+                    : "Times the target output inserters and leaves the verified supply inserters always on.",
+                run: () => result,
+            }, config, logger, options.on_progress_detail, new Set(assessed_signatures));
+            if (run === null) {
+                if (result === witness.result) return null;
+                continue;
+            }
+            const alternatives = run.alternatives.filter(clock => {
+                const recovery = clock.assessment.disturbance_trial;
+                const copies = recovery?.on_copies;
+                return clock.assessment.holds && clock.verdict === "stable" && recovery?.survives === true
+                    && (recovery.not_tried?.length ?? 0) === 0
+                    && (!sharedRecoveryNeeded || (copies?.survives === true && copies.not_tried === undefined
+                        && (copies.copies_not_judged?.length ?? 0) === 0));
+            });
+            if (alternatives.length > 0) {
+                return { ...run, alternatives: alternatives.map(clock => ({ ...clock, id: `${clock.id}_witness`, maker: TAKT_WITNESS_MAKER })) };
+            }
+            if (result === witness.compiled) {
+                logger.debug(`Supply clock did not pass recovery: ${JSON.stringify(run.alternatives.map(clock => ({
+                    verdict: clock.verdict, recovery: clock.assessment.disturbance_trial,
+                })))}`);
+            }
         }
-        return { ...run, alternatives: alternatives.map(clock => ({ ...clock, id: `${clock.id}_witness`, maker: TAKT_WITNESS_MAKER })) };
+        const cause = "The output clock did not pass the recovery trials.";
+        return refuse(new CodedError(cause, reasonOf("takt_witness_unproved", { cause })));
     });
 }
 

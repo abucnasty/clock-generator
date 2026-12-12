@@ -12,7 +12,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ## [Unreleased]
 
 ### Added
-- generation: offer clocks that time only output inserters when other clocks fall short
+- generation: offer clocks with timed outputs and supply inserters when other clocks fall short
 - generation: set a molten metal rate for connected melting and casting foundries
 - ui: block blueprint imports that keep or depend on machines with installed quality modules
 - generation: inserters with a blacklist filter can be clocked when they take from belts

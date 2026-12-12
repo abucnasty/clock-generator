@@ -732,3 +732,24 @@ export function createSignalPerInserterBlueprint(
     });
     return { blueprint, modulo, schedule: { counted_ticks, inserter_combinators } };
 }
+
+/** The display and installation metadata shared by a clock and its stand-alone residue circuit. */
+export function witnessBlueprintMetadata(item: string, cycle: OutputCyclePlan, registry: ReadableEntityRegistry,
+    period: number, armIds: readonly EntityId[]) {
+    const parsed = parseItemKey(item);
+    const title = parsed && parsed.quality !== "normal"
+        ? `${capitalized(parsed.quality)} ${FactorioDataService.itemNameInSentence(parsed.name)}`
+        : FactorioDataService.itemDisplayName(item);
+    return {
+        label: `${itemIcons([item])} ${title} clock`,
+        description: fitPlayerDescription([targetRateDescription(cycle), `Window cycle time: ${period} ticks`, ...generatorDescriptionLines()]),
+        counter: clockDescriptionLines({
+            item_name: item,
+            items_per_second: cycle.production_rate.exact_setpoint ?? cycle.production_rate.total_production_rate.amount_per_second.toDecimal(),
+            copies: cycle.production_rate.copies,
+            window_cycle_text: `Window cycle time ${period} ticks; counts 1–${period}`,
+            drills: false,
+            not_clocked: notClocked(registry, [...armIds]),
+        }),
+    };
+}

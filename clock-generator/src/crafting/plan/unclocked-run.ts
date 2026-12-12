@@ -8,7 +8,9 @@ import { SIMULATION_BUDGET_TICKS, type SwingWindowCyclePruning } from "./clock-w
 import { assertOutputTransferGenerationSupported } from "../../config/output-transfer-generation";
 import assert from "../../common/assert";
 import type { NotMadeClock } from "../why-not-stable";
-import { makerLogOn, type MakerLogSink } from "../maker-log";
+import { CodedError, makerLogOn, reasonOf, type MakerLogSink } from "../maker-log";
+import { createWitnessBlueprint } from "../witness-blueprint";
+import type { WitnessProgram } from "./witness-feed-gates";
 import { backendRun } from "./run-backend";
 import { corePrepare } from "./core-check";
 import { Config } from "../../config";
@@ -1198,6 +1200,7 @@ export function withRoomForRandomAmounts(plan: UnclockedRun, windows: Map<string
 
 /** What a clock's export carries beyond the plan and its windows */
 interface ClockExportExtras {
+    witness_program?: WitnessProgram;
     /**
      * The run whose histories the result carries, when it is not the planning run: observed windows are what the
      * inserters did in a trial of the clock, so that trial is the run shown
@@ -1300,8 +1303,15 @@ export function exportClock(
         return { clock: subtick_clock, blueprint, schedule };
     };
 
-    const { blueprint, schedule } = blueprintForWindows(windows);
-    const modulo = moduloBlueprintFor(windows);
+    const program = extras.witness_program;
+    const compact = program === undefined || inserter_clocks.size > 0 || chest_drill_clock.drills.length > 0
+        ? null : createWitnessBlueprint(program, target_production_rate.machine_production_rate.item, output_cycle_plan, entity_registry);
+    if (program !== undefined && compact === null) {
+        const cause = "The supply windows could not be exported with the clock.";
+        throw new CodedError(cause, reasonOf("takt_witness_unproved", { cause }));
+    }
+    const { blueprint, schedule } = compact ?? blueprintForWindows(windows);
+    const modulo = compact === null ? moduloBlueprintFor(windows) : undefined;
     const histories: Pick<TrialRun, "simulation_duration" | "transfer_history" | "serializable_transfer_history" | "serializable_state_transition_history" | "machine_facts"> =
         extras.histories ?? {
             simulation_duration: duration,
@@ -1314,9 +1324,11 @@ export function exportClock(
         ...histories,
         blueprint,
         schedule,
-        modulo_blueprint: modulo?.blueprint,
-        modulo_schedule: modulo?.schedule,
-        subtick: subtickClockFor(windows),
+        ...(compact === null && {
+            modulo_blueprint: modulo?.blueprint,
+            modulo_schedule: modulo?.schedule,
+            subtick: subtickClockFor(windows),
+        }),
         clock_windows: serializeClockWindows(clock_windows),
         fuel_hand_room_ticks: extras.fuel_hand_room_ticks ?? Object.fromEntries(clock.fuel_hand_room),
         ...(clock.random_margins !== undefined && { random_margins: clock.random_margins }),
@@ -1455,7 +1467,7 @@ export function clockOnlyRunOf(run: TrialRun): ClockOnlyRun {
  * dispatch (simulation/dispatch.ts) they are tried where it does not hold too, and kept where the clock holds with them:
  * a clock planned for a loop can fail with the loop running free and hold with its windows.
  */
-type ClockCheckExtras = Pick<ClockExportExtras, "search" | "left_open" | "validate_windows"> & {
+type ClockCheckExtras = Pick<ClockExportExtras, "search" | "left_open" | "validate_windows" | "witness_program"> & {
     /** A search's confirmation that passed on exactly `windows`, whose early stages the check here takes over */
     verified?: { windows: Map<string, OpenRange[]>; run: AsBuiltRun };
     /** Given the clock-only check the verdict is of, with the windows it ran on (the loop's added where it has them) */
@@ -1518,7 +1530,7 @@ export function checkedClock(
         logger.log(`As-built check (enable windows only, ${stability_check.as_built.start_phases_checked} start phases): actual=${stability_check.as_built.actual_output_items} expected=${total_expected_output} stable=${stability_check.as_built.holds}`);
     }
     return exportClock(plan, clock, windows, options, { clock_only_run, loop_windows, item_names,
-        search: extras.search, left_open: extras.left_open, validate_windows: extras.validate_windows });
+        search: extras.search, left_open: extras.left_open, validate_windows: extras.validate_windows, witness_program: extras.witness_program });
 }
 
 /**
