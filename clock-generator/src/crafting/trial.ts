@@ -282,6 +282,24 @@ export interface ClockTrialOptions extends RunOptions {
     main_clock_shift?: number;
 }
 
+const trialWiring = Symbol("trialWiring");
+type TrialWiring = (windows: ReadonlyMap<string, OpenRange[]>, clocks: ReadonlyMap<string, InserterClock>) => ReadonlySet<string> | undefined;
+type TrialConfig = Config & { [trialWiring]?: { resolve: TrialWiring; memo_key: number } };
+let nextTrialWiringKey = 0;
+
+/** Where the candidate comes from an export or its plan, the build runs only the inserter windows it wires. */
+export function withTrialWiring(config: Config, wiring: TrialWiring): TrialConfig {
+    return { ...config, [trialWiring]: { resolve: wiring, memo_key: nextTrialWiringKey++ } };
+}
+
+export function withExportedWiring(config: Config, result: BlueprintGenerationResult, rounded = false): Config {
+    const schedule = (rounded ? result : result.subtick ?? result).schedule;
+    if (schedule === undefined) return config;
+    const wired = new Set(schedule.inserter_combinators.flatMap(decider =>
+        decider.inserter_ids.map(id => EntityId.forInserter(id).id)));
+    return withTrialWiring(config, () => wired);
+}
+
 /**
  * Runs a build on clock windows alone, as its blueprint runs it in the game: what has windows is enabled by them, a
  * tick of the circuit network later, a fuel inserter by its fuel clock, and everything else is always enabled (see
@@ -1819,7 +1837,7 @@ export function trialWithLoopWindows(
  * run. A window that is on all the window cycle is not moved. Null where every move holds; else the first that does not.
  */
 export function loopWindowsMargin(
-    config: Config,
+    config: TrialConfig,
     windows: Map<string, OpenRange[]>,
     inserter_ids: readonly string[],
     window_cycle_ticks: number,
@@ -1830,9 +1848,9 @@ export function loopWindowsMargin(
     /** Given a line before each move is checked: its number, of at most two a set of identical windows */
     report?: (detail: string) => void,
 ): string | null {
-    // the alternatives that make the same clock more than once judge its windows once
+    // The wiring policy can resolve differently for each move, so key by its identity across the whole margin check.
     const memo = currentRunMemo();
-    const key = memo === undefined ? null : canonicalKey([config, swings, window_cycle_ticks, pickup_phase_cycles, inserter_ids,
+    const key = memo === undefined ? null : canonicalKey([config, config[trialWiring]?.memo_key, swings, window_cycle_ticks, pickup_phase_cycles, inserter_ids,
         Array.from(windows, ([id, ranges]) => [id, ranges.map(range => [range.start_inclusive, range.end_inclusive])])]);
     return memo === undefined || key === null ? marginOfLoopWindows(config, windows, inserter_ids, window_cycle_ticks, logger, pickup_phase_cycles, swings, report)
         : memo.judgement(key, () => marginOfLoopWindows(config, windows, inserter_ids, window_cycle_ticks, logger, pickup_phase_cycles, swings, report));
@@ -1946,10 +1964,11 @@ export function laneHandRoomTrial(
  * Rewrites the config so every inserter and drill is controlled the way the generated blueprint
  * controls it in game: entities with a decider window get a CLOCKED window shifted by the circuit latency,
  * everything else is left unwired (ALWAYS).
+ * The resolved controls carry the wiring into the run and its memo keys.
  * Internal pure composition seam; not part of the package/browser exports.
  */
 export function buildAsBuiltConfig(
-    config: Config,
+    { [trialWiring]: wiring, ...config }: TrialConfig,
     decider_windows: Map<string, OpenRange[]>,
     window_cycle_ticks: number,
     /** Fuel clocks to run the fuel inserters on; without them the run makes its own from its plan */
@@ -1964,6 +1983,7 @@ export function buildAsBuiltConfig(
     // inserters outside the plan swing on clocks that do not come from the windows of the plan
     const inserter_clocks = unplannedInserterClocks(entity_registry, window_cycle_ticks, undefined, undefined, alwaysEnabledByConfig(config));
     const clocked = withInserterClocks(decider_windows, inserter_clocks, window_cycle_ticks);
+    const wired = wiring?.resolve(clocked, inserter_clocks);
     assert(Number.isFinite(main_clock_shift), "The main clock shift must be finite");
     // a shift inside the window cycle is used as it is: adding and taking the window cycle again makes float noise on a fractional window cycle
     // (209 becomes 209.00000000000003), which drops the first tick of a rotated window
@@ -1978,6 +1998,9 @@ export function buildAsBuiltConfig(
     const decider_build_order = decider_order === "reversed" ? reversedDeciderOrder(built) : built;
 
     const asBuiltControl = (entity_key: string): EnableControlOverrideConfig => {
+        if (entity_key.startsWith("inserter:") && wired !== undefined && !wired.has(entity_key)) {
+            return { mode: "ALWAYS" };
+        }
         // a fuel inserter is on a clock of its own, which the run makes for it from the plan like the blueprint does
         if (inserter_clocks.get(entity_key)?.own_clock) {
             const fuel_clock = fuel_clocks?.get(entity_key);
@@ -2051,7 +2074,7 @@ export function startDependenceVerdictOf(
     report?: (detail: string) => void,
     errors: "report" | "throw" = "report",
 ): StartDependence | null {
-    const config = verificationPlanningConfigOf(planned_on, result);
+    const config = withExportedWiring(verificationPlanningConfigOf(planned_on, result), result);
     const quiet: Logger = { log: () => { }, warn: () => { }, error: logger.error.bind(logger), debug: () => { } };
     try {
         report?.("Trying other starts");
@@ -2102,7 +2125,7 @@ function triedDisturbanceTrial(
     errors: "report" | "throw" = "report",
 ): DisturbanceTrialAssessment {
     // the config the clock was planned on has its output swings each output cycle
-    const config = verificationPlanningConfigOf(planned_on, result);
+    const config = withExportedWiring(verificationPlanningConfigOf(planned_on, result), result);
     const quiet: Logger = { log: () => { }, warn: () => { }, error: logger.error.bind(logger), debug: () => { } };
     // a build with results that come by chance is tried with the backlog of them its margins say it takes up, too
     const excess = result.random_margins === undefined ? null : excessLossOf(result.random_margins.crafting);
@@ -2172,7 +2195,7 @@ export function roundedClockTrial(
 ): RoundedClockTrial {
     assert(Number.isInteger(window_cycle_ticks), `A rounded clock has a whole number of ticks, not ${window_cycle_ticks}`);
     const clock_windows = windowsRoundedTo(result.clock_windows, window_cycle_ticks);
-    const planning = verificationPlanningConfigOf(planned_on, result);
+    const planning = withExportedWiring(verificationPlanningConfigOf(planned_on, result), result, true);
     const config = { ...planning, overrides: { ...planning.overrides, derive_clock_windows: false } };
     const windows = new Map(Object.entries(clock_windows).map(([entity_id, ranges]) =>
         [entity_id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
@@ -2217,7 +2240,7 @@ export function withSettledOutput(
     const reported = (check: AsBuiltStabilityCheck): BlueprintGenerationResult =>
         ({ ...result, stability_check: { ...result.stability_check, as_built: check } });
     try {
-        const planning = verificationPlanningConfigOf(planned_on, result);
+        const planning = withExportedWiring(verificationPlanningConfigOf(planned_on, result), result);
         const config = { ...planning, overrides: { ...planning.overrides, derive_clock_windows: false } };
         const swings = fractionalSwingsOf(result.output_cycle_plan, typeof window_cycle === "number" ? undefined : window_cycle);
         const windows = withChestDrillWindows(config, new Map(Object.entries(result.clock_windows).map(([entity_id, ranges]) =>
@@ -2237,7 +2260,7 @@ export function withSettledOutput(
  * order and overrides, stays in it. With it, whether its runs plan with fractional swings where that changes them.
  */
 function verificationConfigOf(config: Config, result: BlueprintGenerationResult): { config: Config; fractional_swings: boolean } {
-    config = verificationPlanningConfigOf(config, result);
+    config = withExportedWiring(verificationPlanningConfigOf(config, result), result);
     const windows = new Map(Object.entries(result.clock_windows).map(([id, ranges]) =>
         [id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
     const verification_config = buildAsBuiltConfig({ ...config, overrides: { ...config.overrides,

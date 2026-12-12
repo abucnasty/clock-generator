@@ -66,6 +66,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Fixed
 - simulation: drills show waiting for space on the ticks the game does
+- generation: fluid clocks are judged with the plate arm and caster running free
 - simulation: machines start crafting at the correct time when fed directly by mining drills
 - generation: drills feeding a machine directly get shorter windows in some clocks
 - simulation: inserters that can pick up nothing from their belt no longer make Check fail

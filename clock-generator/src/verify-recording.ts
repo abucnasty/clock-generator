@@ -4,6 +4,7 @@ import { loadConfigFromFile } from "./config/loader";
 import "./data/factorio-data-file";
 import { EntityId } from "./entities";
 import { generateClockAlternatives } from "./crafting/generate-blueprint";
+import { withExportedWiring } from "./crafting/trial";
 import { compareWithExportedClocks, formatExportedClockReport } from "./verification/compare";
 import { compareRecordings, formatRecordingComparison } from "./verification/compare-recordings";
 import { matchRecordingToConfig } from "./verification/entity-matching";
@@ -72,8 +73,9 @@ async function main() {
     const expected_output_per_window_cycle = result.stability_check.expected_output_items * clock_ticks / planned_window_cycle;
 
     // the settled clock on its own, as the blueprint runs it in the game, and not the plan the windows were taken from
+    const replay = withExportedWiring(config, result, subtick === undefined);
     const simulated = quietly(() =>
-        simulateRecording(config, result.clock_windows, window_cycle_ticks, Math.ceil(recording.sample_count * SIMULATED_TO_RECORDED_TICKS), clock_ticks));
+        simulateRecording(replay, result.clock_windows, window_cycle_ticks, Math.ceil(recording.sample_count * SIMULATED_TO_RECORDED_TICKS), clock_ticks));
     const match = matchRecordingToConfig(recording, config);
     const free_running_inserter_ids = new Set(config.inserters.map((inserter, index) => inserter.id ?? index + 1)
         .filter(id => result.unplanned_inserter_clocks?.[EntityId.forInserter(id).id]?.own_clock));

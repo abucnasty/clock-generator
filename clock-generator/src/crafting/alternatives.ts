@@ -45,7 +45,7 @@ import { madeCompositionEvent, notMadeEvent, resultEvents } from "./maker-log-ev
 import { clockCost, ClockRanking, combineClockAlternativeRuns, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, searchesToRun, searchesAreNeeded, stableClockOnOffer, type StableClockOnOffer } from "./rank";
 import { TargetProductionRate } from "./target-production-rate";
 import { loopStockBoundOf } from "./candidates/loop-stock-bound";
-import { AsBuiltStabilityCheck, DisturbanceTrialAssessment, disturbanceTrialVerdictOf, ClockAssessment, ClockVerdict, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, fractionalSwingsChangeChecksOf, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withSettledOutput } from "./trial";
+import { AsBuiltStabilityCheck, DisturbanceTrialAssessment, disturbanceTrialVerdictOf, ClockAssessment, ClockVerdict, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, fractionalSwingsChangeChecksOf, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withSettledOutput } from "./trial";
 import { WakeUpsFromStarts } from "./wake-ups-from-starts";
 import { alternativeIdOf, ChestDrillFallbackKind, ClockStrategy, DefinitionSettings, DefinitionStrategyId, ListingSettings, StrategyId, StrategyRef, strategyListedAs, strategyOf } from "./clock-strategy";
 import { catalogRowOf, fixedTuningMethodOf, routerRowOf, settingChipsOf, strategyRowOf } from "./strategy-catalog";
@@ -1168,7 +1168,7 @@ export function runAlternativeOf(
             let made: WakeUpsFromStarts | null;
             try {
                 made = remembered !== undefined ? remembered : wakeUpsFromStartsOf(
-                    { ...(used.planned_on ?? config), overrides: { ...(used.planned_on ?? config).overrides, terminal_swing_count: trial.result.used_terminal_swing_count } },
+                    withExportedWiring({ ...(used.planned_on ?? config), overrides: { ...(used.planned_on ?? config).overrides, terminal_swing_count: trial.result.used_terminal_swing_count } }, trial.result, !exact),
                     trial.result.clock_windows, trial.clock_window_cycle, expected_output_items,
                     exact && trial.result.loop_windows !== undefined ? LOOP_WINDOW_CHECK_TICKS : FREE_RUNNING_CHECK_TICKS, logger,
                     fractionalSwingsOf(trial.result.output_cycle_plan, trial.exact_window_cycle));
@@ -1195,7 +1195,8 @@ export function runAlternativeOf(
         if (!trial.held) return null;
         if (!verdicts_with_copies_of.has(trial)) {
             const on = used.planned_on ?? config;
-            verdicts_with_copies_of.set(trial, verdictWithCopies({ config: { ...on, overrides: { ...on.overrides, terminal_swing_count: trial.result.used_terminal_swing_count } },
+            verdicts_with_copies_of.set(trial, verdictWithCopies({ config: withExportedWiring(
+                { ...on, overrides: { ...on.overrides, terminal_swing_count: trial.result.used_terminal_swing_count } }, trial.result, trial !== exact_trial),
                 windows: trial.result.clock_windows, window_cycle_ticks: trial.exact_window_cycle ?? trial.clock_window_cycle, expected_output_items: trial.result.stability_check.expected_output_items },
             () => trial.loss.disturbance_trial?.survives === true, config.overrides?.disturbance_trials_on_copies !== false, label, logger));
         }
@@ -1283,7 +1284,8 @@ export function runAlternativeOf(
                 for_log: sharedLaneCheck(tried_as)?.judgement?.for_log ?? null });
             // how its run of one copy is made, as the wakeups from the starts make it (`fromStarts`), for the repeat check
             const planned_on = used.planned_on ?? config;
-            noteClockRun(clock.result, { config: { ...planned_on, overrides: { ...planned_on.overrides, terminal_swing_count: tried_as.result.used_terminal_swing_count } },
+            noteClockRun(clock.result, { config: withExportedWiring(
+                { ...planned_on, overrides: { ...planned_on.overrides, terminal_swing_count: tried_as.result.used_terminal_swing_count } }, tried_as.result, tried_as !== exact_trial),
                 windows: tried_as.result.clock_windows, window_cycle_ticks: tried_as.clock_window_cycle, expected_output_items,
                 long_run_ticks: tried_as === exact_trial && tried_as.result.loop_windows !== undefined ? LOOP_WINDOW_CHECK_TICKS : FREE_RUNNING_CHECK_TICKS,
                 swings: fractionalSwingsOf(tried_as.result.output_cycle_plan, tried_as.exact_window_cycle) });

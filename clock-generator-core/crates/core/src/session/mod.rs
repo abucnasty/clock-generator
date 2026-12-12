@@ -77,7 +77,7 @@ pub fn plan_facts(cfg: &Config, data: &config::FactorioGameData, radius: &Radius
         let window = plan.ticks_of_cycles(plan.recipe_lcm)?;
         plan.fluid_pacing.as_ref().ok_or("fluid_topology: InvalidPort")?.check_planned(window, plan.recipe_lcm)?;
         request.prepared = Some(&prepared);
-        let run::ClockResult::Run(result) = run::clock_run(&request, None)? else {
+        let run::ClockResult::Run(result) = crate::execution::run::check_fluid_clock(&request)? else {
             return Err("prepare_only: expected a clock run".into());
         };
         let check = result.fields.stability_check;

@@ -395,7 +395,15 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
 /// A requested copies trace continues on the live world. A requested output-block replay uses a clone
 /// of that world. Finally, read the selected planning keys and final hand drops, take the timetable if
 /// present, and capture the requested plan snapshots for the outcome.
-pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult> {
+pub fn clock_run(input: &RunInput, read: Option<Reader>) -> Res<ClockResult> {
+    run_clock(input, read, false)
+}
+
+pub(crate) fn check_fluid_clock(input: &RunInput) -> Res<ClockResult> {
+    run_clock(input, None, true)
+}
+
+fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> Res<ClockResult> {
     let o = input.options;
     // a planning run goes on from the prepared planned build, on the planner's controls (planning/controls.rs)
     let planning = o.cold_start != Some(true);
@@ -635,6 +643,23 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         // the one call after every control write of the swap, the drills' included
         world.controls_changed();
         kicked = true;
+    }
+    if let Some(pacing) = &plan.fluid_pacing {
+        if check_fluid {
+            // Check runs before there are windows to export. Expect an arm without planned
+            // transfers or a separate clock to run free.
+            for (arm, (id, _)) in world.inserters.iter_mut().zip(&labels.inserters) {
+                if !plan.transfers.iter().any(|transfer| transfer.entity == *id)
+                    && !inserter_clocks.iter().any(|clock| clock.inserter == *id)
+                {
+                    use_control(arm, Control::always(), false);
+                }
+            }
+            world.controls_changed();
+        }
+        if check_fluid || !planning {
+            pacing.start_free_casters(&mut world, &labels.machines)?;
+        }
     }
     if o.fill_start == Some(true) {
         // the inserters on a clock of their own, of the clocks made with no crafting shares (an error there is the run's)

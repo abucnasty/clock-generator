@@ -521,7 +521,14 @@ impl World {
             self.wakes.crafting.clear();
             self.wakes.crafting.resize(self.machines.len(), None);
         }
+        if let Some(casting) = &mut self.casting {
+            casting.advance();
+        }
         for m in 0..self.machines.len() {
+            if let Some(port) = self.casting.as_ref().and_then(|casting| casting.ports[m]) {
+                self.visit_casting_machine(m, port)?;
+                continue;
+            }
             if self.machines[m].status == MachineStatus::Working {
                 // a working machine whose inventories and target's were not written since its last visit, which ended
                 // working: a craft going on through the tick takes the lean step
@@ -596,6 +603,28 @@ impl World {
             self.run_drill_with_control(d, enabled)?;
         }
         self.finish_controls();
+        Ok(())
+    }
+
+    /// Pool stock can change while a consumer waits, so visit these machines without the sleep seal.
+    fn visit_casting_machine(&mut self, m: usize, port: crate::fluid::pacing::CastingPort) -> Result<(), String> {
+        use crate::fluid::pacing::CastingPort;
+        match port {
+            CastingPort::Producer(pool) => {
+                let produced = |world: &Self| world.machines[m].fluid_produced().expect("a connected fluid producer");
+                let before = produced(self);
+                self.run_machine(m)?;
+                let paid = produced(self) - before;
+                self.casting.as_mut().expect("connected fluid stock").pools[pool].paid += paid;
+            }
+            CastingPort::Consumer { pool, amount } => {
+                let available = self.casting.as_ref().expect("connected fluid stock").pools[pool].available;
+                self.machines[m].casting_input = Some((amount, available));
+                self.run_machine(m)?;
+                let (_, stock) = self.machines[m].casting_input.take().expect("a connected fluid consumer");
+                self.casting.as_mut().expect("connected fluid stock").pools[pool].available = stock;
+            }
+        }
         Ok(())
     }
 
