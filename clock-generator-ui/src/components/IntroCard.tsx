@@ -1,5 +1,5 @@
-import { Close, ContentPaste } from '@mui/icons-material';
-import { Box, Button, IconButton, Typography } from '@mui/material';
+import { Build, Close, ContentPaste, Science } from '@mui/icons-material';
+import { Box, Button, IconButton, Paper, Typography } from '@mui/material';
 import { useLayoutEffect, useRef } from 'react';
 import { focusSetpointHeading } from '../utils/introCard';
 import {
@@ -7,7 +7,6 @@ import {
     INTRO_HEADING,
     INTRO_SENTENCE,
 } from '../utils/wayIn';
-import { Panel } from './Panel';
 
 interface IntroCardProps {
     onPaste: () => void;
@@ -16,13 +15,9 @@ interface IntroCardProps {
     onDismiss: () => void;
 }
 
-/**
- * Above Target Output on a first visit: what the tool does and the ways in.
- * Paste from Factorio is the next step; an example and building by hand are the others.
- */
+/** The first-visit actions above Target Output. */
 export function IntroCard({ onPaste, onTryExample, onBuildByHand, onDismiss }: IntroCardProps) {
-    // when the card goes (hidden, or the build replaced) with the focus in it, the focus moves to the Target Output
-    // heading below it instead of falling to the page. Run before the card leaves the page, while the focus is still in it
+    // Move focus before the card unmounts so it does not fall to the page.
     const rootRef = useRef<HTMLElement>(null);
     useLayoutEffect(() => {
         const root = rootRef.current;
@@ -34,30 +29,59 @@ export function IntroCard({ onPaste, onTryExample, onBuildByHand, onDismiss }: I
     }, []);
 
     return (
-        <Panel
+        <Paper
             ref={rootRef}
             id="intro-card"
-            title={INTRO_HEADING}
-            actions={(
-                <IconButton size="small" onClick={onDismiss} aria-label={INTRO_BUTTONS.hide} sx={{ minWidth: 32, minHeight: 32 }}>
+            component="section"
+            aria-labelledby="intro-card-title"
+            variant="outlined"
+            sx={{
+                mb: 2,
+                p: { xs: 2, sm: 2.5 },
+                borderColor: 'var(--studio-frame)',
+                borderTop: '3px solid var(--studio-pulse)',
+                background: 'linear-gradient(110deg, var(--studio-head), var(--studio-panel) 68%)',
+                position: 'relative',
+            }}
+        >
+            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: { xs: 'wrap', lg: 'nowrap' }, justifyContent: 'space-between', gap: 2 }}>
+                <Box aria-hidden="true" sx={{ display: { xs: 'none', lg: 'block' }, flex: '0 0 92px' }}>
+                    <svg viewBox="0 0 92 64" width="92" height="64">
+                        <rect width="92" height="64" rx="7" fill="var(--studio-track)" />
+                        {[0, 1, 2].map(i => <g key={i} transform={`translate(0 ${12 + i * 16})`}>
+                            <path d="M7 4H85" stroke="var(--studio-grid)" />
+                            <rect x={9 + i * 8} width="16" height="8" rx="2" fill="var(--studio-pulse)" />
+                            <rect x={51 + i * 8} width="16" height="8" rx="2" fill="var(--studio-pulse)" />
+                        </g>)}
+                        <path d="M30 6h10l-5 6zM34 11h2v47h-2z" fill="var(--studio-accent)" />
+                    </svg>
+                </Box>
+                <Box sx={{ flex: '1 1 480px' }}>
+                    <Typography id="intro-card-title" component="h2" variant="h5" sx={{ fontWeight: 700, color: 'var(--studio-title)', mb: 0.75, letterSpacing: '-0.01em' }}>
+                        {INTRO_HEADING}
+                    </Typography>
+                    <Typography variant="body2" sx={{ color: 'var(--studio-secondary)', lineHeight: 1.5 }}>
+                        {INTRO_SENTENCE}
+                    </Typography>
+                </Box>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.25 }}>
+                    <Button variant="contained" color="secondary" size="medium" startIcon={<ContentPaste />} onClick={onPaste}
+                        sx={{ fontWeight: 700, px: 2, py: 0.85 }}>
+                        {INTRO_BUTTONS.paste}
+                    </Button>
+                    <Button variant="outlined" color="inherit" size="medium" startIcon={<Science />} onClick={onTryExample}
+                        sx={{ borderColor: 'var(--studio-control)', color: 'var(--studio-title)', fontWeight: 600, px: 2, py: 0.85, '&:hover': { borderColor: 'var(--studio-accent)', bgcolor: 'color-mix(in srgb, var(--studio-accent) 8%, transparent)' } }}>
+                        {INTRO_BUTTONS.example}
+                    </Button>
+                    <Button variant="text" color="inherit" size="medium" startIcon={<Build fontSize="small" />} onClick={onBuildByHand}
+                        sx={{ color: 'var(--studio-secondary)', '&:hover': { color: 'var(--studio-title)' } }}>
+                        {INTRO_BUTTONS.byHand}
+                    </Button>
+                </Box>
+                <IconButton size="small" onClick={onDismiss} aria-label={INTRO_BUTTONS.hide} sx={{ color: 'var(--studio-muted)', minWidth: 32, minHeight: 32 }}>
                     <Close fontSize="small" />
                 </IconButton>
-            )}
-        >
-            <Typography variant="body2" sx={{ mb: 1 }}>
-                {INTRO_SENTENCE}
-            </Typography>
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-                <Button variant="contained" color="secondary" startIcon={<ContentPaste />} onClick={onPaste}>
-                    {INTRO_BUTTONS.paste}
-                </Button>
-                <Button variant="outlined" color="inherit" onClick={onTryExample}>
-                    {INTRO_BUTTONS.example}
-                </Button>
-                <Button variant="text" color="inherit" onClick={onBuildByHand}>
-                    {INTRO_BUTTONS.byHand}
-                </Button>
             </Box>
-        </Panel>
+        </Paper>
     );
 }

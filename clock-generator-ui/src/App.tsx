@@ -1183,7 +1183,7 @@ function App() {
         <BuildSectionsContext value={sectionContext}>
         <PageProviders gameNames={gameNames} searchOnlyRecipes={searchOnlyRecipes} craftingMachines={craftingMachines} ruleTiming={ruleTiming}>
             <CssBaseline />
-            <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', pb: { xs: 'calc(72px + env(safe-area-inset-bottom))', sm: 'calc(48px + env(safe-area-inset-bottom))' } }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', '--footer-height': { xs: '56px', sm: '30px' } }}>
                 <PreviewBanner />
                 <AppBar position="sticky" ref={headerRef}>
                     {isInitialized && (
@@ -1211,6 +1211,7 @@ function App() {
                                 <WorkflowBar
                                     entryAction={paste}
                                     menu={menu}
+                                    hideStartNote={introVisible}
                                     identity={
                                         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center', minWidth: 0 }}>
                                             <Typography variant="subtitle1" component="h1" sx={{ minWidth: 0, fontWeight: 600 }}>
@@ -1345,9 +1346,11 @@ function App() {
                             <BuildPanel view={configView} onViewChange={setConfigView}>
                                 <PickupGeometrySummary build={config} onEdit={reviewPickup} busy={busy}
                                     backedUp={inputEnds === null ? null : inputEnds.infinite + inputEnds.unknown === 0 && inputEnds.dead_end > 0} />
-                                <BuildValidationPanel issues={validationIssues} machines={config.machines} belts={config.belts} chests={config.chests} inserters={config.inserters} outputTransfers={outputTransfers}
-                                    onApplyFix={handleInserterFix} fixUnavailable={fixUnavailable} onSwitchType={undoable.switchChestType} onEnableRemoval={undoable.enableChestRemoval}
-                                    onReview={goToTarget} onReviewInserter={editOutputInserter} recovery={conversionRecovery} conversionPending={conversionPending} onConvert={handleConvertRepeatedUnit} counts={targetCounts} />
+                                {!(introVisible && blankBuild) && (
+                                    <BuildValidationPanel issues={validationIssues} machines={config.machines} belts={config.belts} chests={config.chests} inserters={config.inserters} outputTransfers={outputTransfers}
+                                        onApplyFix={handleInserterFix} fixUnavailable={fixUnavailable} onSwitchType={undoable.switchChestType} onEnableRemoval={undoable.enableChestRemoval}
+                                        onReview={goToTarget} onReviewInserter={editOutputInserter} recovery={conversionRecovery} conversionPending={conversionPending} onConvert={handleConvertRepeatedUnit} counts={targetCounts} />
+                                )}
                                 {/* in the order a row's sources are made in: an inserter's machines, belts and chests are above it */}
                                 {configView === 'list' ? (
                                     <>
@@ -1553,34 +1556,19 @@ function App() {
                 <Box
                     component="footer"
                     sx={{
-                        position: 'fixed',
-                        bottom: 0,
-                        left: 0,
-                        right: 0,
-                        zIndex: theme => theme.zIndex.appBar,
-                        minHeight: { xs: 72, sm: 48 },
-                        py: 0.5,
-                        pb: 'calc(4px + env(safe-area-inset-bottom))',
-                        px: 2,
-                        display: 'flex',
-                        flexDirection: { xs: 'column', sm: 'row' },
-                        justifyContent: 'center',
-                        alignItems: 'center',
-                        gap: 1.5,
-                        rowGap: 0.5,
-                        bgcolor: 'background.paper',
-                        borderTop: 1,
-                        borderColor: 'divider',
+                        position: 'sticky', bottom: 0, zIndex: theme => theme.zIndex.appBar - 1,
+                        minHeight: 'var(--footer-height)', flexShrink: 0, px: 1, display: 'flex', flexWrap: 'wrap',
+                        justifyContent: 'center', alignItems: 'center', columnGap: 2,
+                        bgcolor: 'var(--studio-bar)', color: 'var(--studio-label)', borderTop: '1px solid var(--studio-frame)',
+                        '& .MuiButton-root': { textTransform: 'none', py: 0, px: 1, minHeight: 24, fontSize: 12.5, borderColor: 'var(--studio-control)' },
                     }}
                 >
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                        <Typography variant="body2" color="text.secondary">
-                            Created by <Link href="https://www.youtube.com/@abucnasty" target="_blank" rel="noopener noreferrer"
-                                color="inherit" underline="hover">abucnasty</Link>
-                        </Typography>
-                        <Button size="small" color="inherit" onClick={() => setChangelogOpen(true)} title="View changelog"
-                            sx={{ textTransform: 'none', minWidth: 0 }}>v{__APP_VERSION__}</Button>
-                    </Box>
+                    <Button variant="outlined" size="small" color="inherit" onClick={() => setChangelogOpen(true)} title="View changelog"
+                        sx={{ color: 'var(--studio-pulse)' }}>v{__APP_VERSION__} · Changelog</Button>
+                    <Typography sx={{ fontSize: 13 }}>
+                        Created by <Link href="https://www.youtube.com/@abucnasty" target="_blank" rel="noopener noreferrer"
+                            color="inherit" underline="always">abucnasty</Link>
+                    </Typography>
                     <Button
                         href="https://ko-fi.com/J6D4284EZ5"
                         target="_blank"

@@ -103,3 +103,40 @@ describe('the page\'s blueprint of a selected clock with no enable windows', () 
         expect({ installGuide: installGuide() !== null, copy: copyAction().length > 0 }).toEqual({ installGuide: true, copy: true });
     });
 });
+
+describe('the page footer', () => {
+    it.each(['Paste', 'Configure', 'Results'])('offers changelog, credits and support on %s', async (stage) => {
+        if (stage === 'Results') {
+            await generated(clock(false));
+        } else {
+            if (stage === 'Paste') localStorage.clear();
+            render(<MessageProvider><App /></MessageProvider>);
+            await act(async () => {});
+            expect(screen.queryByRole('region', { name: 'Make a clock for your build' }) !== null).toBe(stage === 'Paste');
+        }
+        const footer = within(screen.getByRole('contentinfo'));
+        const changelog = footer.getByRole('button', { name: `v${__APP_VERSION__} · Changelog` });
+        expect(footer.getByText(/Created by/).textContent).toBe('Created by abucnasty');
+        expect(footer.getByRole('link', { name: 'abucnasty' }).getAttribute('href')).toBe('https://www.youtube.com/@abucnasty');
+        expect(footer.getByRole('link', { name: 'Support me on Ko-fi' }).getAttribute('href')).toBe('https://ko-fi.com/J6D4284EZ5');
+        fireEvent.click(changelog);
+        expect(await screen.findByRole('dialog', { name: 'Changelog' })).toBeTruthy();
+    });
+});
+
+describe('the blank build introduction', () => {
+    it.each(['Build by hand', 'Hide this introduction'])('reveals Build check when choosing %s', async (action) => {
+        localStorage.clear();
+        const { container } = render(<MessageProvider><App /></MessageProvider>);
+        await act(async () => {});
+        const intro = screen.getByRole('region', { name: 'Make a clock for your build' });
+        expect({
+            buildCheck: container.querySelector('#build-validation') !== null,
+            startNote: container.querySelector('#workflow-block-reason') !== null,
+        }).toEqual({ buildCheck: false, startNote: false });
+        fireEvent.click(within(intro).getByRole('button', { name: action }));
+        expect(container.querySelector('#intro-card')).toBeNull();
+        expect(container.querySelector('#build-validation')).toBe(screen.getByRole('region', { name: 'Build check' }));
+        expect(container.querySelector('#workflow-block-reason')).not.toBeNull();
+    });
+});
