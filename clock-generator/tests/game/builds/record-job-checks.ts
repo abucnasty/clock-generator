@@ -18,6 +18,7 @@ import type { ClockAlternativesResult } from '../../../src/crafting/generate-blu
 import { SAMPLE_CHECKS } from './job-checks/samples';
 import { VARIANT_CHECKS } from './job-checks/variants';
 import { FIXTURE_CHECKS } from './job-checks/fixtures';
+import { FLUID_RECORDING_CHECKS } from './job-checks/fluid-recordings';
 
 /** What a check is given: the job's key, its config and the result the job generated */
 export interface JobCheckContext {
@@ -50,9 +51,6 @@ export interface JobCheckReport {
     failures: JobCheckFailure[];
 }
 
-/** The checks of each job, by job key (the record's file name without `.json`) */
-export const JOB_CHECKS: Record<string, JobCheck[]> = { ...SAMPLE_CHECKS, ...VARIANT_CHECKS, ...FIXTURE_CHECKS };
-
 const FLUID_CHECKS: JobCheck[] = [
     {
         name: 'the selected clock has a native fluid verdict',
@@ -69,6 +67,15 @@ const FLUID_CHECKS: JobCheck[] = [
         },
     },
 ];
+
+/** The checks of each job, by job key (the record's file name without `.json`) */
+export const JOB_CHECKS: Record<string, JobCheck[]> = {
+    ...SAMPLE_CHECKS,
+    ...VARIANT_CHECKS,
+    ...FIXTURE_CHECKS,
+    'fluid-iron-recording': [...FLUID_CHECKS, ...FLUID_RECORDING_CHECKS],
+    'fluid-copper-recording': [...FLUID_CHECKS, ...FLUID_RECORDING_CHECKS],
+};
 
 /** The files of the module, in the order they are hashed: this one, then those of job-checks/ by name */
 export function moduleFiles(): string[] {

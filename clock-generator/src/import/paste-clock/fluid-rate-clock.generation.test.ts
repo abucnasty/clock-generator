@@ -11,6 +11,7 @@ import { quiet } from "../../crafting/generate-blueprint-test-helpers";
 import { coreFluidCheck } from "../../crafting/plan/core-check";
 import { currentRunBackend, installRunBackend } from "../../crafting/plan/run-backend";
 import { withRunMemo } from "../../crafting/plan/run-memo";
+import { clockOfPlan, exportClock, unclockedRun } from "../../crafting/plan/unclocked-run";
 import { loopWindowsMargin, runClockOnBuild, simulateClockOnly, withTrialWiring } from "../../crafting/trial";
 import { OpenRange } from "../../data-types";
 import type { FactorioData } from "../../data/factorio-data-types";
@@ -58,6 +59,21 @@ function transfersOf(run: ReturnType<typeof runClockOnBuild> | ReturnType<typeof
 }
 
 describe("a molten setpoint through a passive caster pool", () => {
+    it("shares a decider only between scheduled arms with identical windows", async () => {
+        const config = await parseConfig(JSON.stringify(buildConfig("iron")));
+        const plan = unclockedRun(config, { logger: quiet });
+        const clock = clockOfPlan(plan);
+        const shared = clock.windows.get("inserter:1")!;
+        // Put the unwired arm first so it would otherwise represent the group.
+        const windows = new Map(["inserter:3", "inserter:1", "inserter:2"].map(id => [id, shared]));
+        const exported = exportClock(plan, clock, windows);
+        expect(exported.clock_windows["inserter:3"]).toEqual(exported.clock_windows["inserter:1"]);
+        expect(exported.schedule.inserter_combinators.map(group => group.inserter_ids)).toEqual([[1, 2]]);
+        const [group] = exported.schedule.inserter_combinators;
+        expect(exported.blueprint.entities.find(entity => entity.entity_number === group.entity_number)
+            ?.tags?.clock_generator.inserters).toEqual([1, 2]);
+    });
+
     it.each(["iron", "copper"] as const)("switches only the wired arms in the %s clock", async metal => {
         const config = await parseConfig(JSON.stringify(buildConfig(metal)));
         const clock = generateClockForConfig(config, { logger: quiet, verify_as_built: true });

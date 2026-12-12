@@ -12,6 +12,6 @@
     "inserter:1": "1-230,3001-3230,6001-6230,9001-9230,12001-12230,15001-15230,18001-18230,21001-21230,24001-24230,27001-27230,30001-30230,33001-33230"
   },
   "alternatives": [
-    {"id": "takt_batches_observed", "verdict": "stable", "holds": true, "rate": 15, "supply": null, "window_cycle_ticks": 36000, "wake_ups": null, "descriptions_cut": 0, "clock_sha256": "6a24cf78d752f1c20d28c02f56ca82deafe1a478c9f0a1d522ae649f915302f7", "windows_sha256": "0c215f43c5fae84029ec2fc361ed2ce8334fe4d15e3c3ade27bd5929f3a1ea5a", "results_sha256": "cf2ecb1853807b17dcd32d9146d7a4d3a133cec7eb775e30705a199a88ab79e3"}
+    {"id": "takt_batches_observed", "verdict": "stable", "holds": true, "rate": 15, "supply": null, "window_cycle_ticks": 36000, "wake_ups": null, "descriptions_cut": 0, "clock_sha256": "8ce6a3b62a5605ee7feeff1caf944f6491dcd9264bb89f425d8ac06b8c602b23", "windows_sha256": "0c215f43c5fae84029ec2fc361ed2ce8334fe4d15e3c3ade27bd5929f3a1ea5a", "results_sha256": "cf2ecb1853807b17dcd32d9146d7a4d3a133cec7eb775e30705a199a88ab79e3"}
   ]
 }

@@ -66,7 +66,7 @@ describe('runJobChecks', () => {
                 as_built: { fluid_balance: asBuilt === undefined ? undefined : { verdict: asBuilt } },
             } } }],
         } as unknown as ClockAlternativesResult);
-        const run = (result: ClockAlternativesResult) => runJobChecks('fluid-iron-recording', config, result);
+        const run = (result: ClockAlternativesResult) => runJobChecks('fluid-iron-sweep-001-plain', config, result);
         expect(run(fluidResult('Steady', 'Steady')).failures).toEqual([]);
         const report = run(judge === 'native' ? fluidResult(undefined, 'Steady') : fluidResult('Steady'));
         expect(report.failures).toHaveLength(1);
@@ -90,17 +90,22 @@ describe('the checks of the record jobs', () => {
         for (const { group, name } of fluidClockJobs()) {
             const key = `${group}-${name}`;
             expect(fs.existsSync(path.join(record, `${key}.json`)), `${key} is a job of the record`).toBe(true);
-            expect(runJobChecks(key, config, generated).ran).toEqual([
+            expect(runJobChecks(key, config, generated).ran).toEqual(expect.arrayContaining([
                 'the selected clock has a native fluid verdict',
                 'the selected clock has an as_built fluid verdict',
-            ]);
+            ]));
         }
     });
 
     it('hash the module\'s files by name, so that a changed or added check is another version', () => {
         const files = moduleFiles().map(file => path.relative(path.resolve(__dirname, '../game/builds'), file));
         expect(files[0]).toBe('record-job-checks.ts');
-        expect(files.slice(1)).toEqual(['job-checks/fixtures.ts', 'job-checks/samples.ts', 'job-checks/variants.ts']);
+        expect(files.slice(1)).toEqual([
+            'job-checks/fixtures.ts',
+            'job-checks/fluid-recordings.ts',
+            'job-checks/samples.ts',
+            'job-checks/variants.ts',
+        ]);
         expect(moduleSha256()).toMatch(/^[0-9a-f]{64}$/);
     });
 });
