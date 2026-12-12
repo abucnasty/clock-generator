@@ -296,7 +296,7 @@ impl States {
 
     /// `DrillStateTracker.onTick`, after the drill's mining: the tick before is recorded now, disabled where the drill is
     /// disabled in this tick, else what it showed then (`factorioDrillStateWhileEnabled`); `shown` is what it shows
-    /// while enabled at the end of this tick (working, or waiting for space while its target takes less than it holds)
+    /// while enabled at the end of this tick (working or waiting for space)
     pub fn drill_tick(&mut self, k: usize, tick: i64, disabled: bool, shown: u8) {
         if let Some((before, enabled_state)) = self.drill_before[k] {
             let state = if disabled { GAME_DISABLED } else { enabled_state };

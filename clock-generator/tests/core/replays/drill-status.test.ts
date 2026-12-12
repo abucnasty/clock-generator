@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { DrillStatusCode } from "../../../src/state/phase-codes";
-import { type DrillRow, loadRecording, rowsOf, statusName } from "../../game/mechanics/drill-status/recording";
+import { loadRecording, rowsOf, statusName } from "../../game/mechanics/drill-status/recording";
 import { askCorePart, type PartDrill, type PartStep } from "../core-part";
 
 /**
@@ -67,9 +67,6 @@ function simulate(entity: string, room: number | null, ticks: number, enabled: (
     };
 }
 
-const firstDropPulse = (rows: { out: number }[]) => rows.findIndex((row, index) => index > 0 && row.out > rows[index - 1].out) - 1;
-const lateBlock = (drill: string, rows: { t: number }[], row: { t: number }, rowStatus: (row: { t: number }) => string) =>
-    drill === "big" && rowStatus(row) === "working" && rowStatus(rows[row.t + 1]) === "waiting_for_space_in_destination";
 const TYPE = { burner: "burner-mining-drill", electric: "electric-mining-drill", big: "big-mining-drill" };
 /**
  * Core tick j is the recording's row j + LEAD: an electric drill moves its bar in its first tick, the game's first update
@@ -87,7 +84,7 @@ describe.each(["burner", "electric", "big"] as const)("the state the core record
         const run = simulate(TYPE[drill], null, ticks, tick => tick >= 2 && !inside(tick + LEAD - 3, WINDOWS));
         for (let tick = FIRST_ROW - LEAD; tick <= ticks - 2; tick++) {
             const row = rows[tick + LEAD];
-            expect(run.states[tick - 1] === "disabled_by_control_behavior", `tick ${tick}`).toBe(statusName(stops, row) === "disabled_by_control_behavior");
+            expect.soft(run.states[tick - 1], `row ${row.t}`).toBe(statusName(stops, row));
             expect(run.progress[tick - 1], `bar at tick ${tick}`).toBeCloseTo(row.progress, 5);
         }
     });
@@ -98,7 +95,8 @@ describe.each(["burner", "electric", "big"] as const)("the state the core record
         const run = simulate(TYPE[drill], null, ticks, tick => !inside(tick + LEAD - 1, WINDOWS));
         for (let tick = FIRST_ROW - LEAD; tick <= ticks - 2; tick++) {
             const row = rows[tick + LEAD];
-            expect(run.states[tick - 1] === "disabled_by_control_behavior", `tick ${tick}`).toBe(statusName(stops, row) === "disabled_by_script");
+            const shown = statusName(stops, row);
+            expect.soft(run.states[tick - 1], `row ${row.t}`).toBe(shown === "disabled_by_script" ? "disabled_by_control_behavior" : shown);
             expect(run.progress[tick - 1], `bar at tick ${tick}`).toBeCloseTo(row.progress, 5);
         }
     });
@@ -107,10 +105,9 @@ describe.each(["burner", "electric", "big"] as const)("the state the core record
         const rows = rowsOf(stops, `${drill}-chest-room`);
         const ticks = 1501 - LEAD;
         const run = simulate(TYPE[drill], 2, ticks, () => true);
-        const pulse = firstDropPulse(rows);
         for (let tick = FIRST_ROW - LEAD; tick <= ticks - 2; tick++) {
             const row = rows[tick + LEAD];
-            if (row.t !== pulse && !lateBlock(drill, rows, row, it => statusName(stops, it as DrillRow))) expect(run.states[tick - 1], `tick ${tick}`).toBe(statusName(stops, row));
+            expect.soft(run.states[tick - 1], `row ${row.t}`).toBe(statusName(stops, row));
             expect(run.out[tick - 1], `ore at tick ${tick}`).toBe(row.out);
         }
         expect(new Set(run.states)).toEqual(new Set(["working", "waiting_for_space_in_destination"]));
@@ -127,11 +124,11 @@ describe.each(["burner", "electric", "big"] as const)("the state the core record
             if (tick + LEAD === 801) return [{ container_take: { container: CHEST, item: "iron-ore", quantity: 100 } }];
             return [];
         });
-        const pulse = firstDropPulse(rows);
         for (let tick = FIRST_ROW - LEAD; tick <= ticks - 2; tick++) {
             const row = rows[tick + LEAD];
-            if (row.t === pulse || row.t === 800 || lateBlock(drill, rows, row, it => statusName(stops, it as DrillRow))) continue;
-            expect(run.states[tick - 1], `tick ${tick}`).toBe(statusName(stops, row));
+            // The probe takes ore before reading this row. The replay observes before the take.
+            if (row.t === 800) continue;
+            expect.soft(run.states[tick - 1], `row ${row.t}`).toBe(statusName(stops, row));
             expect(run.out[tick - 1], `ore at tick ${tick}`).toBe(row.out);
         }
     });
@@ -141,12 +138,10 @@ test("into a furnace that cannot craft a big drill stops at 114 ore and shows wa
     const rows = rowsOf(machine, "big-machine");
     const ticks = 3000;
     const run = simulate(TYPE.big, null, ticks, () => true, () => [], "machine");
-    const pulse = firstDropPulse(rows);
     for (let tick = FIRST_ROW - LEADS.big; tick <= ticks - 2; tick++) {
         const row = rows[tick + LEADS.big];
         expect(run.out[tick - 1], `ore at tick ${tick}`).toBe(row.out);
-        if (row.t === pulse || lateBlock("big", rows, row, it => statusName(machine, it as DrillRow))) continue;
-        expect(run.states[tick - 1], `tick ${tick}`).toBe(statusName(machine, row));
+        expect.soft(run.states[tick - 1], `row ${row.t}`).toBe(statusName(machine, row));
     }
     expect(run.out.at(-1)).toBe(114);
     expect(run.last.status).toBe(DrillStatusCode.WORKING);

@@ -880,6 +880,7 @@ struct Drill {
     out_per_tick: f64,
     /// A burner drill's energy a tick of work, in MJ (`burnerEnergyPerTick(drillEnergy(spec))`); none for an electric drill
     burner_per_tick: Option<f64>,
+    reports_chest_refusal: bool,
 }
 
 /// `burnerEnergyPerTick(drillEnergy(spec))` (entities/traits/energy.ts 161-176) of a burner drill: the usage with no
@@ -941,6 +942,7 @@ fn drill_of(data: &FactorioGameData, d: &DrillConfig) -> Res<Drill> {
         control: d.overrides.as_ref().and_then(|o| o.enable_control.clone()),
         out_per_tick,
         burner_per_tick,
+        reports_chest_refusal: matches!(d.kind.as_str(), "burner-mining-drill" | "electric-mining-drill"),
     })
 }
 

@@ -909,6 +909,9 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             control: if controlled { control_of(&d.id, &d.control, exact, plan)? } else { always() },
             // SuppliedBurnerEnergy: a drill that has not worked yet holds no energy
             energy: d.burner_per_tick.map(|per_tick| crate::world::SuppliedBurner { per_tick, buffer: 0.0 }),
+            attempted_drop: false,
+            last_update_blocked: false,
+            reports_chest_refusal: d.reports_chest_refusal,
         });
     }
     let n = inserters.len();

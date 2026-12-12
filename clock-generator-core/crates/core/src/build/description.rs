@@ -426,6 +426,10 @@ pub fn world_from_json(json: &Json) -> World {
                     control: control_of(d.at("control")),
                     // the exporter writes electric drills only
                     energy: None,
+                    reports_chest_refusal: true,
+                    // Older descriptions only carry the total successfully placed.
+                    attempted_drop: d.at("results_placed").f64() > 0.0,
+                    last_update_blocked: false,
                 })
                 .collect()
         })
