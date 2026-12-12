@@ -195,7 +195,7 @@ describe("the primary window cycle limit for observed windows", () => {
 
 describe("merging observed clocks after the hand room comparison", () => {
     const task = "derived";
-    const search_options = { ...options, confirmation_cut: false };
+    const search_options = { ...options, confirmation_cut: false as const };
 
     async function observedPair(cost_change: number) {
         const sample = await loadConfigFromFile(ConfigPaths.ELECTRIC_FURNACE_20);
