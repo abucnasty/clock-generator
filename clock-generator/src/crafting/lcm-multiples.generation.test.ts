@@ -118,6 +118,14 @@ test("keeps the 240-tick Copper Cable Fast clock when a longer repeat only tiles
     expect(alternatives.some(clock => /_lcm_/.test(clock.id))).toBe(false);
 });
 
+test("skips a verified Car Chest repeat whose only changed windows belong to a drill feeding the car", async () => {
+    const config = await loadConfigFromFile(ConfigPaths.IRON_PLATE_80_CAR_CHEST);
+    const { context, primary, tasks } = planClockAlternatives(config, { logger: quiet });
+    expect(context.window_cycle_ticks).toBe(288);
+    expect(tasks.map(task => task.id)).toContain("lcm-9");
+    expect(runClockAlternativeTask(config, context, "lcm-9", { logger: quiet }, [primary!.signature])).toBeNull();
+});
+
 test.each([
     { config: twin([5], 1.2), period: 800, computed: 1, repeats: [[2, 1600], [3, 2400]] },
     { config: twin([5], 960 / 801), period: 801, computed: 1, repeats: [[2, 1602]] },

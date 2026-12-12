@@ -610,8 +610,9 @@ type RepeatWindows = Pick<BlueprintGenerationResult, "clock_windows" | "unplanne
 
 const TILED_LCM_REPEAT = Symbol("tiled LCM repeat");
 
-/** Compare the enable windows, including drill windows and fuel windows on their own clocks. */
-function tilesPrimary(primary: RepeatWindows, repeat: RepeatWindows, ticks: number, multiplier: number): boolean {
+/** Compare enable windows and separate fuel clocks. Ignore only the specified entity windows. */
+function tilesPrimary(primary: RepeatWindows, repeat: RepeatWindows, ticks: number, multiplier: number,
+    ignoredWindows?: ReadonlySet<string>): boolean {
     const ownClocks = (clock: RepeatWindows) => Object.entries(clock.unplanned_inserter_clocks ?? {})
         .filter(([, control]) => control.own_clock);
     const primary_own = ownClocks(primary);
@@ -624,8 +625,10 @@ function tilesPrimary(primary: RepeatWindows, repeat: RepeatWindows, ticks: numb
 
     const reduce = (ranges: SerializableClockWindows[string]) =>
         OpenRange.reduceRanges(ranges.map(({ start, end }) => OpenRange.from(start, end)));
-    const primary_windows = Object.entries(primary.clock_windows).filter(([, ranges]) => ranges.length > 0);
-    if (primary_windows.length !== Object.values(repeat.clock_windows).filter(ranges => ranges.length > 0).length) return false;
+    const usedWindows = (clock: RepeatWindows) => Object.entries(clock.clock_windows)
+        .filter(([id, ranges]) => !ignoredWindows?.has(id) && ranges.length > 0);
+    const primary_windows = usedWindows(primary);
+    if (primary_windows.length !== usedWindows(repeat).length) return false;
     return primary_windows.every(([id, ranges]) => {
         const tiled = reduce(Array.from({ length: multiplier }, (_, index) => ranges.map(({ start, end }) =>
             ({ start: start + index * ticks, end: end + index * ticks }))).flat());
@@ -649,6 +652,8 @@ function lcmRepeatDefinitions(config: Config, context: ClockAlternativeContext, 
     const plan = context.lcm_repeat;
     if (plan === undefined || config.overrides?.lcm !== undefined || config.overrides?.terminal_swing_count !== undefined) return [];
     const { terminal_swing_count, computed_lcm } = plan;
+    const containerDrills = new Set(config.drills?.configs
+        .filter(drill => drill.target.type === "chest").map(drill => EntityId.forDrill(drill.id).id));
     return [2, 3].flatMap(multiplier => {
         const ticks = context.window_cycle_ticks * multiplier;
         if (observedWindowCycleExceedsLimit(ticks)) return [];
@@ -678,7 +683,8 @@ function lcmRepeatDefinitions(config: Config, context: ClockAlternativeContext, 
                 if (!preservesPlan(result)) {
                     throw new Error("The longer repeat did not preserve the primary output cycle plan.");
                 }
-                if (tilesPrimary(plan.primary, result, context.window_cycle_ticks, multiplier)) throw TILED_LCM_REPEAT;
+                // A different drill pulse alone does not justify a longer clock for a container-fed build.
+                if (tilesPrimary(plan.primary, result, context.window_cycle_ticks, multiplier, containerDrills)) throw TILED_LCM_REPEAT;
                 return { ...result, used_terminal_swing_count: terminal_swing_count };
             },
             no_shared_windows: true,
