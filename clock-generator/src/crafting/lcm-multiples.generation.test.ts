@@ -1,0 +1,182 @@
+import { expect, test, vi } from "vitest";
+import { ConfigPaths, ConfigSchema, loadConfigFromFile, type Config } from "../config";
+import { generateClockAlternatives, planClockAlternatives, runClockAlternativeTask, type ClockAlternative } from "./alternatives";
+import { gearSetpoint } from "../../tests/configs/fractional-setpoint";
+import { plannedTerminalSwingCount, plannedWithFractionalSwings } from "./sequence/cycle/output-cycle";
+import type { GenerateClockOptions } from "./plan/unclocked-run";
+import { disturbanceTrialOf, withExportedWiring } from "./trial";
+
+const quiet = { log() {}, warn() {}, error() {}, debug() {} };
+
+function twin(arms: number[], items_per_second = 2, cable_hand = 6, output_hand = 16): Config {
+    const deadEnd = (ingredient: string) => ({ ingredient, stack_size: 4, lane_end: { kind: "dead_end" } });
+    const belt = (id: number, item: string) => ({ id, type: "turbo-transport-belt", lanes: [deadEnd(item), deadEnd(item)] });
+    const pickup = (id: number) => ({ type: "belt", id, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" });
+    const chest = (id: number) => ({ type: "chest", id });
+    const machine = { type: "machine", id: 1 };
+    return ConfigSchema.parse({
+        setpoint: { item: "electronic-circuit", items_per_second, copies: 1 },
+        machines: [{ id: 1, recipe: "electronic-circuit", prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }],
+        belts: [belt(1, "iron-plate"), belt(2, "copper-plate")],
+        inserters: [
+            { id: 1, source: pickup(1), sink: chest(1), quality: "legendary", stack_size: 16, filters: ["iron-plate"] },
+            { id: 2, source: chest(1), sink: machine, quality: "legendary", stack_size: 16 },
+            { id: 3, source: chest(2), sink: machine, quality: "legendary", stack_size: cable_hand, filters: ["copper-cable"] },
+            { id: 4, source: machine, sink: chest(3), quality: "legendary", stack_size: output_hand, filters: ["electronic-circuit"] },
+            ...arms.map(id => ({ id, source: pickup(2), sink: machine, quality: "normal", stack_size: 16, filters: ["iron-plate"] })),
+        ].map(inserter => ({ ...inserter, prototype: "stack-inserter" })),
+        chests: [
+            { id: 1, type: "infinity-chest", item_filter: [] },
+            { id: 2, type: "infinity-chest", item_filter: [{ item_name: "copper-cable", request_count: 192 }] },
+            { id: 3, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
+        ],
+    });
+}
+
+const twins = [
+    { name: "twin-m1", arms: [5], lcm: 2, period: 960, output: 32, ceiling: 270.3 },
+    { name: "twin-m3", arms: [5, 6], lcm: 3, period: 1440, output: 48, ceiling: 472.8 },
+];
+
+function expectClockToHold(config: Config, clock: ClockAlternative, period: number, output: number): void {
+    const { result } = clock;
+    expect(result.simulation_duration.ticks).toBe(period);
+    expect(result.stability_check).toMatchObject({
+        expected_output_items: output,
+        as_built: { actual_output_items: output, holds: true, start_phases_checked: 12 },
+    });
+    expect(result.stability_check.as_built?.failed_start_offset).toBeUndefined();
+    expect(clock.verdict).toBe("stable");
+    expect(clock.assessment.items_per_second).toBe(2);
+
+    const planned = { ...config, overrides: { ...config.overrides, terminal_swing_count: plannedTerminalSwingCount(result.output_cycle_plan), lcm: result.used_lcm } };
+    const report = disturbanceTrialOf(withExportedWiring(planned, result), result.clock_windows, period, output, quiet);
+    expect(report.undisturbed).toMatchObject({ loss: { kind: "none" }, recovers: true });
+    expect(report.not_tried).toEqual([]);
+    expect(report.losses).toEqual(expect.arrayContaining([
+        expect.objectContaining({ loss: { kind: "supply", item: "iron-plate" }, recovers: true, expected_per_bin: output }),
+        expect.objectContaining({ loss: { kind: "supply", item: "copper-cable" }, recovers: true, expected_per_bin: output }),
+        expect.objectContaining({ loss: { kind: "output", item: "electronic-circuit" }, recovers: true, expected_per_bin: output }),
+    ]));
+}
+
+function expectRepeat(clock: ClockAlternative | undefined, lcm: number): asserts clock is ClockAlternative {
+    expect(clock, `missing one-swing Takt Batches clock at LCM ${lcm}`).toBeDefined();
+    expect(clock?.strategy.id).toBe("takt_batches");
+    expect(clock?.result).toMatchObject({ computed_lcm: 1, used_lcm: lcm, used_terminal_swing_count: 1 });
+    expect(plannedTerminalSwingCount(clock!.result.output_cycle_plan)).toBe(1);
+}
+
+test.each(twins)("recovers the original repeat with an explicit LCM on $name", ({ arms, lcm, period, output, ceiling }) => {
+    const config = { ...twin(arms), overrides: { lcm } };
+    const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });
+    const control = alternatives[selected_index];
+    expectRepeat(control, lcm);
+    expectClockToHold(config, control, period, output);
+    expect(Math.round(control.assessment.wake_ups_per_minute! * 10) / 10).toBe(ceiling);
+});
+
+test.each(twins)("automatically offers and selects a repeat on $name", ({ arms, lcm, period, output, ceiling }) => {
+    const config = twin(arms);
+    const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });
+    const witness = alternatives.find(({ result, strategy }) => strategy.id === "takt_batches"
+        && result.used_lcm === lcm && plannedTerminalSwingCount(result.output_cycle_plan) === 1);
+    expectRepeat(witness, lcm);
+    expectClockToHold(config, witness, period, output);
+    const witnessCost = witness.assessment.wake_ups_per_minute!;
+    expect(Number.isFinite(witnessCost)).toBe(true);
+    expect(Math.round(witnessCost * 10) / 10).toBeLessThanOrEqual(ceiling);
+
+    const selected = alternatives[selected_index];
+    if (selected !== witness) {
+        expect(selected.assessment.wake_ups_per_minute).toBeLessThan(witnessCost);
+        const selectedPeriod = selected.result.simulation_duration.ticks;
+        expectClockToHold(config, selected, selectedPeriod, selectedPeriod * 2 / 60);
+    }
+
+    const { context, primary, tasks } = planClockAlternatives(config, { logger: quiet });
+    expect(tasks.filter(task => task.id.startsWith("lcm-")).map(task => task.id)).toEqual(["lcm-2", "lcm-3"]);
+    const task = tasks.find(task => task.id === `lcm-${lcm}`);
+    expect(task?.only_when_needed).toBe(false);
+    const run = runClockAlternativeTask(config, context, task!.id, { logger: quiet }, [primary!.signature]);
+    const worker = run?.alternatives[0];
+    expectRepeat(worker, lcm);
+    expect(worker.id).toBe(witness.id);
+    expect(worker.result.clock_windows).toEqual(witness.result.clock_windows);
+    expect(worker.result.stability_check).toEqual(witness.result.stability_check);
+    expect(run?.parts?.find(part => part.alternative_id === worker.id)).toMatchObject({
+        window_cycle_ticks: period,
+        plan: { terminal_swing_count: 1, lcm },
+    });
+    expect(new Set(alternatives.map(clock => clock.id)).size).toBe(alternatives.length);
+});
+
+test.each([
+    { config: twin([5], 1.2), period: 800, computed: 1, repeats: [[2, 1600], [3, 2400]] },
+    { config: twin([5], 960 / 801), period: 801, computed: 1, repeats: [[2, 1602]] },
+    { config: twin([5], 2, 16, 8), period: 480, computed: 2, repeats: [[4, 960], [6, 1440]] },
+])("offers the in-bounds repeats at $period ticks with computed LCM $computed", ({ config, period, computed, repeats }) => {
+    const { context, primary, tasks } = planClockAlternatives(config, { logger: quiet });
+    expect(context.window_cycle_ticks).toBe(period);
+    expect(primary?.alternatives[0]?.result.computed_lcm).toBe(computed);
+    expect(tasks.filter(task => task.id.startsWith("lcm-")).map(task => task.id)).toEqual(repeats.map(([lcm]) => `lcm-${lcm}`));
+    for (const [lcm, ticks] of repeats) {
+        const result = runClockAlternativeTask(config, structuredClone(context), `lcm-${lcm}`, { logger: quiet })?.alternatives[0]?.result;
+        expect(result).toMatchObject({ simulation_duration: { ticks }, computed_lcm: computed, used_lcm: lcm });
+        expect(plannedTerminalSwingCount(result!.output_cycle_plan)).toBe(1);
+    }
+});
+
+const base = twin([5]);
+test.each([
+    { mode: "an explicit LCM", config: { ...base, overrides: { lcm: 1 } } },
+    { mode: "a forced swing count", config: { ...base, overrides: { terminal_swing_count: 1 } } },
+    { mode: "a fractional period", config: gearSetpoint() },
+    { mode: "fractional swing planning", config: gearSetpoint(), options: { fractional_swings: true } },
+] satisfies { mode: string; config: Config; options?: GenerateClockOptions }[])("adds no repeats for $mode", ({ mode, config, options }) => {
+    const { primary, tasks } = planClockAlternatives(config, { ...options, logger: quiet });
+    if (mode === "a fractional period") expect(primary?.alternatives[0]?.result.simulation_duration.exact_ticks?.denominator).toBe(4);
+    if (mode === "fractional swing planning") expect(plannedWithFractionalSwings(primary!.alternatives[0].result.output_cycle_plan)).toBe(true);
+    expect(tasks.filter(task => task.id.startsWith("lcm-"))).toEqual([]);
+});
+
+test("adds no repeats for a destroyed target", async () => {
+    const config = await loadConfigFromFile(ConfigPaths.IRON_ORE_VOIDER_400_EXACT_SPEED);
+    expect(config.setpoint.counts).toBe("destroyed");
+    expect(planClockAlternatives(config, { logger: quiet }).tasks.filter(task => task.id.startsWith("lcm-"))).toEqual([]);
+});
+
+test("adds no repeats for a fluid target", () => {
+    const config = ConfigSchema.parse({
+        setpoint: { item: "molten-iron", items_per_second: 75, copies: 1 },
+        machines: [{ id: 1, recipe: "iron-ore-melting", prototype: "foundry", crafting_speed: 4, productivity: 50 }],
+        inserters: ["iron-ore", "calcite"].map((item, index) => ({ id: index + 1, prototype: "bulk-inserter", quality: "normal",
+            stack_size: index === 0 ? 5 : 1, source: { type: "chest", id: index + 1 }, sink: { type: "machine", id: 1 }, filters: [item] })),
+        chests: ["iron-ore", "calcite"].map((item, index) => ({ id: index + 1, type: "infinity-chest",
+            item_filter: [{ item_name: item, request_count: 50 }] })),
+        belts: [],
+    });
+    expect(planClockAlternatives(config, { logger: quiet }).tasks.filter(task => task.id.startsWith("lcm-"))).toEqual([]);
+});
+
+test("adds no repeats after a primitive primary", () => {
+    // The generation project runs the CommonJS build. Supply a primitive result at a period where both repeats would fit.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const generation: typeof import("./generate-clock") = require("../../dist/crafting/generate-clock");
+    const result = generation.generateClockWithSwingBackoff(base, { logger: quiet, verify_as_built: true });
+    const make = vi.spyOn(generation, "generateClockWithSwingBackoff").mockReturnValue({
+        ...result,
+        primitive_round_robin_polling: {
+            strategy: "primitive-grouped", trigger: "initial-period-limit", requested_terminal_swing_count: 600,
+            terminal_swing_count: 1, grouped_cycles: 1, construction_key: "test composition", loop_refinement: false,
+            options: { share_windows: false, feeder_offset: 1, surplus_guard: false },
+        },
+    });
+    try {
+        const { context, tasks } = planClockAlternatives(base, { logger: quiet });
+        expect(context).toMatchObject({ primitive_tried: true, window_cycle_ticks: 480 });
+        expect(tasks.filter(task => task.id.startsWith("lcm-"))).toEqual([]);
+    } finally {
+        make.mockRestore();
+    }
+});

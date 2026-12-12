@@ -71,6 +71,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: count full repeats for wakeups and signals and prefer shorter otherwise equal clocks
 - ui: Check names the inserter whose blacklist leaves a steel chest empty
 - ui: pasting keeps belt lane items unknown while a drill or chest feed is unresolved
+- generation: tries clocks with longer window cycle times for fewer inserter wakeups
 - simulation: drills show waiting for space on the ticks the game does
 - generation: fluid clocks are judged with the plate arm and caster running free
 - simulation: machines start crafting at the correct time when fed directly by mining drills

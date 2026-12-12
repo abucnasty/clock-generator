@@ -39,6 +39,7 @@ import { isFluidSetpoint } from "../config/setpoint-check";
 import { collectingParts, coordinatedSourcesInputOf, type CheckedGroupedPart, type CoordinatedSourcesInput, type CoordinatedSourcesPart } from "./candidates/coordinated-sources-parts";
 import { coordinatedSourcesClock, onWindowCycles, withNotAdmitted, type NotAdmittedPart } from "./candidates/coordinated-sources";
 import { BlueprintGenerationResult, clockedByConfig, GenerateClockOptions, SimulationStabilityCheck, fractionalStartOf, fractionalSwingsOf, unclockedRun } from "./plan/unclocked-run";
+import { plannedTerminalSwingCount, plannedWithFractionalSwings } from "./sequence/cycle/output-cycle";
 import { EntityTransferCountMap } from "./sequence/cycle/swing-counts";
 import { currentRunMemo, withQuietSampledStarts, withRunMemo } from "./plan/run-memo";
 import { CodedError, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, noteClockLanes, noteClockRun, reasonOf, reasonOfError, timedMaker, withMakerLog, type MakerLogEvent } from "./maker-log";
@@ -187,6 +188,8 @@ export interface ClockAlternativeContext {
     primary_stable: boolean;
     /** Clock window cycle of the primary alternative */
     window_cycle_ticks: number;
+    /** The actual whole-swing plan of a primary that can seed longer repeats. */
+    lcm_repeat?: { terminal_swing_count: number; computed_lcm: number };
     /** The primary alternative's results come too rarely for whole hands in a window cycle: it is a clock of result windows */
     exhaust?: boolean;
     /** Round-Robin Polling with a shorter window cycle was tried for the primary alternative (its first plan's window cycle too long): it is not offered again */
@@ -261,6 +264,8 @@ export interface AlternativeDefinition {
     beside_sources?: StrategyRef;
     /** It offers another output count than the plan's: its clock's id says which (`_swings_N`) */
     offers_output_count?: true;
+    /** The effective LCM a longer repeat was planned at. */
+    repeat_lcm?: number;
     run: () => BlueprintGenerationResult;
     /** The config its clock is planned on, where that is not the one the alternatives are made for */
     planned_on?: Config;
@@ -599,6 +604,38 @@ const EVEN_HANDS_DESCRIPTION = "One enable window for each hand an inserter move
     + "halves of a build that do the same thing, get the same enable windows and share an enable window decider. Only offered "
     + "where every inserter takes from a machine or a chest and moves a whole number of hands each window cycle.";
 
+/** Try longer repeats at the same planner swing count, before any of them reaches simulation. */
+function lcmRepeatDefinitions(config: Config, context: ClockAlternativeContext, quiet: QuietAlternativeOptions): AlternativeDefinition[] {
+    const plan = context.lcm_repeat;
+    if (plan === undefined || config.overrides?.lcm !== undefined || config.overrides?.terminal_swing_count !== undefined) return [];
+    const { terminal_swing_count, computed_lcm } = plan;
+    return [2, 3].flatMap(multiplier => {
+        const ticks = context.window_cycle_ticks * multiplier;
+        if (observedWindowCycleExceedsLimit(ticks)) return [];
+        const lcm = computed_lcm * multiplier;
+        const planned_on = { ...config, overrides: { ...config.overrides, derive_clock_windows: false, terminal_swing_count, lcm } };
+        return [{
+            id: `lcm-${lcm}`,
+            label: `${TAKT_BATCHES}, ${multiplier}× repeat`,
+            description: `${TAKT_BATCHES} with a clock that repeats after ${lcm} output cycles, keeping the number of output swings each cycle.`,
+            strategy: "batched_swings",
+            repeat_lcm: lcm,
+            planned_on,
+            run: () => {
+                const result = generateClockForConfig(planned_on, {
+                    ...quiet, takt_window_room: { call: "higher_swings", swings: terminal_swing_count },
+                });
+                if (result.simulation_duration.ticks !== ticks || result.computed_lcm !== computed_lcm
+                    || plannedTerminalSwingCount(result.output_cycle_plan) !== terminal_swing_count) {
+                    throw new Error("The longer repeat did not preserve the primary output cycle plan.");
+                }
+                return { ...result, used_terminal_swing_count: terminal_swing_count };
+            },
+            no_shared_windows: true,
+        }];
+    });
+}
+
 function alternativeDefinitionsFor(
     config: Config,
     context: ClockAlternativeContext,
@@ -726,6 +763,7 @@ function alternativeDefinitionsFor(
             run: () => withSwings(lower, { ...quiet, takt_window_room: { call: "lower_swings", swings: lower } }),
             no_shared_windows: true as const,
         })),
+        ...lcmRepeatDefinitions(config, context, quiet),
         {
             id: "full-hand",
             label: nameOf("pitch_pickups"),
@@ -874,8 +912,9 @@ function runAlternative(
         const with_per_hand = per_hand === null ? run : { ...run, also: [...(run.also ?? []), per_hand] };
         return sharedRun(definition, with_per_hand, config, logger, report, assessed, verification_cache, settle_unstable);
     });
+    const planned_on = definition.repeat_lcm === undefined ? config : definition.planned_on ?? config;
     return made === null ? { run: null, ...(checked_grouped_parts.length > 0 && { composition_parts: checked_grouped_parts }) }
-        : { run: withParts(made, config, parts) };
+        : { run: withParts(made, planned_on, parts) };
 }
 
 /**
@@ -1472,7 +1511,16 @@ function planPrimaryAndTasks(
         without_loop_windows: () => primaryDefinition(config, { ...options, loop_windows: false }, options.on_progress_detail),
         without_in_loop_windows: () => primaryDefinition(config, { ...options, loop_windows: "out-of-loop" }, options.on_progress_detail),
     };
+    const terminal_swing_count = result === null ? undefined : plannedTerminalSwingCount(result.output_cycle_plan);
+    const { ticks, exact_ticks } = result?.simulation_duration ?? { ticks: 0 };
+    const can_repeat = result !== null && terminal_swing_count !== undefined && Number.isInteger(terminal_swing_count) && terminal_swing_count > 0
+        && Number.isInteger(ticks) && ticks > 0 && (exact_ticks === undefined || exact_ticks.denominator === 1)
+        && !observedWindowCycleExceedsLimit(ticks * 2)
+        && !plannedWithFractionalSwings(result.output_cycle_plan) && !isFluidSetpoint(config)
+        && config.setpoint.counts !== "destroyed" && result.exhaust === undefined && result.primitive_round_robin_polling === undefined
+        && config.overrides?.lcm === undefined && config.overrides?.terminal_swing_count === undefined;
     const context: ClockAlternativeContext = {
+        ...(can_repeat && { lcm_repeat: { terminal_swing_count, computed_lcm: result.computed_lcm } }),
         ...(result?.primitive_round_robin_polling === undefined ? {} : { secondary_planning: {
             source: "primitive-primary" as const, terminal_swing_count: result.primitive_round_robin_polling.terminal_swing_count } }),
         swings: result === null ? hand_refusal.terminal_swing_count : terminalCountForAlternativePlanning(result),

@@ -116,16 +116,17 @@ export function strategyListedAs(strategy: ClockStrategy, listing: ListingSettin
 /**
  * The id of an alternative, derived from the strategy and the settings of its clock (the maker that made it is `ClockAlternative.maker`):
  * the router's id for Coordinated Sources, else the strategy's, with `_observed` for the Takt Batches of the observed tuning method; then
- * `_swings_N` where the maker offers another output count than the plan's, `_shorter_window_cycle`, `_shared` or `_per_hand`, and
+ * `_swings_N` for another output count, `_lcm_N` for a longer repeat, then `_shorter_window_cycle`, `_shared` or `_per_hand`, and
  * `_subtick` for the subtick clock. Two clocks of one build with the same id are an error of the makers, found by `assertDistinctIds`.
  */
-export function alternativeIdOf(strategy: ClockStrategy, maker: { offers_output_count?: boolean }): string {
+export function alternativeIdOf(strategy: ClockStrategy, maker: { offers_output_count?: boolean; repeat_lcm?: number }): string {
     const cycle = (kind: WindowCycleSetting["kind"]) => strategy.settings.window_cycle.some(it => it.kind === kind);
     if (strategy.id === null) return strategy.routing.router;
     return [
         strategy.id,
         ...(strategy.id === "takt_batches" && strategy.tuning_method === "observed" ? ["observed"] : []),
         ...(maker.offers_output_count === true ? ["swings", String(strategy.output_swings)] : []),
+        ...(maker.repeat_lcm === undefined ? [] : ["lcm", String(maker.repeat_lcm)]),
         ...(cycle("shorter_window_cycle") ? ["shorter_window_cycle"] : []),
         ...(strategy.settings.shared_windows === "shared_enable_windows" ? ["shared"] : strategy.settings.shared_windows === "window_a_swing" ? ["per_hand"]
             : strategy.settings.shared_windows === "metered_takers" ? ["metered_takers"] : []),
