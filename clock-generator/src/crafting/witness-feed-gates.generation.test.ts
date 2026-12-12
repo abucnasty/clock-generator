@@ -159,30 +159,32 @@ it("rejects narrow producer windows in settled and drained runs and accepts the 
     const protectedWindows = witnessWindows(programFor(oracle.masks));
     const sample = (windows: Map<string, OpenRange[]>, options: ClockTrialOptions) =>
         withTickPurpose("long_run", () => runClockOnBuild(build, windows, period, quiet, {
-            machine_stock: true, stock_detail: "full", factorio_states: false, without_transitions: true, ...options,
+            machine_stock: true, stock_detail: "full", factorio_states: false, without_transitions: true, record_histories: false, ...options,
         }));
     function gridStart(run: ReturnType<typeof runClockOnBuild>) {
         const table = run.timetable!.find(row => row.inserter_id === "inserter:7")!;
         expect(table.error).toBeNull();
         return period - table.positionAt(table.last_tick + 1 - run.machine_stock!.ticks);
     }
-    const reference = sample(new Map([...protectedWindows].filter(([id]) => terminal.has(id))),
-        { record_timetable: true, simulate_window_cycles: 4 });
-    const refStock = reference.machine_stock!;
-    const refStart = gridStart(reference);
     const ceiling = new Map<string, number>();
-    expect(intermediateStarvation(refStock, refStart, refStart + 2 * period, pairs, ceiling)).toBeNull();
-    const producers = new Set(pairs.flatMap(pair => [...pair.producers]));
-    const boundary = 2 * period - 1;
-    const start_stock = Object.fromEntries(refStock.machines.map(row => {
-        const empty = producers.has(row.machine_id);
-        const items = Object.fromEntries(Object.entries({ ...row.outputs, ...row.inputs }).map(([item, values]) =>
-            [item, empty ? 0 : values[boundary]]));
-        return [row.machine_id, { items, crafting_progress: empty ? 0 : Math.max(0, row.crafting_progress[boundary]),
-            bonus_progress: empty ? 0 : Math.max(0, row.bonus_progress[boundary]) }];
-    }));
+    const start_stock = (() => {
+        const reference = sample(new Map([...protectedWindows].filter(([id]) => terminal.has(id))),
+            { record_timetable: true, simulate_window_cycles: 4 });
+        const refStock = reference.machine_stock!;
+        const refStart = gridStart(reference);
+        expect(intermediateStarvation(refStock, refStart, refStart + 2 * period, pairs, ceiling)).toBeNull();
+        const producers = new Set(pairs.flatMap(pair => [...pair.producers]));
+        const boundary = 2 * period - 1;
+        return Object.fromEntries(refStock.machines.map(row => {
+            const empty = producers.has(row.machine_id);
+            const items = Object.fromEntries(Object.entries({ ...row.outputs, ...row.inputs }).map(([item, values]) =>
+                [item, empty ? 0 : values[boundary]]));
+            return [row.machine_id, { items, crafting_progress: empty ? 0 : Math.max(0, row.crafting_progress[boundary]),
+                bonus_progress: empty ? 0 : Math.max(0, row.bonus_progress[boundary]) }];
+        }));
+    })();
 
-    const proof = (run: ReturnType<typeof runClockOnBuild>, begin: number, count: number) => {
+    const proof = (run: ReturnType<typeof runClockOnBuild>, begin: number, count: number, checkStarvation = true) => {
         const stock = run.machine_stock!;
         const end = begin + count * period;
         expect(stock.ticks).toBeGreaterThanOrEqual(end);
@@ -193,21 +195,30 @@ it("rejects narrow producer windows in settled and drained runs and accepts the 
             for (let tick = from; tick < from + period; tick++) landed += Math.max(0, held[tick - 1] - held[tick]);
             return landed !== items;
         })).filter(Boolean).length;
-        const starved = pairs.flatMap(pair => {
+        const starved = checkStarvation ? pairs.flatMap(pair => {
             const miss = intermediateStarvation(stock, begin, end, [pair], ceiling);
             return miss === null ? [] : [miss];
-        });
+        }) : [];
         return { bins: count, badBins, starved };
     };
     const previousWindows = new Map([...withNarrowProducers(protectedWindows), ...witnessWindows(programFor(oracle.wideTerminalMasks))]);
     for (const [name, windows] of [["narrow", previousWindows], ["protected", protectedWindows]] as const) {
-        const physical = sample(windows, { record_timetable: true, simulate_window_cycles: 42 });
-        const settled = proof(physical, gridStart(physical), 40);
-        const drained = sample(windows, { warmup_window_cycles: 0, start_stock, simulate_window_cycles: 15 });
-        expect(drained.clock_tick_at_start).toBe(0);
-        expect(drained.timetable).toBeUndefined();
-        const fromDrained = proof(drained, 2 * period, 12);
+        const settledOutput = (() => {
+            const physical = sample(windows, { stock_detail: "loop-windows", record_timetable: true, simulate_window_cycles: 42 });
+            return proof(physical, gridStart(physical), 40, false).badBins;
+        })();
+        const settled = (() => {
+            const margin = sample(windows, { record_timetable: true, simulate_window_cycles: 14 });
+            return proof(margin, gridStart(margin), 12);
+        })();
+        const fromDrained = (() => {
+            const drained = sample(windows, { warmup_window_cycles: 0, start_stock, simulate_window_cycles: 15 });
+            expect(drained.clock_tick_at_start).toBe(0);
+            expect(drained.timetable).toBeUndefined();
+            return proof(drained, 2 * period, 12);
+        })();
         if (name === "narrow") {
+            expect(settledOutput).toBe(0);
             expect(settled.badBins).toBe(0);
             expect(settled.starved.map(({ sink, item, maxRun }) => [sink, item, maxRun])).toEqual([
                 ["machine:3", "superconductor", 30], ["machine:5", "superconductor", 30],
@@ -215,10 +226,11 @@ it("rejects narrow producer windows in settled and drained runs and accepts the 
             expect(fromDrained.badBins).toBeGreaterThanOrEqual(1);
             expect(Math.max(...fromDrained.starved.map(row => row.maxRun))).toBe(50);
         } else {
-            expect(settled).toEqual({ bins: 40, badBins: 0, starved: [] });
+            expect(settledOutput).toBe(0);
+            expect(settled).toEqual({ bins: 12, badBins: 0, starved: [] });
             expect(fromDrained).toEqual({ bins: 12, badBins: 0, starved: [] });
         }
-        console.log(JSON.stringify({ masks: name, settled, fromDrained }));
+        console.log(JSON.stringify({ masks: name, settledOutput, settled, fromDrained }));
     }
 });
 
@@ -228,7 +240,7 @@ it("widens or opens a peer group when a settled run exposes starvation from a pr
     const replay = vi.spyOn(trial, "runClockOnBuild").mockImplementation((build, windows, cycle, logger, options, clocks) => {
         // Keep the candidate windows without retaining the full recordings in the spy.
         replay.mockClear();
-        if (options?.simulate_window_cycles === 42 && options.stock_detail === "full") {
+        if (options?.simulate_window_cycles === 14 && options.stock_detail === "full") {
             candidates.push(windows);
             if (candidates.length === 1) return run(build, withNarrowProducers(windows), cycle, logger, options, clocks);
         }

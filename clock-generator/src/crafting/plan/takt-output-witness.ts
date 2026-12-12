@@ -31,6 +31,7 @@ import { checkedClock, clockBeltOf, fractionalStartOf, fractionalSwingsOf, setFr
 import type { BlueprintGenerationResult, GenerateClockOptions, MachineStartStock, TrialRun, UnclockedRun } from "./unclocked-run";
 
 const SETTLED_BINS = 40;
+const SETTLED_MARGIN_BINS = 12;
 const DRAINED_WARMUP_BINS = 2;
 const DRAINED_SETTLED_BINS = 12;
 
@@ -270,23 +271,28 @@ export function outputWitnessClock(plan: UnclockedRun, options: GenerateClockOpt
         return replay.machine_stock;
     };
 
-    const reference = withTickPurpose("planning", () => runClockOnBuild(own.config, windows, period, logger,
+    let reference: TrialRun | undefined = withTickPurpose("planning", () => runClockOnBuild(own.config, windows, period, logger,
         { ...recording, stock_detail: "full", record_timetable: run.inserter_clocks.size === 0, simulate_window_cycles: 4 }, run.inserter_clocks));
     if (reference.clock_tick_at_start === undefined || reference.clock_tick_at_start % period !== 0) {
         return witnessRefusal("The output reference is missing a whole-cycle stock boundary.");
     }
-    const stock = audit("planning", reference, windows, 1, 2);
-    const held = new Map(stock.inserters.map(arm => [arm.inserter_id, arm.held]));
-    if (reference.stability_check.full_output_chests?.length || exportShortfallsOfRun(exported, held,
-        { first_tick: period, bin_ticks: period, ticks: stock.ticks, count: 2, proven: false }).length > 0) {
-        return witnessRefusal("The settled output did not reach the build's exports.");
-    }
-    const feeds = activeFeeds(stock, outputs, auxiliary, upstream);
+    const { feeds, settled_boundaries, recorded_ticks } = (() => {
+        const stock = audit("planning", reference, windows, 1, 2);
+        const held = new Map(stock.inserters.map(arm => [arm.inserter_id, arm.held]));
+        if (reference.stability_check.full_output_chests?.length || exportShortfallsOfRun(exported, held,
+            { first_tick: period, bin_ticks: period, ticks: stock.ticks, count: 2, proven: false }).length > 0) {
+            return witnessRefusal("The settled output did not reach the build's exports.");
+        }
+        return {
+            feeds: activeFeeds(stock, outputs, auxiliary, upstream),
+            settled_boundaries: [boundaryAt(stock, period - 1), boundaryAt(stock, 2 * period - 1), boundaryAt(stock, 3 * period - 1)] as const,
+            recorded_ticks: stock.ticks,
+        };
+    })();
     const left_open = new Map<string, AlwaysOnReason>([...feeds.keys()].filter(id => !run.always_enabled_by_config.has(id))
         .map(id => [id, { kind: "output-witness" }]));
-    const settled_boundaries = [boundaryAt(stock, period - 1), boundaryAt(stock, 2 * period - 1), boundaryAt(stock, 3 * period - 1)] as const;
     const candidate: UnclockedRun = { ...own, run: { ...own.run, final_history: reference.transfer_history,
-        recorded_duration: Duration.ofTicks(stock.ticks), state_transition_history: reference.serializable_state_transition_history,
+        recorded_duration: Duration.ofTicks(recorded_ticks), state_transition_history: reference.serializable_state_transition_history,
         stability_check: { holds: true, actual_output_items: expected, expected_output_items: expected, used_lcm: run.recipe_lcm } } };
     const checkedOptions = { ...options, loop_windows: false as const, verify_as_built: true };
     const result = checkedClock(candidate, { windows, belt: clockBeltOf(config, registry, windows),
@@ -323,7 +329,7 @@ export function outputWitnessClock(plan: UnclockedRun, options: GenerateClockOpt
     }));
     const built = withExportedWiring(config, result);
     const replayOf = (shift: number, cycles: number) => runClockOnBuild(built, final, period, logger,
-        { ...recording, without_transitions: true, stock_detail: "loop-windows", main_clock_shift: shift, simulate_window_cycles: cycles }, clocked);
+        { ...recording, without_transitions: true, record_histories: false, stock_detail: "loop-windows", main_clock_shift: shift, simulate_window_cycles: cycles }, clocked);
     withTickPurpose("long_run", () => {
         const replay = replayOf(0, SETTLED_BINS + 2);
         activeFeeds(audit("replay", replay, final, 1, SETTLED_BINS), outputs, auxiliary, feeds, 0);
@@ -332,7 +338,7 @@ export function outputWitnessClock(plan: UnclockedRun, options: GenerateClockOpt
     for (const shift of start_shifts) {
         withTickPurpose("start_phase", () => {
             const first = runClockOnBuild(built, final, period, logger, { ...swings, main_clock_shift: shift,
-                factorio_states: false, without_transitions: true }, clocked);
+                factorio_states: false, without_transitions: true, record_histories: false }, clocked);
             if (!first.stability_check.holds || first.stability_check.actual_output_items !== expected) {
                 return witnessRefusal("The output clock did not reach its exact target from a sampled start.", { shift });
             }
@@ -344,7 +350,10 @@ export function outputWitnessClock(plan: UnclockedRun, options: GenerateClockOpt
     const witness: Witness = { plan: candidate, options: checkedOptions, terminal, feeds, settled_boundaries,
         result: { ...result, output_witness: { terminal: ledger, settled_bins: SETTLED_BINS, start_shifts } } };
     if (run.inserter_clocks.size !== 0 || result.chest_drills?.length || period < 4) return witness;
-    return { ...witness, compiled: compileSupplyWindows(witness, graph.graph, reference, (replay, driven, cycles, shift, firstCycle = 1) => {
+    const supply = prepareSupplyInputs(witness, graph.graph, reference);
+    reference = undefined;
+    if (supply === null) return witness;
+    return { ...witness, compiled: compileSupplyWindows(witness, supply, (replay, driven, cycles, shift, firstCycle = 1) => {
         activeFeeds(audit("replay", replay, driven, firstCycle, cycles, shift), outputs, auxiliary, feeds, shift);
     }) };
 }
@@ -614,26 +623,36 @@ function failedFeed(run: TrialRun, drafts: readonly FeedDraft[], masks: Readonly
     return incoming.length === 1 ? { draft: incoming[0], phase: maskPhase(opening) } : null;
 }
 
-function compileSupplyWindows(witness: Witness, graph: PlannerGraph, reference: TrialRun,
-    audit: (run: TrialRun, driven: Map<string, OpenRange[]>, cycles: number, shift: number, firstCycle?: number) => void): BlueprintGenerationResult | undefined {
-    const { plan, options, terminal, result } = witness;
-    const { config, logger, run } = plan;
-    const { ticks: period, exact_ticks } = run.duration;
+interface SupplyInputs {
+    master: string;
+    outputMasks: ReadonlyMap<string, Uint8Array>;
+    drafts: FeedDraft[];
+    terminalIntermediateInputs: readonly IntermediateInput[];
+    referenceMaxZero: ReadonlyMap<string, number>;
+    drainedCycles: number;
+    drainedStock: Record<string, MachineStartStock> | undefined;
+    referenceWakes: number;
+    candidates: readonly WitnessBus[];
+}
+
+function prepareSupplyInputs(witness: Witness, graph: PlannerGraph, reference: TrialRun): SupplyInputs | null {
+    const { plan: { config, logger, run }, terminal } = witness;
+    const period = run.duration.ticks;
     const master = terminal.keys().next().value!;
     const grid = settledGrid(reference, master, period);
-    if (grid === null || grid.first + 2 * period > grid.stock.ticks) return;
+    if (grid === null || grid.first + 2 * period > grid.stock.ticks) return null;
     const outputMasks = new Map([...terminal].map(([id, row]) => [id, row.effective]));
-    if (!nativeMatches(reference, outputMasks, master, period)) return;
+    if (!nativeMatches(reference, outputMasks, master, period)) return null;
     const terminalBuses = new Map<string, WitnessBus>();
     for (const [id, { effective, ledger }] of terminal) {
         const bus = terminalWitnessBus(effective, ledger.hands);
-        if (bus === null) return;
+        if (bus === null) return null;
         terminalBuses.set(id, bus);
     }
     const drafts = draftFeeds(witness, graph, reference, grid, terminalBuses, period);
     logger.debug(`Supply clock inputs: ${JSON.stringify([[...terminalBuses], drafts.map(draft =>
         [draft.arm, draft.bus, "width" in draft.kind ? draft.kind.width : draft.kind.direct.removed.length])])}`);
-    if (drafts.length === 0) return;
+    if (drafts.length === 0) return null;
     const { intermediateMachines, terminalIntermediateInputs } = intermediateSupplyOf(witness);
     const referenceEnd = grid.first + 2 * period;
     const referenceMaxZero = new Map(terminalIntermediateInputs.map(({ sink, item }) => {
@@ -648,12 +667,21 @@ function compileSupplyWindows(witness: Witness, graph: PlannerGraph, reference: 
                 ? { items: Object.fromEntries(Object.keys(items).map(item => [item, 0])), crafting_progress: 0, bonus_progress: 0 }
                 : { items, crafting_progress: Math.max(0, row.crafting_progress), bonus_progress: Math.max(0, row.bonus_progress) }];
         })) : undefined;
-    const ends = inserterEnds(config);
-    const referenceWakes = wakeUpsOfStock({ ...grid.stock, ticks: referenceEnd }, ends, grid.first).wake_ups_per_minute;
+    const referenceWakes = wakeUpsOfStock({ ...grid.stock, ticks: referenceEnd }, inserterEnds(config), grid.first).wake_ups_per_minute;
     const candidates = [...terminalBuses.values(), ...drafts.map(draft => draft.bus)];
+    return { master, outputMasks, drafts, terminalIntermediateInputs, referenceMaxZero, drainedCycles, drainedStock, referenceWakes, candidates };
+}
+
+function compileSupplyWindows(witness: Witness, supply: SupplyInputs,
+    audit: (run: TrialRun, driven: Map<string, OpenRange[]>, cycles: number, shift: number, firstCycle?: number) => void): BlueprintGenerationResult | undefined {
+    const { plan, options, terminal, result } = witness;
+    const { config, logger, run } = plan;
+    const { ticks: period, exact_ticks } = run.duration;
+    const { master, outputMasks, drafts, terminalIntermediateInputs, referenceMaxZero, drainedCycles, drainedStock, referenceWakes, candidates } = supply;
+    const ends = inserterEnds(config);
     const swings = fractionalSwingsOf(run.output_cycle_plan, exact_ticks);
-    const record = { ...swings, machine_stock: true, stock_detail: "full", record_timetable: true, without_transitions: true,
-        timeline_recording: { window_cycle_ticks: period, max_ticks: 0 } } as const;
+    const record = { ...swings, machine_stock: true, stock_detail: "full", factorio_states: false, record_timetable: true,
+        without_transitions: true, record_histories: false, timeline_recording: { window_cycle_ticks: period, max_ticks: 0 } } as const;
     // Both long checks read stock rather than transfer history.
     const gateRecord = { ...swings, machine_stock: true, stock_detail: "full", factorio_states: false,
         without_transitions: true, record_histories: false } as const;
@@ -700,13 +728,17 @@ function compileSupplyWindows(witness: Witness, graph: PlannerGraph, reference: 
                 return false;
             }
         };
-        const screen = withTickPurpose("planning", () => sample(0, 4));
-        const checkedGrid = settledGrid(screen, master, period);
-        if (checkedGrid === null || !nativeMatches(screen, masks, master, period)) return;
-        const wakes = wakeUpsOfStock({ ...checkedGrid.stock, ticks: checkedGrid.first + 2 * period }, ends, checkedGrid.first).wake_ups_per_minute;
-        let miss: ReturnType<typeof failedFeed> = null;
-        let failed = !check(screen, 2, 0);
-        if (failed) miss = failedFeed(screen, drafts, masks, witness, master, period, 0, false);
+        const screened = withTickPurpose("planning", () => {
+            const screen = sample(0, 4);
+            const checkedGrid = settledGrid(screen, master, period);
+            if (checkedGrid === null || !nativeMatches(screen, masks, master, period)) return null;
+            const wakes = wakeUpsOfStock({ ...checkedGrid.stock, ticks: checkedGrid.first + 2 * period }, ends, checkedGrid.first).wake_ups_per_minute;
+            const failed = !check(screen, 2, 0);
+            return { wakes, failed, miss: failed ? failedFeed(screen, drafts, masks, witness, master, period, 0, false) : null };
+        });
+        if (screened === null) return;
+        const { wakes } = screened;
+        let { failed, miss } = screened;
         for (const shift of start_shifts) {
             if (failed) break;
             const first = withTickPurpose("start_phase", () => sample(shift));
@@ -727,20 +759,34 @@ function compileSupplyWindows(witness: Witness, graph: PlannerGraph, reference: 
             if (!(wakes < referenceWakes)) return;
             const checked = withTickPurpose("long_run", () => {
                 const physical = runClockOnBuild(config, windows, period, logger, {
-                    ...gateRecord, record_timetable: true, simulate_window_cycles: SETTLED_BINS + 2,
+                    ...gateRecord, stock_detail: "loop-windows", record_timetable: true, simulate_window_cycles: SETTLED_BINS + 2,
                 }, run.inserter_clocks);
                 const physicalGrid = settledGrid(physical, master, period);
                 if (physicalGrid === null) return;
                 const span = { begin: physicalGrid.first, end: physicalGrid.first + SETTLED_BINS * period };
                 if (span.end > physicalGrid.stock.ticks) return;
-                const starved = intermediateStarvation(physicalGrid.stock, span.begin, span.end, terminalIntermediateInputs, referenceMaxZero);
-                const ok = check(physical, SETTLED_BINS, 0);
-                if (starved !== null) {
-                    logger.debug(`Supply clock ran short of ${starved.item} at ${starved.sink} in the settled run.`);
-                    const phase = phaseOf(starved.firstStarvedTick - physicalGrid.first, period);
-                    return { miss: starvationFeed(starved, drafts, masks, witness.feeds, phase) };
-                }
-                return ok ? null : { miss: failedFeed(physical, drafts, masks, witness, master, period, 0, false, span) };
+                return check(physical, SETTLED_BINS, 0)
+                    ? null
+                    : { miss: failedFeed(physical, drafts, masks, witness, master, period, 0, false, span) };
+            });
+            if (checked === undefined) return;
+            failed = checked !== null;
+            miss = checked?.miss ?? null;
+        }
+        if (!failed && terminalIntermediateInputs.length > 0) {
+            const checked = withTickPurpose("long_run", () => {
+                const margin = runClockOnBuild(config, windows, period, logger, {
+                    ...gateRecord, record_timetable: true, simulate_window_cycles: SETTLED_MARGIN_BINS + 2,
+                }, run.inserter_clocks);
+                const marginGrid = settledGrid(margin, master, period);
+                if (marginGrid === null) return;
+                const span = { begin: marginGrid.first, end: marginGrid.first + SETTLED_MARGIN_BINS * period };
+                if (span.end > marginGrid.stock.ticks) return;
+                const starved = intermediateStarvation(marginGrid.stock, span.begin, span.end, terminalIntermediateInputs, referenceMaxZero);
+                if (starved === null) return null;
+                logger.debug(`Supply clock ran short of ${starved.item} at ${starved.sink} in the settled run.`);
+                const phase = phaseOf(starved.firstStarvedTick - marginGrid.first, period);
+                return { miss: starvationFeed(starved, drafts, masks, witness.feeds, phase) };
             });
             if (checked === undefined) return;
             failed = checked !== null;
@@ -777,8 +823,8 @@ function compileSupplyWindows(witness: Witness, graph: PlannerGraph, reference: 
         if (!failed) {
             const coldConfig: Config = { ...config, overrides: { ...config.overrides, judged_start: "cold" } };
             const cold = withTickPurpose("planning", () => runClockOnBuild(coldConfig, windows, period, logger, {
-                ...swings, warmup_window_cycles: 0, observation_ticks: 6, record_timetable: true,
-                counter_runs_through: true, without_transitions: true,
+                ...swings, warmup_window_cycles: 0, observation_ticks: 6, factorio_states: false, record_timetable: true,
+                counter_runs_through: true, without_transitions: true, record_histories: false,
             }, run.inserter_clocks));
             const coldFailure = [...masks].find(([id, bits]) => {
                 const table = cold.timetable?.find(row => row.inserter_id === id);
