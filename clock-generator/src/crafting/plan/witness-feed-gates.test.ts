@@ -95,8 +95,11 @@ describe("compiled feed bands", () => {
     });
 });
 
-it("uses the first tick beyond the reference shortage and the longest shortage within the span", () => {
-    const pair = { sink: "consumer", item: "ingredient", producers: new Set(["producer"]) };
+it.each([
+    { feed: "producer", producers: new Set(["producer"]) },
+    { feed: "belt", producers: new Set<string>() },
+])("uses the reference shortage ceiling for a $feed input", ({ producers }) => {
+    const pair = { sink: "consumer", item: "ingredient", producers };
     const stock: StockRecording = { ticks: 12, inserters: [], machines: [{
         machine_id: pair.sink, recipe: "product", inputs: { ingredient: [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0] },
         outputs: {}, status: [], products_finished: [], crafts_started: [], crafting_progress: [], bonus_progress: [],
