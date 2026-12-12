@@ -167,7 +167,14 @@ describe('recommendationReason', () => {
         const pick = clock('fewer', { wake_ups_per_minute: 452, signals_per_minute: 100, recovery_window_cycles: 10 });
         const more = clock('more', { wake_ups_per_minute: 452, signals_per_minute: 138, recovery_window_cycles: 6 });
         sentences(recommendationReason([more, pick], 1, true, false),
-            'Fewest wakeups of the clocks that keep making 240/s and go back to it after a stop.' + RECOMMENDED_COPY.tieOnSignals(1));
+            'Fewest wakeups of the clocks that keep making 240/s and go back to it after a stop.' + RECOMMENDED_COPY.tieOnSignals(1, true));
+    });
+
+    it('credits the signal count when neither clock has a wakeup count', () => {
+        const fewer = clock('fewer', { wake_ups_per_minute: null, signals_per_minute: 100 });
+        const more = clock('more', { wake_ups_per_minute: null, signals_per_minute: 138 });
+        sentences(reason([more, fewer]), wakeUpsNotCounted(recovering)
+            + ' One other clock is level with it on the earlier ranking rules, so the one with fewer signals was picked.');
     });
 
     it('explains the saved recovery cycle count when the clocks tie on wakeups and signals', () => {

@@ -75,8 +75,8 @@ export const RECOMMENDED_COPY = {
     tieOnWakeUpsUncounted: (others: number) =>
         ` ${othersText(others)} on the earlier ranking rules, so the enable window count decided. `
         + 'The ranking excludes the extra enable windows that only cut wakeups. The table includes them.',
-    tieOnSignals: (others: number) =>
-        ` ${othersText(others)} on wakeups, so the one with fewer signals was picked.`,
+    tieOnSignals: (others: number, wakeUpsCounted: boolean) =>
+        ` ${othersText(others)} on ${wakeUpsCounted ? 'wakeups' : 'the earlier ranking rules'}, so the one with fewer signals was picked.`,
     tieOnRecordedSignals: ' The signal count decided. A count ranks ahead of a missing count.',
     tieOnRecovery: (others: number) =>
         ` ${othersText(others)} on the earlier ranking rules, so the one that goes back to its rate sooner after a supply stop or an output blockage was picked.`,
@@ -207,7 +207,7 @@ function tieOf(pick: PickableClock, others: PickableClock[]): string {
     if (tiedOnSignals.length === 0) {
         return tiedOnWakeUps.some(other => signals(other) === Infinity)
             ? RECOMMENDED_COPY.tieOnRecordedSignals
-            : RECOMMENDED_COPY.tieOnSignals(tiedOnWakeUps.length);
+            : RECOMMENDED_COPY.tieOnSignals(tiedOnWakeUps.length, wakeUps !== null);
     }
     const recovery = recoveryKey(pick.ranking);
     const tiedOnTicks = tiedOnSignals.filter(({ ranking }) => recoveryKey(ranking) === recovery);
