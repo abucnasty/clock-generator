@@ -1,10 +1,12 @@
 import { windowCycleTicks, type WindowCycle } from "../../common/subtick-window-cycle";
 import { ChestType } from "../../common/entity-types";
 import { Config } from "../../config";
+import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { alwaysEnabledInserters } from "../sequence/unplanned-inserter-clock";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { OpenRange } from "../../data-types";
 import { EntityId } from "../../entities";
+import { InserterStatus } from "../../state";
 import { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
 import { Logger } from "../../common/logger";
 import { chestAsModelled } from "../../config/modelled-chest";
@@ -14,7 +16,7 @@ import { AS_BUILT_START_PHASES, AsBuiltRun, AsBuiltStabilityCheck, FREE_RUNNING_
 import { withTickPurpose } from "../tick-ledger";
 import { pitchPickupsTransferWindows } from "./pitch-pickups";
 import { Confirmed, QuickTrial, SearchReport, confirm, quickTrial, search } from "./search";
-import { busyDeciderRanges, evenlySpacedOutputWindows, outputSwingCountsOf, paddedWindows } from "./transforms";
+import { busyDeciderRanges, evenlySpacedOutputWindows, outputSwingCountsOf, paddedWindows, wholeTickWindowsOf } from "./transforms";
 import { transitionsOf } from "../sequence/compact-history";
 import { movedOutputSwingWindows } from "./moved-output-swing";
 import { machineLoopsOf } from "./loop-windows";
@@ -158,6 +160,47 @@ function checkOfRun(run: TrialRun): AsBuiltStabilityCheck {
     };
 }
 
+/** The fewest ticks any busy window covers after its last pickup. A window with no pickup contributes no room. */
+function minBusyTailTicks(
+    ranges: OpenRange[],
+    initial_status: string,
+    transitions: { tick: number; to_status: string }[],
+    period: number,
+): number {
+    const pickup = new Uint8Array(period);
+    const sorted = [...transitions].sort((a, b) => a.tick - b.tick);
+    let status = initial_status;
+    let next = 0;
+    for (let tick = 1; tick <= period; tick++) {
+        while (next < sorted.length && sorted[next].tick <= tick) {
+            status = sorted[next++].to_status;
+        }
+        if (status === InserterStatus.PICKUP) {
+            pickup[(((tick - CIRCUIT_LATENCY_TICKS) % period) + period) % period] = 1;
+        }
+    }
+
+    let min_tail = period;
+    for (const { start, ticks } of wholeTickWindowsOf(ranges, period)) {
+        let tail = 0;
+        // Walk back from the closing edge so that pickups after tick zero count as later in a wrapped window.
+        for (let offset = ticks - 1; offset >= 0; offset--) {
+            if (pickup[(start + offset) % period]) {
+                tail = ticks - 1 - offset;
+                break;
+            }
+        }
+        min_tail = Math.min(min_tail, tail);
+    }
+    return min_tail;
+}
+
+function remainingHandRoomTicks(lane_hand_room: ReadonlyMap<string, number>, busy_tails: ReadonlyMap<string, number>): Map<string, number> {
+    return new Map(Array.from(lane_hand_room, ([id, room]) => [id, Math.max(0, room - (busy_tails.get(id) ?? 0))]));
+}
+
+type PaddingTrial = { holds: false } | (ReturnType<typeof quickTrial> & { windows: Map<string, OpenRange[]> });
+
 /**
  * The build run free under the output windows given, each other inserter's busy ticks read off the run as its windows,
  * and the padding of their ends searched (see search.ts): every padding gets the quick trial, and of those that pass
@@ -170,7 +213,7 @@ export function deriveTimeStudyWindows(
     output_windows: Map<string, OpenRange[]>,
     drill_windows: Map<string, OpenRange[]>,
     output_inserter_ids: Set<string>,
-    /** The room for one more hand of each inserter that picks up from a belt (laneHandRoomTicks), added to its windows */
+    /** The room for one more hand of each belt-fed inserter (laneHandRoomTicks), using its busy windows first */
     lane_hand_room: Map<string, number>,
     window_cycle: WindowCycle,
     label: string,
@@ -190,7 +233,8 @@ export function deriveTimeStudyWindows(
     chest_feed_windows: ReadonlyMap<string, OpenRange[]> = new Map(),
 ): TimeStudyWindows {
     const window_cycle_ticks = windowCycleTicks(window_cycle);
-    const as_read = !in_positions && !Number.isInteger(window_cycle_ticks);
+    const whole_ticks = Number.isInteger(window_cycle_ticks);
+    const as_read = !in_positions && !whole_ticks;
     const fixed_windows = new Map([...output_windows, ...drill_windows, ...chest_feed_windows]);
     report?.(`Simulating with only the output inserters clocked (${label} enable windows)`);
     const derivation = withTickPurpose("window_derivation", () => runClockOnBuild(base_config, fixed_windows, window_cycle, logger), { claim: true });
@@ -210,24 +254,38 @@ export function deriveTimeStudyWindows(
     // the inserters of a loop stay always enabled, as the plan leaves them (see alwaysEnabledInserters)
     const always_enabled = new Set(alwaysEnabledInserters(createEntityRegistryFromConfig(base_config)).map(it => it.entity_id.id));
     const busy_windows = new Map<string, OpenRange[]>();
-    for (const entity of derivation.serializable_state_transition_history.entities) {
+    const busy_tails = new Map<string, number>();
+    const history = derivation.serializable_state_transition_history;
+    for (const entity of history.entities) {
         if (entity.entity_type !== "inserter" || output_inserter_ids.has(entity.entity_id) || chest_feed_windows.has(entity.entity_id)
             || always_enabled_by_config.has(entity.entity_id) || always_enabled.has(entity.entity_id)) {
             continue;
         }
-        const ranges = busyDeciderRanges(entity.initial_status, transitionsOf(derivation.serializable_state_transition_history, entity), window_cycle_ticks);
+        const transitions = transitionsOf(history, entity);
+        const ranges = busyDeciderRanges(entity.initial_status, transitions, window_cycle_ticks);
         if (ranges.length > 0) {
             busy_windows.set(entity.entity_id, ranges);
+            if (whole_ticks && (lane_hand_room.get(entity.entity_id) ?? 0) > 0) {
+                busy_tails.set(entity.entity_id, minBusyTailTicks(ranges, entity.initial_status, transitions, window_cycle_ticks));
+            }
         }
     }
     const unpadded = new Map([...fixed_windows, ...busy_windows]);
     const ticks = (padding: number) => `${padding} tick${padding === 1 ? "" : "s"} of padding (${label} windows)`;
+    const remaining_room = busy_tails.size === 0 ? lane_hand_room : remainingHandRoomTicks(lane_hand_room, busy_tails);
+    const can_probe_shorter = busy_tails.size > 0
+        && Array.from(busy_tails).every(([id, tail]) => tail >= lane_hand_room.get(id)! + 1);
 
-    const { picked, pick, tried } = search<number, QuickTrial & { windows: Map<string, OpenRange[]>; result: TrialRun; run: AsBuiltRun }, Confirmed>({
-        candidates: DERIVED_WINDOW_END_PADDING_CANDIDATES,
+    const { picked, pick, tried } = search<number, PaddingTrial, Confirmed>({
+        candidates: can_probe_shorter ? [-1, ...DERIVED_WINDOW_END_PADDING_CANDIDATES] : DERIVED_WINDOW_END_PADDING_CANDIDATES,
+        eligible: padding => padding >= 0,
         quick: padding => {
             const padded = paddedWindows(unpadded, busy_windows.keys(), padding, window_cycle, !as_read);
-            const windows = as_read ? padded : withWindowsLengthened(padded, lane_hand_room, window_cycle);
+            // A clocked inserter with no windows would run always enabled in the simulator.
+            if (padding < 0 && Array.from(busy_windows.keys()).some(id => (padded.get(id)?.length ?? 0) === 0)) {
+                return { holds: false };
+            }
+            const windows = as_read ? padded : withWindowsLengthened(padded, remaining_room, window_cycle);
             report?.(`Trying ${ticks(padding)}`);
             const trial = quickTrial(base_config, windows, window_cycle, logger, true);
             logger.log(`Derived enable windows (${label}): end padding ${padding} -> actual=${trial.result.stability_check.actual_output_items} holds=${trial.holds}`);
@@ -237,14 +295,20 @@ export function deriveTimeStudyWindows(
         tieBreak: (a, b) => a.candidate - b.candidate,
         // the paddings are listed smallest first, and the page shows the candidates of shifts only (simulation.worker.ts)
         in_order: true,
-        confirm: ({ candidate: padding, quick }) => confirm_pick
-            ? confirm(base_config, quick.windows, window_cycle, logger, ticks(padding), report, quick.run, true)
-            : { result: quick.result, check: checkOfRun(quick.result) },
+        confirm: ({ candidate: padding, quick }) => {
+            if (!("windows" in quick)) {
+                return null;
+            }
+            return confirm_pick
+                ? confirm(base_config, quick.windows, window_cycle, logger, ticks(padding), report, quick.run, true)
+                : { result: quick.result, check: checkOfRun(quick.result) };
+        },
     });
-    if (picked !== null && pick !== null) {
+    if (picked !== null && pick !== null && "windows" in pick.quick) {
         return { windows: pick.quick.windows, end_padding_ticks: pick.candidate, verification: picked.result, as_built: picked.check, even_output_windows, verified: pick.quick.run, search: reportOf(tried, pick.candidate) };
     }
-    const best = tried.map(it => it.quick).reduce((a, b) => b.result.stability_check.actual_output_items > a.result.stability_check.actual_output_items ? b : a);
+    const best = tried.map(it => it.quick).filter(quick => "windows" in quick)
+        .reduce((a, b) => b.result.stability_check.actual_output_items > a.result.stability_check.actual_output_items ? b : a);
     return { windows: null, end_padding_ticks: null, verification: best.result, as_built: { ...checkOfRun(best.result), holds: false, failed_start_offset: 0 }, even_output_windows, search: reportOf(tried, null) };
 }
 

@@ -679,12 +679,13 @@ const flyingRobotFrame: JobCheck[] = [
     // from flying-robot-frame-output-belt.generation.test.ts: the sample states the output belt of its scaffold (two lines of six copies each). The run
     // of the 12 copies puts every copy's frames on those lines, and the clock the generator selects for the build holds on them.
     {
-        name: "selects the moved output swing clock of 288 ticks, stable",
+        name: "selects the stable moved output swing clock of 288 ticks at most 25 wake-ups per minute",
         run: ({ generated }) => {
             const selected = selectedOf(generated);
             expect(selected.id).toBe("moved_output_swing");
             expect(selected.verdict).toBe("stable");
             expect(selected.result.simulation_duration.ticks).toBe(288);
+            expect(selected.ranking.wake_ups_per_minute).toBeLessThanOrEqual(25);
         },
     },
     {
