@@ -16,23 +16,19 @@ describe('the tests of a clock, from the result\'s data', () => {
         expect(namesOf(clock('time_study_windows'))).toEqual(['One copy alone', 'All 9 copies together', 'Loss of inputs']);
     });
 
-    it('one copy fails: the copies and the loss trials are not run', () => {
+    it('reports held and missed rates from the single-clock and shared-lane checks', () => {
         expect(said(clock('takt_batches_observed_swings_4'))).toEqual([
             'failed: Makes 180/s of 240/s | At steady state.',
             'not-run: Not run | One copy alone does not hold its rate.',
             'not-run: Not run | One copy alone does not hold its rate.',
         ]);
-    });
 
-    it('all pass', () => {
         expect(said(clock('time_study_windows'))).toEqual([
             'passed: Holds 240/s | At steady state.',
             'passed: Holds 240/s | On the lanes the copies share.',
             'passed: Recovers | After a supply stop and after an output blockage.',
         ]);
-    });
 
-    it('a loss with all the copies: the rate the card shows against the target; one copy recovers', () => {
         expect(said(clock('takt_batches_observed'))).toEqual([
             'passed: Holds 240/s | At steady state.',
             'failed: Makes 234.07/s of 240/s | On the lanes the copies share.',
@@ -80,14 +76,12 @@ describe('the tests of a clock, from the result\'s data', () => {
     });
 
     // a build of one copy whose inserters take from one lane: the engine checks the lane with all of them, and the box shows it
-    it('a build of one copy with several inserters on a lane: the second test shows the check of the lane', () => {
+    it('explains a one-copy build\'s shared-lane check and resulting recovery trial', () => {
         const loss = { ...clock('takt_batches_observed'), copies: 1 };
         expect(namesOf(loss)).toEqual(['Clock alone', 'Inserters together', 'Loss of inputs']);
         expect(said(loss)[1]).toBe('failed: Makes 234.07/s of 240/s | On the lanes several of its inserters take from.');
         expect(said({ ...clock('time_study_windows'), copies: 1 })[1]).toBe('passed: Holds 240/s | On the lanes several of its inserters take from.');
-    });
 
-    it('a build of one copy that loses swings on its lane: the loss trials say it is the inserters together that are not tried', () => {
         expect(said({ ...clock('takt_batches_observed'), copies: 1 })[2]).toBe('passed: Recovers alone | The inserters together are not tried: they do not hold their rate.');
     });
 
@@ -111,14 +105,17 @@ describe('the tests of a clock, from the result\'s data', () => {
         expect(said(notRun)[1]).toBe('does-not-apply: Does not apply | No lane the copies take from is run with them.');
     });
 
-    it.each<[Parameters<typeof errorCaseViews>[0], string]>([
-        ['no-result', `${SUMMARY_COPY.errorNoResult}.`],
-        ['not-tried', 'The loss trials could not be made: no item of the build stops arriving.'],
-        ['baseline-missed', `${SUMMARY_COPY.errorBaselineMissed}.`],
-    ])('Error, %s: the loss trials gave no result, and the box says why', (kind, detail) => {
-        const views = errorCaseViews(kind);
-        expect(TRIALS_NOT_MADE_REASON.startsWith('the loss trials')).toBe(true);
-        expect(said(views[AUTOMATION_240.selected_index])[2]).toBe(`error: No result | ${detail}`);
+    it('reports the reason when loss trials end without a result', () => {
+        const cases: [Parameters<typeof errorCaseViews>[0], string][] = [
+            ['no-result', `${SUMMARY_COPY.errorNoResult}.`],
+            ['not-tried', 'The loss trials could not be made: no item of the build stops arriving.'],
+            ['baseline-missed', `${SUMMARY_COPY.errorBaselineMissed}.`],
+        ];
+        for (const [kind, detail] of cases) {
+            const views = errorCaseViews(kind);
+            expect(TRIALS_NOT_MADE_REASON.startsWith('the loss trials')).toBe(true);
+            expect(said(views[AUTOMATION_240.selected_index])[2]).toBe(`error: No result | ${detail}`);
+        }
     });
 
     it('a check of the shared lanes that gave no result is not run, and a clock kept before the copies were run', () => {

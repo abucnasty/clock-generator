@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { build } from '../test/fixtures';
+import { DEFAULT_DISPLAY_PREFERENCES, DISPLAY_PREFERENCES_KEY, readDisplayPreferences, writeDisplayPreferences } from './displayPreferences';
+import { INTRO_STORAGE_KEY, readIntroDismissed, writeIntroDismissed } from './introCard';
 import {
     backupKey,
     buildFileName,
@@ -57,34 +59,57 @@ const meta = (id: string, more: Partial<BuildMeta> = {}): BuildMeta => ({ id, na
 const indexOf = (...builds: BuildMeta[]): LibraryIndex => ({ version: 1, builds });
 const idsOf = (index: LibraryIndex) => index.builds.map((build) => build.id);
 
+it('migrates builds independently of the theme and intro settings saved in the same browser', () => {
+    const { storage, map } = fakeStorage({
+        [LEGACY_BUILD_KEY]: savedForm('logistic-science-pack'),
+        [DISPLAY_PREFERENCES_KEY]: '{"version":1,"density":"compact","scheme":"light"}',
+    });
+    expect(readDisplayPreferences(null)).toEqual(DEFAULT_DISPLAY_PREFERENCES);
+    expect(readIntroDismissed(storage)).toBe(false);
+    writeIntroDismissed(storage);
+    writeDisplayPreferences(storage, readDisplayPreferences(storage));
+
+    expect(openLibrary(storage, null, 100).activeId).toBe('default');
+    expect(readDisplayPreferences(storage)).toEqual({ version: 1, scheme: 'light' });
+    expect(map.get(DISPLAY_PREFERENCES_KEY)).toBe('{"version":1,"scheme":"light"}');
+    expect(map.get(INTRO_STORAGE_KEY)).toBe('true');
+    expect(readIntroDismissed(storage)).toBe(true);
+});
+
 describe('openLibrary: migration', () => {
     // the first time, with no index: whatever was saved under the old key is the default build, as it is
-    it.each<[string, string | undefined, string]>([
-        ['on empty storage', undefined, ''],
-        ['from the single saved build, with its recipe', savedForm('logistic-science-pack'), 'logistic-science-pack'],
-        ['when the saved text cannot be read, with no recipe', '{broken', ''],
-    ])('gives one default build %s, writes only the index and leaves the saved text as it was', (_, text, recipe) => {
-        const { storage, map, writes } = fakeStorage(text === undefined ? {} : { [LEGACY_BUILD_KEY]: text });
-        const library = openLibrary(storage, null, 100);
-        expect(library.activeId).toBe('default');
-        expect(library.index.builds).toEqual([meta('default', { recipe, createdAt: 100, openedAt: 100 })]);
-        expect(writes).toEqual([LIBRARY_KEY]);
-        expect(JSON.parse(map.get(LIBRARY_KEY)!)).toEqual(library.index);
-        expect(map.get(LEGACY_BUILD_KEY)).toBe(text);
+    it('chooses a default build and writes only the index', () => {
+        const cases: [string, string | undefined, string][] = [
+            ['on empty storage', undefined, ''],
+            ['from the single saved build, with its recipe', savedForm('logistic-science-pack'), 'logistic-science-pack'],
+            ['when the saved text cannot be read, with no recipe', '{broken', ''],
+        ];
+        for (const [, text, recipe] of cases) {
+            const { storage, map, writes } = fakeStorage(text === undefined ? {} : { [LEGACY_BUILD_KEY]: text });
+            const library = openLibrary(storage, null, 100);
+            expect(library.activeId).toBe('default');
+            expect(library.index.builds).toEqual([meta('default', { recipe, createdAt: 100, openedAt: 100 })]);
+            expect(writes).toEqual([LIBRARY_KEY]);
+            expect(JSON.parse(map.get(LIBRARY_KEY)!)).toEqual(library.index);
+            expect(map.get(LEGACY_BUILD_KEY)).toBe(text);
+        }
     });
 
-    it.each<[string, Record<string, string>, string[]]>([
-        // with no index, the build under the old key looks like the first time, yet others were made since
-        ['a removed index', { [LEGACY_BUILD_KEY]: savedForm('iron-gear-wheel') }, ['default', 'abc']],
-        ['an index that is a list', { [LIBRARY_KEY]: '[]' }, ['abc']],
-        ['an index with no builds', { [LIBRARY_KEY]: '{"version": 1}' }, ['abc']],
-        ['an index whose version is text', { [LIBRARY_KEY]: '{"version": "1", "builds": []}' }, ['abc']],
-        ['an index of null', { [LIBRARY_KEY]: 'null' }, ['abc']],
-        ['an index of version 0', { [LIBRARY_KEY]: '{"version": 0, "builds": []}' }, ['abc']],
-    ])('rebuilds %s from the builds, so none is hidden', (_, stored, ids) => {
-        const { storage, writes } = fakeStorage({ ...stored, 'clock-generator-build:abc': savedForm('electronic-circuit') });
-        expect(idsOf(openLibrary(storage, null, 100).index)).toEqual(ids);
-        expect(writes).toEqual([LIBRARY_KEY]);
+    it('rebuilds an invalid index from the saved builds', () => {
+        const cases: [string, Record<string, string>, string[]][] = [
+            // with no index, the build under the old key looks like the first time, yet others were made since
+            ['a removed index', { [LEGACY_BUILD_KEY]: savedForm('iron-gear-wheel') }, ['default', 'abc']],
+            ['an index that is a list', { [LIBRARY_KEY]: '[]' }, ['abc']],
+            ['an index with no builds', { [LIBRARY_KEY]: '{"version": 1}' }, ['abc']],
+            ['an index whose version is text', { [LIBRARY_KEY]: '{"version": "1", "builds": []}' }, ['abc']],
+            ['an index of null', { [LIBRARY_KEY]: 'null' }, ['abc']],
+            ['an index of version 0', { [LIBRARY_KEY]: '{"version": 0, "builds": []}' }, ['abc']],
+        ];
+        for (const [, stored, ids] of cases) {
+            const { storage, writes } = fakeStorage({ ...stored, 'clock-generator-build:abc': savedForm('electronic-circuit') });
+            expect(idsOf(openLibrary(storage, null, 100).index)).toEqual(ids);
+            expect(writes).toEqual([LIBRARY_KEY]);
+        }
     });
 
     it('leaves an index that exists alone', () => {
@@ -141,13 +166,16 @@ describe('openLibrary: migration', () => {
 describe('openLibrary: which build a tab opens', () => {
     const stored = { [LIBRARY_KEY]: JSON.stringify(indexOf(meta('default', { openedAt: 1 }), meta('abc', { openedAt: 9 }), meta('def', { openedAt: 5 }))) };
 
-    it.each<[string, Record<string, string> | null, string]>([
-        ["the tab's own build while the index still has it", { [TAB_BUILD_KEY]: 'def' }, 'def'],
-        ['the most recently opened build in a new tab', {}, 'abc'],
-        ['the most recently opened build without session storage', null, 'abc'],
-        ['the most recent when the tab build is gone', { [TAB_BUILD_KEY]: 'gone' }, 'abc'],
-    ])('opens %s', (_, session, activeId) => {
-        expect(openLibrary(fakeStorage(stored).storage, session && fakeStorage(session).storage, 100).activeId).toBe(activeId);
+    it('recovers builds from supported index states', () => {
+        const cases: [string, Record<string, string> | null, string][] = [
+            ["the tab's own build while the index still has it", { [TAB_BUILD_KEY]: 'def' }, 'def'],
+            ['the most recently opened build in a new tab', {}, 'abc'],
+            ['the most recently opened build without session storage', null, 'abc'],
+            ['the most recent when the tab build is gone', { [TAB_BUILD_KEY]: 'gone' }, 'abc'],
+        ];
+        for (const [, session, activeId] of cases) {
+            expect(openLibrary(fakeStorage(stored).storage, session && fakeStorage(session).storage, 100).activeId).toBe(activeId);
+        }
     });
 });
 
@@ -255,25 +283,28 @@ describe('classifyStorageEvent', () => {
     const ownKey = 'clock-generator-build:abc';
     const indexText = (...builds: BuildMeta[]) => JSON.stringify(indexOf(...builds));
 
-    it.each<[string, ReturnType<typeof classifyStorageEvent>, string | null, string | null, Partial<typeof context>?]>([
-        ["this tab's build saved elsewhere", 'changed-elsewhere', ownKey, 'theirs'],
-        ["this tab's build saved with the text this tab wrote", 'ignore', ownKey, 'mine'],
-        ["this tab's build deleted elsewhere", 'deleted-elsewhere', ownKey, null],
-        ['an index without this build', 'deleted-elsewhere', LIBRARY_KEY, indexText(meta('def'))],
-        ['any other index', 'index', LIBRARY_KEY, indexText(meta('abc', { name: 'X' }))],
-        ['an index that cannot be read', 'index', LIBRARY_KEY, '{broken'],
-        ['another build', 'ignore', 'clock-generator-build:def', 'x'],
-        ["this tab's backup", 'ignore', `${ownKey}.backup`, 'x'],
-        ['the tab key', 'ignore', TAB_BUILD_KEY, 'def'],
-        ['a key that is no build', 'ignore', 'clock-generator-intro-dismissed', 'true'],
-        // a cleared storage is read from the index as saved now
-        ['storage cleared, the index with this build', 'index', null, null],
-        ['storage cleared, the index without it', 'deleted-elsewhere', null, null, { index: indexOf() }],
-        // the default build is watched under the old key
-        ['the old key, for the default build', 'changed-elsewhere', LEGACY_BUILD_KEY, 'theirs', { activeId: 'default' }],
-        ["another build's key, for the default build", 'ignore', ownKey, 'theirs', { activeId: 'default' }],
-    ])('%s: %s', (_, change, key, newValue, more = {}) => {
-        expect(classifyStorageEvent({ key, newValue }, { ...context, ...more })).toBe(change);
+    it('classifies storage writes for the current build and other tabs', () => {
+        const cases: [string, ReturnType<typeof classifyStorageEvent>, string | null, string | null, Partial<typeof context>?][] = [
+            ["this tab's build saved elsewhere", 'changed-elsewhere', ownKey, 'theirs'],
+            ["this tab's build saved with the text this tab wrote", 'ignore', ownKey, 'mine'],
+            ["this tab's build deleted elsewhere", 'deleted-elsewhere', ownKey, null],
+            ['an index without this build', 'deleted-elsewhere', LIBRARY_KEY, indexText(meta('def'))],
+            ['any other index', 'index', LIBRARY_KEY, indexText(meta('abc', { name: 'X' }))],
+            ['an index that cannot be read', 'index', LIBRARY_KEY, '{broken'],
+            ['another build', 'ignore', 'clock-generator-build:def', 'x'],
+            ["this tab's backup", 'ignore', `${ownKey}.backup`, 'x'],
+            ['the tab key', 'ignore', TAB_BUILD_KEY, 'def'],
+            ['a key that is no build', 'ignore', 'clock-generator-intro-dismissed', 'true'],
+            // a cleared storage is read from the index as saved now
+            ['storage cleared, the index with this build', 'index', null, null],
+            ['storage cleared, the index without it', 'deleted-elsewhere', null, null, { index: indexOf() }],
+            // the default build is watched under the old key
+            ['the old key, for the default build', 'changed-elsewhere', LEGACY_BUILD_KEY, 'theirs', { activeId: 'default' }],
+            ["another build's key, for the default build", 'ignore', ownKey, 'theirs', { activeId: 'default' }],
+        ];
+        for (const [, change, key, newValue, more] of cases) {
+            expect(classifyStorageEvent({ key, newValue }, { ...context, ...more })).toBe(change);
+        }
     });
 });
 

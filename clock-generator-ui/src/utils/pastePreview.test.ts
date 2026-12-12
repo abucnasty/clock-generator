@@ -4,6 +4,8 @@ import { belt, bufferChest, drill as formDrill, infinityChest, inserter as formI
 import type { PastedEntities } from '../worker/types';
 import { createDefaultConfig, type ConfigFormData } from './configForm/formData';
 import { applyPaste, pastePreview, type ImportSelections, type PasteCategory } from './pastePreview';
+import { pasteBlockers, type PasteState } from './pasteBlockers';
+import { maximumTargetNote, NO_TARGET_NOTE, replacesTargetNote, targetRowCaption, targetRowLabel, targetToFill } from './pasteTarget';
 
 const none: ImportSelections = { target: false, machines: false, drills: false, inserters: false, belts: false, chests: false };
 const all: ImportSelections = { target: true, machines: true, drills: true, inserters: true, belts: true, chests: true };
@@ -44,20 +46,22 @@ describe('selective Paste preview', () => {
         expect(preview.counts.find(row => row.category === 'drills')).toMatchObject({ current: 0, result: 0 });
         expect(preview.crossings).toEqual([]);
     });
-    it.each(endpoints)('warns for both imported %s endpoints pointing to retained categories, including matching IDs', (type, category, row) => {
-        const form = { ...current(), [category]: [row] }, incoming = { ...empty(), inserters: [inserter(2, type, 1, 99)] };
-        expect(pastePreview(form, incoming, { ...none, inserters: true }).crossings).toEqual([
-            { ownerType: 'inserter', ownerId: 2, slot: 'source', endpointType: type, endpointId: 1, direction: 'incoming-to-retained', destinationExists: true },
-            { ownerType: 'inserter', ownerId: 2, slot: 'sink', endpointType: type, endpointId: 99, direction: 'incoming-to-retained', destinationExists: false },
-        ]);
-    });
-    it.each(endpoints)('warns when retained inserters point to replaced %s endpoints', (type, category, row) => {
-        const form = { ...current(), inserters: [formInserter(1, { source: { type, id: 1 }, sink: { type, id: 99 } })] }, incoming = { ...empty(), [category]: [row] };
-        const warnings = pastePreview(form, incoming, { ...none, [category]: true }).crossings;
-        expect(warnings.map(warning => warning.direction)).toEqual(['retained-to-replaced', 'retained-to-replaced']);
-        expect(warnings.map(warning => warning.destinationExists)).toEqual([true, false]);
-    });
-    it('covers drill targets in each direction, ignoring unchosen id zero', () => {
+    it('checks crossings for replacements, retained categories and drill destinations', () => {
+        for (const [type, category, row] of endpoints) {
+            const form = { ...current(), [category]: [row] }, incoming = { ...empty(), inserters: [inserter(2, type, 1, 99)] };
+            expect(pastePreview(form, incoming, { ...none, inserters: true }).crossings).toEqual([
+                { ownerType: 'inserter', ownerId: 2, slot: 'source', endpointType: type, endpointId: 1, direction: 'incoming-to-retained', destinationExists: true },
+                { ownerType: 'inserter', ownerId: 2, slot: 'sink', endpointType: type, endpointId: 99, direction: 'incoming-to-retained', destinationExists: false },
+            ]);
+        }
+
+        for (const [type, category, row] of endpoints) {
+            const form = { ...current(), inserters: [formInserter(1, { source: { type, id: 1 }, sink: { type, id: 99 } })] }, incoming = { ...empty(), [category]: [row] };
+            const warnings = pastePreview(form, incoming, { ...none, [category]: true }).crossings;
+            expect(warnings.map(warning => warning.direction)).toEqual(['retained-to-replaced', 'retained-to-replaced']);
+            expect(warnings.map(warning => warning.destinationExists)).toEqual([true, false]);
+        }
+
         const form = current(), incoming = empty(); incoming.drills = [drill(2), drill(1, 0)];
         expect(pastePreview(form, incoming, { ...none, drills: true }).crossings).toEqual([
             { ownerType: 'drill', ownerId: 2, slot: 'target', endpointType: 'machine', endpointId: 1, direction: 'incoming-to-retained', destinationExists: false },
@@ -313,5 +317,117 @@ describe('the output lines on Apply', () => {
         const marked = { id: 1, source: { type: 'chest' as const, id: 1 }, sink: { type: 'belt' as const, id: 1, drop_capture: { status: 'side-loaded' as const, tiles: 2 } } };
         const next = applyPaste(formWith(), { ...pasted(), inserters: [marked] }, { ...all }, { ...iron, item: 'copper-plate' });
         expect(next.inserters[0].sink).toMatchObject({ drop_capture: { status: 'side-loaded', tiles: 2 } });
+    });
+});
+
+const crossing = { ownerType: 'inserter', ownerId: 1, slot: 'source', endpointType: 'machine', endpointId: 1, direction: 'incoming-to-retained', destinationExists: false };
+const state = (more: Partial<PasteState> = {}): PasteState => ({
+    preview: { counts: [{ replacing: true }], crossings: [], geometryProblem: null }, writesSetpoint: false, blueprint: { questions: 0, failed: false, asking: false }, acknowledged: false, ...more,
+});
+
+describe('the causes that keep Import off', () => {
+    it('gives the crossing of a split\'s candidate where the paste\'s own preview has none', () => {
+        const candidate = { counts: [{ replacing: true }], crossings: [crossing], geometryProblem: null };
+        expect(pasteBlockers(state()).map(cause => cause.code)).toEqual([]);
+        expect(pasteBlockers(state({ preview: candidate })).map(cause => cause.code)).toEqual(['crossings']);
+        expect(pasteBlockers(state({ preview: candidate, acknowledged: true }))).toEqual([]);
+    });
+
+    it('lists every condition in order, the ask still out as progress', () => {
+        const all = state({ preview: { counts: [{ replacing: false }], crossings: [crossing], geometryProblem: 'Inserter 1 has an imported drop position.' },
+            blueprint: { questions: 2, failed: true, asking: true } });
+        expect(pasteBlockers(all).map(cause => [cause.code, cause.progress])).toEqual([
+            ['failed', false], ['questions', false], ['asking', true], ['geometry', false], ['crossings', false], ['nothing', false],
+        ]);
+        expect(pasteBlockers(all)[1].text).toBe('Answer the 2 questions below.');
+    });
+
+    it('has no blueprint causes for a paste that is not a blueprint, and counts a setpoint as work', () => {
+        expect(pasteBlockers(state({ blueprint: null, preview: { counts: [{ replacing: false }], crossings: [], geometryProblem: null }, writesSetpoint: true }))).toEqual([]);
+    });
+
+    it('keeps the product choice and open questions even after crossings are acknowledged', () => {
+        const preview = { counts: [{ replacing: true }], crossings: [crossing], geometryProblem: null };
+        const blueprint = { questions: 1, failed: false, asking: false, choosingProduct: 'blueprint' as const };
+        expect(pasteBlockers(state({ preview, blueprint, acknowledged: true, writesSetpoint: true })).map(cause => cause.code))
+            .toEqual(['questions', 'product']);
+    });
+});
+
+const suggestion = (items_per_second: number, source: 'mod' | 'inferred' = 'inferred') => ({
+    target: { item: 'logistic-science-pack', items_per_second, copies: 1 },
+    source,
+});
+
+describe('targetToFill', () => {
+    it('sets the ceiling to a feasible decimal without losing an exact boundary', () => {
+        expect(targetToFill(suggestion(22.96875)).items_per_second).toBe(22.968);
+        expect(targetToFill(suggestion(22.968749)).items_per_second).toBe(22.968);
+
+        expect(targetToFill(suggestion(1.8000000000000003)).items_per_second).toBe(1.8);
+        expect(targetToFill(suggestion(0.29)).items_per_second).toBe(0.29);
+        expect(targetToFill(suggestion(240)).items_per_second).toBe(240);
+
+        expect(targetToFill(suggestion(22.9689999999)).items_per_second).toBe(22.968);
+        expect(targetToFill(suggestion(0.0009999999)).items_per_second).toBe(0);
+        for (const max of [22.96875, 1.8000000000000003, 0.29, 3.3333333, 7.9999999999]) {
+            expect(targetToFill(suggestion(max)).items_per_second).toBeLessThanOrEqual(max);
+        }
+    });
+
+    it('keeps the target recipe, copy count and any export spacing', () => {
+        expect(targetToFill({ target: { item: 'iron-gear-wheel', items_per_second: 2, copies: 3 }, source: 'mod' }))
+            .toEqual({ item: 'iron-gear-wheel', items_per_second: 2, copies: 3 });
+
+        expect(targetToFill({ target: { item: 'iron-gear-wheel', items_per_second: 2, copies: 1, copy_offset: { x: 0, y: -7 } }, source: 'mod' }))
+            .toEqual({ item: 'iron-gear-wheel', items_per_second: 2, copies: 1, copy_offset: { x: 0, y: -7 } });
+    });
+});
+
+describe('the words of the Setpoint row', () => {
+    const name = (id: string) => (id === 'logistic-science-pack' ? 'Logistic science pack' : id);
+
+    it('names the target as a ceiling', () => {
+        expect(targetRowLabel({ item: 'logistic-science-pack', items_per_second: 22.968, copies: 1 }, name))
+            .toBe('Setpoint: Logistic science pack, up to 22.968/s, 1 copy');
+        expect(targetRowLabel({ item: 'iron-gear-wheel', items_per_second: 240, copies: 11 }, name))
+            .toBe('Setpoint: iron-gear-wheel, up to 240/s, 11 copies');
+    });
+
+    it('explains the maximum rate and that it can be lowered after import', () => {
+        expect(targetRowCaption('mod')).toMatch(/^From the Factorio export\. .*maximum output; .*lower the rate after importing\./);
+        expect(targetRowCaption('inferred')).toMatch(/^Estimated maximum output of the imported machines\. .*lower the rate in the Setpoint panel after importing\./);
+    });
+
+    it('says when the rate is lowered to what the output belt carries, and what the machines make', () => {
+        const limit = { belt_id: 2, machines_per_second: 248.00625000000002 };
+        expect(targetRowCaption('mod', limit)).toBe('From the Factorio export, lowered to what Belt 2 carries. '
+            + 'The machines make up to 248.006/s. You can lower the rate after importing.');
+        expect(targetRowCaption('inferred', limit)).toBe('Estimated from the imported machines, lowered to what Belt 2 carries. '
+            + 'The machines make up to 248.006/s. You can lower the rate in the Setpoint panel after importing.');
+    });
+
+    it('names the limit of the build that lowered the rate, in the engine\'s words', () => {
+        const limit = { machines_per_second: 248.00625000000002, text: 'At most 60 a second of copper plate reaches the machines that need it.' };
+        expect(targetRowCaption('mod', undefined, limit)).toBe('From the Factorio export, lowered to the most the build can hold. '
+            + 'At most 60 a second of copper plate reaches the machines that need it.');
+        expect(targetRowCaption('inferred', undefined, { ...limit, text: null })).toBe('Estimated from the imported machines, lowered to the most '
+            + 'the build can hold. The machines make up to 248.006/s. You can lower the rate in the Setpoint panel after importing.');
+    });
+
+    it('says which target it replaces', () => {
+        expect(replacesTargetNote({ item: 'logistic-science-pack', items_per_second: 240, copies: 11 }, name))
+            .toBe('Tick to replace your current target (logistic science pack at 240/s).');
+    });
+
+    it('says what to do when it could not tell', () => {
+        expect(NO_TARGET_NOTE).toBe('Could not tell what the build makes. Set the setpoint after importing.');
+    });
+});
+
+describe('the note on a target at the maximum', () => {
+    it('shows when the target the paste fills is the export\'s suggested maximum, and not for an estimate', () => {
+        expect(maximumTargetNote('mod')).toBe('At the maximum the clock has no room to go back to its rate after a supply stop or an output blockage; lower the rate for headroom.');
+        expect(maximumTargetNote('inferred')).toBeNull();
     });
 });

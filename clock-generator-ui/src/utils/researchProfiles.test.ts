@@ -1,19 +1,9 @@
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
-import { describe, expect, it, vi } from 'vitest';
-import { FactorioDataService, applyResearch } from 'clock-generator/browser';
+import { describe, expect, it, vi, expectTypeOf } from 'vitest';
+import { FactorioDataService, applyResearch, type ResearchBonuses } from 'clock-generator/browser';
 import { copyName, type StorageLike } from './buildLibrary';
 import { effectiveInserterStackSize } from './inserterMetadata';
-import {
-    INSERTER_HANDS,
-    PROFILES_KEY,
-    STARTING_TEMPLATE_ID,
-    TEMPLATES,
-    checkBonuses,
-    inserterHand,
-    laneStack,
-    openProfileStore,
-    type Bonuses,
-} from './researchProfiles';
+import { INSERTER_HANDS, PROFILES_KEY, STARTING_TEMPLATE_ID, TEMPLATES, checkBonuses, inserterHand, laneStack, openProfileStore, type Bonuses } from './researchProfiles';
 
 const DATA = JSON.parse(factorioData);
 FactorioDataService.initialize(DATA);
@@ -67,15 +57,17 @@ describe('the store', () => {
         expect(items.size).toBe(0);
     });
 
-    it.each(TEMPLATES.map(template => [template.name, template] as const))('makes a new profile from the template %s with its numbers', (_name, template) => {
-        const { store } = open();
-        const made = store.create('My megabase', template.id);
-        expect(made).toMatchObject({ ok: true });
-        const profile = store.snapshot().profiles[0];
-        expect(profile).toMatchObject({ name: 'My megabase', template: template.id, bonuses: template.bonuses });
-        // a copy of the numbers, not the template's own object
-        expect(profile.bonuses).not.toBe(template.bonuses);
-        expect(profile.bonuses.recipes).not.toBe(template.bonuses.recipes);
+    it('copies the chosen template and its research into a new profile', () => {
+        for (const [, template] of TEMPLATES.map(template => [template.name, template] as const)) {
+            const { store } = open();
+            const made = store.create('My megabase', template.id);
+            expect(made).toMatchObject({ ok: true });
+            const profile = store.snapshot().profiles[0];
+            expect(profile).toMatchObject({ name: 'My megabase', template: template.id, bonuses: template.bonuses });
+            // a copy of the numbers, not the template's own object
+            expect(profile.bonuses).not.toBe(template.bonuses);
+            expect(profile.bonuses.recipes).not.toBe(template.bonuses.recipes);
+        }
     });
 
     it('copies a profile in one step, with its numbers and its template, named as the builds are', () => {
@@ -143,20 +135,23 @@ describe('the store', () => {
         expect(store.rename(id, name.toUpperCase())).toMatchObject({ ok: true });
     });
 
-    it.each([
-        ['an empty name', '   ', 'empty-name'],
-        ['a name in use', 'Taken', 'name-in-use'],
-        ['a name in use in other letters', 'tAKEN', 'name-in-use'],
-        ['the name of a template', 'No research', 'template-name'],
-        ['the name of a template in other letters', 'all RESEARCH', 'template-name'],
-    ] as const)('refuses New and Rename with %s', (_what, name, reason) => {
-        const { store } = open();
-        store.create('Taken', 'no-research');
-        store.create('Other', 'no-research');
-        const before = store.snapshot();
-        expect(store.create(name, 'no-research')).toEqual({ ok: false, reason });
-        expect(store.rename(store.snapshot().profiles[1].id, name)).toEqual({ ok: false, reason });
-        expect(store.snapshot()).toBe(before);
+    it('rejects invalid and duplicate profile names', () => {
+        const cases = [
+            ['an empty name', '   ', 'empty-name'],
+            ['a name in use', 'Taken', 'name-in-use'],
+            ['a name in use in other letters', 'tAKEN', 'name-in-use'],
+            ['the name of a template', 'No research', 'template-name'],
+            ['the name of a template in other letters', 'all RESEARCH', 'template-name'],
+        ] as const;
+        for (const [, name, reason] of cases) {
+            const { store } = open();
+            store.create('Taken', 'no-research');
+            store.create('Other', 'no-research');
+            const before = store.snapshot();
+            expect(store.create(name, 'no-research')).toEqual({ ok: false, reason });
+            expect(store.rename(store.snapshot().profiles[1].id, name)).toEqual({ ok: false, reason });
+            expect(store.snapshot()).toBe(before);
+        }
     });
 
     it('removes a profile, and forgets it as the last used', () => {
@@ -313,41 +308,45 @@ describe('what is saved', () => {
 
 describe('what the store refuses', () => {
     const bonuses = (change: Partial<Bonuses>): Bonuses => ({ ...zero(), ...change });
-    it.each([
-        ['mining productivity below 0', bonuses({ mining_drill_productivity_bonus: -1 })],
-        ['mining productivity not finite', bonuses({ mining_drill_productivity_bonus: Number.POSITIVE_INFINITY })],
-        ['mining productivity not a number', bonuses({ mining_drill_productivity_bonus: Number.NaN })],
-        ['recipe productivity below 0', bonuses({ recipes: { 'plastic-bar': { productivity_bonus: -0.5 } } })],
-        ['recipe productivity not finite', bonuses({ recipes: { 'plastic-bar': { productivity_bonus: Number.NaN } } })],
-        ['an inserter bonus that is not whole', bonuses({ inserter_stack_size_bonus: 2.5 })],
-        ['an inserter bonus below 0', bonuses({ inserter_stack_size_bonus: -1 })],
-        ['a bulk bonus that is not whole', bonuses({ bulk_inserter_capacity_bonus: 0.5 })],
-        ['a bulk bonus below 0', bonuses({ bulk_inserter_capacity_bonus: -1 })],
-        ['a bulk bonus above 254', bonuses({ bulk_inserter_capacity_bonus: 255 })],
-        ['a belt bonus that is not whole', bonuses({ belt_stack_size_bonus: 1.5 })],
-        ['a belt bonus below 0', bonuses({ belt_stack_size_bonus: -1 })],
-    ])('refuses %s', (_what, change) => {
-        expect(checkBonuses(change)).not.toBeNull();
-        const { store } = open();
-        store.create('Mine', 'no-research');
-        const id = store.snapshot().profiles[0].id;
-        const before = store.snapshot();
-        expect(store.setBonuses(id, change)).toMatchObject({ ok: false, reason: 'invalid' });
-        expect(store.snapshot()).toBe(before);
-    });
+    it('checks research values at and outside their supported bounds', () => {
+        const cases = [
+            ['mining productivity below 0', bonuses({ mining_drill_productivity_bonus: -1 })],
+            ['mining productivity not finite', bonuses({ mining_drill_productivity_bonus: Number.POSITIVE_INFINITY })],
+            ['mining productivity not a number', bonuses({ mining_drill_productivity_bonus: Number.NaN })],
+            ['recipe productivity below 0', bonuses({ recipes: { 'plastic-bar': { productivity_bonus: -0.5 } } })],
+            ['recipe productivity not finite', bonuses({ recipes: { 'plastic-bar': { productivity_bonus: Number.NaN } } })],
+            ['an inserter bonus that is not whole', bonuses({ inserter_stack_size_bonus: 2.5 })],
+            ['an inserter bonus below 0', bonuses({ inserter_stack_size_bonus: -1 })],
+            ['a bulk bonus that is not whole', bonuses({ bulk_inserter_capacity_bonus: 0.5 })],
+            ['a bulk bonus below 0', bonuses({ bulk_inserter_capacity_bonus: -1 })],
+            ['a bulk bonus above 254', bonuses({ bulk_inserter_capacity_bonus: 255 })],
+            ['a belt bonus that is not whole', bonuses({ belt_stack_size_bonus: 1.5 })],
+            ['a belt bonus below 0', bonuses({ belt_stack_size_bonus: -1 })],
+        ] satisfies [unknown, unknown, ...unknown[]][];
+        for (const [, change] of cases) {
+            expect(checkBonuses(change)).not.toBeNull();
+            const { store } = open();
+            store.create('Mine', 'no-research');
+            const id = store.snapshot().profiles[0].id;
+            const before = store.snapshot();
+            expect(store.setBonuses(id, change)).toMatchObject({ ok: false, reason: 'invalid' });
+            expect(store.snapshot()).toBe(before);
+        }
 
-    it.each([
-        ['a belt bonus above 3', bonuses({ belt_stack_size_bonus: 4 })],
-        ['a bulk bonus of 254', bonuses({ bulk_inserter_capacity_bonus: 254 })],
-        ['mining productivity with decimals', bonuses({ mining_drill_productivity_bonus: 79990.1234 })],
-        ['no bonus at all', zero()],
-    ])('keeps %s', (_what, change) => {
-        expect(checkBonuses(change)).toBeNull();
-        const { store } = open();
-        store.create('Mine', 'no-research');
-        const id = store.snapshot().profiles[0].id;
-        expect(store.setBonuses(id, change)).toMatchObject({ ok: true });
-        expect(store.find(id)!.bonuses).toEqual(change);
+        const validBonuses = [
+            ['a belt bonus above 3', bonuses({ belt_stack_size_bonus: 4 })],
+            ['a bulk bonus of 254', bonuses({ bulk_inserter_capacity_bonus: 254 })],
+            ['mining productivity with decimals', bonuses({ mining_drill_productivity_bonus: 79990.1234 })],
+            ['no bonus at all', zero()],
+        ] satisfies [unknown, unknown, ...unknown[]][];
+        for (const [, change] of validBonuses) {
+            expect(checkBonuses(change)).toBeNull();
+            const { store } = open();
+            store.create('Mine', 'no-research');
+            const id = store.snapshot().profiles[0].id;
+            expect(store.setBonuses(id, change)).toMatchObject({ ok: true });
+            expect(store.find(id)!.bonuses).toEqual(change);
+        }
     });
 
     it('names the field that is refused', () => {
@@ -357,12 +356,12 @@ describe('what the store refuses', () => {
 });
 
 describe('the hand table', () => {
-    it.each(PROTOTYPES)('holds the bonus and the bulk flag of %s to the engine data', prototype => {
-        const spec = FactorioDataService.findInserterOrThrow(prototype);
-        expect(INSERTER_HANDS[prototype]).toEqual({ bonus: spec.stack_size_bonus ?? 0, bulk: spec.bulk === true });
-    });
+    it('matches the game table for exactly the five supported inserter prototypes', () => {
+        for (const prototype of PROTOTYPES) {
+            const spec = FactorioDataService.findInserterOrThrow(prototype);
+            expect(INSERTER_HANDS[prototype]).toEqual({ bonus: spec.stack_size_bonus ?? 0, bulk: spec.bulk === true });
+        }
 
-    it('holds exactly the five prototypes', () => {
         expect(Object.keys(INSERTER_HANDS).sort()).toEqual([...PROTOTYPES].sort());
     });
 
@@ -377,19 +376,20 @@ describe('the hand table', () => {
 });
 
 describe('the lane rule', () => {
-    it.each([[0, 1], [3, 4], [4, 4], [254, 4]])('gives a stack of %s -> %s', (bonus, stack) => {
-        expect(laneStack({ ...zero(), belt_stack_size_bonus: bonus })).toBe(stack);
+    it('caps the research-adjusted belt stack at four', () => {
+        const cases = [[0, 1], [3, 4], [4, 4], [254, 4]] satisfies [unknown, unknown, ...unknown[]][];
+        for (const [bonus, stack] of cases) {
+            expect(laneStack({ ...zero(), belt_stack_size_bonus: bonus })).toBe(stack);
+        }
     });
 });
 
 describe('the templates', () => {
-    it('are the two named, the first with no research', () => {
+    it('keeps the built-in template identities and order', () => {
         expect(TEMPLATES.map(template => template.name)).toEqual(['No research', 'All research']);
         expect(TEMPLATES[0].bonuses).toEqual(zero());
         expect(TEMPLATES[0].setYours).toEqual({ mining: false, recipes: false });
-    });
 
-    it('give a mining productivity of 30000 in percent, which is 300 in the game\'s own unit, and no recipe for No research', () => {
         const all = TEMPLATES[1];
         expect(all.bonuses.mining_drill_productivity_bonus).toBe(30000);
         expect(all.bonuses.inserter_stack_size_bonus).toBe(3);
@@ -397,9 +397,7 @@ describe('the templates', () => {
         expect(all.bonuses.belt_stack_size_bonus).toBe(3);
         expect(all.setYours).toEqual({ mining: true, recipes: true });
         expect(TEMPLATES[0].bonuses.recipes).toEqual({});
-    });
 
-    it('keep the ids, the names and the order', () => {
         expect(TEMPLATES.map(template => template.id)).toEqual(['no-research', 'all-finite-research']);
         expect(TEMPLATES.map(template => template.name)).toEqual(['No research', 'All research']);
     });
@@ -414,18 +412,21 @@ describe('the templates', () => {
         expect(TEMPLATES[1].bonuses.mining_drill_productivity_bonus).toBe(30000);
     });
 
-    it.each([[0, 30000], [50, 30050]])('give a drill of base %s a productivity of %s', (base, expected) => {
-        const choice = { profile: 'All', template: TEMPLATES[1].id, bonuses: TEMPLATES[1].bonuses };
-        const build = {
-            machines: [], inserters: [], belts: [],
-            drills: { configs: [{
-                id: 1, type: 'electric-mining-drill', mined_item_name: 'iron-ore', speed_bonus: 0, productivity: 0,
-                target: { type: 'chest', id: 1 },
-            }] },
-        } satisfies ResearchBuild;
-        const rows = { machines: [], drills: [{ id: 1, productivity: base }], silos: [], inserters: [], belts: [] };
-        const result = applyResearch(build, rows, choice, DATA);
-        expect(result.build.drills.configs[0].productivity).toBe(expected);
+    it('applies mining productivity to drills across base values', () => {
+        const cases = [[0, 30000], [50, 30050]] satisfies [unknown, unknown, ...unknown[]][];
+        for (const [base, expected] of cases) {
+            const choice = { profile: 'All', template: TEMPLATES[1].id, bonuses: TEMPLATES[1].bonuses };
+            const build = {
+                machines: [], inserters: [], belts: [],
+                drills: { configs: [{
+                    id: 1, type: 'electric-mining-drill', mined_item_name: 'iron-ore', speed_bonus: 0, productivity: 0,
+                    target: { type: 'chest', id: 1 },
+                }] },
+            } satisfies ResearchBuild;
+            const rows = { machines: [], drills: [{ id: 1, productivity: base }], silos: [], inserters: [], belts: [] };
+            const result = applyResearch(build, rows, choice, DATA);
+            expect(result.build.drills.configs[0].productivity).toBe(expected);
+        }
     });
 
     it('give the All template 300 for each of the 18 recipes that research changes', () => {
@@ -434,19 +435,23 @@ describe('the templates', () => {
         for (const recipe of RESEARCHED_RECIPES) expect(recipes[recipe]).toEqual({ productivity_bonus: 300 });
     });
 
-    it.each(RESEARCHED_RECIPES)('keep %s in the game data, with a cap of 300 %', recipe => {
-        expect(DATA.recipe[recipe]).toBeDefined();
-        const maximum = DATA.recipe[recipe].maximum_productivity;
-        expect(maximum === undefined || maximum === 3).toBe(true);
+    it('keeps each researched recipe in game data with a 300 percent cap', () => {
+        for (const recipe of RESEARCHED_RECIPES) {
+            expect(DATA.recipe[recipe]).toBeDefined();
+            const maximum = DATA.recipe[recipe].maximum_productivity;
+            expect(maximum === undefined || maximum === 3).toBe(true);
+        }
     });
 
-    it.each(RESEARCHED_RECIPES)('give a machine of %s a total of 300, at a base of 0 and of 50', recipe => {
-        const choice = { profile: 'All', template: TEMPLATES[1].id, bonuses: TEMPLATES[1].bonuses };
-        for (const base of [0, 50]) {
-            const build = { machines: [{ id: 1, recipe, productivity: 0, crafting_speed: 1 }], inserters: [], belts: [] };
-            const rows = { machines: [{ id: 1, recipe, productivity: base }], drills: [], silos: [], inserters: [], belts: [] };
-            const result = applyResearch(build as unknown as ResearchBuild, rows, choice as never, DATA);
-            expect((result.build.machines as unknown as { productivity: number }[])[0].productivity).toBe(300);
+    it('caps both unmodified and boosted machines at 300 percent recipe productivity', () => {
+        for (const recipe of RESEARCHED_RECIPES) {
+            const choice = { profile: 'All', template: TEMPLATES[1].id, bonuses: TEMPLATES[1].bonuses };
+            for (const base of [0, 50]) {
+                const build = { machines: [{ id: 1, recipe, productivity: 0, crafting_speed: 1 }], inserters: [], belts: [] };
+                const rows = { machines: [{ id: 1, recipe, productivity: base }], drills: [], silos: [], inserters: [], belts: [] };
+                const result = applyResearch(build as unknown as ResearchBuild, rows, choice as never, DATA);
+                expect((result.build.machines as unknown as { productivity: number }[])[0].productivity).toBe(300);
+            }
         }
     });
 
@@ -471,12 +476,10 @@ describe('the starting profile', () => {
     const own = (id: string, mining: number) => ({ id, name: 'Own', template: 'all-finite-research', bonuses: { ...zero(), mining_drill_productivity_bonus: mining } });
     const stored = (lastUsed: string | null, profiles: unknown[] = [], version = 1) => JSON.stringify({ version, profiles, lastUsed });
 
-    it('is All research, a template id', () => {
+    it('defaults to All research when storage is absent', () => {
         expect(STARTING_TEMPLATE_ID).toBe('all-finite-research');
         expect(TEMPLATES.some(template => template.id === STARTING_TEMPLATE_ID)).toBe(true);
-    });
 
-    it('is All research with no storage', () => {
         expect(openProfileStore(null).startingId()).toBe('all-finite-research');
     });
 
@@ -493,25 +496,30 @@ describe('the starting profile', () => {
         expect(setItem).not.toHaveBeenCalled();
     });
 
-    it.each([
-        ['the key is missing', {} as Record<string, string>],
-        ['the text cannot be read', { [PROFILES_KEY]: '{not json' }],
-        ['no last used id is stored', { [PROFILES_KEY]: stored(null) }],
-        ['the last used id is one no row has', { [PROFILES_KEY]: stored('gone', [own('p', 20)]) }],
-    ])('is All research when %s, and writes nothing', (_name, initial) => {
-        const { store, setItem } = open(initial);
-        expect(store.startingId()).toBe('all-finite-research');
-        expect(setItem).not.toHaveBeenCalled();
-        if (_name === 'the last used id is one no row has') expect(store.snapshot().profiles).toEqual([own('p', 20)]);
+    it('falls back to All research without writing a replacement', () => {
+        const cases = [
+            ['the key is missing', {} as Record<string, string>],
+            ['the text cannot be read', { [PROFILES_KEY]: '{not json' }],
+            ['no last used id is stored', { [PROFILES_KEY]: stored(null) }],
+            ['the last used id is one no row has', { [PROFILES_KEY]: stored('gone', [own('p', 20)]) }],
+        ] satisfies [unknown, unknown, ...unknown[]][];
+        for (const [_name, initial] of cases) {
+            const { store, setItem } = open(initial);
+            expect(store.startingId()).toBe('all-finite-research');
+            expect(setItem).not.toHaveBeenCalled();
+            if (_name === 'the last used id is one no row has') expect(store.snapshot().profiles).toEqual([own('p', 20)]);
+        }
     });
 
-    it.each([['no-research'], ['all-finite-research']])('is the template %s when the user chose it', id => {
-        const { store, storage, setItem } = open();
-        store.select(id);
-        setItem.mockClear();
-        expect(store.startingId()).toBe(id);
-        expect(openProfileStore(storage).startingId()).toBe(id);
-        expect(setItem).not.toHaveBeenCalled();
+    it('keeps either template chosen as the starting profile', () => {
+        for (const id of ['no-research', 'all-finite-research']) {
+            const { store, storage, setItem } = open();
+            store.select(id);
+            setItem.mockClear();
+            expect(store.startingId()).toBe(id);
+            expect(openProfileStore(storage).startingId()).toBe(id);
+            expect(setItem).not.toHaveBeenCalled();
+        }
     });
 
     it('is the own profile the user chose, with its saved numbers unchanged', () => {
@@ -565,5 +573,62 @@ describe('the starting profile', () => {
         expect(store.startingId()).toBe('no-research');
         expect(setItem).not.toHaveBeenCalled();
         expect(items.get(PROFILES_KEY)).toBe(text);
+    });
+});
+
+const asBuild = (build: unknown) => build as ResearchBuild;
+
+// the engine's numbers and the profile store's are one shape: each is assignable to the other (`tsc -b` judges this)
+expectTypeOf<ResearchBonuses>().toExtend<Bonuses>();
+expectTypeOf<Bonuses>().toExtend<ResearchBonuses>();
+
+const bonusesOf = (fields: Partial<Bonuses>): Bonuses => ({
+    mining_drill_productivity_bonus: 0,
+    inserter_stack_size_bonus: 0,
+    bulk_inserter_capacity_bonus: 0,
+    belt_stack_size_bonus: 0,
+    recipes: {},
+    ...fields,
+});
+
+/** What the engine writes for a one-inserter build, `base` listing that one row */
+function engineHand(prototype: string, bonuses: Bonuses): unknown {
+    const build = {
+        machines: [],
+        inserters: [{ id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'machine', id: 2 }, prototype }],
+        belts: [],
+    };
+    const base = { machines: [], drills: [], silos: [], inserters: [{ id: 1 }], belts: [] };
+    const result = applyResearch(asBuild(build), base, { profile: 'P', template: null, bonuses }, DATA);
+    return (result.build.inserters[0] as { stack_size?: number }).stack_size;
+}
+
+/** What the engine writes for the first lane of a one-belt build, `base` listing that one row */
+function engineLane(bonuses: Bonuses): unknown {
+    const build = {
+        machines: [],
+        inserters: [],
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 2 }] }],
+    };
+    const base = { machines: [], drills: [], silos: [], inserters: [], belts: [{ id: 1 }] };
+    const result = applyResearch(asBuild(build), base, { profile: 'P', template: null, bonuses }, DATA);
+    return (result.build.belts[0].lanes[0] as { stack_size: number }).stack_size;
+}
+
+describe('the rules of a research profile and of the engine', () => {
+    const NUMBERS: [number, number][] = [[0, 0], [3, 11], [1, 2], [7, 254]];
+
+    it('covers the engine rules for inserter hands and belt stacks', () => {
+        for (const prototype of Object.keys(INSERTER_HANDS)) {
+            for (const [inserter, bulk] of NUMBERS) {
+                const bonuses = bonusesOf({ inserter_stack_size_bonus: inserter, bulk_inserter_capacity_bonus: bulk });
+                expect(engineHand(prototype, bonuses), `${prototype} at ${inserter}, ${bulk}`).toBe(inserterHand(prototype, bonuses));
+            }
+        }
+
+        for (const bonus of [0, 1, 2, 3, 4, 5]) {
+            const bonuses = bonusesOf({ belt_stack_size_bonus: bonus });
+            expect(engineLane(bonuses)).toBe(laneStack(bonuses));
+        }
     });
 });

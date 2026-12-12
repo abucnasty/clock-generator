@@ -3,6 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { ConfigSchema, FactorioDataService, laneFactsOfConfig, type Config } from 'clock-generator/browser';
 import { laneRolesAnswer } from '../worker/laneRoles';
 import { beltRoleLine, formLaneFactsOf, inputLaneEnds, inputLanesText, isTakenLane, laneRolesKeyOf, outputBeltSummary } from './laneFacts';
+import { rowConfig } from '../test/oneCopyBuild';
+import { laneTakersOf, takersAlongOf } from './laneTakers';
+import * as edits from './configForm/edits';
+import { configToFormData, formDataToConfig } from './configForm/configMapping';
+import { createDefaultConfig, type BeltFormData, type InserterFormData } from './configForm/formData';
+import { nearLaneItems, withNearLane } from './nearLane';
+import { endpointUpdate } from './inserterMetadata';
 
 FactorioDataService.initialize(JSON.parse(data));
 
@@ -27,20 +34,24 @@ const noEnds = (config: Config): Config => ({ ...config, belts: config.belts.map
 const formFactsOf = (config: Config) => formLaneFactsOf(config, laneRolesAnswer(config, laneFactsOfConfig(config)))!;
 
 describe('the lanes of the examples, as the form reads them', () => {
-    it.each(EXAMPLES)('%s: each lane has the engine\'s role and end, with its ends stated and with none', (_id, file) => {
-        for (const config of [example(file), noEnds(example(file))]) {
-            const engine = laneFactsOfConfig(config);
-            const facts = formFactsOf(config);
-            for (const lane of facts.lanes) {
-                expect([lane.belt_id, lane.lane, lane.role, lane.end]).toEqual([lane.belt_id, lane.lane, engine.of(lane.belt_id, lane.lane).role,
-                    engine.of(lane.belt_id, lane.lane).lane_end.kind]);
+    it('matches the engine lane role and end with explicit and default facts', () => {
+        for (const [, file] of EXAMPLES) {
+            for (const config of [example(file), noEnds(example(file))]) {
+                const engine = laneFactsOfConfig(config);
+                const facts = formFactsOf(config);
+                for (const lane of facts.lanes) {
+                    expect([lane.belt_id, lane.lane, lane.role, lane.end]).toEqual([lane.belt_id, lane.lane, engine.of(lane.belt_id, lane.lane).role,
+                        engine.of(lane.belt_id, lane.lane).lane_end.kind]);
+                }
+                expect(facts.lanes.length).toBe(config.belts.reduce((sum, belt) => sum + belt.lanes.length, 0));
             }
-            expect(facts.lanes.length).toBe(config.belts.reduce((sum, belt) => sum + belt.lanes.length, 0));
         }
     });
 
-    it.each(EXAMPLES)('%s: the count line', (_id, file, count) => {
-        expect(inputLanesText(inputLaneEnds(formFactsOf(example(file)))!)).toBe(count);
+    it('counts lanes by their role in the checked build', () => {
+        for (const [, file, count] of EXAMPLES) {
+            expect(inputLanesText(inputLaneEnds(formFactsOf(example(file)))!)).toBe(count);
+        }
     });
 
     it('counts an unknown end, and the lanes an inserter takes from only', () => {
@@ -86,19 +97,22 @@ describe('outputBeltSummary', () => {
 
 describe('beltRoleLine', () => {
     const lane = (role: 'input' | 'output' | 'buffer' | null | undefined, sharing: 'shared' | 'per_copy' = 'shared') => ({ role, sharing });
-    it.each([
-        [[lane('input'), lane('input')], 9, 'input belt · the 9 copies share it'],
-        [[lane('input')], 5.5, 'input belt · the 5.5 copies share it'],
-        [[lane('input', 'per_copy'), lane('input', 'per_copy')], 5, 'input belt · each copy has its own'],
-        [[lane('input')], 1, 'input belt'],
-        [[lane('output')], 9, 'output belt · the output inserters drop on it'],
-        [[lane('buffer')], 9, 'buffer belt · inserters drop on it and take from it'],
-        [[lane('input'), lane('output')], 9, 'lane 1 input, lane 2 output'],
-        [[lane(null), lane(null)], 9, null],
-        [[lane('input'), lane(undefined)], 9, null],
-        [[], 9, null],
-    ] as const)('%o of %s copies: %s', (lanes, copies, line) => {
-        expect(beltRoleLine(lanes, copies)).toBe(line);
+    it('describes how copies share each lane', () => {
+        const cases = [
+            [[lane('input'), lane('input')], 9, 'input belt · the 9 copies share it'],
+            [[lane('input')], 5.5, 'input belt · the 5.5 copies share it'],
+            [[lane('input', 'per_copy'), lane('input', 'per_copy')], 5, 'input belt · each copy has its own'],
+            [[lane('input')], 1, 'input belt'],
+            [[lane('output')], 9, 'output belt · the output inserters drop on it'],
+            [[lane('buffer')], 9, 'buffer belt · inserters drop on it and take from it'],
+            [[lane('input'), lane('output')], 9, 'lane 1 input, lane 2 output'],
+            [[lane(null), lane(null)], 9, null],
+            [[lane('input'), lane(undefined)], 9, null],
+            [[], 9, null],
+        ] as const;
+        for (const [lanes, copies, line] of cases) {
+            expect(beltRoleLine(lanes, copies)).toBe(line);
+        }
     });
 });
 
@@ -111,4 +125,121 @@ describe('the key of the lane roles', () => {
         }) as unknown as Config;
         expect(laneRolesKeyOf(build('whitelist'))).not.toBe(laneRolesKeyOf(build('blacklist')));
     });
+});
+
+type Inserters = Config['inserters'];
+const config = (inserters: object[], flow_direction?: number) => ({
+    belts: [{ id: 1, type: 'turbo-transport-belt', ...(flow_direction !== undefined && { flow_direction }), lanes: [{ ingredient: 'iron-plate' }, { ingredient: 'copper-plate' }] }],
+    inserters: inserters as Inserters,
+}) as unknown as Pick<Config, 'belts' | 'inserters'>;
+const take = (id: number | undefined, x: number, filters?: string[], extra: object = {}) =>
+    ({ ...(id !== undefined && { id }), source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, position: { x, y: 0 }, ...(filters && { filters }), ...extra });
+
+describe('the takers of a lane, from the build', () => {
+    it('orders positioned takers along either belt direction', () => {
+        const [first, second] = laneTakersOf(rowConfig(3, 9));
+        expect(first).toEqual({ beltId: 1, lane: 1, takers: [{ inserterId: 1, along: 10.5 }, { inserterId: 3, along: 19.5 }, { inserterId: 5, along: 28.5 }] });
+        expect(second).toMatchObject({ beltId: 1, lane: 2 });
+        // the output inserters take from no belt
+        expect(laneTakersOf(rowConfig(3, 9))).toHaveLength(2);
+
+        const [lane] = laneTakersOf(config([take(1, 5), take(2, 12), take(3, 8)], 12));
+        expect(lane.takers.map(it => [it.inserterId, it.along])).toEqual([[2, -12], [3, -8], [1, -5]]);
+    });
+
+    it('are in the config\'s order, with no place, where an inserter has no position or the belt no flow', () => {
+        const noPosition = laneTakersOf(config([take(1, 5), { ...take(2, 12), position: undefined }, take(3, 8)], 4));
+        expect(noPosition[0].takers).toEqual([{ inserterId: 1, along: null }, { inserterId: 2, along: null }, { inserterId: 3, along: null }]);
+        const noFlow = laneTakersOf(config([take(1, 5), take(2, 12)]));
+        expect(noFlow[0].takers.map(it => it.along)).toEqual([null, null]);
+    });
+
+    it('number an inserter with no id by its place in the list, as the engine does, and leave out a lane\'s item that an inserter\'s filter does not let through', () => {
+        const lanes = laneTakersOf(config([take(undefined, 5, ['iron-plate']), take(7, 8, ['copper-plate']), take(undefined, 9, ['iron-plate'], { filter_mode: 'blacklist' })], 4));
+        expect(lanes.map(it => [it.lane, it.takers.map(taker => taker.inserterId)])).toEqual([[1, [1]], [2, [7, 3]]]);
+    });
+});
+
+describe('the takers a picture draws', () => {
+    const lanes = laneTakersOf(rowConfig(3, 9));
+
+    it('are those of the lanes that miss swings, in order along the belt, with the tiles between each and the next', () => {
+        expect(takersAlongOf(lanes, [{ belt_id: 1, lane: 1 }], [3])).toEqual({ ids: [1, 3, 5], tiles: [9, 9] });
+        expect(takersAlongOf(lanes, [{ belt_id: 1, lane: 1 }, { belt_id: 1, lane: 2 }], [3])).toEqual({ ids: [1, 3, 5], tiles: [9, 9] });
+    });
+
+    it('add an inserter the engine names that the build\'s lanes do not, by its number, and then give no tiles', () => {
+        expect(takersAlongOf(lanes, [{ belt_id: 1, lane: 1 }], [3, 0])).toEqual({ ids: [1, 3, 5, 0], tiles: null });
+    });
+
+    it('ignores position-less takers when reporting spacing, even for one inserter', () => {
+        expect(takersAlongOf(undefined, [{ belt_id: 1, lane: 1 }], [7, 3])).toEqual({ ids: [3, 7], tiles: null });
+
+        const unplaced = laneTakersOf(config([take(1, 5), take(2, 12)]));
+        expect(takersAlongOf(unplaced, [{ belt_id: 1, lane: 1 }], [1])).toEqual({ ids: [1, 2], tiles: null });
+        expect(takersAlongOf(laneTakersOf(rowConfig(1, 9)), [{ belt_id: 1, lane: 1 }], [1])).toEqual({ ids: [1], tiles: null });
+    });
+});
+
+const lane = (ingredient: string) => ({ ingredient, stack_size: 4 });
+
+const belts: BeltFormData[] = [
+    { id: 1, _uuid: 'belt-1', type: 'turbo-transport-belt', lanes: [lane('bioflux'), lane('nutrients')] },
+    { id: 2, _uuid: 'belt-2', type: 'turbo-transport-belt', lanes: [lane('bioflux')] },
+    { id: 3, _uuid: 'belt-3', type: 'turbo-transport-belt', lanes: [lane('bioflux'), lane('bioflux')] },
+    { id: 4, _uuid: 'belt-4', type: 'turbo-transport-belt', lanes: [lane('bioflux'), lane('')] },
+];
+
+describe('nearLaneItems', () => {
+    it('derives the candidate items only for a belt source', () => {
+        expect(nearLaneItems({ type: 'belt', id: 1 }, belts)).toEqual(['bioflux', 'nutrients']);
+
+        expect(nearLaneItems({ type: 'machine', id: 1 }, belts)).toBeNull();
+        expect(nearLaneItems({ type: 'chest', id: 1 }, belts)).toBeNull();
+        expect(nearLaneItems({ type: 'belt', id: 2 }, belts)).toBeNull();
+        expect(nearLaneItems({ type: 'belt', id: 3 }, belts)).toBeNull();
+        expect(nearLaneItems({ type: 'belt', id: 4 }, belts)).toBeNull();
+        expect(nearLaneItems({ type: 'belt', id: 9 }, belts)).toBeNull();
+    });
+});
+
+describe('withNearLane', () => {
+    it('sets the lane and keeps the source', () => {
+        expect(withNearLane({ type: 'belt', id: 1 }, 2)).toEqual({ type: 'belt', id: 1, near_lane: 2 });
+        expect(withNearLane({ type: 'belt', id: 1, near_lane: 2 }, 1)).toEqual({ type: 'belt', id: 1, near_lane: 1 });
+    });
+
+    it('removes the key for Not set, and leaves the source it was given alone', () => {
+        const source: InserterFormData['source'] = { type: 'belt', id: 1, near_lane: 2 };
+        const cleared = withNearLane(source, 0);
+        expect('near_lane' in cleared).toBe(false);
+        expect(cleared).toEqual({ type: 'belt', id: 1 });
+        expect(source).toEqual({ type: 'belt', id: 1, near_lane: 2 });
+    });
+
+    it('makes the update a List row and the diagram dialog both make, which survives an export and an import', () => {
+        let config = edits.addBelt(createDefaultConfig());
+        config = { ...config, belts: [{ ...config.belts[0], lanes: [lane('bioflux'), lane('nutrients')] }] };
+        config = edits.addInserter(config);
+        const update = { source: withNearLane({ type: 'belt', id: config.belts[0].id }, 1) };
+        config = edits.updateInserter(config, 0, update);
+        const exported = formDataToConfig(config);
+        expect(exported.inserters[0].source).toEqual({ type: 'belt', id: config.belts[0].id, near_lane: 1, pickup_length: 1 });
+        const imported = configToFormData(JSON.parse(JSON.stringify(exported)) as Config);
+        expect(imported.inserters[0].source.near_lane).toBe(1);
+
+        const reselected = edits.updateInserter(config, 0, endpointUpdate(config.inserters[0], 'source', { type: 'belt', id: config.belts[0].id }));
+        expect(reselected.inserters[0].source.near_lane).toBe(1);
+
+        const cleared = formDataToConfig(edits.updateInserter(config, 0, { source: withNearLane(config.inserters[0].source, 0) }));
+        expect(JSON.stringify(cleared.inserters[0])).not.toContain('near_lane');
+    });
+});
+
+
+it('keeps the measured bend lane fixed while allowing an imported mismatch to be corrected', () => {
+    const source: InserterFormData['source'] = {type: 'belt', id: 1, pickup_layout: 'bend-right-upstream', pickup_length: 1, near_lane: 1};
+    expect(withNearLane(source, 0)).toBe(source);
+    expect(withNearLane(source, 2)).toBe(source);
+    expect(withNearLane({...source, near_lane: 2}, 1)).toEqual(source);
 });

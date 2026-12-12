@@ -1,11 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MarkerType, Position, type Node } from '@xyflow/react';
-import type { OutputTransferResult as Result, OutputTransferSummary as Summary } from 'clock-generator/browser';
+import type { OutputTransferResult as Result, OutputTransferSummary as Summary, OutputTransferSummary } from 'clock-generator/browser';
 import { belt as beltRow, build, drill as drillRow, infinityChest, machine as machineRow } from '../test/fixtures';
-import type { ConfigFormData, DrillFormData, EnableControlOverride, InserterFormData, MachineFormData } from './configForm/formData';
+import { type ConfigFormData, type DrillFormData, type EnableControlOverride, type InserterFormData, type MachineFormData, createDefaultConfig } from './configForm/formData';
 import { buildFlowGraph, flowNodeEntity, type InserterNodeData } from './buildFlowGraph';
 import { flowNodeRect, routeFlowEdges, type FlowPort } from './flowRouting';
 import { describeEnableRule } from './enableRuleLabel';
+import { ChestType } from 'clock-generator/light';
+import * as edits from './configForm/edits';
+import { tokensFor } from '../theme/tokens';
+import { decorateFlowEdge } from './decorateFlowEdge';
+import { flowFocus } from './flowFocus';
 
 type End = InserterFormData['source'];
 
@@ -158,19 +163,22 @@ describe('buildFlowGraph', () => {
         expect(edge.data?.outputItems).toEqual([{ name: 'iron-ore', label: 'iron-ore' }]);
     });
 
-    it.each([
-        ['a machine\'s selected target that accepts none of its results', recycler(chest(2)),
-            placed('known', [result('advanced-circuit', 'rejected', 'missing')]), 'output-transfer-none-1-', 'No direct transfer'],
-        // an unavailable result-less source, kept distinct from a known zero-transfer target
-        ['a machine\'s unavailable results', recycler(chest(2)), placed('unavailable', []), 'output-transfer-none-1-', 'Output routes unavailable'],
-        ['a drill\'s known rejected result', drillIntoChest(), dropped('known', 'rejected', 'missing'), 'output-transfer-drill-none-1-', 'No direct transfer'],
-        ['a drill\'s unavailable result, visibly unknown', drillIntoChest(), dropped('unavailable', 'unknown', 'unknown'),
-            'output-transfer-drill-unknown-1-', 'Output routes unavailable'],
-    ])('shows %s as a dashed reference with no direct arrow', (_, config, summary, id, labelText) => {
-        const edge = graph(config, { detail: false, transfers: [summary] }).edges.find(candidate => candidate.id.startsWith(id))!;
-        expect(edge.markerEnd).toBeUndefined();
-        expect(edge.style?.strokeDasharray).toBe('5 4');
-        expect(edge.data?.labelText).toBe(labelText);
+    it('shows non-transfer routes as dashed references without arrows', () => {
+        const cases = [
+            ['a machine\'s selected target that accepts none of its results', recycler(chest(2)),
+                placed('known', [result('advanced-circuit', 'rejected', 'missing')]), 'output-transfer-none-1-', 'No direct transfer'],
+            // an unavailable result-less source, kept distinct from a known zero-transfer target
+            ['a machine\'s unavailable results', recycler(chest(2)), placed('unavailable', []), 'output-transfer-none-1-', 'Output routes unavailable'],
+            ['a drill\'s known rejected result', drillIntoChest(), dropped('known', 'rejected', 'missing'), 'output-transfer-drill-none-1-', 'No direct transfer'],
+            ['a drill\'s unavailable result, visibly unknown', drillIntoChest(), dropped('unavailable', 'unknown', 'unknown'),
+                'output-transfer-drill-unknown-1-', 'Output routes unavailable'],
+        ] satisfies [unknown, unknown, unknown, unknown, unknown, ...unknown[]][];
+        for (const [, config, summary, id, labelText] of cases) {
+            const edge = graph(config, { detail: false, transfers: [summary] }).edges.find(candidate => candidate.id.startsWith(id))!;
+            expect(edge.markerEnd).toBeUndefined();
+            expect(edge.style?.strokeDasharray).toBe('5 4');
+            expect(edge.data?.labelText).toBe(labelText);
+        }
     });
 
     describe('a machine that places its results itself', () => {
@@ -322,27 +330,116 @@ describe('buildFlowGraph', () => {
         }
     });
 
-    it.each([0, 168, 210])('keeps all nodes and routes clear with node height %s', nodeHeight => {
-        for (const { name, nodes, edges } of graphs({ nodeHeight })) {
-            const rectangles = nodes.map(node => ({ ...flowNodeRect(node), id: node.id }));
-            for (const [a, b] of pairs(rectangles)) {
-                expect(a.x >= b.x + b.width || b.x >= a.x + a.width || a.y >= b.y + b.height || b.y >= a.y + a.height, `${name}: ${a.id} overlaps ${b.id}`).toBe(true);
-            }
-            const routes = routeFlowEdges(nodes, edges);
-            expect(routes.size, name).toBe(edges.length);
-            for (const edge of edges) {
-                const route = routes.get(edge.id)!;
-                for (let i = 1; i < route.points.length; i++) {
-                    const a = route.points[i - 1], b = route.points[i];
-                    expect(a.x === b.x || a.y === b.y, `${name}: diagonal ${edge.id}`).toBe(true);
-                    for (const rect of rectangles) {
-                        const crosses = a.x === b.x
-                            ? a.x > rect.x && a.x < rect.x + rect.width && Math.max(a.y, b.y) > rect.y && Math.min(a.y, b.y) < rect.y + rect.height
-                            : a.y > rect.y && a.y < rect.y + rect.height && Math.max(a.x, b.x) > rect.x && Math.min(a.x, b.x) < rect.x + rect.width;
-                        expect(crosses, `${name}: ${edge.id} crosses ${rect.id}`).toBe(false);
+    it('maintains clear routes at supported node heights', () => {
+        for (const nodeHeight of [0, 168, 210]) {
+            for (const { name, nodes, edges } of graphs({ nodeHeight })) {
+                const rectangles = nodes.map(node => ({ ...flowNodeRect(node), id: node.id }));
+                for (const [a, b] of pairs(rectangles)) {
+                    expect(a.x >= b.x + b.width || b.x >= a.x + a.width || a.y >= b.y + b.height || b.y >= a.y + a.height, `${name}: ${a.id} overlaps ${b.id}`).toBe(true);
+                }
+                const routes = routeFlowEdges(nodes, edges);
+                expect(routes.size, name).toBe(edges.length);
+                for (const edge of edges) {
+                    const route = routes.get(edge.id)!;
+                    for (let i = 1; i < route.points.length; i++) {
+                        const a = route.points[i - 1], b = route.points[i];
+                        expect(a.x === b.x || a.y === b.y, `${name}: diagonal ${edge.id}`).toBe(true);
+                        for (const rect of rectangles) {
+                            const crosses = a.x === b.x
+                                ? a.x > rect.x && a.x < rect.x + rect.width && Math.max(a.y, b.y) > rect.y && Math.min(a.y, b.y) < rect.y + rect.height
+                                : a.y > rect.y && a.y < rect.y + rect.height && Math.max(a.x, b.x) > rect.x && Math.min(a.x, b.x) < rect.x + rect.width;
+                            expect(crosses, `${name}: ${edge.id} crosses ${rect.id}`).toBe(false);
+                        }
                     }
                 }
             }
         }
     });
+});
+
+const itemLabel = (name: string) => name.replaceAll('-', ' ');
+const getEdge = (summary: OutputTransferSummary) => {
+    let config = createDefaultConfig();
+    config = edits.addChest(config, ChestType.INFINITY_CHEST);
+    const machine = { ...config.machines[0], recipe: 'iron-gear-wheel', prototype: 'recycler', result_target: { type: 'chest' as const, id: 1 } };
+    const graph = buildFlowGraph([machine], [] as InserterFormData[], config.belts, config.chests, [], undefined, false,
+        { itemLabel, recipeLabel: itemLabel }, 0, [summary]);
+    const edge = graph.edges.find(candidate => candidate.id.startsWith('output-transfer-'));
+    if (!edge) throw new Error('buildFlowGraph did not create an output transfer edge');
+    return edge;
+};
+
+const summary = (status: OutputTransferSummary['status'], results: OutputTransferSummary['results']): OutputTransferSummary => ({
+    source: { type: 'machine', id: 1 }, physical_target: { type: 'chest', id: 1 }, mechanism: 'result-placement', status, results,
+});
+
+describe('decorateFlowEdge', () => {
+    it('keeps accepted result labels and descriptions when selected or neutral', () => {
+        const original = getEdge(summary('known', [
+            { item_name: 'iron-gear-wheel', direct: 'accepted', inserters: [], coverage: 'covered' },
+            { item_name: 'copper-cable', direct: 'accepted', inserters: [], coverage: 'covered' },
+        ]));
+        for (const selected of [true, false]) {
+            const decorated = decorateFlowEdge(original, tokensFor('dark'), false, selected);
+            expect(decorated.selected).toBe(selected);
+            expect(decorated.data).toMatchObject({
+                outputItems: [
+                    { name: 'copper-cable', label: 'copper cable' },
+                    { name: 'iron-gear-wheel', label: 'iron gear wheel' },
+                ],
+                description: expect.stringContaining('Direct:'),
+            });
+            expect((decorated.markerEnd as { type: MarkerType }).type).toBe(MarkerType.ArrowClosed);
+            expect(decorated.style?.strokeDasharray).toBeUndefined();
+        }
+    });
+
+    it('keeps selected references dashed and marker-free', () => {
+        const cases = [
+            ['known zero transfer', summary('known', [{ item_name: 'iron-gear-wheel', direct: 'rejected', inserters: [], coverage: 'missing' }]), 'No direct transfer'],
+            ['unknown transfer', summary('unavailable', [{ item_name: 'iron-gear-wheel', direct: 'unknown', inserters: [], coverage: 'unknown' }]), 'Output routes unavailable'],
+        ] as const;
+        for (const [, dto, labelText] of cases) {
+            const original = getEdge(dto);
+            expect(original.markerEnd).toBeUndefined();
+            const decorated = decorateFlowEdge(original, tokensFor('dark'), true, true);
+            expect(decorated.selected).toBe(true);
+            expect(decorated.markerEnd).toBeUndefined();
+            expect(decorated.style?.strokeDasharray).toBe('5 4');
+            expect(decorated.data).toMatchObject({ labelText, description: labelText });
+        }
+    });
+});
+
+const nodes = [
+    { id: 'belt-in', data: { entityType: 'belt', entityId: 1 } },
+    { id: 'belt-out', data: { entityType: 'belt', entityId: 1 } },
+    { id: 'ins1', data: { inserterId: 1 } }, { id: 'ins2', data: { inserterId: 2 } },
+    { id: 'machine', data: { entityType: 'machine', entityId: 1 } },
+    { id: 'other', data: { entityType: 'machine', entityId: 2 } },
+].map(node => ({ ...node, position: { x: 0, y: 0 } })) as Node[];
+const edges = [ ['belt-in', 'ins1'], ['ins1', 'machine'], ['machine', 'ins2'], ['ins2', 'belt-out'], ['other', 'machine'] ].map(([source, target], id) => ({ id: String(id), source, target }));
+describe('flow focus', () => {
+    it('highlights both halves and the complete routes through their inserters', () => {
+        const focus = flowFocus(nodes, edges, 'belt:1');
+        expect([...focus.same]).toEqual(['belt-in', 'belt-out']);
+        expect([...focus.routes]).toEqual(['0', '1', '2', '3']);
+        expect(focus.related.has('other')).toBe(false);
+    });
+    it('highlights both ends when inspecting an inserter without spreading to the other inserter', () => {
+        expect([...flowFocus(nodes, edges, 'inserter:1').routes]).toEqual(['0', '1']);
+    });
+});
+
+it('keeps every supplying branch highlighted when selecting a belt with two output inserters', () => {
+    const nodes: Node[] = [
+        { id: 'belt-3', data: { entityType: 'belt', entityId: 3 }, position: { x: 0, y: 0 } },
+        ...[7, 8].map(inserterId => ({ id: `ins-${inserterId}`, data: { inserterId }, position: { x: 0, y: 0 } })),
+        ...[3, 4].map(entityId => ({ id: `machine-${entityId}`, data: { entityType: 'machine', entityId }, position: { x: 0, y: 0 } })),
+    ];
+    const edges = [['machine-3', 'ins-7'], ['ins-7', 'belt-3'], ['machine-4', 'ins-8'], ['ins-8', 'belt-3']].map(([source, target], i) => ({ id: String(i), source, target }));
+    const beltFocus = flowFocus(nodes, edges, 'belt:3');
+    expect([...beltFocus.same]).toEqual(['belt-3']);
+    expect([...beltFocus.routes]).toEqual(['0', '1', '2', '3']);
+    expect([...beltFocus.related].sort()).toEqual(nodes.map(node => node.id).sort());
 });

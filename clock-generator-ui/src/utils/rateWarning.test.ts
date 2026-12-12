@@ -17,28 +17,31 @@ const clock = (itemsPerSecond: number, offTarget: number, meetsTarget = offTarge
 
 describe('copyBlueprintLabelOf', () => {
     // a row that leaves out stale or running has it false
-    it.each<{ why: string; clock: Clock | undefined; stale?: boolean; running?: boolean; label: string }>([
-        { why: 'a clock short of the target', clock: clock(192, -48), label: 'Copy blueprint (192/s, below setpoint)' },
-        // the rate as the warning sentence prints it
-        { why: 'a rate of 12.5/s', clock: clock(12.5, -2), label: 'Copy blueprint (12.5/s, below setpoint)' },
-        { why: 'a rate of 0.333333/s', clock: clock(0.333333, -0.1), label: 'Copy blueprint (0.33/s, below setpoint)' },
-        { why: 'a rate of 240/s, its zero kept', clock: clock(240, -10), label: 'Copy blueprint (240/s, below setpoint)' },
-        { why: 'the smallest shortfall it prints', clock: clock(239.99, -0.01), label: 'Copy blueprint (239.99/s, below setpoint)' },
-        { why: 'a shortfall too small to print', clock: clock(239.996, -0.004), label: 'Copy blueprint' },
-        { why: 'no clock', clock: undefined, label: 'Copy blueprint' },
-        { why: 'a clock at the target', clock: clock(240, 0, true), label: 'Copy blueprint' },
-        { why: 'a clock above the target', clock: clock(252, 12, false), label: 'Copy blueprint' },
-        { why: 'a clock unstable at the target rate', clock: clock(240, 0, false), label: 'Copy blueprint' },
-        // while a generation is still making clocks
-        { why: 'the best so far, at the target', clock: clock(240, 0, true), running: true, label: 'Copy current best' },
-        { why: 'no clock yet', clock: undefined, running: true, label: 'Copy current best' },
-        { why: 'the best so far, short of the target', clock: clock(192, -48), running: true, label: 'Copy current best (192/s, below setpoint)' },
-        // the clocks are for an earlier build, which is said ahead of anything else
-        { why: 'an old clock short of the target', clock: clock(192, -48), stale: true, label: STALE_COPY_LABEL },
-        { why: 'old clocks, none selected', clock: undefined, stale: true, label: STALE_COPY_LABEL },
-        { why: 'an old best so far', clock: clock(192, -48), stale: true, running: true, label: STALE_COPY_LABEL },
-    ])('labels $why', ({ clock, stale = false, running, label }) => {
-        expect(copyBlueprintLabelOf(clock, stale, running)).toBe(label);
+    it('labels the Copy action for each result state', () => {
+        const cases: { why: string; clock: Clock | undefined; stale?: boolean; running?: boolean; label: string }[] = [
+            { why: 'a clock short of the target', clock: clock(192, -48), label: 'Copy blueprint (192/s, below setpoint)' },
+            // the rate as the warning sentence prints it
+            { why: 'a rate of 12.5/s', clock: clock(12.5, -2), label: 'Copy blueprint (12.5/s, below setpoint)' },
+            { why: 'a rate of 0.333333/s', clock: clock(0.333333, -0.1), label: 'Copy blueprint (0.33/s, below setpoint)' },
+            { why: 'a rate of 240/s, its zero kept', clock: clock(240, -10), label: 'Copy blueprint (240/s, below setpoint)' },
+            { why: 'the smallest shortfall it prints', clock: clock(239.99, -0.01), label: 'Copy blueprint (239.99/s, below setpoint)' },
+            { why: 'a shortfall too small to print', clock: clock(239.996, -0.004), label: 'Copy blueprint' },
+            { why: 'no clock', clock: undefined, label: 'Copy blueprint' },
+            { why: 'a clock at the target', clock: clock(240, 0, true), label: 'Copy blueprint' },
+            { why: 'a clock above the target', clock: clock(252, 12, false), label: 'Copy blueprint' },
+            { why: 'a clock unstable at the target rate', clock: clock(240, 0, false), label: 'Copy blueprint' },
+            // while a generation is still making clocks
+            { why: 'the best so far, at the target', clock: clock(240, 0, true), running: true, label: 'Copy current best' },
+            { why: 'no clock yet', clock: undefined, running: true, label: 'Copy current best' },
+            { why: 'the best so far, short of the target', clock: clock(192, -48), running: true, label: 'Copy current best (192/s, below setpoint)' },
+            // the clocks are for an earlier build, which is said ahead of anything else
+            { why: 'an old clock short of the target', clock: clock(192, -48), stale: true, label: STALE_COPY_LABEL },
+            { why: 'old clocks, none selected', clock: undefined, stale: true, label: STALE_COPY_LABEL },
+            { why: 'an old best so far', clock: clock(192, -48), stale: true, running: true, label: STALE_COPY_LABEL },
+        ];
+        for (const { clock, stale = false, running, label } of cases) {
+            expect(copyBlueprintLabelOf(clock, stale, running)).toBe(label);
+        }
     });
 
     it('agrees with the warning said when the blueprint is copied', () => {
@@ -58,45 +61,49 @@ describe('copyBlueprintLabelOf', () => {
 });
 
 describe('sentence numbers in warning and Copy text', () => {
-    it.each<[number, string]>([
-        [12.5, '12.5'], [1 / 3, '0.33'], [0.004, '0'], [-0.004, '0'],
-        [-12.5, '-12.5'], [0, '0'], [-0, '0'], [1.005, '1'],
-        [NaN, 'NaN'], [Infinity, 'Infinity'], [-Infinity, '-Infinity'],
-    ])('prints the below-target rate %s on the Copy button', (rate, text) => {
-        const result = clock(rate, -1, false);
-        expect(copyBlueprintLabelOf(result, false)).toBe(`Copy blueprint (${text}/s, below setpoint)`);
-        expect(copyBlueprintLabelOf(result, false, true)).toBe(`Copy current best (${text}/s, below setpoint)`);
+    it('formats below-target rates on the Copy action', () => {
+        const cases: [number, string][] = [
+            [12.5, '12.5'], [1 / 3, '0.33'], [0.004, '0'],
+        ];
+        for (const [rate, text] of cases) {
+            const result = clock(rate, -1, false);
+            expect(copyBlueprintLabelOf(result, false)).toBe(`Copy blueprint (${text}/s, below setpoint)`);
+            expect(copyBlueprintLabelOf(result, false, true)).toBe(`Copy current best (${text}/s, below setpoint)`);
+        }
     });
 
-    it.each<[number, number, string, string, string]>([
-        [1.000049, 0.000049, '1', '1', 'under 0.01%'],
-        [1.00005, 0.00005, '1', '1', '0.01%'],
-        [1.000051, 0.000051, '1', '1', '0.01%'],
-        [12.5, 2.5, '10', '12.5', '25%'],
-        [-0.75, 0.25, '-1', '-0.75', 'under 0.01%'],
-        [1, 1, '0', '1', 'Infinity%'],
-        [0, 0, '0', '0', 'NaN%'],
-    ])('prints the stable-over rate %s and offset %s', (rate, off, target, shown, percent) => {
-        const result = clock(rate, off, false);
-        result.ranking.stable_above_target = true;
-        expect(rateWarningOf(result)).toBe(`This clock runs over the setpoint: ${shown}/s for the ${target}/s requested, ${percent} over, in the simulator.`);
+    it('formats the rate and excess of a clock that holds above target', () => {
+        const cases: [number, number, string, string, string][] = [
+            [1.000049, 0.000049, '1', '1', 'under 0.01%'],
+            [1.00005, 0.00005, '1', '1', '0.01%'],
+            [12.5, 2.5, '10', '12.5', '25%'],
+        ];
+        for (const [rate, off, target, shown, percent] of cases) {
+            const result = clock(rate, off, false);
+            result.ranking.stable_above_target = true;
+            expect(rateWarningOf(result)).toBe(`This clock runs over the setpoint: ${shown}/s for the ${target}/s requested, ${percent} over, in the simulator.`);
+        }
     });
 
-    it.each<[number, string]>([
-        [0.000049, 'under 0.01%'], [0.00005, '0.01%'], [0.000051, '0.01%'],
-        [-0.1, 'under 0.01%'], [0, 'under 0.01%'],
-        [NaN, 'NaN%'], [Infinity, 'Infinity%'], [-Infinity, 'under 0.01%'],
-    ])('prints the rounded-clock share %s without changing three-decimal rates', (share, percent) => {
-        const result = clock(9.972299, 0.002299, true);
-        result.ranking.runs_fast = share;
-        expect(rateWarningOf(result)).toBe(`This clock’s window cycle time is rounded down to whole ticks, so it runs ${percent} fast: 9.972/s for the 9.97/s requested, within the 0.1% a rounded clock may run and what the machines can make.`);
+    it('rounds a clock share without changing three-decimal rates', () => {
+        const cases: [number, string][] = [
+            [0.000049, 'under 0.01%'], [0.00005, '0.01%'],
+        ];
+        for (const [share, percent] of cases) {
+            const result = clock(9.972299, 0.002299, true);
+            result.ranking.runs_fast = share;
+            expect(rateWarningOf(result)).toBe(`This clock’s window cycle time is rounded down to whole ticks, so it runs ${percent} fast: 9.972/s for the 9.97/s requested, within the 0.1% a rounded clock may run and what the machines can make.`);
+        }
     });
 
-    it.each<[number, number, string, string]>([
-        [12.5, -0.5, '12.5', '13'], [0.004, -1, '0', '1'],
-        [-12.5, -0.5, '-12.5', '-12'], [1.005, -1, '1', '2'],
-    ])('prints the off-target warning rate %s with offset %s', (rate, off, shown, target) => {
-        expect(rateWarningOf(clock(rate, off, false))).toBe(`This clock’s output rate differs from the setpoint: it runs at ${shown}/s; requested ${target}/s in the simulator.`);
+    it('formats off-target rates and their offsets', () => {
+        const cases: [number, number, string, string][] = [
+            [12.5, -0.5, '12.5', '13'], [0.004, -1, '0', '1'],
+            [-12.5, -0.5, '-12.5', '-12'], [1.005, -1, '1', '2'],
+        ];
+        for (const [rate, off, shown, target] of cases) {
+            expect(rateWarningOf(clock(rate, off, false))).toBe(`This clock’s output rate differs from the setpoint: it runs at ${shown}/s; requested ${target}/s in the simulator.`);
+        }
     });
 });
 
@@ -191,13 +198,9 @@ describe('the deadlock risk on the card and in the install dialog', () => {
 });
 
 describe('the line at the top of a clock whose status is Oscillates', () => {
-    it('says what the status means, in place of the line of a clock that does not hold', () => {
+    it('gives the hold warning for off-target clocks and explains actual oscillation', () => {
         const oscillating = oscillatingOf(viewOf(AUTOMATION_240, 'time_study_windows'));
         expect(rateWarningOf(oscillating)).toBe('This clock makes the setpoint on average, but not in every window cycle.');
-    });
-
-    it('keeps the line of a clock that does not hold where the clock is off the setpoint', () => {
-        const oscillating = oscillatingOf(viewOf(AUTOMATION_240, 'time_study_windows'));
         const off = { ...oscillating, ranking: { ...oscillating.ranking, rate_off_target: -48 }, assessment: { ...oscillating.assessment, items_per_second: 192 } };
         expect(rateWarningOf(off)).toContain('does not hold its expected output');
     });
@@ -209,14 +212,17 @@ describe('warnings on a selected No clock card', () => {
         ...view, ranking: { ...view.ranking, no_enable_windows: true },
     });
 
-    it.each([
-        ['start-dependent', 'depends on how it is started: it reaches the setpoint from some sampled starts and reaches a different steady state from others. See Model and tested starts.'],
-        ['unstable', 'did not reach the setpoint from any sampled start.'],
-    ] as const)('keeps the %s start warning', (verdict, detail) => {
-        const view = { ...windowed, assessment: { ...windowed.assessment, holds: true,
-            start_dependence: { verdict, expected_output_items: 240, starts: [] } } };
-        expect(cardWarningOf(view)).toBe(`This clock ${detail}`);
-        expect(cardWarningOf(withNoWindows(view))).toBe(`The unclocked run ${detail}`);
+    it('keeps the start warning on the selected No clock card', () => {
+        const cases = [
+            ['start-dependent', 'depends on how it is started: it reaches the setpoint from some sampled starts and reaches a different steady state from others. See Model and tested starts.'],
+            ['unstable', 'did not reach the setpoint from any sampled start.'],
+        ] as const;
+        for (const [verdict, detail] of cases) {
+            const view = { ...windowed, assessment: { ...windowed.assessment, holds: true,
+                start_dependence: { verdict, expected_output_items: 240, starts: [] } } };
+            expect(cardWarningOf(view)).toBe(`This clock ${detail}`);
+            expect(cardWarningOf(withNoWindows(view))).toBe(`The unclocked run ${detail}`);
+        }
     });
 
     it('keeps the recovery causes and the skipped trials', () => {

@@ -125,36 +125,37 @@ describe('the words of a lane not checked or not run with the copies', () => {
     });
 
     // the engine's row of a lane of one copy whose inserters do not all have positions (checked-lanes.ts in the engine)
-    it('say on the lane\'s row that the distance between its inserters is not known', () => {
+    it('explains unknown lane facts in current and older results', () => {
         const sentence = 'Not every inserter on this lane has a position, so the distance between them is not known.';
         const row = { belt_id: 1, lane: 1, together: null, state: { kind: 'not_checked', reason: { code: 'taker_spacing_unknown' } }, label: 'Not checked', sentence } as const;
         expect(rowSentenceShown(row)).toBe(sentence);
         expect(stateTone(row.state)).toBe('quiet');
-    });
 
-    it('show the sentence of a result whose reason is a sentence (an older engine)', () => {
-        const row = { state: { kind: 'not_checked', reason: 'The check of the shared lanes does not run this lane.' }, sentence: 'The check of the shared lanes does not run this lane.' };
-        expect(stateSentence(row as unknown as Parameters<typeof stateSentence>[0])).toBe(row.sentence);
+        const olderRow = { state: { kind: 'not_checked', reason: 'The check of the shared lanes does not run this lane.' }, sentence: 'The check of the shared lanes does not run this lane.' };
+        expect(stateSentence(olderRow as unknown as Parameters<typeof stateSentence>[0])).toBe(olderRow.sentence);
     });
 });
 
 describe('the sentence under a row\'s state, by the state\'s kind', () => {
     // shown: the sentence adds a fact; hidden: the label or the tab's headline says it
-    it.each([
-        ['holds', false],
-        ['holds/steady_run_only', false],
-        ['holds/join_waits', true],
-        ['holds/not_the_cause/join_waits', true],
-        ['holds/steady_run_only/join_waits', true],
-        ['join_full', false],
-        ['short', true],
-        ['takes_less', true],
-        ['rate_fits', true],
-        ['not_checked', true],
-        ['not_run', false],
-    ] as const)('%s: shown %s', (key, shown) => {
-        const { row } = STATES[key];
-        expect(rowSentenceShown(row)).toBe(shown ? stateSentence(row) : null);
+    it('shows or hides the state sentence according to the row state kind', () => {
+        const cases = [
+            ['holds', false],
+            ['holds/steady_run_only', false],
+            ['holds/join_waits', true],
+            ['holds/not_the_cause/join_waits', true],
+            ['holds/steady_run_only/join_waits', true],
+            ['join_full', false],
+            ['short', true],
+            ['takes_less', true],
+            ['rate_fits', true],
+            ['not_checked', true],
+            ['not_run', false],
+        ] as const;
+        for (const [key, shown] of cases) {
+            const { row } = STATES[key];
+            expect(rowSentenceShown(row)).toBe(shown ? stateSentence(row) : null);
+        }
     });
 
     it('keeps a full join\'s sentence where its copies miss different counts, as the tab\'s headline does not say one count', () => {
@@ -171,10 +172,12 @@ describe('the words of a row of a build of one copy', () => {
     const named = (id: number) => `Inserter ${id} into machine ${(id + 1) / 2}`;
     const none = { named, takers: [], item: undefined };
 
-    it.each(Object.keys(STATES))('%s: no word about a copy in its label, its sentence or the count it adds to', key => {
-        const { row } = STATES[key];
-        const words = [stateLabelOf(row, true), stateSentence(row, none), rowSentenceShown(row, none) ?? '', lanesCountText([row], true)].join(' ');
-        expect(words).not.toMatch(/cop(y|ies)/i);
+    it('omits per-copy details for a one-copy build', () => {
+        for (const key of Object.keys(STATES)) {
+            const { row } = STATES[key];
+            const words = [stateLabelOf(row, true), stateSentence(row, none), rowSentenceShown(row, none) ?? '', lanesCountText([row], true)].join(' ');
+            expect(words).not.toMatch(/cop(y|ies)/i);
+        }
     });
 
     it('names each inserter that misses swings on the lane of the row, where the cause says which', () => {

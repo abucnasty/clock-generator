@@ -25,17 +25,17 @@ const form = () => build({
 });
 
 describe('applyInserterFix', () => {
-    it('does not duplicate a machine connection while coverage is catching up', () => {
+    it('ignores duplicate machine connections and redundant entities during stale coverage', () => {
         const once = applyInserterFix(form(), missingInput, fromMachine);
         expect(applyInserterFix(once, missingInput, fromMachine)).toBe(once);
-    });
 
-    it.each(['missing_input_inserter', 'missing_output_inserter'] as const)('does not add redundant belts or chests for a stale %s repair', kind => {
-        const missing = issue(kind);
-        for (const first of [newBelt, newChest]) {
-            const once = applyInserterFix(form(), missing, first);
-            expect(applyInserterFix(once, missing, newBelt)).toBe(once);
-            expect(applyInserterFix(once, missing, newChest)).toBe(once);
+        for (const kind of ['missing_input_inserter', 'missing_output_inserter'] as const) {
+            const missing = issue(kind);
+            for (const first of [newBelt, newChest]) {
+                const once = applyInserterFix(form(), missing, first);
+                expect(applyInserterFix(once, missing, newBelt)).toBe(once);
+                expect(applyInserterFix(once, missing, newChest)).toBe(once);
+            }
         }
     });
 
@@ -54,25 +54,26 @@ describe('applyInserterFix', () => {
         expect(applyInserterFix(excluded, missingInput, newBelt).inserters).toHaveLength(excluded.inserters.length + 1);
     });
 
-    it('ignores repairs whose machine endpoints have been removed', () => {
+    it('ignores old repair options after removal or a target recipe change', () => {
         const before = form();
         expect(applyInserterFix(before, missingInput, { type: 'machine_to_machine', source_machine_id: 99, item_name: 'copper-cable' })).toBe(before);
         for (const fix of [newBelt, newChest]) expect(applyInserterFix(before, issue('missing_input_inserter', 99), fix)).toBe(before);
+
+        const changedRecipe = edits.updateMachine(form(), 1, 'recipe', 'advanced-circuit');
+        expect(applyInserterFix(changedRecipe, missingInput, newBelt)).toBe(changedRecipe);
     });
 
-    it('ignores a stale repair after the target recipe changes', () => {
-        const before = edits.updateMachine(form(), 1, 'recipe', 'advanced-circuit');
-        expect(applyInserterFix(before, missingInput, newBelt)).toBe(before);
-    });
-
-    it.each<[string, InserterCoverageIssue['kind'], InserterFixOption, Pick<InserterFormData, 'source' | 'sink'>]>([
-        ['between two machines', 'missing_input_inserter', fromMachine, { source: { type: 'machine', id: 1 }, sink: { type: 'machine', id: 2 } }],
-        ['from a new belt', 'missing_input_inserter', newBelt, { source: { type: 'belt', id: 4 }, sink: { type: 'machine', id: 2 } }],
-        ['onto a new belt', 'missing_output_inserter', newBelt, { source: { type: 'machine', id: 2 }, sink: { type: 'belt', id: 4 } }],
-        ['from a new infinity chest', 'missing_input_inserter', newChest, { source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 2 } }],
-        ['into a new infinity chest', 'missing_output_inserter', newChest, { source: { type: 'machine', id: 2 }, sink: { type: 'chest', id: 1 } }],
-    ])('adds an inserter %s for a %s, of the most common stack size', (_where, kind, fix, route) => {
-        expect(applyInserterFix(form(), issue(kind), fix).inserters[2]).toEqual({ id: 3, _uuid: expect.any(String), ...route, stack_size: 12 });
+    it('adds missing inserters with the most common stack size', () => {
+        const cases: [string, InserterCoverageIssue['kind'], InserterFixOption, Pick<InserterFormData, 'source' | 'sink'>][] = [
+            ['between two machines', 'missing_input_inserter', fromMachine, { source: { type: 'machine', id: 1 }, sink: { type: 'machine', id: 2 } }],
+            ['from a new belt', 'missing_input_inserter', newBelt, { source: { type: 'belt', id: 4 }, sink: { type: 'machine', id: 2 } }],
+            ['onto a new belt', 'missing_output_inserter', newBelt, { source: { type: 'machine', id: 2 }, sink: { type: 'belt', id: 4 } }],
+            ['from a new infinity chest', 'missing_input_inserter', newChest, { source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 2 } }],
+            ['into a new infinity chest', 'missing_output_inserter', newChest, { source: { type: 'machine', id: 2 }, sink: { type: 'chest', id: 1 } }],
+        ];
+        for (const [, kind, fix, route] of cases) {
+            expect(applyInserterFix(form(), issue(kind), fix).inserters[2]).toEqual({ id: 3, _uuid: expect.any(String), ...route, stack_size: 12 });
+        }
     });
 
     it('adds a belt of the most common type with a lane of the item, and an infinity chest asking for 100 of it', () => {

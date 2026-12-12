@@ -71,24 +71,30 @@ describe('the drill Target picker', () => {
             .toBe('Its rule is Conditional; a drill into a container needs Auto, Clocked, Always on');
     });
 
-    it.each(['AUTO', 'CLOCKED', 'ALWAYS', undefined] as const)('offers every container to a drill whose rule is %s', mode => {
-        const form = configToFormData(config);
-        const drill = { ...form.drills!.configs[0], target: { type: 'machine' as const, id: 1 }, ...(mode && { overrides: { enable_control: { mode } } as DrillFormData['overrides'] }) };
-        expect(ruleAllowsContainer(drill)).toBe(true);
-        expect(optionsFor(form, drill).some(option => option.disabledReason)).toBe(false);
+    it('offers every container regardless of the active drill rule', () => {
+        for (const mode of ['AUTO', 'CLOCKED', 'ALWAYS', undefined] as const) {
+            const form = configToFormData(config);
+            const drill = { ...form.drills!.configs[0], target: { type: 'machine' as const, id: 1 }, ...(mode && { overrides: { enable_control: { mode } } as DrillFormData['overrides'] }) };
+            expect(ruleAllowsContainer(drill)).toBe(true);
+            expect(optionsFor(form, drill).some(option => option.disabledReason)).toBe(false);
+        }
     });
 
-    it.each([2, 3, 4, 5, 1])('turns a drill added by hand into one that drops into chest %i, which the config schema takes', id => {
-        const form = configToFormData({ ...config, drills: { configs: [{ ...config.drills!.configs[0], target: { type: 'machine', id: 1 } }] } });
-        const picked = optionsFor(form, form.drills!.configs[0]).find(option => option.type === 'chest' && option.id === id)!;
-        const next = { ...form, drills: { configs: [{ ...form.drills!.configs[0], target: { type: 'chest' as const, id: picked.id } }] } };
-        expect(ConfigSchema.parse(formDataToConfig(next)).drills!.configs[0].target).toEqual({ type: 'chest', id });
+    it('allows a manually added drill to target each supported chest', () => {
+        for (const id of [2, 3, 4, 5, 1]) {
+            const form = configToFormData({ ...config, drills: { configs: [{ ...config.drills!.configs[0], target: { type: 'machine', id: 1 } }] } });
+            const picked = optionsFor(form, form.drills!.configs[0]).find(option => option.type === 'chest' && option.id === id)!;
+            const next = { ...form, drills: { configs: [{ ...form.drills!.configs[0], target: { type: 'chest' as const, id: picked.id } }] } };
+            expect(ConfigSchema.parse(formDataToConfig(next)).drills!.configs[0].target).toEqual({ type: 'chest', id });
+        }
     });
 });
 
 describe('a drill puts into a container the item its resource mines', () => {
     // the form names a drill's resource by the item it mines: true of every resource a drill can mine into a container
-    it.each(FactorioDataService.getAllResourceNames().filter(name => FactorioDataService.getResourceOrThrow(name).minable.result !== undefined))('%s', name => {
-        expect(FactorioDataService.getResourceOrThrow(name).minable.result).toBe(name);
+    it('validates the supported drill target cases', () => {
+        for (const name of FactorioDataService.getAllResourceNames().filter(name => FactorioDataService.getResourceOrThrow(name).minable.result !== undefined)) {
+            expect(FactorioDataService.getResourceOrThrow(name).minable.result).toBe(name);
+        }
     });
 });

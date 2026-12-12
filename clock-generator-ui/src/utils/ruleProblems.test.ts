@@ -24,23 +24,26 @@ const start = (n = 1) => windowFieldName('start', n);
 const end = (n = 1) => windowFieldName('end', n);
 
 describe('ruleProblemsOf, Clocked', () => {
-    it.each<[string, [string, string][], string, string[][]]>([
-        ['asks for a tick in an empty field', [['', '20']], '', [[start(), enterTick]]],
-        ['asks for a whole number instead of "abc"', [['0', 'abc']], '', [[end(), wholeTick]]],
-        ['asks for a whole number instead of "-1"', [['0', '-1']], '', [[end(), wholeTick]]],
-        ['asks for a whole number instead of "1.5"', [['0', '1.5']], '', [[end(), wholeTick]]],
-        ['refuses an end before the start, and names the start', [['10', '5']], '', [[end(), endBeforeStart(10)]]],
-        ['takes an end equal to the start (one tick)', [['12', '12']], '', []],
-        ["refuses a window that ends at tick 0, which the config file can't hold", [['0', '0']], '', [[end(), endAtZero]]],
-        // window 1 ends on the window cycle's last tick, window 2 one past it
-        ['checks the ticks against the output cycle when there is no "Repeat every"', [['0', '131'], ['0', '132'], ['140', '150']], '',
-            [[end(2), pastWindowCycle(132)], [start(3), pastWindowCycle(132)], [end(3), pastWindowCycle(132)]]],
-        ['checks them against a valid "Repeat every" instead of the cycle', [['0', '263'], ['0', '264']], '264', [[end(2), pastWindowCycle(264)]]],
-        ['refuses a "Repeat every" of 0', [['0', '5']], '0', [[REPEAT_LABEL, PROBLEM_TEXT.repeat]]],
-        ['refuses a negative "Repeat every"', [['0', '5']], '-3', [[REPEAT_LABEL, PROBLEM_TEXT.repeat]]],
-        ['refuses a "Repeat every" of text', [['0', '5']], 'x', [[REPEAT_LABEL, PROBLEM_TEXT.repeat]]],
-    ])('%s', (_, ranges, repeat, problems) => {
-        expect(texts(clockedDraft(ranges, repeat))).toEqual(problems);
+    it('reports invalid rule fields and accepts supported rule shapes', () => {
+        const cases: [string, [string, string][], string, string[][]][] = [
+            ['asks for a tick in an empty field', [['', '20']], '', [[start(), enterTick]]],
+            ['asks for a whole number instead of "abc"', [['0', 'abc']], '', [[end(), wholeTick]]],
+            ['asks for a whole number instead of "-1"', [['0', '-1']], '', [[end(), wholeTick]]],
+            ['asks for a whole number instead of "1.5"', [['0', '1.5']], '', [[end(), wholeTick]]],
+            ['refuses an end before the start, and names the start', [['10', '5']], '', [[end(), endBeforeStart(10)]]],
+            ['takes an end equal to the start (one tick)', [['12', '12']], '', []],
+            ["refuses a window that ends at tick 0, which the config file can't hold", [['0', '0']], '', [[end(), endAtZero]]],
+            // window 1 ends on the window cycle's last tick, window 2 one past it
+            ['checks the ticks against the output cycle when there is no "Repeat every"', [['0', '131'], ['0', '132'], ['140', '150']], '',
+                [[end(2), pastWindowCycle(132)], [start(3), pastWindowCycle(132)], [end(3), pastWindowCycle(132)]]],
+            ['checks them against a valid "Repeat every" instead of the cycle', [['0', '263'], ['0', '264']], '264', [[end(2), pastWindowCycle(264)]]],
+            ['refuses a "Repeat every" of 0', [['0', '5']], '0', [[REPEAT_LABEL, PROBLEM_TEXT.repeat]]],
+            ['refuses a negative "Repeat every"', [['0', '5']], '-3', [[REPEAT_LABEL, PROBLEM_TEXT.repeat]]],
+            ['refuses a "Repeat every" of text', [['0', '5']], 'x', [[REPEAT_LABEL, PROBLEM_TEXT.repeat]]],
+        ];
+        for (const [, ranges, repeat, problems] of cases) {
+            expect(texts(clockedDraft(ranges, repeat))).toEqual(problems);
+        }
     });
 
     it('names the start an end is before, and tells the last tick of the period, one before its length', () => {

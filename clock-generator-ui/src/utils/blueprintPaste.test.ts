@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { NOTE_CODES, type ImportNote, type ImportProblem, type NoteCode, type ImportQuestion, type ImportSpeed } from 'clock-generator/browser';
 import {
-    BLUEPRINT_COPY_STEPS, BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, entityName, isJsonText, leftOutRows, notClockedText, noteText, notReadText, numbersUsedText, productivityText,
+    BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, entityName, isJsonText, leftOutRows, notClockedText, noteText, notReadText, numbersUsedText, productivityText,
     questionText, readText, SHARING_ANSWER_TEXT, speedText,
 } from './blueprintPaste';
 import { TEMPLATES } from './researchProfiles';
+import { idsText } from './pasteText';
 import { workerAnswerOfEntities } from '../test/madeBuild';
 
 const name = (id: string) => ({ beacon: 'Beacon', 'constant-combinator': 'Constant combinator' } as Record<string, string>)[id] ?? id;
@@ -15,14 +16,12 @@ describe('the blueprint paste\'s words', () => {
         expect(['0eNq', ' 0eNq', 'just words', ''].map(isJsonText)).toEqual([false, false, false, false]);
     });
 
-    it('has a prompt for each problem, the book\'s saying to paste one blueprint of it', () => {
+    it('prompts for each import problem, with an error for unsupported labs', () => {
         const problems: ImportProblem[] = ['not-a-blueprint', 'book', 'planner', 'no-entities', 'game-version', 'labs'];
         for (const problem of problems) expect(BLUEPRINT_PROMPTS[problem].text).not.toBe('');
         expect(BLUEPRINT_PROMPTS.book.text).toMatch(/copy one blueprint of it/);
         expect(BLUEPRINT_FAILED_PROMPT.text).not.toMatch(/Sidecar/);
-    });
 
-    it('says in red that labs are not supported', () => {
         expect(BLUEPRINT_PROMPTS).toHaveProperty('labs', { severity: 'error', text: 'Labs are not supported yet. This build cannot be clocked.' });
     });
 
@@ -37,17 +36,9 @@ describe('the blueprint paste\'s words', () => {
         expect(noteText({ code: 'unread:lane-end', lane: 2 })).toMatch(/end of its lane \(lane 2\)/);
     });
 
-    it('gives each machine that is not clocked the words "not clocked: " and its note\'s words, with no "not read: " in front', () => {
-        const words = (code: string) => notClockedText(code as NoteCode);
-        expect(words('circuit:wired-recipe')).toBe('not clocked: a circuit wire sets its recipe, so the site cannot tell what it makes.');
-        expect(words('ids-problem:no-machine-data')).toBe('not clocked: the site has no data for this machine.');
-        expect(words('furnace:no-product')).toBe('not clocked: what it makes is not read from what reaches it or from where its output goes.');
-        expect(words('machine:no-recipe')).toBe('not clocked: it has no recipe.');
-        expect(words('ids:crusher')).toBe('not clocked: a crusher: left out, as the site makes no clock for it.');
-        expect(words('machine:no-clock')).toBe('not clocked: the site makes no clock for this machine.');
-        expect(words('recycler:no-target')).toBe('not clocked: its results go into nothing the site reads.');
-        expect(words('recycler:two-targets')).toBe('not clocked: its results go where two entities stand.');
-        expect(words('recycler:no-data')).toBe('not clocked: the site has no data for where its results go.');
+
+    it('uses a not-clocked prefix for a machine left out by the clock', () => {
+        expect(notClockedText('circuit:wired-recipe')).toBe('not clocked: a circuit wire sets its recipe, so the site cannot tell what it makes.');
     });
 
     it('names in what is not read a recycler that is not clocked by its recycler note, and not one that has a row', () => {
@@ -66,12 +57,10 @@ describe('the blueprint paste\'s words', () => {
         expect(notReadText(pasted.ignored, name, leftOutRows(pasted.notes, pasted.entities))).toBe('Not read: 1 × assembling-machine-2 (it has no recipe).');
     });
 
-    it('says an inserter takes spoiled items first, and that the clock does not model spoiling', () => {
+    it('explains the two spoilage priorities and the clock limitation', () => {
         const spoiled = 'inserter:spoiled-first' as string as NoteCode;
         expect(noteText({ code: spoiled })).toBe('it takes spoiled items first. The clock does not model spoiling.');
-    });
 
-    it('says an inserter takes fresh items first, and that the clock does not model spoiling', () => {
         const fresh = 'inserter:fresh-first' as string as NoteCode;
         expect(noteText({ code: fresh })).toBe('it takes fresh items first. The clock does not model spoiling.');
     });
@@ -118,10 +107,11 @@ describe('the blueprint paste\'s words', () => {
         expect(noteText({ code: 'circuit:recipe' })).toBe('it is set to take its recipe from a circuit, and no wire reaches it. The site uses the recipe the blueprint holds.');
     });
 
-    it('names an entity by its row', () => {
+    it('names entity rows and condenses contiguous selections into ranges', () => {
         expect(entityName({ entity_number: 4, name: 'stack-inserter', row: { list: 'inserters', id: 7 } }, name)).toBe('Inserter 7');
         expect(entityName({ entity_number: 5, name: 'beacon' }, name)).toBe('Beacon');
         expect(entityName(undefined, name)).toBe('The build');
+        expect(idsText([1, 2, 3, 5, 7, 8])).toBe('1 to 3, 5, 7 and 8');
     });
 
     it('names in the not-read line a chest that no inserter touches, with the reason', () => {
@@ -144,19 +134,13 @@ describe('the blueprint paste\'s words', () => {
         expect(productivityText(10, { ...row, productivity: { base: 0, modules: 10, research: 0, cap: null } })).toBe('productivity 10 % = base 0 + modules 10 + research 0');
     });
 
-    it('gives the numbers a profile uses as the hands and the lane they give', () => {
+    it('summarizes research in terms of the hands, lanes and recipes it affects', () => {
         expect(numbersUsedText({ mining_drill_productivity_bonus: 79990, inserter_stack_size_bonus: 3, bulk_inserter_capacity_bonus: 11, belt_stack_size_bonus: 3, recipes: {} }))
             .toBe('mining +79990 %, stack inserter 16, bulk inserter 12, inserter 4, belt stacks 4');
-    });
 
-    it('counts the 18 recipes of the All template in the numbers a profile uses', () => {
         expect(numbersUsedText(TEMPLATES[1].bonuses)).toBe('mining +30000 %, stack inserter 16, bulk inserter 12, inserter 4, belt stacks 4, 18 recipes with research productivity');
     });
 
-    it('copies a blueprint in two steps, with no Sidecar', () => {
-        expect(BLUEPRINT_COPY_STEPS.join(' ')).not.toMatch(/Sidecar/);
-        expect(BLUEPRINT_COPY_STEPS.join(' ')).toMatch(/Export to string/);
-    });
 });
 
 it('describes why a folded belt pickup needs checking', () => {

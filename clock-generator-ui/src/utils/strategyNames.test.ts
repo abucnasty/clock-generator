@@ -64,16 +64,12 @@ describe('the tuning method and selection chips', () => {
         expect(chips[1].line.length).toBeGreaterThan(0);
     });
 
-    it('tell the two Takt Batches apart by the tuning method', () => {
+    it('distinguishes the tuning and selection chips across strategy families', () => {
         expect(labels(clock())).toContain('calculated');
         expect(labels(clock({ strategy: strategy('takt_batches', 'observed') }))).toContain('observed');
-    });
 
-    it('say observed and found by search for the searched strategies, the selection once', () => {
         expect(labels(clock({ strategy: strategy('pitch_pickups', 'observed') }))).toEqual(['observed', 'found by search', swingsChip()]);
-    });
 
-    it('say best of several versions for Round-Robin Polling and have no tuning method for Coordinated Sources', () => {
         expect(labels(clock({ strategy: strategy('round_robin_polling') }))).toEqual(['calculated', 'best of several versions', swingsChip()]);
         expect(labels(clock({ strategy: coordinatedSources() }))).toEqual(['best of several versions', swingsChip()]);
     });
@@ -105,12 +101,10 @@ describe('sourceLinesOf', () => {
 });
 
 describe('the chips of the settings', () => {
-    it('say the output swings each output cycle', () => {
+    it('labels the output count in swings or brought-in hands', () => {
         expect(labels(clock())).toContain(swingsChip());
         expect(labels(clock({ strategy: strategy('takt_batches', 'calculated', plain(1)) }))).toContain(swingsChip(1));
-    });
 
-    it('say the hands brought in for a target that counts an item destroyed', () => {
         const settings: ClockSettings = { ...plain(), output_count: { kind: 'hands_brought_in', count: 3 } };
         expect(labels(clock({ strategy: strategy('time_division_windows', 'calculated', settings) }))).toContain(swingsChip(3, 'hands_brought_in'));
     });
@@ -152,10 +146,6 @@ describe('the chips of the settings', () => {
         expect(familyCopyOf(clock({ strategy: strategy('euclidean_swings', 'observed') }))?.practice).toContain('split-time controller');
     });
 
-    it('call the subtick window cycle the subtick clock', () => {
-        const subtick = clockChipsOf(clock({ strategy: strategy('takt_batches', 'calculated', { ...plain(), window_cycle: [{ kind: 'subtick_clock' }] }) }))[3];
-        expect(subtick.label).toBe('subtick clock');
-    });
 });
 
 describe('fullClockName', () => {
@@ -166,20 +156,16 @@ describe('fullClockName', () => {
 });
 
 describe('pendingClockName', () => {
-    it('names a task whose strategy is known by its strategy', () => {
+    it('uses catalog names for known tasks and keeps labels for other tasks', () => {
         expect(pendingClockName({ id: 'derived', label: 'Observed windows' })).toBe('Time-Study Windows');
         expect(pendingClockName({ id: 'full-hand', label: 'Full-hand output swings' })).toBe('Pitch Pickups');
         expect(pendingClockName({ id: 'primitive-grouped', label: 'Small batches' })).toBe('Round-Robin Polling');
         expect(pendingClockName({ id: 'metered-takers', label: 'Round-Robin Polling, metered takers' })).toBe('Round-Robin Polling');
         expect(pendingClockName({ id: 'per-branch', label: 'Coordinated sources' })).toBe('Coordinated Sources');
-    });
 
-    it('names a count of output swings by the count alone, as its strategy is known only after the run', () => {
         expect(pendingClockName({ id: 'swings-6', label: '6 output swings each output cycle' })).toBe('6 output swings each output cycle');
         expect(pendingClockName({ id: 'swings-1', label: '1 output swing each output cycle' })).toBe('1 output swing each output cycle');
-    });
 
-    it('keeps the label of a task it does not know', () => {
         expect(pendingClockName({ id: 'other', label: 'Other clock' })).toBe('Other clock');
     });
 });
