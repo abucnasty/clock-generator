@@ -951,6 +951,12 @@ type VerificationAssessment = DisturbanceTrialAssessment & Pick<ClockAssessment,
     wake_ups_from_starts?: WakeUpsFromStarts | null;
 };
 
+/** A clock already assessed by another task can still be needed for the hand room comparison. */
+interface HandRoomComparison {
+    assess_merged: (result: BlueprintGenerationResult) => boolean;
+    alternative?: ClockAlternative;
+}
+
 /**
  * A sentence for an alternative's description about its wake-ups from more than one start, on a build with a loop, whose
  * wake-ups depend on the start: the mean it is ranked by, the cold start's figure and the range.
@@ -989,32 +995,37 @@ function runAlternative(
     if (run_wider === undefined) {
         return runWithParts(definition, config, logger, report, assessed, verification_cache, on_not_made, settle_unstable);
     }
-    const check = (trial: AlternativeDefinition) => {
+    const check = (trial: AlternativeDefinition, assess_merged: HandRoomComparison["assess_merged"]) => {
+        const comparison: HandRoomComparison = { assess_merged };
         const not_made: NotMadeClock[] = [];
         const { value, events } = heldMakerLog(() => runWithParts(trial, config, logger, report, assessed, verification_cache,
-            on_not_made && (clock => not_made.push(clock)), settle_unstable));
-        return { value, keep: () => {
+            on_not_made && (clock => not_made.push(clock)), settle_unstable, comparison));
+        return { value, compared: comparison.alternative, keep: () => {
             events.forEach(event => emitMakerLog(() => event));
             not_made.forEach(clock => on_not_made?.(clock));
         } };
     };
-    const tight = check(definition);
-    const narrowed = tight.value.run?.alternatives[0];
-    if (narrowed?.result.derived_clock_windows?.hand_room_inside !== true) {
+    const roomInside = (result: BlueprintGenerationResult) => result.derived_clock_windows?.hand_room_inside === true;
+    const tight = check(definition, roomInside);
+    const narrowed_run = tight.value.run;
+    const narrowed = narrowed_run?.alternatives[0] ?? tight.compared;
+    if (!narrowed_run || !narrowed || !roomInside(narrowed.result)) {
         tight.keep();
         return tight.value;
     }
-    const wide = check({ ...definition, run: run_wider });
+    const wide = check({ ...definition, run: run_wider }, () => true);
     const baseline = wide.value.run;
-    const original = baseline?.alternatives[0];
+    const original = baseline?.alternatives[0] ?? wide.compared;
     if (original && regressesAgainst(narrowed, original)) {
         wide.keep();
         return wide.value;
     }
     tight.keep();
-    const narrowed_run = tight.value.run!;
-    if (!baseline || baseline.signature === narrowed_run.signature || !original) return tight.value;
-    const { signature, parts, alternatives } = baseline;
+    if (narrowed_run.merged_away || !baseline || baseline.signature === narrowed_run.signature || !original) return tight.value;
+    // The wider clock's windows are still a fallback for composition even when another task lists that clock.
+    const planned_on = definition.repeat_lcm === undefined ? config : definition.planned_on ?? config;
+    const { signature, parts, alternatives } = wide.compared === undefined ? baseline
+        : withParts({ ...baseline, alternatives: [original] }, planned_on, []);
     return { ...tight.value, run: { ...narrowed_run, wider_composition: {
         signature, parts, alternatives: alternatives.map(({ id, strategy, ranking }) => ({ id, strategy, ranking })),
     } } };
@@ -1040,9 +1051,10 @@ function runWithParts(
     verification_cache?: Map<string, VerificationAssessment>,
     on_not_made?: (clock: NotMadeClock) => void,
     settle_unstable?: boolean,
+    comparison?: HandRoomComparison,
 ): ClockAlternativeTaskResult {
     const { value: made, parts, checked_grouped_parts } = collectingParts(() => {
-        const run = runAlternativeOf(definition, config, logger, report, assessed, verification_cache, on_not_made, settle_unstable);
+        const run = runAlternativeOf(definition, config, logger, report, assessed, verification_cache, on_not_made, settle_unstable, comparison);
         if (run === null) return run;
         const per_hand = perHandRun(definition, run, config, logger, report, assessed, verification_cache, settle_unstable);
         const with_per_hand = per_hand === null ? run : { ...run, also: [...(run.also ?? []), per_hand] };
@@ -1267,6 +1279,7 @@ export function runAlternativeOf(
      * clock does not hold (the primary's own run: where it does not hold itself).
      */
     settle_unstable?: boolean,
+    comparison?: HandRoomComparison,
 ): ClockAlternativeRun | null {
     const copies = config.setpoint.copies ?? 1;
     let result: BlueprintGenerationResult;
@@ -1294,10 +1307,14 @@ export function runAlternativeOf(
     const merged = assessed?.has(signature) === true;
     const originally_held = holds(result);
     // A site search still needs recovery evidence for a shortened confirmation, even if it merges away the clock.
-    const list = (alternative: ClockAlternative): ClockAlternativeRun => merged
-        ? { signature, alternatives: [], merged_away: mergedClockCheck(originally_held, alternative) }
-        : { signature, alternatives: [alternative] };
-    if (merged && (!originally_held || result.stability_check.as_built?.confirmation_cut === undefined)) {
+    const check_merged = originally_held && result.stability_check.as_built?.confirmation_cut !== undefined;
+    const compare_merged = merged && comparison?.assess_merged(result) === true;
+    const list = (alternative: ClockAlternative): ClockAlternativeRun => {
+        if (!merged) return { signature, alternatives: [alternative] };
+        if (compare_merged && comparison) comparison.alternative = alternative;
+        return { signature, alternatives: [], merged_away: mergedClockCheck(originally_held, check_merged ? alternative : undefined) };
+    };
+    if (merged && !check_merged && !compare_merged) {
         return { signature, alternatives: [], merged_away: { holds: originally_held } };
     }
     const entity_registry = createEntityRegistryFromConfig(config);

@@ -1,7 +1,7 @@
 import type { AlwaysOnReasons } from "../enable-control-router";
 import type { SerializableClockWindows } from "../clock";
 import type { ClockStrategy, StrategyRef } from "../clock-strategy";
-import { emitMakerLog, makerLogOn, reasonOf, type MakerReason } from "../maker-log";
+import { emitMakerLog, heldMakerLog, makerLogOn, reasonOf, type MakerReason } from "../maker-log";
 import { combineClockAlternativeRuns, type ClockRanking } from "../rank";
 
 /**
@@ -188,7 +188,8 @@ export function coordinatedSourcesInputOf(runs: readonly (RunWithParts | null)[]
     }
     const ranked = combineClockAlternativeRuns(wider.map((run, index) => run && rankedRun(run, String(index))), it => it.ranking);
     const wider_ids = ranked.order.map(index => ranked.alternatives[index].id);
-    return { ...input, wider: compositionInputOf(wider, wider_ids, refused_parts) };
+    const { value } = heldMakerLog(() => compositionInputOf(wider, wider_ids, refused_parts));
+    return { ...input, wider: value };
 }
 
 function compositionInputOf(runs: readonly (RunWithParts | null)[], ranked_ids: readonly string[],
