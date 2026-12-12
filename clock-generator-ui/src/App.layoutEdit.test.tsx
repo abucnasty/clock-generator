@@ -70,11 +70,13 @@ const editDialog = () => {
 };
 
 /** Opens the page on its saved build, shows the view, and sets machine 1's crafting speed to 2 in the dialog that choosing it opens */
-async function editSpeedFrom(view: 'Layout view' | 'Diagram beta view', choose: (panel: HTMLElement) => void) {
+async function editSpeedFrom(view: 'Layout view' | 'Diagram view', choose: (panel: HTMLElement) => void) {
     const page = render(<MessageProvider><App /></MessageProvider>);
     await act(async () => {});
     const panel = page.container.querySelector<HTMLElement>('[data-build-anchor="build"]')!;
-    fireEvent.click(within(panel).getByLabelText(view));
+    const toggle = within(panel).getByLabelText(view);
+    if (view === 'Diagram view') expect(toggle.textContent).toBe('Diagram');
+    fireEvent.click(toggle);
     choose(panel);
     const dialog = editDialog()!;
     const speed = within(dialog).getByRole('textbox', { name: 'Crafting Speed' });
@@ -119,7 +121,7 @@ describe('the page\'s Layout view opens the edit dialog with the page\'s changes
         localStorage.clear();
         sessionStorage.clear();
         localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(build({ machines: [machine(1, { prototype: 'assembling-machine-3', position: { x: 3.5, y: 0.5 } })] })));
-        await editSpeedFrom('Diagram beta view', panel => {
+        await editSpeedFrom('Diagram view', panel => {
             const node = panel.querySelector<HTMLElement>('.react-flow__node[data-id]');
             expect(node).not.toBeNull();
             // a click alone: the Diagram's pan handler reads a mouse-down's window, which the test page's events lack

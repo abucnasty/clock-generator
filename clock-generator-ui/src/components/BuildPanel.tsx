@@ -1,5 +1,5 @@
 import { AccountTree, GridView, List } from '@mui/icons-material';
-import { Box, ButtonBase, Chip, Paper, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Box, ButtonBase, Paper, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 
@@ -82,11 +82,9 @@ export function BuildPanel({ view, onViewChange, docked, section, onSectionChang
                         <List fontSize="small" sx={{ mr: 0.5 }} />
                         List
                     </ToggleButton>
-                    <ToggleButton value="diagram" aria-label="Diagram beta view">
+                    <ToggleButton value="diagram" aria-label="Diagram view">
                         <AccountTree fontSize="small" sx={{ mr: 0.5 }} />
                         Diagram
-                        {/* in the button's own colour, which is black on the selected orange */}
-                        <Chip label="beta" size="small" variant="outlined" sx={{ ml: 0.75, color: 'inherit', borderColor: 'currentColor' }} />
                     </ToggleButton>
                     {!docked && <ToggleButton value="layout" aria-label="Layout view">
                         <GridView fontSize="small" sx={{ mr: 0.5 }} />

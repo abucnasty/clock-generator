@@ -309,7 +309,7 @@ async function repairOutputFocusAt(browser, url) {
             await machineRow.getByRole('button', { name: 'Entity details for Machine 1', exact: true }).click();
             await machineRow.getByRole('tab', { name: 'Output Routes', exact: true }).click();
             await machineRow.getByText('No route for this item').waitFor();
-            await page.getByRole('button', { name: 'Diagram beta view' }).click();
+            await page.getByRole('button', { name: 'Diagram view' }).click();
             if (fullscreenMode) await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
             const diagram = fullscreenMode ? page.getByRole('dialog', { name: 'Flow Diagram' }) : page;
             const sourceNode = diagram.getByRole('group', {
@@ -378,7 +378,7 @@ async function repairOutputFocusAt(browser, url) {
 
         // Twelve direct outputs exercise the fully visible result card and per-machine output details.
         await importBuild('scrap-direct-outputs.json', scrapConfig);
-        await page.getByRole('button', { name: 'Diagram beta view' }).click();
+        await page.getByRole('button', { name: 'Diagram view' }).click();
         await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
         const fullscreen = page.getByRole('dialog', { name: 'Flow Diagram' });
         const showRates = fullscreen.getByRole('button', { name: 'Show rates' });
