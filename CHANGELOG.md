@@ -40,6 +40,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: choose molten metal or stone as the setpoint for a lava foundry
 
 ### Changed
+- ui: compare two clocks on shared timelines and see which inserters are enabled at each tick
 - ui: edit a build in compact sections beside its layout
 - ui: a shorter first-visit introduction and a Changelog link that stays visible
 - ui: use slate backgrounds in dark mode, clearer scrollbars and stripes for disabled timeline states
@@ -71,6 +72,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Fixed
 - ui: keep layout entity icons and numbers aligned with their boxes on Safari and mobile browsers
+- generation: clocks pasted builds whose inserters share a belt that folds back
 - generation: Euclidean Swings finds clocks for more builds with inserters feeding machines directly
 - blueprint: stop subtick clock blueprints from opening on unscheduled ticks
 - ui: paste dialog no longer says the setpoint is unknown while a product choice waits

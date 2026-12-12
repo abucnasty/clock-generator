@@ -500,13 +500,12 @@ function rowAxisOf(config: Config): FlowDirection {
 }
 
 /**
- * The lanes laid out for each way the run has the items move: a lane whose belt states its flow direction keeps it, and
- * every other lane has its items move along the copies' axis, then against it
+ * A lane with stated flow or path order has a fixed direction. The remaining lanes run both ways along the copies' axis.
  */
 function laidOutLanesOf(config: Config, lanes: readonly ModelLane[]): LaidOutLane[][] {
     const axis = rowAxisOf(config);
-    const ways = lanes.every(lane => lane.flow !== null) ? [axis] : [axis, { x: -axis.x, y: -axis.y }];
-    return ways.map(way => lanes.map(({ belt_id, lane, shared, flow }) => ({ belt_id, lane, shared, flow: flow ?? way })));
+    const ways = lanes.every(lane => lane.flow !== null || lane.path_ordered) ? [axis] : [axis, { x: -axis.x, y: -axis.y }];
+    return ways.map(way => lanes.map(({ belt_id, lane, shared, flow, path_ordered }) => ({ belt_id, lane, shared, flow: flow ?? (path_ordered ? axis : way) })));
 }
 
 /** The ticks from one enable window of the lane's takers opening to the next, and the window each tick belongs to */

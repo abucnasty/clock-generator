@@ -36,7 +36,7 @@ function Entries({ entries }: { entries: GlossaryEntry[] }) {
  * The glossary as a list of terms and what they mean: the `focus` terms first under "Related terms", then the others
  * under "All terms". For inside a popover that is named already (a help button's).
  */
-export function TermsList({ focus = [] }: { focus?: readonly GlossaryId[] }) {
+function TermsList({ focus = [] }: { focus?: readonly GlossaryId[] }) {
     const { related, rest } = glossaryWithFocus(focus);
     if (related.length === 0) {
         return <Entries entries={rest} />;

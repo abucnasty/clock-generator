@@ -136,6 +136,9 @@ after the engine reads the file: a field with a default is required, but a confi
 | `inserters[].source{type=belt}.near_lane` | `1` or `2` | no | The lane, 1 or 2, from which the inserter takes items first. |
 | `inserters[].source{type=belt}.pickup_length` | `0.5` or `1`, default `1` | yes | The length of belt from which the inserter can take items, in tiles: 1 on a straight belt, 0.5 at an underground belt end. |
 | `inserters[].source{type=belt}.pickup_layout` | one of `side-straight`, `side-entrance`, `side-exit`, `front-entrance`, `front-exit`, `over-hood-exit`, `bend-right-upstream`, `front-straight-end`, `bend-right-open-side`, `bend-right-terminal`, `bend-left-upstream`, `bend-left-open-side`, `bend-left-terminal` | no | The layout of the belt at the pickup, which a manual underground pickup must have. |
+| `inserters[].source{type=belt}.path_position` | object | no | Pickup midpoints in tiles along the belt path, by configured lane. |
+| `inserters[].source{type=belt}.path_position.1` | number ≥ 0 | no |  |
+| `inserters[].source{type=belt}.path_position.2` | number ≥ 0 | no |  |
 | `inserters[].source{type=belt}.pickup_lane_lines` | array of `1` or `2` | no | The physical lines of the bend, in the configured lanes’ order. |
 | `inserters[].source{type=belt}.front_end_supply` | one of `kept_fed`, `moving`, `drained` | no | Supply at a straight front pickup: both lanes are full and standing at opening and stay fed (kept_fed), are under-fed and moving (moving), or drain (drained). |
 | `inserters[].source{type=belt}.pickup_supply` | any, see schema.ts | no | Not supported: the generator refuses a side-loaded pickup. |
@@ -154,9 +157,12 @@ after the engine reads the file: a field with a default is required, but a confi
 | `inserters[].source{type=belt}.drop.lane` | `1` or `2` | yes | The lane on which the inserter drops items: 1 or 2, by its place in the belt's lanes. |
 | `inserters[].source{type=belt}.drop.position` | number | yes | Where the inserter drops along the belt, in tiles in the direction of travel. |
 | `inserters[].source{type=belt}.drop.front_end_position` | number | no | The downstream edge of a straight turbo belt's last tile. The drop position must be 179 units of 1/256 tile before the edge after rounding each position to the nearest unit, with ties away from zero. An output_lines component claiming this drop falls back to the local lane. |
+| `inserters[].source{type=machine}.path_position` | not allowed | no |  |
 | `inserters[].source{type=machine}.id` | integer > 0 | yes | The id of the machine. |
+| `inserters[].source{type=chest}.path_position` | not allowed | no |  |
 | `inserters[].source{type=chest}.id` | integer > 0 | yes | The id of the chest. |
 | `inserters[].sink` | one of 3 objects, by `type`: `belt`, `machine`, `chest` | yes | The belt, machine or chest into which the inserter puts items. |
+| `inserters[].sink{type=belt}.path_position` | not allowed | no |  |
 | `inserters[].sink{type=belt}.id` | integer > 0 | yes | The id of the belt. |
 | `inserters[].sink{type=belt}.drop` | object | no | Where the inserter drops on a shared lane; give it to all inserters that drop on the belt, or to none. |
 | `inserters[].sink{type=belt}.drop.lane` | `1` or `2` | yes | The lane on which the inserter drops items: 1 or 2, by its place in the belt's lanes. |
@@ -166,7 +172,9 @@ after the engine reads the file: a field with a default is required, but a confi
 | `inserters[].sink{type=belt}.drop_capture.status` | `side-loaded` | yes | The items that the inserter drops side-load onto another belt. |
 | `inserters[].sink{type=belt}.drop_capture.tiles` | integer > 0 | yes | The number of belt tiles from the drop tile to the belt that the items side-load onto. |
 | `inserters[].sink{type=belt}.belt_direction` | integer 0 to 15 | no | The direction in which the belt moves at the drop tile. |
+| `inserters[].sink{type=machine}.path_position` | not allowed | no |  |
 | `inserters[].sink{type=machine}.id` | integer > 0 | yes | The id of the machine. |
+| `inserters[].sink{type=chest}.path_position` | not allowed | no |  |
 | `inserters[].sink{type=chest}.id` | integer > 0 | yes | The id of the chest. |
 | `inserters[].prototype` | string | no | The prototype name of the inserter in the game data; the default is "stack-inserter". |
 | `inserters[].quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary` | no | The quality of the inserter, which sets how fast its arm turns; the default is "legendary". |

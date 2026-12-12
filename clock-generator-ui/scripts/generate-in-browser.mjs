@@ -1,4 +1,4 @@
-// Generates a clock in a real browser as a player would (Try an example, Logistic science pack, Generate), once on
+// Generates a clock in a real browser as a user would (Try an example, Logistic science pack, Generate), once on
 // the dev server and once on the production build, and fails on any error the page or a worker reports, or when no
 // clock comes. The unit tests run under Node, where the engine finds globals a browser does not have: #258 read
 // process.env in the engine, and every Generate on the dev server failed with "process is not defined" while every
@@ -162,24 +162,22 @@ async function startTextAt(browser, url, cold) {
         await page.getByRole('button', { name: 'Try an example' }).click();
         await page.getByRole('dialog').getByRole('button', { name: EXAMPLE }).click();
         if (cold) {
-            const advanced = page.locator('[data-build-anchor="advanced"]');
-            await advanced.getByRole('button', { name: /^Advanced/ }).click();
-            await advanced.locator(':scope > .MuiAccordion-root > .MuiCollapse-entered').waitFor({ state: 'visible', timeout: TIMEOUT_MS });
-            await advanced.getByRole('switch', { name: 'Judge from the cold start' }).click();
+            await page.getByRole('button', { name: /^Advanced/ }).click();
+            await page.getByRole('switch', { name: 'Judge from the cold start' }).click();
         }
         await page.getByRole('button', { name: 'Generate', exact: true }).click();
         await page.getByRole('button', { name: 'Copy blueprint' }).waitFor();
         const results = page.getByRole('button', { name: 'Results', exact: true });
         if (await results.getAttribute('aria-pressed') !== 'true') await results.click();
-        await page.getByRole('tab', { name: 'Overview' }).click();
-        const model = page.locator('[data-model-assumptions]');
+        await page.getByRole('button', { name: 'Diagnostics', exact: true }).click();
+        const model = page.getByRole('dialog', { name: /^Diagnostics/ }).locator('[data-model-assumptions]');
         await model.waitFor({ state: 'visible' });
         if (!(await model.innerText()).includes('Tested from')) await model.getByText('Model and tested starts').click();
         const text = await model.innerText();
         const [said, notSaid] = cold ? ['Tested from a cold start', 'backpressure start'] : ['Tested from the backpressure start', 'cold start'];
         if (!text.includes(said)) errors.push(`the result text lacks "${said}": ${text.slice(0, 160)}`);
         if (text.includes(notSaid)) errors.push(`the result text says "${notSaid}" where the switch is ${cold ? 'on' : 'off'}`);
-        const card = page.locator('[data-result-card]');
+        const card = page.locator('[data-clock-header]');
         if ((await card.innerText()).includes(cold ? 'backpressure start' : 'cold start')) errors.push('the result card names the other start');
         if (process.env.SWITCH_SHOTS) await model.screenshot({ path: `${process.env.SWITCH_SHOTS}/result-text-${cold ? 'cold' : 'default'}.png` });
     } catch (error) {
@@ -582,10 +580,11 @@ async function checkFurnace(browser, url) {
         await page.getByText('Check passed', {exact: true}).first().waitFor();
         await page.getByRole('button', {name: 'Generate', exact: true}).click();
         await page.getByRole('button', {name: 'Copy blueprint'}).waitFor();
-        await page.getByRole('tab', {name: 'Overview', exact: true}).click();
-        await page.locator('summary').filter({hasText: /^Fuel use$/}).click();
-        await page.getByRole('heading', {name: 'Fuel timeline'}).waitFor();
-        await page.getByRole('tab', {name: 'Timeline', exact: true}).click();
+        await page.getByRole('button', {name: 'Diagnostics', exact: true}).click();
+        const diagnostics = page.getByRole('dialog', {name: /^Diagnostics/});
+        await diagnostics.getByText('Fuel use', {exact: true}).click();
+        await diagnostics.getByRole('heading', {name: 'Fuel timeline'}).waitFor();
+        await diagnostics.getByRole('button', {name: 'Close', exact: true}).click();
         await page.getByRole('button', {name: 'Activity', exact: true}).click();
         await page.getByText(/One modelled copy · blueprint clock, including circuit latency/).waitFor();
         await page.getByRole('group', {name: 'Simulation shown in the timelines'}).getByRole('button', {name: 'Plan'}).click();

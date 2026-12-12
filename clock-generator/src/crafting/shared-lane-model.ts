@@ -16,7 +16,7 @@ import { OpenRange } from "../data-types";
 import { clockSeamInputs, type ClockTrialOptions } from "./trial";
 import { copiesLossRun, copiesTakesRun } from "./plan/run-backend";
 import type { RunOptions } from "./plan/unclocked-run";
-import { alongFlow } from "./shared-lane-lanes";
+import { alongFlow, laneHasPathPositions, pathPositionOf } from "./shared-lane-lanes";
 import type { DisturbanceTrialOptions, LossOutcome } from "./disturbance-trial";
 
 /** A hand that an inserter put down, at the tick it did */
@@ -186,11 +186,10 @@ function partCopyOf(config: Config, chosen: ReadonlySet<string>, lane_takers: Re
  * apart; a part copy
  * holds that part of a copy's takers on each lane, rounded up for each taker, with the machines they feed.
  *
- * Where along the lane a taker reaches is its position on the map along the way the lane flows: an inserter at the side
- * of a straight belt reaches the belt tile beside it, so the tile's middle is the inserter's position along the flow.
+ * If every taker states a path position, its reach is centered there. Otherwise, a taker's place is its map position
+ * along the flow: an inserter beside a straight belt reaches the middle of that tile.
  * The copies stand downstream of each other in the order they are numbered, the copy of the config first; the part copy
- * stands last, with the takers of it that stand furthest upstream (`partCopyOf`). The row is straight: a row folded
- * back on itself or mirrored is not expressed, and is run as if it were straight.
+ * stands last, with the takers of it that stand furthest upstream (`partCopyOf`).
  *
  * A lane one copy alone takes from (per copy, or a build of one copy) holds the takers of the config's copy only.
  * It needs no spacing along it, and may run across `copy_offset`; a lane that more than one copy shares needs one.
@@ -217,10 +216,11 @@ export function sharedLaneLayoutOf(config: Config, lanes: readonly LaidOutLane[]
         const of_lane = config.inserters.flatMap((inserter, index) => inserter.source.type === "belt" && inserter.source.id === belt_id && takesItem(inserter, item)
             ? [{ inserter, index }] : []);
         if (of_lane.length === 0) return [];
+        const pathOrdered = laneHasPathPositions(config, belt_id, lane);
         const positioned = of_lane.every(({ inserter }) => inserter.position !== undefined);
         const takers = of_lane.map(({ inserter, index }, order) => ({
             inserter_id: EntityId.forInserter(inserter.id ?? index + 1).id,
-            at: positioned ? along(inserter.position!) : order,
+            at: pathOrdered ? pathPositionOf(inserter.source, lane)! : positioned ? along(inserter.position!) : order,
             length: inserter.source.type === "belt"
                 ? configuredPickupLaneLength(inserter.source, lane) : 1,
         })).sort((a, b) => a.at - b.at);

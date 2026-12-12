@@ -33,6 +33,7 @@ import { useNotify } from './useMessages';
 import {
     CONTAINER_CHEST_TYPES,
     createDefaultConfig,
+    sanitizePickupPathPositions,
     type BeltFormData,
     type ChestFormData,
     type ConfigFormData,
@@ -231,7 +232,7 @@ export function backUpSavedConfig(storage: Pick<Storage, 'setItem'>, text: strin
 /** The form state as saved in localStorage, its `format` first */
 export function serializeConfig(config: ConfigFormData): string {
     // Strip internal _uuid fields — they are UI-only and shouldn't be in the exported config.
-    return JSON.stringify(withConfigFormat(canonicalRate(config)), (key, value) =>
+    return JSON.stringify(withConfigFormat(canonicalRate(sanitizePickupPathPositions(config))), (key, value) =>
         key === '_uuid' ? undefined : value
     );
 }

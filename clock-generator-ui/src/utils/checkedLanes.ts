@@ -1,5 +1,5 @@
 import { withOtherClocks } from 'clock-generator/light';
-import type { BuildLane, CheckedLaneRow, CheckedLanes, CheckedLaneState, ClockInsight, Config, LaneNotCheckedReason, WhyNotStable } from 'clock-generator/browser';
+import type { BuildLane, CheckedLaneRow, CheckedLanes, CheckedLaneState, ClockInsight, Config, LaneNotCheckedReason } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '../worker/types';
 import { entityLabel, nameInSentence } from './entityLabel';
 import type { InserterNamer } from './inserterNames';
@@ -273,10 +273,6 @@ export function insightsShown(clock: Pick<ClockAlternativeView, 'insights' | 'ch
     const kept = notChecked.size === 0 ? clock.insights : clock.insights.filter(insight => !notChecked.has(insight.id));
     return clock.copies === 1 ? kept.map(withoutCopyGap) : kept;
 }
-
-/** Whether the note on why no clock is stable is of the recommended clock's loss on a shared lane, whose count line it then shows */
-export const whyNotStableShowsCause = (why: Pick<WhyNotStable, 'cause'> | null | undefined, recommended: Pick<ClockAlternativeView, 'checkedLanes'> | undefined) =>
-    (why?.cause === 'shared lane short' || why?.cause === 'join full') && Boolean(recommended?.checkedLanes?.cause);
 
 /**
  * The first sentence of what a saved run assumed: "Made for 9 copies of your build." for a clock kept before the engine gave

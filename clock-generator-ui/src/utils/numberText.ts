@@ -32,7 +32,7 @@ export const NUMBER_FIELD_INPUT_FORMAT: Intl.NumberFormatOptions = {
     useGrouping: false,
 };
 
-/** Do not commit Base UI's blur-only precision rounding when the player has not edited a controlled value. */
+/** Do not commit Base UI's blur-only precision rounding when the user has not edited a controlled value. */
 export function isUneditedPrecisionLoss(args: {
     value: number | null | undefined;
     nextValue: number | null;
@@ -125,8 +125,6 @@ const NBSP = ' ';
 
 /** Clocks table header of the wake-ups, which are counted on one copy */
 export const WAKE_UPS_HEADER = `Wakeups/min (1${NBSP}copy)`;
-/** Clocks table header of the signals, which are counted on one copy like the wakeups */
-export const SIGNALS_HEADER = `Signals/min (1${NBSP}copy)`;
 /** Clocks table header of what one copy's clock-only run moved in a window cycle */
 export const OUTPUT_PER_WINDOW_CYCLE_HEADER = `Output per window cycle (1${NBSP}copy)`;
 

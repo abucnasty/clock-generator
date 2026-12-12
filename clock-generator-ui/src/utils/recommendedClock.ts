@@ -20,13 +20,13 @@ type PickableClock = Pick<ClockAlternativeView, 'id' | 'verdict' | 'ranking' | '
 };
 
 /** A row of the clock table: the clock, its index in the list, which selecting it goes by, and its rank (1 first) */
-export interface ClockRow<T> {
+interface ClockRow<T> {
     alternative: T;
     index: number;
     rank: number;
 }
 
-/** Every player-facing string of the clock pick, in one place for the glossary */
+/** Every user-facing string of the clock pick, in one place for the glossary */
 export const RECOMMENDED_COPY = {
     chip: 'Recommended',
     chipWhileGenerating: 'Best so far',
@@ -111,7 +111,7 @@ function othersText(others: number): string {
 const wakeUpsKey = (wakeUps: number | null) => wakeUps === null ? null : Math.round(wakeUps * 1000);
 
 /** Rate off the target as the selection compares it: to a thousandth of an item a second */
-export const offTargetKey = (rateOffTarget: number) => Math.round(Math.abs(rateOffTarget) * 1000);
+const offTargetKey = (rateOffTarget: number) => Math.round(Math.abs(rateOffTarget) * 1000);
 
 export function pickRuleOf(config: Config): PickRule {
     return {
@@ -132,7 +132,7 @@ export function recommendedIndexOf(alternatives: Pick<PickableClock, 'ranking'>[
 
 /**
  * Why the rule picks the clock at `recommendedIndex`, in a sentence or two for after "Recommended: {label}.". While
- * the clocks are still being made (`final` false) it says the pick may change; after a run the player stopped
+ * the clocks are still being made (`final` false) it says the pick may change; after a run the user stopped
  * (`stopped`), that a better clock may not have been made. Empty when nothing is recommended.
  */
 export function recommendationReason(
@@ -325,4 +325,3 @@ export function partitionClockRows<T extends Pick<ClockAlternativeView, 'id' | '
         unstable: rows.filter(({ alternative }) => !options.isStable(alternative)),
     };
 }
-

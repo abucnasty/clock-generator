@@ -1,186 +1,145 @@
 // @vitest-environment happy-dom
-import { cleanup, screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { useState, type ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Config } from 'clock-generator/browser';
+import { oscillatingOf } from '../test/oscillationFixture';
 import type { ClockAlternativeView } from '../worker/types';
 import { names, pageWidth, show } from '../test/fixtures';
 import { AUTOMATION_240, ELECTROMAGNETIC_330_TWO_SWINGS, MILITARY_240, viewsOf } from '../test/checkedLanesFixtures';
-import { defaultBuildViewContext } from '../utils/buildViewContext';
-import type { ResultDetail } from '../utils/resultsView';
 import { rankOrderOf, recommendedIndexOf } from '../utils/recommendedClock';
 import { statusOf } from '../utils/clockSummary';
-import { fullClockName } from '../utils/strategyNames';
+import { strategyNameOf } from '../utils/strategyNames';
 import { ResultsWorkspace } from './ResultsWorkspace';
+import { ChangeButtons, NextChanges } from './timing/EnableOverview';
+import { UNCLOCKED_RECOVERY_UNAVAILABLE } from '../utils/rateWarning';
 
 const gameNames = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack',
     'accumulator': 'Accumulator', 'supercapacitor': 'Supercapacitor', 'military-science-pack': 'Military science pack' });
 
 type Props = ComponentProps<typeof ResultsWorkspace>;
+type FixtureProps = Partial<Pick<Props, 'generatedFor' | 'fuelView' | 'shiftOptions' | 'pending' | 'skippedSearches' | 'isRunning' | 'searchedDeeper' | 'onSearchDeeper'>>;
 
 /** The results of a kept result as the page shows them, with the selection and the workspace's tab kept as the page keeps them */
-function Results({ alternatives, recommendedIndex, initialIndex, initialDetail, onDetailChange, onCardBackToRecommended, swingBackoffReport = null, isRunning = false, judgedStart }: {
-    alternatives: ClockAlternativeView[]; recommendedIndex: number; initialIndex: number; initialDetail: ResultDetail;
-    onDetailChange: (detail: ResultDetail) => void; onCardBackToRecommended: () => void; swingBackoffReport?: Props['swingBackoffReport'];
+function Results({ alternatives, recommendedIndex, initialIndex, swingBackoffReport = null, isRunning = false, judgedStart, fixture }: {
+    alternatives: ClockAlternativeView[]; recommendedIndex: number; initialIndex: number;
+    swingBackoffReport?: Props['swingBackoffReport'];
     isRunning?: boolean;
     /** The start the results were made for, in the config they were generated from; none names none */
     judgedStart?: 'cold';
+    fixture?: FixtureProps;
 }) {
     const [selectedIndex, setSelectedIndex] = useState(initialIndex);
-    const [detail, setDetail] = useState(initialDetail);
-    const context = defaultBuildViewContext();
     const props: Props = {
         installOpen: false, onInstallClose: () => {}, onInstall: () => {}, copyLabel: 'Copy blueprint',
-        wakeAsTable: false, onWakeAsTableChange: () => {},
-        timeline: context.timeline, onTimelineChange: () => {},
-        detail, onDetailChange: next => { onDetailChange(next); setDetail(next); },
         generatedFor: judgedStart === undefined ? null
             : { key: JSON.stringify({ setpoint: { item: 'automation-science-pack', items_per_second: 4, copies: 1 }, machines: [], inserters: [], belts: [], chests: [],
                 overrides: { judged_start: judgedStart } }), recipe: 'automation-science-pack', itemsPerSecond: 4, generatedAt: 0 },
         generationAssumptions: null, isRunning, error: null,
         alternatives, selectedIndex, onSelect: setSelectedIndex, recommendedIndex,
-        onCardBackToRecommended: () => { onCardBackToRecommended(); setSelectedIndex(recommendedIndex); },
-        pickRule: null, pending: [], skippedSearches: [], notMade: [], searchedDeeper: false, keptOn: false, canSearchDeeper: true,
-        searchDeeperBlockedBy: null, onSearchDeeper: () => {}, blueprintString: null, simulationDurationTicks: null,
-        transferHistory: null, stateTransitionHistory: null, fuelView: null, clockWindows: null, shiftOptions: null, swingBackoffReport,
+        pending: [], skippedSearches: [], searchedDeeper: false, keptOn: false, canSearchDeeper: true,
+        searchDeeperBlockedBy: null, onSearchDeeper: () => {}, blueprintString: null,
+        fuelView: null, shiftOptions: null, swingBackoffReport,
         developerTools: false, logs: [], streamLogs: false,
         onStreamLogsChange: () => {}, onClearLogs: () => {}, staleFor: null, changes: [], onGenerate: () => {}, canGenerate: true,
-        stoppedEarly: false, pickGone: null, copied: false, onCopy: () => {},
+        stoppedEarly: false, pickGone: null, copied: false, onCopy: () => {}, ...fixture,
     };
     return <ResultsWorkspace {...props} />;
 }
 
 /** With nothing to wire: the install dialog, closed, reads it */
-const withInstall = (clock: ClockAlternativeView): ClockAlternativeView => ({ ...clock, install: { book: false, wiring: [], drills: [], lines: {} } });
+const withInstall = (clock: ClockAlternativeView): ClockAlternativeView => ({
+    ...clock, stateTransitionHistory: { total_duration_ticks: clock.simulationDurationTicks, entities: [], reasons: [] },
+    clockWindows: { 'inserter:1': [{ start: 2, end: 4 }] }, install: { book: false, wiring: [], drills: [], lines: {} } });
 
-function results(alternatives: ClockAlternativeView[], recommendedIndex: number, initialIndex: number, initialDetail: ResultDetail = 'overview',
-    swingBackoffReport: Props['swingBackoffReport'] = null, judgedStart?: 'cold') {
-    const onDetailChange = vi.fn();
-    const onCardBackToRecommended = vi.fn();
-    const view = show(<Results alternatives={alternatives.map(withInstall)} recommendedIndex={recommendedIndex} initialIndex={initialIndex} initialDetail={initialDetail}
-        onDetailChange={onDetailChange} onCardBackToRecommended={onCardBackToRecommended} swingBackoffReport={swingBackoffReport} judgedStart={judgedStart} />, { names: gameNames });
-    return { ...view, onDetailChange, onCardBackToRecommended };
+function results(alternatives: ClockAlternativeView[], recommendedIndex: number, initialIndex: number,
+    swingBackoffReport: Props['swingBackoffReport'] = null, judgedStart?: 'cold', fixture?: FixtureProps) {
+    const view = show(<Results alternatives={alternatives.map(withInstall)} recommendedIndex={recommendedIndex} initialIndex={initialIndex} swingBackoffReport={swingBackoffReport} judgedStart={judgedStart} fixture={fixture} />, { names: gameNames });
+    return view;
 }
 
 afterEach(() => pageWidth(1024));
 
-const tabs = () => within(screen.getByRole('tablist', { name: 'Selected clock workspace' })).getAllByRole('tab');
-const panel = (tab: string) => document.getElementById(`result-context-panel-${tab}`)!;
+const rowOf = (id: string) => document.querySelector<HTMLElement>(`[data-rail-clock="${id}"]`)!;
+const diagnostics = async (user: ReturnType<typeof results>['user']) => {
+    await user.click(screen.getByRole('button', { name: 'Diagnostics' }));
+    return screen.getByRole('dialog');
+};
 
-describe('the workspace\'s tabs', () => {
+describe('the shared timing workspace', () => {
     const views = viewsOf(AUTOMATION_240);
+    const index = AUTOMATION_240.selected_index;
 
-    it('are Overview, Diagnostics and Timeline, and the arrow keys move between them', async () => {
-        const { user, onDetailChange } = results(views, AUTOMATION_240.selected_index, AUTOMATION_240.selected_index);
-        expect(tabs().map(tab => tab.textContent)).toEqual(['Overview', 'Diagnostics', 'Timeline']);
-        tabs()[0].focus();
-        await user.keyboard('{ArrowRight}');
-        expect(document.activeElement).toBe(tabs()[1]);
-        expect(onDetailChange).toHaveBeenLastCalledWith('diagnostics');
-        expect(tabs()[1].getAttribute('aria-selected')).toBe('true');
-        expect(panel('diagnostics').hidden).toBe(false);
-        await user.keyboard('{ArrowLeft}');
-        expect(onDetailChange).toHaveBeenLastCalledWith('overview');
+    it('starts on enable windows', () => {
+        results(views, index, index);
+        expect(screen.getByRole('button', { name: 'Enable windows' }).getAttribute('aria-pressed')).toBe('true');
+        expect(document.querySelector('[data-diagnostics]')).toBeNull();
+        expect(document.querySelectorAll('[data-test-chip]')).toHaveLength(3);
     });
 
-    it('a saved Diagnostics view opens on Diagnostics, with the selected clock\'s lanes', () => {
-        const stable = views[AUTOMATION_240.selected_index];
-        results(views, AUTOMATION_240.selected_index, AUTOMATION_240.selected_index, 'diagnostics');
-        expect(tabs()[1].getAttribute('aria-selected')).toBe('true');
-        // every test of the stable clock passes: no line above its table
-        expect(panel('diagnostics').textContent).not.toContain(stable.checkedLanes!.line.sentence);
-        expect(within(panel('diagnostics')).getByRole('table', { name: 'Shared lanes' })).toBeTruthy();
-    });
-});
-
-describe('the card\'s link "See diagnostics"', () => {
-    const views = viewsOf(AUTOMATION_240);
-    const index = views.findIndex(view => view.id === 'euclidean_swings');
-
-    it('opens the selected clock\'s Diagnostics and puts the focus in its panel', async () => {
-        const { user, container, onDetailChange } = results(views, AUTOMATION_240.selected_index, index);
-        const card = container.querySelector<HTMLElement>('[data-result-card]')!;
-        await user.click(within(card).getByRole('button', { name: 'See diagnostics' }));
-        expect(onDetailChange).toHaveBeenLastCalledWith('diagnostics');
-        expect(tabs()[1].getAttribute('aria-selected')).toBe('true');
-        expect(document.activeElement).toBe(panel('diagnostics'));
-        expect(panel('diagnostics').querySelector('[data-cause-headline]')!.textContent).toBe(views[index].checkedLanes!.cause!.headline.text);
-        // what the card showed of the lanes is in the tab, once
-        expect(card.querySelector('[data-cause-headline], [data-picture]')).toBeNull();
-        expect(container.querySelectorAll('[data-cause-headline]')).toHaveLength(1);
-    });
-});
-
-describe('the note on why no clock is stable, of a loss on a shared lane', () => {
-    const result = ELECTROMAGNETIC_330_TWO_SWINGS;
-    const views = viewsOf(result);
-
-    it('holds its title and the count line, no picture and no link; the tab of that clock holds the count line, as its heading, and the pictures', async () => {
-        const { user, container } = results(views, result.selected_index, result.selected_index);
-        const headline = views[result.selected_index].checkedLanes!.cause!.headline.text;
-        const note = container.querySelector<HTMLElement>('[data-why-not-stable]')!;
-        expect(note.querySelector('[data-cause-headline]')!.textContent).toBe(headline);
-        expect(note.querySelector('[data-picture]')).toBeNull();
-        expect(within(note).queryByRole('button')).toBeNull();
-        await user.click(within(container.querySelector<HTMLElement>('[data-result-card]')!).getByRole('button', { name: 'See diagnostics' }));
-        const tab = panel('diagnostics');
-        expect(within(tab).getByRole('heading', { level: 3, name: headline })).toBeTruthy();
-        expect([...tab.querySelectorAll('[data-picture]')].map(it => it.getAttribute('data-picture'))).toEqual(['copies', 'window-cycles']);
-        expect(document.activeElement).toBe(tab);
-    });
-});
-
-describe('the note that says why a clock is not stable', () => {
-    const views = viewsOf(MILITARY_240);
-    const index = views.findIndex(view => view.id === 'takt_batches_observed_swings_4');
-
-    it('is on Diagnostics, first, and not in Overview\'s notes; the other notes stay in Overview', () => {
-        results(views, MILITARY_240.selected_index, index);
-        const overview = panel('overview');
-        expect(overview.querySelector('[data-insight="unstable"]')).toBeNull();
-        expect(overview.querySelector('[data-insight="wake-ups"]')).not.toBeNull();
-        expect(overview.textContent).not.toContain('This clock underproduces');
-        // Diagnostics is mounted when shown
-        expect(panel('diagnostics').textContent).toBe('');
+    it('steps to inclusive window starts and the first disabled tick, and back', async () => {
+        const { user } = results(views, index, index);
+        const next = screen.getByRole('button', { name: 'Next enable change' });
+        const prev = screen.getByRole('button', { name: 'Previous enable change' });
+        const tick = () => screen.getByRole('slider').getAttribute('aria-valuenow');
+        expect(prev.hasAttribute('disabled')).toBe(true);
+        await user.click(next);
+        expect(tick()).toBe('2');
+        expect(document.querySelector('[data-on-now]')!.textContent).toContain('Inserters 1');
+        await user.click(next);
+        expect(tick()).toBe('5');
+        expect(next.hasAttribute('disabled')).toBe(true);
+        await user.click(prev);
+        expect(tick()).toBe('2');
     });
 
-    it('opens on Diagnostics as the first thing there after the tests of the clock', async () => {
-        const { user } = results(views, MILITARY_240.selected_index, index);
-        await user.click(screen.getByRole('button', { name: 'See diagnostics' }));
-        const [tests, first] = panel('diagnostics').querySelectorAll('[data-diagnostics] > *');
+    it('opens stable shared lanes from the header', async () => {
+        const { user } = results(views, index, index);
+        const dialog = await diagnostics(user);
+        expect(within(dialog).getByRole('table', { name: 'Shared lanes' })).toBeTruthy();
+        expect(dialog.textContent).not.toContain(views[index].checkedLanes!.line.sentence);
+    });
+
+    it('shows the selected lane cause once in the dialog', async () => {
+        const at = views.findIndex(view => view.id === 'euclidean_swings');
+        const { user } = results(views, index, at);
+        const dialog = await diagnostics(user);
+        expect(dialog.querySelectorAll('[data-cause-headline]')).toHaveLength(1);
+        expect(dialog.querySelector('[data-cause-headline]')!.textContent).toBe(views[at].checkedLanes!.cause!.headline.text);
+    });
+
+    it('keeps shared-lane pictures behind diagnostics for an unstable recommendation', async () => {
+        const result = ELECTROMAGNETIC_330_TWO_SWINGS;
+        const clocks = viewsOf(result);
+        const { user } = results(clocks, result.selected_index, result.selected_index);
+        const cause = clocks[result.selected_index].checkedLanes!.cause!.headline.text;
+        expect(document.querySelector('[data-failing-test="all-copies"]')!.textContent).toContain(cause);
+        expect(document.querySelector('[data-picture]')).toBeNull();
+        const dialog = await diagnostics(user);
+        expect(dialog.textContent).toContain(cause);
+        expect([...dialog.querySelectorAll('[data-picture]')].map(picture => picture.getAttribute('data-picture')))
+            .toEqual(['copies', 'window-cycles']);
+    });
+
+    it('puts the unstable note after the pipeline and exposes the other notes separately', async () => {
+        const clocks = viewsOf(MILITARY_240);
+        const at = clocks.findIndex(view => view.id === 'takt_batches_observed_swings_4');
+        const { user } = results(clocks, MILITARY_240.selected_index, at);
+        const dialog = await diagnostics(user);
+        const [tests, first] = dialog.querySelectorAll('[data-diagnostics] > *');
         expect(tests.hasAttribute('data-test-pipeline')).toBe(true);
         expect(first.getAttribute('data-insight')).toBe('unstable');
-        expect(panel('diagnostics').querySelectorAll('[data-insight]')).toHaveLength(1);
-        expect(document.querySelectorAll('[data-insight="unstable"]')).toHaveLength(1);
+        expect(dialog.querySelectorAll('[data-insight="unstable"]')).toHaveLength(1);
+        expect(dialog.querySelector('[data-insight="wake-ups"]')).not.toBeNull();
     });
 
-    it('where it was the clock\'s only note, Overview does not say that nothing stands out', () => {
-        const automation = viewsOf(AUTOMATION_240);
-        results(automation, AUTOMATION_240.selected_index, automation.findIndex(view => view.id === 'takt_batches_observed_swings_4'));
-        expect(panel('overview').textContent).not.toContain('Nothing stands out');
-        expect(panel('overview').textContent).toContain('Nothing else stands out. Diagnostics says why this clock is not stable.');
-    });
-});
-
-describe('the note on swings at other ticks than the plan', () => {
-    const views = viewsOf(AUTOMATION_240);
-    const index = views.findIndex(view => view.id === 'takt_batches_observed');
-    const swings = views[index].insights.find(insight => insight.id === 'plan-versus-clock')!;
-
-    it('is in the clock\'s data and not in Overview\'s notes; the clock\'s other notes are lines there', () => {
-        expect(swings.scope).toBe('clock');
-        results(views, AUTOMATION_240.selected_index, index);
-        const overview = panel('overview');
-        expect(overview.querySelector('[data-insight="plan-versus-clock"]')).toBeNull();
-        expect(overview.textContent).not.toContain(swings.title);
-        expect(overview.textContent).not.toContain(swings.what);
-        expect(within(overview).getByRole('group', { name: views[index].insights.find(insight => insight.id === 'wake-ups')!.title })
-            .getAttribute('data-insight')).toBe('wake-ups');
-    });
-
-    it('where it is the clock\'s only note, Overview says that nothing stands out on this clock', () => {
-        const only = views.map((view, at) => at === index ? { ...view, insights: view.insights.filter(insight => insight.scope === 'build' || insight.id === 'plan-versus-clock') } : view);
-        results(only, AUTOMATION_240.selected_index, index);
-        expect(panel('overview').textContent).toContain('Nothing stands out on this clock.');
+    it('includes the plan difference in the text reading without duplicating it in Notes', async () => {
+        const at = views.findIndex(view => view.id === 'takt_batches_observed');
+        const swings = views[at].insights.find(insight => insight.id === 'plan-versus-clock')!;
+        const { user } = results(views, index, at);
+        await user.click(screen.getByRole('button', { name: 'Read this as text' }));
+        expect(document.querySelector('[data-text-panel]')!.textContent).toContain(swings.what);
+        expect((await diagnostics(user)).querySelector('[data-insight="plan-versus-clock"]')).toBeNull();
     });
 });
 
@@ -203,26 +162,66 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
             default: return view;
         }
     });
-    const rowOf = (id: string) => document.querySelector<HTMLElement>(`[data-clock-list] [data-clock-row="${id}"]`)!;
+    it('separates clocks holding rate from off-target clocks and browses in visible order', async () => {
+        const clocks = [military[0], { ...withStatus(0, 'Underproduces')[0], id: 'low' },
+            { ...withStatus(0, 'No recovery')[0], id: 'holds' }];
+        const { user } = results(clocks, 0, 0);
+        const rail = screen.getByRole('listbox', { name: 'Clocks' });
+        expect([...rail.querySelectorAll('[role="group"]')].map(group => group.getAttribute('aria-label')))
+            .toEqual(['Stable', 'Holds rate · no recovery', 'Does not hold rate']);
+        expect(within(rail).getAllByRole('option')).toEqual([rowOf(clocks[0].id), rowOf('holds'), rowOf('low')]);
+        const order = rankOrderOf(clocks);
+        for (const [index, clock] of clocks.entries()) {
+            expect(rowOf(clock.id).getAttribute('aria-label')).toContain(`Rank ${order.indexOf(index) + 1}:`);
+        }
+        await user.click(rowOf(clocks[0].id));
+        await user.keyboard('{ArrowDown}');
+        expect(rowOf('holds').getAttribute('aria-selected')).toBe('true');
+        await user.keyboard('{ArrowUp}');
+        expect(rowOf(clocks[0].id).getAttribute('aria-selected')).toBe('true');
+    });
 
-    it('stands in place of the selector: the workspace has none, and the list selects the clock the card and the tabs show', async () => {
+    it('omits empty sections and groups mixed caveats together', () => {
+        results([withStatus(0, 'No recovery')[0], { ...withStatus(0, 'Start-dependent')[0], id: 'start' }], 0, 0);
+        const groups = within(screen.getByRole('listbox', { name: 'Clocks' })).getAllByRole('group');
+        expect(groups.map(group => group.getAttribute('aria-label'))).toEqual(['Holds rate · caveats']);
+    });
+
+    it.each(['summary', 'a'])('leaves Space to the focused %s', tag => {
+        const { container } = results(military, recommended, recommended);
+        const target = document.createElement(tag);
+        target.setAttribute('href', '#');
+        container.appendChild(target);
+        expect(target.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }))).toBe(true);
+    });
+
+    it('selects the clock named in the rail and updates its heading', async () => {
         const { user, container } = results(military, recommended, recommended);
-        expect(screen.queryByRole('combobox')).toBeNull();
         const other = military.findIndex((_, at) => at !== recommended);
-        await user.click(rowOf(military[other].id).querySelector('[data-clock-name]')!);
-        expect(container.querySelector('[data-result-card]')!.textContent).toContain(fullClockName(military[other]).split(' · ')[0]);
-        expect((within(container.querySelector<HTMLElement>('[data-clock-list]')!).getAllByRole('radio') as HTMLInputElement[])
-            .filter(radio => radio.checked).map(radio => radio.closest<HTMLElement>('[data-clock-row]')!.dataset.clockRow)).toEqual([military[other].id]);
+        await user.click(rowOf(military[other].id));
+        expect(container.querySelector('[data-clock-name]')!.textContent).toBe(strategyNameOf(military[other]));
+        expect(screen.getAllByRole('option', { selected: true })).toEqual([rowOf(military[other].id)]);
     });
 
     it('says the swings and wakeups of a clock made for a belt, and no belt word; the recommended clock is rank 1', () => {
         expect(military[recommended].beltLabel).toBe('backed-up');
         results(military, recommended, recommended);
         const row = rowOf(military[recommended].id);
-        expect(row.querySelector('[data-clock-swings]')!.textContent).toBe('2 swings');
-        expect(row.querySelector('[data-wake-ups]')!.textContent).toBe('634');
-        expect(row.querySelector('[data-rank]')!.textContent).toBe('1');
-        expect(document.querySelector('[data-clock-list]')!.textContent).not.toMatch(/Backed up|Moving/);
+        expect(row.querySelector('[data-rail-swings]')!.textContent).toBe('2 swings');
+        expect(row.querySelector('[data-rail-counts]')!.textContent).toContain('634 wk');
+        expect(row.getAttribute('aria-label')).toMatch(/^Rank 1:/);
+        expect(document.querySelector('[data-clock-rail]')!.textContent).not.toMatch(/Backed up|Moving/);
+    });
+
+    it.each(['Underproduces', 'Overproduces', 'No recovery', 'Error', 'Start-dependent'])('%s: the row says the word once, out loud, and the mark of its status', status => {
+        const clocks = withStatus(0, status);
+        results(clocks, recommended, 0);
+        const row = rowOf(clocks[0].id);
+        const spoken = row.getAttribute('aria-label')!;
+        expect(spoken.split(status)).toHaveLength(2);
+        expect(row.querySelector('[data-status-mark]')!.getAttribute('data-status-mark')).toBe(statusOf(clocks[0]).kind);
+        expect(row.querySelector('[data-rail-status]')!.textContent).toBe(status);
+        expect(row.querySelector('[data-rail-rate]')!.textContent).not.toBe('');
     });
 
     it.each([0, 8])('shows fluid results and retains counted feeder activity (%i wakeups/min)', wakeups => {
@@ -236,163 +235,105 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
             assessment: { ...itemClock.assessment, product_kind: 'fluid', items_per_second: 75, wake_ups_per_minute: wakeups, signals_per_minute: 12 },
         };
         const { container } = results([fluidClock], 0, 0);
-        const card = container.querySelector('[data-result-card]')!;
+        const card = container.querySelector('[data-clock-header]')!;
         const row = rowOf(fluidClock.id);
-        expect(card.querySelector('[data-summary-tile="Makes"]')!.textContent).toContain('75 fluid/s');
-        expect(card.querySelector('[data-summary-tile="Signals"]')!.textContent).toContain('12/min');
-        expect.soft(card.querySelector('[data-strategy-chip="output_count:output_swings"]')).toBeNull();
-        expect.soft(row.querySelector('[data-clock-swings]')).toBeNull();
-        expect.soft(row.querySelector('input')!.getAttribute('aria-label')).not.toContain('output swings');
-        expect.soft(card.querySelector('[data-summary-tile="Wakeups"] [data-tile-value]')?.textContent)
+        expect(card.querySelector('[data-fact="rate"]')!.textContent).toContain('75 fluid/s');
+        expect(card.querySelector('[data-fact="signals"]')!.textContent).toContain('12/min');
+        expect.soft(card.querySelector('[data-header-swings]')).toBeNull();
+        expect.soft(row.querySelector('[data-rail-swings]')).toBeNull();
+        expect.soft(row.getAttribute('aria-label')).not.toContain('output swings');
+        expect.soft(card.querySelector('[data-fact="wakeups"] dd')?.textContent)
             .toBe(wakeups ? `${wakeups}/min` : undefined);
-        expect.soft(row.querySelector('[data-wake-ups]')?.textContent).toBe(wakeups ? String(wakeups) : undefined);
+        expect.soft(row.querySelector('[data-rail-wakeups]')?.textContent).toBe(wakeups ? String(wakeups) : undefined);
     });
 
-    it.each(['Underproduces', 'Overproduces', 'No recovery', 'Error', 'Start-dependent'])('%s: the row says the word once, out loud, and the mark of its status', status => {
-        const clocks = withStatus(0, status);
-        results(clocks, recommended, 0);
-        const row = rowOf(clocks[0].id);
-        const spoken = row.querySelector('input')!.getAttribute('aria-label')!;
-        expect(spoken.split(status)).toHaveLength(2);
-        expect(row.querySelector('[data-status-mark]')!.getAttribute('data-status-mark')).toBe(statusOf(clocks[0]).kind);
-        // under the name, the rate where it makes too little or too much; the word otherwise
-        const line = row.querySelector('[data-clock-swings]')!.textContent!;
-        expect(line).toBe(['Underproduces', 'Overproduces'].includes(status) ? `2 swings · ${statusOf(clocks[0]).detail}` : `2 swings · ${status}`);
-        expect(document.body.textContent).not.toContain('Not stable');
-    });
-
-    it('Stable: no word under the name, the mark of Stable', () => {
+    it('shows the stable label alongside its mark and swings', () => {
         results(military, recommended, 0);
         const row = rowOf(military[0].id);
-        expect(row.querySelector('[data-clock-swings]')!.textContent).toBe('2 swings');
+        expect(row.querySelector('[data-rail-swings]')!.textContent).toBe('2 swings');
         expect(row.querySelector('[data-status-mark]')!.getAttribute('data-status-mark')).toBe('stable');
+        expect(row.querySelector('[data-rail-status]')!.textContent).toBe('Stable');
     });
 });
 
-describe('the compare table over the page', () => {
+describe('inline comparison', () => {
     const views = viewsOf(AUTOMATION_240);
     const index = AUTOMATION_240.selected_index;
-    const compare = () => screen.getByRole('button', { name: `Compare all ${views.length}` });
-
-    it('opens from the list, closes on Escape, and gives the focus back to the button', async () => {
+    const other = views.find(view => view.id === 'euclidean_swings')!;
+    it('overlays a second clock, then clears it from the tick field with Escape', async () => {
         const { user } = results(views, index, index);
-        expect(screen.queryByRole('dialog')).toBeNull();
-        await user.click(compare());
-        const window = screen.getByRole('dialog', { name: /^Compare clocks/ });
-        expect(within(window).getAllByRole('radio')).toHaveLength(views.length);
+        await user.click(rowOf(other.id).querySelector('[data-rail-compare]')!);
+        expect(document.querySelector('[data-clock-heading=B]')!.textContent).toContain(strategyNameOf(other));
+        expect(rowOf(views[index].id).getAttribute('aria-selected')).toBe('true');
+        await user.click(document.querySelector('[data-tick-input]')!);
         await user.keyboard('{Escape}');
-        await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-        expect(document.activeElement).toBe(compare());
+        expect(document.querySelector('[data-clock-heading=B]')).toBeNull();
     });
-
-    it('closes from its close button, with the focus back on the button', async () => {
+    it('returns focus to the Compare button after Escape and formats swing counts cleanly', async () => {
         const { user } = results(views, index, index);
-        await user.click(compare());
-        await user.click(within(screen.getByRole('dialog', { name: /^Compare clocks/ })).getByRole('button', { name: 'Close' }));
-        await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-        expect(document.activeElement).toBe(compare());
+        const compare = document.querySelector('[data-compare-button]')!;
+        await user.click(compare);
+        const items = screen.getAllByRole('menuitem');
+        expect(items).toHaveLength(views.length - 1);
+        for (const item of items) {
+            expect(item.textContent).not.toContain('{count');
+            expect(item.textContent).toMatch(/\b\d+ swings?\b/);
+        }
+        const oneSwing = views.find((view, i) => i !== index && view.terminalSwingCount === 1);
+        if (oneSwing) {
+            expect(items.some(item => item.textContent?.includes('1 swing') && !item.textContent?.includes('1 swings'))).toBe(true);
+        }
+        await user.keyboard('{Escape}');
+        expect(document.activeElement).toBe(compare);
+        expect(screen.queryByRole('menu')).toBeNull();
     });
-
-    it('selects the clock of a row it chooses, and stays open', async () => {
-        const { user, container } = results(views, index, index);
-        await user.click(compare());
-        const other = views.find(view => view.id === 'euclidean_swings')!;
-        await user.click(within(screen.getByRole('dialog', { name: /^Compare clocks/ })).getByRole('radio', { name: fullClockName(other) }));
-        expect(screen.getByRole('dialog', { name: /^Compare clocks/ })).toBeTruthy();
-        expect(container.querySelector('[data-result-card]')!.textContent).toContain(fullClockName(other).split(' · ')[0]);
-        expect((document.querySelector<HTMLInputElement>(`[data-clock-row="${other.id}"] input`)!).checked).toBe(true);
+    it('omits output-swing counts from Compare menu items for fluid builds', async () => {
+        const fluidViews = views.slice(0, 2).map(view => ({
+            ...view,
+            assessment: { ...view.assessment, product_kind: 'fluid' as const },
+        }));
+        const { user } = results(fluidViews, 0, 0);
+        await user.click(document.querySelector('[data-compare-button]')!);
+        const [item] = screen.getAllByRole('menuitem');
+        expect(item.textContent).not.toMatch(/\bswings?\b/);
+        expect(item.textContent).not.toContain('{count');
     });
-});
-
-describe('Diagnostics beside the selected clock, from 1536 px', () => {
-    const views = viewsOf(AUTOMATION_240);
-    const index = views.findIndex(view => view.id === 'euclidean_swings');
-
-    it('is a column of its own and no tab from 1536 px, with no link to it on the card', () => {
-        pageWidth(1536);
-        const { container } = results(views, AUTOMATION_240.selected_index, index);
-        expect(tabs().map(tab => tab.textContent)).toEqual(['Overview', 'Timeline']);
-        const column = container.querySelector<HTMLElement>('[data-diagnostics-column]')!;
-        expect(column.querySelector('[data-cause-headline]')!.textContent).toBe(views[index].checkedLanes!.cause!.headline.text);
-        expect(within(container.querySelector<HTMLElement>('[data-result-card]')!).queryByRole('button', { name: 'See diagnostics' })).toBeNull();
-        expect(document.getElementById('result-context-panel-diagnostics')).toBeNull();
-        expect(container.querySelectorAll('[data-cause-headline]')).toHaveLength(1);
-    });
-
-    it('is a tab below 1536 px', () => {
-        pageWidth(1535);
-        const { container } = results(views, AUTOMATION_240.selected_index, index);
-        expect(tabs().map(tab => tab.textContent)).toEqual(['Overview', 'Diagnostics', 'Timeline']);
-        expect(container.querySelector('[data-diagnostics-column]')).toBeNull();
-    });
-
-    it('a saved Diagnostics view opens on Overview from 1536 px, and keeps Diagnostics saved for a narrower page', () => {
-        pageWidth(1536);
-        const { onDetailChange } = results(views, AUTOMATION_240.selected_index, index, 'diagnostics');
-        expect(tabs()[0].getAttribute('aria-selected')).toBe('true');
-        expect(panel('overview').hidden).toBe(false);
-        expect(onDetailChange).not.toHaveBeenCalled();
-        // the same saved view on a narrower page
-        cleanup();
-        pageWidth(1280);
-        results(views, AUTOMATION_240.selected_index, index, 'diagnostics');
-        expect(tabs()[1].textContent).toBe('Diagnostics');
-        expect(tabs()[1].getAttribute('aria-selected')).toBe('true');
-    });
-
-    it('is a tab again in fullscreen, which covers the column', async () => {
-        pageWidth(1536);
-        const { user } = results(views, AUTOMATION_240.selected_index, index);
-        await user.click(screen.getByRole('button', { name: 'Open fullscreen' }));
-        expect(tabs().map(tab => tab.textContent)).toEqual(['Overview', 'Diagnostics', 'Timeline']);
+    it('ends the comparison when the other clock becomes primary', async () => {
+        const { user } = results(views, index, index);
+        await user.click(rowOf(other.id).querySelector('[data-rail-compare]')!);
+        await user.click(rowOf(other.id));
+        expect(document.querySelector('[data-clock-heading=B]')).toBeNull();
+        expect(rowOf(other.id).getAttribute('aria-selected')).toBe('true');
     });
 });
 
-describe('the page\'s columns', () => {
-    const views = viewsOf(AUTOMATION_240);
-    const index = AUTOMATION_240.selected_index;
-    const columns = (container: HTMLElement) => getComputedStyle(container.querySelector<HTMLElement>('[data-results-columns]')!).gridTemplateColumns;
-
-    it.each([[1920, '360px minmax(0, 1fr) minmax(0, 0.8fr)'], [1536, '360px minmax(0, 1fr) minmax(0, 0.8fr)'], [1280, '360px minmax(0, 1fr)'],
-        [900, '360px minmax(0, 1fr)'], [390, 'minmax(0, 1fr)']])('at %s px: %s', (width, template) => {
+describe('results layout', () => {
+    it.each([2560, 1920, 1366, 1280, 900])('keeps one chart at %i and offers a toggle below 1600', width => {
         pageWidth(width);
-        const { container } = results(views, index, index);
-        expect(columns(container)).toBe(template);
-        // the list first: on a phone it stands above the card
-        const grid = container.querySelector<HTMLElement>('[data-results-columns]')!;
-        expect(grid.firstElementChild!.querySelector('[data-clock-list]')).not.toBeNull();
+        results(viewsOf(AUTOMATION_240), AUTOMATION_240.selected_index, AUTOMATION_240.selected_index);
+        expect(document.querySelectorAll('[data-timing-chart]')).toHaveLength(1);
+        expect(Boolean(document.querySelector('[data-build-toggle]'))).toBe(width < 1600);
+        expect(screen.getByRole('button', { name: 'Diagnostics' })).toBeTruthy();
     });
-
-    it('has no column for the list before anything is made', () => {
-        pageWidth(1920);
-        const { container } = results([], 0, 0);
-        expect(container.querySelector('[data-clock-list]')).toBeNull();
-        expect(columns(container)).toBe('minmax(0, 1fr)');
+    it('has no rail or chart before generation', () => {
+        results([], 0, 0);
+        expect(document.querySelector('[data-clock-rail], [data-timing-chart]')).toBeNull();
+        expect(screen.getByText('Nothing generated yet. Press Generate to make clocks for your build.')).toBeTruthy();
     });
 });
 
-describe('the Overview tab', () => {
+describe('model details in diagnostics', () => {
     const views = viewsOf(AUTOMATION_240);
     const index = AUTOMATION_240.selected_index;
-
-    it('opens on "Model and tested starts": no "Why this clock", and the clock\'s description stays in its help', () => {
-        results(views, index, index);
-        const overview = panel('overview');
-        expect(within(overview).queryByRole('heading', { name: 'Why this clock' })).toBeNull();
-        expect(overview.textContent).not.toContain(views[index].description);
-        expect(overview.textContent).not.toMatch(/The clock repeats every/);
-        expect(overview.textContent!.startsWith('Model and tested starts')).toBe(true);
-    });
-
     it('says a back-off that found a swing count that holds inside "Model and tested starts", in plain text, with its details', async () => {
         const report = { triggered: true, initial_terminal_swing_count: 4, stable_terminal_swing_count: 3, initial_attempt: { terminal_swing_count: 4, holds: false, actual_output_items: 320, expected_output_items: 336 }, attempts: [{ terminal_swing_count: 3, holds: true, actual_output_items: 336, expected_output_items: 336 }] };
-        const { user } = results(views, index, index, 'overview', report as unknown as Props['swingBackoffReport']);
-        const fold = panel('overview').querySelector<HTMLDetailsElement>('[data-model-assumptions]')!;
+        const { user } = results(views, index, index, report satisfies Props['swingBackoffReport']);
+        const fold = (await diagnostics(user)).querySelector<HTMLDetailsElement>('[data-model-assumptions]')!;
         const backoff = fold.querySelector('[data-swing-backoff]')!;
         expect(backoff.textContent).toContain('Output Swing Backoff Triggered');
         expect(backoff.textContent).toContain('Output swings reduced from 4 → 3 so the clock holds the rate');
         expect(backoff.closest('.MuiAlert-root')).toBeNull();
-        expect(panel('overview').querySelectorAll('[data-swing-backoff]')).toHaveLength(1);
+        expect(document.querySelectorAll('[data-swing-backoff]')).toHaveLength(1);
         expect(fold.open).toBe(false);
         fold.open = true;
         await user.click(within(backoff as HTMLElement).getByRole('button', { name: 'View Details' }));
@@ -400,29 +341,13 @@ describe('the Overview tab', () => {
     });
 });
 
-describe('the card\'s Simulation results', () => {
-    const views = viewsOf(AUTOMATION_240);
-    const index = AUTOMATION_240.selected_index;
-
-    it('leave the cold start, the drop positions, the inserter types and the Factorio version to Model and tested starts and the install steps', () => {
-        const { container } = results(views, index, index);
-        const fold = container.querySelector('[data-result-card] details')!;
-        expect(fold.textContent).toContain('Simulation results');
-        for (const gone of ['Tested in the simulator from a cold start', 'starting states', 'was not given, so each is treated',
-            'have no type set', 'The blueprint needs Factorio 2.1 or later.']) expect(fold.textContent).not.toContain(gone);
-        const model = panel('overview').querySelector('[data-model-assumptions]')!;
-        expect(model.textContent).toContain('starting states');
-    });
-
-    it('say the backpressure start by default, and the cold start only for results made with the switch on', () => {
-        const names = () => panel('overview').querySelector('[data-model-assumptions]')!.textContent!;
-        const first = results(views, index, index);
-        expect(names()).toContain('Tested from the backpressure start');
-        expect(names()).not.toContain('cold start');
-        first.unmount();
-        results(views, index, index, 'overview', null, 'cold');
-        expect(names()).toContain('Tested from a cold start');
-        expect(names()).not.toContain('backpressure start');
+describe('judged start', () => {
+    it.each(['cold', 'backpressure'] as const)('names the %s start from the generation', async start => {
+        const index = AUTOMATION_240.selected_index;
+        const { user } = results(viewsOf(AUTOMATION_240), index, index, null, start === 'cold' ? 'cold' : undefined);
+        const model = (await diagnostics(user)).querySelector('[data-model-assumptions]')!.textContent!;
+        expect(model).toContain(start === 'cold' ? 'Tested from a cold start' : 'Tested from the backpressure start');
+        expect(model).toContain('starting states');
     });
 });
 
@@ -432,14 +357,160 @@ describe('the list while a run goes', () => {
         const recommended = views[MILITARY_240.selected_index];
         const before = views.filter(view => view !== recommended);
         const at = (clocks: ClockAlternativeView[], isRunning: boolean) => <Results alternatives={clocks} recommendedIndex={recommendedIndexOf(clocks)!}
-            initialIndex={0} initialDetail="overview" onDetailChange={() => {}} onCardBackToRecommended={() => {}} isRunning={isRunning} />;
+            initialIndex={0} isRunning={isRunning} />;
         const { rerender } = show(at(before, true), { names: gameNames });
-        const firstRow = () => document.querySelector<HTMLElement>('[data-clock-list] [data-clock-row]')!.dataset.clockRow;
+        const firstRow = () => document.querySelector<HTMLElement>('[data-clock-rail] [data-rail-clock]')!.dataset.railClock;
         const first = firstRow();
         rerender(at(views, true));
         expect(firstRow()).toBe(first);
         rerender(at(views, false));
         expect(firstRow()).toBe(views[rankOrderOf(views)[0]].id);
         expect(firstRow()).toBe(recommended.id);
+    });
+});
+
+describe('timing and diagnostics with saved build data', () => {
+    const views = viewsOf(AUTOMATION_240);
+    const index = AUTOMATION_240.selected_index;
+
+    it('keeps all 24 inserters in a scrollable route that can be expanded', async () => {
+        const config: Config = {
+            setpoint: { item: 'automation-science-pack', items_per_second: 4, copies: 1 },
+            machines: [], belts: [], chests: [],
+            inserters: Array.from({ length: 24 }, (_, index) => ({
+                id: index + 1, source: { type: 'chest', id: 1 }, sink: { type: 'chest', id: 2 }, filters: ['copper-plate'],
+            })),
+        };
+        const clock = { ...views[index], id: 'dense-build' };
+        const { user } = results([clock], 0, 0, null, undefined, {
+            generatedFor: { key: JSON.stringify(config), recipe: config.setpoint.item, itemsPerSecond: 4, generatedAt: 0 },
+        });
+        const rows = document.querySelector<HTMLElement>('[data-timing-rows]')!;
+        expect(getComputedStyle(rows).overflowY).toBe('auto');
+        const fold = [...rows.querySelectorAll<HTMLElement>('[data-fold]')].find(button => button.textContent?.includes('2–24'))!;
+        expect(fold.getAttribute('aria-expanded')).toBe('false');
+        await user.click(fold);
+        expect(rows.querySelectorAll('[data-row^="inserter:"]')).toHaveLength(24);
+        expect(within(rows).getByText('Inserter 24')).toBeTruthy();
+    });
+
+    it('includes the trial counts when the timing results are read as text', async () => {
+        const clock = views.find(view => view.id === 'pitch_pickups')!;
+        const trial = clock.assessment.disturbance_trial!;
+        const counted = { ...clock, assessment: { ...clock.assessment, disturbance_trial: { ...trial, on_copies: { ...trial.on_copies!, trial_counts: [{
+            loss: { kind: 'supply' as const, items: ['copper-plate'] }, planned: 16, run: 16, recovered: 14,
+            first_not_recovered: { cut_at: 0, loss_ticks: 1371, until_stopped: false },
+        }] } } } };
+        const { user } = results([counted], 0, 0);
+        await user.click(screen.getByRole('button', { name: 'Read this as text' }));
+        expect(document.querySelector('[data-text-panel]')!.textContent).toMatch(/recovers from 14 of 16 copper plate supply stops/i);
+    });
+
+    it('reveals fuel and the shift range in Diagnostics and marks the Diagnostics button', async () => {
+        const { user } = results(views, index, index, null, undefined, {
+            fuelView: {
+                plan: { window_cycle_ticks: 120, merged_clock_ticks: 120, machines: [], inserters: [] },
+                run: { window_cycles: 1, durationTicks: 120, fuelSwingsRecorded: false, ranOutOfFuel: false, levels: [], swings: {} },
+            },
+            shiftOptions: {
+                moved: 'output-swing', chosenIndex: 1, chosenShiftTicks: 0, movedDescription: 'Inserter 1',
+                plannedTicks: null, earliest: null, latest: null,
+                rows: [{ index: 1, shifts: [{ shift_ticks: 0, holds: true }] }],
+            },
+        });
+        const diagButton = screen.getByRole('button', { name: 'Diagnostics' });
+        expect(diagButton.querySelector('[data-diagnostics-indicator]')).toBeTruthy();
+        expect(diagButton.getAttribute('aria-description')).toBe('Additional findings');
+        expect(diagButton.getAttribute('title')).toMatch(/fuel or swing-backoff/i);
+        const dialog = await diagnostics(user);
+        expect(within(dialog).getByText('Where the output swing can go')).toBeTruthy();
+        await user.click(within(dialog).getByText('Fuel use', { exact: true }));
+        expect(within(dialog).getByRole('heading', { name: 'Fuel timeline' })).toBeTruthy();
+    });
+
+    it('reveals a failed swing backoff and the oscillation chart in Diagnostics', async () => {
+        const clock = oscillatingOf(views[index]);
+        const { user } = results([clock], 0, 0, {
+            triggered: true, initial_terminal_swing_count: 3, stable_terminal_swing_count: null,
+            initial_attempt: { terminal_swing_count: 3, holds: false, actual_output_items: 11, expected_output_items: 12 },
+            attempts: [],
+        });
+        const diagButton = screen.getByRole('button', { name: 'Diagnostics' });
+        expect(diagButton.querySelector('[data-diagnostics-indicator]')).toBeTruthy();
+        expect(diagButton.getAttribute('aria-description')).toBe('Additional findings');
+        expect(diagButton.getAttribute('title')).toMatch(/fuel or swing-backoff/i);
+        const dialog = await diagnostics(user);
+        expect(within(dialog).getByText('Output Swing Backoff Failed')).toBeTruthy();
+        expect(dialog.querySelector('[data-oscillation]')).toBeTruthy();
+    });
+
+    it('protects Compare from Escape while Diagnostics is open and the event starts at the body', async () => {
+        const { user } = results(views, index, index);
+        await user.click(rowOf(views.find(view => view.id === 'euclidean_swings')!.id).querySelector('[data-rail-compare]')!);
+        const dialog = await diagnostics(user);
+        fireEvent.keyDown(document.body, { key: 'Escape' });
+        expect(document.querySelector('[data-clock-heading=B]')).toBeTruthy();
+        await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+        await user.keyboard('{Escape}');
+        expect(document.querySelector('[data-clock-heading=B]')).toBeNull();
+    });
+});
+
+describe('enable changes and deeper search', () => {
+    it('shows zero enabled and no jumps when there are no changes', () => {
+        show(<ChangeButtons overview={{ changes: [], current: undefined }} tick={0} onSeek={() => {}} />);
+        expect(screen.getByText('0 enabled')).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Next enable change' }).hasAttribute('disabled')).toBe(true);
+    });
+
+    it('can jump to the first change when the current tick is earlier', async () => {
+        const onSeek = vi.fn();
+        const { user } = show(<NextChanges changes={[{ tick: 2, on: [1], changed: true }]} tick={0} onSeek={onSeek} />);
+        await user.click(screen.getByRole('button', { name: /2t.*On · 1/ }));
+        expect(onSeek).toHaveBeenCalledWith(2);
+    });
+
+    it('labels upcoming changes with the primary clock’s rank in Compare', async () => {
+        pageWidth(1920);
+        const views = viewsOf(AUTOMATION_240);
+        const index = AUTOMATION_240.selected_index;
+        const { user } = results(views, index, index);
+        await user.click(rowOf(views.find(view => view.id === 'euclidean_swings')!.id).querySelector('[data-rail-compare]')!);
+        expect(screen.getByText('#1 · Enable changes')).toBeTruthy();
+    });
+
+    it('keeps the search offer in the rail and lets Space open it without starting playback', async () => {
+        const views = viewsOf(AUTOMATION_240);
+        const index = AUTOMATION_240.selected_index;
+        const onSearchDeeper = vi.fn();
+        const { user } = results(views, index, index, null, undefined, { skippedSearches: ['pitch_pickups'], onSearchDeeper });
+        const summary = screen.getByText('Deeper search', { selector: 'summary' });
+        expect(summary.closest('details')?.open).toBe(false);
+        summary.focus();
+        await user.keyboard(' ');
+        expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
+        await user.click(summary);
+        expect(summary.closest('details')?.open).toBe(true);
+        await user.click(screen.getByRole('button', { name: 'Search deeper' }));
+        expect(onSearchDeeper).toHaveBeenCalledWith(false);
+    });
+
+    it('shows the pending rows and the search progress while waiting for the first clock', async () => {
+        const { user } = results([], 0, 0, null, undefined, { pending: ['Time-Study Windows'], isRunning: true, searchedDeeper: true });
+        expect(within(screen.getByRole('listbox', { name: 'Clocks' })).getByText('Time-Study Windows · Computing…')).toBeTruthy();
+        await user.click(screen.getByText('Deeper search', { selector: 'summary' }));
+        expect(screen.getByRole('note')).toBeTruthy();
+    });
+
+    it('describes unavailable recovery for the unclocked run in the header and the text reading', async () => {
+        const base = viewsOf(AUTOMATION_240)[AUTOMATION_240.selected_index];
+        const clock: ClockAlternativeView = {
+            ...base, verdict: 'unstable', ranking: { ...base.ranking, no_enable_windows: true },
+            assessment: { ...base.assessment, disturbance_trial: null },
+        };
+        const { user } = results([clock], 0, 0);
+        expect(screen.getByTitle(UNCLOCKED_RECOVERY_UNAVAILABLE)).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Read this as text' }));
+        expect(document.querySelector('[data-text-panel]')!.textContent).toContain(UNCLOCKED_RECOVERY_UNAVAILABLE);
     });
 });

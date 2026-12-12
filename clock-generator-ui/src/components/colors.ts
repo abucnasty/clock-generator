@@ -107,57 +107,6 @@ function getCategoryColor(category: StatusCategory): string {
     return CATEGORY_COLORS[category] ?? CATEGORY_COLORS.IDLE;
 }
 
-/**
- * Reason icon mappings for formatted display
- */
-const REASON_ICONS: { pattern: RegExp; icon: string; label: string }[] = [
-    { pattern: /clock/i, icon: '⏱', label: 'Clock signal' },
-    { pattern: /inventory full|output full|blocked/i, icon: '📦', label: 'Inventory full' },
-    { pattern: /waiting|ingredient|shortage/i, icon: '⏳', label: 'Waiting' },
-    { pattern: /complete|done|finished/i, icon: '✅', label: 'Complete' },
-    { pattern: /forced/i, icon: '⚡', label: 'Forced' },
-    { pattern: /pickup/i, icon: '🔼', label: 'Pickup' },
-    { pattern: /drop/i, icon: '🔽', label: 'Drop' },
-    { pattern: /disabled/i, icon: '🚫', label: 'Disabled' },
-    { pattern: /enabled/i, icon: '✓', label: 'Enabled' },
-];
-
-/**
- * Format a transition reason with an appropriate icon
- */
-export function formatTransitionReason(reason: string): { icon: string; text: string } {
-    for (const { pattern, icon } of REASON_ICONS) {
-        if (pattern.test(reason)) {
-            // Capitalize first letter
-            const text = reason.charAt(0).toUpperCase() + reason.slice(1);
-            return { icon, text };
-        }
-    }
-    // Default formatting
-    return { 
-        icon: '→', 
-        text: reason.charAt(0).toUpperCase() + reason.slice(1) 
-    };
-}
-
-/**
- * Get human-readable label for a status
- */
-export function getStatusLabel(status: string): string {
-    // Convert from UPPER_SNAKE_CASE to Title Case
-    return status
-        .split('_')
-        .map(word => word.charAt(0) + word.slice(1).toLowerCase())
-        .join(' ');
-}
-
-/**
- * Get human-readable label for a category
- */
-export function getCategoryLabel(category: StatusCategory): string {
-    return getStatusLabel(category);
-}
-
 /** The state an entity shows in Factorio, by the game's own name; the same colours as the simulator's phases they match */
 const FACTORIO_STATE_COLORS: Record<string, string> = {
     working: COLOR_BLIND_PALETTE.green,
@@ -179,12 +128,6 @@ export function factorioStatesIn(states: Iterable<string>): string[] {
 
 export function getFactorioStateColor(state: string): string {
     return Object.hasOwn(FACTORIO_STATE_COLORS, state) ? FACTORIO_STATE_COLORS[state] : COLOR_BLIND_PALETTE.white;
-}
-
-/** "waiting_for_space_in_destination" as the game's tooltip shows it: "Waiting for space in destination" */
-export function getFactorioStateLabel(state: string): string {
-    const words = state.replace(/_/g, " ");
-    return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /** Same semantic hues on a light plotting surface, with solid, contrasting marks. */
