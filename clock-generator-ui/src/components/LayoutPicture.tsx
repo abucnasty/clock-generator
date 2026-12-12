@@ -30,6 +30,7 @@ const NOT_CLOCKED_HATCH = '#5c5c5c';
 const DIRECTION_VECTOR: Record<number, [number, number]> = { 0: [0, -1], 4: [1, 0], 8: [0, 1], 12: [-1, 0] };
 
 interface LayoutPictureProps {
+    docked?: boolean;
     layout: Layout;
     /** The name of each entity box, by key "machine:3": its label and, under it, what it makes */
     names: ReadonlyMap<string, BoxName>;
@@ -53,7 +54,20 @@ interface LayoutPictureProps {
      * element to `onAnchor`. Null: every belt is drawn as it is without the mode
      */
     lanes?: LaneDrawing | null;
+    /** Highlight the inserters on at the playhead and track entities the user points at. */
+    playback?: LayoutPlayback | null;
 }
+
+export interface LayoutPlayback {
+    /** Inserter numbers whose enable window is on at the playhead: their number badge is filled */
+    on: ReadonlySet<number>;
+    /** Entities outlined, by picture key "machine:3", "belt:2", "inserter:5": what a pointed-at row or group names */
+    outlined: ReadonlySet<string>;
+    /** The pointer entered an entity, or left it (null) */
+    onPoint?(entity: { kind: EntityClickType; id: number } | null): void;
+}
+const ON_FILL = '#F0E442';
+const OUTLINE = '#FFA600';
 
 /** What the picture draws of the lanes of the belts of a lane editor */
 interface LaneDrawing {
@@ -63,7 +77,7 @@ interface LaneDrawing {
 }
 
 /** An entity of the picture that a click or Enter selects */
-function Pickable({ label, description, selected, onPick, anchorRef, children }: { label: string; description?: string; selected: boolean; onPick(): void; anchorRef?: Ref<SVGGElement>; children: ReactNode }) {
+function Pickable({ label, description, selected, onPick, anchorRef, onPoint, children }: { label: string; description?: string; selected: boolean; onPick(): void; anchorRef?: Ref<SVGGElement>; onPoint?(on: boolean): void; children: ReactNode }) {
     const onKeyDown = (event: KeyboardEvent<SVGGElement>) => {
         if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onPick(); }
     };
@@ -72,6 +86,7 @@ function Pickable({ label, description, selected, onPick, anchorRef, children }:
     return (
         <g ref={anchorRef} role="button" tabIndex={0} aria-label={label} aria-description={description} aria-pressed={selected} onClick={onPick} onKeyDown={onKeyDown}
             onFocus={event => setFocused(event.currentTarget.matches(':focus-visible'))} onBlur={() => setFocused(false)}
+            onMouseEnter={onPoint && (() => onPoint(true))} onMouseLeave={onPoint && (() => onPoint(false))}
             data-focused={focused ? '' : undefined}
             style={{ cursor: 'pointer', outline: focused ? `3px solid ${FOCUS}` : 'none', outlineOffset: 3 }}>
             {children}
@@ -242,12 +257,12 @@ function BeltLanes({ belt, direction }: { belt: LaneEditorBelt; direction: numbe
     );
 }
 
-function BeltTile({ tile, onPick, description, selected, lanes, anchorRef }: { tile: LayoutBeltTile; onPick(): void; description?: string; selected: boolean; lanes?: LaneEditorBelt; anchorRef?: Ref<SVGGElement> }) {
+function BeltTile({ tile, onPick, description, selected, lanes, anchorRef, onPoint }: { tile: LayoutBeltTile; onPick(): void; description?: string; selected: boolean; lanes?: LaneEditorBelt; anchorRef?: Ref<SVGGElement>; onPoint?(on: boolean): void }) {
     const colour = beltColour(tile.beltId);
     // a tile is drawn with its lanes where the mode knows the way the belt runs there
     const direction = lanes === undefined ? null : (lanes.directions.get(tileKey(tile.x, tile.y)) ?? tile.direction);
     return (
-        <Pickable label={entityLabel('belt', tile.beltId)} description={description} selected={selected} onPick={onPick} anchorRef={anchorRef}>
+        <Pickable label={entityLabel('belt', tile.beltId)} description={description} selected={selected} onPick={onPick} anchorRef={anchorRef} onPoint={onPoint}>
             <Rect x={tile.x} y={tile.y} width={1} height={1} fill={colour} stroke={selected ? SELECTED : RIM} strokeWidth={selected ? 3.5 : 1.5} />
             {lanes !== undefined && direction !== null ? (
                 <g transform={`translate(${px(tile.x)} ${px(tile.y)})`}><BeltLanes belt={lanes} direction={direction} /></g>
@@ -275,12 +290,13 @@ function InserterBody({ inserter }: { inserter: LayoutInserter }) {
     );
 }
 
-function InserterBadge({ inserter, twins, selected }: { inserter: LayoutInserter; twins: readonly number[] | undefined; selected: boolean }) {
+function InserterBadge({ inserter, twins, selected, on = false }: { inserter: LayoutInserter; twins: readonly number[] | undefined; selected: boolean; on?: boolean }) {
     const text = String(inserter.number);
     const { x, y, badgeWidth: width } = badgeBox(inserter, twins);
     return (
         <g pointerEvents="none">
-            <rect x={x} y={y} width={width} height={15} rx={5} fill="#ffffff" stroke={selected ? SELECTED : INK} strokeWidth={selected ? 3.5 : 1.5} data-inserter-badge />
+            <rect x={x} y={y} width={width} height={15} rx={5} fill={on ? ON_FILL : '#ffffff'} stroke={selected ? SELECTED : INK} strokeWidth={selected ? 3.5 : 1.5} data-inserter-badge data-on={on ? '' : undefined} />
+            {on && <circle cx={x + 1} cy={y + 1} r={3.2} fill={INK} stroke={ON_FILL} strokeWidth={1.3} />}
             <text x={x + width / 2} y={y + 11.5} textAnchor="middle" fontSize={11} fontWeight={700} fill={INK}>{text}</text>
             {twins !== undefined && twins.length > 0 && (
                 <text x={x + width + 2} y={y + 11} fontSize={9.5} fontWeight={700} fill="#f4f4f4" stroke={INK} strokeWidth={2.5} paintOrder="stroke" data-twin-label>{`=${twins.join(',')}`}</text>
@@ -326,7 +342,8 @@ function JoinLine({ layout, combinator }: { layout: Layout; combinator: LayoutCo
  * with its number. It draws what the config holds and no more. Of a clock that is current for the build it also draws the
  * letter and colour of each combinator on the inserters and drills it switches on.
  */
-function LayoutPictureComponent({ layout, names, tints, outline = null, taken = null, selection, onSelect, description, combinators = null, lanes = null }: LayoutPictureProps) {
+function LayoutPictureComponent({ docked, layout, names, tints, outline = null, taken = null, selection, onSelect, description, combinators = null, lanes = null, playback = null }: LayoutPictureProps) {
+    const point = (kind: EntityClickType, id: number) => playback?.onPoint ? (on: boolean) => playback.onPoint?.(on ? { kind, id } : null) : undefined;
     const isSelected = (kind: EntityClickType, id: number) => selection?.kind === kind && selection.id === id;
     const tintOf = (kind: string, id: number) => tints?.of.get(`${kind}:${id}`);
     const marked = (samePlace: readonly unknown[]) => samePlace.length > 0;
@@ -349,7 +366,7 @@ function LayoutPictureComponent({ layout, names, tints, outline = null, taken = 
                 const key = `${box.kind}:${box.id}`;
                 const name: BoxName = names.get(key) ?? { title: entityLabel(box.kind, box.id), id: box.id, icon: box.name };
                 return (
-                    <Pickable key={key} label={name.title} description={description} selected={isSelected(box.kind, box.id)} onPick={() => onSelect(box.kind, box.id)}>
+                    <Pickable key={key} label={name.title} description={description} selected={isSelected(box.kind, box.id)} onPick={() => onSelect(box.kind, box.id)} onPoint={point(box.kind, box.id)}>
                         <title>{name.detail ? `${name.title}: ${name.detail}` : name.title}</title>
                         <Footprint box={box} tint={tintOf(box.kind, box.id)} selected={isSelected(box.kind, box.id)} />
                         <BoxLabel box={box} name={name} />
@@ -359,24 +376,36 @@ function LayoutPictureComponent({ layout, names, tints, outline = null, taken = 
             })}
             {layout.beltTiles.map(tile => (
                 <BeltTile key={`${tile.beltId}|${tile.x}|${tile.y}`} tile={tile} selected={isSelected('belt', tile.beltId)} onPick={() => onSelect('belt', tile.beltId)} description={description}
-                    lanes={lanes?.belts.get(tile.beltId)} anchorRef={tile === anchorTile ? lanes?.onAnchor : undefined} />
+                    lanes={lanes?.belts.get(tile.beltId)} anchorRef={tile === anchorTile ? lanes?.onAnchor : undefined} onPoint={point('belt', tile.beltId)} />
             ))}
             {layout.inserters.map((inserter, index) => (
-                <Pickable key={`inserter-${index}`} label={entityLabel('inserter', inserter.id)} description={description} selected={isSelected('inserter', inserter.id)} onPick={() => onSelect('inserter', inserter.id)}>
+                <Pickable key={`inserter-${index}`} label={entityLabel('inserter', inserter.id)} description={description} selected={isSelected('inserter', inserter.id)} onPick={() => onSelect('inserter', inserter.id)} onPoint={point('inserter', inserter.id)}>
                     <rect x={px(inserter.x) - PX * 0.5} y={px(inserter.y) - PX * 0.5} width={PX} height={PX} fill="transparent" />
                     <InserterBody inserter={inserter} />
                     {marked(inserter.samePlace) && <Rect x={inserter.x} y={inserter.y} width={1} height={1} fill="none" stroke={WARNING} strokeWidth={2} strokeDasharray="3 2" data-same-place />}
                 </Pickable>
             ))}
             {selected !== undefined && <JoinLine layout={layout} combinator={selected} />}
+            {/* Draw the outlines under the number badges to keep the numbers readable. */}
+            {playback && playback.outlined.size > 0 && <g pointerEvents="none" data-playback-outlines="">
+                {layout.boxes.map(box => playback.outlined.has(`${box.kind}:${box.id}`) && (
+                    <Rect key={`o-${box.kind}-${box.id}`} x={box.x} y={box.y} width={box.width + 0.24} height={box.height + 0.24} fill="none" stroke={OUTLINE} strokeWidth={4} rx={4} />
+                ))}
+                {layout.beltTiles.map(tile => playback.outlined.has(`belt:${tile.beltId}`) && (
+                    <Rect key={`o-b-${tile.beltId}-${tile.x}-${tile.y}`} x={tile.x} y={tile.y} width={1.16} height={1.16} fill="none" stroke={OUTLINE} strokeWidth={3.5} rx={3} />
+                ))}
+                {layout.inserters.map((inserter, index) => playback.outlined.has(`inserter:${inserter.id}`) && (
+                    <Rect key={`o-i-${inserter.id}-${index}`} x={inserter.x} y={inserter.y} width={1.16} height={1.16} fill="none" stroke={OUTLINE} strokeWidth={4} rx={4} />
+                ))}
+            </g>}
             {layout.inserters.map((inserter, index) => (
-                <InserterBadge key={`badge-${index}`} inserter={inserter} twins={combinators === null ? tints?.twins.get(inserter.id) : undefined} selected={isSelected('inserter', inserter.id)} />
+                <InserterBadge key={`badge-${index}`} inserter={inserter} twins={combinators === null ? tints?.twins.get(inserter.id) : undefined} selected={isSelected('inserter', inserter.id)} on={playback?.on.has(inserter.id)} />
             ))}
             {/* the belt labels, each at a corner of its tile that no number covers */}
             {layout.beltTiles.map((tile, index) => {
                 const label = { x: marks.beltLabels[index].x, y: marks.beltLabels[index].y + 8 };
                 return (
-                    <text key={`label-${tile.beltId}|${tile.x}|${tile.y}`} x={label.x} y={label.y} fontSize={8.5} fontWeight={700} fill="#ffffff" stroke={INK} strokeWidth={2} paintOrder="stroke" pointerEvents="none" data-belt-label>
+                    <text key={`label-${tile.beltId}|${tile.x}|${tile.y}`} x={label.x} y={label.y} fontSize={docked ? 11.5 : 8.5} fontWeight={700} fill="#ffffff" stroke={INK} strokeWidth={2} paintOrder="stroke" pointerEvents="none" data-belt-label>
                         {`b${tile.beltId}`}
                     </text>
                 );

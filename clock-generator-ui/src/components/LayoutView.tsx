@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Box, IconButton, Typography } from '@mui/material';
 import { Add, CenterFocusStrong, HighlightAlt, Remove } from '@mui/icons-material';
@@ -15,7 +16,7 @@ import { isBoxDrag, machineIdsInBox, pixelRectIn, tileRectOf, type PixelRect } f
 import { tileSizeOf } from '../utils/layoutSizes';
 import type { EntityClickType } from './ConfigFlowDiagram';
 import type { LaneEditor } from '../utils/layoutLanes';
-import { LayoutGround, LayoutPicture, type BoxName } from './LayoutPicture';
+import { LayoutGround, LayoutPicture, type BoxName, type LayoutPlayback } from './LayoutPicture';
 import { LayoutLanePopover } from './LayoutLanePopover';
 import { FactorioIcon } from './FactorioIcon';
 import { CombinatorTag } from './CombinatorTag';
@@ -49,6 +50,8 @@ interface LayoutViewProps {
      */
     install?: ClockInstallFacts | null;
     height?: number;
+    /** Docks reserve a slot outside the picture, clear of the build at every zoom. */
+    zoomSlot?: HTMLElement | null;
     /**
      * The lane editor mode, off where it is null or absent: each belt it has lanes for is drawn with its two lanes, and the
      * selected one shows an editor for them. An edit goes to its `onEdit`; the view changes no list
@@ -71,6 +74,8 @@ interface LayoutViewProps {
      * with these props, and the view says so. A combinator's line in the legend only selects. Absent: a pick only selects
      */
     edit?: EntityDialogProps;
+    /** Highlight entities beside a timeline and hide the legend's help text. */
+    playback?: LayoutPlayback | null;
 }
 
 interface Transform { x: number; y: number; zoom: number }
@@ -124,9 +129,12 @@ interface LegendProps {
     onSelectCombinator(combinator: LayoutCombinator): void;
     /** A pick opens the edit dialog: the help says how */
     editable: boolean;
+    /** Leave out the paragraph of help */
+    brief?: boolean;
+    docked?: boolean;
 }
 
-function Legend({ unitOutline, partTints = null, layout, regions, belts, combinators, selectedCombinator, onSelectCombinator, editable }: LegendProps) {
+function Legend({ unitOutline, partTints = null, layout, regions, belts, combinators, selectedCombinator, onSelectCombinator, editable, docked, brief = false }: LegendProps) {
     const regionNumbers = regions === null ? [] : unitOutline ? unitOutline.frames.map(frame => frame.unit) : Array.from({ length: regions.count }, (_, index) => index + 1);
     const machinesIn = (region: number) => [...(regions?.of ?? [])].flatMap(([key, number]) => number === region && key.startsWith('machine:') ? [Number(key.slice('machine:'.length))] : []).sort((a, b) => a - b);
     return (
@@ -158,11 +166,16 @@ function Legend({ unitOutline, partTints = null, layout, regions, belts, combina
                     {[...new Set((belts.find(it => it.id === belt.id)?.lanes ?? []).map(lane => lane.ingredient).filter(item => item !== ''))].map(item => <FactorioIcon key={item} name={item} size={16} titled />)}
                 </Typography>
             ))}
-            <Typography variant="caption" sx={{ flexBasis: '100%' }}>
-                Number: the inserter's number, as in the List. The number of a machine, drill or chest is in the dark corner of its box. Each inserter is drawn from the side it picks from (dot) to the side it drops on (arrow).
-                A belt tile is one an inserter reaches; the arrow on it is the way the belt runs at a drop.
-                {editable && ' Click an entity, or press Enter on it, to edit it.'}
-            </Typography>
+            {!brief && <Typography variant="caption" sx={{ flexBasis: '100%' }}>
+                {docked ? <>
+                    Numbers match the List. Inserters pick up at the dot and drop at the arrow. Belt arrows show travel direction.
+                    {editable && ' Click or press Enter to edit.'}
+                </> : <>
+                    Number: the inserter's number, as in the List. The number of a machine, drill or chest is in the dark corner of its box. Each inserter is drawn from the side it picks from (dot) to the side it drops on (arrow).
+                    A belt tile is one an inserter reaches; the arrow on it is the way the belt runs at a drop.
+                    {editable && ' Click an entity, or press Enter on it, to edit it.'}
+                </>}
+            </Typography>}
         </Box>
     );
 }
@@ -172,7 +185,7 @@ function Legend({ unitOutline, partTints = null, layout, regions, belts, combina
  * numbers of its inserters and the belts they reach. A click selects, as in the diagram; where `edit` is given it also opens
  * the diagram's edit dialog, and the view itself changes nothing.
  */
-export function LayoutView({ machines, inserters, belts, chests, drills, notClocked, orbits, selection, onSelectionChange, install = null, height = 640, laneEditor = null, unitOutline = null, partTints = null, box, taken = null, edit }: LayoutViewProps) {
+export function LayoutView({ machines, inserters, belts, chests, drills, notClocked, orbits, selection, onSelectionChange, install = null, height = 640, zoomSlot, laneEditor = null, unitOutline = null, partTints = null, box, taken = null, edit, playback = null }: LayoutViewProps) {
     const { recipeLabel, itemLabel } = useGameNames();
     const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests, notClocked }, tileSizeOf), [machines, drills, inserters, belts, chests, notClocked]);
     const tints = useMemo(() => unitOutline ?? regionTintsOf(orbits), [orbits, unitOutline]);
@@ -326,14 +339,25 @@ export function LayoutView({ machines, inserters, belts, chests, drills, notCloc
     if (bounds === null) {
         return <Typography variant="body2" sx={{ fontStyle: 'italic', mb: 3 }} data-layout-empty>{NO_POSITIONS}</Typography>;
     }
+    const controls = (
+        <Box sx={{ display: 'flex',
+            ...(zoomSlot ? { '& button': { p: 0.25 }, '& svg': { fontSize: 17 } } : { position: 'absolute', left: 8, bottom: 8, flexDirection: 'column' }),
+            bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+            <IconButton size="small" aria-label="Zoom in" onClick={() => zoomBy(1.25)}><Add fontSize="small" /></IconButton>
+            <IconButton size="small" aria-label="Zoom out" onClick={() => zoomBy(0.8)}><Remove fontSize="small" /></IconButton>
+            <IconButton size="small" aria-label="Fit View" title="Fit View" onClick={fit}><CenterFocusStrong fontSize="small" /></IconButton>
+            {box && <IconButton size="small" aria-label="Draw a box" title="Draw a box" aria-pressed={boxMode} onClick={() => { if (boxMode) endBox(true); setBoxMode(on => !on); }}
+                sx={boxMode ? { bgcolor: 'primary.main', color: 'primary.contrastText', '&:hover': { bgcolor: 'primary.dark' } } : undefined}><HighlightAlt fontSize="small" /></IconButton>}
+        </Box>
+    );
     return (
-        <Box sx={{ mb: 3 }}>
+        <Box sx={{ mb: playback || zoomSlot ? 0 : 3 }}>
             {selection && (
                 <Typography variant="body2" sx={{ mb: 0.5 }}>
                     Selected: {labelOf(chests, selection)}.{edit && ` ${OPEN_TO_EDIT}`}{selectedCombinator !== undefined && ` Combinator ${selectedCombinator.letter.letter}: ${switchesText(selectedCombinator)}.`}
                 </Typography>
             )}
-            <Box sx={{ position: 'relative', height, border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
+            <Box sx={{ position: 'relative', height, maxHeight: zoomSlot && !playback ? 'clamp(240px, 100dvh - 285px, 500px)' : undefined, border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
                 <svg ref={setFrame} width="100%" height="100%" role="group" aria-label="The layout of the build" style={{ display: 'block', touchAction: 'none', cursor: boxMode ? 'crosshair' : 'grab', userSelect: boxMode ? 'none' : undefined, background: LAYOUT_GROUND }}
                     onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={() => { if (boxDrag.current === null) onPointerEnd(); }}
                     onPointerCancel={() => endBox(true)}
@@ -341,24 +365,18 @@ export function LayoutView({ machines, inserters, belts, chests, drills, notCloc
                     onClickCapture={event => { if (drag.current?.moved || swallowClick.current) event.stopPropagation(); }}>
                     <LayoutGround x={transform.x} y={transform.y} zoom={transform.zoom} />
                     <g transform={`translate(${transform.x} ${transform.y}) scale(${transform.zoom})`}>
-                        <LayoutPicture layout={layout} names={names} tints={fill} outline={unitOutline} taken={taken} selection={selection} onSelect={onSelect} description={edit ? ENTER_TO_EDIT : undefined} combinators={combinators} lanes={lanes} />
+                        <LayoutPicture docked={Boolean(zoomSlot)} layout={layout} names={names} tints={fill} outline={unitOutline} taken={taken} selection={selection} onSelect={onSelect} description={edit ? ENTER_TO_EDIT : undefined} combinators={combinators} lanes={lanes} playback={playback} />
                     </g>
                     {drawn && <rect data-layout-box="" x={drawn.x0} y={drawn.y0} width={drawn.x1 - drawn.x0} height={drawn.y1 - drawn.y0} fill="#4fc3f7" fillOpacity={0.15}
                         stroke="#4fc3f7" strokeWidth={2} strokeDasharray="6 4" pointerEvents="none" />}
                 </svg>
-                <Box sx={{ position: 'absolute', left: 8, bottom: 8, display: 'flex', flexDirection: 'column', bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-                    <IconButton size="small" aria-label="Zoom in" onClick={() => zoomBy(1.25)}><Add fontSize="small" /></IconButton>
-                    <IconButton size="small" aria-label="Zoom out" onClick={() => zoomBy(0.8)}><Remove fontSize="small" /></IconButton>
-                    <IconButton size="small" aria-label="Fit View" title="Fit View" onClick={fit}><CenterFocusStrong fontSize="small" /></IconButton>
-                    {box && <IconButton size="small" aria-label="Draw a box" title="Draw a box" aria-pressed={boxMode} onClick={() => { if (boxMode) endBox(true); setBoxMode(on => !on); }}
-                        sx={boxMode ? { bgcolor: 'primary.main', color: 'primary.contrastText', '&:hover': { bgcolor: 'primary.dark' } } : undefined}><HighlightAlt fontSize="small" /></IconButton>}
-                </Box>
+                {zoomSlot ? createPortal(controls, zoomSlot) : controls}
             </Box>
             {laneEditor !== null && editedBelt !== null && editedLanes !== undefined && anchor !== null && (
                 <LayoutLanePopover beltId={editedBelt} belt={editedLanes} editor={laneEditor} anchor={anchor} followed={transform} onClose={() => onSelectionChange(null)} />
             )}
             <Legend unitOutline={unitOutline} partTints={partTints} layout={layout} regions={tints} belts={belts} combinators={combinatorList} selectedCombinator={selectedCombinator}
-                onSelectCombinator={combinator => onSelectionChange({ kind: combinator.kind, id: combinator.ids[0] })} editable={edit !== undefined} />
+                onSelectCombinator={combinator => onSelectionChange({ kind: combinator.kind, id: combinator.ids[0] })} editable={edit !== undefined} docked={Boolean(zoomSlot)} brief={playback !== null} />
             <Notes layout={layout} chests={chests} />
             {edit && editing.dialog(edit)}
         </Box>
