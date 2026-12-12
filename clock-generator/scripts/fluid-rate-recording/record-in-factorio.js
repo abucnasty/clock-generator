@@ -8,7 +8,8 @@ const { deflateSync, zstdCompressSync } = require("node:zlib");
 const { parseEnv } = require("node:util");
 const { engine, fileHash, read, write } = require("./prepare.cjs");
 const { replay } = require("./replay.cjs");
-const { CLOCK_HEAD, TOTAL } = require("./protocol.cjs");
+const { CLOCK_HEAD, TOTAL, SETUP, WITNESS_CIRCUIT_TICKS, WITNESS_RELEASE_COUNTER, witnessLaunch } = require("./protocol.cjs");
+const { validateWitnessCapture } = require("./validate-witness.cjs");
 
 function harnessInputs(envFile, lockedBinary) {
     const { FACTORIO_PATH, FACTORIO_HARNESS_SAVE } = parseEnv(fs.readFileSync(envFile, "utf8"));
@@ -47,40 +48,58 @@ function report(verdict) {
 async function capture(metal, prepared, envFile, lockedBinary, destination) {
     const { factorio, save } = harnessInputs(path.resolve(envFile), lockedBinary);
     const plan = read(path.join(prepared, "plan.json"));
-    assert.equal(plan.metal, metal);
-    assert.equal(plan.clock_head, CLOCK_HEAD);
-    assert.equal(plan.setup_ticks + plan.healthy_ticks + plan.control_ticks + 2, TOTAL);
+    const witness = metal === "witness";
+    assert.equal(plan.metal, witness ? "iron" : metal);
+    assert.equal(plan.mode === "witness", witness);
+    const launch = witness ? witnessLaunch(plan.launch) : null;
+    const head = launch?.clock_head ?? CLOCK_HEAD;
+    const total = launch?.total_ticks ?? TOTAL;
+    assert.equal(plan.clock_head, head);
+    if (launch) {
+        assert.equal(plan.setup_ticks, SETUP);
+        assert.equal(plan.circuit_ticks, WITNESS_CIRCUIT_TICKS);
+        assert.equal(plan.release_counter, WITNESS_RELEASE_COUNTER);
+        assert.equal(plan.observation_ticks, launch.observation_ticks);
+        assert.deepEqual(plan.cells.map(({ blueprint, clock, ...cell }) => cell), launch.cells);
+    } else {
+        assert.equal(plan.setup_ticks + plan.healthy_ticks + plan.control_ticks + 2, TOTAL);
+    }
     const harness = path.join(engine, "dist/harness/factorio-harness.js");
     const { recordInFactorio } = require(harness);
     const output = name => path.resolve(destination, name);
     fs.mkdirSync(destination);
-    for (const file of ["plan.json", "clock.json", "prediction.json", "input-hashes.json", "static-import.json", "probe.generated.lua"]) {
+    const files = ["plan.json", "input-hashes.json", "probe.generated.lua"];
+    if (!witness) files.push("clock.json", "prediction.json", "static-import.json");
+    for (const file of files) {
         fs.copyFileSync(path.join(prepared, file), output(file), fs.constants.COPYFILE_EXCL);
     }
     const lua = fs.readFileSync(output("probe.generated.lua"), "utf8");
     const workDir = output("game");
     const manifest = {
-        checked_clock_head: CLOCK_HEAD,
+        checked_clock_head: head,
         harness_commit: execFileSync("git", ["-C", engine, "rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
         harness_sha256: fileHash(harness),
         executable_sha256: fileHash(factorio),
         save_sha256: fileHash(save),
         plan_sha256: fileHash(output("plan.json")),
         probe_sha256: fileHash(output("probe.generated.lua")),
-        clock_sha256: fileHash(output("clock.json")),
-        prediction_sha256: fileHash(output("prediction.json")),
+        ...(witness ? { input_hashes_sha256: fileHash(output("input-hashes.json")) } : {
+            clock_sha256: fileHash(output("clock.json")), prediction_sha256: fileHash(output("prediction.json")),
+        }),
         judge_sha256: fileHash(path.join(__dirname, "judge.cjs")),
-        requested_ticks: TOTAL,
+        requested_ticks: total,
     };
     try {
         await recordInFactorio({
             factorio, save, blueprint: anchorBlueprint(), lua, work_dir: workDir,
-            out: path.join(workDir, "harness-recording.json"), ticks: TOTAL, warmup_ticks: 0, settle_ticks: 0,
-            seed: [], unclocked: true, record_at_once: true, game_speed: 64, watch: false, timeout_seconds: 300, cache: false,
+            out: path.join(workDir, "harness-recording.json"), ticks: launch?.recorder_ticks ?? total,
+            warmup_ticks: 0, settle_ticks: launch?.settle_ticks ?? 0,
+            seed: [], unclocked: true, record_at_once: true, game_speed: 64, watch: false,
+            timeout_seconds: witness ? 480 : 300, cache: false,
             log: console.error,
         });
     } catch (error) {
-        manifest.harness_error = error.message;
+        manifest.harness_error = error instanceof Error ? error.message : String(error);
     }
     const log = path.join(workDir, "factorio-current.log");
     const version = fs.existsSync(log) && fs.readFileSync(log, "utf8").match(/Factorio ([\d.]+) \(build (\d+),[^\n]*/);
@@ -88,12 +107,16 @@ async function capture(metal, prepared, envFile, lockedBinary, destination) {
     manifest.game_version = version?.[1] ?? null;
     manifest.game_build = version ? Number(version[2]) : null;
     const raw = path.join(workDir, "script-output/fluid-rate.ndjson");
+    let witnessTrace;
     if (fs.existsSync(raw)) {
+        const trace = fs.readFileSync(raw);
         const compressed = output("trace.ndjson.zst");
-        fs.writeFileSync(compressed, zstdCompressSync(fs.readFileSync(raw)), { flag: "wx" });
+        fs.writeFileSync(compressed, zstdCompressSync(trace), { flag: "wx" });
         manifest.trace_sha256 = fileHash(compressed);
+        if (witness) witnessTrace = trace.toString("utf8");
     }
     write(output("manifest.json"), manifest);
+    if (witness) return validateWitnessCapture(plan, manifest, witnessTrace);
     const verdict = replay(destination);
     write(output("verdict.json"), verdict);
     fs.writeFileSync(output("REPORT.md"), report(verdict), { flag: "wx" });
@@ -104,10 +127,15 @@ if (require.main === module) {
     const { test } = require("node:test");
     const { FLUID_RATE_METAL: metal, FLUID_RATE_PREPARED: prepared, FLUID_RATE_ENV: envFile,
         FLUID_RATE_BINARY: lockedBinary, FLUID_RATE_CAPTURE: destination } = process.env;
-    assert(["iron", "copper"].includes(metal) && prepared && envFile && lockedBinary && destination,
+    assert(["iron", "copper", "witness"].includes(metal) && prepared && envFile && lockedBinary && destination,
         "Use the guarded invocation in the fixture's RUN.md");
     test(`fluid rate recording: ${metal}`, async () => {
         const result = await capture(metal, prepared, envFile, lockedBinary, destination);
-        assert.equal(result.status, "pass", `${result.reason ?? "native verdict"}; see ${destination}/verdict.json`);
+        if (metal === "witness") {
+            assert.equal(result.capture_valid, true,
+                `${result.reason}${result.message ? ` (${result.message})` : ""}; see ${destination}/manifest.json`);
+        } else {
+            assert.equal(result.status, "pass", `${result.reason ?? "native verdict"}; see ${destination}/verdict.json`);
+        }
     });
 }
