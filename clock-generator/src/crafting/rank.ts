@@ -205,10 +205,9 @@ export function signalsKey(ranking: Pick<ClockRanking, "signals_per_minute">): n
 
 /**
  * The rule behind the skip of the searches at 0 wakeups: no search can have fewer wakeups than a selected clock of 0.
- * The selection puts the fewest wakeups a minute (to a thousandth, as `costKey` compares) first among the keys after the
- * tier; then the signals a minute, the window cycles to get back from a loss and the window count. 0 wakeups is the floor
- * of the first key, so a search can at best tie a clock of 0 wakeups on it. The keys after it are no floor: a search could
- * in principle tie on wakeups and have fewer signals, or tie on those and get back sooner or have fewer windows. Lifting
+ * After the tier, the selection compares wakeups a minute (to a thousandth, as `costKey` compares), signals a minute,
+ * elapsed recovery, the saved recovery fallback, window cycle length and window count. A search can at best tie a clock
+ * of 0 wakeups on the first of those keys. It could still win on signals, recovery, window cycle length or window count. Lifting
  * the skip on all 86 record jobs found no such clock, before the signals were a key (0 new; 1 duplicate of the selected
  * clock), but that is a measure, not part of the rule. The rule is not a cost skip; it holds only while the ranking puts
  * wakeups first among these keys. A cost not counted (null) is not 0.
@@ -391,8 +390,8 @@ export function windowsKey(ranking: ClockRanking): number {
  * The selection's order, top to bottom, as the Rank help of the site states it: the tier, in the last tier the clocks with
  * enable windows before those with none (`windowsFirstKey`), the distance from the setpoint, holding the expected output,
  * the wake-ups to a thousandth (`costKey`: less than that is the rounding of a division, not a difference between two
- * clocks), the signals to a thousandth (`signalsKey`), elapsed recovery, the period, and the windows. The keys are compared
- * one after the other and never added.
+ * clocks), the signals to a thousandth (`signalsKey`), elapsed recovery, the saved recovery fallback, the period, and the
+ * windows. The keys are compared one after the other and never added.
  */
 const afterTier = [distanceFromSetpointKey, holdsOutputKey, costKey, signalsKey, recoveryKey, legacyRecoveryKey, periodKey, windowsKey];
 const byRank = compareBy<ClockRanking>(tierKey, windowsFirstKey, ...afterTier);

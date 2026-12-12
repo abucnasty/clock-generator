@@ -157,7 +157,8 @@ describe('recommendationReason', () => {
         ['says when the pick is the only clock that holds the rate on a build with a deadlock risk',
             [clock('a', { deadlock: true }), short('b', 1)], 'The only clock that holds 240/s.'],
         ['goes by the windows when the wakeups were not counted',
-            [clock('a', { wake_ups_per_minute: null, window_count: 3 }), clock('b', { wake_ups_per_minute: null })], wakeUpsNotCounted(recovering)],
+            [clock('a', { wake_ups_per_minute: null, window_count: 3 }), clock('b', { wake_ups_per_minute: null })],
+            wakeUpsNotCounted(recovering) + tieOnWakeUps(1)],
     ])('%s', says);
 
 
@@ -169,11 +170,11 @@ describe('recommendationReason', () => {
             'Fewest wakeups of the clocks that keep making 240/s and go back to it after a stop.' + RECOMMENDED_COPY.tieOnSignals(1));
     });
 
-    it('goes on to the recovery when the clocks tie on wakeups and signals', () => {
+    it('explains the saved recovery cycle count when the clocks tie on wakeups and signals', () => {
         const pick = clock('fast', { wake_ups_per_minute: 0, signals_per_minute: 50, recovery_window_cycles: 3 });
         const slow = clock('slow', { wake_ups_per_minute: 0, signals_per_minute: 50.0004, recovery_window_cycles: 33 });
-        sentences(recommendationReason([slow, pick], 1, true, false),
-            'Fewest wakeups of the clocks that keep making 240/s and go back to it after a stop.' + RECOMMENDED_COPY.tieOnRecovery(1));
+        expect(picked([slow, pick])).toBe('fast');
+        expect(reason([slow, pick])).toContain('fewer saved recovery cycles');
     });
 
     it('explains the shorter window cycle when elapsed recovery ties', () => {
@@ -185,9 +186,26 @@ describe('recommendationReason', () => {
         expect(reason([long, short])).toContain('shorter window cycle');
     });
 
+    it('explains the shorter window cycle when both rates are missing and elapsed recovery ties', () => {
+        const uncounted = { wake_ups_per_minute: null, signals_per_minute: null, recovery_ticks: 480 };
+        const short = clock('short', { ...uncounted, window_cycle_ticks: 240, window_count: 6 });
+        const long = clock('long', { ...uncounted, window_cycle_ticks: 720, window_count: 2 });
+        expect(picked([long, short])).toBe('short');
+        expect(reason([long, short])).toContain('shorter window cycle');
+    });
+
+    it('explains why elapsed recovery evidence ranks ahead of a saved cycle count', () => {
+        const costs = { wake_ups_per_minute: 0, signals_per_minute: 30 };
+        const saved = clock('saved', { ...costs, recovery_window_cycles: 1 });
+        const current = clock('current', { ...costs, recovery_window_cycles: 3, recovery_ticks: 720, window_cycle_ticks: 240 });
+        expect(picked([saved, current])).toBe('current');
+        expect(reason([saved, current])).toContain('has a recovery time in ticks');
+        expect(reason([saved, current])).not.toContain('sooner');
+    });
+
     it('says the pick recovers sooner when it ties on wakeups with clocks that take longer to get back', () => {
-        const pick = clock('fast', { wake_ups_per_minute: 0, recovery_window_cycles: 3, window_count: 9 });
-        const slow = clock('slow', { wake_ups_per_minute: 0, recovery_window_cycles: 33, window_count: 2 });
+        const pick = clock('fast', { wake_ups_per_minute: 0, recovery_ticks: 480, window_count: 9 });
+        const slow = clock('slow', { wake_ups_per_minute: 0, recovery_ticks: 720, window_count: 2 });
         sentences(recommendationReason([pick, slow], 0, true, false),
             'Fewest wakeups of the clocks that keep making 240/s and go back to it after a stop.' + RECOMMENDED_COPY.tieOnRecovery(1));
     });
@@ -351,6 +369,8 @@ describe('RECOMMENDED_COPY', () => {
         ['rounded to whole ticks', 'no enable windows', 'nearer to the setpoint', 'holds its output', 'fewer wakeups', 'fewer signals', 'fewer ticks', 'shorter window cycle', 'fewer enable windows']
             .forEach((words, key) => expect(rankKeys[key]).toContain(words));
         expect(rankKeys[1]).toBe('Of all other clocks, a clock with no enable windows comes after every clock with enable windows.');
+        expect(rankKeys[6]).toContain('A recovery time in ticks ranks ahead of a saved cycle count.');
+        expect(rankKeys[6]).toContain('Fewer recovery cycles decide between saved clocks with only cycle counts.');
         expect(rankTie).toBe('Clocks that are equal on all nine keep the order they were made in.');
         expect(rankFirst).toBe('Rank 1 is the recommended clock.');
     });
