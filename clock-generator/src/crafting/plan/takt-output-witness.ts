@@ -546,7 +546,7 @@ function compileSupplyWindows(witness: Witness, graph: PlannerGraph, reference: 
     if (!nativeMatches(reference, outputMasks, master, period)) return;
     const terminalBuses = new Map<string, WitnessBus>();
     for (const [id, { effective, ledger }] of terminal) {
-        const bus = terminalWitnessBus(effective, ledger.hands, 2);
+        const bus = terminalWitnessBus(effective, ledger.hands);
         if (bus === null) return;
         terminalBuses.set(id, bus);
     }

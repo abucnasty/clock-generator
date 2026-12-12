@@ -69,7 +69,7 @@ export function witnessCircuitParity(blueprint: FactorioBlueprint, program: Witn
         if ((tick < 6 || tick >= program.period) && !matches(tick, tick < 2)) return false;
     }
     replay.setOn(LOCK_NUMBER, true);
-    for (let tick = 0; tick < 8; tick++) {
+    for (let tick = 0; tick < 9; tick++) {
         replay.step();
         if (tick >= 1 && !matches(0, true)) return false;
     }
