@@ -8,7 +8,7 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
-## fix: try longer clock repeats (#TBD)
+## fix: try longer clock repeats (#1071)
 
 Three jobs select a longer clock. All three keep their verdict, hold flag and production rate.
 

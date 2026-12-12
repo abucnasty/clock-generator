@@ -1145,7 +1145,7 @@
   },
   "electronic-circuit-2-belt-chest": {
    "recorded": {
-    "pr": 0,
+    "pr": 1071,
     "commit": "9c63903b8be72affe44cd6ca6789de16434068fe",
     "frozen_head": "9c63903b8be72affe44cd6ca6789de16434068fe",
     "clock_sha256": "5f67ad0bd63c1789b7c6d99e0cfec61c957a6db775247c259006160f0ab66914",
@@ -1642,7 +1642,7 @@
   },
   "logistic-science-240-direct-insert": {
    "recorded": {
-    "pr": 0,
+    "pr": 1071,
     "commit": "9c63903b8be72affe44cd6ca6789de16434068fe",
     "frozen_head": "9c63903b8be72affe44cd6ca6789de16434068fe",
     "clock_sha256": "c1ea0113db018960e92f188d167435fa30aa9f68f2f7649628d7fc6fb8c1f2a1",
