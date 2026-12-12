@@ -25,6 +25,29 @@ function bar(failure?: Parameters<typeof buildValidationIssues>[0]['failure'], o
 
 const refusal = { message: `${opening} ${problem}`, diagnostics: [{ kind: 'refusal' as const, opening, problems: [problem, problem + ' '] }] };
 
+it('hides the start note alongside the introduction and keeps action tooltips', async () => {
+    const note = { text: 'Paste a blueprint, try an example, or enter a build', target: null };
+    const props = { ...bar(), note, startHere: true };
+    const { container, rerender, user } = show(<WorkflowBar {...props} />);
+    expect(container.querySelector('#workflow-block-reason')?.textContent).toBe(note.text);
+
+    // Pass the new option through props so this test can run against the original bar.
+    const hideStartNote = { hideStartNote: true };
+    rerender(<WorkflowBar {...props} {...hideStartNote} />);
+    expect(container.querySelector('#workflow-block-reason')).toBeNull();
+    for (const name of [CHECK_TEXT.checkOnly, CHECK_TEXT.generate]) {
+        const button = screen.getByText(name).closest('button')!;
+        await user.hover(button.parentElement!);
+        expect((await screen.findByRole('tooltip')).textContent).toBe(note.text);
+        await user.unhover(button.parentElement!);
+        await waitForElementToBeRemoved(() => screen.queryByRole('tooltip'));
+    }
+
+    const problemNote = { text: 'Choose a target output', target: { kind: 'target-recipe' } } as const;
+    rerender(<WorkflowBar {...props} note={problemNote} startHere={false} {...hideStartNote} />);
+    expect(container.querySelector('#workflow-block-reason')?.textContent).toBe(problemNote.text);
+});
+
 it('turns Generate off while the build is refused, says why, and counts each problem', async () => {
     const onGenerate = vi.fn();
     const { user } = show(<WorkflowBar {...bar(refusal, onGenerate)} />);

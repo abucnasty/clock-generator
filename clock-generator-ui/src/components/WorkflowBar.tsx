@@ -23,6 +23,7 @@ interface WorkflowBarProps {
     identity?: ReactNode;
     entryAction?: ReactNode;
     menu?: ReactNode;
+    hideStartNote?: boolean;
     view: WorkflowView;
     onViewChange: (view: WorkflowView) => void;
     isLoading: boolean;
@@ -96,6 +97,7 @@ export function WorkflowBar({
     identity,
     entryAction,
     menu,
+    hideStartNote = false,
     view,
     onViewChange,
     isLoading,
@@ -453,7 +455,7 @@ export function WorkflowBar({
                 </Box>
             )}
             {/* Only empty-build guidance gets a line below the toolbar. Errors are summarized by the count above. */}
-            {note && (
+            {note && !(hideStartNote && startHere) && (
                 <Box
                     sx={{
                         px: { xs: 2, sm: 3 },

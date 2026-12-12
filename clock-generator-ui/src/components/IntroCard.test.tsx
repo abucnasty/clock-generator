@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { show } from '../test/fixtures';
+import { SETPOINT_HEADING_ID } from '../utils/introCard';
+import { INTRO_BUTTONS, INTRO_HEADING, INTRO_SENTENCE } from '../utils/wayIn';
 import { IntroCard } from './IntroCard';
 
 function showCard() {
@@ -12,11 +14,17 @@ function showCard() {
 describe('the introduction card', () => {
     it('holds the heading, the sentence and the ways in', () => {
         const { container } = showCard();
-        expect(screen.getByRole('heading', { name: 'Make a clock for your build' })).toBeTruthy();
-        expect(container.textContent).toContain('This tool makes a circuit clock');
-        for (const name of ['Paste from Factorio', 'Try an example', 'Build by hand', 'Hide this introduction']) {
-            expect(screen.getByRole('button', { name })).toBeTruthy();
-        }
+        const card = screen.getByRole('region', { name: INTRO_HEADING });
+        expect(card).toBe(container.querySelector('section#intro-card'));
+        const heading = screen.getByRole('heading', { level: 2, name: INTRO_HEADING });
+        expect(card.getAttribute('aria-labelledby')).toBe(heading.id);
+        expect(card.querySelector('div[aria-hidden="true"] > svg')).not.toBeNull();
+        expect(screen.getByText(INTRO_SENTENCE)).toBeTruthy();
+        expect(screen.getAllByRole('button').map(button => button.getAttribute('aria-label') ?? button.textContent))
+            .toEqual([INTRO_BUTTONS.paste, INTRO_BUTTONS.example, INTRO_BUTTONS.byHand, INTRO_BUTTONS.hide]);
+        expect(card.textContent).toBe(
+            INTRO_HEADING + INTRO_SENTENCE + INTRO_BUTTONS.paste + INTRO_BUTTONS.example + INTRO_BUTTONS.byHand,
+        );
     });
 
     it('holds no guide: no toggle, no region of it and none of its words', () => {
@@ -42,5 +50,16 @@ describe('the introduction card', () => {
         expect(onDismiss).not.toHaveBeenCalled();
         await user.click(screen.getByRole('button', { name: 'Hide this introduction' }));
         expect(onDismiss).toHaveBeenCalledTimes(1);
+    });
+
+    it('moves focus to Target Output when the focused card unmounts', () => {
+        const handlers = { onPaste: vi.fn(), onTryExample: vi.fn(), onBuildByHand: vi.fn(), onDismiss: vi.fn() };
+        const target = <h2 id={SETPOINT_HEADING_ID} tabIndex={-1}>Target Output</h2>;
+        const view = show(<><IntroCard {...handlers} />{target}</>);
+        const dismiss = screen.getByRole('button', { name: INTRO_BUTTONS.hide });
+        act(() => dismiss.focus());
+        expect(document.activeElement).toBe(dismiss);
+        view.rerender(<>{false}{target}</>);
+        expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Target Output' }));
     });
 });
