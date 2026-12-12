@@ -48,6 +48,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- planning: give single-swing fractional machine-to-machine inputs a two-tick enable window
 - build: name blacklisted steel chest feeds that deliver no items
 - recording: correct the drill waiting state in the game timeline
 - recording: retain every stack on open belt lanes
