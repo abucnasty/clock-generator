@@ -5,6 +5,7 @@ import { nearerWithoutWindows, noSearchCanBeat, searchesToRun, type RoundedClock
 import type { Config } from "../config";
 
 type Ranked = ClockRanking & { id: string };
+const result = { simulation_duration: { ticks: 240 } };
 
 const clock = (id: string, ranking: Partial<ClockRanking> = {}): Ranked => ({
     id,
@@ -61,18 +62,18 @@ describe("combineClockAlternativeRuns", () => {
 
     // the time a pickup from a flowing lane takes is the simulation's, so no clock ranks behind another for the belt it takes from
     it("gives a clock's ranking no key for the belt its windows take from", () => {
-        const ranking = (verdict: "stable" | "unstable", belt: "moving" | "backed_up") => rankingOf({ verdict, deadlock_risks: [],
+        const ranking = (verdict: "stable" | "unstable", belt: "moving" | "backed_up") => rankingOf({ verdict, result, deadlock_risks: [],
             assessment: { items_per_second: 10, wake_ups_per_minute: 30, holds: verdict === "stable", disturbance_trial: {} },
             ranking_window_count: 4, belt: { kind: belt } } as unknown as Omit<ClockAlternative, "ranking">,
             { setpoint: { items_per_second: 10 } } as Config, false);
         expect(ranking("stable", "moving")).toEqual(ranking("stable", "backed_up"));
         expect(Object.keys(ranking("stable", "moving")).sort()).toEqual(["holds_expected_output", "meets_target_rate", "rate_off_target",
-            "recovery_untried", "recovery_window_cycles", "signals_per_minute", "wake_ups_per_minute", "window_count"]);
+            "recovery_ticks", "recovery_untried", "recovery_window_cycles", "signals_per_minute", "wake_ups_per_minute", "window_count", "window_cycle_ticks"]);
     });
 
     // the list of clocks shows each clock's signals a minute from its assessment: the ranking reads the same figure
     it("ranks a clock by the signals a minute of its assessment, null where they were not counted", () => {
-        const ranking = (signals_per_minute: number | null | undefined) => rankingOf({ verdict: "stable", deadlock_risks: [],
+        const ranking = (signals_per_minute: number | null | undefined) => rankingOf({ verdict: "stable", result, deadlock_risks: [],
             assessment: { items_per_second: 10, wake_ups_per_minute: 30, holds: true, disturbance_trial: {},
                 ...(signals_per_minute !== undefined && { signals_per_minute }) },
             ranking_window_count: 4 } as unknown as Omit<ClockAlternative, "ranking">,
@@ -96,6 +97,34 @@ describe("combineClockAlternativeRuns", () => {
             clock("fewer-signals", { wake_ups_per_minute: 452.002, signals_per_minute: 10 }),
             clock("fewer-wake-ups", { wake_ups_per_minute: 452, signals_per_minute: 900 }),
         ])).toBe("fewer-wake-ups");
+    });
+
+    it("prefers 480 recovery ticks over 720 even when that takes more window cycles", () => {
+        const short = { ...clock("short", { signals_per_minute: 30, recovery_window_cycles: 2 }), recovery_ticks: 480, window_cycle_ticks: 240 };
+        const long = { ...clock("long", { signals_per_minute: 30, recovery_window_cycles: 1 }), recovery_ticks: 720, window_cycle_ticks: 720 };
+        expect(selectedOf([short, long])).toBe("short");
+        expect(selectedOf([long, short])).toBe("short");
+        expect(selectedOf([short, { ...long, recovery_ticks: 360 }])).toBe("long");
+        expect(selectedOf([short, { ...long, wake_ups_per_minute: 90 }])).toBe("long");
+        expect(selectedOf([short, { ...long, signals_per_minute: 29 }])).toBe("long");
+    });
+
+    it("prefers the shorter period before window count when elapsed recovery ties", () => {
+        const short = { ...clock("short", { window_count: 6, recovery_window_cycles: 3 }), recovery_ticks: 720, window_cycle_ticks: 240 };
+        const long = { ...clock("long", { window_count: 2, recovery_window_cycles: 1 }), recovery_ticks: 720, window_cycle_ticks: 720 };
+        expect(selectedOf([long, short])).toBe("short");
+        const noWindows = { ...short, no_enable_windows: true as const, meets_target_rate: false };
+        const pick = { ...long, meets_target_rate: false };
+        expect(nearerWithoutWindows([noWindows, pick], 1)).toBe(true);
+    });
+
+    it("orders legacy cycle counts separately from elapsed ticks", () => {
+        const legacySoon = clock("legacy-soon", { recovery_window_cycles: 1 });
+        const legacyLate = clock("legacy-late", { recovery_window_cycles: 3 });
+        const measured = { ...clock("measured", { recovery_window_cycles: 2 }), recovery_ticks: 480, window_cycle_ticks: 240 };
+        const runs = [legacyLate, legacySoon, measured].map(it => ({ signature: it.id, alternatives: [it] }));
+        const { order } = combineClockAlternativeRuns(runs, it => it);
+        expect(order.map(index => runs[index].signature)).toEqual(["measured", "legacy-soon", "legacy-late"]);
     });
 
     it("compares the signals to a thousandth, as the wake-ups", () => {
@@ -348,7 +377,7 @@ describe("a clock whose recovery could not be tried", () => {
         ({ holds: true, disturbance_trial: null, items_per_second: 80, wake_ups_per_minute: 200, start_dependence: null, ...overrides });
     const ranked = (overrides: Partial<ClockAssessment>, deadlock = false): ClockRanking => {
         const clock_assessment = assessment(overrides);
-        return rankingOf({ assessment: clock_assessment, verdict: clockVerdictOf(clock_assessment), ranking_window_count: 4,
+        return rankingOf({ assessment: clock_assessment, result, verdict: clockVerdictOf(clock_assessment), ranking_window_count: 4,
             deadlock_risks: deadlock ? [{}] : [] } as unknown as Omit<ClockAlternative, "ranking">, config, false);
     };
     const NOT_TRIED = "A clock of 47.537 ticks does not repeat in whole ticks, so its output cannot be counted by the period";
@@ -397,7 +426,7 @@ describe("a clock rounded down to whole ticks", () => {
     const ranked = (items_per_second: number, rounded_clock: Partial<RoundedClock> | undefined) => {
         const assessment: ClockAssessment = { holds: true, items_per_second, wake_ups_per_minute: 13.4, start_dependence: null,
             disturbance_trial: { survives: true, broken_by: [], recovered_after_window_cycles: 2 } };
-        return rankingOf({ assessment, verdict: clockVerdictOf(assessment), ranking_window_count: 4, deadlock_risks: [],
+        return rankingOf({ assessment, result, verdict: clockVerdictOf(assessment), ranking_window_count: 4, deadlock_risks: [],
             ...(rounded_clock && { rounded: { window_cycle_ticks: 2888, runs_fast: items_per_second / 9.97 - 1, within_machines: true, tried_on_its_window_cycle: true, ...rounded_clock } }),
         } as unknown as Omit<ClockAlternative, "ranking">, config, false);
     };
@@ -526,7 +555,7 @@ describe("a clock with no enable windows", () => {
     });
 
     it("is marked in its ranking only when it has no enable windows", () => {
-        const ranking = (no_enable_windows: boolean) => rankingOf({ verdict: "unstable", deadlock_risks: [],
+        const ranking = (no_enable_windows: boolean) => rankingOf({ verdict: "unstable", result, deadlock_risks: [],
             assessment: { items_per_second: 11.66, wake_ups_per_minute: null, holds: false, disturbance_trial: null },
             ranking_window_count: 0 } as unknown as Omit<ClockAlternative, "ranking">, { setpoint: { items_per_second: 10 } } as Config, no_enable_windows);
         expect(ranking(true).no_enable_windows).toBe(true);
@@ -546,7 +575,7 @@ describe("a clock with no enable windows", () => {
     it("is not read into a stored ranking without the field, which keeps today's order", () => {
         const stored = (id: string, rate_off_target: number) => clock(id, { ...offTarget, rate_off_target });
         expect(selectedOf([stored("far", -21.92), stored("near", 1.66)])).toBe("near");
-        const ranking = rankingOf({ verdict: "stable", deadlock_risks: [], assessment: { items_per_second: 10, wake_ups_per_minute: 30, holds: true,
+        const ranking = rankingOf({ verdict: "stable", result, deadlock_risks: [], assessment: { items_per_second: 10, wake_ups_per_minute: 30, holds: true,
             disturbance_trial: {} }, ranking_window_count: 4 } as unknown as Omit<ClockAlternative, "ranking">, { setpoint: { items_per_second: 10 } } as Config, false);
         expect("no_enable_windows" in ranking).toBe(false);
     });

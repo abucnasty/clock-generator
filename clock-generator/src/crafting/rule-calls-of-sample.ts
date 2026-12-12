@@ -3,27 +3,26 @@ import { Config } from "../config";
 import { Logger } from "../common/logger";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { ClockAlternative, ClockAlternativesResult, generateClockAlternatives } from "./alternatives";
+import { inserterEnds } from "./inserter-counters";
 import { StockRecording } from "./machine-stock";
 import { runBuild } from "./plan/unclocked-run";
 import { removedBetween, RuleRemoval } from "./rule-call";
 import { ruleCount, RuleCountRun } from "./rule-count";
 import { ruleCountInputOfStock } from "./rule-count-stock";
-import { FREE_RUNNING_CHECK_TICKS, longRunWindowCyclesOf, LOOP_WINDOW_CHECK_TICKS, runClockOnBuild } from "./trial";
-import { LONG_RUN_SETTLE_SHARE } from "./long-run";
-import { returnTicksOf, wakeUpsOfStock } from "./wake-ups";
-import { Entity, EntityId, handSizeFor } from "../entities";
+import { FREE_RUNNING_CHECK_TICKS, longRunWindowCyclesOf, LOOP_WINDOW_CHECK_TICKS, rateObservationOf, runClockOnBuild } from "./trial";
+import { wakeUpsOfStock } from "./wake-ups";
 import { OpenRange } from "../data-types";
 
 /**
  * The rule of the inserter cost series applied to a build and its clock (see rule-count.ts and rule-call.ts), worked
- * out on demand. It runs the build twice more in the simulator, so nothing that generates clocks calls it.
+ * out on demand. It replays the clock and the unwired build in the simulator.
  */
 
 const quiet: Logger = { log() { }, warn() { }, error() { }, debug() { } };
 
 export interface RuleCallsOfClock {
     clock: { id: string; label: string; verdict: string; window_cycle_ticks: number };
-    /** The ticks both runs are counted over: from a third of the clocked long run to its end, as its wake-ups are */
+    /** The ticks both runs are counted over, as in the generator's wake-up observation */
     from_tick: number;
     to_tick: number;
     /** The build with every inserter and drill always enabled, none of them wired */
@@ -42,11 +41,9 @@ export interface RuleCallsOfClock {
 }
 
 /**
- * The clocked run: the build on the clock's windows alone, as long as its long run and over the same ticks. A long
- * run stops where its state repeats and is judged on the repeating cycle (see longRunOfFreeRunningBuild), so the run
- * is made with the same repeat detection and `from_tick` is where its judged bins start.
+ * The build on the clock's windows alone, with stock and bounds from the same rate observation as generation.
  */
-function clockedStockOf(config: Config, selected: ClockAlternative, logger: Logger): { stock: StockRecording; from_tick: number } {
+function clockedStockOf(config: Config, selected: ClockAlternative, logger: Logger): ReturnType<typeof rateObservationOf> {
     const result = selected.result;
     const rounded = result.simulation_duration.exact_ticks === undefined ? undefined : selected.rounded;
     const period = rounded?.tried_on_its_window_cycle ? undefined : result.simulation_duration.exact_ticks;
@@ -56,6 +53,7 @@ function clockedStockOf(config: Config, selected: ClockAlternative, logger: Logg
         + "before the long run, or the window cycle time is too long for one");
     const windows = new Map(Object.entries(result.clock_windows).map(([entity_id, ranges]) =>
         [entity_id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
+    const clocked = { ...config, overrides: { ...config.overrides, derive_clock_windows: false } };
     // the long run is the standard length, or twice that for a clock with the windows of a loop (LOOP_WINDOW_CHECK_TICKS);
     // the one that gives the ticks the long run counted is the one the generator ran
     const tried = new Set<number>();
@@ -65,16 +63,21 @@ function clockedStockOf(config: Config, selected: ClockAlternative, logger: Logg
             continue;
         }
         tried.add(window_cycles);
-        const run = runClockOnBuild({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, windows, period ?? window_cycle_ticks, logger,
-            { simulate_window_cycles: window_cycles, machine_stock: true, factorio_states: false, detect_repeat: true });
+        const runOf = (observation_ticks?: number) => runClockOnBuild(clocked, windows, period ?? window_cycle_ticks, logger, {
+            simulate_window_cycles: window_cycles, machine_stock: true, factorio_states: false, record_histories: false,
+            detect_repeat: observation_ticks === undefined, observation_ticks,
+        });
+        const run = runOf();
         const stock = run.machine_stock;
         assert(stock !== undefined, "The run recorded no stock");
-        // wakeUps counts from tick 1 at the earliest (the first tick has no change to read), as the generator's did
-        const from_tick = Math.max(1, run.state_repeat !== undefined
-            ? run.state_repeat.from_bin * run.state_repeat.bin_ticks
-            : Math.floor(stock.ticks / LONG_RUN_SETTLE_SHARE));
-        if (stock.ticks - from_tick === long_run.ticks) {
-            return { stock, from_tick };
+        const observation = rateObservationOf(stock, run.state_repeat, ticks => {
+            const replay = runOf(ticks).machine_stock;
+            assert(replay !== undefined, "The rate replay recorded no stock");
+            return replay;
+        });
+        const from_tick = Math.max(1, observation.from_tick);
+        if (observation.to_tick - from_tick === long_run.ticks) {
+            return { ...observation, from_tick };
         }
     }
     throw new Error(`No long run of the clock ${selected.id} (window cycle time ${window_cycle_ticks}) counts ${long_run.ticks} ticks; tried window cycles ${[...tried].join(", ")}`);
@@ -110,8 +113,7 @@ function unwiredStockOf(config: Config, window_cycle_ticks: number, ticks: numbe
  * build with every inserter and drill always enabled, both counted over the ticks the clocked long run counts its
  * wake-ups over. The wired inserters of the clocked run are the ones the clock gives windows.
  *
- * The clocked run is not kept by the generator, so it is run again from the clock's windows (`simulateClockOnly`) for
- * as many window cycles as its long run lasts, and checked to count the same ticks and the same goal-2 wake-ups.
+ * Replays the clock's windows, matches the generator's observation length, and reports both goal-2 wake-up counts.
  */
 export function ruleCallsOfClock(config: Config, selected: ClockAlternative, logger: Logger = quiet): RuleCallsOfClock {
     const result = selected.result;
@@ -120,8 +122,7 @@ export function ruleCallsOfClock(config: Config, selected: ClockAlternative, log
     const planned = { ...config, overrides: { ...config.overrides, terminal_swing_count: result.used_terminal_swing_count } };
     const registry = createEntityRegistryFromConfig(planned);
 
-    const { stock: clocked_stock, from_tick } = clockedStockOf(planned, selected, logger);
-    const to_tick = clocked_stock.ticks;
+    const { stock: clocked_stock, from_tick, to_tick } = clockedStockOf(planned, selected, logger);
     const unwired_stock = unwiredStockOf(planned, window_cycle_ticks, to_tick, logger);
 
     const clocked_input = ruleCountInputOfStock(clocked_stock, registry, id => (result.clock_windows[id]?.length ?? 0) > 0);
@@ -129,20 +130,13 @@ export function ruleCallsOfClock(config: Config, selected: ClockAlternative, log
     const clocked_run = ruleCount(clocked_input.inserters, clocked_input.machines, from_tick, to_tick);
     const unwired_run = ruleCount(unwired_input.inserters, unwired_input.machines, from_tick, to_tick);
 
-    const ends = registry.getAll().filter(Entity.isInserter).map(inserter => ({
-        inserter_id: inserter.entity_id.id,
-        source_machine_id: EntityId.isMachine(inserter.source.entity_id) ? inserter.source.entity_id.id : null,
-        sink_machine_id: EntityId.isMachine(inserter.sink.entity_id) ? inserter.sink.entity_id.id : null,
-        return_ticks: returnTicksOf(inserter.animation.rotation.ticks),
-        hand_size_of: (item_name: string) => handSizeFor(inserter, item_name),
-    }));
     return {
         clock: { id: selected.id, label: selected.label, verdict: selected.verdict, window_cycle_ticks },
         from_tick, to_tick, unwired_run, clocked_run,
         removal: removedBetween(unwired_run, clocked_run),
         removal_original: removedBetween(unwired_run, clocked_run, "original"),
         clocked_wake_ups_per_minute: {
-            here: wakeUpsOfStock(clocked_stock, ends, from_tick).wake_ups_per_minute,
+            here: wakeUpsOfStock({ ...clocked_stock, ticks: to_tick }, inserterEnds(planned), from_tick).wake_ups_per_minute,
             long_run: result.stability_check.as_built!.wake_ups!.wake_ups_per_minute,
         },
     };

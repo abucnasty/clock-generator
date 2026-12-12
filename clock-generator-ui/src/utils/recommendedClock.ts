@@ -1,5 +1,5 @@
 import type { Config } from 'clock-generator/browser';
-import { combineClockAlternativeRuns, nearerWithoutWindows, signalsKey } from 'clock-generator/light';
+import { combineClockAlternativeRuns, legacyRecoveryKey, nearerWithoutWindows, periodKey, recoveryKey, signalsKey } from 'clock-generator/light';
 import type { ClockAlternativeView } from '../worker/types';
 import { DEFAULT_JUDGED_START, startNameOf, type JudgedStart } from './judgedStart';
 import { shownRateOf } from './shownRate';
@@ -35,7 +35,7 @@ export const RECOMMENDED_COPY = {
     backToRecommended: 'Back to recommended',
     backWhileGenerating: 'Back to best so far',
     unstableDivider: 'Clocks that are not Stable',
-    /** The head of the column of each clock's place in the engine's order, and its help: the eight keys, in order */
+    /** The Rank column and its help, including the saved recovery fallback. */
     rank: 'Rank',
     rankLead: 'The clocks are ranked by these, in order. Each one decides only between clocks that are equal on the ones before it.',
     rankKeys: (start: JudgedStart) => [
@@ -45,12 +45,15 @@ export const RECOMMENDED_COPY = {
         'Of all other clocks, a clock with no enable windows comes after every clock with enable windows.',
         'It is nearer to the setpoint, over or under it.',
         `It holds its output from ${startNameOf(start)}.`,
-        'It has fewer wakeups. On a build with a loop of machines, the average over 12 start points is compared.',
-        'It has fewer signals.',
-        'It goes back to its rate in fewer window cycles after a supply stop or an output blockage.',
+        'It has fewer wakeups. On a build with a loop of machines, the average over 12 start points is compared. A count ranks ahead of a missing count.',
+        'It has fewer signals. A count ranks ahead of a missing count.',
+        'It goes back to its rate in fewer ticks after a supply stop or an output blockage. '
+            + 'A recovery time in ticks ranks ahead of a saved cycle count. '
+            + 'Fewer recovery cycles decide between saved clocks with only cycle counts. A saved count ranks ahead of missing recovery data.',
+        'It has a shorter window cycle. A known cycle length ranks ahead of a missing one.',
         'It has fewer enable windows.',
     ],
-    rankTie: 'Clocks that are equal on all eight keep the order they were made in.',
+    rankTie: 'Clocks that are equal on all nine keep the order they were made in.',
     rankFirst: 'Rank 1 is the recommended clock.',
     runSearched: 'The slower searches for fewer wakeups were run.',
     runSearchedWhenNeeded: 'The slower searches were only run if no other clock held the rate and had recovery, apart from the two that can still find fewer wakeups on a short clock.',
@@ -66,19 +69,25 @@ export const RECOMMENDED_COPY = {
     fewestDeciders: (contenders: string) => `Fewest deciders of ${contenders}. This is the least wiring to do by hand.`,
     onlyContender: (rate: string, deadlock: boolean) =>
         deadlock ? `The only clock that holds ${rate}/s.` : `The only clock that holds ${rate}/s and has recovery.`,
-    wakeUpsNotCounted: (contenders: string) =>
-        `Fewest enable windows among ${contenders}. Wakeups could not be counted for them.`,
+    wakeUpsNotCounted: (contenders: string) => `Wakeups could not be counted for ${contenders}.`,
     tieOnWakeUps: (others: number) =>
-        ` ${othersText(others)} on wakeups and signals, so the one with fewer enable windows was picked.`,
+        ` ${othersText(others)} on the earlier ranking rules, so the one with fewer enable windows was picked.`,
     tieOnWakeUpsUncounted: (others: number) =>
-        ` ${othersText(others)} on wakeups and signals, so the one with fewer enable windows was picked, not counting the `
-        + 'extra enable windows that only cut wakeups.',
-    tieOnSignals: (others: number) =>
-        ` ${othersText(others)} on wakeups, so the one with fewer signals was picked.`,
+        ` ${othersText(others)} on the earlier ranking rules, so the enable window count decided. `
+        + 'The ranking excludes the extra enable windows that only cut wakeups. The table includes them.',
+    tieOnSignals: (others: number, wakeUpsCounted: boolean) =>
+        ` ${othersText(others)} on ${wakeUpsCounted ? 'wakeups' : 'the earlier ranking rules'}, so the one with fewer signals was picked.`,
+    tieOnRecordedSignals: ' The signal count decided. A count ranks ahead of a missing count.',
     tieOnRecovery: (others: number) =>
-        ` ${othersText(others)} on wakeups and signals, so the one that goes back to its rate sooner after a supply stop or an output blockage was picked.`,
+        ` ${othersText(others)} on the earlier ranking rules, so the one that goes back to its rate sooner after a supply stop or an output blockage was picked.`,
+    tieOnRecordedRecovery: ' This clock has a recovery time in ticks. Rank compares these times first, with saved cycle counts and missing times after them.',
+    tieOnSavedRecovery: ' This clock was picked by its fewer saved recovery cycles.',
+    tieOnRecordedSavedRecovery: ' This clock has a saved recovery cycle count, which ranks ahead of missing recovery data.',
+    tieOnPeriod: (others: number) =>
+        ` ${othersText(others)} on the earlier ranking rules, so the one with the shorter window cycle was picked.`,
+    tieOnRecordedPeriod: ' This clock has a window cycle length, which ranks ahead of a missing length.',
     tieOnWindows: (others: number) =>
-        ` ${othersText(others)} on wakeups, signals and enable windows, so the first one in the list is shown.`,
+        ` ${othersText(others)} on every ranking rule, so the first one in the list is shown.`,
     recoveryDoesNotDecide: ' The recovery trials do not decide on this build.',
     noneHolds: (rate: string, deadlock: boolean) => deadlock ? `No clock holds ${rate}/s.` : `No clock holds ${rate}/s and has recovery.`,
     atRateHolds: (rate: string, fewest: boolean, start: JudgedStart) =>
@@ -177,44 +186,58 @@ function reasonOf(alternatives: PickableClock[], pick: PickableClock, start: Jud
         return RECOMMENDED_COPY.onlyContender(rate, deadlock) + recovery;
     }
     const contenders = RECOMMENDED_COPY.contenders(rate, deadlock, pick.counts);
-    // uncounted wake-ups rank after any count, so when the pick's were not counted no contender's were
-    if (ranking.wake_ups_per_minute === null) {
-        return RECOMMENDED_COPY.wakeUpsNotCounted(contenders) + recovery;
-    }
-    return RECOMMENDED_COPY.fewestWakeUps(contenders) + tieOf(pick, others) + recovery;
+    const wakeUps = ranking.wake_ups_per_minute === null
+        ? RECOMMENDED_COPY.wakeUpsNotCounted(contenders)
+        : RECOMMENDED_COPY.fewestWakeUps(contenders);
+    return wakeUps + tieOf(pick, others) + recovery;
 }
 
 /**
- * What decided between the pick and those of `others` with as many wake-ups: the signals, the recovery, the windows, or
- * the order. The selection counts the windows without the output feeders' (the inserters that feed the machine the output
- * is taken from); when the table's column does not show the pick with fewer, the sentence says so.
+ * Explain the key that separates the pick from its closest contenders in rank order.
+ * The window column includes extra windows that the ranking omits.
  */
 function tieOf(pick: PickableClock, others: PickableClock[]): string {
     const wakeUps = wakeUpsKey(pick.ranking.wake_ups_per_minute);
     const tiedOnWakeUps = others.filter(other => wakeUpsKey(other.ranking.wake_ups_per_minute) === wakeUps);
-    // of equals on wake-ups the one whose deciders send fewer signals is picked, as the engine compares them
+    if (tiedOnWakeUps.length === 0) {
+        return '';
+    }
     const signals = (clock: PickableClock) => signalsKey(clock.ranking);
-    if (tiedOnWakeUps.length > 0 && tiedOnWakeUps.every(other => signals(other) > signals(pick))) {
-        return RECOMMENDED_COPY.tieOnSignals(tiedOnWakeUps.length);
-    }
     const tiedOnSignals = tiedOnWakeUps.filter(other => signals(other) === signals(pick));
-    // then the one that gets back from a loss sooner, before the windows decide
-    const recovery = (clock: PickableClock) => clock.ranking.recovery_window_cycles ?? Infinity;
-    if (tiedOnSignals.length > 0 && tiedOnSignals.every(other => recovery(other) > recovery(pick))) {
-        return RECOMMENDED_COPY.tieOnRecovery(tiedOnSignals.length);
+    if (tiedOnSignals.length === 0) {
+        return tiedOnWakeUps.some(other => signals(other) === Infinity)
+            ? RECOMMENDED_COPY.tieOnRecordedSignals
+            : RECOMMENDED_COPY.tieOnSignals(tiedOnWakeUps.length, wakeUps !== null);
     }
-    const tiedOnRecovery = tiedOnSignals.filter(other => recovery(other) === recovery(pick));
-    const tiedOnWindows = tiedOnRecovery.filter(other => other.ranking.window_count === pick.ranking.window_count);
+    const recovery = recoveryKey(pick.ranking);
+    const tiedOnTicks = tiedOnSignals.filter(({ ranking }) => recoveryKey(ranking) === recovery);
+    if (tiedOnTicks.length === 0) {
+        return tiedOnSignals.some(({ ranking }) => recoveryKey(ranking) === Infinity)
+            ? RECOMMENDED_COPY.tieOnRecordedRecovery
+            : RECOMMENDED_COPY.tieOnRecovery(tiedOnSignals.length);
+    }
+    const legacy = legacyRecoveryKey(pick.ranking);
+    const tiedOnRecovery = tiedOnTicks.filter(({ ranking }) => legacyRecoveryKey(ranking) === legacy);
+    if (tiedOnRecovery.length === 0) {
+        return tiedOnTicks.some(({ ranking }) => legacyRecoveryKey(ranking) === Infinity)
+            ? RECOMMENDED_COPY.tieOnRecordedSavedRecovery
+            : RECOMMENDED_COPY.tieOnSavedRecovery;
+    }
+    const period = periodKey(pick.ranking);
+    const tiedOnPeriod = tiedOnRecovery.filter(other => periodKey(other.ranking) === period);
+    if (tiedOnPeriod.length === 0) {
+        return tiedOnRecovery.some(({ ranking }) => periodKey(ranking) === Infinity)
+            ? RECOMMENDED_COPY.tieOnRecordedPeriod
+            : RECOMMENDED_COPY.tieOnPeriod(tiedOnRecovery.length);
+    }
+    const tiedOnWindows = tiedOnPeriod.filter(other => other.ranking.window_count === pick.ranking.window_count);
     if (tiedOnWindows.length > 0) {
         return RECOMMENDED_COPY.tieOnWindows(tiedOnWindows.length);
     }
-    if (tiedOnRecovery.length === 0) {
-        return '';
-    }
-    const fewerOnScreen = tiedOnRecovery.every(other => pick.inserterWindowCount < other.inserterWindowCount);
+    const fewerOnScreen = tiedOnPeriod.every(other => pick.inserterWindowCount < other.inserterWindowCount);
     return fewerOnScreen
-        ? RECOMMENDED_COPY.tieOnWakeUps(tiedOnRecovery.length)
-        : RECOMMENDED_COPY.tieOnWakeUpsUncounted(tiedOnRecovery.length);
+        ? RECOMMENDED_COPY.tieOnWakeUps(tiedOnPeriod.length)
+        : RECOMMENDED_COPY.tieOnWakeUpsUncounted(tiedOnPeriod.length);
 }
 
 /** Why the pick when no clock qualifies: actual modeled-start rate and sampled starts remain distinct. */

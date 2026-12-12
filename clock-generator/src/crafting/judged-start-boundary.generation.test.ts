@@ -63,6 +63,8 @@ test.each([3, 5, 6, 7, 18])("counts an entire recorded repeat at taker offset %i
         if (detail === "loop-windows") {
             expect(run.check).toMatchObject({ long_run_proven: true, first_judged_tick: 0, long_run_cycle_window_cycles: bins.length });
             expect(run.stock?.ticks).toBe(physical.recorded_duration.ticks);
+            expect(run.check.wake_ups?.ticks).toBe(5184);
+            expect(run.check.counters?.ticks).toBe(5184);
         } else {
             expect(run.stock).toBeUndefined();
         }

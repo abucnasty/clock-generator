@@ -180,20 +180,21 @@ export function inserterEnds(config: Config): InserterEnds[] {
     return countedInserters(config).map(({ pickup_kind, drop_kind, hand_size, pickup_has_backpressure, ...ends }) => ends);
 }
 
-/** The wake-ups and the counters of a simulated run, from the tick `from_tick` to its end, of the clock's build */
-export function wakeUpsAndCountersOfStock(stock: StockRecording, config: Config, from_tick: number): { wake_ups: WakeUps; counters: InserterCounters } {
-    return countersOfStock(stock, countedInserters(config), from_tick, { copies: config.setpoint.copies ?? 1 });
+/** The wake-ups and counters of a simulated run over [from_tick, to_tick), with stock before and after for context. */
+export function wakeUpsAndCountersOfStock(stock: StockRecording, config: Config, from_tick: number, to_tick = stock.ticks): { wake_ups: WakeUps; counters: InserterCounters } {
+    return countersOfStock(stock, countedInserters(config), from_tick, { copies: config.setpoint.copies ?? 1 }, to_tick);
 }
 
 /** `wakeUpsAndCountersOfStock` for inserters already read from the config */
 export function countersOfStock(stock: StockRecording, counted: readonly CountedInserter[], from_tick: number,
-    build: { copies: number }): { wake_ups: WakeUps; counters: InserterCounters } {
+    build: { copies: number }, through_tick = stock.ticks): { wake_ups: WakeUps; counters: InserterCounters } {
     const recorded = new Map(stock.inserters.map(series => [series.inserter_id, series]));
     const machines = new Map(stock.machines.map(machine => [machine.machine_id, machine]));
     const by_id = new Map(counted.map(inserter => [inserter.inserter_id, inserter]));
     const merged = new Map<string, number>();
     const first = Math.max(1, from_tick);
-    const wake_ups = wakeUpsOfStock(stock, counted, from_tick, (inserter_id, tick, end) => {
+    const to_tick = Math.min(through_tick, stock.ticks);
+    const wake_ups = wakeUpsOfStock({ ...stock, ticks: to_tick }, counted, from_tick, (inserter_id, tick, end) => {
         if (end !== "source") {
             return;
         }
@@ -241,7 +242,7 @@ export function countersOfStock(stock: StockRecording, counted: readonly Counted
         // a state is looked up once a run of the same text (a stock holds runs of one text: a dozen ticks on the average)
         let run_state = states[first - 1];
         let run_kind = stateKindOf(run_state);
-        for (let tick = first; tick < stock.ticks; tick++) {
+        for (let tick = first; tick < to_tick; tick++) {
             const before_kind = run_kind;
             const state = states[tick];
             if (state !== run_state) {

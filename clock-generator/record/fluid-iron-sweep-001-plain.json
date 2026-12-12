@@ -12,6 +12,6 @@
     "inserter:1": "1-230,1876-2105,3751-3980,5626-5855"
   },
   "alternatives": [
-    {"id": "takt_batches_observed", "verdict": "stable", "holds": true, "rate": 24, "supply": null, "window_cycle_ticks": 7500, "wake_ups": 72.01, "descriptions_cut": 0, "clock_sha256": "ee9e02e2bec2a21adc2bcd33d5477d44c48cfef64b85f511de806f5120ecdd63", "windows_sha256": "a7697cfc4bdde72d0e8c02d81c54a0abeeba1e53e79a815e1dd69ee2515fda14", "results_sha256": "33694da07c087b9a53680caa35f481df99bc5ff5f3eff5d4645193347f2c3817"}
+    {"id": "takt_batches_observed", "verdict": "stable", "holds": true, "rate": 24, "supply": null, "window_cycle_ticks": 7500, "wake_ups": 72, "descriptions_cut": 0, "clock_sha256": "ee9e02e2bec2a21adc2bcd33d5477d44c48cfef64b85f511de806f5120ecdd63", "windows_sha256": "a7697cfc4bdde72d0e8c02d81c54a0abeeba1e53e79a815e1dd69ee2515fda14", "results_sha256": "18060b288a70049a01715ddd4041fe33a5cfcb09bbe5bd1ed34aa9b1dc898ab6"}
   ]
 }

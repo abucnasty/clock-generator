@@ -1,5 +1,325 @@
 {
   "meaning": "Superseded native recordings of the front underground clocks, per configuration, oldest first (the current ones are in front-clock-controls.json). A capture compares against one PR's recordings with BELT_CLOCK_EXPECTATIONS=<this file>#<pr>. #275 recorded the two normal backed-up exits on the clock planned with the belts moving; #456 stopped making it and they were recorded again.",
   "cases": {
+    "front-entrance-turbo-mirrored-backed-same-item": [
+      {
+        "recorded": {
+          "pr": 859,
+          "commit": "8e0cd17e",
+          "frozen_head": "8e0cd17e",
+          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24",
+          "clock_sha256": "c87993796a6adcf5eaab87095fdaf296999e69983997d413452fe74fe236d2c4",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 6,
+          "period": 960,
+          "window": 3600,
+          "expected": 360,
+          "steady": 7847,
+          "baseline": {
+            "ticks": 3600,
+            "total": 311,
+            "expected": 360,
+            "min": 288,
+            "max": 384,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 2880,
+              "items": 288,
+              "expected": 288,
+              "stock_start": 77,
+              "stock_end": 77,
+              "net": 288
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut iron-plate",
+              "start": 11447,
+              "drop": 12317,
+              "release": 12317,
+              "recovered": 15529
+            },
+            {
+              "kind": "block output",
+              "start": 15529,
+              "drop": 16280,
+              "release": 16280,
+              "recovered": 16489
+            },
+            {
+              "kind": "cut iron-plate",
+              "start": 16489,
+              "drop": 17214,
+              "release": 17214,
+              "recovered": 17478
+            }
+          ],
+          "stock": {
+            "lowest": 8,
+            "end": 93,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 17478
+        },
+        "generation": {
+          "period": 960,
+          "expected": 96,
+          "verdict": "stable",
+          "selection": {
+            "id": "takt_batches_observed",
+            "holds": true,
+            "rate": 6,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "c87993796a6adcf5eaab87095fdaf296999e69983997d413452fe74fe236d2c4"
+        }
+      }
+    ],
+    "front-entrance-turbo-mirrored-moving-same-item": [
+      {
+        "recorded": {
+          "pr": 859,
+          "commit": "8e0cd17e",
+          "frozen_head": "8e0cd17e",
+          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24",
+          "clock_sha256": "c87993796a6adcf5eaab87095fdaf296999e69983997d413452fe74fe236d2c4",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 6,
+          "period": 960,
+          "window": 3600,
+          "expected": 360,
+          "steady": 7847,
+          "baseline": {
+            "ticks": 3600,
+            "total": 311,
+            "expected": 360,
+            "min": 288,
+            "max": 384,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 2880,
+              "items": 288,
+              "expected": 288,
+              "stock_start": 77,
+              "stock_end": 77,
+              "net": 288
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut iron-plate",
+              "start": 11447,
+              "drop": 12317,
+              "release": 12317,
+              "recovered": 15529
+            },
+            {
+              "kind": "block output",
+              "start": 15529,
+              "drop": 16280,
+              "release": 16280,
+              "recovered": 16489
+            },
+            {
+              "kind": "cut iron-plate",
+              "start": 16489,
+              "drop": 17214,
+              "release": 17214,
+              "recovered": 17478
+            }
+          ],
+          "stock": {
+            "lowest": 8,
+            "end": 93,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 17478
+        },
+        "generation": {
+          "period": 960,
+          "expected": 96,
+          "verdict": "stable",
+          "selection": {
+            "id": "takt_batches_observed",
+            "holds": true,
+            "rate": 6,
+            "supply": "moving"
+          },
+          "clock_sha256": "c87993796a6adcf5eaab87095fdaf296999e69983997d413452fe74fe236d2c4"
+        }
+      }
+    ],
+    "front-entrance-turbo-unmirrored-backed-same-item": [
+      {
+        "recorded": {
+          "pr": 859,
+          "commit": "8e0cd17e",
+          "frozen_head": "8e0cd17e",
+          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24",
+          "clock_sha256": "c87993796a6adcf5eaab87095fdaf296999e69983997d413452fe74fe236d2c4",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 6,
+          "period": 960,
+          "window": 3600,
+          "expected": 360,
+          "steady": 7847,
+          "baseline": {
+            "ticks": 3600,
+            "total": 311,
+            "expected": 360,
+            "min": 288,
+            "max": 384,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 2880,
+              "items": 288,
+              "expected": 288,
+              "stock_start": 77,
+              "stock_end": 77,
+              "net": 288
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut iron-plate",
+              "start": 11447,
+              "drop": 12317,
+              "release": 12317,
+              "recovered": 15529
+            },
+            {
+              "kind": "block output",
+              "start": 15529,
+              "drop": 16280,
+              "release": 16280,
+              "recovered": 16489
+            },
+            {
+              "kind": "cut iron-plate",
+              "start": 16489,
+              "drop": 17214,
+              "release": 17214,
+              "recovered": 17478
+            }
+          ],
+          "stock": {
+            "lowest": 8,
+            "end": 93,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 17478
+        },
+        "generation": {
+          "period": 960,
+          "expected": 96,
+          "verdict": "stable",
+          "selection": {
+            "id": "takt_batches_observed",
+            "holds": true,
+            "rate": 6,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "c87993796a6adcf5eaab87095fdaf296999e69983997d413452fe74fe236d2c4"
+        }
+      }
+    ],
+    "front-entrance-turbo-unmirrored-moving-same-item": [
+      {
+        "recorded": {
+          "pr": 859,
+          "commit": "8e0cd17e",
+          "frozen_head": "8e0cd17e",
+          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24",
+          "clock_sha256": "c87993796a6adcf5eaab87095fdaf296999e69983997d413452fe74fe236d2c4",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 6,
+          "period": 960,
+          "window": 3600,
+          "expected": 360,
+          "steady": 7847,
+          "baseline": {
+            "ticks": 3600,
+            "total": 311,
+            "expected": 360,
+            "min": 288,
+            "max": 384,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 2880,
+              "items": 288,
+              "expected": 288,
+              "stock_start": 77,
+              "stock_end": 77,
+              "net": 288
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut iron-plate",
+              "start": 11447,
+              "drop": 12317,
+              "release": 12317,
+              "recovered": 15529
+            },
+            {
+              "kind": "block output",
+              "start": 15529,
+              "drop": 16280,
+              "release": 16280,
+              "recovered": 16489
+            },
+            {
+              "kind": "cut iron-plate",
+              "start": 16489,
+              "drop": 17214,
+              "release": 17214,
+              "recovered": 17478
+            }
+          ],
+          "stock": {
+            "lowest": 8,
+            "end": 93,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 17478
+        },
+        "generation": {
+          "period": 960,
+          "expected": 96,
+          "verdict": "stable",
+          "selection": {
+            "id": "takt_batches_observed",
+            "holds": true,
+            "rate": 6,
+            "supply": "moving"
+          },
+          "clock_sha256": "c87993796a6adcf5eaab87095fdaf296999e69983997d413452fe74fe236d2c4"
+        }
+      }
+    ]
   }
 }

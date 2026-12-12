@@ -51,7 +51,7 @@ describe("the repeated groups of machines of a build", () => {
     it("give one group's clock on every group, recommended", () => {
         const selected = generated.alternatives[generated.selected_index];
         expect([selected.maker, selected.verdict]).toEqual(["region-layer", "stable"]);
-        expect(Number(selected.assessment.wake_ups_per_minute!.toFixed(2))).toBeLessThanOrEqual(498.71);
+        expect(Number(selected.assessment.wake_ups_per_minute!.toFixed(2))).toBeLessThanOrEqual(500);
         expect(selected.result.schedule.inserter_combinators.length).toBeLessThanOrEqual(11);
         expect(selected.assessment.disturbance_trial?.recovered_after_window_cycles).toBeLessThanOrEqual(16);
         expect(selected.assessment.disturbance_trial?.on_copies?.recovered_after_window_cycles).toBeLessThanOrEqual(19);

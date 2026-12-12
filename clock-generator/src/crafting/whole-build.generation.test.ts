@@ -67,7 +67,7 @@ describe("a whole build of nine identical assemblers, clocked as given", () => {
         const made = clockFromWindows({ ...config, overrides: { ...config.overrides, derive_clock_windows: false, terminal_swing_count: 3 } },
             COORDINATED_FULL_HANDS, 216, quiet);
         expect(made.stability_check.as_built?.holds).toBe(true);
-        expect(made.stability_check.as_built?.wake_ups?.wake_ups_per_minute).toBeCloseTo(2367.58, 2);
+        expect(made.stability_check.as_built?.wake_ups?.wake_ups_per_minute).toBeCloseTo(2366.6666666666665, 2);
     });
 
     it("at 6 tiles: the 72-tick clock holds and is recommended", () => {

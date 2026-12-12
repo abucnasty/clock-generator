@@ -65,11 +65,13 @@ export interface ClockRanking {
     /**
      * The most window cycles the clock took to be back at its expected output over its backpressure loss trials
      * (`DisturbanceTrialVerdict.recovered_after_window_cycles`); null where it was not tried or does not get back, and absent
-     * from a ranking kept from before 0.26.0. Of clocks equal on wake-ups and signals the one that recovers sooner comes first
-     * (decided 2026-10-31: on the container wagons, even hands recovered from the second cut of an input within 5
-     * window cycles in the game where another clock of 0 wake-ups too took 33 to 48).
+     * from a ranking kept from before 0.26.0. Kept for display and for comparing rankings without elapsed recovery.
      */
     recovery_window_cycles?: number | null;
+    /** Elapsed ticks to recover, null where there is no usable recovery result. Older rankings lack this field. */
+    recovery_ticks?: number | null;
+    /** The window cycle of the clock that was judged. Older rankings lack this field. */
+    window_cycle_ticks?: number;
     window_count: number;
     /**
      * Set when the clock has no enable windows: its controls switch nothing (`switchesNothing`), so every inserter and drill
@@ -130,6 +132,7 @@ export function rankingOf(clock: Omit<ClockAlternative, "ranking">, config: Conf
     // is not of the clock it is; a clock whose recovery could not be tried is not known to be stable
     const stable_above_target = !meets_target_rate && counts_as_holding && rate_off_target > TARGET_RATE_TOLERANCE
         && clock.rounded === undefined && (clock.deadlock_risks.length > 0 || !recoveryUntried(clock.assessment));
+    const loss = clock.assessment.disturbance_trial;
     return {
         meets_target_rate,
         recovery_untried: meets_target_rate && clock.deadlock_risks.length === 0 && recoveryUntried(clock.assessment),
@@ -139,7 +142,10 @@ export function rankingOf(clock: Omit<ClockAlternative, "ranking">, config: Conf
         holds_expected_output: clock.verdict !== "unstable",
         wake_ups_per_minute: clock.assessment.wake_ups_per_minute,
         signals_per_minute: clock.assessment.signals_per_minute ?? null,
-        recovery_window_cycles: clock.assessment.disturbance_trial?.recovered_after_window_cycles ?? null,
+        recovery_window_cycles: loss?.recovered_after_window_cycles ?? null,
+        recovery_ticks: loss?.recovered_after_window_cycles != null ? loss.recovered_after_ticks : null,
+        window_cycle_ticks: clock.rounded?.tried_on_its_window_cycle === true
+            ? clock.rounded.window_cycle_ticks : clock.result.simulation_duration.ticks,
         window_count: clock.ranking_window_count,
         ...(no_enable_windows && { no_enable_windows }),
     };
@@ -199,10 +205,9 @@ export function signalsKey(ranking: Pick<ClockRanking, "signals_per_minute">): n
 
 /**
  * The rule behind the skip of the searches at 0 wakeups: no search can have fewer wakeups than a selected clock of 0.
- * The selection puts the fewest wakeups a minute (to a thousandth, as `costKey` compares) first among the keys after the
- * tier; then the signals a minute, the window cycles to get back from a loss and the window count. 0 wakeups is the floor
- * of the first key, so a search can at best tie a clock of 0 wakeups on it. The keys after it are no floor: a search could
- * in principle tie on wakeups and have fewer signals, or tie on those and get back sooner or have fewer windows. Lifting
+ * After the tier, the selection compares wakeups a minute (to a thousandth, as `costKey` compares), signals a minute,
+ * elapsed recovery, the saved recovery fallback, window cycle length and window count. A search can at best tie a clock
+ * of 0 wakeups on the first of those keys. It could still win on signals, recovery, window cycle length or window count. Lifting
  * the skip on all 86 record jobs found no such clock, before the signals were a key (0 new; 1 duplicate of the selected
  * clock), but that is a measure, not part of the rule. The rule is not a cost skip; it holds only while the ranking puts
  * wakeups first among these keys. A cost not counted (null) is not 0.
@@ -297,8 +302,8 @@ export function rankingWindowCount(
  * Lists runs in order, skipping duplicates, and selects one. The alternatives that meet the target rate (goal 1) come
  * first: those at exactly the target rate and tried, then those rounded down to whole ticks that run at most 0.1% fast
  * and were tried, then those whose recovery could not be tried; then the fewest wake-ups a
- * minute (goal 2); then the fewest signals a minute; then the fewest window cycles to get back from a loss; then the fewest
- * windows. Of equals the first listed is selected.
+ * minute (goal 2); then the fewest signals a minute; then the fewest ticks to get back from a loss; then the shorter
+ * window cycle and the fewest windows. Of equals the first listed is selected.
  *
  * Where none meets the target rate, those stable above it come first (`stable_above_target`), the nearest to it
  * first: the build then runs at least at what was asked, on a clock that holds and recovers. Where none is either, the
@@ -363,7 +368,17 @@ export function holdsOutputKey(ranking: ClockRanking): number {
 
 /** Of equals on wake-ups and signals, the one that gets back from a loss sooner; one not tried or not getting back last */
 export function recoveryKey(ranking: ClockRanking): number {
-    return ranking.recovery_window_cycles ?? Infinity;
+    return ranking.recovery_ticks ?? Infinity;
+}
+
+/** Compare cycle counts among saved rankings that lack elapsed ticks. */
+export function legacyRecoveryKey(ranking: ClockRanking): number {
+    return ranking.recovery_ticks === undefined ? ranking.recovery_window_cycles ?? Infinity : Infinity;
+}
+
+/** Of clocks with equal costs and recovery, the shorter window cycle comes first. */
+export function periodKey(ranking: ClockRanking): number {
+    return ranking.window_cycle_ticks ?? Infinity;
 }
 
 /** The fewest windows, as `rankingWindowCount` counts them */
@@ -375,13 +390,14 @@ export function windowsKey(ranking: ClockRanking): number {
  * The selection's order, top to bottom, as the Rank help of the site states it: the tier, in the last tier the clocks with
  * enable windows before those with none (`windowsFirstKey`), the distance from the setpoint, holding the expected output,
  * the wake-ups to a thousandth (`costKey`: less than that is the rounding of a division, not a difference between two
- * clocks), the signals to a thousandth (`signalsKey`), the window cycles to recover, the windows. The keys are compared one
- * after the other and never added.
+ * clocks), the signals to a thousandth (`signalsKey`), elapsed recovery, the saved recovery fallback, the period, and the
+ * windows. The keys are compared one after the other and never added.
  */
-const byRank = compareBy<ClockRanking>(tierKey, windowsFirstKey, distanceFromSetpointKey, holdsOutputKey, costKey, signalsKey, recoveryKey, windowsKey);
+const afterTier = [distanceFromSetpointKey, holdsOutputKey, costKey, signalsKey, recoveryKey, legacyRecoveryKey, periodKey, windowsKey];
+const byRank = compareBy<ClockRanking>(tierKey, windowsFirstKey, ...afterTier);
 
 /** The same order without `windowsFirstKey`: what the selection would be if a clock with no enable windows were not put last */
-const byRankWithoutWindowsFirst = compareBy<ClockRanking>(tierKey, distanceFromSetpointKey, holdsOutputKey, costKey, signalsKey, recoveryKey, windowsKey);
+const byRankWithoutWindowsFirst = compareBy<ClockRanking>(tierKey, ...afterTier);
 
 /**
  * Whether the clock at `selected_index` of `rankings` (listed in order, as the selection lists them) has enable windows, is in

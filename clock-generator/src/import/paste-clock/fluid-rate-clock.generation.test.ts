@@ -11,7 +11,7 @@ import { quiet } from "../../crafting/generate-blueprint-test-helpers";
 import { coreFluidCheck } from "../../crafting/plan/core-check";
 import { currentRunBackend, installRunBackend } from "../../crafting/plan/run-backend";
 import { withRunMemo } from "../../crafting/plan/run-memo";
-import { clockOfPlan, exportClock, unclockedRun } from "../../crafting/plan/unclocked-run";
+import { clockOfPlan, exportClock, unclockedRun, type RunOptions } from "../../crafting/plan/unclocked-run";
 import { exhaustiveStartPhases, loopWindowsMargin, runClockOnBuild, simulateClockOnly, withTrialWiring } from "../../crafting/trial";
 import { OpenRange } from "../../data-types";
 import type { FactorioData } from "../../data/factorio-data-types";
@@ -380,15 +380,15 @@ describe("a molten setpoint through a passive caster pool", () => {
         expect(existing.stability_check.holds).toBe(true);
 
         const real = currentRunBackend()!;
-        let calls = 0;
         let tested = false;
         installRunBackend({
             ...real,
             core: { run(request) {
-                if (calls++ !== 14) return real.core.run(request);
+                const { options }: { options: string } = JSON.parse(request);
+                const { disturbance_trial }: Pick<RunOptions, "disturbance_trial"> = JSON.parse(options);
+                if (disturbance_trial?.loss.kind !== "none") return real.core.run(request);
                 tested = true;
-                // This run comes after the primary holds. Pass the refused case through
-                // the real backend, then give this variant's run the same holds flag.
+                // Give the loss-free follow-up the refusal from a real run after the primary has held.
                 installRunBackend(real);
                 const curtailed = lateIronFeeds();
                 curtailed.set("inserter:1", [OpenRange.from(1, 1)]);

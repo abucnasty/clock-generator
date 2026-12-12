@@ -61,6 +61,6 @@ describe("a pasted blueprint of the utility science 320 sample", () => {
         expect(run.summary?.rate).toBe(320);
         expect(run.summary?.wake_ups).not.toBeNull();
         expect(run.summary!.wake_ups!).toBeLessThan(1173.143);
-        expect(run.summary?.wake_ups).toBe(525.796);
+        expect(run.summary?.wake_ups).toBe(527.083);
     });
 });

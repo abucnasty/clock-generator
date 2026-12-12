@@ -776,6 +776,8 @@ export interface DisturbanceTrialVerdict {
     not_tried?: string[];
     /** The most window cycles it took to be back at the expected output over all trials; null when it does not survive */
     recovered_after_window_cycles: number | null;
+    /** The longest elapsed recovery after restore on one copy, in game ticks. Older verdicts may lack it. */
+    recovered_after_ticks?: number | null;
     /** For a build whose items spoil: the losses were shorter than this (lossLimitOf); absent for any other build */
     loss_limit?: LossLimit;
     /**
@@ -817,6 +819,9 @@ export function verdictOf(report: DisturbanceTrialReport): DisturbanceTrialVerdi
         broken_by: report.losses.filter(outcome => !outcome.recovers).map(outcome => lossLabel(outcome.loss)),
         ...(report.not_tried.length > 0 && { not_tried: report.not_tried.map(lossLabel) }),
         recovered_after_window_cycles: report.recovered_after_window_cycles,
+        recovered_after_ticks: report.survives
+            ? Math.max(0, ...report.losses.map(outcome => Math.round((outcome.recovered_after_bins ?? 0) * outcome.bin_ticks)))
+            : null,
         ...(report.loss_limit !== null && { loss_limit: report.loss_limit }),
         ...(trial_counts.length > 0 && { trial_counts }),
     }, report.survives && report.losses.some(recoveredOnSampledCounter));

@@ -302,7 +302,7 @@ describe("Round-Robin Polling with metered takers on a build whose foundries eac
     const STAGGERED_OUTPUTS = [1, 4, 13];
     const TAKER_OF: Record<number, number> = { 2: 5, 3: 6, 10: 9, 1: 5, 4: 6, 13: 9, 11: 14 };
     // the wake-ups of the clock with the stagger and the output windows, as its screen gave them before the step was built
-    const STAGGERED_WAKE_UPS = 565.39;
+    const STAGGERED_WAKE_UPS = 566.67;
 
     /** The ticks of one service interval an arm is enabled at, after checking each interval is the same and opens once */
     function intervalOf(clock: BlueprintGenerationResult, id: number): boolean[] {

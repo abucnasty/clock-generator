@@ -37,6 +37,22 @@ const of = (stock: StockRecording, ends?: Partial<CountedInserter>, build = BUIL
 const perMinute = (count: number, ticks: number) => count * 3600 / ticks;
 
 describe("inserter counters", () => {
+    it("counts only transitions with an observed predecessor, including empty and one-update spans", () => {
+        const cases = [
+            { states: [], from: 0, ticks: 0, openings: 0 },
+            { states: [WORKING], from: 0, ticks: 0, openings: 0 },
+            { states: [OFF, WORKING], from: 0, ticks: 1, openings: 3600 },
+            { states: [OFF, WORKING, OFF, WORKING], from: 3, ticks: 1, openings: 3600 },
+            { states: [OFF, WORKING], from: 2, ticks: 0, openings: 0 },
+        ];
+        for (const { states, from, ticks, openings } of cases) {
+            const { counters, wake_ups } = countersOfStock(stockOf(states, states.map(() => 0)), [inserter()], from, BUILD);
+            expect(counters.ticks).toBe(ticks);
+            expect(wake_ups.ticks).toBe(ticks);
+            expect(counters.inserters[0].switch_ons_per_minute).toBe(openings);
+        }
+    });
+
     it("counts grabs, swings, part hand swings and the grabs beyond one a swing from the hand", () => {
         //              0  1  2  3  4  5  6  7  8  9 10 11 12
         const held =   [0, 0, 2, 2, 4, 4, 4, 0, 0, 0, 3, 0, 0];

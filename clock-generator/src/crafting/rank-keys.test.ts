@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { costKey, distanceFromSetpointKey, holdsOutputKey, recoveryKey, signalsKey, tierKey, windowsKey, type ClockRanking } from "./rank";
+import { costKey, distanceFromSetpointKey, holdsOutputKey, legacyRecoveryKey, periodKey, recoveryKey, signalsKey, tierKey, windowsKey, type ClockRanking } from "./rank";
 
 /** A clock that meets the target rate exactly and was tried, unless told otherwise */
 const ranking = (overrides: Partial<ClockRanking> = {}): ClockRanking => ({
@@ -40,10 +40,22 @@ describe("the keys of the selection's order, each alone", () => {
         expect(signalsKey(ranking())).toBe(Infinity);
     });
 
-    it("recoveryKey: the window cycles to recover, none last", () => {
-        expect(recoveryKey(ranking({ recovery_window_cycles: 6 }))).toBe(6);
-        expect(recoveryKey(ranking({ recovery_window_cycles: null }))).toBe(Infinity);
+    it("recoveryKey: the elapsed ticks to recover, none last", () => {
+        expect(recoveryKey(ranking({ recovery_ticks: 480, recovery_window_cycles: 6 }))).toBe(480);
+        expect(recoveryKey(ranking({ recovery_ticks: null }))).toBe(Infinity);
+        expect(recoveryKey(ranking({ recovery_window_cycles: 6 }))).toBe(Infinity);
         expect(recoveryKey(ranking())).toBe(Infinity);
+    });
+
+    it("legacyRecoveryKey: reads window cycles only from a ranking without a tick figure", () => {
+        expect(legacyRecoveryKey(ranking({ recovery_window_cycles: 6 }))).toBe(6);
+        expect(legacyRecoveryKey(ranking({ recovery_ticks: 480, recovery_window_cycles: 6 }))).toBe(Infinity);
+        expect(legacyRecoveryKey(ranking({ recovery_ticks: null, recovery_window_cycles: 6 }))).toBe(Infinity);
+    });
+
+    it("periodKey: compares the measured window cycle, missing last", () => {
+        expect(periodKey(ranking({ window_cycle_ticks: 119.5 }))).toBe(119.5);
+        expect(periodKey(ranking())).toBe(Infinity);
     });
 
     it("windowsKey: the window count", () => {
