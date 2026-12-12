@@ -1027,6 +1027,63 @@ fn filtered_belt_items<'a>(items: impl Iterator<Item = &'a str> + 'a, arm: &'a I
     items.filter(|item| !item.is_empty() && !filters_exclude(arm, item))
 }
 
+/// A filter can constrain a transfer, but only the source gives the item. Trace any feeder through finite storage.
+fn chest_has_feed(chest: u64, item: &str, inserters: &[Inserter], chests: &[(u64, Chest)], machines: &[(u64, Machine)],
+    drills: &[Drill], visited: &mut BTreeSet<u64>) -> bool {
+    if !visited.insert(chest) {
+        return false;
+    }
+    let fed = drills.iter().any(|d| d.target.0 == "chest" && d.target.1 == chest && d.item == item)
+        || machines.iter().any(|(_, m)| m.chest_target == Some(chest) && m.recipe.item_outputs().any(|o| o.name == item))
+        || inserters.iter().any(|arm| {
+            if arm.sink.0 != "chest" || arm.sink.1 != chest || !arm.items.iter().any(|i| i == item) {
+                return false;
+            }
+            let id = arm.source.1;
+            match arm.source.0.as_str() {
+                "belt" => true, // a belt inserter's carried items always come from its lanes
+                "machine" => machines.iter().any(|(n, m)| *n == id && m.recipe.item_outputs().any(|o| o.name == item)),
+                "chest" => chests.iter().find(|(n, _)| *n == id).is_some_and(|(_, source)| {
+                    if source.buffer.is_none() && source.slots.is_none() {
+                        return source.gives().contains(&item);
+                    }
+                    source.accepts(item) && (source.slots.as_ref().is_some_and(|s|
+                        s.contents.iter().any(|(_, name, count)| name == item && *count > 0))
+                        || chest_has_feed(id, item, inserters, chests, machines, drills, visited))
+                }),
+                _ => false,
+            }
+        });
+    visited.remove(&chest);
+    fed
+}
+
+/// Compare the belt's lane items before and after filtering, independent of what the chest accepts.
+fn assert_steel_chest_blacklists(config: &Config, inserters: &[Inserter], belts: &[(u64, Belt)], chests: &[(u64, Chest)],
+    machines: &[(u64, Machine)], drills: &[Drill]) -> Res<()> {
+    for (a, arm) in config.inserters.iter().zip(inserters) {
+        if a.source.kind != "belt" || a.sink.kind != "chest" || !has_blacklist(a) {
+            continue;
+        }
+        let n = a.sink.id;
+        let steel = config.chests.iter().flatten().any(|c| c.id == n && c.kind == "buffer-chest"
+            && c.prototype.as_deref().is_none_or(|p| p == "steel-chest") && c.storage_size.is_some_and(|slots| slots >= 1.0));
+        let Some((held, _)) = chests.iter().find(|(id, _)| *id == n && steel).and_then(|(_, c)| c.buffer.as_ref()) else { continue };
+        let Some((_, belt)) = belts.iter().find(|(id, _)| *id == a.source.id) else { continue };
+        if !belt.lanes.iter().any(|lane| lane.item == *held)
+            || filtered_belt_items(belt.lanes.iter().map(|lane| lane.item.as_str()), a).next().is_some() {
+            continue;
+        }
+        let feeds_machine = inserters.iter().any(|taker| taker.source.0 == "chest" && taker.source.1 == n
+            && taker.sink.0 == "machine" && taker.items.contains(held));
+        if feeds_machine && !chest_has_feed(n, held, inserters, chests, machines, drills, &mut BTreeSet::new()) {
+            return Err(format!("Inserter {}'s blacklist excludes every item on Belt {}. No item reaches Chest {n}.",
+                arm.number, a.source.id));
+        }
+    }
+    Ok(())
+}
+
 /// Trace one fuel back from the machine's input hands. Finite chests need stock or an
 /// incoming transfer; the items a slot or hand allows only constrain that transfer.
 fn fuel_reaches_machine(config: &Config, data: &FactorioGameData, machine: u64, item: &str) -> bool {
@@ -1272,6 +1329,9 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
         }
     }
     let listed = config.inserters.iter().enumerate().map(|(k, c)| inserter_of(&data, k, c, &machines, &chests, &belts)).collect::<Res<Vec<_>>>()?;
+    if admit_belt_pickups {
+        assert_steel_chest_blacklists(config, &listed, &belts, &chests, &machines, &drills)?;
+    }
     // the belt pickup lookup (belt_pickup_keys.rs), on the lane ends the config states
     for a in listed.iter().filter(|a| admit_belt_pickups && a.belt_source.is_some()) {
         let (src, b) = (a.belt_source.as_ref().expect("a belt pickup"), &belts.iter().find(|(k, _)| *k == a.source.1).ok_or(format!("{}: no belt {}", a.id, a.source.1))?.1);
@@ -2021,6 +2081,89 @@ mod tests {
     }
 
     #[test]
+    fn a_blacklisted_belt_that_starves_a_steel_chest_names_the_feeder() {
+        let data = game_data();
+        let expected = "Inserter 1's blacklist excludes every item on Belt 1. No item reaches Chest 1.";
+        let steel = blacklisted_steel_chest(&["iron-plate", "iron-plate"], &["iron-plate"]);
+        assert_eq!(build_of(&config_of_value(steel).unwrap(), &data).err().as_deref(), Some(expected));
+    }
+
+    #[test]
+    fn a_blacklisted_belt_that_starves_a_steel_chest_names_the_feeder_without_a_prototype() {
+        let data = game_data();
+        let expected = "Inserter 1's blacklist excludes every item on Belt 1. No item reaches Chest 1.";
+        let mut legacy = blacklisted_steel_chest(&["iron-plate", "iron-plate"], &["iron-plate"]);
+        legacy["chests"][0].as_object_mut().unwrap().remove("prototype");
+        assert_eq!(build_of(&config_of_value(legacy).unwrap(), &data).err().as_deref(), Some(expected));
+    }
+
+    fn blacklisted_steel_chest(lanes: &[&str; 2], filters: &[&str]) -> Value {
+        let mut sample: Value = serde_json::from_str(include_str!(concat!(env!("CARGO_MANIFEST_DIR"),
+            "/../../../clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-belt-chest.json"))).unwrap();
+        sample.as_object_mut().unwrap().remove("format");
+        for (lane, item) in sample["belts"][0]["lanes"].as_array_mut().unwrap().iter_mut().zip(lanes) {
+            lane["ingredient"] = json!(item);
+        }
+        sample["inserters"][0]["filter_mode"] = json!("blacklist");
+        sample["inserters"][0]["filters"] = json!(filters);
+        sample
+    }
+
+    #[test]
+    fn a_blacklisted_steel_chest_pickup_keeps_its_existing_lane_admissions() {
+        let data = game_data();
+        for (lanes, filters) in [
+            (["iron-plate", "iron-plate"], &["copper-plate"][..]),
+            (["iron-plate", "copper-plate"], &["copper-plate"][..]),
+            (["iron-plate", "iron-plate"], &[][..]),
+            (["", ""], &["iron-plate"][..]),
+        ] {
+            let config = config_of_value(blacklisted_steel_chest(&lanes, filters)).unwrap();
+            assert_eq!(build_of(&config, &data).err(), None, "lanes {lanes:?}, filters {filters:?}");
+        }
+        let wrong = config_of_value(blacklisted_steel_chest(&["iron-plate", "copper-plate"], &["iron-plate"])).unwrap();
+        assert_eq!(build_of(&wrong, &data).err().as_deref(), Some("inserter:1: copper-plate reaches chest:1, which holds iron-plate"));
+    }
+
+    #[test]
+    fn a_blacklisted_steel_chest_pickup_is_idle_without_a_consumer() {
+        let mut sample = blacklisted_steel_chest(&["iron-plate", "iron-plate"], &["iron-plate"]);
+        sample["inserters"].as_array_mut().unwrap().remove(1);
+        assert_eq!(build_of(&config_of_value(sample).unwrap(), &game_data()).err(), None);
+    }
+
+    #[test]
+    fn a_blacklisted_steel_chest_pickup_is_idle_beside_a_supplying_inserter() {
+        let mut sample = blacklisted_steel_chest(&["iron-plate", "iron-plate"], &["iron-plate"]);
+        let mut feeder = sample["inserters"][0].clone();
+        feeder["id"] = json!(5);
+        feeder["filters"] = json!([]);
+        sample["inserters"].as_array_mut().unwrap().push(feeder);
+        assert_eq!(build_of(&config_of_value(sample).unwrap(), &game_data()).err(), None);
+    }
+
+    #[test]
+    fn a_blacklisted_steel_chest_pickup_is_idle_beside_a_supplying_drill() {
+        let mut sample = blacklisted_steel_chest(&["iron-ore", "iron-ore"], &["iron-ore"]);
+        sample["setpoint"]["item"] = json!("iron-plate");
+        sample["machines"][0] = json!({"id": 1, "recipe": "iron-plate", "prototype": "electric-furnace", "crafting_speed": 2, "productivity": 0});
+        sample["chests"][0]["item_filter"] = json!("iron-ore");
+        sample["inserters"][3]["filters"] = json!(["iron-plate"]);
+        sample["inserters"].as_array_mut().unwrap().remove(2);
+        sample["drills"] = json!({"configs": [{"id": 1, "type": "electric-mining-drill", "mined_item_name": "iron-ore",
+            "speed_bonus": 0, "productivity": 0, "target": {"type": "chest", "id": 1}}]});
+        assert_eq!(build_of(&config_of_value(sample).unwrap(), &game_data()).err(), None);
+    }
+
+    #[test]
+    fn a_blacklisted_steel_chest_pickup_is_idle_beside_a_supplying_recycler() {
+        let mut sample = blacklisted_steel_chest(&["iron-plate", "iron-plate"], &["iron-plate"]);
+        sample["machines"].as_array_mut().unwrap().push(json!({"id": 2, "recipe": "iron-gear-wheel-recycling",
+            "prototype": "recycler", "crafting_speed": 1, "productivity": 0, "result_target": {"type": "chest", "id": 1}}));
+        assert_eq!(build_of(&config_of_value(sample).unwrap(), &game_data()).err(), None);
+    }
+
+    #[test]
     fn a_belt_blacklist_leaves_only_the_allowed_stock_for_a_buffer_and_its_consumer() {
         let config = |exclusion: &str| config_of_value(json!({
             "setpoint": {"item": "jelly", "items_per_second": 1, "copies": 1},
@@ -2041,7 +2184,8 @@ mod tests {
         let excluded = config("nutrients");
         assert!(items_put_into(&excluded, 3, &|_| vec![], &|_| None).is_empty());
         assert!(!fuel_reaches_machine(&excluded, &data, 1, "nutrients"));
-        assert!(build_for_run(&excluded, &data).err().unwrap().contains("missing input inserter for 'nutrients'"));
+        assert_eq!(build_for_run(&excluded, &data).err().as_deref(),
+            Some("Inserter 1's blacklist excludes every item on Belt 1. No item reaches Chest 3."));
     }
 
     #[test]

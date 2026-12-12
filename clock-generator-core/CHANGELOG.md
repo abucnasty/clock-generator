@@ -47,6 +47,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- build: name blacklisted steel chest feeds that deliver no items
 - recording: correct the drill waiting state in the game timeline
 - recording: retain every stack on open belt lanes
 - simulation: a caster with an unwired plate arm crafts from the connected fluid stock

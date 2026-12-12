@@ -5,6 +5,7 @@ import grenadeSample from '../../../clock-generator/resources/config-samples/int
 import militarySample from '../../../clock-generator/resources/config-samples/science/military/military-240.json?raw';
 import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
 import ironSample from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.json?raw';
+import steelChestSample from '../../../clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-belt-chest.json?raw';
 import ironLines from '../../../clock-generator/src/entities/belt/join/fixtures/converted-output-lines/iron-plate-80-car-chest.json?raw';
 import madeScaffold from '../../../clock-generator/src/import/fixtures/parts/chemical-blade.scaffold?raw';
 import allResearchJson from '../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
@@ -34,6 +35,40 @@ let posted: WorkerResponse[];
 /** Hands the worker a request and gives the last response it posted */
 let send: (data: WorkerRequest) => Promise<WorkerResponse>;
 const SHARED_PLAN = 'the five-copy military plan';
+
+describe('Check for a blacklisted steel chest feeder', () => {
+    const blacklisted = (filters: string[]) => {
+        const sample = ConfigSchema.parse(JSON.parse(steelChestSample));
+        return ConfigSchema.parse({ ...sample, inserters: sample.inserters.map(arm => arm.id === 1
+            ? { ...arm, filter_mode: 'blacklist', filters } : arm) });
+    };
+
+    it('names the feeder and the blacklist before preparation', async () => {
+        const message = "Inserter 1 takes from Belt 1 and drops into Chest 1. Its blacklist excludes every item on Belt 1. "
+            + "Remove iron plate from Inserter 1's blacklist.";
+        expect(await send({ type: 'validate', requestId: 331, config: blacklisted(['iron-plate']) })).toMatchObject({
+            type: 'validation-failed', requestId: 331, message, diagnostics: [{ kind: 'inserters', ids: [1], message }],
+        });
+    });
+
+    it.each([
+        { name: 'the blacklist permits iron plate', filters: ['copper-plate'] },
+        { name: 'iron plate is removed from the blacklist', filters: [] },
+    ])('passes when $name', async ({ filters }) => {
+        expect(await send({ type: 'validate', requestId: 332, config: blacklisted(filters) })).toMatchObject({ type: 'validated' });
+    });
+
+    it('passes when a steel chest has no feeder and the machine has its own iron plate supply', async () => {
+        const sample = blacklisted(['iron-plate']);
+        const config = ConfigSchema.parse({
+            ...sample,
+            chests: [...sample.chests!, { id: 4, type: 'infinity-chest', item_filter: [{ item_name: 'iron-plate', request_count: 100 }] }],
+            inserters: [...sample.inserters.filter(arm => arm.id !== 1),
+                { id: 5, source: { type: 'chest', id: 4 }, sink: { type: 'machine', id: 1 } }],
+        });
+        expect(await send({ type: 'validate', requestId: 333, config })).toMatchObject({ type: 'validated' });
+    });
+});
 
 async function startWorker(responses: WorkerResponse[]) {
     vi.resetModules();
