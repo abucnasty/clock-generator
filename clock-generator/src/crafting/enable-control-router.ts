@@ -41,7 +41,7 @@ export interface ChestDrillReason { kind: "chest-drill"; why: Exclude<ChestDrill
  * each with its own data. A new reason is a new variant; every switch over the reasons ends in `absurd`, so it is a compile
  * error wherever it must be handled.
  */
-export type AlwaysOnReason = OverrideReason | LoopReason | FromLoopReason | FullDutyCycleReason | NoSwingReason | ChestDrillReason;
+export type AlwaysOnReason = OverrideReason | LoopReason | FromLoopReason | FullDutyCycleReason | NoSwingReason | ChestDrillReason | { kind: "output-witness" };
 
 /** The reason each inserter and drill is always on, by entity id ("inserter:3", "drill:1"); none for one that has windows */
 export type AlwaysOnReasons = Record<string, AlwaysOnReason>;

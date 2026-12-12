@@ -157,6 +157,8 @@ function alwaysOnText(reason: AlwaysOnReason | undefined, named?: string): strin
             return `Always on: its swings fill the whole window cycle (${ticksText(reason.window_cycle_ticks)}), so an enable window would never switch it off`;
         case 'no-swing':
             return 'Always on: it made no swing in the run the enable windows are read from, so the clock has no window for it';
+        case 'output-witness':
+            return 'Always on: this inserter supplies machines whose output inserters are timed';
         case 'chest-drill':
             return `Always on: ${chestDrillWhyText(reason.why, named)}`;
         default:

@@ -151,6 +151,7 @@ export interface ShiftOptionsView {
  * A generated clock alternative, flattened to plain data so it can be posted from the worker.
  */
 export interface ClockAlternativeView {
+    outputWitness?: import('clock-generator/browser').WitnessSummary;
     id: string;
     label: string;
     description: string;
@@ -286,6 +287,7 @@ export type WorkerRequest =
     | ValidateRequest
     | PlanRequest
     | TaskRequest
+    | TaktWitnessRequest
     | QueryRequest
     | CoreEndRequest;
 
@@ -320,6 +322,15 @@ export interface PlanRequest {
     config: Config;
     /** Post generator log messages back; off unless the user turns on the log */
     streamLogs: boolean;
+}
+
+/** The final whole-build task, sent after the ordinary tasks have settled without a hold. */
+export interface TaktWitnessRequest {
+    type: 'takt-witness';
+    runId: number;
+    config: Config;
+    streamLogs: boolean;
+    assessedSignatures: string[];
 }
 
 export interface TaskRequest {

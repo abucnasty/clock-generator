@@ -17,3 +17,6 @@ export { REGION_LAYER_MAKER, regionLayerInputOf, regionLayerTaskOf, type RegionL
 export { coordinatedSourcesInputOf, CoordinatedSourcesInput, CoordinatedSourcesPart } from "./candidates/coordinated-sources-parts";
 export { blueprintFileFor } from "./blueprint-export";
 export type { AlwaysOnReason, AlwaysOnReasons } from "./enable-control-router";
+export { runTaktWitnessTask } from "./alternatives";
+export { TAKT_WITNESS_MAKER, taktWitnessTaskOf } from "./takt-witness-task";
+export type { WitnessSummary } from "./plan/takt-output-witness";

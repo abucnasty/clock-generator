@@ -84,6 +84,8 @@ export {
 export { validateCopies, findRepeatedUnits } from './config/copies-validator';
 export type { RepeatedUnits } from './config/copies-validator';
 export { planRepeatedUnitConversion, repeatedUnitStructure } from './config/repeated-unit-conversion';
+export { isFluidSetpoint } from './config/setpoint-check';
+export type { WitnessSummary } from './crafting/generate-blueprint';
 export { withoutOutsideSupply } from './config/outside-supply';
 export { AssertionError } from './common/assert';
 export type {
@@ -129,6 +131,8 @@ export {
     runCoordinatedSourcesTask,
     COORDINATED_SOURCES_MAKER,
     runRegionLayerTask,
+    runTaktWitnessTask,
+    TAKT_WITNESS_MAKER,
     REGION_LAYER_MAKER,
     regionLayerInputOf,
     regionLayerTaskOf,

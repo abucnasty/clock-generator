@@ -2,7 +2,7 @@ import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, GenerationProgress } from 'clock-generator/browser';
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun, stableClockOnOffer } from 'clock-generator/light';
+import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf } from 'clock-generator/light';
 import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, RegionLayerInput, StableClockOnOffer } from 'clock-generator/browser';
 import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FactorioLookups, FuelViewData, RecipeLookup, ShiftOptionsView, TaskRequest, WorkerRequest, WorkerResponse } from '../worker/types';
 import { askEngine, createSimulationWorker, loadFactorioData } from '../worker/engineClient';
@@ -237,7 +237,7 @@ const signaturesOf = (run: ClockAlternativeRunView): string[] => [run.signature,
 
 /** The labels of the searches a generation did not run; a fallback that was not needed is not one of them */
 const skippedSearchesOf = (generation: Generation): string[] =>
-    generation.skipped.filter(task => !task.fallback && !task.coordinated_sources && !task.region_layer).map(pendingClockName);
+    generation.skipped.filter(task => !task.fallback && !task.coordinated_sources && !task.region_layer && task.id !== TAKT_WITNESS_MAKER).map(pendingClockName);
 
 const emptyResults = (): ResultsView => ({
     generationAssumptions: null, alternatives: [], selectedAlternativeIndex: 0, pendingAlternatives: [],
@@ -264,7 +264,7 @@ function regionInputOf(generation: Generation): RegionLayerInput | null {
  */
 function confirmationCutFor(generation: Generation, task: ClockAlternativeTask, before: (ClockAlternativeRunView | null)[]): Pick<TaskRequest, 'confirmationCut'> {
     if (generation.incumbent === undefined || !task.only_when_needed || task.fallback === true || task.coordinated_sources === true
-        || task.region_layer === true) return {};
+        || task.region_layer === true || task.id === TAKT_WITNESS_MAKER) return {};
     const listsOnlyStable = (run: ClockAlternativeRunView): boolean => run.alternatives.every(it => it.verdict === 'stable') && (run.also ?? []).every(listsOnlyStable);
     const stableSignatures = [...new Set(before.flatMap(run => run !== null && run.alternatives.length > 0 && listsOnlyStable(run) ? [run.signature] : []))];
     return { confirmationCut: { incumbent: generation.incumbent, stableSignatures } };
@@ -552,10 +552,29 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             if (regionInputOf(generation) !== null) generation.queue = last;
             else generation.skipped = [...generation.skipped, ...last];
         }
+        if (generationRef.current === generation && generation.context !== null && !generation.primaryPending
+            && generation.running.size === 0 && generation.queue.length === 0 && generation.waiting.length === 0
+            && generation.last.length === 0 && generation.regionLast.length === 0 && !generation.done.has(TAKT_WITNESS_MAKER)) {
+            const shipped = combineClockAlternativeRuns(generation.runs, it => it.ranking);
+            const witness = taktWitnessTaskOf(generation.config, shipped.alternatives);
+            if (witness !== null) {
+                generation.tasks = [...generation.tasks, witness];
+                generation.runs.push(null);
+                generation.notMade.push([]);
+                generation.queue.push(witness);
+                publishAlternatives(generation);
+            }
+        }
         while (generation.idle.length > 0 && generation.queue.length > 0) {
             const worker = generation.idle.pop()!;
             const task = generation.queue.shift()!;
             generation.running.set(worker, task);
+            if (task.id === TAKT_WITNESS_MAKER) {
+                worker.postMessage({ type: 'takt-witness', runId: generation.runId, config: generation.config,
+                    streamLogs: generation.streamLogs, assessedSignatures: [...new Set([...generation.assessedSignatures,
+                        ...generation.runs.flatMap(run => run === null ? [] : signaturesOf(run))])] } satisfies WorkerRequest);
+                continue;
+            }
             const before = generation.runs.slice(0, 1 + generation.tasks.findIndex(candidate => candidate.id === task.id));
             worker.postMessage({
                 type: 'task',
@@ -636,22 +655,24 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 reportProgress(generation);
                 break;
             }
-            case 'planned':
+            case 'planned': {
                 generation.assumptions = { ...response.assumptions, complete: false };
                 generation.context = response.context;
-                generation.tasks = response.tasks;
-                generation.runs = [null, ...response.tasks.map(() => null)];
-                generation.notMade = [[], ...response.tasks.map(() => [])];
-                generation.waiting = response.tasks.filter(task => task.only_when_needed && !task.coordinated_sources && !task.region_layer);
-                generation.last = response.tasks.filter(task => task.coordinated_sources === true);
-                generation.regionLast = response.tasks.filter(task => task.region_layer === true);
-                generation.queue = orderAlternativeTasks(response.tasks.filter(task => !task.only_when_needed && !task.coordinated_sources && !task.region_layer));
+                const tasks = response.tasks.filter(task => task.id !== TAKT_WITNESS_MAKER);
+                generation.tasks = tasks;
+                generation.runs = [null, ...tasks.map(() => null)];
+                generation.notMade = [[], ...tasks.map(() => [])];
+                generation.waiting = tasks.filter(task => task.only_when_needed && !task.coordinated_sources && !task.region_layer);
+                generation.last = tasks.filter(task => task.coordinated_sources === true);
+                generation.regionLast = tasks.filter(task => task.region_layer === true);
+                generation.queue = orderAlternativeTasks(tasks.filter(task => !task.only_when_needed && !task.coordinated_sources && !task.region_layer));
                 generation.primaryPending = true;
                 generation.assessedSignatures = response.primarySignature === null ? [] : [response.primarySignature];
                 // the planning worker goes on with the primary alternative
                 generation.idle = workersRef.current.filter(it => it !== worker);
                 dispatchTasks(generation);
                 break;
+            }
             case 'primary-completed':
                 generation.runs[0] = response.primary;
                 generation.compositionParts[0] = response.compositionParts;
