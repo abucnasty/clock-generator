@@ -416,18 +416,28 @@ export function withFuelHandRoomWhereNeeded(
     withoutRoom: () => BlueprintGenerationResult,
     withFuelHandRoom: () => BlueprintGenerationResult | undefined,
 ): BlueprintGenerationResult {
-    const result = withoutRoom();
+    let result: BlueprintGenerationResult | undefined;
+    let refusal: unknown;
+    try {
+        result = withoutRoom();
+    } catch (error) {
+        if (!(error instanceof TaktOutputHandsError)) throw error;
+        refusal = error;
+    }
     // the room changes nothing where no clocked inserter picks up from a belt, or in a window cycle of part ticks
-    if (holds(result) || result.belt === null || !Number.isInteger(result.simulation_duration.ticks)) {
+    if (result !== undefined && (holds(result) || result.belt === null || !Number.isInteger(result.simulation_duration.ticks))) {
         return result;
     }
     try {
         const with_room = withFuelHandRoom();
-        return with_room !== undefined && Object.keys(with_room.fuel_hand_room_ticks).length > 0 && holds(with_room) ? with_room : result;
+        if (with_room !== undefined && Object.keys(with_room.fuel_hand_room_ticks).length > 0 && holds(with_room)) {
+            return with_room;
+        }
     } catch (error) {
         if (isInternalError(error)) throw error;
-        return result;
     }
+    if (result !== undefined) return result;
+    throw refusal;
 }
 
 
