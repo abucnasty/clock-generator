@@ -82,7 +82,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: machines making the same recipe share the target according to their output rates
 - generation: Takt Batches can hold with equal output shares when the speed-based clock fails
 - generation: refuse Takt Batches clocks that exceed the output target
-- generation: find more Takt Batches and Coordinated Sources clocks that hold the target rate
+- generation: find more Takt Batches and Coordinated Sources clocks that hold the setpoint
 - generation: clocks for machines running at different speeds can back off to a shorter cycle
 - ui: a pasted blueprint with no suggested setpoint offers its splits once a setpoint is checked
 - ui: pasted drills waiting for an ore answer are counted as waiting, not as having no ore
