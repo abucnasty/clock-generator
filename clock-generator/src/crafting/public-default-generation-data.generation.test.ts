@@ -24,6 +24,27 @@ function projection(listing: ClockAlternativesResult) {
     };
 }
 
+function withElapsedRecovery(
+    historical: ReturnType<typeof projection>,
+    recoveryTicks: Readonly<Partial<Record<string, number>>>,
+) {
+    return {
+        ...historical,
+        alternatives: historical.alternatives.map(alternative => {
+            const recovered_after_ticks = recoveryTicks[alternative.id];
+            const { disturbance_trial } = alternative.assessment;
+            if (recovered_after_ticks === undefined || disturbance_trial === null) return alternative;
+            return {
+                ...alternative,
+                assessment: {
+                    ...alternative.assessment,
+                    disturbance_trial: { ...disturbance_trial, recovered_after_ticks },
+                },
+            };
+        }),
+    };
+}
+
 it("updates the recorded inventory limits when the same recipe data is initialized again", async () => {
     const data: FactorioData = JSON.parse(await readFile(path.resolve(__dirname, "../../resources/data-filtered.json"), "utf8"));
     FactorioDataService.initialize(data);
@@ -64,12 +85,19 @@ it("runs every public retry on the caller's current recipe data, including after
     // Crafting before the drills refill adds one prepare tick per shifted start.
     expect(shifted).toEqual(expected.shifted);
     // The drills can also finish refilling one tick earlier after a craft starts.
-    expect(projection(atFive)).toEqual(expected["5"]);
+    expect(projection(atFive)).toEqual(withElapsedRecovery(expected["5"], {
+        takt_batches_observed: 864,
+        euclidean_swings: 864,
+    }));
     expect(runBackendCounts()?.answered.seam).toBeGreaterThan(0);
 
     Object.defineProperty(recipe, "energy_required", { configurable: true, enumerable: true, writable: true, value: 4 });
     FactorioDataService.initialize(data);
-    expect(projection(generateClockAlternatives(config))).toEqual(expected["4"]);
+    expect(projection(generateClockAlternatives(config))).toEqual(withElapsedRecovery(expected["4"], {
+        takt_batches_observed: 864,
+        euclidean_swings: 2592,
+        coordinated_sources: 864,
+    }));
     expect(runBackendCounts()?.answered.seam).toBeGreaterThan(0);
 
     recipe.energy_required = 6;

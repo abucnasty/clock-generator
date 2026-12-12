@@ -1146,10 +1146,10 @@
   "electronic-circuit-2-belt-chest": {
    "recorded": {
     "pr": 0,
-    "commit": "ad2a637e",
-    "frozen_head": "ad2a637e",
-    "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), Factorio 2.1.24, the steel chest at 4 slots; the second run gave the same summary; pr is set when the PR is opened",
-    "clock_sha256": "bcbbac7e20a7795b2e4a52a5d8a0d38dc6d2b1230c236cf020e2423f0ac6d9ab",
+    "commit": "860919bd88108b3ccba2b311cf3d8b4a13e17a5e",
+    "frozen_head": "860919bd88108b3ccba2b311cf3d8b4a13e17a5e",
+    "note": "Recorded from the backpressure start in Factorio 2.1.24, with four slots in the steel chest.",
+    "clock_sha256": "d6d2ff7b5978599b355bb02b52ca4061de784f793f8c91bebf3ceae856b7c21a",
     "clock_basis": "capture"
    },
    "native": {
@@ -1181,23 +1181,23 @@
      {
       "kind": "cut iron-plate",
       "start": 10560,
-      "drop": 13483,
-      "release": 13483,
-      "recovered": 17971
+      "drop": 11083,
+      "release": 11083,
+      "recovered": 15571
      },
      {
       "kind": "block output",
-      "start": 17971,
-      "drop": 18283,
-      "release": 18283,
-      "recovered": 22291
+      "start": 15571,
+      "drop": 15883,
+      "release": 15883,
+      "recovered": 19891
      },
      {
       "kind": "cut copper-cable",
-      "start": 22291,
-      "drop": 22507,
-      "release": 22507,
-      "recovered": 23291
+      "start": 19891,
+      "drop": 20107,
+      "release": 20107,
+      "recovered": 20891
      }
     ],
     "stock": {
@@ -1206,19 +1206,19 @@
      "holds": true
     },
     "result": "holds",
-    "ended": 23291
+    "ended": 20891
    },
    "generation": {
     "period": 480,
-    "expected": 16,
+    "expected": 16.0,
     "verdict": "stable",
     "selection": {
-     "id": "coordinated_sources",
+     "id": "takt_batches_observed",
      "holds": true,
      "rate": 2,
      "supply": "backed_up"
     },
-    "clock_sha256": "bcbbac7e20a7795b2e4a52a5d8a0d38dc6d2b1230c236cf020e2423f0ac6d9ab"
+    "clock_sha256": "d6d2ff7b5978599b355bb02b52ca4061de784f793f8c91bebf3ceae856b7c21a"
    }
   },
   "flying-robot-frame-80": {

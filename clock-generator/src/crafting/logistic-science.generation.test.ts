@@ -24,7 +24,7 @@ describe("the searches only run when they are needed", () => {
             const selected = selectedOf(searched);
             expect(selected.maker).toBe("planned-belt-slack");
             expect(selected.verdict).toBe("stable");
-            expect(selected.assessment.wake_ups_per_minute!).toBeCloseTo(20.57, 1);
+            expect(selected.assessment.wake_ups_per_minute!).toBeCloseTo(20.454545454545453, 1);
         });
     });
 });

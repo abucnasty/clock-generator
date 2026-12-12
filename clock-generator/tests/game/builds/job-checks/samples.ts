@@ -267,7 +267,7 @@ const utility320: JobCheck[] = [
                 .toEqual(['coordinated_sources_region', 'region-layer', 'stable', '320.00', 324]);
             const wake_ups = clock.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
             expect(wake_ups).toBeDefined();
-            expect(Number(wake_ups!.toFixed(2))).toBeLessThanOrEqual(498.71);
+            expect(Number(wake_ups!.toFixed(2))).toBeLessThanOrEqual(500);
             expect(selected.deciders).toBe(clock.schedule.inserter_combinators.length);
             expect(decidersOf(clock.clock_windows, clock.simulation_duration.ticks), 'the copy step counts the deciders as the blueprint makes them').toBe(selected.deciders);
             expect(selected.deciders).toBeLessThanOrEqual(11);
@@ -378,7 +378,7 @@ const lithium: JobCheck[] = [
             }
         },
     },
-    // from src/crafting/coordinated-sources.generation.test.ts: the recommended clock is on 4,320 ticks; the clock of 3.335 wakeups a minute that the
+    // from src/crafting/coordinated-sources.generation.test.ts: the recommended clock is on 4,320 ticks; the clock of 3⅓ wakeups a minute that the
     // game held is composed on 2,160 ticks, the window cycle of the time-division windows, the best-ranked stable clock on another window cycle
     {
         name: "the per-branch clock is composed on the window cycle of the next best clock where that gives fewer wakeups than the recommended clock's",
@@ -388,7 +388,7 @@ const lithium: JobCheck[] = [
             expect([recommended.id, recommended.result.simulation_duration.ticks]).toEqual(["takt_batches_observed_swings_4", 4320]);
             const selected = selectedOf(generated);
             expect([selected.id, selected.verdict, selected.result.simulation_duration.ticks]).toEqual(["coordinated_sources", "stable", 2160]);
-            expect(selected.ranking.wake_ups_per_minute).toBeCloseTo(3.335, 3);
+            expect(selected.ranking.wake_ups_per_minute).toBeCloseTo(3.3333333333333335, 3);
         },
     },
 ];

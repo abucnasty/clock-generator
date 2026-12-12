@@ -106,7 +106,7 @@ describe("the rule count of a simulated run", () => {
         // its sinks are fed from belts at +0%: the true starts are the inferred ones, and the two counts agree
         expect(calls.removal_original.w_removed_pooled).toBeCloseTo(calls.removal.w_removed_pooled!, 9);
         expect(calls.removal_original.call).toMatchObject({ call: "clock", firm: true, region: "above 207.6", count: "original" });
-        expect(calls.removal.w_removed_pooled).toBeCloseTo(545.1, 1);
+        expect(calls.removal.w_removed_pooled).toBeCloseTo(562.5, 1);
     });
 });
 

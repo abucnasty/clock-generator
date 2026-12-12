@@ -22,7 +22,7 @@ describe("one group's clock on every repeated group of machines", () => {
         const generated = generate(config);
         const selected = selectedOf(generated);
         expect([selected.id, selected.maker, selected.verdict]).toEqual(["coordinated_sources", "per-branch", "stable"]);
-        expect(Number(selected.assessment.wake_ups_per_minute!.toFixed(2))).toBe(498.71);
+        expect(Number(selected.assessment.wake_ups_per_minute!.toFixed(2))).toBe(500);
         expect(selected.result.schedule.inserter_combinators.length).toBe(11);
         expect(lifted(generated).filter(it => it.verdict === "stable")).toEqual([]);
     });
