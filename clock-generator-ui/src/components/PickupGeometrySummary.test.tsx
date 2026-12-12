@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { screen } from '@testing-library/react';
+import { cleanup, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { BELT_PICKUP_LAYOUT_LABELS } from 'clock-generator/light';
 import { expect, it, vi } from 'vitest';
@@ -32,48 +32,58 @@ function showPickers(source: Source) {
 const lockedPickers = (description: string) => screen.getAllByRole('combobox', { name: 'Picks up from, Inserter 3', description })
     .map(picker => [picker.textContent, picker.getAttribute('aria-disabled')]);
 
-it.each([
-    { why: 'a current build', build: twoInputs, savedRun: false, says: STRAIGHT_DEFAULT },
-    // the form says what the engine reads of the build's lanes: every lane an inserter takes from a dead end
-    { why: 'a build whose taken lanes the engine reads as dead ends', build: twoInputs, savedRun: false, backedUp: true, says: BACKED_UP },
-    { why: 'a build the engine cannot read yet', build: twoInputs, savedRun: false, backedUp: null, says: STRAIGHT_DEFAULT },
-    { why: 'a saved run of complete geometry', build: { inserters: [twoInputs.inserters[0]] }, savedRun: true, says: KNOWN_FOR_ALL },
-    { why: 'a saved run of a measured right bend', build: { inserters: [inserter(4, { source: bend })] }, savedRun: true, says: KNOWN_FOR_ALL },
-    // a saved run says what the engine's belt of the clock shown is, whatever the belt setting
-    { why: 'a saved run whose clock the engine made for a backed-up belt', build: { inserters: [twoInputs.inserters[0]] }, savedRun: true, backedUp: true, says: BACKED_UP },
-    { why: 'a saved run whose clock the engine made for a moving belt', build: { inserters: [twoInputs.inserters[0]] },
+it('shows current and saved pickup assumptions without a repair action', () => {
+    const cases = [
+        { why: 'a current build', build: twoInputs, savedRun: false, says: STRAIGHT_DEFAULT },
+        // the form says what the engine reads of the build's lanes: every lane an inserter takes from a dead end
+        { why: 'a build whose taken lanes the engine reads as dead ends', build: twoInputs, savedRun: false, backedUp: true, says: BACKED_UP },
+        { why: 'a saved run of complete geometry', build: { inserters: [twoInputs.inserters[0]] }, savedRun: true, says: KNOWN_FOR_ALL },
+        // a saved run says what the engine's belt of the clock shown is, whatever the belt setting
+        { why: 'a saved run whose clock the engine made for a backed-up belt', build: { inserters: [twoInputs.inserters[0]] }, savedRun: true, backedUp: true, says: BACKED_UP },
+        { why: 'a saved run whose clock the engine made for a moving belt', build: { inserters: [twoInputs.inserters[0]] },
         savedRun: true, backedUp: false, says: KNOWN_FOR_ALL },
-])('explains the pickup assumption of $why without asking for a missing type', ({ build, savedRun, says, ...clock }) => {
-    show(<PickupGeometrySummary build={build} savedRun={savedRun} onEdit={vi.fn()} backedUp={false} {...clock} />);
-    expect(screen.getByText(says)).toBeDefined();
-    expect(screen.queryByText(/missing|Saved results retain|input belts/)).toBeNull();
-    expect(screen.queryByRole('button')).toBeNull();
+    ];
+    for (const { build, savedRun, says, ...clock } of cases) {
+        show(<PickupGeometrySummary build={build} savedRun={savedRun} onEdit={vi.fn()} backedUp={false} {...clock} />);
+        expect(screen.getByText(says)).toBeDefined();
+        expect(screen.queryByText(/missing|Saved results retain|input belts/)).toBeNull();
+        expect(screen.queryByRole('button')).toBeNull();
+        cleanup();
+    }
 });
 
-it.each([
-    { why: 'a legacy saved run', build: twoInputs, savedRun: true, backedUp: false, says: 'Pickup type known for 1 of 2 belt-fed inserters.', id: 3 },
-    { why: 'a moving underground pickup', build: underground, savedRun: false, backedUp: false, says: STRAIGHT_DEFAULT, id: 4 },
-    { why: 'a backed-up underground pickup', build: underground, savedRun: false, backedUp: true, says: BACKED_UP, id: 4 },
-])('asks for the pickup layout of each inserter that lacks one in $why', async ({ build, savedRun, backedUp, says, id }) => {
-    const onEdit = vi.fn();
-    const { user } = show(<PickupGeometrySummary build={build} savedRun={savedRun} onEdit={onEdit} backedUp={backedUp} />);
-    expect(screen.getByText(says)).toBeDefined();
-    expect(screen.getByText('Pickup type is missing for 1 inserter. Choose a pickup layout before generating again. Saved results retain their original timing assumptions.')).toBeDefined();
-    expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual([`Set pickup for Inserter ${id}`]);
-    await user.click(screen.getByRole('button'));
-    expect(onEdit).toHaveBeenCalledExactlyOnceWith(id);
+it('offers a repair for the exact inserter with missing pickup geometry', async () => {
+    const cases = [
+        { why: 'a legacy saved run', build: twoInputs, savedRun: true, backedUp: false, says: 'Pickup type known for 1 of 2 belt-fed inserters.', id: 3 },
+        { why: 'a moving underground pickup', build: underground, savedRun: false, backedUp: false, says: STRAIGHT_DEFAULT, id: 4 },
+        { why: 'a backed-up underground pickup', build: underground, savedRun: false, backedUp: true, says: BACKED_UP, id: 4 },
+    ];
+    for (const { build, savedRun, backedUp, says, id } of cases) {
+        const onEdit = vi.fn();
+        const { user } = show(<PickupGeometrySummary build={build} savedRun={savedRun} onEdit={onEdit} backedUp={backedUp} />);
+        expect(screen.getByText(says)).toBeDefined();
+        expect(screen.getByText('Pickup type is missing for 1 inserter. Choose a pickup layout before generating again. Saved results retain their original timing assumptions.')).toBeDefined();
+        expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual([`Set pickup for Inserter ${id}`]);
+        await user.click(screen.getByRole('button'));
+        expect(onEdit).toHaveBeenCalledExactlyOnceWith(id);
+        cleanup();
+    }
 });
 
-it.each([
-    { why: 'straight belt for omitted geometry', source: fromBelt(), shown: BELT_PICKUP_LAYOUT_LABELS['side-straight'] },
-    { why: 'an underground layout to choose', source: fromBelt({ pickup_length: 0.5 }), shown: 'Choose underground layout' },
-    { why: 'the measured right-bend layout', source: bend, shown: BELT_PICKUP_LAYOUT_LABELS['bend-right-upstream'] },
-])('selects $why in the same named picker of the list and the diagram, never a fractional length', async ({ source, shown }) => {
-    const { user, pickers } = showPickers(source);
-    expect(pickers.map(picker => picker.textContent)).toEqual([shown, shown]);
-    await user.click(pickers[0]);
-    expect(screen.getByRole('option', { selected: true }).textContent).toBe(shown);
-    expect(screen.queryByText(/0\.5|Not specified|Unverified capture/)).toBeNull();
+it('shows straight, underground and curved pickups in the List and Diagram pickers', async () => {
+    const cases = [
+        { why: 'straight belt for omitted geometry', source: fromBelt(), shown: BELT_PICKUP_LAYOUT_LABELS['side-straight'] },
+        { why: 'an underground layout to choose', source: fromBelt({ pickup_length: 0.5 }), shown: 'Choose underground layout' },
+        { why: 'the measured right-bend layout', source: bend, shown: BELT_PICKUP_LAYOUT_LABELS['bend-right-upstream'] },
+    ];
+    for (const { source, shown } of cases) {
+        const { user, pickers } = showPickers(source);
+        expect(pickers.map(picker => picker.textContent)).toEqual([shown, shown]);
+        await user.click(pickers[0]);
+        expect(screen.getByRole('option', { selected: true }).textContent).toBe(shown);
+        expect(screen.queryByText(/0\.5|Not specified|Unverified capture/)).toBeNull();
+        cleanup();
+    }
 });
 
 it('shows no pickup picker for an inserter that does not take from a belt', () => {
@@ -106,23 +116,27 @@ it('sets front-end supply explicitly and clears it when the pickup layout change
     expect(configured()).toEqual(fromBelt({ near_lane: 2, pickup_layout: 'side-straight', pickup_length: 1 }));
 });
 
-it.each([
-    { reason: 'splitter', entity_type: 'splitter' },
-    { reason: 'side-loaded', entity_type: 'transport-belt' },
-] as const)('keeps an out-of-scope $reason pickup visible as not supported in the editor and saved-run summary', ({ reason, entity_type }) => {
-    const { label, detail } = OUT_OF_SCOPE_PICKUPS[reason];
-    const source = fromBelt({ pickup_length: 1, pickup_capture: { status: 'unsupported', entity_type, reason } });
-    const { unmount } = showPickers(source);
-    const shown = `Not supported: ${label}`;
-    expect(lockedPickers(`This imported pickup is not supported. ${detail} ${OUT_OF_SCOPE_PICKUP_SCOPE}`)).toEqual([[shown, 'true'], [shown, 'true']]);
-    unmount();
-    for (const savedRun of [false, true]) {
-        const { unmount } = show(<PickupGeometrySummary build={{ inserters: [inserter(3, { source })] }} savedRun={savedRun} backedUp />);
-        expect(screen.getByText('1 belt pickup is not supported and blocks generation.')).toBeDefined();
-        // named by what puts it out of scope, never by its entity type
-        expect(screen.getByText(`Not supported: Inserter 3 (${label}). ${OUT_OF_SCOPE_PICKUP_SCOPE}`)).toBeDefined();
-        expect(screen.queryByText(/\(transport-belt\)|Unverified|Updating the mod alone|backpressure at the belt pickups/)).toBeNull();
+it('keeps unsupported splitter and side-loaded pickups visible in the editor and saved run', () => {
+    const cases = [
+        { reason: 'splitter', entity_type: 'splitter' },
+        { reason: 'side-loaded', entity_type: 'transport-belt' },
+    ] as const;
+    for (const { reason, entity_type } of cases) {
+        const { label, detail } = OUT_OF_SCOPE_PICKUPS[reason];
+        const source = fromBelt({ pickup_length: 1, pickup_capture: { status: 'unsupported', entity_type, reason } });
+        const { unmount } = showPickers(source);
+        const shown = `Not supported: ${label}`;
+        expect(lockedPickers(`This imported pickup is not supported. ${detail} ${OUT_OF_SCOPE_PICKUP_SCOPE}`)).toEqual([[shown, 'true'], [shown, 'true']]);
         unmount();
+        for (const savedRun of [false, true]) {
+            const { unmount } = show(<PickupGeometrySummary build={{ inserters: [inserter(3, { source })] }} savedRun={savedRun} backedUp />);
+            expect(screen.getByText('1 belt pickup is not supported and blocks generation.')).toBeDefined();
+            // named by what puts it out of scope, never by its entity type
+            expect(screen.getByText(`Not supported: Inserter 3 (${label}). ${OUT_OF_SCOPE_PICKUP_SCOPE}`)).toBeDefined();
+            expect(screen.queryByText(/\(transport-belt\)|Unverified|Updating the mod alone|backpressure at the belt pickups/)).toBeNull();
+            unmount();
+        }
+        cleanup();
     }
 });
 

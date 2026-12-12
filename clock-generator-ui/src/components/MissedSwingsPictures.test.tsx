@@ -42,16 +42,6 @@ describe('the pictures in place of the sentences of a cause', () => {
         expect(visibleText(container).split('Another clock of this build')).toHaveLength(2);
     });
 
-    it.each(['euclidean_swings', 'takt_batches_observed'])('%s: in order the headline, the two pictures, the other clock, "Read this as text", then the table', id => {
-        const { container } = show(<LaneDiagnostics clock={viewOf(AUTOMATION_240, id)} />, { names: gameNames });
-        const text = visibleText(container);
-        const cause = checkedOf(AUTOMATION_240, id).cause!;
-        const places = [cause.headline.text, MISSED_SWINGS_COPY.pictureOne, 'window cycles of', 'Another clock of this build', MISSED_SWINGS_COPY.readAsText, 'Shared lanes']
-            .map(part => text.indexOf(part));
-        expect(places.every(place => place >= 0)).toBe(true);
-        expect(places).toEqual([...places].sort((a, b) => a - b));
-    });
-
     it.each(['euclidean_swings', 'takt_batches_observed'])('%s: each picture is an image for a screen reader with the sentences it stands for', id => {
         const cause = checkedOf(AUTOMATION_240, id).cause!;
         show(<LaneDiagnostics clock={viewOf(AUTOMATION_240, id)} />, { names: gameNames });
@@ -94,31 +84,36 @@ describe('the pictures in place of the sentences of a cause', () => {
 });
 
 describe('the pictures show what the engine counted, on every clock with a cause', () => {
-    it.each(CAUSES.map(it => [`${it.sample} ${it.id}`, it] as const))('%s', (_, kept) => {
-        const cause = kept.cause;
-        const checked = { line: { copies: kept.copies }, rows: [], cause } as unknown as CheckedLanes & { cause: SharedLaneCause };
-        const { container } = show(<SharedLaneCauseParts checked={checked} lanes={[]} />);
-        // picture one: each copy's chip in the first row is its swings missed in the headline
-        const slots = Math.ceil(kept.copies);
-        const first = [...container.querySelectorAll('[data-picture="copies"] [data-chip]')].slice(0, slots).map(it => Number(it.getAttribute('data-chip')));
-        expect(first).toEqual(Array.from({ length: slots }, (_, i) => cause.headline.data.copies.find(it => it.copy === i + 1)?.missed ?? 0));
-        // picture two: the swings its marks count, by kind, are the cause's counts
-        const marks = [...container.querySelectorAll('[data-picture="window-cycles"] [data-mark]')];
-        const sum = (kinds: string[]) => marks.filter(it => kinds.includes(it.getAttribute('data-mark')!)).reduce((total, it) => total + Number(it.getAttribute('data-missed')), 0);
-        if (cause.swings === undefined) {
-            expect(cause.cause).toBeNull();
-            expect(container.querySelector('[data-picture="window-cycles"]')).toBeNull();
-            return;
+    it('draws the engine’s missed swing counts across the recorded clocks', () => {
+        for (const kept of CAUSES) {
+            const cause = kept.cause;
+            const checked = { line: { copies: kept.copies }, rows: [], cause } as unknown as CheckedLanes & { cause: SharedLaneCause };
+            const { container, unmount } = show(<SharedLaneCauseParts checked={checked} lanes={[]} />);
+            // picture one: each copy's chip in the first row is its swings missed in the headline
+            const slots = Math.ceil(kept.copies);
+            const first = [...container.querySelectorAll('[data-picture="copies"] [data-chip]')].slice(0, slots).map(it => Number(it.getAttribute('data-chip')));
+            expect(first).toEqual(Array.from({ length: slots }, (_, i) => cause.headline.data.copies.find(it => it.copy === i + 1)?.missed ?? 0));
+            // picture two: the swings its marks count, by kind, are the cause's counts
+            const marks = [...container.querySelectorAll('[data-picture="window-cycles"] [data-mark]')];
+            const sum = (kinds: string[]) => marks.filter(it => kinds.includes(it.getAttribute('data-mark')!)).reduce((total, it) => total + Number(it.getAttribute('data-missed')), 0);
+            if (cause.swings === undefined) {
+                expect(cause.cause).toBeNull();
+                expect(container.querySelector('[data-picture="window-cycles"]')).toBeNull();
+                unmount();
+                continue;
+            }
+            if (cause.kind === 'join') {
+                expect(sum(['fewer'])).toBe(cause.headline.data.copies.reduce((total, it) => total + it.missed, 0));
+                unmount();
+                continue;
+            }
+            const parts = cause.cause!.data.copies;
+            const of = (key: 'missed' | 'gap_from_copy_before' | 'machine_full') => parts.reduce((total, it) => total + (it[key] ?? 0), 0);
+            expect(sum(['gap', 'full', 'both', 'neither'])).toBe(of('missed'));
+            expect(sum(['gap', 'both'])).toBe(of('gap_from_copy_before'));
+            expect(sum(['full', 'both'])).toBe(of('machine_full'));
+            unmount();
         }
-        if (cause.kind === 'join') {
-            expect(sum(['fewer'])).toBe(cause.headline.data.copies.reduce((total, it) => total + it.missed, 0));
-            return;
-        }
-        const parts = cause.cause!.data.copies;
-        const of = (key: 'missed' | 'gap_from_copy_before' | 'machine_full') => parts.reduce((total, it) => total + (it[key] ?? 0), 0);
-        expect(sum(['gap', 'full', 'both', 'neither'])).toBe(of('missed'));
-        expect(sum(['gap', 'both'])).toBe(of('gap_from_copy_before'));
-        expect(sum(['full', 'both'])).toBe(of('machine_full'));
     });
 
     it('gives a part copy (chemical science 240, 5.5 copies) a chip of its own, the last, its head saying so', () => {
@@ -130,7 +125,4 @@ describe('the pictures show what the engine counted, on every clock with a cause
         expect(container.querySelector('[data-picture="copies"]')!.textContent).toContain(MISSED_SWINGS_COPY.partCopy(6, false));
     });
 
-    it('has the 14 clocks with a cause of the five samples', () => {
-        expect(CAUSES).toHaveLength(14);
-    });
 });

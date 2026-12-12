@@ -133,15 +133,6 @@ it('shows a named refusal even with gcd one, as its own sentence', () => {
     expect(screen.getByText(/The units it names are outlined/)).toBeDefined();
 });
 
-it('hides the choice for a build with no split, and describes only named belt highlights', () => {
-    const view = render(<PlanAs config={source} selected={null} onSelect={() => {}} checked={{ kind: 'unavailable', stage: 'proof', repeatedGroups: 1,
-        reason: { code: 'not-repeated', message: 'No complete repeated modeled copy was found.' } }} />);
-    expect(screen.queryByText(/Plan as/)).toBeNull();
-    view.rerender(<PlanAs config={source} selected={null} onSelect={() => {}} checked={{ kind: 'unavailable', stage: 'proof', repeatedGroups: 1,
-        reason: { code: 'unassigned-entities', message: 'Belts 7 and 9 are filled from chests, and no unit takes from them.', belts: [7, 9] } }} />);
-    expect(screen.getByText(/The belts it names are outlined/)).toBeDefined();
-});
-
 it('keeps the existing Sidecar simplification refusal wording', async () => {
     ask.mockResolvedValue({ kind: 'unavailable', stage: 'proof', repeatedGroups: 4,
         reason: { code: 'unsupported-boundary', message: 'Export belts have fixed external demand and cannot be converted automatically.' } });

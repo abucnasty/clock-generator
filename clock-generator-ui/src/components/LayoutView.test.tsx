@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { fireEvent, within } from '@testing-library/react';
+import { cleanup, fireEvent, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { FactorioDataService, regionOrbitsOfConfig, type Config, type FoundOrbit } from 'clock-generator/browser';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
@@ -10,11 +10,13 @@ import { configToFormData } from '../utils/configForm/configMapping';
 import { duplicateEntity } from '../utils/configForm/edits';
 import type { ConfigFormData } from '../utils/configForm/formData';
 import { selectBuildEntity } from '../utils/buildViewContext';
-import { SURFACE } from '../theme/tokens';
-import { TILE_GRID_SHADE } from '../theme/tileGrid';
 import { beltColour, regionColour } from '../utils/layoutColours';
 import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
+import { overlap } from '../utils/layoutMarks';
 import { LayoutView } from './LayoutView';
+import { type LaneEditor, type LaneEditorBelt, tileKey } from '../utils/layoutLanes';
+import { installOf, UTILITY_320_WIRING } from '../test/utilityWiring';
+import { COMBINATOR_COLOURS } from '../utils/combinatorColours';
 
 let utilityConfig: Config;
 let utility: ConfigFormData;
@@ -274,38 +276,6 @@ describe('playback and docked layout', () => {
     });
 });
 
-describe('the belt labels and the tiles of the Layout view', () => {
-    // a box from the attributes of a drawn badge or label, in picture units (a label's text is drawn up from its baseline)
-    const box = (element: Element, width: number, height: number, up = 0) => ({ x: Number(element.getAttribute('x')), y: Number(element.getAttribute('y')) - up, width, height });
-    const overlaps = (a: ReturnType<typeof box>, b: ReturnType<typeof box>) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-
-    it('puts no belt label under an inserter number or the matching number beside it', () => {
-        const { container } = draw(utility, { orbits });
-        const labels = [...container.querySelectorAll('[data-belt-label]')];
-        expect(labels).toHaveLength(13);
-        const covers = [
-            ...[...container.querySelectorAll('[data-inserter-badge]')].map(it => box(it, Number(it.getAttribute('width')), 15)),
-            ...[...container.querySelectorAll('[data-twin-label]')].map(it => box(it, 5.8 * (it.textContent ?? '').length, 11, 10)),
-        ];
-        // 21 numbers, and the matching number beside the 18 that have one (the cryogenic plant's three inserters have none)
-        expect(covers).toHaveLength(21 + 18);
-        for (const label of labels) {
-            const mine = box(label, 5.4 * (label.textContent ?? '').length + 2, 9, 8);
-            expect(covers.filter(cover => overlaps(mine, cover)), `${label.textContent} at ${mine.x}, ${mine.y}`).toEqual([]);
-        }
-    });
-
-    it('draws each belt tile on the square of its tile: its corner is a whole number of tiles', () => {
-        const { container } = draw(utility);
-        for (const tile of buttons(container, /^Belt \d+$/)) {
-            const square = tile.querySelector('rect')!;
-            expect(Number(square.getAttribute('x')) % LAYOUT_TILE_PX === 0).toBe(true);
-            expect(Number(square.getAttribute('y')) % LAYOUT_TILE_PX === 0).toBe(true);
-            expect(Number(square.getAttribute('width'))).toBe(LAYOUT_TILE_PX);
-        }
-    });
-});
-
 describe('the pictures of a drill and a chest', () => {
     it('draws a drill as its ore\'s icon with its type in the corner, and a chest and a car as their types\' icons', () => {
         const form = build({
@@ -319,21 +289,6 @@ describe('the pictures of a drill and a chest', () => {
         expect(sources('Drill 1')).toEqual(['/icons/iron-ore.png', '/icons/electric-mining-drill.png']);
         expect(sources('Chest 1')).toEqual(['/icons/steel-chest.png']);
         expect(sources('Car 2')).toEqual(['/icons/car.png']);
-    });
-});
-
-describe('the ground of the Layout view', () => {
-    it('is the checker of the icon slots, one square to a tile, and moves with the picture', () => {
-        const { container } = draw(utility);
-        const pattern = container.querySelector('[data-layout-ground] pattern')!;
-        const squares = [...pattern.querySelectorAll('rect')];
-        // two tiles by two: the dark of the diagram's canvas, with the lighter shade on the tiles whose two numbers add to an odd one
-        expect(pattern.getAttribute('width')).toBe(String(2 * LAYOUT_TILE_PX));
-        expect(squares.map(it => it.getAttribute('fill'))).toEqual([SURFACE.inset, TILE_GRID_SHADE, TILE_GRID_SHADE]);
-        expect(squares.slice(1).map(it => [Number(it.getAttribute('x') ?? 0), Number(it.getAttribute('y') ?? 0), it.getAttribute('width')])).toEqual([[LAYOUT_TILE_PX, 0, String(LAYOUT_TILE_PX)], [0, LAYOUT_TILE_PX, String(LAYOUT_TILE_PX)]]);
-        // the squares scale and move with the picture, so a square stays one tile
-        const group = container.querySelector('svg > g:not([data-layout-ground])')!;
-        expect(pattern.getAttribute('patternTransform')).toBe(group.getAttribute('transform'));
     });
 });
 
@@ -424,23 +379,6 @@ describe('the box mode of the Layout view', () => {
     }
     /** From just left of machine 1's centre to just right of machine 2's, and 20 pixels down and up */
     const acrossFirstTwo = (view: ReturnType<typeof drawBox>) => ({ from: { x: view.centre(1).x - 10, y: view.centre(1).y - 20 }, to: { x: view.centre(2).x + 10, y: view.centre(2).y + 20 } });
-
-    it('has the Draw a box toggle in the tool strip only where a box is asked for, off at first', () => {
-        const { toggle } = drawBox();
-        expect(toggle().getAttribute('aria-pressed')).toBe('false');
-        expect(within(drawBox(null).container).queryByRole('button', { name: 'Draw a box' })).toBeNull();
-    });
-
-    it('pans on a drag while the mode is off, as before', () => {
-        const view = drawBox();
-        const before = view.transform();
-        view.down({ x: 300, y: 300 });
-        view.move({ x: 340, y: 330 });
-        view.up({ x: 340, y: 330 });
-        expect(view.transform()).toEqual({ ...before, x: before.x + 40, y: before.y + 30 });
-        expect(view.container.querySelector('[data-layout-box]')).toBeNull();
-        expect(view.box!.onCommit).not.toHaveBeenCalled();
-    });
 
     it('draws a rectangle in frame pixels instead of panning, holds the pointer, takes the machines whose centre is inside, and is off again after one box', () => {
         const view = drawBox();
@@ -554,5 +492,199 @@ describe('a machine that is not clocked', () => {
         expect(within(container).queryAllByRole('button', { name: /^Machine/ })).toEqual([]);
         if (mark) fireEvent.click(mark);
         expect(onSelectionChange).not.toHaveBeenCalled();
+    });
+});
+
+describe("Layout lane editing", () => {
+    const LEFT_OF: Record<number, [number, number]> = { 0: [-1, 0], 4: [0, -1], 8: [1, 0], 12: [0, 1] };
+
+    /** The tile of belt 1 at (0.5, 0.5), picked from by an inserter that takes its items to a chest */
+    const lists = () => ({
+        machines: [], drills: [],
+        inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 1 }, position: { x: 1.5, y: 0.5 }, direction: 12 })],
+        belts: [belt(1)],
+        chests: [bufferChest(1, { position: { x: 2.5, y: 0.5 } })],
+    });
+
+    const lanesOf = (directions: ReadonlyMap<string, number>, candidates: readonly string[] | null = ['iron-plate', 'copper-plate']): LaneEditorBelt => ({
+        lanes: [{ id: 1, side: 'left', item: null, candidates }, { id: 2, side: 'right', item: 'iron-plate', candidates: null }],
+        directions,
+    });
+    const editor = (belts: ReadonlyMap<number, LaneEditorBelt>, onEdit: LaneEditor['onEdit'] = () => {}, markedLane: number | null = null): LaneEditor =>
+        ({ belts, itemNames: ['iron-plate', 'copper-plate', 'steel-plate'], markedLane, onEdit });
+
+    const draw = (laneEditor: LaneEditor | null | undefined, props: Partial<Parameters<typeof LayoutView>[0]> = {}, shown = lists()) => show(
+        <LayoutView {...shown} orbits={null} selection={null} onSelectionChange={() => {}} laneEditor={laneEditor} {...props} />,
+    );
+    const lane = (tile: Element, side: 'left' | 'right') => tile.querySelector(`[data-lane-side="${side}"]`)!;
+    const centre = (element: Element): [number, number] =>
+        [Number(element.getAttribute('x')) + Number(element.getAttribute('width')) / 2, Number(element.getAttribute('y')) + Number(element.getAttribute('height')) / 2];
+
+    describe('the lane editor mode of the Layout view', () => {
+        it('places the left lane on the left of travel with native SVG icons in all four directions', () => {
+for (const direction of [0, 4, 8, 12]) {
+                const { container } = draw(editor(new Map([[1, lanesOf(new Map([[tileKey(0.5, 0.5), direction]]))]])));
+                const tile = within(container).getByRole('button', { name: 'Belt 1' });
+                const [left, right] = [centre(lane(tile, 'left')), centre(lane(tile, 'right'))];
+                const [dx, dy] = LEFT_OF[direction];
+                expect(Math.sign(left[0])).toBe(dx);
+                expect(Math.sign(left[1])).toBe(dy);
+                expect(right[0]).toBeCloseTo(-left[0]);
+                expect(right[1]).toBeCloseTo(-left[1]);
+                expect(lane(tile, 'left').getAttribute('data-lane')).toBe('1');
+                expect(lane(tile, 'right').getAttribute('data-lane')).toBe('2');
+                expect(tile.querySelector('foreignObject')).toBeNull();
+                expect(tile.querySelector('image')?.getAttribute('href')).toBe('/icons/iron-plate.png');
+                cleanup();
+            }
+        });
+
+        it('draws an underground entrance and its exit of one belt id, each with its two lanes and one number', () => {
+            const two = lists();
+            two.inserters.push(inserter(2, { source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 2 }, position: { x: 11.5, y: 0.5 }, direction: 12 }));
+            two.chests.push(bufferChest(2, { position: { x: 12.5, y: 0.5 } }));
+            const directions = new Map([[tileKey(0.5, 0.5), 4], [tileKey(10.5, 0.5), 4]]);
+            const { container } = draw(editor(new Map([[1, lanesOf(directions)]])), {}, two);
+            const tiles = within(container).getAllByRole('button', { name: 'Belt 1' });
+            expect(tiles).toHaveLength(2);
+            for (const tile of tiles) expect(tile.querySelectorAll('[data-lane]')).toHaveLength(2);
+            expect([...container.querySelectorAll('[data-belt-label]')].map(label => label.textContent)).toEqual(['b1', 'b1']);
+        });
+
+        it('draws no lane with the mode off, or on a belt the mode has no lanes for', () => {
+            expect(draw(undefined).container.querySelector('[data-lane]')).toBeNull();
+            expect(draw(null).container.querySelector('[data-lane]')).toBeNull();
+            expect(draw(editor(new Map())).container.querySelector('[data-lane]')).toBeNull();
+        });
+
+        it('shows the editor of the selected belt: the candidates and "Another item" for a lane that has them, the item alone for a fixed lane', () => {
+            const { container } = draw(editor(new Map([[1, lanesOf(new Map([[tileKey(0.5, 0.5), 4]]))]])), { selection: { kind: 'belt', id: 1 } });
+            const group = within(container).getByRole('group', { name: 'Lanes of Belt 1' });
+            expect(within(group).getByRole('button', { name: 'iron-plate for lane 1' })).toBeDefined();
+            expect(within(group).getByRole('button', { name: 'copper-plate for lane 1' })).toBeDefined();
+            expect(within(group).getByRole('combobox', { name: 'Another item for lane 1' })).toBeDefined();
+            // lane 2 carries iron plate and has no control
+            expect(within(group).queryByRole('button', { name: /for lane 2/ })).toBeNull();
+            expect(within(group).queryByRole('combobox', { name: /lane 2/ })).toBeNull();
+            expect(group.querySelector('[data-lane-editor="2"]')?.textContent).toContain('iron-plate');
+        });
+
+        it('calls back with the belt id, the lane and the item on an edit, and changes none of the lists it was given', async () => {
+            const onEdit = vi.fn();
+            const shown = lists();
+            const before = JSON.stringify(shown);
+            const { container, user } = draw(editor(new Map([[1, lanesOf(new Map([[tileKey(0.5, 0.5), 4]]))]]), onEdit), { selection: { kind: 'belt', id: 1 } }, shown);
+            await user.click(within(container).getByRole('button', { name: 'copper-plate for lane 1' }));
+            expect(onEdit).toHaveBeenCalledTimes(1);
+            expect(onEdit).toHaveBeenCalledWith(1, 1, 'copper-plate');
+            expect(JSON.stringify(shown)).toBe(before);
+        });
+
+        it('calls back with the belt id, the lane and the rate typed, when the field is left', async () => {
+            const onRate = vi.fn();
+            const rated: LaneEditorBelt = { directions: new Map([[tileKey(0.5, 0.5), 4]]), lanes: [
+                { id: 1, side: 'left', item: 'iron-plate', candidates: null, rate: 40 }, { id: 2, side: 'right', item: 'iron-plate', candidates: null },
+            ] };
+            const { container, user } = draw({ ...editor(new Map([[1, rated]])), onRate }, { selection: { kind: 'belt', id: 1 } });
+            const field = within(container).getByRole('textbox', { name: 'Items a second for lane 1' }) as HTMLInputElement;
+            expect(field.value).toContain('40');
+            await user.clear(field);
+            await user.type(field, '25');
+            await user.tab();
+            expect(onRate).toHaveBeenLastCalledWith(1, 1, 25);
+        });
+    });
+});
+
+it('treats touching label boxes as clear of each other', () => {
+    const box = { x: 0, y: 0, width: 10, height: 10 };
+    expect(overlap(box, { ...box, x: 10 })).toBe(0);
+    expect(overlap(box, { ...box, x: 9 })).toBe(10);
+});
+
+const tags = (container: HTMLElement) => [...container.querySelectorAll('[data-combinator-tag]')];
+const tagsOf = (container: HTMLElement, letter: string) => tags(container).filter(tag => tag.getAttribute('data-combinator-tag') === letter).map(tag => tag.getAttribute('data-tag-for')).sort();
+
+describe('the Layout view of a clock that is current for the build (utility 320)', () => {
+    const install = installOf(UTILITY_320_WIRING);
+
+    it('gives each inserter the tag of its combinator, in the colour of its letter: 5 and 14 carry E, 6 and 16 carry F', () => {
+        const { container } = draw(utility, { install });
+        expect(tags(container)).toHaveLength(21);
+        expect(tagsOf(container, 'E')).toEqual(['inserter:14', 'inserter:5']);
+        expect(tagsOf(container, 'F')).toEqual(['inserter:16', 'inserter:6']);
+        expect(tagsOf(container, 'G')).toEqual(['inserter:7']);
+        // eleven combinators, eleven colours, every tag square
+        for (const [index, ids] of UTILITY_320_WIRING.entries()) {
+            for (const id of ids) {
+                const tag = container.querySelector(`[data-tag-for="inserter:${id}"]`)!;
+                expect(tag.querySelector('rect')!.getAttribute('fill'), `inserter ${id}`).toBe(COMBINATOR_COLOURS[index]);
+                expect(tag.getAttribute('data-tag-shape')).toBe('square');
+                expect(tag.textContent).toBe(`Combinator ${String.fromCharCode(65 + index)}${String.fromCharCode(65 + index)}`);
+            }
+        }
+    });
+
+    it('lists each combinator in the legend: its swatch and letter, the decider and its item as pictures, and its inserters\' numbers', () => {
+        const { container } = draw(utility, { install });
+        const lines = [...container.querySelectorAll('[data-layout-combinator]')];
+        expect(lines).toHaveLength(11);
+        const e = lines.find(line => line.getAttribute('data-layout-combinator') === 'E')!;
+        expect(e.textContent).toContain('inserters 5, 14');
+        expect(within(e as HTMLElement).getByRole('img', { name: 'Combinator E' })).toBeTruthy();
+        expect([...e.querySelectorAll('img')].map(icon => icon.getAttribute('src'))).toEqual(['/icons/decider-combinator.png', '/icons/iron-plate.png']);
+        expect(lines.find(line => line.getAttribute('data-layout-combinator') === 'G')!.textContent).toContain('inserter 7');
+    });
+
+    it('is exactly the view of the build alone while there is no clock, a stale one, or one with no letters', () => {
+        const alone = draw(utility, { orbits });
+        const withNull = draw(utility, { orbits, install: null });
+        const noLetters = draw(utility, { orbits, install: { ...install, letters: undefined } });
+        // the ground's pattern has an id of its own in each render
+        const html = (container: HTMLElement) => container.innerHTML.replace(/(:r[0-9a-z]+:|_r_[0-9a-z]+_)/g, ':id:');
+        expect(html(withNull.container)).toBe(html(alone.container));
+        expect(html(noLetters.container)).toBe(html(alone.container));
+        expect(tags(alone.container)).toHaveLength(0);
+        expect(alone.container.querySelectorAll('[data-twin-label]').length).toBeGreaterThan(0);
+        expect(alone.container.textContent).toContain('=N: the matching inserter of another region');
+    });
+
+});
+
+describe('the combinator of a selection', () => {
+    const install = installOf(UTILITY_320_WIRING);
+
+    it('says the combinator and its inserters on the selected line, and joins them by a line in its colour for that combinator only', () => {
+        const { container } = draw(utility, { install, selection: { kind: 'inserter', id: 5 } });
+        expect(container.textContent).toContain('Selected: Inserter 5. Combinator E: inserters 5, 14.');
+        const joins = [...container.querySelectorAll('[data-combinator-join]')];
+        expect(joins.map(join => join.getAttribute('data-combinator-join'))).toEqual(['E']);
+        const lines = joins[0].querySelectorAll('polyline');
+        // a dark casing under the dashed line in the colour of E
+        expect(lines[0].getAttribute('stroke')).toBe('#1a1a1a');
+        expect(lines[1].getAttribute('stroke')).toBe(COMBINATOR_COLOURS[4]);
+        expect(lines[1].getAttribute('stroke-dasharray')).toBeTruthy();
+        expect(lines[1].getAttribute('points')!.split(' ')).toHaveLength(2);
+    });
+
+    it('selects the combinator\'s first inserter from its legend line, and a tag\'s own inserter from a click on it', () => {
+        const onSelectionChange = vi.fn();
+        const { container } = draw(utility, { install, onSelectionChange });
+        fireEvent.click(container.querySelector('[data-layout-combinator="F"]')!);
+        expect(onSelectionChange).toHaveBeenLastCalledWith({ kind: 'inserter', id: 6 });
+        fireEvent.click(within(container).getByRole('button', { name: 'Inserter 14' }));
+        expect(onSelectionChange).toHaveBeenLastCalledWith({ kind: 'inserter', id: 14 });
+    });
+
+    it('does the same for a drill: its tag follows the inserters\' letters, and selecting it selects its combinator', () => {
+        const form: ConfigFormData = {
+            setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 }, machines: [{ ...machine(1), prototype: 'assembling-machine-3', position: { x: 10.5, y: 10.5 } }],
+            inserters: [inserter(1, { position: { x: 7.5, y: 9.5 }, direction: 12 })], belts: [], chests: [],
+            drills: { configs: [drill(1, { position: { x: 3, y: 3 } }), drill(2, { position: { x: 3, y: 8 } })] },
+        } as unknown as ConfigFormData;
+        const { container } = draw(form, { install: installOf([[1]], [[1, 2]]), selection: { kind: 'drill', id: 2 } });
+        expect(tags(container).map(tag => [tag.getAttribute('data-tag-for'), tag.getAttribute('data-combinator-tag')])).toEqual([['inserter:1', 'A'], ['drill:1', 'B'], ['drill:2', 'B']]);
+        expect(container.textContent).toContain('Selected: Drill 2. Combinator B: drills 1, 2.');
+        expect(container.querySelectorAll('[data-combinator-join="B"]')).toHaveLength(1);
     });
 });

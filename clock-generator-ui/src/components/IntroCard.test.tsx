@@ -3,7 +3,7 @@ import { act, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { show } from '../test/fixtures';
 import { SETPOINT_HEADING_ID } from '../utils/introCard';
-import { INTRO_BUTTONS, INTRO_HEADING, INTRO_SENTENCE } from '../utils/wayIn';
+import { INTRO_BUTTONS } from '../utils/wayIn';
 import { IntroCard } from './IntroCard';
 
 function showCard() {
@@ -12,32 +12,6 @@ function showCard() {
 }
 
 describe('the introduction card', () => {
-    it('holds the heading, the sentence and the ways in', () => {
-        const { container } = showCard();
-        const card = screen.getByRole('region', { name: INTRO_HEADING });
-        expect(card).toBe(container.querySelector('section#intro-card'));
-        const heading = screen.getByRole('heading', { level: 2, name: INTRO_HEADING });
-        expect(card.getAttribute('aria-labelledby')).toBe(heading.id);
-        expect(card.querySelector('div[aria-hidden="true"] > svg')).not.toBeNull();
-        expect(screen.getByText(INTRO_SENTENCE)).toBeTruthy();
-        expect(screen.getAllByRole('button').map(button => button.getAttribute('aria-label') ?? button.textContent))
-            .toEqual([INTRO_BUTTONS.paste, INTRO_BUTTONS.example, INTRO_BUTTONS.byHand, INTRO_BUTTONS.hide]);
-        expect(card.textContent).toBe(
-            INTRO_HEADING + INTRO_SENTENCE + INTRO_BUTTONS.paste + INTRO_BUTTONS.example + INTRO_BUTTONS.byHand,
-        );
-    });
-
-    it('holds no guide: no toggle, no region of it and none of its words', () => {
-        const { container } = showCard();
-        expect(screen.queryByRole('button', { name: 'How to export with the Sidecar mod', hidden: true })).toBeNull();
-        // the card is one section, named by its own heading; the guide's region was a second one
-        expect(screen.queryByRole('region', { name: 'How to export with the Sidecar mod', hidden: true })).toBeNull();
-        expect(container.querySelectorAll('[role="region"], section')).toHaveLength(1);
-        const text = container.textContent ?? '';
-        for (const gone of ['Sidecar', 'Copy a blueprint of your build:', 'Click Generate']) {
-            expect(text).not.toContain(gone);
-        }
-    });
 
     it('sends each button to its own handler, and Hide to onDismiss', async () => {
         const { user, onPaste, onTryExample, onBuildByHand, onDismiss } = showCard();

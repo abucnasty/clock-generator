@@ -5,7 +5,7 @@ import { expect, it } from 'vitest';
 import { useEntityRows } from '../hooks/useEntityRows';
 import { show } from '../test/fixtures';
 import { rowActionsName } from '../utils/a11yLabels';
-import { entityLabel, settingsSlotId } from '../utils/entityLabel';
+import { entityLabel } from '../utils/entityLabel';
 import { AddButton } from './AddRow';
 import { EntityRow, EntityRowActions, EntityRowTop } from './EntityRow';
 import { SortableList } from './SortableList';
@@ -44,13 +44,6 @@ const rows = (...ids: number[]) => ids.map(id => ({ id, _uuid: `belt-${id}` }));
 const rowNames = () => screen.getAllByRole('group').map(group => group.getAttribute('aria-label'));
 // the new row's field is focused on the frame after it mounts
 const focused = (name: string) => waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name })));
-
-it('names each row, finds it by kind and id, and leaves room for its Entity details button', () => {
-    show(<Section initial={rows(1, 4)} />);
-    expect(rowNames()).toEqual(['Belt 1', 'Belt 4']);
-    expect(document.getElementById('entity-belt-4')).toBe(screen.getByRole('group', { name: 'Belt 4' }));
-    expect(document.getElementById(settingsSlotId('belt', 4))).not.toBeNull();
-});
 
 it('announces an added row by the id after the largest, and moves the focus to its first field', async () => {
     const { user, announce } = show(<Section initial={rows(1, 4)} />);

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { fireEvent, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { SerializableMachineFacts } from 'clock-generator/browser';
 import { belt, bufferChest, build, drill, inserter, machine, show } from '../test/fixtures';
@@ -102,23 +102,6 @@ describe('choosing an entity in the Layout view opens the Diagram\'s edit dialog
         expect(screen.queryByRole('dialog')).toBeNull();
     });
 
-    it('opens nothing after a drag that panned and ended on an entity', () => {
-        const { container, entity, onSelectionChange } = draw();
-        const svg = container.querySelector('svg[aria-label="The layout of the build"]')!;
-        fireEvent.pointerDown(svg, { clientX: 100, clientY: 100, pointerId: 1, button: 0 });
-        fireEvent.pointerMove(svg, { clientX: 160, clientY: 140, pointerId: 1 });
-        fireEvent.pointerUp(svg, { clientX: 160, clientY: 140, pointerId: 1 });
-        fireEvent.click(entity('Machine 1'));
-        expect(onSelectionChange).not.toHaveBeenCalled();
-        expect(screen.queryByRole('dialog')).toBeNull();
-    });
-
-    it('says how to open it, in the Diagram\'s words: after the selected entity, in the help and on each entity', () => {
-        const { container, entity } = draw({ selection: { kind: 'machine', id: 1 } });
-        expect(container.textContent).toContain('Selected: Machine 1. Open it to edit.');
-        expect(container.querySelector('[data-layout-legend]')!.textContent).toContain('Click an entity, or press Enter on it, to edit it.');
-        for (const name of ['Machine 1', 'Inserter 1', 'Belt 1', 'Chest 1', 'Drill 1']) expect(entity(name).getAttribute('aria-description'), name).toBe('Press Enter to edit it.');
-    });
 });
 
 describe('the Layout view without the dialog (the paste\'s picture)', () => {

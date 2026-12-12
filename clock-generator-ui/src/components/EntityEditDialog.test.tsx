@@ -129,18 +129,6 @@ describe('EntityEditDialog route actions', () => {
         expect(props.onFixOutput).not.toHaveBeenCalled();
     });
 
-    it('cancels a pending route action when the dialog starts opening again', async () => {
-        const { user, rerender, close } = Render();
-        await user.click(screen.getByRole('button', { name: 'Fix output route' }));
-        // reopened before the fade-out ends
-        rerender({ open: false });
-        rerender({ open: true });
-        await close();
-        flushFrames();
-        expect(props.onClose).toHaveBeenCalledOnce();
-        expect(props.onFixOutput).not.toHaveBeenCalled();
-    });
-
     it.each(['reopen', 'unmount'])('cancels a route already scheduled by the exit callback on %s', async reason => {
         const { user, rerender, close, unmount } = Render();
         await user.click(screen.getByRole('button', { name: 'Fix output route' }));

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { screen, within } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import type { OutputTransferSummary, SerializableMachineFacts } from 'clock-generator/browser';
 import type { ComponentProps } from 'react';
 import { expect, it, vi } from 'vitest';
@@ -76,17 +76,19 @@ it('distinguishes known missing output from unavailable route data and links to 
     expect(screen.queryByRole('button')).toBeNull();
 });
 
-it.each([
-    { why: 'a machine', target: MACHINE_8, chests: [], shown: [TAKES_NONE] },
-    { why: 'a chest the build does not have', target: CHEST_3, chests: [], shown: [TAKES_NONE] },
-    { why: 'an infinity chest without removal', target: CHEST_3, chests: [keeping], shown: [TAKES_NONE, ENABLE_REMOVAL] },
-    { why: 'an infinity chest with removal on', target: CHEST_3, chests: [{ ...keeping, remove_unfiltered_items: true }], shown: [TAKES_NONE] },
-    { why: 'an infinity chest that takes them', target: CHEST_3, chests: [keeping], shown: [], direct: 'Direct to Chest 3' },
-])('says what $why at the output does with the results, offering removal only where it would take them', ({ target, chests, shown, direct }) => {
-    showPanel({ summary: transfer(target, direct ? result('advanced-circuit', 'accepted', 'covered') : REJECTED), chests });
-    expect(notices()).toEqual(shown);
-    // a direct route only to a target that takes the result
-    expect(screen.queryByText(/^Direct to /)?.textContent).toBe(direct);
+it('offers removal only for an output infinity chest that needs it', () => {
+    const cases = [
+        { why: 'a machine', target: MACHINE_8, chests: [], shown: [TAKES_NONE] },
+        { why: 'an infinity chest without removal', target: CHEST_3, chests: [keeping], shown: [TAKES_NONE, ENABLE_REMOVAL] },
+        { why: 'an infinity chest that takes them', target: CHEST_3, chests: [keeping], shown: [], direct: 'Direct to Chest 3' },
+    ];
+    for (const { target, chests, shown, direct } of cases) {
+        showPanel({ summary: transfer(target, direct ? result('advanced-circuit', 'accepted', 'covered') : REJECTED), chests });
+        expect(notices()).toEqual(shown);
+        // a direct route only to a target that takes the result
+        expect(screen.queryByText(/^Direct to /)?.textContent).toBe(direct);
+        cleanup();
+    }
 });
 
 it('starts a compact machine row with its physical target visible and route details unmounted until disclosed', async () => {

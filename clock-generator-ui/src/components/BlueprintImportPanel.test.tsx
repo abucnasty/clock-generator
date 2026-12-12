@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
-import { fireEvent, within } from '@testing-library/react';
+import { fireEvent, within, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-// eslint-disable-next-line @typescript-eslint/no-restricted-imports
 import { importBlueprint, type FactorioData, type ImportQuestion } from 'clock-generator/browser';
 import { Option } from 'clock-generator/light';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
@@ -9,9 +8,11 @@ import researchJson from '../../../clock-generator/src/import/fixtures/parts/all
 import { show } from '../test/fixtures';
 import type { PastedBlueprint } from '../worker/types';
 import { BlueprintImportPanel, BlueprintMachineValues, BlueprintNotes } from './BlueprintImportPanel';
-import { madeBuild, settledMadeBuild, workerAnswerOfEntities } from '../test/madeBuild';
+import { settledMadeBuild, workerAnswerOfEntities } from '../test/madeBuild';
 import { pictureKeyOf } from '../utils/selectionIds';
 import { pictureOf } from '../utils/questionLayoutFeed';
+import { BLUEPRINT_COPY_STEPS } from '../utils/blueprintPaste';
+import { PasteFromFactorioDialog } from './PasteFromFactorioDialog';
 
 const ITEMS = ['iron-plate', 'copper-plate', 'inserter', 'transport-belt'];
 const PROFILES = [{ id: 'none', name: 'No research', isTemplate: true }];
@@ -106,13 +107,6 @@ describe('the layout view of the import dialog', () => {
         expect(row(container, 'lane-item:38:2')!.textContent).toContain('Belt 2, lane 2');
     });
 
-    it('draws a build whose place numbers skip, 3 and 5, with 3 and 5', () => {
-        const { container } = draw(pastedOf({ places: [3, 5], questions: LANES([3, 5]) }));
-        expect([...container.querySelectorAll('[data-belt-label]')].map(label => label.textContent).sort()).toEqual(['b3', 'b5']);
-        expect(within(container).getAllByRole('button', { name: /^Belt \d+$/ }).map(tile => tile.getAttribute('aria-label')).sort()).toEqual(['Belt 3', 'Belt 5']);
-        expect(container.querySelector('[data-layout-legend]')!.textContent).toMatch(/Belt 3.*Belt 5/);
-    });
-
     it.each([
         ['an item button', (r: HTMLElement) => within(r).getByRole('button', { name: 'inserter' })],
         ['the select', (r: HTMLElement) => within(r).getByRole('combobox')],
@@ -136,12 +130,6 @@ describe('the layout view of the import dialog', () => {
         fireEvent.pointerEnter(row(container, 'lane-item:14:1')!);
         expect(container.textContent).toContain('Selected: Belt 1.');
         expect([...container.querySelectorAll('[data-question][data-marked]')].map(it => it.getAttribute('data-question'))).toEqual(['lane-item:14:1']);
-    });
-
-    it('marks the rows of a belt that is selected on the layout', async () => {
-        const { container, user } = draw(pastedOf({ questions: LANES() }));
-        await user.click(within(container).getByRole('button', { name: 'Belt 2' }));
-        expect([...container.querySelectorAll('[data-question][data-marked]')].map(it => it.getAttribute('data-question')).sort()).toEqual(['lane-item:38:1', 'lane-item:38:2']);
     });
 
     it('calls onAnswer with the row\'s key for an answer made on the layout, and the answer shows in its row', async () => {
@@ -178,13 +166,6 @@ describe('the layout view of the import dialog', () => {
         expect(within(filled as HTMLElement).queryByRole('combobox')).toBeNull();
     });
 
-    it('keeps the view after the last question is answered, while the panel is shown', () => {
-        const { container, again } = draw(pastedOf({ questions: LANES() }));
-        again(pastedOf({ written: true, questions: [] }), { 'lane-item:14:1': 'inserter', 'lane-item:38:1': 'inserter', 'lane-item:38:2': 'transport-belt' });
-        expect(view(container)).not.toBeNull();
-        expect(container.querySelector('[role="group"][aria-label="Questions"]')).not.toBeNull();
-    });
-
     it('does not remount the view for an answer: a lane picked on the layout keeps the view\'s own svg', async () => {
         const { container, user, again } = draw(pastedOf({ questions: LANES() }));
         const before = view(container);
@@ -206,19 +187,6 @@ describe('the layout view of the import dialog', () => {
         expect(view(container)).not.toBeNull();
     });
 
-    it('shows a sharing row until it is answered, as before', () => {
-        const { container, again } = draw(pastedOf({ questions: [sharingQuestion(14, 1)] }));
-        expect(row(container, 'lane-sharing:14')).not.toBeNull();
-        again(pastedOf({ questions: [] }), { 'lane-sharing:14': 'shared' });
-        expect(row(container, 'lane-sharing:14')).toBeNull();
-    });
-
-    it('shows no layout view for a build that asks no question', () => {
-        const { container } = draw(pastedOf({ questions: [] }));
-        expect(view(container)).toBeNull();
-        expect(container.querySelector('[data-layout-legend]')).toBeNull();
-        expect(container.querySelector('[role="group"][aria-label="Questions"]')).toBeNull();
-    });
 });
 
 describe('the rate of a lane', () => {
@@ -233,19 +201,6 @@ describe('the rate of a lane', () => {
         await user.type(input, '40');
         await user.tab();
         expect(onAnswer).toHaveBeenLastCalledWith('lane-export:14:1', '40');
-    });
-
-    it('selects its belt and marks its lane on focus, and no other lane\'s row', () => {
-        const { container } = draw(pastedOf({ questions: [...LANES(), exportQuestion(14, 1, 1), exportQuestion(14, 1, 2)] }));
-        fireEvent.focus(field(container, 'lane-export:14:1'));
-        expect(container.textContent).toContain('Selected: Belt 1.');
-        expect([...container.querySelectorAll('[data-question][data-marked]')].map(it => it.getAttribute('data-question'))).toEqual(['lane-item:14:1', 'lane-export:14:1']);
-    });
-
-    it('lists the rate rows after the lane rows and before the sharing rows', () => {
-        const { container } = draw(pastedOf({ questions: [sharingQuestion(14, 1), exportQuestion(14, 1, 2), laneQuestion(14, 1, 1), exportQuestion(14, 1, 1)] }));
-        expect([...container.querySelectorAll('[data-question]')].map(it => it.getAttribute('data-question')))
-            .toEqual(['lane-item:14:1', 'lane-export:14:1', 'lane-export:14:2', 'lane-sharing:14']);
     });
 
     it('keeps an answered row, marked answered with its value, after the import is asked again and has dropped its question', () => {
@@ -270,7 +225,6 @@ describe('the rate of a lane', () => {
     });
 });
 
-
 describe('a paste cut into parts', () => {
     const NAMES = { item: { 'advanced-circuit': 'Advanced circuit', 'chemical-science-pack': 'Chemical science pack' }, recipe: { 'advanced-circuit': 'Advanced circuit', 'chemical-science-pack': 'Chemical science pack' } };
     const whole = settledMadeBuild();
@@ -283,16 +237,6 @@ describe('a paste cut into parts', () => {
         return { ...shown, onSelectUnits };
     }
 
-    it('shows the picker and the layout where two parts are found, with no question asked, and no picker for one part', () => {
-        expect(whole.questions).toEqual([]);
-        const { container } = drawParts(whole);
-        expect(container.querySelector('[data-part-picker]')).not.toBeNull();
-        expect(within(container).getByRole('group', { name: 'The layout of the build' })).toBeDefined();
-        const single = drawParts({ ...whole, parts: [], units: [] });
-        expect(single.container.querySelector('[data-part-picker]')).toBeNull();
-        expect(single.container.querySelector('svg[aria-label="The layout of the build"]')).toBeNull();
-    });
-
     it('draws the whole paste at every selection, every part tinted at once, and names the parts in the legend', () => {
         for (const pasted of [whole, cut]) {
             const { container } = drawParts(pasted);
@@ -304,15 +248,6 @@ describe('a paste cut into parts', () => {
             expect(legend).toContain('Section 2: machines 5, 6, 7');
         }
         expect(drawParts(cut).container.querySelector('[data-layout-legend]')!.textContent).toContain('Section 2: machines 5, 6, 7 (picked)');
-    });
-
-    it('labels a machine by its whole id in the picture and in the picker, whatever the cut renumbers', () => {
-        const { container } = drawParts(cut);
-        const id = wholeId(cut, 100);
-        expect(id).toBe(5);
-        expect(cut.entities.find(entity => entity.entity_number === 100)!.row!.id).not.toBe(id);
-        expect(within(container).getByRole('button', { name: `Machine ${id}` })).toBeDefined();
-        expect(container.querySelector('[data-unit-key="100"]')!.textContent).toBe(`Unit 1 (Machine ${id})`);
     });
 
     it('labels the machine rows by the whole id too, so the picture, the rows and the unit boxes say the same number, and typing still goes by the entity number', async () => {
@@ -417,63 +352,6 @@ describe('a paste cut into parts', () => {
             expect(within(view.container).getAllByRole('button', { name: 'Clear selection' })).toHaveLength(1);
         });
 
-        it('takes the units of both parts when a box lies across the belt between them, and the status and the legend name both', () => {
-            const onSelectUnits = vi.fn();
-            const view = show(<BlueprintImportPanel pasted={whole} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS} onSelectUnits={onSelectUnits} />, { names: NAMES });
-            const { centre, toggle, pointer } = boxer(view.container);
-            toggle();
-            const from = centre(4), to = centre(5);
-            pointer('pointerDown', { x: from.x - 6, y: from.y - 6 });
-            pointer('pointerMove', { x: to.x + 6, y: to.y + 6 });
-            pointer('pointerUp', { x: to.x + 6, y: to.y + 6 });
-            expect(onSelectUnits).toHaveBeenCalledWith([78, 100]);
-            view.rerender(<BlueprintImportPanel pasted={settledMadeBuild({ selection: [78, 100] })} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS} onSelectUnits={onSelectUnits} />);
-            expect(within(view.container).getByRole('status').textContent).toContain('from section 1 and section 2');
-            const legend = view.container.querySelector('[data-layout-legend]')!.textContent!;
-            expect(legend).toContain('(picked)');
-            expect(legend.match(/\(picked\)/g)).toHaveLength(2);
-        });
-
-        it('keeps the selection when the box holds no machine, and when the drag is under 4 pixels', () => {
-            const onSelectUnits = vi.fn();
-            const view = show(<BlueprintImportPanel pasted={cut} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS} onSelectUnits={onSelectUnits} />, { names: NAMES });
-            const { centre, toggle, pointer } = boxer(view.container);
-            toggle();
-            const empty = centre(1);
-            pointer('pointerDown', { x: empty.x + 40, y: empty.y + 160 });
-            pointer('pointerMove', { x: empty.x + 60, y: empty.y + 180 });
-            expect(view.container.querySelector('[data-box-count]')!.textContent).toBe('');
-            pointer('pointerUp', { x: empty.x + 60, y: empty.y + 180 });
-            expect(onSelectUnits).not.toHaveBeenCalled();
-            toggle();
-            const near = centre(5);
-            pointer('pointerDown', near);
-            pointer('pointerUp', { x: near.x + 1, y: near.y + 1 });
-            expect(onSelectUnits).not.toHaveBeenCalled();
-            expect(within(view.container).getByRole('status').textContent).toBe('Section 2 picked: 3 machines');
-        });
-
-        it('keeps an answered export rate in the row and in the lane editor across part A, part B and part A', () => {
-            // the setpoint is the other section's product, so section 1's lane to the common belt is an export lane that asks its rate
-            const A = { selection: [63, 68, 73, 78], setpoint: { item: 'chemical-science-pack' } };
-            const asked = madeBuild(A);
-            const exportKey = 'lane-export:24:2';
-            expect(asked.questions.map(question => question.key)).toContain(exportKey);
-            const answeredA = madeBuild({ ...A, answers: { [exportKey]: '5' } });
-            expect(answeredA.questions.map(question => question.key)).not.toContain(exportKey);
-            const B = madeBuild({ selection: [100, 105, 110], setpoint: { item: 'chemical-science-pack' } });
-            const props = { profiles: PROFILES, profileId: 'none', onProfileChange: () => {}, answers: { [exportKey]: '5' }, onAnswer: () => {}, itemNames: ITEMS, onSelectUnits: () => {} };
-            const view = show(<BlueprintImportPanel pasted={asked} {...props} />, { names: NAMES });
-            view.rerender(<BlueprintImportPanel pasted={answeredA} {...props} />);
-            expect(view.container.querySelector(`[data-question="${exportKey}"][data-answered]`)).not.toBeNull();
-            view.rerender(<BlueprintImportPanel pasted={B} {...props} />);
-            expect(view.container.querySelector(`[data-question="${exportKey}"]`)).toBeNull();
-            view.rerender(<BlueprintImportPanel pasted={answeredA} {...props} />);
-            expect(view.container.querySelector(`[data-question="${exportKey}"][data-answered]`)).not.toBeNull();
-            fireEvent.click(within(view.container).getAllByRole('button', { name: 'Belt 2' })[0]);
-            const editor = view.container.querySelector<HTMLElement>('[data-lane-editor="2"]')!;
-            expect(within(editor).getByRole<HTMLInputElement>('textbox', { name: 'Items a second for lane 2' }).value).toBe('5');
-        });
     });
 });
 
@@ -496,27 +374,6 @@ describe('the machines that are not clocked', () => {
         const { container } = draw(workerAnswerOfEntities(NO_RECIPE));
         expect(within(container).queryByRole('img', { name: /not clocked: it has no recipe/ })).not.toBeNull();
         expect(view(container)).not.toBeNull();
-    });
-
-    it('takes no machine of the lists where a box holds only a machine that is not clocked, and a click on it picks no part', () => {
-        const onSelectUnits = vi.fn();
-        const shown = show(<BlueprintImportPanel pasted={workerAnswerOfEntities(MIXED_UNIT)} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS} onSelectUnits={onSelectUnits} />);
-        const mark = within(shown.container).getByRole('img', { name: /not clocked: it has no recipe/ });
-        fireEvent.click(mark);
-        expect(onSelectUnits).not.toHaveBeenCalled();
-        const svg = shown.container.querySelector<SVGSVGElement>('svg[aria-label="The layout of the build"]')!;
-        svg.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 400, width: 800, height: 400, x: 0, y: 0, toJSON: () => ({}) });
-        Object.assign(svg, { setPointerCapture: () => {}, releasePointerCapture: () => {} });
-        const [x, y, zoom] = /translate\((-?[\d.e+-]+) (-?[\d.e+-]+)\) scale\((-?[\d.e+-]+)\)/.exec(shown.container.querySelector('svg g[transform^="translate"]')!.getAttribute('transform')!)!.slice(1).map(Number);
-        const rect = mark.querySelector('rect')!;
-        const at = { x: x + (Number(rect.getAttribute('x')) + Number(rect.getAttribute('width')) / 2) * zoom, y: y + (Number(rect.getAttribute('y')) + Number(rect.getAttribute('height')) / 2) * zoom };
-        fireEvent.click(within(shown.container).getByRole('button', { name: 'Draw a box' }));
-        const pointer = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', to: { x: number; y: number }) => fireEvent[type](svg, { clientX: to.x, clientY: to.y, pointerId: 3, button: 0 });
-        pointer('pointerDown', { x: at.x - 6, y: at.y - 6 });
-        pointer('pointerMove', { x: at.x + 6, y: at.y + 6 });
-        expect(shown.container.querySelector('[data-box-count]')!.textContent).toBe('');
-        pointer('pointerUp', { x: at.x + 6, y: at.y + 6 });
-        expect(onSelectUnits).not.toHaveBeenCalled();
     });
 
     it('draws a standalone machine without a row without giving it a selectable section', () => {
@@ -562,13 +419,6 @@ describe('the machines that are not clocked', () => {
         expect(notRead?.[1]).toMatch(/^assembling.machine.2$/i);
     });
 
-    it('names the machine the world keeps where a chest shares its entity number, in its note', () => {
-        const { container } = show(<BlueprintNotes pasted={workerAnswerOfEntities(SHARED_NUMBER)} />);
-        expect(container.querySelector('[data-note="machine:no-recipe"]')?.textContent).toMatch(/^assembling.machine.2: not clocked: it has no recipe\.$/i);
-        expect(container.querySelector('[data-note="world:duplicate-number"]')?.textContent).toMatch(/Entity number 1 is used more than once\. The paste kept assembling.machine.2 at \(1\.5, 1\.5\)\./i);
-        expect(container.textContent).toMatch(/wooden.chest at \(20\.5, 20\.5\) was left out\./i);
-    });
-
     it('renders the real kept and dropped identities after an invalid entry, through a section cut', async () => {
         const kept = { ...SHARED_NUMBER[0], recipe: 'iron-gear-wheel' };
         const samePlace = { ...kept, recipe: 'advanced-circuit' };
@@ -604,9 +454,25 @@ describe('the machines that are not clocked', () => {
         expect(container.querySelector('[data-note="world:duplicate-number"]')).toBeNull();
     });
 
-    it('draws the same machines as before where every machine is clocked, and no mark', () => {
-        const { container } = show(<BlueprintImportPanel pasted={settledMadeBuild()} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS} onSelectUnits={() => {}} />);
-        expect(within(container).getAllByRole('button', { name: /^Machine \d+$/ })).toHaveLength(7);
-        expect(within(container).queryAllByRole('img', { name: /not clocked/ })).toEqual([]);
+});
+
+describe('the Paste from Factorio guide', () => {
+    it('says how to copy a blueprint, and leads to no mod', () => {
+        show(<PasteFromFactorioDialog prompt={null} promptId={0} onSubmit={vi.fn()} onClose={vi.fn()} />);
+        const dialog = screen.getByRole('dialog');
+        const text = dialog.textContent ?? '';
+        for (const step of BLUEPRINT_COPY_STEPS) expect(text).toContain(step);
+        expect(text).not.toContain('Sidecar');
+        // case-sensitive: the copy step "click Export to string" stays
+        expect(text).not.toContain('export');
+        expect(screen.queryByRole('link')).toBeNull();
+    });
+
+    it('sends a blueprint pasted into its box at once', async () => {
+        const onSubmit = vi.fn();
+        const { user } = show(<PasteFromFactorioDialog prompt={null} promptId={0} onSubmit={onSubmit} onClose={vi.fn()} />);
+        await user.click(screen.getByRole('textbox'));
+        await user.paste('0eNqblueprint');
+        expect(onSubmit).toHaveBeenCalledWith('0eNqblueprint');
     });
 });

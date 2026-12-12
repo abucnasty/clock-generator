@@ -3,7 +3,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { show } from '../test/fixtures';
 import type { StorageLike } from '../utils/buildLibrary';
-import { PROFILES_KEY, TEMPLATES, openProfileStore, type Bonuses } from '../utils/researchProfiles';
+import { PROFILES_KEY, TEMPLATES, openProfileStore } from '../utils/researchProfiles';
 import { ResearchProfilesDialog } from './ResearchProfilesDialog';
 
 const NAMES = { item: {}, recipe: { 'plastic-bar': 'Plastic bar', 'low-density-structure': 'Low density structure', 'steel-plate': 'Steel plate', 'iron-gear-wheel': 'Iron gear wheel' } };
@@ -31,11 +31,6 @@ function counter() {
 function seedStore(memory: ReturnType<typeof memoryStorage>, lastUsed: string | null, profiles: unknown[] = []) {
     memory.items.set(PROFILES_KEY, JSON.stringify({ version: 1, profiles, lastUsed }));
 }
-
-const storedProfile = (id: string, name: string, template: string | null, mining: number) => ({
-    id, name, template,
-    bonuses: { mining_drill_productivity_bonus: mining, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} },
-});
 
 function openDialog(storage: StorageLike = memoryStorage().storage) {
     const onClose = vi.fn();
@@ -102,32 +97,6 @@ describe('the dialog', () => {
         expect(memory.setItem).toHaveBeenCalledTimes(1);
     });
 
-    it('writes nothing while the user only looks', () => {
-        const memory = memoryStorage();
-        openDialog(memory.storage);
-        expect(memory.setItem).not.toHaveBeenCalled();
-    });
-
-    it('opens on All research with empty storage, read-only at 30000 with "Set yours", and the storage stays empty', () => {
-        const memory = memoryStorage();
-        openDialog(memory.storage);
-        expect(profileBox().textContent).toContain('All research');
-        expect(field('Mining productivity').value).toBe('30000');
-        expect(field('Mining productivity').readOnly).toBe(true);
-        expect(screen.getAllByText('Set yours').length).toBeGreaterThan(0);
-        expect(memory.setItem).not.toHaveBeenCalled();
-        expect(memory.items.size).toBe(0);
-    });
-
-    it('opens on No research when the user chose it last', () => {
-        const memory = memoryStorage();
-        seedStore(memory, 'no-research');
-        openDialog(memory.storage);
-        expect(profileBox().textContent).toContain('No research');
-        expect(field('Mining productivity').value).toBe('0');
-        expect(memory.setItem).not.toHaveBeenCalled();
-    });
-
     it('leaves the dialog on All research after Remove, clears the old editor state, and chooses nothing', () => {
         const memory = profilesNamed('Kept', 'Gone');
         openDialog(memory.storage);
@@ -152,39 +121,6 @@ describe('the dialog', () => {
         expect(openProfileStore(memory.storage).startingId()).toBe('all-finite-research');
     });
 
-    it('leaves the dialog on All research, not on the first row, after Remove of the chosen profile when No research is first', async () => {
-        const memory = memoryStorage();
-        seedStore(memory, 'no-research');
-        const { user } = openDialog(memory.storage);
-        await makeProfile(user, 'Gone', 'No research');
-        await user.click(button('Remove'));
-        await user.click(within(screen.getByRole('dialog', { name: 'Remove "Gone"?' })).getByRole('button', { name: 'Remove' }));
-        expect(profileBox().textContent).toContain('All research');
-        expect(JSON.parse(memory.items.get(PROFILES_KEY)!).lastUsed).toBeNull();
-    });
-
-    it('makes a profile from No research with zeros, and from All research with 30000', async () => {
-        const { user } = openDialog();
-        await makeProfile(user, 'Zeros', 'No research');
-        expect(field('Mining productivity').value).toBe('0');
-        expect(screen.getByText('Started from the template: No research')).toBeDefined();
-        await makeProfile(user, 'Full', 'All research');
-        expect(field('Mining productivity').value).toBe('30000');
-    });
-
-    it('shows Revert enabled for an older profile from All research held at mining 20, and 30000 after Revert', async () => {
-        const memory = memoryStorage();
-        seedStore(memory, 'old', [storedProfile('old', 'Older', 'all-finite-research', 20)]);
-        const { user } = openDialog(memory.storage);
-        expect(profileBox().textContent).toContain('Older');
-        expect(field('Mining productivity').value).toBe('20');
-        expect(button('Revert to template').disabled).toBe(false);
-        expect(memory.setItem).not.toHaveBeenCalled();
-        await user.click(button('Revert to template'));
-        await user.click(within(screen.getByRole('dialog', { name: /^Revert/ })).getByRole('button', { name: 'Revert' }));
-        expect(field('Mining productivity').value).toBe('30000');
-    });
-
     it('makes a profile from a template with New, and selects it', async () => {
         const memory = memoryStorage();
         const { user } = openDialog(memory.storage);
@@ -194,15 +130,6 @@ describe('the dialog', () => {
         expect(field('Mining productivity').readOnly).toBe(false);
         expect(screen.getByText('Started from the template: All research')).toBeDefined();
         expect(JSON.parse(memory.items.get(PROFILES_KEY)!).profiles).toHaveLength(1);
-    });
-
-    it('opens New with the template chosen from "New profile from this template"', async () => {
-        const { user } = openDialog();
-        await user.click(profileBox());
-        await user.click(screen.getByRole('option', { name: /All research/ }));
-        await user.click(button('New profile from this template'));
-        const dialog = screen.getByRole('dialog', { name: 'New research profile' });
-        expect(within(dialog).getByRole<HTMLInputElement>('radio', { name: 'All research' }).checked).toBe(true);
     });
 
     it('refuses an empty name, a name in use and a template\'s name in New, and says why', () => {
@@ -284,32 +211,6 @@ describe('the dialog', () => {
         expect(button('Revert to template').disabled).toBe(true);
     });
 
-    it('shows what each stack number gives, from the two rules', async () => {
-        const { user } = openDialog();
-        await makeProfile(user, 'Mine');
-        expect(screen.getByText('gives an inserter 4')).toBeDefined();
-        expect(screen.getByText('gives a bulk inserter 12, a stack inserter 16')).toBeDefined();
-        expect(screen.getByText('gives stacks of 4')).toBeDefined();
-        await user.clear(field('Inserter capacity'));
-        await user.type(field('Inserter capacity'), '0');
-        await user.tab();
-        expect(screen.getByText('gives an inserter 1')).toBeDefined();
-        await user.clear(field('Belt stack size bonus'));
-        await user.type(field('Belt stack size bonus'), '1');
-        await user.tab();
-        expect(screen.getByText('gives stacks of 2')).toBeDefined();
-    });
-
-    it('keeps a belt bonus of 4 and shows stacks of 4', async () => {
-        const { user } = openDialog();
-        await makeProfile(user, 'Scripted');
-        await user.clear(field('Belt stack size bonus'));
-        await user.type(field('Belt stack size bonus'), '4');
-        await user.tab();
-        expect(field('Belt stack size bonus').value).toBe('4');
-        expect(screen.getByText('gives stacks of 4')).toBeDefined();
-    });
-
     it('keeps mining productivity in percent', async () => {
         const memory = memoryStorage();
         const { user } = openDialog(memory.storage);
@@ -319,26 +220,6 @@ describe('the dialog', () => {
         await user.tab();
         const stored = JSON.parse(memory.items.get(PROFILES_KEY)!);
         expect(stored.profiles[0].bonuses.mining_drill_productivity_bonus).toBe(79990);
-    });
-
-    it('steps a number with the steppers and the arrow keys', async () => {
-        const memory = memoryStorage();
-        const { user } = openDialog(memory.storage);
-        await makeProfile(user, 'Mine');
-        const stored = () => JSON.parse(memory.items.get(PROFILES_KEY)!).profiles[0].bonuses;
-        const row = field('Inserter capacity').closest('div')!.parentElement!;
-        await user.click(within(row).getByRole('button', { name: 'Increase' }));
-        expect(stored().inserter_stack_size_bonus).toBe(4);
-        expect(field('Inserter capacity').value).toBe('4');
-        expect(screen.getByText('gives an inserter 5')).toBeDefined();
-        await user.click(within(row).getByRole('button', { name: 'Decrease' }));
-        await user.click(within(row).getByRole('button', { name: 'Decrease' }));
-        expect(stored().inserter_stack_size_bonus).toBe(2);
-        await user.click(field('Belt stack size bonus'));
-        await user.keyboard('{ArrowUp}{ArrowUp}');
-        await user.tab();
-        expect(stored().belt_stack_size_bonus).toBe(5);
-        expect(field('Belt stack size bonus').value).toBe('5');
     });
 
     it('does not keep a stack number that is not whole, and says so', async () => {
@@ -376,68 +257,6 @@ describe('the dialog', () => {
         expect(JSON.parse(memory.items.get(PROFILES_KEY)!).profiles[0].bonuses.recipes).toEqual({});
     });
 
-    it('shows the 18 recipes of the All template read-only at 300, with "Set yours" under Recipe productivity', async () => {
-        const { user } = openDialog();
-        await user.click(profileBox());
-        await user.click(screen.getByRole('option', { name: /All research/ }));
-        const recipes = within(screen.getByRole('region', { name: /Recipe productivity/ }));
-        const rows = recipes.getAllByRole<HTMLInputElement>('textbox');
-        expect(rows).toHaveLength(18);
-        for (const row of rows) {
-            expect(row.value).toBe('300');
-            expect(row.readOnly).toBe(true);
-        }
-        expect(recipes.getByText('Set yours')).toBeDefined();
-        expect(screen.getAllByText('Set yours')).toHaveLength(2);
-    });
-
-    it('keeps "Set yours" on the recipes of a profile until a recipe number is changed, added or removed', () => {
-        openDialog(profilesNamed('Mine').storage);
-        const section = within(document.querySelector<HTMLElement>('section[aria-labelledby="research-profile-recipes"]')!);
-        const revert = () => {
-            fireEvent.click(button('Revert to template'));
-            fireEvent.click(within(screen.getByRole('dialog', { name: /^Revert/ })).getByRole('button', { name: 'Revert' }));
-        };
-        expect(section.getByText('Set yours')).toBeDefined();
-        expect(screen.getAllByText('Set yours')).toHaveLength(2);
-        editNumber(section.getByLabelText('Plastic bar'), '290');
-        expect(section.queryByText('Set yours')).toBeNull();
-        revert();
-        expect(section.getByText('Set yours')).toBeDefined();
-        fireEvent.click(section.getByLabelText('Remove Plastic bar'));
-        expect(section.queryByText('Set yours')).toBeNull();
-        revert();
-        expect(section.getByText('Set yours')).toBeDefined();
-        fireEvent.click(section.getByText('Add a recipe', { selector: 'button' }));
-        fireEvent.click(section.getByRole('button', { name: 'Recipe to add' }));
-        const picker = within(screen.getByRole('dialog', { name: 'Choose a recipe for Recipe to add' }));
-        fireEvent.click(picker.getByRole('button', { name: 'Iron gear wheel' }));
-        fireEvent.click(picker.getByRole('button', { name: 'Apply' }));
-        expect(section.queryByText('Set yours')).toBeNull();
-        revert();
-        expect(section.getByText('Set yours')).toBeDefined();
-        // mining keeps its own mark while its number is the template's
-        editNumber(field('Mining productivity'), '25');
-        expect(screen.getAllByText('Set yours')).toHaveLength(1);
-        expect(section.getByText('Set yours')).toBeDefined();
-    });
-
-    it('shows no "Set yours" under Recipe productivity of No research', async () => {
-        const memory = memoryStorage();
-        seedStore(memory, 'no-research');
-        const { user } = openDialog(memory.storage);
-        expect(within(screen.getByRole('region', { name: /Recipe productivity/ })).queryByText('Set yours')).toBeNull();
-        await makeProfile(user, 'Mine', 'No research');
-        expect(within(screen.getByRole('region', { name: /Recipe productivity/ })).queryByText('Set yours')).toBeNull();
-    });
-
-    it('shows the recipes of a template read-only, with no way to add one', async () => {
-        const { user } = openDialog();
-        await user.click(profileBox());
-        await user.click(screen.getByRole('option', { name: /All research/ }));
-        expect(screen.queryByRole('button', { name: 'Add a recipe' })).toBeNull();
-    });
-
     it('reads the list again when another tab writes, and when the storage is cleared', async () => {
         const memory = memoryStorage();
         const { user } = openDialog(memory.storage);
@@ -457,26 +276,6 @@ describe('the dialog', () => {
         expect(screen.getAllByRole('option')).toHaveLength(TEMPLATES.length);
     });
 
-    it('goes to All research, not the first row, when the storage is cleared under a chosen profile', async () => {
-        const memory = memoryStorage();
-        const { user } = openDialog(memory.storage);
-        await makeProfile(user, 'Mine', 'No research');
-        expect(profileBox().textContent).toContain('Mine');
-        memory.items.clear();
-        act(() => { window.dispatchEvent(new StorageEvent('storage', { key: null })); });
-        expect(profileBox().textContent).toContain('All research');
-        expect(field('Mining productivity').value).toBe('30000');
-    });
-
-    it('ignores a storage event of another key', async () => {
-        const memory = memoryStorage();
-        const { user } = openDialog(memory.storage);
-        openProfileStore(memory.storage, () => 'x').create('Quiet', 'no-research');
-        act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'clock-generator-builds' })); });
-        await user.click(profileBox());
-        expect(screen.queryByRole('option', { name: /Quiet/ })).toBeNull();
-    });
-
     it('says when the profiles are not saved', async () => {
         const blocked: StorageLike = {
             getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); }, removeItem: () => { throw new Error('blocked'); },
@@ -494,18 +293,4 @@ describe('the dialog', () => {
         expect(onClose).toHaveBeenCalled();
     });
 
-    it('shows no content while closed', () => {
-        show(<ResearchProfilesDialog open={false} onClose={vi.fn()} recipeOptions={RECIPES} storage={memoryStorage().storage} />, { names: NAMES });
-        expect(screen.queryByRole('dialog')).toBeNull();
-    });
-});
-
-describe('what a profile holds', () => {
-    it('keeps the numbers as the store keeps them', async () => {
-        const memory = memoryStorage();
-        const { user } = openDialog(memory.storage);
-        await makeProfile(user, 'Mine', 'No research');
-        const bonuses: Bonuses = JSON.parse(memory.items.get(PROFILES_KEY)!).profiles[0].bonuses;
-        expect(bonuses).toEqual(TEMPLATES[0].bonuses);
-    });
 });

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { screen, within } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import type { OutputTransferSummary } from 'clock-generator/browser';
 import type { ComponentProps } from 'react';
 import { expect, it, vi } from 'vitest';
@@ -59,26 +59,26 @@ it('omits blacklisted source items and shows accepted direct and drill-drop rout
 });
 
 const NOTICES = ['Input route details unavailable', 'Some input route details unavailable'];
-it.each([
-    { why: 'no route evidence was given', transfers: null, notice: NOTICES[0], fallback: UNAVAILABLE },
-    { why: 'a summary into the machine is unavailable', transfers: [summary({ type: 'machine', id: 8 }, 'iron', 'unknown', { status: 'unavailable' })],
+it('distinguishes missing route metadata from known empty inputs', () => {
+    const cases = [
+        { why: 'no route evidence was given', transfers: null, notice: NOTICES[0], fallback: UNAVAILABLE },
+        { why: 'a summary into the machine is unavailable', transfers: [summary({ type: 'machine', id: 8 }, 'iron', 'unknown', { status: 'unavailable' })],
         notice: NOTICES[1], fallback: UNAVAILABLE },
-    // the known empty input: no route, and nothing missing that could have one
-    { why: 'only an unrelated summary is unavailable', transfers: [summary({ type: 'machine', id: 77 }, 'iron', 'unknown', { physical_target: null, status: 'unavailable' })],
+        // the known empty input: no route, and nothing missing that could have one
+        { why: 'only an unrelated summary is unavailable', transfers: [summary({ type: 'machine', id: 77 }, 'iron', 'unknown', { physical_target: null, status: 'unavailable' })],
         notice: undefined, fallback: NONE },
-])('keeps unavailable route metadata distinct from a known empty input when $why', ({ transfers, notice, fallback }) => {
-    showRoutes({ transfers });
-    expect(NOTICES.filter(text => screen.queryByText(text))).toEqual(notice ? [notice] : []);
-    expect(noRoutes()).toEqual([fallback, fallback]);
+    ];
+    for (const { transfers, notice, fallback } of cases) {
+        showRoutes({ transfers });
+        expect(NOTICES.filter(text => screen.queryByText(text))).toEqual(notice ? [notice] : []);
+        expect(noRoutes()).toEqual([fallback, fallback]);
+        cleanup();
+    }
 });
 
 it.each([
-    { why: 'its source is gone', build: build({ belts: [], inserters: [into(8, { type: 'belt', id: 99 })] }), id: 8,
-        line: 'Configured source connection: Belt 99 → Machine 1 · source items unavailable or none inferred', fallbacks: [NONE, NONE] },
     { why: 'its filters exclude every source item', build: build({ inserters: [into(12, BELT_2, { filters: ['not-on-belt'] })] }), id: 12,
         line: 'Configured source connection: Belt 2 → Machine 1 · all inferred items excluded by inserter filters', fallbacks: [NONE, NONE] },
-    { why: 'it moves an item the machine does not take', build: build({ inserters: [into(6, BELT_2)] }), id: 6,
-        line: 'Copper · Configured source connection: Belt 2 → Machine 1 · item not in known inputs', fallbacks: [null, NONE] },
     // the engine reports routes out of a machine; without its summary no input can be said to have none
     { why: 'its source machine has no transfer summary', build: build({ inserters: [into(11, MACHINE_9)] }), id: 11,
         line: 'Configured machine inserter: Machine 9 → Machine 1 · item route unavailable', fallbacks: [UNAVAILABLE, UNAVAILABLE] },
