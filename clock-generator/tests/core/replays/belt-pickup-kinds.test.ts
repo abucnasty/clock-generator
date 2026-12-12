@@ -453,6 +453,12 @@ describe("the table of the belt pickups that the simulator runs", () => {
             expect(hands).toEqual([{ item: "nutrients", hand: 16 }]);
             made.inserters[0].filters = ["nutrients"];
             expect(validateInserterCoverage(made)).toContainEqual(expect.objectContaining({ kind: "missing_input_inserter", item_name: "nutrients" }));
+            if (throughBuffer) {
+                expect(() => askPartsOfConfig(made, [])).toThrow("Inserter 1's blacklist excludes every item on Belt 1. No item reaches Chest 3.");
+                const { build } = askPartsOfConfig(made, [], { any_belt_pickup: true });
+                expect(build.inserters.find(arm => arm.id === "inserter:1")?.hands).toEqual([]);
+                return;
+            }
             expect(askPartsOfConfig(made, []).build.inserters.find(arm => arm.id === "inserter:1")?.hands).toEqual([]);
         });
         const cases: [name: string, config: Config, runs: boolean, outcome: string][] = [
