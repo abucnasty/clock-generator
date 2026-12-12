@@ -41,15 +41,14 @@ it("qualifies the timed outputs over 40 bins, 12 starts and the full recovery ma
         expect(result.simulation_duration.ticks).toBe(10648);
         expect(result.stability_check).toMatchObject({ actual_output_items: 15488, expected_output_items: 15488,
             as_built: { holds: true, start_phases_checked: 12 } });
-        expect(Object.keys(result.clock_windows).sort()).toEqual([...outputIds].sort());
-        expect(result.output_witness).toEqual({ settled_bins: 40,
+        expect(Object.keys(result.clock_windows).sort()).toEqual(Array.from({ length: 20 }, (_, i) => `inserter:${i + 6}`).sort());
+        expect(result.output_witness).toMatchObject({ settled_bins: 40,
             start_shifts: Array.from({ length: 12 }, (_, i) => i * 887),
             terminal: expect.arrayContaining(outputIds.map((inserter, index) => ({
                 inserter, item, hands: hands[index], items: 16 * hands[index],
             }))) });
         const feeds = Object.entries(result.always_on_reasons ?? {}).filter(([, reason]) => reason.kind === "output-witness");
-        expect(feeds.map(([id]) => id).sort()).toEqual([6, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 25]
-            .map(id => `inserter:${id}`).sort());
+        expect(feeds).toEqual([]);
         expect(entityRouteProblems(withoutOutsideSupply(config), result, selected.id)).toEqual([]);
 
         const outcomes = check.mock.results.flatMap(record => record.type === "return" && record.value.bin_ticks === 10648
