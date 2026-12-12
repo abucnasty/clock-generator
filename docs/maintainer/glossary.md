@@ -634,6 +634,6 @@ The part of the clock generator a changelog entry is about: `simulation` (how th
 
 **Job**:
 One unit of a GitHub Actions workflow, named under the workflow's `jobs:` key (`release`, `production`, `preview`,
-`publish-sidecar`, `tests`). A maintainer term. STE does not approve job (n) (WORK); the game uses "job" for
+`tests`). A maintainer term. STE does not approve job (n) (WORK); the game uses "job" for
 construction robot work: not this meaning.
 _Avoid_: work (for a job)

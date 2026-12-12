@@ -3,8 +3,8 @@
 The clock generator's documentation, in two DITA maps:
 
 - [`user/user.ditamap`](user/user.ditamap): for users, who make clocks for their builds.
-- [`maintainer/maintainer.ditamap`](maintainer/maintainer.ditamap): for maintainers and agents, who change the generator,
-  the site or the sidecar.
+- [`maintainer/maintainer.ditamap`](maintainer/maintainer.ditamap): for maintainers and agents, who change the generator
+  or the site.
 
 A topic that both maps need goes in `shared/`, and both maps link to it.
 
@@ -27,14 +27,14 @@ nouns and technical verbs, short sentences (20 words in a procedure, 25 in a des
 The words of the clock generator, and the words they replace, are in the [glossary](maintainer/glossary.md). Use its
 terms only. The user guide does not use the terms that the glossary marks for maintainers.
 
-Labels on the screen are in bold, exactly as the site, the sidecar or the game shows them: **Paste from Factorio**,
+Labels on the screen are in bold, exactly as the site or the game shows them: **Paste from Factorio**,
 **Export**, **Enable if**.
 
 ## Checks
 
 The "Docs checks" job of CI runs these, from `clock-generator/`:
 
-- `npm run test:docs`: each bold label in `user/` is a string of `clock-generator-ui/src` or of the sidecar's `locale/`,
+- `npm run test:docs`: each bold label in `user/` is a string of `clock-generator-ui/src`,
   or a label of Factorio in [`game-labels.tsv`](game-labels.tsv). Add a game label to that list with its locale key;
   `npm run docs:game-labels` checks the list against an installed Factorio 2.1. `test:docs` also checks that each
   relative link in the repository's tracked Markdown files names a file or folder that exists. Anchors are not checked.
@@ -46,5 +46,3 @@ The "Docs checks" job of CI runs these, from `clock-generator/`:
 
 Do not edit a generated file. Change its source, run its command and commit the result; with `-- --check`, the command
 shows the difference instead.
-
-The Sidecar notice in `clock-generator-sidecar/PORTAL.md` is hand-written and pasted into the portal after a release.

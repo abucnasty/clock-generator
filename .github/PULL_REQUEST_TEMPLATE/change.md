@@ -14,5 +14,5 @@ factorio: {what ran, or not run}
 **Affects:** {whose builds, saved configs, CI time, or none}
 
 **Blast:** {zero-change | N jobs moved, listed | selective: jobs | not run: reason}
-**Changelog:** {CHANGELOG.md | sidecar}: {the exact entry}, or none: no user impact
-**Version:** {generator version | sidecar version | both | none}
+**Changelog:** {CHANGELOG.md}: {the exact entry}, or none: no user impact
+**Version:** {generator version | none}

@@ -123,7 +123,7 @@ function recipeGroupOf(machines: readonly MachineConfiguration[], target?: strin
 
 /**
  * The final product of these machines and what they make of it at their maximum. The recipe-only rule is mirrored
- * in the sidecar mod (`clock-generator-sidecar/scripts/suggested-target.lua`). A raw paste can also prove internal items.
+ * in the recorder mod (`clock-generator-recorder/scripts/describe/suggested-target.lua`). A raw paste can also prove internal items.
  *
  * 1. The machines are grouped by recipe. Skip unknown recipes and recipes without a countable product.
  * 2. A recipe's product is its main product (`RecipeMetadata.output`).
@@ -182,7 +182,7 @@ function eligibleRecipeGroups(groups: readonly RecipeGroup[], internalItems: Rea
  * or a second belt leaves the product off this belt. The lanes are those of the lane rule of one unit's drops
  * (`dropLanesOf`), each at its own stack size.
  *
- * The rule is mirrored in the sidecar mod (`clock-generator-sidecar/scripts/suggested-target.lua`); change both together.
+ * The rule is mirrored in the recorder mod (`clock-generator-recorder/scripts/describe/suggested-target.lua`); change both together.
  */
 function outputBeltOf(product: string, machines: readonly MachineConfiguration[], outputs: PastedOutputs): { belt_id: number; items_per_second: number } | null {
     const making = machines.filter(machine => outputs.target_producers?.has(machine.id) ?? pastedMachineFacts(machine)?.output_item === product);

@@ -31,7 +31,6 @@
  "src/config/pickup-out-of-scope.test.ts": 0.1,
  "src/config/repeated-unit-conversion.test.ts": 0.1,
  "src/config/side-loaded-drop.test.ts": 1.0,
- "src/config/sidecar-selection-filters.test.ts": 0.1,
  "src/config/suggested-target.test.ts": 0.1,
  "src/crafting/alternative-tasks.test.ts": 47.1,
  "src/crafting/always-enabled-override.test.ts": 7.2,
@@ -333,6 +332,5 @@
  "tests/scripts/release-workflow.test.ts": 0.1,
  "tests/scripts/run-suite.test.ts": 0.5,
  "tests/scripts/scaffold-of.test.ts": 0.1,
- "tests/sidecar/lane-ends.test.ts": 0.1,
- "tests/sidecar/selection-filters.test.ts": 0.1
+ "tests/sidecar/lane-ends.test.ts": 0.1
 }

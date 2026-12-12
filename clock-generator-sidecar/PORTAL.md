@@ -1,1 +1,0 @@
-This mod is deprecated and is no longer supported. The clock generator site no longer reads its exports. To use the clock generator, copy your build as a blueprint in Factorio and paste it on https://clock.abucnasty.dev. You can remove this mod.

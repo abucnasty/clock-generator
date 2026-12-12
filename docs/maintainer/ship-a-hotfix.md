@@ -12,9 +12,9 @@ then.
 
 - The latest tag exists, and it was made by a release after the pull request that added this route. A push runs the
   workflow file of the pushed commit. A tag that is older does not have the gate.
-- The `release.yml` of the latest tag has the `if` lines of the `production` and `sidecar` jobs with `!cancelled()`. A tag
-  that is older skips both jobs when the `tests` job did not start because a pull request passed the tests. If the tag
-  is older, copy the two `if` lines from `master` into the fix (step 3). Then the merge runs the new lines.
+- The `release.yml` of the latest tag has the `if` line of the `production` job with `!cancelled()`. A tag
+  that is older skips the job when the `tests` job did not start because a pull request passed the tests. If the tag
+  is older, copy the `if` line from `master` into the fix (step 3). Then the merge runs the new line.
 - You can make a branch and a pull request. abucnasty merges both pull requests.
 
 ## Procedure
@@ -35,7 +35,7 @@ then.
    `package-lock.json` files. Add the section of the version, with the date, to `CHANGELOG.md`. The entry is under
    Fixed.
 
-4. Do not make the record again, as in step 6 of [Release a version](release-a-version.md). The patch bump moves no
+4. Do not make the record again, as in step 5 of [Release a version](release-a-version.md). The patch bump moves no
    file in `clock-generator/record/`.
 
 5. Open a pull request into `hotfix/<version>`. Give it the title `hotfix: <version>, <summary>` and use the template
@@ -53,12 +53,11 @@ then.
 ## Result
 
 The merge in step 6 starts `release.yml` on `hotfix/<version>`. After the tests, the gate shows `hotfix`. The `release` job
-makes the tag and the GitHub release, and the `production` job deploys the tag to production. If the sidecar version is
-new, the `sidecar` job uploads it. These jobs start also when the `tests` job did not start because a pull request passed
+makes the tag and the GitHub release, and the `production` job deploys the tag to production. This job starts also when the `tests` job did not start because a pull request passed
 the tests on the same files. `master` has the fix and the version after step 7.
 
 ## Related information
 
 - [Release a version](release-a-version.md)
-- [How the site and the sidecar are published](site-and-sidecar-publishing.md)
+- [How the site is published](site-and-sidecar-publishing.md)
 - [Releasing](../../CONTRIBUTING.md#releasing) in CONTRIBUTING.md

@@ -6,7 +6,7 @@
 
 {one line per merged pull request, from `git log --first-parent --format='- %s' <last tag>..`}
 
-**Version and date:** {generator version and sidecar version, the changelog section dated}
+**Version and date:** {generator version, the changelog section dated}
 
 ## Checklist
 
@@ -14,7 +14,6 @@
 - [ ] Generator bumped in `clock-generator` and `clock-generator-ui`, with both lock files
 - [ ] Changelog section dated
 - [ ] Record unchanged: the pull request changes no file in `clock-generator/record/`
-- [ ] Sidecar bumped in `info.json` and `changelog.txt`, or not shipping
 
 ## Impact
 

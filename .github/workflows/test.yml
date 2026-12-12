@@ -12,7 +12,6 @@ name: Test
 # release.yml calls this workflow and does nothing unless it passes; a release runs the generation tests too. It skips the
 # call when a pull request of this repository already passed this workflow on the same tree: the `changes` job records the
 # tree of each pull request as an artifact for that (see release.yml).
-# publish-sidecar.yml does not call it: the tests of the release cover the sidecar.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -33,8 +32,8 @@ permissions:
   contents: read
 
 # A new run of a pull request replaces the one before it. Any other run is a group of its own: a called run has the
-# github context of its caller (its event, ref and run id), and grouped by ref the tests of a release and of the
-# sidecar for the same push to master, or a run by hand on master, would cancel each other and skip what waits for them.
+# github context of its caller (its event, ref and run id), and grouped by ref the tests of a release for a push
+# to master and the tests of a run by hand on master would cancel each other and skip what waits for them.
 concurrency:
   group: test-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
@@ -236,7 +235,7 @@ jobs:
           echo "The code checks and the unit tests passed in every shard." | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The documentation checks: the generated configuration file fields topic matches the engine's ConfigSchema, and every
-  # bold label of the user topics is a string of the site, of the sidecar or of docs/game-labels.tsv. They run on every pull request
+  # bold label of the user topics is a string of the site or of docs/game-labels.tsv. They run on every pull request
   # and every call, documentation only or not: a change to a topic, to the schema or to a label can break them. On a
   # pull request, the Markdown lines it adds use none of the glossary's Avoid words.
   docs:
