@@ -62,7 +62,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Fixed
 - simulation: machines start crafting at the correct time when fed directly by mining drills
-- generation: adjust drill clock windows for machines that craft before the drill refills
+- generation: drills feeding a machine directly get shorter windows in some clocks
 - ui: Check explains how to fix inserters that pick up nothing for an infinity chest
 - ui: pasting asks what a belt lane carries when only a circuit-set machine feeds it
 - ui: the paste dialog marks belt lane items unknown when it cannot ask about them
