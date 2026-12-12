@@ -69,6 +69,9 @@ it("runs every public retry on the caller's current recipe data, including after
         readFile(ConfigPaths.ELECTRIC_FURNACE_20, "utf8"),
     ]);
     const expected = readCommittedJson<any>(path.join(__dirname, "fixtures/historical-public-furnace-data.json.zst"));
+    const repeats = readCommittedJson<Record<"4" | "5", ReturnType<typeof projection>["alternatives"][number]>>(
+        path.join(__dirname, "fixtures/public-furnace-lcm-repeats.json.zst"),
+    );
     const data: FactorioData = JSON.parse(dataText);
     const recipe = data.recipe["electric-furnace"];
     const energy = recipe.energy_required;
@@ -85,19 +88,24 @@ it("runs every public retry on the caller's current recipe data, including after
     // Crafting before the drills refill adds one prepare tick per shifted start.
     expect(shifted).toEqual(expected.shifted);
     // The drills can also finish refilling one tick earlier after a craft starts.
-    expect(projection(atFive)).toEqual(withElapsedRecovery(expected["5"], {
+    const expectedAtFive = withElapsedRecovery(expected["5"], {
         takt_batches_observed: 864,
         euclidean_swings: 864,
-    }));
+    });
+    expectedAtFive.alternatives.push(repeats["5"]);
+    expect(projection(atFive)).toEqual(expectedAtFive);
     expect(runBackendCounts()?.answered.seam).toBeGreaterThan(0);
 
     Object.defineProperty(recipe, "energy_required", { configurable: true, enumerable: true, writable: true, value: 4 });
     FactorioDataService.initialize(data);
-    expect(projection(generateClockAlternatives(config))).toEqual(withElapsedRecovery(expected["4"], {
+    const expectedAtFour = withElapsedRecovery(expected["4"], {
         takt_batches_observed: 864,
         euclidean_swings: 2592,
         coordinated_sources: 864,
-    }));
+    });
+    // At four seconds the repeat is listed before Coordinated Sources, which still wins.
+    expectedAtFour.alternatives.splice(5, 0, repeats["4"]);
+    expect(projection(generateClockAlternatives(config))).toEqual({ ...expectedAtFour, selected_index: 6 });
     expect(runBackendCounts()?.answered.seam).toBeGreaterThan(0);
 
     recipe.energy_required = 6;

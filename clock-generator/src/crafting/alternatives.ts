@@ -667,22 +667,26 @@ function lcmRepeatDefinitions(config: Config, context: ClockAlternativeContext, 
             repeat_lcm: lcm,
             planned_on,
             run: () => {
-                const preservesPlan = (result: BlueprintGenerationResult) => result.simulation_duration.ticks === ticks
-                    && result.computed_lcm === computed_lcm && plannedTerminalSwingCount(result.output_cycle_plan) === terminal_swing_count;
+                const requireRepeatPlan = (result: BlueprintGenerationResult) => {
+                    const planned_ticks = result.simulation_duration.ticks;
+                    const planned_swings = plannedTerminalSwingCount(result.output_cycle_plan) ?? null;
+                    if (planned_ticks === ticks && result.computed_lcm === computed_lcm && planned_swings === terminal_swing_count) return;
+                    throw new CodedError("The longer repeat did not preserve the primary output cycle plan.", reasonOf("lcm_repeat_plan_changed", {
+                        expected_ticks: ticks, planned_ticks,
+                        expected_swings: terminal_swing_count, planned_swings,
+                        expected_computed_lcm: computed_lcm, planned_computed_lcm: result.computed_lcm,
+                    }));
+                };
                 if (plan.primary_plan !== undefined && quiet.shared_windows !== true
                     && quiet.lane_hand_room !== "never" && quiet.lane_hand_room !== "inside") {
                     const unchecked = uncheckedRepeatWindows(planned_on, quiet);
-                    if (!preservesPlan(unchecked)) {
-                        throw new Error("The longer repeat did not preserve the primary output cycle plan.");
-                    }
+                    requireRepeatPlan(unchecked);
                     if (tilesPrimary(plan.primary_plan, unchecked, context.window_cycle_ticks, multiplier)) throw TILED_LCM_REPEAT;
                 }
                 const result = generateClockForConfig(planned_on, {
                     ...quiet, takt_window_room: { call: "higher_swings", swings: terminal_swing_count },
                 });
-                if (!preservesPlan(result)) {
-                    throw new Error("The longer repeat did not preserve the primary output cycle plan.");
-                }
+                requireRepeatPlan(result);
                 // A different drill pulse alone does not justify a longer clock for a container-fed build.
                 if (tilesPrimary(plan.primary, result, context.window_cycle_ticks, multiplier, containerDrills)) throw TILED_LCM_REPEAT;
                 return { ...result, used_terminal_swing_count: terminal_swing_count };

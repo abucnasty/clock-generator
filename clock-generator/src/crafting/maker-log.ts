@@ -36,6 +36,8 @@ export const MAKER_REASON_CODES = {
     fractional_swings_over_limit: ["sub_cycle", "swings_required", "swings_max", "total_swings", "cycle_multiplier"],
     output_share_limit: ["hands_required", "window_cycle_ticks"],
     observed_window_cycle_limit: ["window_cycle_ticks", "limit_ticks"],
+    lcm_repeat_plan_changed: ["expected_ticks", "planned_ticks", "expected_swings", "planned_swings",
+        "expected_computed_lcm", "planned_computed_lcm"],
     takt_output_hands: ["stage", "cycle", "terminal_swing_count", "window_cycle_ticks", "inserter", "item",
         "allowed_hands", "allowed_items", "started", "picked", "dropped", "first_excess_tick"],
     takt_witness_unproved: ["cause", "inserter", "shift"],

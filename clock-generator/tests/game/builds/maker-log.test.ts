@@ -97,6 +97,22 @@ describe('the maker log of a blast job', () => {
         expect(events.filter(it => it.event === 'not_made').length).toBe(result.not_made.length);
     });
 
+    it('keeps the maker identities and reports the planned periods of the refused LCM repeats', () => {
+        const refused = result.not_made.filter(clock => clock.id.startsWith('lcm-'));
+        const reason = 'The longer repeat did not preserve the primary output cycle plan.';
+        expect(refused).toEqual([
+            { id: 'lcm-18', label: 'Takt Batches, 2× repeat', reason },
+            { id: 'lcm-27', label: 'Takt Batches, 3× repeat', reason },
+        ]);
+        const logged = events.filter(event => event.event === 'not_made' && refused.some(clock => clock.id === event.id));
+        const common = { code: 'lcm_repeat_plan_changed', expected_swings: 1, planned_swings: 1,
+            expected_computed_lcm: 9, planned_computed_lcm: 9 };
+        expect(logged.map(({ id, reason }) => ({ id, reason }))).toEqual([
+            { id: 'lcm-18', reason: { ...common, expected_ticks: 108, planned_ticks: 972 } },
+            { id: 'lcm-27', reason: { ...common, expected_ticks: 162, planned_ticks: 1458 } },
+        ]);
+    });
+
     it('has a timetable and a ledger for each listed clock, and a ledger that adds up to the wakeups the record holds', () => {
         const clocks = events.filter(it => it.event === 'clock');
         const ids = clocks.map(it => it.id);
