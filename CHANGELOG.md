@@ -12,6 +12,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ## [Unreleased]
 
 ### Added
+- ui: scrub Flow replay by tick and inspect entity details while the build fits the view
 - generation: offer clocks with timed outputs and supply inserters when other clocks fall short
 - generation: set a molten metal rate for connected melting and casting foundries
 - ui: block blueprint imports that keep or depend on machines with installed quality modules
