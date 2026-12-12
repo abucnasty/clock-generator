@@ -27,7 +27,8 @@ local function molten(amount)
     return {name = fluid, amount = amount, temperature = prototypes.fluid[fluid].default_temperature}
 end
 
-local function place_copy(name)
+local function place_copy(name, cell)
+    local blueprint = cell and cell.blueprint or plan.blueprint
     local surface = game.create_surface("fluid-rate-" .. name,
         name == "draw" and {width = 128, height = 224} or {width = 96, height = 64})
     surface.generate_with_lab_tiles = true
@@ -35,7 +36,7 @@ local function place_copy(name)
     surface.force_generate_chunk_requests()
     local force = game.create_force("fluid-rate-" .. name)
     for _, key in ipairs{"bulk_inserter_capacity_bonus", "inserter_stack_size_bonus", "belt_stack_size_bonus", "mining_drill_productivity_bonus"} do
-        force[key] = plan.research[key]
+        force[key] = cell and cell.arm_research[key] or plan.research[key]
     end
     local function place(def)
         return assert(surface.create_entity{
@@ -43,10 +44,11 @@ local function place_copy(name)
             mirror = def.mirror or false, force = force, quality = def.quality or "normal",
         }, name .. ": failed to place " .. def.name)
     end
-    if plan.blueprint.tiles then surface.set_tiles(plan.blueprint.tiles, true, false, false, false) end
+    if blueprint.tiles then surface.set_tiles(blueprint.tiles, true, false, false, false) end
     local entities, numbers = {}, {}
     local function place_fixture_entity(def)
-        local entity = place(def)
+        local entity = cell and def.recipe
+            and place{name = def.name, position = def.position, mirror = def.mirror, quality = def.quality} or place(def)
         entities[def.entity_number] = entity
         numbers[entity.unit_number] = def.entity_number
         if def.recipe then
@@ -74,11 +76,15 @@ local function place_copy(name)
         end
     end
     -- Place the endpoints first so the arms can bind them during placement.
-    for _, def in ipairs(plan.blueprint.entities) do
-        if def.name ~= "bulk-inserter" then place_fixture_entity(def) end
+    local function is_arm(def)
+        if cell then return endpoints[def.entity_number] ~= nil end
+        return def.name == "bulk-inserter"
     end
-    for _, def in ipairs(plan.blueprint.entities) do
-        if def.name == "bulk-inserter" then place_fixture_entity(def) end
+    for _, def in ipairs(blueprint.entities) do
+        if not is_arm(def) then place_fixture_entity(def) end
+    end
+    for _, def in ipairs(blueprint.entities) do
+        if is_arm(def) then place_fixture_entity(def) end
     end
     -- Keep the fixture's sink chest and endpoint. Retain plates so its inventory independently verifies deliveries.
     entities[ids.sink].remove_unfiltered_items = false
@@ -89,14 +95,14 @@ local function place_copy(name)
     power.power_production = 10000000
     power.power_usage = 0
     power.energy = power.electric_buffer_size
-    return {name = name, surface = surface, force = force, place = place, entities = entities, numbers = numbers, pole = right, left = left, power = power,
+    return {name = name, cell = cell, surface = surface, force = force, place = place, entities = entities, numbers = numbers, pole = right, left = left, power = power,
         melter = entities[10], caster = entities[30], pipe = entities[20], last_arm = {}}
 end
 
 local function install_clock(copy)
     local inventory = game.create_inventory(1)
     local stack = inventory[1]
-    assert(stack.import_stack(plan.clock) >= 0 and stack.is_blueprint_setup(), "cannot import the pinned clock blueprint")
+    assert(stack.import_stack(copy.cell and copy.cell.clock or plan.clock) >= 0 and stack.is_blueprint_setup(), "cannot import the pinned clock blueprint")
     local ghosts = stack.build_blueprint{
         surface = copy.surface, force = copy.force, position = {x = 5, y = 7}, build_mode = defines.build_mode.forced,
     }
@@ -104,6 +110,7 @@ local function install_clock(copy)
     inventory.destroy()
     assert(#ghosts == total, "clock blueprint did not place all ghosts")
     local wired, combinators = {}, {}
+    copy.gates = {}
     for _, ghost in ipairs(ghosts) do
         local tags = ghost.tags or {}
         local _, entity = ghost.revive{raise_revive = true}
@@ -123,6 +130,7 @@ local function install_clock(copy)
             behavior.circuit_enable_disable = true
             behavior.circuit_condition = {first_signal = {type = "virtual", name = "signal-anything"}, comparator = ">", constant = 0}
             wired[id] = true
+            copy.gates[id] = entity
         end
     end
     assert(copy.counter, "exported clock counter is missing")
@@ -193,13 +201,15 @@ local function topology(copy)
 end
 
 local function verify_fixture(copy, layout)
+    local blueprint = copy.cell and copy.cell.blueprint or plan.blueprint
     local network = copy.pole.electric_network_id
     local read = { research = {}, machines = {}, arms = {}}
     for _, key in ipairs{"bulk_inserter_capacity_bonus", "inserter_stack_size_bonus", "belt_stack_size_bonus", "mining_drill_productivity_bonus"} do
         read.research[key] = copy.force[key]
-        assert(read.research[key] == plan.research[key], "fixture research differs")
+        local expected = copy.cell and copy.cell.arm_research[key] or plan.research[key]
+        assert(read.research[key] == expected, "fixture research differs")
     end
-    for _, def in ipairs(plan.blueprint.entities) do
+    for _, def in ipairs(blueprint.entities) do
         if def.recipe then
             local entity = copy.entities[def.entity_number]
             local recipe, quality = entity.get_recipe()
@@ -219,11 +229,17 @@ local function verify_fixture(copy, layout)
         local target = arm.drop_target and copy.numbers[arm.drop_target.unit_number]
         local row = {source = source, target = target, hand = arm.inserter_target_pickup_count, network = arm.electric_network_id,
             energy = arm.energy, quality = arm.quality.name}
-        assert(source == endpoints[id][1] and target == endpoints[id][2] and row.hand == stack_sizes[i]
+        local hand = i == 1 and copy.cell and copy.cell.hand or stack_sizes[i]
+        if i == 2 and copy.cell then hand = copy.cell.calcite_hand or hand end
+        if copy.cell then
+            row.prototype = arm.name
+            assert(row.prototype == (i == 1 and copy.cell.prototype or "bulk-inserter"), "inserter prototype differs: #" .. id)
+        end
+        assert(source == endpoints[id][1] and target == endpoints[id][2] and row.hand == hand
             and row.network == network and row.energy > 0 and row.quality == "normal", "inserter profile differs: #" .. id)
         read.arms[i] = row
     end
-    layout.verified, layout.hardware, layout.clock = true, read, {scheduled = plan.scheduled}
+    layout.verified, layout.hardware, layout.clock = true, read, {scheduled = plan.scheduled, start_offset = copy.cell and copy.cell.offset}
 end
 
 local function read_fluid(value)
@@ -412,18 +428,46 @@ local function threshold_sample(cell, offset, network)
     end
 end
 
+local function read_counter(copy)
+    return copy.counter.get_signal({type = "virtual", name = "signal-clock"}, defines.wire_connector_id.combinator_output_green)
+end
+
 local function sample(copy)
     local arms = {}
-    for i, id in ipairs(arm_ids) do arms[i] = arm_state(copy.entities[id], copy.last_arm[i]) end
+    for i, id in ipairs(arm_ids) do
+        local arm = arm_state(copy.entities[id], copy.last_arm[i])
+        if copy.cell and copy.gates[i] then
+            local signal = {type = "item", name = i == 1 and ore or "calcite"}
+            arm.gate = copy.gates[i].get_signal(signal, defines.wire_connector_id.combinator_output_green) > 0
+        end
+        arms[i] = arm
+    end
     copy.last_arm = arms
     local sink = copy.entities[ids.sink].get_inventory(defines.inventory.chest)
     local left = copy.entities[ids.ore_chest].get_inventory(defines.inventory.chest)
     local right = copy.entities[ids.calcite_chest].get_inventory(defines.inventory.chest)
-    local counter = copy.counter.get_signal({type = "virtual", name = "signal-clock"}, defines.wire_connector_id.combinator_output_green)
+    local period = copy.cell and copy.cell.period or plan.period
+    local counter = read_counter(copy)
+    local delivered, available
+    if copy.cell then
+        local sink_stock = sink.get_item_count(plate)
+        delivered = (copy.plates_drained or 0) + sink_stock
+        local sink_space = sink.get_insertable_count(plate)
+        -- Keep the plate arm free over long witness runs. Count each drain in the delivery ledger.
+        if sink_space < 2 * stack_sizes[3] then
+            assert(sink.remove{name = plate, count = sink_stock} == sink_stock, "could not drain witness plate sink")
+            copy.plates_drained = delivered
+            sink_space = sink.get_insertable_count(plate)
+        end
+        available = sink_space >= stack_sizes[3]
+    else
+        delivered = sink.get_item_count(plate)
+        available = sink.can_insert{name = plate, count = stack_sizes[3]}
+    end
     emit{kind = "sample", copy = copy.name, data = {
-        tick = game.tick, phase = (game.tick - copy.wired) % plan.period, counter = counter,
+        tick = game.tick, phase = (game.tick - copy.wired) % period, counter = counter,
         melter = machine(copy.melter), caster = machine(copy.caster), segment = segment(copy), arms = arms,
-        sink = sink.get_item_count(plate), sink_available = sink.can_insert{name = plate, count = 5},
+        sink = delivered, sink_available = available,
         supply = {left.get_item_count(ore), right.get_item_count("calcite")},
     }}
 end
@@ -482,7 +526,12 @@ local function start(copy)
         copy.caster.set_fluid(1, molten(layout.caster.capacity))
         copy.pipe.set_fluid_segment_fluid(1, molten(layout.segments[1].capacity - 10))
     end
-    install_clock(copy)
+    if copy.cell then
+        layout.clock.installed_tick = copy.wired
+        copy.wired = game.tick
+    else
+        install_clock(copy)
+    end
     copy.melter.disabled_by_script = false
     copy.caster.disabled_by_script = cut == "draw"
     for _, id in ipairs(arm_ids) do copy.entities[id].disabled_by_script = false end
@@ -499,8 +548,50 @@ local function attempt(action)
     end
 end
 
+local function record_witness()
+    local calibration = place_copy("calibration")
+    local copies = {}
+    for _, cell in ipairs(plan.cells) do copies[#copies + 1] = place_copy(cell.id, cell) end
+    local circuit_start = game.tick + plan.setup_ticks
+    local released
+    script.on_nth_tick(1, function()
+        attempt(function()
+            if game.tick < circuit_start then return end
+            if game.tick == circuit_start then
+                calibrate(calibration)
+                for _, copy in ipairs(copies) do install_clock(copy) end
+                return
+            end
+            if not released then
+                for _, copy in ipairs(copies) do
+                    if read_counter(copy) ~= plan.release_counter then
+                        assert(game.tick < circuit_start + plan.circuit_ticks, "witness clocks did not reach the release count together")
+                        return
+                    end
+                end
+                released = game.tick
+                for _, copy in ipairs(copies) do start(copy) end
+                return
+            end
+            local offset = game.tick - released
+            for _, copy in ipairs(copies) do
+                if offset <= copy.cell.ticks then sample(copy) end
+            end
+            if offset == plan.observation_ticks then
+                emit{kind = "end", tick = game.tick}
+                flush()
+                script.on_nth_tick(1, nil)
+            end
+        end)
+    end)
+end
+
 attempt(function()
     emit{kind = "header", tick = game.tick, mods = script.active_mods}
+    if plan.mode == "witness" then
+        record_witness()
+        return
+    end
     local healthy, supply, draw, calibration = place_copy("healthy"), place_copy("supply"), place_copy("draw"), place_copy("calibration")
     local thresholds = place_thresholds(draw)
     local function sample_thresholds(offset)
