@@ -8,7 +8,7 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
-## fix: let single-swing fractional inputs pick up
+## fix: widen single-swing fractional input windows (#1077)
 
 Two jobs select Coordinated Sources as single-swing direct feeds supply the 528-tick Euclidean Swings plan.
 

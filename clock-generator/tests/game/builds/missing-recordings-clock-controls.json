@@ -145,10 +145,10 @@
   },
   "advanced-circuit-240": {
    "recorded": {
-    "pr": 0,
+    "pr": 1077,
     "commit": "bbdaf87fc8609242e74b63c9864a81721c2b5548",
     "frozen_head": "bbdaf87fc8609242e74b63c9864a81721c2b5548",
-    "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24; pr is set when the PR is opened",
+    "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24",
     "clock_sha256": "f7ddab854e061a55525042ad3c58585b9631b7d6b0ffc825eecfc5a2b995b89c",
     "clock_basis": "capture"
    },
@@ -223,10 +223,10 @@
   },
   "advanced-circuit-240-backed-up": {
    "recorded": {
-    "pr": 0,
+    "pr": 1077,
     "commit": "bbdaf87fc8609242e74b63c9864a81721c2b5548",
     "frozen_head": "bbdaf87fc8609242e74b63c9864a81721c2b5548",
-    "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24; pr is set when the PR is opened",
+    "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24",
     "clock_sha256": "f7ddab854e061a55525042ad3c58585b9631b7d6b0ffc825eecfc5a2b995b89c",
     "clock_basis": "capture"
    },
