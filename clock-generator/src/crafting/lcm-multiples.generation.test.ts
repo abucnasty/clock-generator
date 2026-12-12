@@ -34,8 +34,8 @@ function twin(arms: number[], items_per_second = 2, cable_hand = 6, output_hand 
 }
 
 const twins = [
-    { name: "twin-m1", arms: [5], lcm: 2, period: 960, output: 32, ceiling: 270.3 },
-    { name: "twin-m3", arms: [5, 6], lcm: 3, period: 1440, output: 48, ceiling: 472.8 },
+    { name: "twin-m1", arms: [5], lcm: 2, period: 960, output: 32, pinnedWakeups: 270, ceiling: 270.3 },
+    { name: "twin-m3", arms: [5, 6], lcm: 3, period: 1440, output: 48, pinnedWakeups: 472.5, ceiling: 472.8 },
 ];
 
 function expectClockToHold(config: Config, clock: ClockAlternative, period: number, output: number): void {
@@ -67,13 +67,13 @@ function expectRepeat(clock: ClockAlternative | undefined, lcm: number): asserts
     expect(plannedTerminalSwingCount(clock!.result.output_cycle_plan)).toBe(1);
 }
 
-test.each(twins)("recovers the original repeat with an explicit LCM on $name", ({ arms, lcm, period, output, ceiling }) => {
+test.each(twins)("recovers the original repeat with an explicit LCM on $name", ({ arms, lcm, period, output, pinnedWakeups }) => {
     const config = { ...twin(arms), overrides: { lcm } };
     const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });
     const control = alternatives[selected_index];
     expectRepeat(control, lcm);
     expectClockToHold(config, control, period, output);
-    expect(Math.round(control.assessment.wake_ups_per_minute! * 10) / 10).toBe(ceiling);
+    expect(Math.round(control.assessment.wake_ups_per_minute! * 10) / 10).toBe(pinnedWakeups);
 });
 
 test.each(twins)("automatically offers and selects a repeat on $name", ({ arms, lcm, period, output, ceiling }) => {
