@@ -2,44 +2,167 @@
 //! slot a double (integers, booleans and codes converted exactly), -1 for an absent record or a null.
 #![forbid(unsafe_code)]
 
-use crate::belts::Stock;
+use crate::world::belts::{DROP_REACH, OPEN_LANE_TAIL, STACK_SPACING, Stock};
 use crate::world::*;
 
 pub const MAGIC: &[u8; 8] = b"RSIMREC1";
 pub const HEADER_BYTES: usize = 32;
 
-/// The number of slots of one record of the world
-pub fn slots_of(world: &World) -> usize {
+const MIN_TRAFFIC_CAP: usize = 32;
+const MAX_VECTOR_SLOTS: usize = isize::MAX as usize / size_of::<f64>();
+const ROW_TOO_WIDE: &str = "The raw state record row is too wide";
+const CAPTURE_TOO_LARGE: &str = "The raw state recording is too large";
+
+// Leave room for the retention tail, a landing and the spacing comparisons within the region
+// where f64 represents every integral coordinate exactly. An advance past this region can move
+// a stack beyond retention, but cannot round it back into the retained span.
+const PRECISE_SPOT_LIMIT: f64 = ((1_u64 << 53) - 256) as f64;
+
+fn traffic_cap(world: &World) -> Result<usize, String> {
+    let belts = &world.belts;
+    let mut spans: Vec<Option<(f64, f64)>> = vec![None; belts.traffics.len()];
+    let precision_error = |index| format!("Cannot record open lane traffic {index}: geometry exceeds recording precision");
+    let precise_spot = |spot| (-PRECISE_SPOT_LIMIT..=PRECISE_SPOT_LIMIT).contains(&spot);
+    for inserter in &world.inserters {
+        let Drop::Belt { traffics, spot_ticks, .. } = &inserter.drop else { continue };
+        for &index in traffics {
+            let traffic = &belts.traffics[index];
+            if traffic.end_units.is_some() || traffic.output_drop.is_some() {
+                continue;
+            }
+            let spot = traffic.spot_units(*spot_ticks);
+            if !matches!(traffic.speed, 8.0 | 16.0 | 24.0 | 32.0) || !precise_spot(spot) {
+                return Err(precision_error(index));
+            }
+            spans[index] = Some(spans[index].map_or((spot, spot), |(first, last)| (first.min(spot), last.max(spot))));
+        }
+    }
+    let mut cap = belts.traffic_cap.max(MIN_TRAFFIC_CAP);
+    for (index, (traffic, span)) in belts.traffics.iter().zip(spans).enumerate() {
+        if traffic.end_units.is_some() {
+            continue;
+        }
+        // Only a feeder can add positions. Any seed can still be present when it adds its stacks.
+        let mut needed = traffic.positions.len();
+        if let Some((first, last)) = span {
+            let registered = traffic.last_spot_units;
+            let precise_registered = registered == f64::NEG_INFINITY || (precise_spot(registered) && registered.fract() == 0.0);
+            if !precise_registered || traffic.positions.iter().any(|p| p.fract() != 0.0) {
+                return Err(precision_error(index));
+            }
+            // Successful drops are strictly above the first spot minus the reach, and at most
+            // one travel step beyond their spot. Advance retains through the farthest spot's
+            // tail and preserves the minimum gap between newly dropped stacks.
+            let lower = first as i64 - DROP_REACH as i64;
+            let upper = last.max(registered) as i64 + OPEN_LANE_TAIL as i64;
+            let span = (upper - lower) as u64;
+            let gap = traffic.speed.min(STACK_SPACING) as u64;
+            let placed = usize::try_from(1 + span.div_ceil(gap)).map_err(|_| ROW_TOO_WIDE)?;
+            needed = needed.checked_add(placed).ok_or(ROW_TOO_WIDE)?;
+        }
+        cap = cap.max(needed);
+    }
+    Ok(cap)
+}
+
+fn add_slots(slots: &mut usize, count: usize, width: usize) -> Option<()> {
+    *slots = slots.checked_add(count.checked_mul(width)?)?;
+    Some(())
+}
+
+// The width without traffic positions. These columns depend only on the installed world.
+fn fixed_slots(world: &World) -> Option<usize> {
     let items = world.items.len();
     let n = world.inserters.len();
     let mut slots = 1;
-    slots += world.containers.len() * (items + 2);
+    add_slots(&mut slots, world.containers.len(), items.checked_add(2)?)?;
     let b = &world.belts;
-    slots += b.belts.len() * items * 3 + b.lanes.len() * 4 + b.traffics.len() * (3 + b.traffic_cap);
-    slots += b.stock_caps.iter().map(|cap| 3 + 2 * cap).sum::<usize>();
-    for (lane, caps) in b.shared_lanes.iter().zip(&b.shared_caps) {
-        slots += 7 + 2 * caps.stacks + 2 * lane.feeders.len() + 3 + caps.active + caps.taken_at + caps.put_on_at;
+    add_slots(&mut slots, b.belts.len(), items.checked_mul(3)?)?;
+    add_slots(&mut slots, b.lanes.len(), 4)?;
+    add_slots(&mut slots, b.traffics.len(), 3)?;
+    for &cap in &b.stock_caps {
+        slots = slots.checked_add(3)?;
+        add_slots(&mut slots, cap, 2)?;
     }
-    slots += n * 5;
+    for (lane, caps) in b.shared_lanes.iter().zip(&b.shared_caps) {
+        slots = slots.checked_add(10)?.checked_add(caps.active)?.checked_add(caps.taken_at)?.checked_add(caps.put_on_at)?;
+        add_slots(&mut slots, caps.stacks, 2)?;
+        add_slots(&mut slots, lane.feeders.len(), 2)?;
+    }
     for c in &world.containers {
         if let ContainerKind::Slots { slots: cells, .. } = &c.kind {
-            slots += 2 * cells.len();
+            add_slots(&mut slots, cells.len(), 2)?;
         }
         if let ContainerKind::Weight(w) = &c.kind {
-            slots += 2 + 2 * w.slot_cap;
+            slots = slots.checked_add(2)?;
+            add_slots(&mut slots, w.slot_cap, 2)?;
         }
     }
-    slots += world.drills.len() * (4 + items);
+    add_slots(&mut slots, world.drills.len(), items.checked_add(4)?)?;
     if let Some(o) = &world.belts.output_belt {
-        slots += 3 + 2 * o.put_cap + 2;
-        slots += o.lines.iter().map(|l| 2 + 2 * l.cap).sum::<usize>();
+        slots = slots.checked_add(5)?;
+        add_slots(&mut slots, o.put_cap, 2)?;
+        for l in &o.lines {
+            slots = slots.checked_add(2)?;
+            add_slots(&mut slots, l.cap, 2)?;
+        }
     }
     for m in &world.machines {
-        slots += items * 3 + 4 + m.carry.len() + 5 + 5 + if m.burner.is_some() { 4 } else { 0 };
+        add_slots(&mut slots, items, 3)?;
+        slots = slots.checked_add(14 + 4 * usize::from(m.burner.is_some()))?.checked_add(m.carry.len())?;
     }
-    slots += n * (items + 17);
-    slots += 1 + n + 2 + n + n + world.sched.channels.len() * (1 + n) + n + 2;
-    slots
+    add_slots(&mut slots, n, items.checked_add(22)?)?;
+    add_slots(&mut slots, n, 4)?;
+    add_slots(&mut slots, world.sched.channels.len(), n.checked_add(1)?)?;
+    slots.checked_add(5)
+}
+
+struct Layout {
+    slots: usize,
+    traffic_cap: usize,
+}
+
+impl Layout {
+    fn of(world: &World) -> Result<Self, String> {
+        let traffic_cap = traffic_cap(world)?;
+        let mut slots = fixed_slots(world).ok_or(ROW_TOO_WIDE)?;
+        add_slots(&mut slots, world.belts.traffics.len(), traffic_cap).ok_or(ROW_TOO_WIDE)?;
+        if slots > MAX_VECTOR_SLOTS {
+            return Err(ROW_TOO_WIDE.into());
+        }
+        Ok(Self { slots, traffic_cap })
+    }
+
+    fn from_slots(world: &World, slots: usize) -> Result<Self, String> {
+        let fixed = fixed_slots(world).ok_or(ROW_TOO_WIDE)?;
+        if slots > MAX_VECTOR_SLOTS {
+            return Err(ROW_TOO_WIDE.into());
+        }
+        let count = world.belts.traffics.len();
+        let traffic_cap = match slots.checked_sub(fixed) {
+            Some(0) if count == 0 => 0,
+            Some(extra) if count != 0 && extra.is_multiple_of(count)
+                && extra / count >= world.belts.traffic_cap.max(MIN_TRAFFIC_CAP) => extra / count,
+            _ => return Err("The raw state record width does not match the world".into()),
+        };
+        Ok(Self { slots, traffic_cap })
+    }
+
+    fn append(&self, world: &World, out: &mut Vec<f64>) -> Result<(), String> {
+        if let Some(t) = world.belts.traffics.iter().find(|t| t.positions.len() > self.traffic_cap) {
+            return Err(format!("A traffic holds {} stacks, beyond its {} raw record slots", t.positions.len(), self.traffic_cap));
+        }
+        let start = out.len();
+        write_row(world, self.traffic_cap, out);
+        debug_assert_eq!(out.len() - start, self.slots);
+        Ok(())
+    }
+}
+
+/// Measure one row before the capture starts. Use this same width for every call to [record]
+/// and for the [header]; the initial traffic can include stacks outside the feeders' span.
+pub fn slots_of(world: &World) -> Result<usize, String> {
+    Ok(Layout::of(world)?.slots)
 }
 
 fn b(x: bool) -> f64 {
@@ -56,8 +179,37 @@ fn inventory(out: &mut Vec<f64>, inv: &Inventory, items: usize) {
     }
 }
 
-/// Appends the record of the world as it stands
-pub fn record(world: &World, out: &mut Vec<f64>) {
+/// The output of [record], either a standalone row or part of a fixed-width capture.
+pub enum RecordOutput<'a> {
+    Snapshot(&'a mut Vec<f64>),
+    Capture(usize, &'a mut Vec<f64>),
+}
+
+impl<'a> From<&'a mut Vec<f64>> for RecordOutput<'a> {
+    fn from(out: &'a mut Vec<f64>) -> Self {
+        Self::Snapshot(out)
+    }
+}
+
+impl<'a> From<(usize, &'a mut Vec<f64>)> for RecordOutput<'a> {
+    fn from((width, out): (usize, &'a mut Vec<f64>)) -> Self {
+        Self::Capture(width, out)
+    }
+}
+
+/// Append the world as it stands. Pass `&mut out` for a standalone snapshot or
+/// `(width, &mut out)` for a capture, with the width measured once by [slots_of].
+pub fn record<'a>(world: &World, output: impl Into<RecordOutput<'a>>) {
+    let (layout, out) = match output.into() {
+        RecordOutput::Snapshot(out) => (Layout::of(world), out),
+        RecordOutput::Capture(width, out) => (Layout::from_slots(world, width), out),
+    };
+    let layout = layout.unwrap_or_else(|err| panic!("{err}"));
+    out.try_reserve(layout.slots).unwrap_or_else(|err| panic!("{CAPTURE_TOO_LARGE}: {err}"));
+    layout.append(world, out).unwrap_or_else(|err| panic!("{err}"));
+}
+
+fn write_row(world: &World, cap: usize, out: &mut Vec<f64>) {
     let items = world.items.len();
     let n = world.inserters.len();
     let tick = world.tick;
@@ -78,9 +230,7 @@ pub fn record(world: &World, out: &mut Vec<f64>) {
         let m = &lane.motion;
         out.extend_from_slice(&[b(m.tracked), m.gap, b(m.moving), m.at as f64]);
     }
-    let cap = belts.traffic_cap;
     for t in &belts.traffics {
-        assert!(t.positions.len() <= cap, "a traffic holds {} stacks, beyond its {cap} slots", t.positions.len());
         out.extend_from_slice(&[t.tick as f64, t.last_spot_units, t.positions.len() as f64]);
         out.extend((0..cap).map(|k| t.positions.get(k).copied().unwrap_or(-1.0)));
     }
@@ -273,10 +423,14 @@ pub fn header(slots: usize, records: usize) -> Vec<u8> {
 pub fn run(world: &mut World, ticks: u64, recording: Option<&mut Vec<f64>>) -> Result<(), String> {
     match recording {
         Some(out) => {
-            record(world, out);
+            let layout = Layout::of(world)?;
+            let rows = usize::try_from(ticks).ok().and_then(|ticks| ticks.checked_add(1));
+            let slots = rows.and_then(|rows| rows.checked_mul(layout.slots)).ok_or(CAPTURE_TOO_LARGE)?;
+            out.try_reserve_exact(slots).map_err(|err| format!("{CAPTURE_TOO_LARGE}: {err}"))?;
+            layout.append(world, out)?;
             for _ in 0..ticks {
                 crate::step(world)?;
-                record(world, out);
+                layout.append(world, out)?;
             }
         }
         None => {
@@ -291,13 +445,170 @@ pub fn run(world: &mut World, ticks: u64, recording: Option<&mut Vec<f64>>) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::build::{build_of, world_of};
+    use crate::config::{FactorioGameData, RadiusTable, config_of_value};
+    use serde_json::json;
+
+    fn open_lane_world(feeder_positions: &[f64]) -> World {
+        let data: FactorioGameData = serde_json::from_str(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json"
+        ))).unwrap();
+        let chest = |id| json!({"id": id, "type": "buffer-chest", "storage_size": 48,
+            "item_filter": "iron-plate", "prototype": "steel-chest"});
+        let mut chests = vec![chest(1)];
+        let mut inserters = Vec::new();
+        for (k, position) in feeder_positions.iter().enumerate() {
+            let id = k + 2;
+            chests.push(chest(id));
+            inserters.push(json!({"id": id, "source": {"type": "chest", "id": id},
+                "sink": {"type": "belt", "id": 1, "drop": {"lane": 1, "position": position}},
+                "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16}));
+        }
+        let config = config_of_value(json!({
+            "setpoint": {"item": "iron-plate", "items_per_second": 1, "copies": 1},
+            "machines": [],
+            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [{"ingredient": "iron-plate", "stack_size": 4}]}],
+            "chests": chests, "inserters": inserters
+        })).unwrap();
+        let (mut world, _) = world_of(&build_of(&config, &data).unwrap(), &data, &RadiusTable::builtin(), false).unwrap();
+        for container in &mut world.containers[1..] {
+            container.inventory.set(0, 4800.0);
+        }
+        assert_eq!(world.belts.traffics[0].end_units, None);
+        world
+    }
+
+    #[test]
+    fn raw_record_keeps_every_stack_on_an_open_lane() {
+        const TICKS: u64 = 1500;
+        let mut world = open_lane_world(&[-30.0, 7.0]);
+        let mut plain = world.clone();
+        let width = slots_of(&world).unwrap();
+        let mut snapshots = Vec::new();
+        for tick in 0..=TICKS {
+            let t = &plain.belts.traffics[0];
+            let hand = &plain.inserters[0];
+            snapshots.push((t.tick, t.last_spot_units, t.positions.clone(), hand.phase as u8, hand.items_dropped));
+            if tick < TICKS {
+                run(&mut plain, 1, None).unwrap();
+            }
+        }
+        let peak = snapshots.iter().map(|(_, _, positions, _, _)| positions.len()).max().unwrap();
+        eprintln!("open lane: peak {peak}, record width {width}");
+        assert!(peak > 32);
+
+        let mut output = Vec::new();
+        run(&mut world, TICKS, Some(&mut output)).unwrap();
+        assert_eq!(output.len(), (TICKS as usize + 1) * width);
+        // Tick, three one-item chests, one one-item belt and one lane precede the traffic.
+        let traffic_col = 1 + 3 * 3 + 3 + 4;
+        // Each traffic has three fields and 303 position slots at this span and speed.
+        let hand_col = traffic_col + 3 + 303;
+        for (tick, (row, (traffic_tick, last_spot, positions, phase, dropped))) in
+            output.chunks_exact(width).zip(&snapshots).enumerate()
+        {
+            assert_eq!(row[0], tick as f64);
+            assert_eq!(row[traffic_col], *traffic_tick as f64);
+            assert_eq!(row[traffic_col + 1].to_bits(), last_spot.to_bits());
+            assert_eq!(row[traffic_col + 2], positions.len() as f64);
+            let start = traffic_col + 3;
+            assert_eq!(row[start..start + positions.len()].iter().map(|p| p.to_bits()).collect::<Vec<_>>(),
+                positions.iter().map(|p| p.to_bits()).collect::<Vec<_>>());
+            assert!(row[start + positions.len()..hand_col].iter().all(|&p| p == -1.0));
+            assert_eq!(row[hand_col + 1], f64::from(*phase));
+            assert_eq!(row[hand_col + 22], *dropped);
+        }
+        assert_eq!(world.belts.traffics[0].positions, plain.belts.traffics[0].positions);
+        assert_eq!(world.inserters[0].items_dropped, plain.inserters[0].items_dropped);
+    }
+
+    #[test]
+    fn raw_record_rejects_imprecise_open_lane_geometry() {
+        let spot = (2_f64.powi(59) + 128.0) / 256.0;
+        let mut world = open_lane_world(&[spot]);
+        let mut plain = world.clone();
+        run(&mut plain, 4, None).unwrap();
+        assert_eq!(plain.tick, world.tick + 4);
+        let mut output = vec![42.0];
+        let err = run(&mut world, 4, Some(&mut output)).unwrap_err();
+        assert!(err.contains("open lane") && err.contains("precision"), "{err}");
+        assert_eq!(world.tick, 0);
+        assert_eq!(output, [42.0]);
+    }
+
+    #[test]
+    fn raw_record_diagnoses_unrepresentable_row_size() {
+        let mut world = open_lane_world(&[0.0]);
+        world.belts.traffic_cap = usize::MAX;
+        run(&mut world, 1, None).unwrap();
+        let mut output = vec![42.0];
+        assert_eq!(slots_of(&world).unwrap_err(), "The raw state record row is too wide");
+        assert_eq!(run(&mut world, 1, Some(&mut output)).unwrap_err(), "The raw state record row is too wide");
+        assert_eq!(world.tick, 1);
+        assert_eq!(output, [42.0]);
+
+        let mut world = open_lane_world(&[0.0]);
+        assert_eq!(run(&mut world, u64::MAX, Some(&mut output)).unwrap_err(), "The raw state recording is too large");
+        assert_eq!(world.tick, 0);
+        assert_eq!(output, [42.0]);
+    }
+
+    #[test]
+    fn raw_record_seeded_capture_keeps_fixed_columns() {
+        let mut world = open_lane_world(&[0.0]);
+        // A legacy description can carry positions beyond the registered spot and its padding cap.
+        // These seeds disappear on the feeder's first advance.
+        assert_eq!(world.belts.traffic_cap, 32);
+        world.belts.traffics[0].positions = (0..40).map(|k| 512.0 + 64.0 * f64::from(k)).collect();
+        let mut manual = world.clone();
+        let width = slots_of(&manual).unwrap();
+        let ticks = 100;
+        let mut output = Vec::new();
+        for tick in 0..=ticks {
+            record(&manual, (width, &mut output));
+            if tick < ticks {
+                run(&mut manual, 1, None).unwrap();
+            }
+        }
+        let mut recorded = Vec::new();
+        run(&mut world, ticks, Some(&mut recorded)).unwrap();
+        assert_eq!(output.len(), width * (ticks as usize + 1));
+        assert!(recorded.iter().map(|n| n.to_bits()).eq(output.iter().map(|n| n.to_bits())));
+        let h = header(width, ticks as usize + 1);
+        assert_eq!(&h[..8], MAGIC);
+        assert_eq!(u64::from_le_bytes(h[8..16].try_into().unwrap()), width as u64);
+        assert_eq!(u64::from_le_bytes(h[16..24].try_into().unwrap()), ticks + 1);
+        assert_eq!(&h[24..], &[0; 8]);
+        // The 14-slot prefix, 3 traffic fields, 47 positions, one hand and its scheduler.
+        let traffic_col = 14;
+        let hand_col = 64;
+        assert_eq!(width, 100);
+        let first = &output[..width];
+        let last = &output[output.len() - width..];
+        assert_eq!(first[traffic_col + 2], 40.0);
+        assert_eq!(first[traffic_col + 3], 512.0);
+        assert_eq!(first[hand_col - 1], -1.0);
+        assert!(last[traffic_col + 2] < 40.0);
+        assert_eq!(last[hand_col + 1], f64::from(manual.inserters[0].phase as u8));
+        assert_eq!(last[hand_col + 22], manual.inserters[0].items_dropped);
+    }
+
+    #[test]
+    fn raw_record_keeps_the_small_open_lane_padding() {
+        let mut world = open_lane_world(&[0.0]);
+        let mut output = Vec::new();
+        run(&mut world, 100, Some(&mut output)).unwrap();
+        let width = slots_of(&world).unwrap();
+        assert_eq!(width, 85);
+        assert_eq!(output.len(), 101 * width);
+        let row = &output[100 * width..];
+        let count = row[16] as usize;
+        assert!(count > 0 && count < 32);
+        assert!(row[17 + count..49].iter().all(|&p| p == -1.0));
+    }
 
     #[test]
     fn raw_record_keeps_every_stack_in_a_long_bounded_queue() {
-        use crate::build::{build_of, world_of};
-        use crate::config::{FactorioGameData, RadiusTable, config_of_value};
-        use serde_json::json;
-
         let data: FactorioGameData = serde_json::from_str(include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json"
         ))).unwrap();
@@ -328,7 +639,7 @@ mod tests {
             queues.push(plain.belts.traffics[0].positions.clone());
         }
         let max_queue = queues.iter().map(Vec::len).max().unwrap();
-        let width = slots_of(&world);
+        let width = slots_of(&world).unwrap();
         assert!(max_queue > 32);
         eprintln!("maximum queue: {max_queue}, record width: {width}");
 
@@ -346,7 +657,7 @@ mod tests {
         // The sink is full and the feeder has no room to put down the next stack.
         assert_eq!(world.belts.traffics[0].positions.len(), max_queue);
         let mut final_plain = Vec::new();
-        record(&plain, &mut final_plain);
+        record(&plain, (width, &mut final_plain));
         assert!(output[output.len() - width..].iter().zip(final_plain).all(|(recorded, plain)| recorded.to_bits() == plain.to_bits()));
     }
 

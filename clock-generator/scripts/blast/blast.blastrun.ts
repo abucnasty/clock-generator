@@ -1,6 +1,6 @@
 // The blast radius: generate every sample config as it is (its belts moving or backed up as the config says; nothing makes
-// a copy with the other supply) and, when BLAST_GROUPS asks for them, every pickup, over-hood, front and blocked-output
-// fixture, every container config and every variant (a sample with the options a test or a game recording sets: belts backed up,
+// a copy with the other supply) and, when BLAST_GROUPS asks for them, every pickup, over-hood, front and blocked-output fixture, every fluid build (the fluid group),
+// every container config and every variant (a sample with the options a test or a game recording sets: belts backed up,
 // an ingredient left out of the window cycle) (the record, clock-generator/record/, holds one file for each), and hash every alternative's
 // exported clock (the way the controls files of the game tests pin one)
 // (clock_sha256: sha256 of its identity, clockIdentity of subtick ?? result: the blueprint without its text or metadata,
@@ -13,7 +13,7 @@
 // Env: BLAST_OUT (folder; one JSON per job, and _jobs.json, the job list with each config's sha256), BLAST_CLAIMS
 // (folder shared by parallel processes, default <BLAST_OUT>/.claims: a job is claimed by creating <claims>/<job>),
 // BLAST_MODE (generate, the default, or jobs: write _jobs.json only), BLAST_ONLY (comma list of job names),
-// BLAST_GROUPS (default config; also pickup,overhood,front,blocked,containers,variants), BLAST_SKIP (comma list of
+// BLAST_GROUPS (default config,fluid; also pickup,overhood,front,blocked,containers,variants), BLAST_SKIP (comma list of
 // jobs to leave out; none by default), BLAST_FUNCTIONS (1: record the functions each job runs; off by default; see below), BLAST_ONE (1:
 // the process runs the first job nobody has claimed and stops, and leaves <BLAST_OUT>/.drained when none is left: blast.sh
 // starts a process for every job, so that no job meets what an earlier one left in the engine's memory, a memo for one),
@@ -70,7 +70,7 @@ const CONFIRM_CUT_OFF = process.env.CLOCK_CONFIRM_CUT === '0';
 const CUT_LOG = process.env.BLAST_CUT_LOG;
 const ONLY = process.env.BLAST_ONLY ? process.env.BLAST_ONLY.split(',') : undefined;
 const SKIP = (process.env.BLAST_SKIP ?? '').split(',').filter(Boolean);
-const GROUPS = (process.env.BLAST_GROUPS || 'config').split(',');
+const GROUPS = (process.env.BLAST_GROUPS || 'config,fluid').split(',');
 const { ConfigPaths } = configPaths;
 // the slowest first, so that the parallel processes finish together: by the seconds each job took on a CI runner
 // (ci/record-durations.json, which `--shard` deals the jobs out by too); a job it does not list goes after those it does, in the
@@ -123,6 +123,13 @@ async function variantsJobs(): Promise<Job[]> {
     const variants = await import(file);
     return variants.variantJobs().map((variant: any) => ({ group: 'variants', name: variant.name, config: variant.config }));
 }
+/** Modelled foundry chains, absent in worktrees from before the fluid fixtures. */
+async function fluidJobs(): Promise<Job[]> {
+    const file = path.join(__dirname, '..', 'fluid-clock-fixtures.ts');
+    if (!fs.existsSync(file)) return [];
+    const fluid = await import(file);
+    return fluid.fluidClockJobs();
+}
 const baseJobs: Job[] = [
     ...Object.entries(ConfigPaths).map(([name, file]) => ({ group: 'config', name, config: () => loadConfigFromFile(file as string) })),
     ...(['electromagnetic', 'same-item'] as const).flatMap(family => pickupClockSpeedCases(family).map(variant =>
@@ -132,7 +139,7 @@ const baseJobs: Job[] = [
 ];
 export async function loadJobs(): Promise<Job[]> {
     const seconds = measuredSeconds();
-    return [...baseJobs, ...await frontJobs(), ...await blockedJobs(), ...await containerJobs(), ...await variantsJobs()]
+    return [...baseJobs, ...await frontJobs(), ...await blockedJobs(), ...await containerJobs(), ...await variantsJobs(), ...await fluidJobs()]
         .sort((a, b) => (seconds[keyOf(b)] ?? 0) - (seconds[keyOf(a)] ?? 0))
         .filter(job => GROUPS.includes(job.group) && !SKIP.includes(job.name) && (!ONLY || ONLY.includes(job.name)));
 }

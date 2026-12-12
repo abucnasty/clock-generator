@@ -350,9 +350,12 @@ function numbered(world: BuildWorld, entities: readonly BlueprintEntityRead[], g
             continue;
         }
 
-        // the item set: whatever the flows put on any piece or lane of the line, and each lane's own item
+        // An unsettled lane can have provisional piece items. They cannot name an ingredient of the belt.
         const set = new Set<string>();
-        for (const piece of line.pieces) for (const lane of [1, 2]) for (const x of pieceItems.get(`${piece}:${lane}`) ?? []) set.add(x);
+        ([1, 2] as const).forEach((lane, i) => {
+            if (laneFlows[i]?.unsettled) return;
+            for (const piece of line.pieces) for (const x of pieceItems.get(`${piece}:${lane}`) ?? []) set.add(x);
+        });
         const laneItem: (string | null)[] = [null, null];
         ([1, 2] as const).forEach((lane, i) => {
             const flow = laneFlows[i];

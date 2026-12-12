@@ -527,7 +527,7 @@ jobs:
       run:
         working-directory: clock-generator
     env:
-      BLAST_GROUPS: config,pickup,overhood,front,blocked,containers,variants
+      BLAST_GROUPS: config,pickup,overhood,front,blocked,containers,variants,fluid
     steps:
       - uses: actions/checkout@v4
 

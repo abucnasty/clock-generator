@@ -8,6 +8,14 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## Put modelled fluid builds in the blast
+
+Nine new jobs pin generation and the native and as-built fluid verdicts. The recording builds use the saved run-2 inputs. The other builds are simulator cases. The records use the free-running plate arm simulation from #1056. The standard plate inserter in case 110 gives an unstable selection.
+
+- fluid-iron-recording, fluid-copper-recording
+- fluid-iron-sweep-001-plain, fluid-iron-sweep-002-plain, fluid-iron-sweep-066-fast-ore, fluid-iron-sweep-110-standard-plate-arm, fluid-iron-sweep-206-calcite, fluid-iron-sweep-208-calcite
+- fluid-copper-fast-ore
+
 ## fix: drills show waiting for space on the ticks the game does (#1057)
 
 Nine jobs have new `results_sha256` values for 52 alternatives, including all nine selections. The game timeline shows the first wait before the first drop and uses the drop outcome for blocked updates.

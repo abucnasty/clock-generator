@@ -66,6 +66,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Fixed
 - ui: Check names the inserter whose blacklist leaves a steel chest empty
+- ui: pasting keeps belt lane items unknown while a drill or chest feed is unresolved
 - simulation: drills show waiting for space on the ticks the game does
 - generation: fluid clocks are judged with the plate arm and caster running free
 - simulation: machines start crafting at the correct time when fed directly by mining drills
@@ -81,6 +82,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: a pasted blueprint with no suggested setpoint offers its splits once a setpoint is checked
 - ui: pasted drills waiting for an ore answer are counted as waiting, not as having no ore
 - ui: a pasted blueprint offers only sections with a machine it can clock
+- ui: choose which product to clock when a pasted section makes more than one
 - ui: a pasted entity number used twice keeps the first entity and names those left out
 - ui: the setpoint suggested for a pasted blueprint excludes items that return to its machines
 - generation: a clock whose planning run moves no items is no longer offered, with its reason

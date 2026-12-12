@@ -542,6 +542,18 @@ describe('a pasted blueprint', () => {
             entity(2, 'assembling-machine-2', 9.5, 1.5, { recipe: 'copper-cable' }),
             arm(22, 9.5, -0.5), arm(23, 9.5, 3.5), entity(24, 'steel-chest', 9.5, 4.5),
         ]);
+        // Gear and pipe feed the steam-engine section from opposite lanes of the same belt.
+        const engineSection = encode([
+            entity(1, 'assembling-machine-2', 1.5, 1.5, { recipe: 'iron-gear-wheel' }),
+            source(11, 1.5, -1.5, 'iron-plate'), arm(12, 1.5, -0.5), arm(13, 1.5, 3.5),
+            entity(2, 'assembling-machine-1', 4.5, 7.5, { recipe: 'pipe' }),
+            source(21, 4.5, 10.5, 'iron-plate'), arm(22, 4.5, 9.5, 8), arm(23, 4.5, 5.5, 8),
+            ...Array.from({ length: 10 }, (_, i) => entity(30 + i, 'fast-transport-belt', i + 0.5, 4.5, { direction: 4 })),
+            entity(3, 'assembling-machine-1', 8.5, 1.5, { recipe: 'steam-engine' }),
+            source(41, 5.5, 1.5, 'iron-plate'), arm(42, 6.5, 1.5, 12),
+            arm(43, 7.5, 3.5, 8, 'pipe'), arm(44, 9.5, 3.5, 8, 'iron-gear-wheel'),
+            arm(45, 8.5, -0.5, 8), entity(46, 'steel-chest', 8.5, -1.5),
+        ]);
         const nutrientReturn = () => {
             const belt = (n: number, x: number, y: number, direction = 4) =>
                 entity(n, 'turbo-transport-belt', x + 0.5, y + 0.5, { direction });
@@ -606,7 +618,7 @@ describe('a pasted blueprint', () => {
             }
         });
         const status = (dialog: HTMLElement, item: string) =>
-            vi.waitFor(() => expect(dialog.querySelector('[data-part-status]')?.textContent).toMatch(new RegExp(`Selected product: ${item}\\.`, 'i')));
+            within(dialog).findByText(new RegExp(`^Selected product: ${item}\\.$`, 'i'));
         const choice = (dialog: HTMLElement, name: RegExp) => within(dialog).getByRole<HTMLInputElement>('radio', { name });
         const assertBlocked = () => {
             expect(apply().disabled).toBe(true);
@@ -617,6 +629,121 @@ describe('a pasted blueprint', () => {
             validate.mockImplementation(async (query: EngineQuery) => query.kind === 'pasted-blueprint' ? realAnswer(query) : incoming);
             props.currentForm.setpoint = { item: 'stone', items_per_second: 2, copies: 1 };
             props.target = props.currentForm.setpoint;
+        });
+
+        const sectionInstruction = 'This section has more than one product. Choose one as the setpoint.';
+        const sectionPicker = (dialog: HTMLElement) => within(within(dialog).getByRole('radiogroup', { name: 'Section to clock' }));
+        const selectSection = async (user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, name: RegExp) =>
+            user.click(sectionPicker(dialog).getByRole('radio', { name }));
+        async function openTwoProductSection() {
+            seedProfiles('all-finite-research');
+            const { user } = Render();
+            await pasteText(engineSection);
+            const dialog = await dialogOpen();
+            const whole = realAnswer(lastBlueprintQuery());
+            expect(whole.products?.map(product => product.item)).toEqual(['steam-engine']);
+            expect(whole.parts.map(part => part.units)).toEqual([[1, 2], [3]]);
+            await selectSection(user, dialog, /Section 1.*2 machines/);
+            await within(dialog).findByText('Section 1 picked: 2 machines');
+            return { user, dialog };
+        }
+
+        it('chooses the slower product inside the hand-cut section and applies it over the destination item', async () => {
+            const { user, dialog } = await openTwoProductSection();
+            const alert = within(dialog).getByRole('alert', { name: 'This paste cannot be imported yet:' });
+            expect(alert.textContent).toContain(sectionInstruction);
+            assertBlocked();
+            expect(within(dialog).queryByRole('combobox', { name: 'Setpoint item' })).toBeNull();
+            expect(asked('repeated-unit-conversion').some(query =>
+                query.kind === 'repeated-unit-conversion' && query.config.machines.length === 2)).toBe(false);
+            await user.click(choice(dialog, /^Pipe$/i));
+            await status(dialog, 'pipe');
+            const reply = realAnswer(lastBlueprintQuery());
+            expect(reply.entities.filter(entity => entity.row?.list === 'machines').map(entity => entity.entity_number)).toEqual([2]);
+            const setpoint = within(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' });
+            expect(setpoint.disabled).toBe(true);
+            await vi.waitFor(() => expect(apply().disabled).toBe(false));
+            await user.click(apply());
+            const form = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+            expect(form.setpoint).toEqual({ item: 'pipe', items_per_second: 1, copies: 1 });
+            expect(form.machines.map(machine => machine.recipe)).toEqual(['pipe']);
+            expect(form.inserters).toHaveLength(2);
+        });
+
+        it('keeps whole-paste and other-section navigation while a hand-cut product is pending or settled', { timeout: 15_000 }, async () => {
+            const { user, dialog } = await openTwoProductSection();
+            expect(within(dialog).queryByRole('radiogroup', { name: 'Product to clock' })).not.toBeNull();
+            await selectSection(user, dialog, /The whole paste/);
+            await within(dialog).findByText('The whole paste: 3 machines');
+            await selectSection(user, dialog, /Section 1.*2 machines/);
+            await within(dialog).findAllByText(sectionInstruction);
+            await selectSection(user, dialog, /Section 2.*1 machine/);
+            await within(dialog).findByText('Section 2 picked: 1 machine');
+            await selectSection(user, dialog, /Section 1.*2 machines/);
+            await user.click(await within(dialog).findByRole('radio', { name: /^Pipe$/i }));
+            await status(dialog, 'pipe');
+            let release!: () => void;
+            const held = new Promise<void>(resolve => { release = resolve; });
+            const worker = validate.getMockImplementation()!;
+            validate.mockImplementation(async (query: EngineQuery) => {
+                if (query.kind === 'pasted-blueprint' && query.inputs.sectionProduct === 'iron-gear-wheel') await held;
+                return worker(query);
+            });
+            await user.click(choice(dialog, /^iron.gear.wheel$/i));
+            assertBlocked();
+            await user.click(within(dialog).getByRole('button', { name: 'Clear product selection' }));
+            await act(async () => { release(); await held; });
+            await within(dialog).findAllByText(sectionInstruction);
+            expect(choice(dialog, /^Pipe$/i).checked).toBe(false);
+            expect(choice(dialog, /^iron.gear.wheel$/i).checked).toBe(false);
+            await within(dialog).findByText('Section 1 picked: 2 machines');
+            assertBlocked();
+            await user.click(choice(dialog, /^Pipe$/i));
+            await status(dialog, 'pipe');
+            await selectSection(user, dialog, /Section 2.*1 machine/);
+            await within(dialog).findByText('Section 2 picked: 1 machine');
+            await selectSection(user, dialog, /Section 1.*2 machines/);
+            await user.click(await within(dialog).findByRole('radio', { name: /^iron.gear.wheel$/i }));
+            await status(dialog, 'iron.gear.wheel');
+            await selectSection(user, dialog, /The whole paste/);
+            await within(dialog).findByText('The whole paste: 3 machines');
+            await selectSection(user, dialog, /Section 1.*2 machines/);
+            await user.click(await within(dialog).findByRole('radio', { name: /^iron.gear.wheel$/i }));
+            await status(dialog, 'iron.gear.wheel');
+            await vi.waitFor(() => expect(apply().disabled).toBe(false));
+            await user.click(apply());
+            const form = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+            expect(form.setpoint).toEqual({ item: 'iron-gear-wheel', items_per_second: 1.5, copies: 1 });
+            expect(form.machines.map(machine => machine.recipe)).toEqual(['iron-gear-wheel']);
+        });
+
+        it('asks for a hand-cut product before export rates and still blocks on unanswered lanes after selection', { timeout: 15_000 }, async () => {
+            const { user, dialog } = await openTwoProductSection();
+            expect.soft(dialog.querySelector('[data-question^="lane-export:"]')).toBeNull();
+            const picker = within(dialog).getByRole('radiogroup', { name: 'Product to clock' });
+            expect(within(picker).getAllByRole<HTMLInputElement>('radio').map(radio => [radio.value, radio.checked]))
+                .toEqual([['iron-gear-wheel', false], ['pipe', false]]);
+            assertBlocked();
+            await user.click(choice(dialog, /^Pipe$/i));
+            await status(dialog, 'pipe');
+            const copies = within(dialog).getByRole('textbox', { name: 'Copies' });
+            await user.clear(copies);
+            await user.type(copies, '2');
+            await user.tab();
+            const sharing = await vi.waitFor(() => {
+                const row = dialog.querySelector<HTMLElement>('[data-question="lane-sharing:30"]');
+                expect(row).not.toBeNull();
+                return row!;
+            });
+            assertBlocked();
+            await user.click(within(sharing).getAllByRole<HTMLInputElement>('radio').find(radio => radio.value === 'per_copy')!);
+            const rate = within(dialog).getByRole('textbox', { name: 'Items per second' });
+            await user.clear(rate);
+            await user.type(rate, '0.75');
+            await user.tab();
+            await vi.waitFor(() => expect(apply().disabled).toBe(false));
+            await user.click(apply());
+            expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].setpoint).toEqual({ item: 'pipe', items_per_second: 0.75, copies: 2 });
         });
 
         // Each case waits for a fresh blueprint read after each of three filter edits, slow on CI runners.

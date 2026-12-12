@@ -29,7 +29,7 @@ describe('the causes that keep Import off', () => {
 
     it('keeps the product choice and open questions even after crossings are acknowledged', () => {
         const preview = { counts: [{ replacing: true }], crossings: [crossing], geometryProblem: null };
-        const blueprint = { questions: 1, failed: false, asking: false, choosingProduct: true };
+        const blueprint = { questions: 1, failed: false, asking: false, choosingProduct: 'blueprint' as const };
         expect(pasteBlockers(state({ preview, blueprint, acknowledged: true, writesSetpoint: true })).map(cause => cause.code))
             .toEqual(['questions', 'product']);
     });

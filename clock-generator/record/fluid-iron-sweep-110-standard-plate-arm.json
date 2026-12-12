@@ -1,0 +1,17 @@
+{
+  "format": "clock-record-3",
+  "job": "fluid-iron-sweep-110-standard-plate-arm",
+  "group": "fluid",
+  "name": "iron-sweep-110-standard-plate-arm",
+  "config_sha256": "a80737b704feca3424118480f4a84f04195d7adcbf3c13704d7b6e5eacddf6af",
+  "job_results_sha256": "4fbb4894b285e06ab0e558577290e054233536c9ef154568346bdcdb06c3c09c",
+  "selected": "takt_batches_observed",
+  "selected_windows": {
+    "inserter:2": "2-15,1802-1815,3602-3615,5402-5415",
+    "inserter:1": "2-231,1802-2031,3602-3831,5402-5631",
+    "inserter:3": "1-7172"
+  },
+  "alternatives": [
+    {"id": "takt_batches_observed", "verdict": "unstable", "holds": false, "rate": 22.833333333333332, "supply": null, "window_cycle_ticks": 7200, "wake_ups": null, "descriptions_cut": 0, "clock_sha256": "281cb26e040e606f1a214b391828cd526b10b11bdddeb5d43d3b09c1fcc3c160", "windows_sha256": "2bd62cb926201713099a7fd1f434739d604a89189809b32b0f51be4569785f64", "results_sha256": "d0fdb4429e6a7c5380a0e8cc34b9c09ad0c67dd8d28aa684b46553c06e071499"}
+  ]
+}
