@@ -16,6 +16,7 @@ pub struct RunOptions {
     pub cold_start: Option<bool>,
     pub output_block_trace: Option<crate::output_block_trace::Request>,
     pub phase_crossings: Option<crate::phase_crossings::Request>,
+    pub phase_merger: Option<phase_crossings::MergerRequest>,
     pub record_timetable: Option<bool>,
     pub final_hand_drops: Option<String>,
     pub planning_key_counts: Option<bool>,

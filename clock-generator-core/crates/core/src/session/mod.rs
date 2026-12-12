@@ -274,6 +274,7 @@ impl Session {
         Ok(match run::clock_run(&input, None)? {
             run::ClockResult::Run(outcome) => response::outcome_text(&outcome, admitted.members),
             run::ClockResult::PhaseCrossings(rows) => response::phase_crossings_text(rows),
+            run::ClockResult::PhaseMerger(outcome) => response::phase_merger_text(outcome),
         })
 
     }
