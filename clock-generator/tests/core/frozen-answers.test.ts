@@ -2,6 +2,7 @@
 // frozen one by value (the run codec's values: run-corpus.ts `decodeCorpus`, `sameCodecValue`). It says whether a change moved an
 // answer; it does not say whether an answer is right (the replays of the game recordings do).
 // Crafting before the drill refills adds a prepare tick to the electric-furnace and stone-brick answers that prepare stock.
+// Single-swing machine-to-machine input windows on subtick clocks open for two ticks instead of one, moving seven answers.
 //
 //   CLOCK_FROZEN_LINES=<a new folder>  also writes frozen.txt and now.txt there, a line a run (job TAB seq TAB answer text), for
 //                                      `python3 -I clock-generator-core/scripts/answers_equal.py --lines frozen.txt now.txt`
