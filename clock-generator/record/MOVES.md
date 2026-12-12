@@ -8,6 +8,16 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## feature: count hand room inside time-study windows
+
+- config-FLYING_ROBOT_FRAME_80 — Moved Output Swing opens the input windows for fewer ticks and still holds at 80/s over 288 ticks. Wake-ups fall from 75 to 25 per minute per copy.
+- config-ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END — Shorter Time-Study Windows give Coordinated Sources a lower-cost clock. It replaces the longer Takt Batches repeat at the same rate and lowers wake-ups from 75 to 71.25 per minute.
+- config-PRODUCTION_SCIENCE_120_TWO_BELTS, variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP — Time-Study Windows holds with shorter inputs around evenly spaced output swings. Coordinated Sources uses those parts and replaces Euclidean Swings, lowering wake-ups from 53.57 to 10.71 per minute.
+- config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT — Shorter Time-Study Windows replaces Coordinated Sources and lowers wake-ups from 32.14 to 21.43 per minute.
+- config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY, variants-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP — Shorter Time-Study Windows lowers wake-ups from 654.55 to 81.82 per minute and adds a region-lifted clock. The full-room composition keeps the selected Coordinated Sources clock.
+- config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN — Shorter Time-Study Windows lowers wake-ups from 2,243.94 to 1,181.68 per minute. Coordinated Sources stays selected.
+- variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP — Shorter Time-Study Windows lowers wake-ups from 2,115.70 to 1,270.55 per minute. Euclidean Swings stays selected.
+
 ## fix: widen single-swing fractional input windows (#1077)
 
 Two jobs select Coordinated Sources as single-swing direct feeds supply the 528-tick Euclidean Swings plan.

@@ -110,15 +110,13 @@ describe("generateClockForConfig", () => {
                     });
                 });
 
-                // the windows follow the settled state of the run from the staged start (empty machines): one window
-                // for inserter 1 and two for inserter 3; the prepared build gave 53-69 and four windows. Inserter 3's
-                // windows hold the room for one more hand; inserter 1 takes from the side the frames both lanes of its
-                // belt carry, so its window gets no such room and closes 4 ticks sooner
+                // The settled run from the staged start gives inserter 1 one window and inserter 3 two windows.
+                // The busy windows of inserter 3 already hold room for one more hand.
                 it("observed windows follow each inserter's activity", () => {
                     expect(windowsOf("derived")).toEqual({
                         "inserter:2": [{ start: 1, end: 49 }, { start: 169, end: 209 }],
-                        "inserter:1": [{ start: 194, end: 205 }],
-                        "inserter:3": [{ start: 26, end: 63 }, { start: 194, end: 220 }],
+                        "inserter:1": [{ start: 194, end: 204 }],
+                        "inserter:3": [{ start: 26, end: 58 }, { start: 194, end: 215 }],
                     });
                 });
             });
@@ -279,7 +277,7 @@ describe("generateClockForConfig", () => {
             it("observes the input windows again for the moved swing", () => {
                 expect(uneven.result.clock_windows["inserter:3"]).toEqual([
                     // from the staged start; the prepared build gave 128-144 and 161-177 after the first window
-                    { start: 14, end: 51 }, { start: 141, end: 167 },
+                    { start: 14, end: 46 }, { start: 141, end: 162 },
                 ]);
             });
         });

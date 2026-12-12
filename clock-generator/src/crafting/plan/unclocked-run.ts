@@ -376,6 +376,8 @@ export interface GenerateClockOptions {
      * after their last pickup already (`handRoomInsideWindows`). Set by the generator, not by a config.
      */
     lane_hand_room?: "trial" | "always" | "never" | "inside";
+    /** Make observed clocks with the full hand room outside their busy windows for a fallback check. */
+    time_study_hand_room_outside?: boolean;
     /**
      * Lengthen the windows of an inserter that takes fuel off a belt as well as an ingredient (see fuelRoomTicks): by the
      * fill of a hand of fuel where its windows get no room for one more hand, and by the room for the hand the fuel delays

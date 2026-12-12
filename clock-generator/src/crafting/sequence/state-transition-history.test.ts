@@ -161,8 +161,8 @@ describe("a run's sealed state transition history, read back", () => {
                 // history at the judged end, which feeds its loops. Other requests seal their history immediately.
                 if (request.copies && options.go_on_at) pending = sealed;
                 else compare(sealed);
-            // the runs as the reference recorded them, before the confirmation cut: with it off
-            }, () => generateClockAlternatives(built, {logger: quiet, confirmation_cut: false}), request => {
+            // Replay the archived schedule with full hand room outside observed windows and every start confirmed.
+            }, () => generateClockAlternatives(built, {logger: quiet, confirmation_cut: false, time_study_hand_room_outside: true}), request => {
                 if (repeats.active()) return false;
                 // The rate-only replay goes to a fixed tick with repeat detection off.
                 const { detect_repeat, observation_ticks } = JSON.parse(request.options);

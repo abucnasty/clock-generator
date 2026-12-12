@@ -41,6 +41,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Changed
 - ui: remove the beta label from the Diagram view toggle
+- generation: clocks derived from inserter activity can use fewer wake-ups while holding their rate
 - ui: compare two clocks on shared timelines and see which inserters are enabled at each tick
 - ui: edit a build in compact sections beside its layout
 - ui: a shorter first-visit introduction and a Changelog link that stays visible

@@ -11,6 +11,7 @@ import { InventoryTransferHistory } from "../sequence/inventory-transfer-history
 import { Logger } from "../../common/logger";
 import { chestAsModelled } from "../../config/modelled-chest";
 import { positionStep, withWindowsKeepingLength, withWindowsLengthened } from "../clock";
+import { withConfirmationCut } from "../confirmation-cut";
 import { BlueprintGenerationResult, GenerateClockOptions, TrialRun, alwaysEnabledByConfig, clockOfPlan, clockOnlyRunOf, exportClock, unclockedRun, windowsFromHistory } from "../plan/unclocked-run";
 import { AS_BUILT_START_PHASES, AsBuiltRun, AsBuiltStabilityCheck, FREE_RUNNING_CHECK_TICKS, FULL_CHECK_START_PHASES, runAsBuiltCheck, runClockOnBuild, trialWithLoopWindows } from "../trial";
 import { withTickPurpose } from "../tick-ledger";
@@ -30,6 +31,8 @@ export interface TimeStudyWindowsReport {
     kept_planned_windows: boolean;
     /** Ticks added to the end of every derived window; null when nothing was derived or derivation failed */
     end_padding_ticks: number | null;
+    /** The zero-padding clock passed with the hand room within the busy windows. */
+    hand_room_inside?: true;
     /** Machine-to-machine inserters whose observed windows were replaced by brief full-hand windows */
     full_hand_inserters?: string[];
 }
@@ -46,6 +49,7 @@ const DERIVED_WINDOW_END_PADDING_CANDIDATES = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 1
 export interface TimeStudyWindows {
     windows: Map<string, OpenRange[]> | null;
     end_padding_ticks: number | null;
+    hand_room_inside?: true;
     verification: TrialRun | null;
     as_built: AsBuiltStabilityCheck | null;
     /** The output windows spread evenly, when that would change them: a second try for `deriveClockWindows` */
@@ -112,6 +116,7 @@ function deriveClockWindows(
     window_cycle: WindowCycle,
     logger: Logger,
     report?: (detail: string) => void,
+    room_outside?: boolean,
 ): TimeStudyWindows {
     const base_config: Config = { ...config, overrides: { ...config.overrides, derive_clock_windows: false } };
     const read = windowsFromHistory(planned_history, createEntityRegistryFromConfig(config), alwaysEnabledByConfig(config));
@@ -123,13 +128,13 @@ function deriveClockWindows(
         const drill_windows = new Map(Array.from(planned_windows).filter(([key]) => drill_ids.has(key)));
         const chest_feed_windows = chestFeedWindowsOf(config, planned_windows, window_cycle, logger);
         const planned = deriveTimeStudyWindows(base_config, output_windows, drill_windows, output_inserter_ids, lane_hand_room, window_cycle,
-            `planned output${label}`, logger, report, true, in_positions, chest_feed_windows);
+            `planned output${label}`, logger, report, true, in_positions, chest_feed_windows, room_outside);
         if (planned.windows !== null || planned.even_output_windows === null) {
             return planned;
         }
         // Bunched output swings (e.g. a double swing then a long gap) can leave a partial stack in hand when the window closes
         const even = deriveTimeStudyWindows(base_config, planned.even_output_windows, drill_windows, output_inserter_ids, lane_hand_room, window_cycle,
-            `evenly spaced output${label}`, logger, report, true, in_positions, chest_feed_windows);
+            `evenly spaced output${label}`, logger, report, true, in_positions, chest_feed_windows, room_outside);
         if (even.windows !== null) {
             return even;
         }
@@ -205,8 +210,9 @@ type PaddingTrial = { holds: false } | (ReturnType<typeof quickTrial> & { window
  * The build run free under the output windows given, each other inserter's busy ticks read off the run as its windows,
  * and the padding of their ends searched (see search.ts): every padding gets the quick trial, and of those that pass
  * one whose neighbours pass too is confirmed before one whose do not, the smallest of those. Without `confirm_pick`
- * the pick is taken on its quick trial, for a caller that confirms its own pick. When no padding is confirmed, the
- * quick trial that moved the most is reported, as one run from the generator's start.
+ * the regular pick is taken on its quick trial, for a caller that confirms its own pick. Zero padding with the room
+ * inside the busy windows must pass both neighbours and confirmation before it can replace the regular search.
+ * When no padding is confirmed, the quick trial that moved the most is reported, as one run from the generator's start.
  */
 export function deriveTimeStudyWindows(
     base_config: Config,
@@ -231,6 +237,7 @@ export function deriveTimeStudyWindows(
      * as the output windows are, and neither read off it nor padded
      */
     chest_feed_windows: ReadonlyMap<string, OpenRange[]> = new Map(),
+    room_outside: boolean = false,
 ): TimeStudyWindows {
     const window_cycle_ticks = windowCycleTicks(window_cycle);
     const whole_ticks = Number.isInteger(window_cycle_ticks);
@@ -265,47 +272,58 @@ export function deriveTimeStudyWindows(
         const ranges = busyDeciderRanges(entity.initial_status, transitions, window_cycle_ticks);
         if (ranges.length > 0) {
             busy_windows.set(entity.entity_id, ranges);
-            if (whole_ticks && (lane_hand_room.get(entity.entity_id) ?? 0) > 0) {
+            if (!room_outside && whole_ticks && (lane_hand_room.get(entity.entity_id) ?? 0) > 0) {
                 busy_tails.set(entity.entity_id, minBusyTailTicks(ranges, entity.initial_status, transitions, window_cycle_ticks));
             }
         }
     }
     const unpadded = new Map([...fixed_windows, ...busy_windows]);
     const ticks = (padding: number) => `${padding} tick${padding === 1 ? "" : "s"} of padding (${label} windows)`;
-    const remaining_room = busy_tails.size === 0 ? lane_hand_room : remainingHandRoomTicks(lane_hand_room, busy_tails);
-    const can_probe_shorter = busy_tails.size > 0
+    const can_probe_shorter = whole_ticks && busy_tails.size > 0
         && Array.from(busy_tails).every(([id, tail]) => tail >= lane_hand_room.get(id)! + 1);
 
-    const { picked, pick, tried } = search<number, PaddingTrial, Confirmed>({
-        candidates: can_probe_shorter ? [-1, ...DERIVED_WINDOW_END_PADDING_CANDIDATES] : DERIVED_WINDOW_END_PADDING_CANDIDATES,
-        eligible: padding => padding >= 0,
-        quick: padding => {
-            const padded = paddedWindows(unpadded, busy_windows.keys(), padding, window_cycle, !as_read);
-            // A clocked inserter with no windows would run always enabled in the simulator.
-            if (padding < 0 && Array.from(busy_windows.keys()).some(id => (padded.get(id)?.length ?? 0) === 0)) {
-                return { holds: false };
-            }
-            const windows = as_read ? padded : withWindowsLengthened(padded, remaining_room, window_cycle);
-            report?.(`Trying ${ticks(padding)}`);
-            const trial = quickTrial(base_config, windows, window_cycle, logger, true);
-            logger.log(`Derived enable windows (${label}): end padding ${padding} -> actual=${trial.result.stability_check.actual_output_items} holds=${trial.holds}`);
-            return { ...trial, windows };
-        },
-        neighbours: () => true,
-        tieBreak: (a, b) => a.candidate - b.candidate,
-        // the paddings are listed smallest first, and the page shows the candidates of shifts only (simulation.worker.ts)
-        in_order: true,
-        confirm: ({ candidate: padding, quick }) => {
-            if (!("windows" in quick)) {
-                return null;
-            }
-            return confirm_pick
-                ? confirm(base_config, quick.windows, window_cycle, logger, ticks(padding), report, quick.run, true)
-                : { result: quick.result, check: checkOfRun(quick.result) };
-        },
-    });
+    const quickAt = (padding: number, room: Map<string, number>): PaddingTrial => {
+        const padded = paddedWindows(unpadded, busy_windows.keys(), padding, window_cycle, !as_read);
+        // A clocked inserter with no windows would run always enabled in the simulator.
+        if (padding < 0 && Array.from(busy_windows.keys()).some(id => (padded.get(id)?.length ?? 0) === 0)) {
+            return { holds: false };
+        }
+        const windows = as_read ? padded : withWindowsLengthened(padded, room, window_cycle);
+        report?.(`Trying ${ticks(padding)}`);
+        const trial = quickTrial(base_config, windows, window_cycle, logger, true);
+        logger.log(`Derived enable windows (${label}): end padding ${padding} -> actual=${trial.result.stability_check.actual_output_items} holds=${trial.holds}`);
+        return { ...trial, windows };
+    };
+    const runPaddingSearch = (room: Map<string, number>, tight_only = false) => {
+        let all_hold = true;
+        return search<number, PaddingTrial, Confirmed>({
+            candidates: tight_only ? [-1, 0, 1] : DERIVED_WINDOW_END_PADDING_CANDIDATES,
+            eligible: tight_only ? padding => padding === 0 : undefined,
+            quick: padding => {
+                const quick = quickAt(padding, room);
+                all_hold &&= quick.holds;
+                return quick;
+            },
+            neighbours: () => true,
+            tieBreak: (a, b) => a.candidate - b.candidate,
+            // the paddings are listed smallest first, and the page shows the candidates of shifts only (simulation.worker.ts)
+            in_order: true,
+            confirm: ({ candidate: padding, quick }) => {
+                // The generic search can pick a candidate with a failed neighbour after trying the row.
+                if (!("windows" in quick) || (tight_only && !all_hold)) {
+                    return null;
+                }
+                const confirmPadding = () => confirm(base_config, quick.windows, window_cycle, logger, ticks(padding), report, quick.run, true);
+                if (tight_only) return withConfirmationCut(undefined, confirmPadding);
+                return confirm_pick ? confirmPadding() : { result: quick.result, check: checkOfRun(quick.result) };
+            },
+        });
+    };
+    const tight = can_probe_shorter ? runPaddingSearch(remainingHandRoomTicks(lane_hand_room, busy_tails), true) : null;
+    const { picked, pick, tried } = tight?.picked ? tight : runPaddingSearch(lane_hand_room);
     if (picked !== null && pick !== null && "windows" in pick.quick) {
-        return { windows: pick.quick.windows, end_padding_ticks: pick.candidate, verification: picked.result, as_built: picked.check, even_output_windows, verified: pick.quick.run, search: reportOf(tried, pick.candidate) };
+        return { windows: pick.quick.windows, end_padding_ticks: pick.candidate, verification: picked.result, as_built: picked.check, even_output_windows,
+            ...(tight?.picked && { hand_room_inside: true }), verified: pick.quick.run, search: reportOf(tried, pick.candidate) };
     }
     const best = tried.map(it => it.quick).filter(quick => "windows" in quick)
         .reduce((a, b) => b.result.stability_check.actual_output_items > a.result.stability_check.actual_output_items ? b : a);
@@ -402,15 +420,17 @@ export function timeStudyWindowsClock(
     const uneven = mode !== "moved_output_swing" ? null : movedOutputSwingWindows(
         config, final_history, output_inserter_ids, clock.lane_hand_room, window_cycle,
         Math.min(...output_machine_state_machines.map(machine => machine.crafting_rate.ticks_per_craft)),
-        logger, options.on_progress_detail);
+        logger, options.on_progress_detail, options.time_study_hand_room_outside);
     // without a moved swing that works there is nothing to export; plain observed windows are their own alternative
     const derived: Omit<TimeStudyWindows, "even_output_windows" | "search"> & { search?: SearchReport } = mode === "moved_output_swing"
         ? uneven ?? { windows: null, end_padding_ticks: null, verification: null, as_built: null }
-        : deriveClockWindows(plan.config, final_history, output_inserter_ids, clock.lane_hand_room, window_cycle, logger, options.on_progress_detail);
+        : deriveClockWindows(plan.config, final_history, output_inserter_ids, clock.lane_hand_room, window_cycle, logger, options.on_progress_detail,
+            options.time_study_hand_room_outside);
     const report: TimeStudyWindowsReport = {
         succeeded: derived.windows !== null,
         kept_planned_windows: false,
         end_padding_ticks: derived.end_padding_ticks,
+        ...(derived.hand_room_inside && { hand_room_inside: true }),
     };
     stability_check.as_built = derived.as_built ?? undefined;
     // the planning run's windows are not this clock's: it holds when its own windows hold, as even hands do. The swing

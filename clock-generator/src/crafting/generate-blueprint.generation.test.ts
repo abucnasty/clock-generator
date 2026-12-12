@@ -113,9 +113,9 @@ describe("generateClockForConfig", () => {
             expect(entityRouteProblems(config, result, "planned")).toEqual([]);
         });
 
-        // The busy windows already cover the room for a hand. From the staged start, the shorter and longer windows
-        // both pass the quick trial, giving the zero-padding clock margin on both sides.
-        it("derives windows with zero padding and a passing neighbour on both sides", () => {
+        // From the staged start the planned output windows fail the padding search. The evenly spaced output
+        // windows hold with zero padding, including both neighbours of that setting.
+        it("derives windows with zero padding after evenly spacing the output swings", () => {
             const result = generateClockForConfig({
                 ...config,
                 overrides: { ...config.overrides, derive_clock_windows: true },

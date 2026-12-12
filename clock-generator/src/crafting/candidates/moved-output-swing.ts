@@ -93,6 +93,7 @@ export function movedOutputSwingWindows(
     step_ticks: number,
     logger: Logger,
     report?: (detail: string) => void,
+    room_outside?: boolean,
 ): TimeStudyWindows | null {
     const base_config: Config = { ...config, overrides: { ...config.overrides, derive_clock_windows: false } };
     // read off the whole ticks of the planning run: on a p/q-tick window cycle made again in the clock's positions, as long
@@ -112,7 +113,7 @@ export function movedOutputSwingWindows(
         quick: (candidate, index) => {
             const derived = deriveTimeStudyWindows(base_config, candidate.output_windows, drill_windows, output_inserter_ids,
                 lane_hand_room, window_cycle, describe(candidate), logger,
-                report && (detail => report(`Position ${index + 1}/${candidates.length}: ${detail}`)), false, true, chest_feed_windows);
+                report && (detail => report(`Position ${index + 1}/${candidates.length}: ${detail}`)), false, true, chest_feed_windows, room_outside);
             // only the windows that pass are read again; the runs of a position that does not are let go
             return derived.windows === null
                 ? { holds: false, derived: { ...derived, verification: null, as_built: null, even_output_windows: null } }
@@ -121,7 +122,9 @@ export function movedOutputSwingWindows(
         // candidates are listed per moved window in shift order, so neighbours in the list are neighbours in time
         neighbours: (a, b) => a.window_index === b.window_index,
         tieBreak: (a, b) => Math.abs(a.candidate.shift_ticks) - Math.abs(b.candidate.shift_ticks),
-        confirm: ({ candidate, quick }) => confirm(base_config, quick.derived.windows!, window_cycle, logger, describe(candidate), report, quick.derived.verified, true),
+        confirm: ({ candidate, quick: { derived } }) => derived.hand_room_inside
+            ? { result: derived.verification!, check: derived.as_built! }
+            : confirm(base_config, derived.windows!, window_cycle, logger, describe(candidate), report, derived.verified, true),
     });
     logger.log(`Moved Output Swing: ${tried.filter(it => it.quick.holds).length} of ${candidates.length} positions pass the quick trial`);
     if (picked === null || pick === null) {
@@ -130,6 +133,7 @@ export function movedOutputSwingWindows(
     return {
         windows: pick.quick.derived.windows,
         end_padding_ticks: pick.quick.derived.end_padding_ticks,
+        ...(pick.quick.derived.hand_room_inside && { hand_room_inside: true }),
         verification: picked.result,
         as_built: picked.check,
         even_output_windows: null,
