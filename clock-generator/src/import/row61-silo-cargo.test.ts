@@ -3,7 +3,7 @@ import path from "node:path";
 import pako from "pako";
 import { expect, it } from "vitest";
 import { ConfigSchema } from "../config/schema";
-import { insertersScopeProblem } from "../config/inserter-scope";
+import { beltPickupSinkRefusal, insertersScopeProblem } from "../config/inserter-scope";
 import type { FactorioData } from "../data/factorio-data-types";
 import { importBlueprint, type ImportInputs, type ImportOutcome } from "./index";
 import { pasteConfigOf } from "./paste-clock/paste-clock-helpers";
@@ -18,39 +18,78 @@ const feeder = (first: number, x: number, y: number, name: string, quality: stri
     at(first + 1, "stack-inserter", x, y - 1, { quality: "legendary", direction: 0 }),
 ];
 
-function paste({ feed, filter, item = "rocket-fuel", recipe_quality = "rare", otherNormal = false }:
-    { feed?: string; filter?: string; item?: string; recipe_quality?: string; otherNormal?: boolean }): ImportOutcome {
+function paste({ feed, filter, item = "iron-plate", recipe_quality = "rare", otherNormal = false, answers = {}, takerQuality = "legendary" }:
+    { feed?: string; filter?: string; item?: string; recipe_quality?: string; otherNormal?: boolean; answers?: Record<string, string>; takerQuality?: string }): ImportOutcome {
     const belt = (id: number, x: number, y: number) => at(id, "turbo-transport-belt", x, y, { direction: 4 });
     const entities = [
         // The chest behind the belt closes its mouth so the feeder supplies the only loaded lane.
         ...(feed ? [...feeder(1, 0.5, 0.5, item, feed), at(8, "steel-chest", -0.5, 0.5)] : []),
         belt(3, 0.5, 0.5), belt(4, 1.5, 0.5), belt(5, 2.5, 0.5),
-        at(6, "stack-inserter", 1.5, 1.5, { quality: "legendary", direction: 0,
+        at(6, "stack-inserter", 1.5, 1.5, { quality: takerQuality, direction: 0,
             ...(filter && { use_filters: true, filter_mode: "whitelist", filters: [{ index: 1, name: item, quality: filter, comparator: "=" }] }),
         }),
         at(7, "rocket-silo", 1.5, 6.5, { recipe: "rocket-part", recipe_quality }),
         ...(otherNormal ? [...feeder(20, 20.5, 0.5, item, "normal"), belt(22, 20.5, 0.5)] : []),
     ];
     const text = "0" + Buffer.from(pako.deflate(JSON.stringify({ blueprint: { item: "blueprint", version: 562949954076673, entities } }))).toString("base64");
-    return importBlueprint(text, { research, answers: {} }, data);
+    return importBlueprint(text, { research, answers }, data);
 }
-
-const problem = { kind: "problem", problem: "silo-belt-item-quality", entity_number: 6 };
 
 it.each([
     { feed: "rare", filter: "rare" },
     { feed: "rare", filter: undefined },
     { feed: "rare", filter: undefined, otherNormal: true },
-    { feed: undefined, filter: "rare" },
-])("blocks a qualified cargo feed before applying rows ($feed feed, $filter filter, other normal $otherNormal)", options => {
-    expect(paste(options)).toMatchObject(problem);
+])("admits the rare cargo feed ($filter filter, other normal $otherNormal)", options => {
+    const build = paste(options);
+    expect(build.kind).toBe("build");
+    if (build.kind !== "build") return;
+    const idOf = (number: number) => build.entities.find(e => e.entity_number === number)?.row?.id;
+    expect(build.belts.find(belt => belt.id === idOf(4))?.lanes.map(lane => lane.ingredient)).toContain("iron-plate/rare");
+    expect(build.inserters.find(arm => arm.id === idOf(6))).toMatchObject({
+        source: { type: "belt", id: idOf(4) }, sink: { type: "chest", id: idOf(7) },
+        ...(options.filter && { filters: ["iron-plate/rare"] }),
+    });
+});
+
+it("settles filter-only cargo with the full lane answer", () => {
+    const first = paste({ filter: "rare" });
+    expect(first.kind).toBe("build");
+    if (first.kind !== "build") return;
+    const questions = first.questions.filter(question => question.kind === "lane-item");
+    expect(questions.length).toBeGreaterThan(0);
+    const answers = { [questions[0].key]: "iron-plate/rare" };
+    const settled = paste({ filter: "rare", answers });
+    expect(settled.kind).toBe("build");
+    if (settled.kind !== "build") return;
+    expect(settled.questions).toEqual([]);
+    expect(settled.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient))).toContain("iron-plate/rare");
 });
 
 it.each([
-    { feed: "normal", filter: "rare", blocker: "silo-belt-filter-quality-mismatch" },
-    { feed: "rare", filter: "normal", blocker: "silo-belt-item-quality" },
-])("cannot flatten a quality mismatch into a transfer ($feed feed, $filter filter)", ({ feed, filter, blocker }) => {
-    expect(paste({ feed, filter })).toMatchObject({ kind: "problem", problem: blocker, entity_number: 6 });
+    { feed: "normal", filter: "rare" },
+    { feed: "rare", filter: "normal" },
+])("retains the exact mismatch ($feed feed, $filter filter)", options => {
+    expect(paste(options)).toMatchObject({ kind: "problem", problem: "silo-belt-filter-quality-mismatch", entity_number: 6 });
+});
+
+it("keeps matched rare rocket fuel classified as recipe input", () => {
+    const normal = paste({ item: "rocket-fuel", feed: "normal", filter: "normal" });
+    const rare = paste({ item: "rocket-fuel", feed: "rare", filter: "rare" });
+    expect(normal.kind).toBe("build");
+    expect(rare.kind).toBe("build");
+    if (rare.kind !== "build") return;
+    expect(beltPickupSinkRefusal(ConfigSchema.parse(pasteConfigOf(rare, {
+        item: "iron-gear-wheel", copies: 1, items_per_second: 1,
+    })))).toMatchObject({ inserters: [expect.objectContaining({ reason: "silo-recipe" })] });
+});
+
+it("preserves the recorded pickup limits for qualified cargo", () => {
+    const build = paste({ feed: "rare", filter: "rare", takerQuality: "epic" });
+    expect(build.kind).toBe("build");
+    if (build.kind !== "build") return;
+    expect(beltPickupSinkRefusal(ConfigSchema.parse(pasteConfigOf(build, {
+        item: "iron-gear-wheel", copies: 1, items_per_second: 1,
+    })))).toMatchObject({ inserters: [expect.objectContaining({ reason: "silo-cargo-unproven" })] });
 });
 
 it.each([

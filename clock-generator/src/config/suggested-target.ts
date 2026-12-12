@@ -10,7 +10,8 @@ import type { OutputLines } from "./output-lines";
 import { terminalFluidProducts } from "./setpoint-check";
 import { setpointOutputOf } from "../data/setpoint-output";
 import { fluidSetpointProductOf } from "./setpoint-refusal";
-import { outputItemOf as mainProductOf, renameRecipeToItem } from "./setpoint-item";
+import { recipeItemQuality } from "../data/item-key";
+import { renameRecipeToItem } from "./setpoint-item";
 import { BeltConfig, ChestConfig, Config, ConfigSchema, InserterConfig, MachineConfiguration, MiningDrillConfig, TargetProductionRateConfig, TargetProductionRateConfigSchema } from "./schema";
 
 /**
@@ -86,6 +87,8 @@ export function pastedMachineFacts(machine: MachineConfiguration, target?: strin
             prototype: machine.prototype,
             energy_consumption_bonus: machine.energy_consumption_bonus,
             fuel: machine.fuel,
+            recipe_quality: machine.recipe_quality,
+            use_recipe_quality: machine.use_recipe_quality,
         }, target);
     } catch {
         return null;
@@ -93,10 +96,11 @@ export function pastedMachineFacts(machine: MachineConfiguration, target?: strin
 }
 
 /** The recipe of these machines with its main product and their total rate, or null when there is nothing to count */
-function recipeGroupOf(recipe: string, machines: readonly MachineConfiguration[], target?: string): RecipeGroup | null {
+function recipeGroupOf(machines: readonly MachineConfiguration[], target?: string): RecipeGroup | null {
+    const machine = machines[0];
     let metadata: RecipeMetadata;
     try {
-        metadata = RecipeMetadata.fromRecipeName(recipe, target);
+        metadata = RecipeMetadata.fromRecipeName(machine.recipe, target, recipeItemQuality(machine));
     } catch {
         // an unknown recipe, or one with no countable product
         return null;
@@ -109,7 +113,7 @@ function recipeGroupOf(recipe: string, machines: readonly MachineConfiguration[]
         return null;
     }
     return {
-        recipe,
+        recipe: machine.recipe,
         product: metadata.output.name,
         ingredients: new Set(metadata.raw.ingredients.map(ingredient => ingredient.name)),
         items_per_second: rates.reduce((sum, rate) => sum + rate, 0),
@@ -137,11 +141,12 @@ export function inferSuggestedTarget(
 ): O.Option<NumericTarget> {
     const by_recipe = new Map<string, MachineConfiguration[]>();
     for (const machine of machines) {
-        by_recipe.set(machine.recipe, [...(by_recipe.get(machine.recipe) ?? []), machine]);
+        const group = JSON.stringify([machine.recipe, machine.use_recipe_quality ? machine.recipe_quality ?? "normal" : "normal"]);
+        by_recipe.set(group, [...(by_recipe.get(group) ?? []), machine]);
     }
     const target = picked !== undefined && fluids.includes(picked) ? picked : undefined;
-    const groups = [...by_recipe.entries()]
-        .map(([recipe, of_recipe]) => recipeGroupOf(recipe, of_recipe, target))
+    const groups = [...by_recipe.values()]
+        .map(of_recipe => recipeGroupOf(of_recipe, target))
         .filter((group): group is RecipeGroup => group !== null);
 
     const terminal = eligibleRecipeGroups(groups, internalItems, fluids);
@@ -180,7 +185,7 @@ function eligibleRecipeGroups(groups: readonly RecipeGroup[], internalItems: Rea
  * The rule is mirrored in the sidecar mod (`clock-generator-sidecar/scripts/suggested-target.lua`); change both together.
  */
 function outputBeltOf(product: string, machines: readonly MachineConfiguration[], outputs: PastedOutputs): { belt_id: number; items_per_second: number } | null {
-    const making = machines.filter(machine => outputs.target_producers?.has(machine.id) ?? mainProductOf(machine.recipe) === product);
+    const making = machines.filter(machine => outputs.target_producers?.has(machine.id) ?? pastedMachineFacts(machine)?.output_item === product);
     if (making.length === 0 || making.some(machine => machine.result_target !== undefined)) return null;
     const ids = new Set(making.map(machine => machine.id));
     const carrying = outputs.inserters.filter(inserter => inserter.source.type === "machine" && ids.has(inserter.source.id)
@@ -278,11 +283,10 @@ function machinesRateOf(product: string, machines: readonly MachineConfiguration
     const producers = outputs.target_producers;
     if (producers !== undefined) return machines.reduce((sum, machine) => sum + (producers.has(machine.id)
         ? pastedMachineFacts(machine)?.outputs?.find(output => output.item_name === product)?.rate_per_second ?? 0 : 0), 0);
-    const by_recipe = new Map<string, MachineConfiguration[]>();
-    for (const machine of machines.filter(it => mainProductOf(it.recipe) === product)) {
-        by_recipe.set(machine.recipe, [...(by_recipe.get(machine.recipe) ?? []), machine]);
-    }
-    return [...by_recipe.entries()].reduce((sum, [recipe, of_recipe]) => sum + (recipeGroupOf(recipe, of_recipe)?.items_per_second ?? 0), 0);
+    return machines.reduce((sum, machine) => {
+        const facts = pastedMachineFacts(machine);
+        return sum + (facts?.output_item === product ? facts.output_rate_per_second : 0);
+    }, 0);
 }
 
 /**

@@ -10,8 +10,7 @@ import type { WorldEntityIdentity } from "./world";
  * Why a pasted text gives no build: a problem of the decode (decode.ts), or one the import finds in the whole paste:
  * - labs: an inserter reaches a lab, or labs are the paste's only machines
  */
-export type SiloBeltQualityProblem = "silo-belt-item-quality" | "silo-belt-filter-quality-mismatch";
-export type ImportProblem = Extract<DecodeOutcome, { kind: "problem" }>["problem"] | "labs" | SiloBeltQualityProblem;
+export type ImportProblem = Extract<DecodeOutcome, { kind: "problem" }>["problem"] | "labs" | "silo-belt-filter-quality-mismatch";
 
 /** The research put on the build: a profile's name, its template, and its final numbers (percent and items) */
 export type ImportResearch = Pick<ResearchBlock, "profile" | "template" | "bonuses">;
@@ -312,7 +311,26 @@ type QualityModuleCause = {
     unresolved: number[];
 };
 
-type PasteCause = QualityModuleCause;
+export type PasteFilterCause = {
+    code: "filter-comparator" | "filter-quality";
+    entity_number: number;
+    index: number;
+    item: string;
+    quality: string;
+    comparator?: string;
+    mode: "whitelist" | "blacklist";
+};
+
+/** Each listed belt piece retains both independently established feeds. */
+export type MixedLaneCause = {
+    code: "mixed-quality-lane";
+    entity_number: number;
+    lane: 1 | 2;
+    items: string[];
+    pieces: number[];
+};
+
+type PasteCause = QualityModuleCause | PasteFilterCause | MixedLaneCause;
 
 /** The lists and layout of the whole paste, kept where a selection is cut */
 export interface ImportWhole {

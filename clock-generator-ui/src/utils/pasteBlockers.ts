@@ -4,7 +4,7 @@ import { BLUEPRINT_FAILED_PROMPT, entitiesByNumber, IMPORT_CAUSE_WORDS } from '.
 
 /** A reason Import stays off, in its words; `progress` where it is a wait, not a fault */
 interface ImportCause {
-    code: 'failed' | 'circuit-recipe' | 'requester' | 'quality-module' | 'questions' | 'product' | 'asking' | 'geometry' | 'crossings' | 'nothing';
+    code: 'failed' | 'circuit-recipe' | 'requester' | ImportBuild['paste_causes'][number]['code'] | 'questions' | 'product' | 'asking' | 'geometry' | 'crossings' | 'nothing';
     text: string;
     progress: boolean;
 }
@@ -43,7 +43,7 @@ export function pasteBlockers({ preview, writesSetpoint, blueprint, acknowledged
         causes.push({ code: 'requester', text: IMPORT_CAUSE_WORDS.requester(blocker, itemLabel), progress: false });
     }
     for (const cause of blueprint?.pasteCauses ?? []) {
-        if (cause.code === 'quality-module') causes.push({ code: cause.code, text: IMPORT_CAUSE_WORDS.qualityModule(cause.entity_number), progress: false });
+        causes.push({ code: cause.code, text: IMPORT_CAUSE_WORDS.paste(cause, itemLabel), progress: false });
     }
     if (blueprint !== null && blueprint.questions > 0) causes.push({ code: 'questions', text: IMPORT_CAUSE_WORDS.questions(blueprint.questions), progress: false });
     if (blueprint?.choosingProduct) causes.push({ code: 'product', text: IMPORT_CAUSE_WORDS.product, progress: false });
@@ -87,9 +87,16 @@ export function selectedPasteCauses(pasted: PastedBlueprint, repeat: RepeatView 
     const keptRows = repeat === null ? null : mappedRows(pasted, repeat);
     if (repeat !== null && keptRows === null) return causes;
     const retained = entitiesByNumber(pasted.entities);
-    return causes.filter(cause => cause.unresolved.length > 0 || [cause.entity_number, ...cause.dependencies].some(number => {
+    const keepsEntity = (number: number) => {
         const entity = retained.get(number);
         if (entity === undefined) return !hasCut;
         return keptRows === null || entity.row === undefined || keptRows.has(`${entity.row.list}:${entity.row.id}`);
-    }));
+    };
+    return causes.filter(cause => {
+        if (cause.code === 'quality-module') {
+            return cause.unresolved.length > 0 || [cause.entity_number, ...cause.dependencies].some(keepsEntity);
+        }
+        if (cause.code === 'mixed-quality-lane') return cause.pieces.some(keepsEntity);
+        return keepsEntity(cause.entity_number);
+    });
 }

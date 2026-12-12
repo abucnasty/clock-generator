@@ -1,4 +1,4 @@
-import { canonicalRate, configFormatProblem, modeledFluidProducts, rateText, withConfigFormat } from 'clock-generator/light';
+import { canonicalRate, configFormatProblem, modeledFluidProducts, parseItemKey, rateText, withConfigFormat } from 'clock-generator/light';
 import { Check, Download, Upload, ContentPaste, MoreVert, RestartAlt, Science, MenuBook, Link, DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined, Tune } from '@mui/icons-material';
 import { Box, Button, Alert, Tooltip, FormControlLabel, Checkbox, Typography, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Divider, TextField, useMediaQuery, useTheme } from '@mui/material';
 import { useRef, useState, useCallback, useEffect, useImperativeHandle, type ReactNode, type Ref } from 'react';
@@ -427,6 +427,20 @@ export function ConfigImportExport({
         ? Object.fromEntries(PASTE_CATEGORIES.map(category => [category, leftOutLine(category, pendingImport.blueprint!.pasted)])) : {};
     const displayedSetpoint = candidate?.setpoint ?? pendingImport?.blueprint?.setpoint;
     const fluidProducts = pendingImport?.blueprint?.pasted.fluid_products ?? [];
+    const pasted = pendingImport?.blueprint?.pasted;
+    const qualifiedItems = new Set<string>();
+    const fileItemKeys = [
+        ...(pasted?.questions.flatMap(question => question.candidates) ?? []),
+        ...(pasted?.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient)) ?? []),
+        ...(pasted?.inserters.flatMap(inserter => inserter.filters ?? []) ?? []),
+        ...(pasted?.products?.map(product => product.item) ?? []),
+        ...(pasted?.suggested_target._tag === 'Some' ? [pasted.suggested_target.value.target.item] : []),
+    ];
+    for (const item of fileItemKeys) {
+        if (item.includes('/') && parseItemKey(item) !== null) qualifiedItems.add(item);
+    }
+    const pasteItemNames = [...new Set([...itemNames, ...qualifiedItems])];
+    const pasteSetpointItems = [...new Set([...pasteItemNames, ...fluidProducts])];
     const fluidSelected = displayedSetpoint !== undefined && fluidProducts.includes(displayedSetpoint.item);
     const modeledFluid = displayedSetpoint !== undefined && modeledFluidProducts(candidate?.fluid_topology
         ?? pendingImport?.blueprint?.pasted.fluid_topology).includes(displayedSetpoint.item);
@@ -1225,7 +1239,7 @@ export function ConfigImportExport({
                         onAnswer={(key, value) => changeBlueprint({ answers: { ...pendingImport.blueprint!.answers, [key]: value } })}
                         filterEdits={pendingImport.blueprint.inserterFilters}
                         onFilterEdit={(entity, items) => changeBlueprint({ inserterFilters: { ...pendingImport.blueprint!.inserterFilters, [entity]: items } })}
-                        itemNames={itemNames} showLayout={planAs !== null || structure !== null} unitOutline={unitOutline}
+                        itemNames={pasteItemNames} showLayout={planAs !== null || structure !== null} unitOutline={unitOutline}
                         onSelectUnits={productMode ? undefined : units => changeBlueprint({ selection: units })}
                         onSelectProduct={productMode ? product => changeBlueprint({ product }) : undefined}
                         requestedProduct={blueprint?.product} />
@@ -1247,7 +1261,7 @@ export function ConfigImportExport({
                                                 ...(setpoint.copies !== displayedSetpoint!.copies && { copies: setpoint.copies }),
                                             },
                                         });
-                                    }} itemNames={[...new Set([...(itemNames ?? []), ...fluidProducts])]} fluid={fluidSelected}
+                                    }} itemNames={pasteSetpointItems} fluid={fluidSelected}
                                         checked={selectedSelections.target} locked={candidate !== undefined || productMode} fixedItem={productMode} onToggle={toggleBlueprintTarget}
                                         describedBy={pendingImport.fill ? (!candidate && maximumTargetNote(pendingImport.fill.source) ? `${TARGET_CAPTION_ID} ${TARGET_MAXIMUM_ID}` : TARGET_CAPTION_ID) : undefined} />
                                     : pendingImport.fill && <FormControlLabel

@@ -2203,3 +2203,156 @@ describe("outside-fed lane questions", () => {
         expect(choices(importLine(extra))).toMatchObject([outside(1), outside(2)]);
     });
 });
+
+describe("qualified items in a pasted blueprint", () => {
+    const at = (entity_number: number, name: string, x: number, y: number, fields: Raw = {}): Raw => ({
+        entity_number, name, position: { x, y }, ...fields,
+    });
+    const stock = (name: string, quality: string) => ({ infinity_settings: {
+        filters: [{ index: 1, name, quality, count: 100, mode: "at-least" }],
+    } });
+    const filter = (quality: string, comparator = "=", index = 1) => ({ index, name: "iron-plate", quality, comparator });
+    const branch = (id: number, x: number, quality: string) => [
+        at(id, "infinity-chest", x + 0.5, -1.5, stock("iron-plate", quality)),
+        at(id + 1, "stack-inserter", x + 0.5, -0.5, { quality: "legendary", direction: 0 }),
+        ...[0, 1, 2].map(offset => at(id + 2 + offset, "turbo-transport-belt", x + offset + 0.5, 0.5, { direction: 4 })),
+        at(id + 5, "stack-inserter", x + 1.5, 1.5, {
+            quality: "legendary", direction: 0, use_filters: true, filters: [filter(quality)],
+        }),
+        at(id + 6, "assembling-machine-3", x + 1.5, 3.5, { recipe: "iron-gear-wheel", recipe_quality: quality }),
+        at(id + 7, "stack-inserter", x + 1.5, 5.5, { direction: 0 }),
+        at(id + 8, "steel-chest", x + 1.5, 6.5),
+    ];
+    const run = (entities: Raw[], inputs: Partial<ImportInputs> = {}, wires: number[][] = []) =>
+        buildOf(importBlueprint(pack({ blueprint: { item: "blueprint", version: VERSION_2, entities, wires } }), {
+            ...NO_RESEARCH, ...inputs,
+        }, DATA), "qualified paste");
+
+    it("keeps separate physical feeds and terminal gear qualities available for a product cut", () => {
+        const entities = [...branch(1, 0, "normal"), ...branch(21, 12, "uncommon")];
+        const whole = run(entities);
+        expect(whole.belts.map(belt => belt.lanes.map(lane => lane.ingredient).filter(Boolean))).toEqual([
+            ["iron-plate"], ["iron-plate/uncommon"],
+        ]);
+        expect(whole.chests).toEqual(expect.arrayContaining([
+            expect.objectContaining({ item_filter: [expect.objectContaining({ item_name: "iron-plate" })] }),
+            expect.objectContaining({ item_filter: [expect.objectContaining({ item_name: "iron-plate/uncommon" })] }),
+        ]));
+        expect(whole.inserters).toContainEqual(expect.objectContaining({ filters: ["iron-plate/uncommon"] }));
+        expect(whole.products?.map(product => product.item).sort()).toEqual(["iron-gear-wheel", "iron-gear-wheel/uncommon"]);
+        const cut = run(entities, { product: "iron-gear-wheel/uncommon" });
+        expect(cut.selection?.product).toBe("iron-gear-wheel/uncommon");
+        expect(cut.suggested_target?.target.item).toBe("iron-gear-wheel/uncommon");
+        expect(cut.machines).toEqual([expect.objectContaining({ recipe: "iron-gear-wheel", recipe_quality: "uncommon", use_recipe_quality: true })]);
+    });
+
+    it("infers a furnace recipe at its unique input quality", () => {
+        const build = run([
+            at(1, "infinity-chest", 0.5, 0.5, stock("iron-ore", "uncommon")),
+            at(2, "bulk-inserter", 0.5, 1.5, { direction: 0 }),
+            at(3, "electric-furnace", 0.5, 3.5),
+        ]);
+        expect(build.machines).toEqual([expect.objectContaining({ recipe: "iron-plate", recipe_quality: "uncommon", use_recipe_quality: true })]);
+    });
+
+    it("leaves a furnace with alternative input recipes unresolved", () => {
+        const build = run([
+            at(1, "infinity-chest", 0.5, 0.5, { infinity_settings: { filters: [
+                { index: 1, name: "iron-ore", quality: "uncommon", count: 50, mode: "at-least" },
+                { index: 2, name: "copper-ore", quality: "uncommon", count: 50, mode: "at-least" },
+            ] } }),
+            at(2, "bulk-inserter", 0.5, 1.5, { direction: 0 }),
+            at(3, "electric-furnace", 0.5, 3.5),
+        ]);
+        expect(build.machines.every(machine => !machine.recipe)).toBe(true);
+        expect(build.paste_causes).toEqual([]);
+    });
+
+    it("leaves two independently offered qualities into one furnace unresolved", () => {
+        const build = run([
+            at(1, "infinity-chest", 0.5, 0.5, stock("iron-ore", "normal")),
+            at(2, "bulk-inserter", 0.5, 1.5, { direction: 0 }),
+            at(3, "electric-furnace", 0.5, 3.5),
+            at(4, "infinity-chest", -2.5, 3.5, stock("iron-ore", "uncommon")),
+            at(5, "bulk-inserter", -1.5, 3.5, { direction: 12 }),
+        ]);
+        expect(build.machines.every(machine => !machine.recipe)).toBe(true);
+    });
+
+    it("keeps an exact qualified slot on a parked car", () => {
+        const build = run([
+            at(1, "car", -191.50390625, 5.15625, { orientation: 0, inventory: { filters: [filter("uncommon")] } }),
+            at(2, "bulk-inserter", -190.5, 5.5, { direction: 8, use_filters: true, filters: [filter("uncommon")] }),
+            at(3, "assembling-machine-3", -190.5, 7.5, { recipe: "iron-gear-wheel", recipe_quality: "uncommon" }),
+        ]);
+        expect(build.chests).toContainEqual(expect.objectContaining({ type: "car", slot_filters: [{ slot: 1, item: "iron-plate/uncommon" }] }));
+        expect(build.inserters).toContainEqual(expect.objectContaining({ filters: ["iron-plate/uncommon"] }));
+    });
+
+    it.each([
+        ["whitelist", "uncommon", "≥", "filter-comparator"],
+        ["blacklist", "uncommon", "≥", "filter-comparator"],
+        ["whitelist", "uncommon", "??", "filter-comparator"],
+        ["blacklist", "uncommon", "??", "filter-comparator"],
+        ["whitelist", "modded-quality", "=", "filter-quality"],
+        ["blacklist", "modded-quality", "=", "filter-quality"],
+        ["whitelist", "quality-unknown", "=", "filter-quality"],
+        ["blacklist", "quality-unknown", "=", "filter-quality"],
+    ])("preserves active %s evidence at its original slot ($quality %s %s)", (mode, quality, comparator, code) => {
+        const entities = branch(1, 0, "normal").map(entity => entity.entity_number === 6
+            ? { ...entity, filter_mode: mode, filters: [filter(quality, comparator, 4)] } : entity);
+        const cause = { code, entity_number: 6, index: 4, item: "iron-plate", quality, comparator, mode };
+        expect(run(entities).paste_causes).toContainEqual(expect.objectContaining(cause));
+        expect(run(entities, { setpoint: { item: "iron-gear-wheel/uncommon", copies: 2 } }).paste_causes).toContainEqual(expect.objectContaining(cause));
+        expect(run(entities.map(entity => entity.entity_number === 6 ? { ...entity, use_filters: false } : entity)).paste_causes).toEqual([]);
+        const wired = entities.map(entity => entity.entity_number === 6
+            ? { ...entity, control_behavior: { circuit_set_filters: true } } : entity);
+        expect(run(wired, { inserterFilters: { 6: [] } }).paste_causes).toEqual([]);
+    });
+
+    it("keeps the belt-to-belt refusal independent of qualified item evidence", () => {
+        const build = run([
+            ...branch(1, 0, "uncommon"),
+            at(31, "stack-inserter", 2.5, -0.5, { quality: "legendary", direction: 8 }),
+            at(32, "turbo-transport-belt", 2.5, -1.5, { direction: 4 }),
+        ]);
+        const arm = build.entities.find(entity => entity.entity_number === 31)?.row?.id;
+        expect(arm).toBeDefined();
+        expect(beltPickupSinkRefusal(ConfigSchema.parse(pasteConfigOf(build, {
+            item: "iron-gear-wheel/uncommon", copies: 1, items_per_second: 1,
+        })))).toMatchObject({
+            inserters: [expect.objectContaining({ inserter_id: arm, sink: { type: "belt", id: expect.any(Number) } })],
+        });
+        expect(build.paste_causes).toEqual([]);
+    });
+
+    it("asks about alternative qualities without treating the filter as two feeds", () => {
+        const entities = branch(1, 0, "normal").filter(entity => entity.entity_number !== 1 && entity.entity_number !== 2)
+            .map(entity => entity.entity_number === 6 ? { ...entity, filters: [filter("normal"), filter("uncommon", "=", 2)] } : entity);
+        const build = run(entities);
+        expect(build.paste_causes).toEqual([]);
+        expect(build.questions).toContainEqual(expect.objectContaining({
+            kind: "lane-item", candidates: ["iron-plate", "iron-plate/uncommon"],
+        }));
+    });
+
+    it("keeps proven same-lane feeds even after a lane answer and a section cut", () => {
+        // Droppers 2 and 12 both feed the north side of eastbound belt 3, before exact taker 6.
+        const main = branch(1, 0, "normal");
+        main.splice(3, 0,
+            at(11, "infinity-chest", 1.5, -1.5, stock("iron-plate", "uncommon")),
+            at(12, "stack-inserter", 1.5, -0.5, { quality: "legendary", direction: 0 }));
+        const entities = [...main, ...branch(21, 12, "uncommon")];
+        const first = run(entities);
+        const lane = first.layout.drop_lanes.find(drop => drop.inserter === 2)?.line;
+        expect(lane).toBeDefined();
+        expect(first.layout.drop_lanes.find(drop => drop.inserter === 12)?.line).toBe(lane);
+        const cause = expect.objectContaining({ code: "mixed-quality-lane", entity_number: 3, lane, items: ["iron-plate", "iron-plate/uncommon"] });
+        expect(first.paste_causes).toContainEqual(cause);
+        const answers = { [`lane-item:3:${lane}`]: "iron-plate" };
+        expect(run(entities, { answers }).paste_causes).toContainEqual(cause);
+        const selected = run(entities, { selection: [7], answers });
+        expect(selected.selection?.units).toContain(7);
+        expect(selected.paste_causes).toContainEqual(cause);
+    });
+});
