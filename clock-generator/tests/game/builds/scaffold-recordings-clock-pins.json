@@ -31,7 +31,7 @@
     },
     "production science with a drill into the rail assembler": {
       "config": "PRODUCTION_SCIENCE_120_TWO_BELTS",
-      "clock_sha256": "fdadf1208da4052e7de2e474352e3d5ac85118d67e9042890a803fd46a0bacb8"
+      "clock_sha256": "0d33baf69500d227601e6f0a515e548fe6d5bdca31399336de6e3673034f88e9"
     },
     "utility science": {
       "config": "UTILITY_SCIENCE_120",
@@ -39,7 +39,7 @@
     },
     "utility science with processing units and low density structures on one belt": {
       "config": "UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT",
-      "clock_sha256": "4d76e23812f7488a2b89e06cc1931527d215c6ec13e69a90d3c7ada3d8c73fcb"
+      "clock_sha256": "52fc1b333e73a275452adb2321ceff950666dca0569dabdfa5da64f430523a33"
     }
   }
 }

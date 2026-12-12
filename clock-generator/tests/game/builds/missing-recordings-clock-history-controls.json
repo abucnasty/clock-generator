@@ -693,6 +693,392 @@
           "clock_sha256": "539e717d128ba51e5e67b1b6dd1d300f9a06538a88ca9c1324000ff3e67d52d7"
         }
       }
+    ],
+    "flying-robot-frame-80": [
+      {
+        "recorded": {
+          "pr": 0,
+          "commit": "aa0eb4c8",
+          "frozen_head": "aa0eb4c8",
+          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start); pr is set when the PR is opened",
+          "clock_sha256": "6bab541d51f7e1051beb1194f86842e4c8f30c1724b4564851302d19e4dcf808",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 80,
+          "period": 288,
+          "window": 3600,
+          "expected": 4800,
+          "steady": 7056,
+          "baseline": {
+            "ticks": 3600,
+            "total": 4800,
+            "expected": 4800,
+            "min": 4776,
+            "max": 4824,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 3456,
+              "items": 4608,
+              "expected": 4608,
+              "stock_start": 120,
+              "stock_end": 120,
+              "net": 4608
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut electronic-circuit",
+              "start": 10656,
+              "drop": 10734,
+              "release": 10734,
+              "recovered": 16315
+            },
+            {
+              "kind": "block output",
+              "start": 16315,
+              "drop": 16729,
+              "release": 16729,
+              "recovered": 20399
+            },
+            {
+              "kind": "cut electric-engine-unit",
+              "start": 20399,
+              "drop": 20508,
+              "release": 20508,
+              "recovered": 25260
+            }
+          ],
+          "stock": {
+            "lowest": 0,
+            "end": 96,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 25260
+        },
+        "generation": {
+          "period": 288,
+          "expected": 384,
+          "verdict": "stable",
+          "selection": {
+            "id": "moved_output_swing",
+            "holds": true,
+            "rate": 80,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "6bab541d51f7e1051beb1194f86842e4c8f30c1724b4564851302d19e4dcf808"
+        }
+      }
+    ],
+    "production-science-120-two-belts": [
+      {
+        "recorded": {
+          "pr": 864,
+          "commit": "3528ce23",
+          "frozen_head": "3528ce23",
+          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), Factorio 2.1.24, on the stamped scaffold of the job's copies; the second run gave the same summary",
+          "clock_sha256": "fdadf1208da4052e7de2e474352e3d5ac85118d67e9042890a803fd46a0bacb8",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 120,
+          "period": 336,
+          "window": 3600,
+          "expected": 7200,
+          "steady": 6960,
+          "baseline": {
+            "ticks": 3600,
+            "total": 7182,
+            "expected": 7200,
+            "min": 7182,
+            "max": 7224,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 3360,
+              "items": 6720,
+              "expected": 6720,
+              "stock_start": 140,
+              "stock_end": 140,
+              "net": 6720
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut electric-furnace",
+              "start": 10560,
+              "drop": 10726,
+              "release": 10726,
+              "recovered": 16617
+            },
+            {
+              "kind": "block output",
+              "start": 16617,
+              "drop": 16626,
+              "release": 16626,
+              "recovered": 16637
+            },
+            {
+              "kind": "cut productivity-module",
+              "start": 16637,
+              "drop": 16681,
+              "release": 16681,
+              "recovered": 16682
+            }
+          ],
+          "stock": {
+            "lowest": 0,
+            "end": 98,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 16682
+        },
+        "generation": {
+          "period": 336,
+          "expected": 672,
+          "verdict": "stable",
+          "selection": {
+            "id": "euclidean_swings",
+            "holds": true,
+            "rate": 120,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "fdadf1208da4052e7de2e474352e3d5ac85118d67e9042890a803fd46a0bacb8"
+        }
+      }
+    ],
+    "production-science-120-two-belts-shared-pickup": [
+      {
+        "recorded": {
+          "pr": 864,
+          "commit": "3528ce23",
+          "frozen_head": "3528ce23",
+          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), Factorio 2.1.24, on the stamped scaffold of the job's copies; the second run gave the same summary",
+          "clock_sha256": "fdadf1208da4052e7de2e474352e3d5ac85118d67e9042890a803fd46a0bacb8",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 120,
+          "period": 336,
+          "window": 3600,
+          "expected": 7200,
+          "steady": 6960,
+          "baseline": {
+            "ticks": 3600,
+            "total": 7182,
+            "expected": 7200,
+            "min": 7182,
+            "max": 7224,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 3360,
+              "items": 6720,
+              "expected": 6720,
+              "stock_start": 140,
+              "stock_end": 140,
+              "net": 6720
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut electric-furnace",
+              "start": 10560,
+              "drop": 10726,
+              "release": 10726,
+              "recovered": 16617
+            },
+            {
+              "kind": "block output",
+              "start": 16617,
+              "drop": 16626,
+              "release": 16626,
+              "recovered": 16637
+            },
+            {
+              "kind": "cut productivity-module",
+              "start": 16637,
+              "drop": 16681,
+              "release": 16681,
+              "recovered": 16682
+            }
+          ],
+          "stock": {
+            "lowest": 0,
+            "end": 98,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 16682
+        },
+        "generation": {
+          "period": 336,
+          "expected": 672,
+          "verdict": "stable",
+          "selection": {
+            "id": "euclidean_swings",
+            "holds": true,
+            "rate": 120,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "fdadf1208da4052e7de2e474352e3d5ac85118d67e9042890a803fd46a0bacb8"
+        }
+      }
+    ],
+    "utility-science-120-processing-unit-and-lds-on-one-belt": [
+      {
+        "recorded": {
+          "pr": 864,
+          "commit": "3528ce23",
+          "frozen_head": "3528ce23",
+          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), Factorio 2.1.24, on the stamped scaffold of the job's copies; the second run gave the same summary",
+          "clock_sha256": "4d76e23812f7488a2b89e06cc1931527d215c6ec13e69a90d3c7ada3d8c73fcb",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 120,
+          "period": 336,
+          "window": 3600,
+          "expected": 7200,
+          "steady": 6960,
+          "baseline": {
+            "ticks": 3600,
+            "total": 7182,
+            "expected": 7200,
+            "min": 7182,
+            "max": 7224,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 3360,
+              "items": 6720,
+              "expected": 6720,
+              "stock_start": 42,
+              "stock_end": 42,
+              "net": 6720
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut low-density-structure",
+              "start": 10560,
+              "drop": 10657,
+              "release": 10657,
+              "recovered": 15228
+            },
+            {
+              "kind": "block output",
+              "start": 15228,
+              "drop": 15361,
+              "release": 15361,
+              "recovered": 19556
+            },
+            {
+              "kind": "cut flying-robot-frame",
+              "start": 19556,
+              "drop": 19560,
+              "release": 19560,
+              "recovered": 19576
+            }
+          ],
+          "stock": {
+            "lowest": 0,
+            "end": 84,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 19576
+        },
+        "generation": {
+          "period": 336,
+          "expected": 672,
+          "verdict": "stable",
+          "selection": {
+            "id": "coordinated_sources",
+            "holds": true,
+            "rate": 120,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "4d76e23812f7488a2b89e06cc1931527d215c6ec13e69a90d3c7ada3d8c73fcb"
+        }
+      }
+    ],
+    "utility-science-120-processing-unit-and-lds-on-one-belt-frames": [
+      {
+        "recorded": {
+          "pr": 864,
+          "commit": "3528ce23",
+          "frozen_head": "3528ce23",
+          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), Factorio 2.1.24, on the stamped scaffold of the job's copies; the second run gave the same summary",
+          "clock_sha256": "4d76e23812f7488a2b89e06cc1931527d215c6ec13e69a90d3c7ada3d8c73fcb",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 120,
+          "period": 336,
+          "window": 3600,
+          "expected": 7200,
+          "steady": 6960,
+          "baseline": {
+            "ticks": 3600,
+            "total": 7182,
+            "expected": 7200,
+            "min": 7182,
+            "max": 7224,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 3360,
+              "items": 6720,
+              "expected": 6720,
+              "stock_start": 42,
+              "stock_end": 42,
+              "net": 6720
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut flying-robot-frame",
+              "start": 10560,
+              "drop": 10657,
+              "release": 10657,
+              "recovered": 14892
+            }
+          ],
+          "stock": {
+            "lowest": 0,
+            "end": 126,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 14892
+        },
+        "generation": {
+          "period": 336,
+          "expected": 672,
+          "verdict": "stable",
+          "selection": {
+            "id": "coordinated_sources",
+            "holds": true,
+            "rate": 120,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "4d76e23812f7488a2b89e06cc1931527d215c6ec13e69a90d3c7ada3d8c73fcb"
+        }
+      }
     ]
   }
 }
