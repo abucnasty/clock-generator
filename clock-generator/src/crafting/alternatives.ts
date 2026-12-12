@@ -2,7 +2,6 @@ import { rateDecimal, rateText } from "../config/setpoint-rate";
 import assert from "../common/assert";
 import { judgedStartOf, type TargetCounts } from "../config/schema";
 import { fraction } from "../data-types/fraction";
-import { OpenRange } from "../data-types/open-range";
 import { windowCycleTicks } from "../common/subtick-window-cycle";
 import { Config } from "../config";
 import { isPlainJsonConfiguration } from "../config/json-configuration";
