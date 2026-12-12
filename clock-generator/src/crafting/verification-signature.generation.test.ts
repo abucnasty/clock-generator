@@ -51,8 +51,15 @@ describe("request-local duplicate verification", () => {
         const centre_windows = new Set(centres.map(it => windowsKey(it.windows)));
         const kept = recovery.mock.calls.filter(([, result]) => centre_windows.has(windowsKey(result.clock_windows)))
             .map(([config, result]) => signature(config, result));
-        expect(repeated).toHaveLength(5);
-        expect([...chosen, ...kept]).toEqual(expect.arrayContaining(repeated));
+        // The three-swing draft checks one-copy recovery before admission as well as during listing.
+        const draft = listed.find(it => it.maker === "swings-3")!;
+        const draft_windows = windowsKey(draft.result.clock_windows);
+        const draft_keys = recovery.mock.calls.filter(([, result]) => result.simulation_duration.ticks === draft.result.simulation_duration.ticks
+            && windowsKey(result.clock_windows) === draft_windows && result.stability_check.as_built?.start_phases_checked === trial.AS_BUILT_START_PHASES)
+            .map(([config, result]) => signature(config, result));
+        expect(repeated.some(key => draft_keys.includes(key))).toBe(true);
+        expect(repeated).toHaveLength(6);
+        expect([...chosen, ...kept, ...draft_keys]).toEqual(expect.arrayContaining(repeated));
         // Batched swings is selected on its fewer wake-ups although swings-1 recovers in 2 window cycles rather than 3 (swings-1
         // is unstable on the output belt the sample states, as it is in the game). Sharing the verification must preserve that choice.
         const other = generated.alternatives.find(clock => clock.maker === "swings-1")!;

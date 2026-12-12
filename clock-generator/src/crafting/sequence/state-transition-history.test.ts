@@ -17,10 +17,11 @@ import path, { basename } from "node:path";
 import type { CompactStateTransitionHistory, SerializableFactorioState, SerializableStateTransitionHistory } from "./compact-history";
 
 const reference = readCommittedJson(path.join(__dirname, "../fixtures/historical-transition-values.json.zst")) as {
-    source: string; inputs: Record<string, unknown>; rows: Record<string, number[]>; nodes: [string, ...any[]][];
+    source: string; schedule_source: string; inputs: Record<string, unknown>; rows: Record<string, number[]>; nodes: [string, ...any[]][];
 };
 // The drill-fed histories include crafting before refill. Grenade gains Coordinated Sources runs and
 // drops some Time Study runs with its split windows, taking its history count from 994 to 1,008.
+// The Takt allowance changes which ordinary runs generation reaches. Its schedule reuses the archived history values.
 const read_back = {unknown: false, drill: false};
 // Nodes refer to earlier nodes. The original arrays retain their order, while object members are addressed by name.
 const values: unknown[] = [];
@@ -78,6 +79,7 @@ describe("a run's sealed state transition history, read back", () => {
     ])("equals what was serialized before, for every run of the generation of %s", async (_, path, backed) => {
         const config = await loadConfigFromFile(path);
         expect(reference.source).toBe("35a53566ed59862627622ba24fae5f9d9e3e568c");
+        expect(reference.schedule_source).toBe("e220eafbec752211f035c7dae5a3f827ab8ad0a2");
         const name = basename(path as string);
         const built = backed ? withUnstatedLaneEnds(config, "dead_end") : config;
         expect({config: built, options:{logger:"quiet"}}).toEqual(decodeCorpus(JSON.stringify(reference.inputs[name])));
@@ -104,6 +106,9 @@ describe("a run's sealed state transition history, read back", () => {
                 if (!answer.transitions || answer.transitions.refused) return;
                 // a run that asks its final history without its transitions (the Takt window room step's recordings) has no history to read
                 if (request.members?.final_history && !request.members.transitions) return;
+                const options = JSON.parse(request.options);
+                // The Takt allowance probes record the opening hand and per-tick stock. They add no historical run to compare.
+                if (request.members?.timeline_recording && options.timeline_recording?.max_ticks === 0) return;
                 let registry = registries.get(request.config);
                 if (!registry) {
                     registry = createEntityRegistryFromConfig(decodeCorpus(request.config) as Config);
@@ -112,7 +117,7 @@ describe("a run's sealed state transition history, read back", () => {
                 const sealed = coreResult.transitionsOf(registry, answer.transitions);
                 // The native copies ladder may try several ends before the judge settles. The original run sealed its
                 // history at the judged end, which feeds its loops. Other requests seal their history immediately.
-                if (request.copies && JSON.parse(request.options).go_on_at) pending = sealed;
+                if (request.copies && options.go_on_at) pending = sealed;
                 else compare(sealed);
             // the runs as the reference recorded them, before the confirmation cut: with it off
             }, () => generateClockAlternatives(built, {logger: quiet, confirmation_cut: false}), request => {

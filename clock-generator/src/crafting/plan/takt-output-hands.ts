@@ -5,6 +5,7 @@ import { CodedError, reasonOf } from "../maker-log";
 import { plannedTerminalSwingCount, plannedWithFractionalSwings, usesEqualOutputShares } from "../sequence/cycle/output-cycle";
 import { targetItemOf } from "../sequence/cycle/target-ends";
 import type { InserterClock } from "../sequence/unplanned-inserter-clock";
+import { withTickPurpose } from "../tick-ledger";
 import { AS_BUILT_START_PHASES, runClockOnBuild, startShiftsOf } from "../trial";
 import { counterOverLimitOf } from "./clock-window-cycle-limit";
 import { checkedClock, clockWindowsForExport, runBuild } from "./unclocked-run";
@@ -178,9 +179,9 @@ export function checkTaktPlanningHands(plan: UnclockedRun, cycle = 0, discovery?
                 + `requests ${planned} items against a setpoint of ${expected}.`);
         }
     }
-    const recorded = cycle > 0 && discovery !== undefined ? discovery : runBuild(plan.config, {
+    const recorded = cycle > 0 && discovery !== undefined ? discovery : withTickPurpose("planning", () => runBuild(plan.config, {
         ...plan.planning_inputs, ...handRecordingOptions(plan.run.duration.ticks),
-    });
+    }));
     // Planning can promise only what this reference delivered. Its in-flight stock is recorded
     // separately from the drops, and the clock's own carry is checked on the final replay.
     checkTaktRecordedAllowance({ ...span, recording: recorded, actualOutput: actual_output });
@@ -194,15 +195,17 @@ export function checkTaktReplayHands(plan: UnclockedRun, windows: Map<string, Op
     const replayOptions: Parameters<typeof runClockOnBuild>[4] = {
         ...(usesEqualOutputShares(plan.run.output_cycle_plan) && { equal_output_shares: true }), ...options, ...handRecordingOptions(ticks),
     };
-    const replay = runClockOnBuild(plan.config, windows, ticks, plan.logger, { ...replayOptions, simulate_window_cycles: 1 }, inserter_clocks);
+    const purpose = options.main_clock_shift === undefined ? "first_span" : "start_phase";
+    const replay = withTickPurpose(purpose, () => runClockOnBuild(plan.config, windows, ticks, plan.logger,
+        { ...replayOptions, simulate_window_cycles: 1 }, inserter_clocks));
     const actualOutput = replay.stability_check.actual_output_items;
     const first = checkTaktRecordedAllowance({ ...span, recording: replay, actualOutput });
     if (!first.some(item => item.needsCarryCheck || (item.opening > 0 && item.closing > item.opening))) return actualOutput;
 
     // Observe the same final controls for a further complete bin. The native meter on the
     // extended run gives the combined count. Equal carry here is evidence for this bin only.
-    const continued = runClockOnBuild(plan.config, windows, ticks, plan.logger,
-        { ...replayOptions, simulate_window_cycles: 2 }, inserter_clocks);
+    const continued = withTickPurpose(purpose, () => runClockOnBuild(plan.config, windows, ticks, plan.logger,
+        { ...replayOptions, simulate_window_cycles: 2 }, inserter_clocks));
     const totalOutput = continued.stability_check.actual_output_items;
     const next = checkTaktRecordedAllowance({ ...span, firstCycle: 1, recording: continued, actualOutput: totalOutput - actualOutput });
     if (next.some((item, index) => item.opening !== first[index].closing)) {
@@ -229,10 +232,10 @@ function checkTaktDraftReplay(plan: UnclockedRun, windows: Map<string, OpenRange
         throw new TaktOutputHandsError(span, "the draft does not fit the original output roster and counter period");
     }
     const first = checkTaktReplayHands(plan, windows, clocks);
-    const continued = runClockOnBuild(plan.config, windows, ticks, plan.logger, {
+    const continued = withTickPurpose("first_span", () => runClockOnBuild(plan.config, windows, ticks, plan.logger, {
         ...(usesEqualOutputShares(plan.run.output_cycle_plan) && { equal_output_shares: true }),
         ...handRecordingOptions(ticks), simulate_window_cycles: 2,
-    }, clocks);
+    }, clocks));
     const second = continued.stability_check.actual_output_items - first;
     const target = Object.values(span.target).reduce((sum, count) => sum + count, 0);
     if (first !== target || second !== target) {

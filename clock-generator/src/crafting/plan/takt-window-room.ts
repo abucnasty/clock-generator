@@ -9,6 +9,7 @@ import { InventoryTransferHistory } from "../sequence/inventory-transfer-history
 import type { InventoryTransfer } from "../sequence/inventory-transfer";
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from "../sequence/cycle/target-ends";
 import { plannedWithFractionalSwings, usesMachineOutputShares } from "../sequence/cycle/output-cycle";
+import { withTickPurpose } from "../tick-ledger";
 import { AS_BUILT_START_PHASES, disturbanceTrialVerdictOf, runClockOnBuild, startShiftsOf } from "../trial";
 import {
     type BlueprintGenerationResult, type BuildRun, type GenerateClockOptions, type SimulationStabilityCheck, type UnclockedRun,
@@ -260,8 +261,10 @@ export function cycleVerdictOf(plan: UnclockedRun, discovery: BuildRun, arms: Ar
     const stock = discovery.machine_stock!;
     const actual = outputOfCycle(stock, arms.outputs, arms.window_cycle, k, discovery.output_dropped_at_first_tick ?? 0);
     // the chests are read where a run of exactly k + 1 window cycles ends; its raw records give the exports their amounts
-    const through = runBuild(plan.config, { ...plan.planning_inputs, logger: silent, simulate_window_cycles: k + 1, machine_stock: true, without_transitions: true,
-        ...(exported.length > 0 && k > 0 && { raw_transfers: true as const }) });
+    const through = withTickPurpose("planning", () => runBuild(plan.config, {
+        ...plan.planning_inputs, logger: silent, simulate_window_cycles: k + 1, machine_stock: true, without_transitions: true,
+        ...(exported.length > 0 && k > 0 && { raw_transfers: true as const }),
+    }));
     if (through.stability_check.repeat_window_cycles !== undefined) return refused(`the run of ${k + 1} window cycles has a repeat`);
     if (!sameCyclesThrough(through.machine_stock!, stock, arms, k) || !matchesPrefix(through, k)) {
         return refused(`the run of ${k + 1} window cycles parts from the recording before cycle ${k} ends`);
@@ -371,7 +374,9 @@ function reportOutcome(plan: UnclockedRun, attempt: TaktStepAttempt, outcome: Ta
 
 /** The planning run made again with the plan's own inputs over the first window cycles (0 to 9), each tick's stock recorded */
 export function discoveryRunOf(plan: UnclockedRun): BuildRun {
-    return runBuild(plan.config, { ...plan.planning_inputs, logger: silent, simulate_window_cycles: DISCOVERY_WINDOW_CYCLES, machine_stock: true, without_transitions: true });
+    return withTickPurpose("planning", () => runBuild(plan.config, {
+        ...plan.planning_inputs, logger: silent, simulate_window_cycles: DISCOVERY_WINDOW_CYCLES, machine_stock: true, without_transitions: true,
+    }));
 }
 
 /** The arms of a plan read off its recording: the roster is the keys of the recording's windows, the outputs those of the target */
@@ -466,7 +471,8 @@ function withinOutputDuty(plan: UnclockedRun, windows: Map<string, OpenRange[]>,
         return [id, dutyOf(ranges, T) - Math.floor(T * OUTPUT_DUTY_CEILING)] as const;
     }).filter(([, ticks]) => ticks > 0));
     if (excess.size === 0) return windows;
-    const run = runClockOnBuild(plan.config, windows, T, silent, { machine_stock: true, factorio_states: false }, plan.run.inserter_clocks);
+    const run = withTickPurpose("first_span", () => runClockOnBuild(plan.config, windows, T, silent,
+        { machine_stock: true, factorio_states: false }, plan.run.inserter_clocks));
     if (run.clock_tick_at_start === undefined) return null;
     const clock_start = run.clock_tick_at_start;
     const trimmed = new Map(windows);
