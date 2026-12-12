@@ -23,7 +23,7 @@ export function MachineProductionSummary({ facts, targetRate, atTarget = false }
         stochastic: false,
     }];
     const targetRatesUnavailable = atTarget && outputs.some(output => !targetRate?.outputs?.some(candidate => candidate.item_name === output.item_name));
-    return <Box role="group" aria-label={`${targetRate ? 'Production per machine at the setpoint' : 'Maximum production per machine'}`} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}>
+    return <Box role="group" aria-label={`${targetRate ? 'Production per machine at the setpoint' : 'Maximum production per machine'}`} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5 }}>
         {facts.inputs.length > 0 && <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, maxWidth: '100%' }}>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
             {facts.inputs.map(input => {
@@ -37,7 +37,7 @@ export function MachineProductionSummary({ facts, targetRate, atTarget = false }
             })}
             </Box>
         </Box>}
-        <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
+        <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
             {facts.inputs.length > 0 && <ArrowForward aria-hidden sx={{ fontSize: 14, color: 'text.secondary' }} />}
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5 }}>
                 {outputs.map(output => {
@@ -80,7 +80,7 @@ function CountedIcon({ name, quantity }: { name: string; quantity: string }) {
         <Box component="span" sx={{ gridArea: '1 / 1', alignSelf: 'start', display: 'flex' }}>
             <FactorioIcon name={name} size={28} alt="" />
         </Box>
-        <Typography component="span" sx={{ gridArea: '1 / 1', alignSelf: 'end', zIndex: 1, color: '#fff', fontSize: 11, fontWeight: 700, lineHeight: '13px', whiteSpace: 'nowrap', textShadow: '-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 1px 3px #000' }}>
+        <Typography component="span" sx={{ gridArea: '1 / 1', alignSelf: 'end', zIndex: 1, color: '#fff', fontSize: 11, fontWeight: 700, lineHeight: '13px', whiteSpace: 'nowrap', bgcolor: '#1a1a1a', px: '2px', borderRadius: '3px' }}>
             {quantity}
         </Typography>
     </Box>;

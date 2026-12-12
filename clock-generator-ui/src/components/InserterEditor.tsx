@@ -40,7 +40,7 @@ export interface InserterEditorProps {
     rowActions?: ReactNode;
     /** Header actions follow the route fields in keyboard order, before expanded settings. */
     routeActions?: ReactNode;
-    /** Compact route status shares the space below the source field. */
+    /** Stack and enable rule beside the route. */
     routeSummary?: ReactNode;
     rowSettings?: (fields: ReactNode) => ReactNode;
     /** A List card shares its memoized options across its rows. */
@@ -73,13 +73,15 @@ export const InserterEditor = memo(function InserterEditor({ value, label, layou
         return { ...option, ingredientIcons: items.length ? items : undefined,
             sublabel: items.length ? items.map(itemLabel).join(', ') : 'No items inferred' };
     };
+    const dropNote = value.sink.drop && `Drop: lane ${value.sink.drop.lane}, position ${value.sink.drop.position}. ${DROP_ROUTE_READ_ONLY}`;
     const picker = (side: 'source' | 'sink', name: string) => (
         <EntitySelector label={name} ariaLabel={`${name}, ${label}`} options={ownOptions}
             compactValue={workbench}
+            showContentIcons={!workbench}
             sx={row ? { flex: '1 1 160px', minWidth: 0 } : { width: '100%' }}
             readOnly={value.sink.drop !== undefined} value={routeOption(side)}
             error={!findOption(ownOptions, value[side].type, value[side].id)}
-            helperText={value.sink.drop && side === 'sink' ? `Drop: lane ${value.sink.drop.lane}, position ${value.sink.drop.position}. ${DROP_ROUTE_READ_ONLY}`
+            helperText={!workbench && dropNote && side === 'sink' ? dropNote
                 : !findOption(ownOptions, value[side].type, value[side].id) ? `${entityLabel(value[side].type, value[side].id)} is unavailable.` : undefined}
             onChange={option => onChange(endpointUpdate(value, side, { type: option.type, id: option.id }))}
             rowFirst={side === 'source'} />
@@ -87,7 +89,7 @@ export const InserterEditor = memo(function InserterEditor({ value, label, layou
     const filterFields = (
             <Box ref={filtersRef} sx={row ? { alignSelf: 'start', minWidth: 0, flex: '1 1 180px' } : { mt: 2 }}>
                 {usesBlacklist(value) && <Typography variant="caption" component="div">{filtersLabel(value, 'Automatic', 'Explicit')}</Typography>}
-                <FilterSlotSelector filters={value.filters} inferredFilters={inferred} itemNames={itemNames} priority={priority}
+                <FilterSlotSelector compact={row} filters={value.filters} inferredFilters={inferred} itemNames={itemNames} priority={priority}
                     onFilterChange={(slot, item) => filterChange(setFilterSlot(value.filters, inferred.slice(0, 5), slot, item))}
                     onRemoveFilter={slot => filterChange(removeFilterSlot(value.filters, inferred.slice(0, 5), slot))} />
                 {!row && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>{usesAutomaticFilters(value.filters) ? inferred.length ? 'Automatic filters · From source and destination' : 'Automatic · No items inferred' : usesBlacklist(value) ? BLACKLIST_NOTE : 'Explicit · Set by hand'}</Typography>}
@@ -114,24 +116,27 @@ export const InserterEditor = memo(function InserterEditor({ value, label, layou
         </Box>
     );
     if (workbench) return <>
-        <Box sx={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr) 24px auto 24px minmax(0, 1fr) auto', gap: 1, alignItems: 'start', minWidth: 0,
-            '@container inserter-row (max-width: 900px)': { gridTemplateColumns: 'minmax(0, 1fr) auto',
-                '& > [data-workbench-identity]': { gridColumn: 1, gridRow: 1 },
-                '& > [data-workbench-source]': { gridColumn: '1 / -1', gridRow: 2 },
-                '& > [data-workbench-filters]': { gridColumn: '1 / -1', gridRow: 3, width: 'auto', maxWidth: '100%' },
-                '& > [data-workbench-sink]': { gridColumn: '1 / -1', gridRow: 4 },
-                '& > [data-workbench-actions]': { gridColumn: 2, gridRow: 1 },
-                '& > [data-workbench-arrow]': { display: 'none' } } }}>
-            <Box data-workbench-identity="" sx={{ display: 'flex', alignItems: 'center', minHeight: 40 }}>{identity}</Box>
-            <Box data-workbench-source="" sx={{ minWidth: 0, pt: 1 }}>{picker('source', 'Source')}
-                {routeSummary && <Box sx={{ mt: 0.5, color: 'text.secondary', overflowWrap: 'anywhere' }}>{routeSummary}</Box>}
-            </Box>
-            <ArrowForward data-workbench-arrow="" aria-hidden sx={{ mt: 2, fontSize: 24, color: 'text.primary' }} />
-            <Box data-workbench-filters="" sx={{ minWidth: 0, width: 'max-content', maxWidth: 240, pt: 0.625 }}>{filterFields}</Box>
-            <ArrowForward data-workbench-arrow="" aria-hidden sx={{ mt: 2, fontSize: 24, color: 'text.primary' }} />
-            <Box data-workbench-sink="" sx={{ minWidth: 0, pt: 1 }}>{picker('sink', 'Destination')}</Box>
-            <Box data-workbench-actions="" sx={{ display: 'flex', alignItems: 'center', pt: 1 }}>{routeActions}</Box>
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr) 16px auto 16px minmax(0, 1fr) 80px auto',
+            gap: 0.625, alignItems: 'center', minWidth: 0,
+            '& .MuiAutocomplete-root .MuiInputBase-root': { pl: 0.25, fontSize: 14 },
+            '& .MuiAutocomplete-root .MuiAutocomplete-input': { minWidth: '0 !important' }, '& [data-workbench-actions] .MuiIconButton-root': { p: 0.625 },
+            '@container inserter-row (max-width: 829px)': {
+                gridTemplateColumns: 'auto minmax(0, 1fr) auto',
+                '& > [data-workbench-source], & > [data-workbench-filters], & > [data-workbench-sink]': { gridColumn: '1 / -1' },
+                '& > [data-workbench-status]': { gridColumn: 2, gridRow: 1 },
+                '& > [data-workbench-actions]': { gridColumn: 3, gridRow: 1 },
+                '& > [data-workbench-arrow]': { display: 'none' },
+            } }}>
+            <Box data-workbench-identity="" sx={{ display: 'flex', alignItems: 'center' }}>{identity}</Box>
+            <Box data-workbench-source="" sx={{ minWidth: 0 }}>{picker('source', 'Source')}</Box>
+            <ArrowForward data-workbench-arrow="" aria-hidden sx={{ fontSize: 16, color: 'text.secondary' }} />
+            <Box data-workbench-filters="" sx={{ minWidth: 0, width: 'max-content', maxWidth: 190 }}>{filterFields}</Box>
+            <ArrowForward data-workbench-arrow="" aria-hidden sx={{ fontSize: 16, color: 'text.secondary' }} />
+            <Box data-workbench-sink="" sx={{ minWidth: 0 }}>{picker('sink', 'Destination')}</Box>
+            <Box data-workbench-status="" sx={{ color: 'text.secondary', overflowWrap: 'anywhere', lineHeight: 1.25 }}>{routeSummary}</Box>
+            <Box data-workbench-actions="" sx={{ display: 'flex', alignItems: 'center' }}>{routeActions}</Box>
         </Box>
+        {dropNote && <Typography variant="caption" color="text.secondary" sx={{ pl: { md: 1 }, mt: 0.25 }}>{dropNote}</Typography>}
         {rowSettings ? rowSettings(advancedFields) : advancedFields}
     </>;
     const fields = <>

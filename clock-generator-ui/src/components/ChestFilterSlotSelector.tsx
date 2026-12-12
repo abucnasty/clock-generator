@@ -62,7 +62,7 @@ export function ChestFilterSlotSelector({ filters, itemNames, onFilterChange, on
                         sx={slotStyles(Boolean(anchor) && active === index)}>
                         {filter?.item_name && <>
                             <FactorioIcon name={filter.item_name} size={26} alt="" />
-                            {showQuantity && <Box component="span" aria-hidden sx={{ position: 'absolute', bottom: 0, right: 2, fontSize: 11, fontWeight: 700, lineHeight: 1.1, color: '#fff', textShadow: '0 1px 2px #000, 1px 0 2px #000, -1px 0 2px #000' }}>{filter.quantity}</Box>}
+                            {showQuantity && <Box component="span" aria-hidden sx={{ position: 'absolute', bottom: 0, right: 2, fontSize: 11, fontWeight: 700, lineHeight: 1.1, color: '#fff', bgcolor: '#1a1a1a', px: '2px', borderRadius: '3px' }}>{filter.quantity}</Box>}
                         </>}
                     </ButtonBase>
                 </Tooltip>;

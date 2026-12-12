@@ -109,13 +109,14 @@ export function OverridesForm({
     const startId = useId();
     const force = FORCE_TEXT[counts];
     return (
-        <Accordion
+        <Accordion disableGutters sx={{ '& .MuiAccordionSummary-root, & .MuiAccordionSummary-root.Mui-expanded': { minHeight: 34 },
+                '& .MuiAccordionSummary-content, & .MuiAccordionSummary-content.Mui-expanded': { my: 0.5 }, '& .MuiAccordionDetails-root': { p: 1.5 } }}
             expanded={expanded}
             onChange={(_, open) => onExpandedChange(open)}
             slotProps={{ heading: { component: 'h2' }, region: { 'aria-labelledby': summaryId } }}
         >
             <AccordionSummary id={summaryId} expandIcon={<ExpandMore />}>
-                <Typography variant="h6" component="span">
+                <Typography variant="subtitle1" fontWeight={700} component="span">
                     Advanced
                     {/* it folds after Import, Paste and Reset: says that a build sets some all the same */}
                     {setCount > 0 && (
@@ -129,19 +130,19 @@ export function OverridesForm({
                 </Typography>
             </AccordionSummary>
             <AccordionDetails>
-                {(importedChecks?.check_start_dependence !== undefined || importedChecks?.kick_start_items !== undefined) && <Typography variant="body2" sx={{ mb: 2 }}>
+                {(importedChecks?.check_start_dependence !== undefined || importedChecks?.kick_start_items !== undefined) && <Typography variant="body2" sx={{ mb: 1 }}>
                     Imported model settings (read-only):
                     {importedChecks.check_start_dependence !== undefined && ` other-start checks ${importedChecks.check_start_dependence ? 'requested' : 'not requested'}.`}
                     {importedChecks.kick_start_items !== undefined && ` Kick start ${importedChecks.kick_start_items} items per self-feeding machine.`}
                 </Typography>}
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
                     These options allow you to manually override calculated values.
                     Leave empty to use automatic calculation.
                     <br />
                     
                 </Typography>
                 
-                <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+                <Box sx={{ display: 'flex', gap: 1.25, flexWrap: 'wrap', alignItems: 'flex-start' }}>
                     <NumberField
                         id={lcmId}
                         label="LCM Override"
@@ -192,7 +193,7 @@ export function OverridesForm({
                     </Box>
                 </Box>
                 {planSlot && <Box sx={{ mt: 2 }}>{planSlot}</Box>}
-                <Typography variant="caption" color="text.secondary" sx={{ mb: 2 }}>
+                <Typography variant="caption" color="text.secondary" sx={{ mb: 1 }}>
                     {force.note}
                 </Typography>
             </AccordionDetails>

@@ -77,7 +77,7 @@ function BeltsFormComponent({
     return (
         <PanelSection
             ref={cardRef}
-            level={4}
+            level={3} compact
             title={`Belts (${belts.length})`}
             help={{
                 label: 'About belt strategies',
@@ -99,19 +99,20 @@ function BeltsFormComponent({
                     </>
                 ),
             }}
-            actions={<AddButton label="Add Belt" onClick={() => addRow(onAdd)} />}
+            actions={<>
+                {inputEnds !== null && inputEnds.dead_end + inputEnds.infinite + inputEnds.unknown > 0 && (
+                    <Box data-input-lanes="" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1 }}>
+                        <Typography variant="body2" color="text.secondary">{LANE_FACT_COPY.countLabel}</Typography>
+                        <Typography variant="body2">{inputLanesText(inputEnds)}</Typography>
+                        <HelpButton label="About lane ends">
+                            <Typography variant="body2" sx={{ mb: 1 }}><strong>{LANE_FACT_COPY.ends.dead_end}:</strong> The lane stops. The items stay on it until a hand takes them.</Typography>
+                            <Typography variant="body2"><strong>{LANE_FACT_COPY.ends.infinite}:</strong> The lane continues. Every item that no hand takes moves on, as into an infinity chest.</Typography>
+                        </HelpButton>
+                    </Box>
+                )}
+                <AddButton label="Add Belt" onClick={() => addRow(onAdd)} />
+            </>}
         >
-            {inputEnds !== null && inputEnds.dead_end + inputEnds.infinite + inputEnds.unknown > 0 && (
-                <Box data-input-lanes="" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, mb: 1 }}>
-                    <Typography variant="body2" color="text.secondary">{LANE_FACT_COPY.countLabel}</Typography>
-                    <Typography variant="body2">{inputLanesText(inputEnds)}</Typography>
-                    <HelpButton label="About lane ends">
-                        <Typography variant="body2" sx={{ mb: 1 }}><strong>{LANE_FACT_COPY.ends.dead_end}:</strong> The lane stops. The items stay on it until a hand takes them.</Typography>
-                        <Typography variant="body2"><strong>{LANE_FACT_COPY.ends.infinite}:</strong> The lane continues. Every item that no hand takes moves on, as into an infinity chest.</Typography>
-                    </HelpButton>
-                </Box>
-            )}
-
             <SortableList itemKeys={belts.map((b) => b._uuid)} onReorder={onReorder}>
             {belts.map((belt, beltIndex) => {
                 const label = entityLabel('belt', belt.id);
@@ -120,7 +121,12 @@ function BeltsFormComponent({
                     {dragHandle => <>
                         <EntityRowTop dragHandle={dragHandle} stackBelow={700} actions={<EntityRowActions kind="belt" id={belt.id} label={label}
                             index={beltIndex} count={belts.length} onReorder={onReorder} onDuplicate={duplicate} onDelete={remove} />}>
-                            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: 1.5 }}>
+                            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 142px), 1fr))', gap: 1,
+                                '@container belt-row (min-width: 800px)': {
+                                    gridTemplateColumns: `minmax(114px, 0.65fr) repeat(${belt.lanes.length}, minmax(0, 1fr))`,
+                                },
+                                '& .MuiOutlinedInput-root': { px: 1, fontSize: 14 },
+                                '& .MuiInputAdornment-positionEnd': { ml: 0.25 } }}>
                                 <EntityTypeField label="Belt Type" value={belt.type} options={BELT_TYPES} first
                                     readOnly={readOnly} nameOf={value => entityTypeLabel(value, itemLabel)}
                                     inputAriaLabel={`${SELECT_NAMES.beltType}, ${label}`}
@@ -134,12 +140,13 @@ function BeltsFormComponent({
                         <EntitySettings actionContainerId={settingsSlotId('belt', belt.id)} label={label} tabs={[{ label: 'Lanes', content:
                             <BeltLaneFields belt={belt} itemNames={itemNames} readOnly={readOnly} facts={laneFacts} copies={copies}
                                 onChange={updates => onUpdate(beltIndex, updates)} /> }]}
-                            summary={<>
-                                {roleLine(belt) !== null && <Typography variant="body2" data-belt-role="">{roleLine(belt)}</Typography>}
-                                <Typography variant="body2">
-                                {BELT_STRATEGIES.find(strategy => strategy.value === (belt.strategy ?? 'normal'))?.label} · {belt.lanes.map((lane, laneIndex) => `Lane ${laneIndex + 1} stack ${lane.stack_size}${belt.strategy === 'export' ? ` · Consumed ${lane.consumption_per_second ?? 'Automatic'}/s` : ''}`).join(' · ')}
-                            </Typography>
-                            </>}>
+                            summary={<Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5, fontSize: 12.5,
+                                '& span': { px: 0.75, bgcolor: 'var(--studio-inset)', borderRadius: '3px' } }}>
+                                {roleLine(belt) !== null && <span data-belt-role="">{roleLine(belt)}</span>}
+                                <span>{BELT_STRATEGIES.find(strategy => strategy.value === (belt.strategy ?? 'normal'))?.label}</span>
+                                {belt.lanes.map((lane, laneIndex) => <span key={laneIndex}>L{laneIndex + 1} stack {lane.stack_size}
+                                    {belt.strategy === 'export' && ` · Consumed ${lane.consumption_per_second ?? 'Automatic'}/s`}</span>)}
+                            </Box>}>
                             <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))', gap: 1, mb: 1.5 }}>
                                 <BeltStrategyField belt={belt} onChange={updates => onUpdate(beltIndex, updates)} />
                             </Box>

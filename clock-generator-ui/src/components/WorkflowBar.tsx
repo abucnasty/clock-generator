@@ -1,5 +1,5 @@
 import { Check, ContentCopy, Warning } from '@mui/icons-material';
-import { Box, Button, Chip, CircularProgress, LinearProgress, ToggleButton, ToggleButtonGroup, Toolbar, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { Box, Button, ButtonBase, Chip, CircularProgress, LinearProgress, ToggleButton, ToggleButtonGroup, Toolbar, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useAnnounce } from '../hooks/useMessages';
 import type { GenerationProgressStore } from '../hooks/useSimulationWorker';
@@ -23,6 +23,7 @@ interface WorkflowBarProps {
     identity?: ReactNode;
     entryAction?: ReactNode;
     menu?: ReactNode;
+    setpointSummary?: ReactNode;
     hideStartNote?: boolean;
     view: WorkflowView;
     onViewChange: (view: WorkflowView) => void;
@@ -97,6 +98,7 @@ export function WorkflowBar({
     identity,
     entryAction,
     menu,
+    setpointSummary,
     hideStartNote = false,
     view,
     onViewChange,
@@ -307,7 +309,7 @@ export function WorkflowBar({
     return (
         <Box>
             <Toolbar variant="dense" sx={{
-                display: 'grid', gap: 1, py: 1, px: 2,
+                display: 'grid', gap: 1, py: 0.65, px: 1.75, minHeight: 46,
                 gridTemplateColumns: { xs: 'minmax(0, 1fr) auto', sm: 'minmax(0, 1fr) auto auto', lg: 'auto auto auto minmax(0, 1fr) auto auto' },
                 gridTemplateAreas: {
                     xs: '"identity menu" "navigation entry" "actions actions"',
@@ -322,7 +324,7 @@ export function WorkflowBar({
                     exclusive
                     onChange={(_, value) => { if (value) onViewChange(value); }}
                     size="small"
-                    sx={{ gridArea: 'navigation', justifySelf: 'start' }}
+                    sx={{ gridArea: 'navigation', justifySelf: 'start', '& .MuiToggleButton-root': { py: 0.35, px: 1.25, fontSize: 12.5 } }}
                     aria-label="Configure the build or look at its results"
                     // always in the header: where focus goes back to when what it was on has gone
                     data-focus-fallback=""
@@ -330,6 +332,20 @@ export function WorkflowBar({
                     <ToggleButton value="configure">Configure</ToggleButton>
                     <ToggleButton value="results">Results</ToggleButton>
                 </ToggleButtonGroup>
+
+                {setpointSummary && view === 'results' && (
+                    <Box sx={{ gridArea: 'spacer', display: { xs: 'none', lg: 'flex' }, alignItems: 'center', minWidth: 0, px: 0.5 }}>
+                        <ButtonBase onClick={() => onViewChange('configure')} title="Edit setpoint and build in Configure"
+                            data-header-setpoint="" sx={{
+                                gap: 0.75, px: 1.1, py: 0.35, borderRadius: 1, bgcolor: 'var(--studio-bar)',
+                                border: '1px solid var(--studio-control)', color: 'var(--studio-detail)',
+                                whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden',
+                                '&:hover, &:focus-visible': { borderColor: 'var(--studio-accent)', bgcolor: 'var(--studio-badge)' },
+                            }}>
+                            {setpointSummary}
+                        </ButtonBase>
+                    </Box>
+                )}
 
                 {noteInBar && <Box sx={{ flex: '1 1 0', minWidth: 0 }}>{noteNode(true)}</Box>}
 

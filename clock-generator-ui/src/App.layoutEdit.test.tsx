@@ -1,13 +1,20 @@
 // @vitest-environment happy-dom
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import './test/mockBuildPanels';
-import { build, machine } from './test/fixtures';
+import { build, infinityChest, machine, pageWidth } from './test/fixtures';
 import { LEGACY_BUILD_KEY } from './utils/buildLibrary';
 import { serializeConfig } from './hooks/usePersistedConfigForm';
 import { MessageProvider } from './components/Messages';
 import App from './App';
 
+vi.mock('./components/SetpointForm', () => ({ SetpointForm: () => null }));
+vi.mock('./components/OverridesForm', () => ({
+    OverridesForm: ({ expanded, onExpandedChange }: { expanded: boolean; onExpandedChange: (open: boolean) => void }) => (
+        <button type="button" aria-expanded={expanded} onClick={() => onExpandedChange(!expanded)}>Advanced</button>
+    ),
+}));
+vi.mock('./components/BuildResearchLine', () => ({ BuildResearchLine: () => null }));
+vi.mock('./components/BuildSwitcher', () => ({ BuildSwitcher: () => null }));
 vi.mock('./components/ConfigImportExport', () => ({ ConfigImportExport: () => null }));
 vi.mock('./components/InsertersForm', () => ({ InsertersForm: () => null }));
 vi.mock('./components/ResultsWorkspace', () => ({ ResultsWorkspace: () => null }));
@@ -121,4 +128,64 @@ describe('the page\'s Layout view opens the edit dialog with the page\'s changes
         expect(savedSpeeds()).toEqual([2]);
         expect(savedMachines()).toEqual(fromLayout);
     });
+});
+
+it('filters the list beside the layout dock and offers Layout view at a narrower width', async () => {
+    pageWidth(1366);
+    onTestFinished(() => pageWidth(1024));
+    const page = render(<MessageProvider><App /></MessageProvider>);
+    await act(async () => {});
+    const sections = within(screen.getByRole('navigation', { name: 'Build sections' }));
+    expect(screen.getByRole('complementary', { name: 'Build layout preview' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Layout view' })).toBeNull();
+    fireEvent.click(sections.getByRole('button', { name: /Belts & Chests/ }));
+    expect(screen.queryByRole('group', { name: 'Machine 1' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add chest' })).toBeDefined();
+    fireEvent.click(sections.getByRole('button', { name: 'All' }));
+    expect(screen.getByRole('group', { name: 'Machine 1' })).toBeDefined();
+    page.unmount();
+    pageWidth(1180);
+    render(<MessageProvider><App /></MessageProvider>);
+    await act(async () => {});
+    expect(screen.queryByRole('complementary', { name: 'Build layout preview' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Layout view' })).toBeDefined();
+});
+
+it('keeps the first belt visible when starting a build by hand', async () => {
+    localStorage.clear();
+    render(<MessageProvider><App /></MessageProvider>);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: 'Build by hand' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Belt' }));
+    expect(screen.getByRole('group', { name: 'Belt 1' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'All', pressed: true })).toBeDefined();
+});
+
+it('nests the entity section headings directly under Build', async () => {
+    localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(build({ chests: [infinityChest(1)] })));
+    render(<MessageProvider><App /></MessageProvider>);
+    await act(async () => {});
+    const heading = screen.getByRole('heading', { name: 'Build', level: 2 });
+    const panel = heading.closest('[data-build-anchor="build"]')!;
+    const all = within(panel as HTMLElement).queryByRole('button', { name: 'All' });
+    if (all) fireEvent.click(all);
+    expect(panel.getAttribute('aria-labelledby')).toBe(heading.id);
+    for (const name of [/^Machines/, /^Belts/, /^Chests/, /^Mining drills/]) {
+        expect(within(panel as HTMLElement).getByRole('heading', { name, level: 3 })).toBeDefined();
+    }
+    expect(within(panel as HTMLElement).queryAllByRole('heading', { level: 4 })).toEqual([]);
+});
+
+it('keeps Machines selected when expanding Advanced from the default section', async () => {
+    pageWidth(1366);
+    onTestFinished(() => pageWidth(1024));
+    render(<MessageProvider><App /></MessageProvider>);
+    await act(async () => {});
+    const sections = within(screen.getByRole('navigation', { name: 'Build sections' }));
+    expect(sections.getByRole('button', { name: /^Machines/, pressed: true })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Add chest' })).toBeNull();
+    const advanced = document.querySelector<HTMLElement>('[data-build-anchor="advanced"]')!;
+    fireEvent.click(within(advanced).getByRole('button', { name: /Advanced/ }));
+    expect(sections.getByRole('button', { name: /^Machines/, pressed: true })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Add chest' })).toBeNull();
 });

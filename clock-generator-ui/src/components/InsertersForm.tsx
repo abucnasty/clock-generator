@@ -86,7 +86,7 @@ const InserterRow = memo(function InserterRow({ focusRequest, refused, value, in
         : namedFilters;
     return <EntityRow kind="inserter" row={value} label={label} icon={<InserterIcon value={value} size={28} />} data-selected={selectedRow ? 'true' : undefined} data-refused={refused ? 'true' : undefined}
         // its editor lays out its own lines, and the closed details after them take no room
-        sx={[{ rowGap: 0 }, refused && {
+        sx={[refused && {
             // the red of the alert that names it; in forced colors the system text colour, drawn double so it still stands out.
             // `&&&&` out-weighs the light theme's own 1px row outline (theme.ts), which would otherwise draw over it
             '&&&&': {
@@ -100,7 +100,7 @@ const InserterRow = memo(function InserterRow({ focusRequest, refused, value, in
         }]}>
         {dragHandle =>
             <InserterEditor {...editor} value={value} label={label} layout="workbench" onChange={onChange}
-                routeSummary={<Typography variant="caption">
+                routeSummary={<Typography variant="caption" sx={{ display: 'block', lineHeight: 1.35, fontSize: 12.5 }}>
                     Stack {Number.isFinite(effectiveInserterStackSize(value)) ? effectiveInserterStackSize(value) : 'unavailable'} · {value._forced_always ? 'Always on (forced)' : describeEnableRule(value.overrides?.enable_control).chip}
                 </Typography>}
                 identity={<>

@@ -58,6 +58,7 @@ interface PanelSectionProps {
     title: string;
     /** 3 for a section of a card, 4 for a part of a section */
     level: 3 | 4;
+    compact?: boolean;
     /** A "?" after the title that opens this */
     help?: { label: string; content: ReactNode };
     /** At the right of the heading */
@@ -77,23 +78,23 @@ interface PanelSectionProps {
  * rule under its heading; a part of one (h4) is smaller, grey and has none, so the two read apart and their rules do not
  * stack. No band of its own, so the card's title bar stays the one band. A section of the page, named by its heading.
  */
-export function PanelSection({ title, level, help, actions, children, sx, ref, onFocus, onBlur, ...data }: PanelSectionProps) {
+export function PanelSection({ title, level, compact = false, help, actions, children, sx, ref, onFocus, onBlur, ...data }: PanelSectionProps) {
     const titleId = `${useId()}-title`;
-    const part = level === 4;
+    const part = compact || level === 4;
     return (
         <Box
             ref={ref}
             component="section"
             aria-labelledby={titleId}
-            sx={[{ mb: part ? 2 : 3, '&:last-child': { mb: 0 } }, ...(Array.isArray(sx) ? sx : [sx])]}
+            sx={[{ mb: part ? 0.75 : 1, '&:last-child': { mb: 0 } }, ...(Array.isArray(sx) ? sx : [sx])]}
             onFocus={onFocus}
             onBlur={onBlur}
             {...data}
         >
             <TitleBar title={title} titleId={titleId} level={level} help={help} actions={actions} variant={part ? 'subtitle2' : 'subtitle1'}
                 titleSx={part ? { fontWeight: 600, color: 'text.secondary' } : { fontWeight: 700, fontSize: '1.0625rem' }} sx={{
-                    minHeight: part ? 32 : 40,
-                    mb: part ? 1 : 1.5,
+                    minHeight: 32,
+                    mb: 0.5,
                     borderBottom: part ? 'none' : (theme: Theme) => `1px solid ${themeTokens(theme).control.edge}`,
                 }} />
             {children}

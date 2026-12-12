@@ -32,18 +32,35 @@ export function EntityRow({ kind, row, label, icon, chip, chipTitle, sx, childre
     return <SortableItem stableKey={row._uuid} label={label} displayTitle={chipTitle}
         displayLabel={chip ?? (icon && <EntityBadge id={row.id}>{icon}</EntityBadge>)}>
         {dragHandle => <Box id={`entity-${kind}-${row.id}`} role="group" aria-label={label} {...data} sx={[{
-            mb: 1,
-            p: 1.5,
+            mb: 0.5,
+            px: 0.75,
+            pt: 1,
+            pb: 0.65,
             minWidth: 0,
-            // the top line, then what goes under it, evenly apart
-            display: 'grid',
-            gridTemplateColumns: 'minmax(0, 1fr)',
-            rowGap: 1.5,
+            '& [data-row-actions] .MuiIconButton-root': { p: 0.625 },
+            '&:focus-within': { boxShadow: 'inset 3px 0 var(--studio-pulse)' },
             containerType: 'inline-size',
             containerName: `${kind}-row`,
             bgcolor: (theme: Theme) => themeTokens(theme).surface.row,
         }, ...(Array.isArray(sx) ? sx : [sx])]}>
-            {children(dragHandle)}
+            <Box sx={{
+                display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', rowGap: kind === 'inserter' ? 0 : 0.5, alignItems: 'center',
+                // Share a line with the settings summary. Expanded details and warnings span the row.
+                ...((kind === 'machine' || kind === 'belt') && {
+                    '@container (min-width: 800px)': {
+                        gridTemplateColumns: kind === 'machine'
+                            ? 'auto minmax(230px, 2fr) minmax(0, 3fr) auto'
+                            : 'auto minmax(460px, 3fr) minmax(0, 2fr) auto',
+                        columnGap: 1,
+                        '& > *': { gridColumn: '1 / -1' },
+                        '& > [data-row-top], & > [data-settings]': { display: 'contents' },
+                        '& [data-row-actions]': { gridColumn: 4 },
+                        '& [data-row-summary]': { gridColumn: 3, gridRow: 1 },
+                    },
+                }),
+            }}>
+                {children(dragHandle)}
+            </Box>
         </Box>}
     </SortableItem>;
 }
@@ -56,16 +73,16 @@ export function EntityRowTop({ dragHandle, actions, stackBelow, children }: {
     dragHandle: ReactNode; actions: ReactNode; stackBelow?: number; children: ReactNode;
 }) {
     const stacked = stackBelow === undefined ? {} : { [`@container (max-width: ${stackBelow}px)`]: { gridColumn: '1 / -1', gridRow: 2 } };
-    return <Box sx={{
+    return <Box data-row-top="" sx={{
         display: 'grid',
         gridTemplateColumns: 'auto minmax(0, 1fr) auto',
-        gap: 1.5,
+        gap: 1,
         alignItems: 'center',
         ...(stackBelow !== undefined && { [`@container (max-width: ${stackBelow}px)`]: { gridTemplateColumns: 'minmax(0, 1fr) auto' } }),
     }}>
         <Box sx={{ gridColumn: 1, gridRow: 1 }}>{dragHandle}</Box>
         <Box sx={{ minWidth: 0, gridColumn: 2, gridRow: 1, ...stacked }}>{children}</Box>
-        <Box sx={{ display: 'flex', alignItems: 'center', flexShrink: 0, gridColumn: 3, gridRow: 1,
+        <Box data-row-actions="" sx={{ display: 'flex', alignItems: 'center', flexShrink: 0, gridColumn: 3, gridRow: 1,
             ...(stackBelow !== undefined && { [`@container (max-width: ${stackBelow}px)`]: { gridColumn: 2 } }) }}>
             {actions}
         </Box>

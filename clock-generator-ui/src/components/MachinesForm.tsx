@@ -268,14 +268,16 @@ function MachineRow({ machine, index, recipeNames, build, rowFuels, getRecipeInf
                     : atTarget && !targetRate
                         ? <Typography variant="body2">Rates at the setpoint unavailable for this build.</Typography>
                 : <MachineFactsAccordion inline machineId={machine.id} facts={facts} error={error} targetRate={atTarget ? targetRate : undefined} /> }]} summary={openTab =>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 2, rowGap: 0.75, justifyContent: 'space-between' }}>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.5, justifyContent: 'space-between' }}>
                     {updating
                         ? <Typography variant="caption">Updating production…</Typography>
                         : facts && !error && <MachineProductionSummary facts={facts} targetRate={atTarget ? targetRate : undefined} atTarget={atTarget} />}
-                    <Typography variant="caption">
-                        Speed {Number(machine.crafting_speed.toFixed(3))}× · Productivity {machine.productivity}%
-                        {burnsNutrients(machine, craftingMachines) && ` · Energy ${Number((machine.energy_consumption_bonus ?? 0).toFixed(2))}%`}
-                    </Typography>
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.25, fontSize: 12, '& span': { minWidth: 56 }, fontVariantNumeric: 'tabular-nums',
+                        '& strong': { display: 'block', color: 'text.primary', fontSize: 13.5, lineHeight: 1.2 } }}>
+                        <span>Speed <strong>{Number(machine.crafting_speed.toFixed(3))}×</strong></span>
+                        <span>Productivity <strong>{machine.productivity}%</strong></span>
+                        {burnsNutrients(machine, craftingMachines) && <span>Energy <strong>{Number((machine.energy_consumption_bonus ?? 0).toFixed(2))}%</strong></span>}
+                    </Box>
                     {missingOutputs > 0 && <Button size="small" color="warning" onClick={() => openTab('Output Routes')}>
                         {missingOutputs} {missingOutputs === 1 ? 'output needs' : 'outputs need'} a route</Button>}
                     {outputGenerationIssues.length > 0 && <Button size="small" color="warning" onClick={() => openTab('Output Routes')}>Output target cannot be clocked</Button>}

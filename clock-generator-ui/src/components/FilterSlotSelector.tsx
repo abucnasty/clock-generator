@@ -8,7 +8,7 @@ import { AUTO_BADGE_SX, insetSlotSx } from './insetSlot';
 
 interface FilterSlotSelectorProps {
     label?: string;
-    /** Keep the label in normal flow in tightly wrapped rows. */
+    /** Use smaller slots in compact rows. */
     compact?: boolean;
     priority?: { label: string; ids: string[] };
     /** Explicit filters set by the user */
@@ -26,7 +26,7 @@ interface FilterSlotSelectorProps {
 }
 
 
-export function FilterSlotSelector({ priority, filters,
+export function FilterSlotSelector({ priority, filters, compact,
     inferredFilters = [], itemNames, onFilterChange, onRemoveFilter, maxSlots = 5,
 }: FilterSlotSelectorProps) {
     const { itemLabel } = useGameNames();
@@ -56,7 +56,7 @@ export function FilterSlotSelector({ priority, filters,
                         onClick={event => { setActive(index); setAnchor(event.currentTarget); }}
                         onContextMenu={event => { event.preventDefault(); if (item) clear(index); }}
                         onKeyDown={event => { if ((event.key === 'Delete' || event.key === 'Backspace') && item) { event.preventDefault(); clear(index); } }}
-                        sx={[...(Array.isArray(base) ? base : [base]), { width: 36, height: 36 }]}>
+                        sx={[...(Array.isArray(base) ? base : [base]), { width: compact ? 32 : 36, height: compact ? 32 : 36 }]}>
                         {item && <FactorioIcon name={item} size={26} alt="" fallback={<Typography variant="caption">{itemLabel(item).slice(0, 2)}</Typography>} />}
                         {auto && <Box aria-hidden sx={AUTO_BADGE_SX}>AUTO</Box>}
                     </ButtonBase>
