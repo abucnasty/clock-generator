@@ -55,7 +55,7 @@ merge. A start of `release.yml` by hand does no lookup, and its tests always run
 
 ## Which merges release
 
-Only two merges release the clock generator, and deploy the site to production:
+Only two merges release the clock generator and deploy the site to production:
 
 - A **release pull request**: into `master`, from a branch `release/<slug>`, with the title type `release:`.
 - A **hotfix pull request**: into a branch `hotfix/<version>`, from a branch of the repository, with the title type

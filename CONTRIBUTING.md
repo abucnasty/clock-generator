@@ -347,7 +347,7 @@ release ships all of it.
 1. Try `master` on its preview address (in the run summary of its last `release.yml` run). This is the UAT.
 2. Make the branch `release/<slug>` from `master`.
 3. Bump the generator version in `clock-generator` and `clock-generator-ui`, with their lock files.
-4. Date the section of the version in the changelogs: `[Unreleased]` becomes the version.
+4. Date the section of the version in the changelog: `[Unreleased]` becomes the version.
 5. Do not regenerate the [record](#the-record-of-the-blast-jobs): it holds no hash of a clock's text, so the version bump moves
    no file in it. The pull request changes no file in `clock-generator/record/`. A move of the record stops the pull request.
 6. Open a pull request into `master` titled `release: x.y.z, ...`, with the `release.md` template.

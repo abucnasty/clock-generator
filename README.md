@@ -53,9 +53,7 @@ checks and retained probe captures.
 
 ## Versioning
 
-There are two versions.
-
-The clock generator and its UI (`clock-generator`, `clock-generator-ui`) share one. Bump the two together, with a
+The clock generator and its UI (`clock-generator`, `clock-generator-ui`) share one version. Bump the two together, with a
 section for the new version in `CHANGELOG.md`. Only two merges release a version (`.github/workflows/release.yml`):
 
 - a **release pull request**: into `master`, from a branch `release/<slug>`, titled `release: ...`;

@@ -35,7 +35,7 @@ then.
    `package-lock.json` files. Add the section of the version, with the date, to `CHANGELOG.md`. The entry is under
    Fixed.
 
-4. Do not make the record again, as in step 6 of [Release a version](release-a-version.md). The patch bump moves no
+4. Do not make the record again, as in step 5 of [Release a version](release-a-version.md). The patch bump moves no
    file in `clock-generator/record/`.
 
 5. Open a pull request into `hotfix/<version>`. Give it the title `hotfix: <version>, <summary>` and use the template
