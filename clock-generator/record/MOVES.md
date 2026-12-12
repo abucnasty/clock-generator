@@ -8,7 +8,7 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
-## fix: drills show waiting for space on the ticks the game does (#0)
+## fix: drills show waiting for space on the ticks the game does (#1057)
 
 Nine jobs have new `results_sha256` values for 52 alternatives, including all nine selections. The game timeline shows the first wait before the first drop and uses the drop outcome for blocked updates.
 
