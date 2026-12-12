@@ -9,8 +9,8 @@ import { BeltPickupSinkError, BeltPickupSinkInserter, itemsFixKeepsFilters, OUT_
 import { FactorioDataService } from "../data/factorio-data-service";
 import { parseItemKey } from "../data/item-key";
 import { chestAcceptsItem, filtersExclude, recipeForItemTransfers } from "./output-transfer";
-import { beltPickupItemsOf, infinityBeltVerdict, isBeltBuffer, isBeltChestOfNoItem, namedRows } from "./belt-buffer";
-import type { BeltConfig, ChestConfig } from "./schema";
+import { beltPickupItemsOf, filterRowsOf, infinityBeltVerdict, isBeltBuffer, isBeltChestOfNoItem, namedRows } from "./belt-buffer";
+import type { BeltConfig, ChestConfig, MachineConfiguration, MiningDrillConfig } from "./schema";
 import { RocketSiloChest } from "../entities/chest/rocket-silo-chest";
 import { machineFuelOf } from "./supplied-fuel";
 import { frontEndPickupProblem, PickupSource, pickupOutOfScopeProblem, pickupProblemOf } from "./pickup-capture";
@@ -267,9 +267,13 @@ export function assertInserterInScope(id: number, inserter: ScopedInserter, conf
     if (problem) throw new Error(`Inserter ${id}: ${problem}`);
 }
 
-/** The config's belts and chests the belt-to-non-machine check reads; a build half made leaves them out */
+type ScopedDrill = Pick<MiningDrillConfig, "mined_item_name" | "target">;
+
+/** The entities the belt-to-non-machine check reads from an import or a config. */
 interface BeltPickupSinkConfig extends BeltPickupCellConfig {
     inserters: readonly ScopedInserter[];
+    machines?: readonly (NonNullable<BeltPickupCellConfig["machines"]>[number] & Pick<MachineConfiguration, "result_target">)[];
+    drills?: readonly ScopedDrill[] | { configs: readonly ScopedDrill[] };
 }
 
 /**
@@ -357,6 +361,61 @@ function oneItemProblem(config: BeltPickupSinkConfig, inserter: ScopedInserter, 
     const fed = others.some(([, other]) => other.source.type !== "belt");
     return { reason: "items", ...chest, belt_items, whitelist, ...(blacklisting && { blacklist: true }),
         ...(idle_arms.length > 0 && { idle_arms }), ...(fed && { chest_fed: true }) };
+}
+
+/** Whether another configured transfer can put this item into the chest. Filters only restrict what the source gives. */
+function hasChestFeed(config: BeltPickupSinkConfig, chest: number, item: string): boolean {
+    const drills = config.drills && ("configs" in config.drills ? config.drills.configs : config.drills);
+    const machineGives = (machine: NonNullable<BeltPickupSinkConfig["machines"]>[number] | undefined) => {
+        try {
+            return machine?.recipe !== undefined && recipeForItemTransfers({ ...machine, recipe: machine.recipe })
+                .results.some(result => result.type !== "fluid" && result.name === item);
+        } catch {
+            // An unfinished recipe has no known outputs.
+            return false;
+        }
+    };
+    const feeds = (id: number, visited: ReadonlySet<number>): boolean => {
+        if (visited.has(id)) return false;
+        const upstream = new Set(visited).add(id);
+        return drills?.some(drill => {
+            if (drill.target.type !== "chest" || drill.target.id !== id) return false;
+            try { return FactorioDataService.getResourceOrThrow(drill.mined_item_name).minable.result === item; }
+            catch { return false; }
+        }) === true || config.machines?.some(machine => machine.result_target?.type === "chest"
+            && machine.result_target.id === id && machineGives(machine)) === true
+            || config.inserters.some(arm => {
+                if (arm.sink.type !== "chest" || arm.sink.id !== id) return false;
+                if (arm.source.type === "belt") return beltPickupItemsOf(config, arm).includes(item);
+                if (arm.filters?.length && (arm.filter_mode === "blacklist" || !arm.filters.includes(item))) return false;
+                if (arm.source.type === "machine") return machineGives(config.machines?.find(machine => machine.id === arm.source.id));
+                const source = config.chests?.find(chest => chest.id === arm.source.id);
+                if (arm.source.type !== "chest" || source === undefined) return false;
+                if (source.type === "infinity-chest") {
+                    const verdict = infinityBeltVerdict(config, source);
+                    return (verdict?.kind === "buffer" && verdict.item === item)
+                        || filterRowsOf(source).some(row => row.item_name === item && row.request_count > 0);
+                }
+                if (!chestAcceptsItem(source, item)) return false;
+                if (source.type !== "buffer-chest" && source.type !== "rocket-silo"
+                    && source.contents?.some(content => content.item === item && content.count > 0)) return true;
+                return feeds(source.id, upstream);
+            });
+    };
+    return feeds(chest, new Set());
+}
+
+/** A steel chest's item was present before filtering, and removing its exclusion can restore the feed. */
+function steelChestBlacklistItem(config: BeltPickupSinkConfig, inserter: ScopedInserter, chest: ChestConfig | undefined): string | null {
+    if (chest?.type !== "buffer-chest" || (chest.prototype !== undefined && chest.prototype !== "steel-chest")
+        || inserter.filter_mode !== "blacklist" || !inserter.filters?.length) return null;
+    const item = chest.item_filter;
+    if (typeof item !== "string" || !beltPickupItemsOf(config, { source: inserter.source }).includes(item)
+        || beltPickupItemsOf(config, inserter).length > 0) return null;
+    const feedsMachine = config.inserters.some(arm => arm.source.type === "chest" && arm.source.id === chest.id
+        && arm.sink.type === "machine" && (!arm.filters?.length || (arm.filter_mode !== "blacklist" && arm.filters.includes(item)))
+        && sinkMayTake(config, arm, item));
+    return feedsMachine && !hasChestFeed(config, chest.id, item) ? item : null;
 }
 
 /**
@@ -452,6 +511,11 @@ export function beltPickupSinkRefusal(config: BeltPickupSinkConfig): BeltPickupS
         }
         const oneItem = chest === undefined ? null : oneItemChestOf(config, chest);
         if (oneItem !== null) {
+            const excluded = steelChestBlacklistItem(config, inserter, chest);
+            if (excluded !== null) {
+                found.push({ named: { ...named, reason: "blacklist-empty", chest_item: excluded }, inserter });
+                return;
+            }
             const problem = oneItemProblem(config, inserter, oneItem);
             if (problem !== null) found.push({ named: { ...named, ...problem }, inserter });
             return;

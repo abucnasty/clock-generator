@@ -261,7 +261,7 @@ export interface BeltPickupSinkInserter {
      * that has filters; or `items`, a chest a belt pickup can drop into that the inserter would give more than its one
      * item, or an item other than its own. Left out for any other sink.
      */
-    reason?: 'removes' | 'filters' | 'items' | 'silo-recipe' | 'silo-cargo-unproven';
+    reason?: 'removes' | 'filters' | 'items' | 'blacklist-empty' | 'silo-recipe' | 'silo-cargo-unproven';
     /** An idle pickup whose repair is to remove the inserter, leaving the infinity chest as set. */
     idle?: { belt_empty: boolean; setting: 'removes' | 'filters' };
     /**
@@ -270,7 +270,7 @@ export interface BeltPickupSinkInserter {
      * filters name only items their belts do not carry (`no-item`)
      */
     chest_kind?: 'holds' | 'several' | 'unset' | 'no-item';
-    /** For `items`, the chest's one item, or null */
+    /** For `items` or `blacklist-empty`, the chest's one item, or null */
     chest_item?: string | null;
     /** For `items`, the items that reach the chest */
     chest_items?: string[];
@@ -477,6 +477,14 @@ export class BeltPickupSinkError extends Error {
 
     private static formatMessage(inserters: BeltPickupSinkInserter[], chests: readonly { id: number; type: ChestType }[]): string {
         const nameOf = (sink: BeltPickupSinkInserter['sink']) => chestName(chests.find(chest => chest.id === sink.id)?.type, sink.id);
+        const starved = inserters.filter(it => it.reason === 'blacklist-empty');
+        if (starved.length > 0) {
+            const texts = starved.map(it => `Inserter ${it.inserter_id} takes from Belt ${it.belt_id} and drops into ${nameOf(it.sink)}. `
+                + `Its blacklist excludes every item on Belt ${it.belt_id}. Remove ${textWords().item(it.chest_item!)} from Inserter ${it.inserter_id}'s blacklist.`);
+            const others = inserters.filter(it => it.reason !== 'blacklist-empty');
+            if (others.length > 0) texts.unshift(BeltPickupSinkError.formatMessage(others, chests));
+            return texts.join(' ');
+        }
         const idle = inserters.flatMap(it => {
             if (it.idle === undefined) return [];
             const why = it.idle.belt_empty ? `Belt ${it.belt_id} has no item set` : `its filters leave out every item on Belt ${it.belt_id}`;

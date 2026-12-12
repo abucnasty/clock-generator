@@ -9,7 +9,7 @@ import { computeMachineTargetRates } from "../crafting/machine-target-rates";
 import { Entity } from "../entities/entity";
 import { EntityId } from "../entities/entity-id";
 import { itemsPutInto } from "../entities/chest/items-put-into";
-import { beltPickupSinkRefusal, cellOf, cellOfFacts, insertersScopeProblem, type BeltPickupCell, type BeltPickupFacts } from "./inserter-scope";
+import { assertInsertersInScope, beltPickupSinkRefusal, cellOf, cellOfFacts, insertersScopeProblem, type BeltPickupCell, type BeltPickupFacts } from "./inserter-scope";
 import { beltPickupKeyText, beltPickupRecordedKeys, type BeltPickupKey } from "../entities/inserter/metadata/inserter-spec";
 import { BeltPickupSinkError } from "./errors";
 import { createInserterCoverageValidator, validateInserterCoverage } from "./inserter-coverage-validator";
@@ -805,6 +805,67 @@ describe("a belt pickup into a chest", () => {
             expect(insertersScopeProblem(blacklist)).toBeNull();
             const reversed = offFilterMode(throughChest(steel48, { lanes: [lane, copper], filters: ["iron-plate"] }), "blacklist");
             refusedWith(reversed, `${holds(1, 1, 1)} ${movesOne} Set the filters of Inserter 1 to a whitelist of iron plate only.`, [1]);
+        });
+
+        describe("a blacklisted steel chest feeder", () => {
+            const blocked = () => offFilterMode(throughChest(steel48), "blacklist");
+            const message = "Inserter 1 takes from Belt 1 and drops into Chest 1. Its blacklist excludes every item on Belt 1. "
+                + "Remove iron plate from Inserter 1's blacklist.";
+
+            it("names the feeder whose blacklist excludes both lanes", () => {
+                const config = blocked();
+                expect(throwsOf(() => assertInsertersInScope(config))).toBeInstanceOf(BeltPickupSinkError);
+                refusedWith(config, message, [1]);
+            });
+
+            it("names the same cause for a legacy buffer without a prototype", () => {
+                const config = blocked();
+                refusedWith({ ...config, chests: config.chests?.map(chest => chest.id === 1 ? { ...chest, prototype: undefined } : chest) }, message, [1]);
+            });
+
+            it.each([
+                { name: "the chest's item is permitted", lanes: [lane, lane], filters: ["copper-plate"] },
+                { name: "only the other lane is excluded", lanes: [lane, copper], filters: ["copper-plate"] },
+                { name: "the blacklist is empty", lanes: [lane, lane], filters: [] },
+                { name: "both lanes are blank", lanes: [emptyLane, emptyLane], filters: ["iron-plate"] },
+            ])("admits the pickup when $name", ({ lanes, filters }) => {
+                expect(() => assertInsertersInScope(offFilterMode(throughChest(steel48, { lanes, filters }), "blacklist"))).not.toThrow();
+            });
+
+            it("admits a blacklisted pickup into an unused chest", () => {
+                const config = blocked();
+                expect(() => assertInsertersInScope({ ...config, inserters: config.inserters.filter(arm => arm.id !== 2) })).not.toThrow();
+            });
+
+            it("admits a blacklisted pickup beside another inserter that supplies the chest", () => {
+                const config = offFilterMode(throughChest(steel48, { inserters: [armInto(5, 1, 1)] }), "blacklist");
+                expect(() => assertInsertersInScope(config)).not.toThrow();
+            });
+
+            it("admits a blacklisted pickup beside a drill that supplies the chest", () => {
+                const config = blocked();
+                const ore = ConfigSchema.parse({
+                    ...config,
+                    setpoint: { ...config.setpoint, item: "iron-plate" },
+                    machines: [{ id: 1, recipe: "iron-plate", prototype: "electric-furnace", crafting_speed: 2, productivity: 0 }],
+                    belts: [{ ...config.belts[0], lanes: [{ ...lane, ingredient: "iron-ore" }, { ...lane, ingredient: "iron-ore" }] }],
+                    chests: [{ id: 1, ...steel48, item_filter: "iron-ore" }, config.chests![2]],
+                    inserters: [{ ...config.inserters[0], filters: ["iron-ore"] }, config.inserters[1], { ...config.inserters[3], filters: ["iron-plate"] }],
+                    drills: { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: "iron-ore", speed_bonus: 0,
+                        productivity: 0, target: { type: "chest", id: 1 } }] },
+                });
+                expect(() => assertInsertersInScope(ore)).not.toThrow();
+            });
+
+            it("admits a blacklisted pickup beside a recycler that supplies the chest", () => {
+                const config = blocked();
+                const recycler = ConfigSchema.parse({
+                    ...config,
+                    machines: [...config.machines, { id: 2, recipe: "iron-gear-wheel-recycling", prototype: "recycler", crafting_speed: 1,
+                        productivity: 0, result_target: { type: "chest", id: 1 } }],
+                });
+                expect(() => assertInsertersInScope(recycler)).not.toThrow();
+            });
         });
 
         it("refuses a blacklist that leaves two items in with the same whitelist fix", () => {
