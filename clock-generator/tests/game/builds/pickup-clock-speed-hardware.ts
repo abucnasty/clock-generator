@@ -45,10 +45,13 @@ export function assertPickupClockHardware(recording: Recording, config: Config, 
         const drops = counts.slice(1).map((count, index) => counts[index] - count).filter(count => count > 0);
         expect(drops.every(count => count === outputBelt.lanes[0].stack_size)).toBe(true);
         // Empty output belts are omitted by Sidecar; their sink id falls back to 1 and can alias the input.
-        // Only compare output lane metadata when the exported belt actually carries the output product.
+        // Sidecar reports lane ends for pickup belts. An output-only belt reports the items and stack sizes.
         const nativeOutput = recording.config.belts.find(belt => belt.id === output[0].sink.id
             && belt.lanes.some(lane => lane.ingredient === config.setpoint.item));
-        if (nativeOutput) expect(nativeOutput).toMatchObject({type: outputBelt.type, lanes: outputBelt.lanes});
+        if (nativeOutput) {
+            const lanes = outputBelt.lanes.map(({ingredient, stack_size}) => ({ingredient, stack_size}));
+            expect(nativeOutput).toMatchObject({type: outputBelt.type, lanes});
+        }
     }
     const entities = (JSON.parse(zlib.inflateSync(Buffer.from(blueprint.trim().slice(1), "base64")).toString()) as
         {blueprint: {entities: {name: string}[]}}).blueprint.entities;
