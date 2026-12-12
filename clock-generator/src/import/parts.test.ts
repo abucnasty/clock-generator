@@ -14,7 +14,7 @@ const BEACON = textOf("src/import/fixtures/parts/chemical-blade-beacon.scaffold"
 const PUBLIC = textOf("resources/config-samples/science/automation/automation-120-foundries-feed-belt-to-assembler.scaffold");
 const RESEARCH = JSON.parse(textOf("src/import/fixtures/parts/all-research.json")) as ImportInputs["research"];
 const INPUTS: ImportInputs = { research: RESEARCH, answers: {} };
-type PasteChanges = Partial<ImportInputs> & { product?: string };
+type PasteChanges = Partial<ImportInputs>;
 function run(text = MADE, change: PasteChanges = {}, data = DATA): ImportBuild {
     const build = importBlueprint(text, { ...INPUTS, ...change }, data);
     if (build.kind !== "build") throw new Error(build.problem);
@@ -62,6 +62,17 @@ const sameBelt = [
     arm(23, 4.5, 5.5, 8),
     ...[0.5, 1.5, 2.5, 3.5, 4.5, 5.5].map((x, i) => entity(30 + i, "fast-transport-belt", x, 4.5, { direction: 4 })),
 ];
+// Gear and pipe feed the steam-engine section from opposite lanes of the same belt.
+const engineSection = [
+    ...sameBelt.slice(0, 4),
+    entity(2, "assembling-machine-1", 4.5, 7.5, { recipe: "pipe" }),
+    source(21, 4.5, 10.5, "iron-plate"), arm(22, 4.5, 9.5, 8), arm(23, 4.5, 5.5, 8),
+    ...Array.from({ length: 10 }, (_, i) => entity(30 + i, "fast-transport-belt", i + 0.5, 4.5, { direction: 4 })),
+    entity(3, "assembling-machine-1", 8.5, 1.5, { recipe: "steam-engine" }),
+    source(41, 5.5, 1.5, "iron-plate"), arm(42, 6.5, 1.5, 12),
+    arm(43, 7.5, 3.5, 8, "pipe"), arm(44, 9.5, 3.5, 8, "iron-gear-wheel"),
+    arm(45, 8.5, -0.5, 8), entity(46, "steel-chest", 8.5, -1.5),
+];
 const bacteriaProducer = [
     entity(1, "biochamber", 1.5, 1.5, { recipe: "iron-bacteria" }),
     source(11, 0.5, -1.5, "jelly"), arm(12, 0.5, -0.5),
@@ -77,6 +88,53 @@ function voidRoute(n: number, x: number, recipe: string, fruit: string, item: st
         entity(n + 7, "recycler", x + 3.5, 6),
     ];
 }
+
+describe("a hand-cut section with two products", () => {
+    const text = entitiesBlueprint(engineSection);
+    const research = { ...RESEARCH, bonuses: { ...RESEARCH.bonuses, mining_drill_productivity_bonus: 0,
+        bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} } };
+    const selection = [1, 2];
+    const setpoint = { item: "iron-gear-wheel", copies: 1 };
+    const answers = { "lane-export:30:1": "1", "lane-export:30:2": "1" };
+
+    it("offers the cut's products without inferring a setpoint", () => {
+        const whole = run(text, { research });
+        expect(whole.questions).toEqual([]);
+        expect(whole.products).toEqual([{ item: "steam-engine", units: [3] }]);
+        expect(whole.parts).toEqual([{ key: 1, units: selection }, { key: 3, units: [3] }]);
+        const cut = run(text, { research, selection, setpoint, answers });
+        expect(cut.selection?.units).toEqual(selection);
+        expect(numbers(cut, "machines")).toEqual(selection);
+        expect.soft(cut.suggested_target).toBeNull();
+        expect.soft(cut.products).toEqual([{ item: "iron-gear-wheel", units: [1] }, { item: "pipe", units: [2] }]);
+        const pending = run(text, { research, selection, setpoint: { item: "steam-engine" } });
+        expect(pending.questions.filter(question => question.kind === "lane-export")).toEqual([]);
+        const outside = run(text, { research, selection, sectionProduct: "steam-engine" });
+        expect(outside.selection).toMatchObject({ units: selection });
+        expect(outside.selection?.product).toBeUndefined();
+        expect(outside.suggested_target).toBeNull();
+        const pipe = run(text, { research, selection: [2] });
+        expect(pipe.products?.map(product => product.item)).toEqual(["pipe"]);
+        expect(pipe.suggested_target?.target).toEqual({ item: "pipe", items_per_second: 1, copies: 1 });
+    });
+
+    it("takes only the chosen product's units, arms and output lane", () => {
+        for (const [item, machine, inserters, lane, rate] of [
+            ["pipe", 2, [22, 23], 1, 1], ["iron-gear-wheel", 1, [12, 13], 2, 1.5],
+        ] as const) {
+            const choice = { research, selection, setpoint, sectionProduct: item };
+            const cut = run(text, choice);
+            expect.soft(cut.selection).toMatchObject({ units: [machine], product: item,
+                lanes: [{ line: 30, lane, item, target: true }] });
+            expect.soft(numbers(cut, "machines")).toEqual([machine]);
+            expect.soft(numbers(cut, "inserters")).toEqual(inserters);
+            expect.soft(cut.layout.lines.find(line => line.first === 30)?.lane_lines).toContain(lane);
+            expect.soft(cut.suggested_target?.target).toEqual({ item, items_per_second: rate, copies: 1 });
+            expect.soft(cut.output_lines_item).toBeNull();
+            expect.soft(cut.questions).toEqual([]);
+        }
+    });
+});
 
 describe("terminal product sections", () => {
     it("asks for one product from independent routes and takes all of its producers", () => {
@@ -151,6 +209,22 @@ describe("terminal product sections", () => {
             // The stick recipe gives 3/s. The gear machine contributes 0.25 sticks per craft at 1.5 crafts/s.
             expect(control.suggested_target?.target.items_per_second).toBeCloseTo(3);
             expect(sticks.suggested_target?.target.items_per_second).toBeCloseTo(3.375);
+
+            // The extra section adds a whole-paste choice. Both co-products still require the shared unit of this cut.
+            const scopedText = entitiesBlueprint([...entities, ...coProductRoute,
+                assembler(3, 18.5, 1.5, "pipe"), source(31, 18.5, -1.5, "iron-plate"), arm(32, 18.5, -0.5),
+                arm(33, 18.5, 3.5), entity(34, "steel-chest", 18.5, 4.5),
+            ]);
+            const scope = run(scopedText, { selection: [1] }, data);
+            expect(scope.parts.map(part => part.units)).toEqual([[1], [3]]);
+            expect(scope.products).toEqual(whole.products);
+            for (const item of ["iron-gear-wheel", "iron-stick"]) {
+                const picked = run(scopedText, { selection: [1], sectionProduct: item }, data);
+                expect(picked.selection).toMatchObject({ units: [1], product: item });
+                expect(numbers(picked, "machines")).toEqual([1, 2]);
+                expect(numbers(picked, "inserters")).toEqual([12, 14, 15, 21, 23, 25]);
+                expect(picked.suggested_target?.target.item).toBe(item);
+            }
         } finally {
             FactorioDataService.initialize(DATA);
         }
@@ -191,13 +265,18 @@ describe("terminal product sections", () => {
 
     it("does not suggest the returns of a closed void loop with no producer", () => {
         const route = voidRoute(1, 1.5, "jellynut-processing", "jellynut", "jelly");
-        const whole = run(entitiesBlueprint([
+        const loop = [
             ...route.filter(e => [6, 7, 8, 9].includes(e.entity_number)),
             source(11, 2.5, 2.5, "jelly"), source(12, 2.5, 4.5, "jelly"),
-        ]));
+        ];
+        const whole = run(entitiesBlueprint(loop));
         expect(numbers(whole, "machines")).toEqual([7, 8]);
         expect(whole).toMatchObject({ products: [] });
         expect(whole.suggested_target).toBeNull();
+        const cut = run(entitiesBlueprint([...loop, assembler(41, 16.5, 1.5, "pipe")]), { selection: [7, 8] });
+        expect(numbers(cut, "machines")).toEqual([7, 8]);
+        expect(cut.products).toEqual([]);
+        expect(cut.suggested_target).toBeNull();
     });
 });
 
@@ -418,14 +497,14 @@ describe("cut lane protocol", () => {
         }
     });
     it("asks only the public cut's non-target output, applying and then dropping an export answer when its target changes", () => {
-        const b = run(PUBLIC, { selection: [5, 6], setpoint: { item: "iron-gear-wheel" } });
+        const b = run(PUBLIC, { selection: [5], setpoint: { item: "iron-gear-wheel" } });
         const q = b.questions.find(q => q.kind === "lane-export")!;
         expect(q?.subject.item).toBe("copper-plate");
-        const cut = settle(PUBLIC, { selection: [5, 6], setpoint: { item: "iron-gear-wheel" }, answers: { [q.key]: "17" } });
+        const cut = settle(PUBLIC, { selection: [5], setpoint: { item: "iron-gear-wheel" }, answers: { [q.key]: "17" } });
         const lane = cut.selection!.lanes.find(l => l.item === "copper-plate")!;
         expect(beltLane(cut, lane.line, lane.lane)?.consumption_per_second).toBe(17);
         expect(cut.belts.find(b => b.id === cut.layout.lines.find(l => l.first === lane.line)?.belt)?.strategy).toBe("export");
-        const changed = settle(PUBLIC, { selection: [5, 6], setpoint: { item: "copper-plate" }, answers: { [q.key]: "17" } });
+        const changed = settle(PUBLIC, { selection: [5], setpoint: { item: "copper-plate" }, answers: { [q.key]: "17" } });
         expect(beltLane(changed, lane.line, lane.lane)?.consumption_per_second).toBeUndefined();
         expect(run(PUBLIC).questions.filter(q => q.kind === "lane-export")).toEqual([]);
         expect(settle(PUBLIC, { selection: [30] }).selection?.lanes.filter(l => l.role === "takes" && l.place === 1).map(l => l.lane)).toEqual([1, 2]);

@@ -49,6 +49,7 @@ interface BlueprintImportPanelProps {
     onSelectUnits?: (units: readonly number[]) => void;
     onSelectProduct?: (item: string | null) => void;
     requestedProduct?: string | null;
+    productScope?: readonly number[];
 }
 
 const entitiesOf = (pasted: PastedBlueprint) => entitiesByNumber(pasted.entities);
@@ -69,7 +70,7 @@ const isLaneQuestion = (question: ImportQuestion) => question.kind === 'lane-ite
  * setpoint, each category with its machine values, and the notes) are the dialog's own, in the order of the dialog.
  */
 export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileChange, answers, onAnswer, filterEdits, onFilterEdit, itemNames, unitOutline = null, showLayout = false,
-    onSelectUnits, onSelectProduct, requestedProduct }: BlueprintImportPanelProps) {
+    onSelectUnits, onSelectProduct, requestedProduct, productScope }: BlueprintImportPanelProps) {
     const { itemLabel } = useGameNames();
     const entityOf = entitiesOf(pasted);
     const notReadNames = new Set(pasted.notes.filter(note => note.code === GROUPED_NOTE).map(note => entityOf.get(note.entity_number)?.name).filter(name => name !== undefined));
@@ -83,7 +84,9 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
 
     // every question asked while the panel is shown: the import drops an answered one, and its row and its candidates stay
     // the rows belong to the selection they were asked under and come back with it: the rows of each selection are kept apart
-    const selectionKey = pasted.selection?.product ?? pasted.selection?.units.join(',') ?? '';
+    const sectionUnits = productScope ?? pasted.selection?.units ?? [];
+    const scopeKey = sectionUnits.join(',');
+    const selectionKey = `${scopeKey}/${pasted.selection?.product ?? ''}`;
     const [seenBy, setSeenBy] = useState<ReadonlyMap<string, ReadonlyMap<string, ImportQuestion>>>(new Map());
     const seen = seenBy.get(selectionKey) ?? NO_ROWS;
     const shown = pasted.questions.every(question => seen.get(question.key) === question) ? seen : new Map([...seen, ...pasted.questions.map(question => [question.key, question] as const)]);
@@ -114,7 +117,7 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
     const outline = unitOutline === null ? null : outlineToWhole(pasted, unitOutline);
     const picking = onSelectUnits !== undefined && pasted.parts.length >= 2;
     const choosingProduct = onSelectProduct !== undefined;
-    const partTints = picking || choosingProduct ? partTintsOf(pasted, requestedProduct) : null;
+    const partTints = picking || choosingProduct ? partTintsOf(pasted, picking ? undefined : requestedProduct) : null;
     // the box: the units that hold a machine in it are taken whole; the count is of the machines of those units, not of what the box touched
     const [preview, setPreview] = useState<readonly number[] | null>(null);
     const [boxed, setBoxed] = useState<string | null>(null);
@@ -129,26 +132,26 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
             // a box that holds no machine keeps the selection
             if (keys.length === 0) return;
             setBoxed(keys.join(','));
-            const taken = pasted.selection?.units ?? [];
+            const taken = sectionUnits;
             if (!(taken.length === keys.length && keys.every(key => taken.includes(key)))) onSelectUnits?.(keys);
         },
     } : undefined;
-    const countedUnits = preview ?? (boxed !== null && boxed === selectionKey ? pasted.selection?.units ?? null : null);
-    const takenUnits = choosingProduct && pasted.selection?.product !== requestedProduct ? [] : preview ?? pasted.selection?.units ?? [];
+    const countedUnits = preview ?? (boxed !== null && boxed === scopeKey ? sectionUnits : null);
+    const shownUnits = choosingProduct && pasted.selection?.product !== requestedProduct ? productScope : pasted.selection?.units;
+    const takenUnits = preview ?? shownUnits ?? [];
     const taken = (picking || choosingProduct) && takenUnits.length > 0 ? new Map(pasted.units.filter(unit => takenUnits.includes(unit.key)).flatMap(unit =>
         [...unit.machines, ...unit.chests, ...unit.drills, ...unit.inserters].flatMap(number => { const key = pictureKeyOf(picture, number); return key === null ? [] : [[key, unit.key] as const]; }))) : null;
     // a click on a machine, inserter, chest or drill of a part picks that part; a part already picked is kept
     const pickPartOf = (kind: string, id: number) => {
         const number = entityAtPicture(picture, kind, id);
         const unit = number === null ? undefined : pasted.units.find(candidate => [...candidate.machines, ...candidate.drills, ...candidate.chests, ...candidate.inserters].includes(number));
-        if (choosingProduct) {
+        if (choosingProduct && !picking) {
             const choices = pasted.products?.filter(choice => unit !== undefined && choice.units.includes(unit.key) && choice.unavailable === undefined);
             if (choices?.length === 1 && choices[0].item !== requestedProduct) onSelectProduct(choices[0].item);
             return;
         }
         const part = unit === undefined ? undefined : pasted.parts.find(candidate => candidate.key === unit.part);
-        const taken = pasted.selection?.units ?? [];
-        if (part !== undefined && !(taken.length === part.units.length && part.units.every(key => taken.includes(key)))) onSelectUnits?.(part.units);
+        if (part !== undefined && !(sectionUnits.length === part.units.length && part.units.every(key => sectionUnits.includes(key)))) onSelectUnits?.(part.units);
     };
     const lanes = questionLanes({ ...picture, questions: pasted.questions }, shown, answers);
     const laneEditor: LaneEditor = {
@@ -173,8 +176,8 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
                 setSelection(next === null ? null : next.kind === 'belt' || next.kind === 'drill' ? { kind: next.kind, id: next.id } : null); setLane(null);
             }}
             height={400} laneEditor={laneEditor} />}
-        {picking && <PartPicker pasted={pasted} answers={answers} onAnswer={onAnswer} onSelect={onSelectUnits} counted={countedUnits} />}
-        {choosingProduct && <ProductPicker pasted={pasted} answers={answers} onAnswer={onAnswer} onSelect={onSelectProduct} requested={requestedProduct ?? null} />}
+        {picking && <PartPicker pasted={pasted} answers={answers} onAnswer={onAnswer} onSelect={onSelectUnits} counted={countedUnits} productScope={productScope} />}
+        {choosingProduct && <ProductPicker pasted={pasted} answers={answers} onAnswer={onAnswer} onSelect={onSelectProduct} requested={requestedProduct ?? null} withinSection={productScope !== undefined} />}
         {rows.length > 0 && <Box role="group" aria-label="Questions" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             {rows.map(question => <QuestionRow key={question.key} question={question} entity={entityOf.get(question.subject.entity_number)}
                 answer={answers[question.key]} onAnswer={value => onAnswer(question.key, value)} itemNames={itemNames}

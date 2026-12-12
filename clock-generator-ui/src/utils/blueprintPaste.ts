@@ -390,6 +390,7 @@ export const IMPORT_CAUSE_WORDS = {
     missingCircuitRecipe: (number: number) =>
         `Machine ${number} gets its recipe from the circuit network. Turn off Set recipe, choose a recipe in Factorio, and paste again.`,
     product: 'This blueprint has more than one product. Choose one as the setpoint.',
+    sectionProduct: 'This section has more than one product. Choose one as the setpoint.',
     questions: (count: number) => `Answer the ${count} question${count === 1 ? '' : 's'} below.`,
     asking: 'Reading the blueprint again…',
     crossings: 'Select the box under the entity-number warning.',

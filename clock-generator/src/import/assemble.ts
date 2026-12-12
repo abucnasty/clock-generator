@@ -27,7 +27,7 @@ import { modeledFluidProducts } from "../config/setpoint-refusal";
 import { decodedItemKey, flowsOf, knownLaneItem, laneSettledEmpty, resolveInserterFilters, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
 import { geometryOf, type Basis, type Based, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from "./geometry";
 import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type InserterId } from "./ids";
-import type { DropLane, DropPosition, GeometryNoteField, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, LayoutNotClocked, NoteCode, NotClockedCode, OutputLine, QuestionKind, ReadKind, RequesterBlocker } from "./outcome";
+import type { DropLane, DropPosition, GeometryNoteField, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportProduct, ImportQuestion, ImportUnit, LayoutNotClocked, NoteCode, NotClockedCode, OutputLine, QuestionKind, ReadKind, RequesterBlocker } from "./outcome";
 import { isPleaseCheck, NOT_CLOCKED_CODES, READ_KINDS, SHARING_ANSWERS } from "./outcome";
 import { placesOf, questionLayoutOf, type Places } from "./question-layout";
 import { cutLaneRoles, partsOf, productSections, removedEntities, selectedUnits, suppliedCutLanes, terminalProductsOf, type TerminalProduct } from "./parts";
@@ -318,13 +318,8 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     const assembled = assemble(entities, inputs, data, world, pasteNotes, inserterFilters, decoded);
     if ("kind" in assembled) return assembled;
     const { build: whole, allUnits, products, outsideFeedKeys } = assembled;
-    const product = inputs.product === undefined ? undefined : products.find(candidate => candidate.item === inputs.product);
-    const section = whole.products?.find(candidate => candidate.item === product?.item);
-    if (inputs.product !== undefined && section === undefined) return whole;
-    const kept = section === undefined ? selectedUnits(whole, inputs.selection) : allUnits.filter(unit => section.units.includes(unit.key));
-    if (kept.length === 0) return whole;
-    const removed = removedEntities(allUnits, kept);
-    const selectedInserters = new Set(kept.flatMap(u => u.inserters));
+    const scope = inputs.product === undefined ? selectedUnits(whole, inputs.selection) : [];
+    if (inputs.product === undefined && scope.length === 0) return whole;
     const answers: Record<string, string> = {};
     for (const line of whole.layout.lines) {
         const belt = whole.belts.find(b => b.id === line.belt);
@@ -333,46 +328,30 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
             if (number !== undefined && lane.ingredient !== "") answers[`lane-item:${line.first}:${number}`] = lane.ingredient;
         }
     }
-    const cutEntities = entities.filter(e => !removed.has(e.entity_number));
-    const cutNotes = pasteNotes.filter(note => !removed.has(note.entity_number));
-    const selected = assemble(cutEntities, {
-        ...inputs, answers: { ...answers, ...inputs.answers },
-        ...(product !== undefined && { setpoint: { ...inputs.setpoint, item: product.item } }),
-    }, data, worldOf(cutEntities, worldData), cutNotes, inserterFilters, decoded, {
-        removed,
-        wholeFluid: whole.fluid_topology,
-        selectedInserters,
-        outsideFeedKeys,
-        feedConflicts: new Map(whole.questions.flatMap(q => q.feed_conflict === undefined ? [] : [[q.key, q.feed_conflict] as const])),
-        supplyItems: circuitCutSupply(whole, selectedInserters, removed, answers, inputs.answers),
-        requesterBlockers: new Map(whole.requester_blockers?.map(blocker => [blocker.entity_number, blocker])),
-        beltPlaces: new Map(whole.layout.lines.map(l => [l.first, l.place])),
-        drillPlaces: new Map(whole.layout.drills.map(d => [d.entity_number, d.place])),
-        ...wholeEdgesOfPaste(world),
-    });
-    if ("kind" in selected) return selected;
-    const { build: cut, products: cutProducts } = selected;
-    if (product !== undefined && section !== undefined) {
-        const accepted = cutProducts.find(candidate => candidate.item === product.item);
-        const sameProducers = accepted?.producers.length === product.producers.length
-            && product.producers.every(producer => accepted.producers.some(candidate => candidate.number === producer.number));
-        if (!sameProducers || [...product.edges].some(edge => !accepted?.edges.has(edge))) {
-            section.unavailable = "route";
-            return whole;
-        }
-        if (cut.suggested_target?.target.item !== product.item || !(cut.suggested_target.target.items_per_second > 0)) {
-            section.unavailable = "rate";
-            return whole;
-        }
-    }
-    if (cut.machines.length === 0) return whole;
-    return {
+    const assembleCut = (kept: ImportUnit[], product?: string, discoveringProducts = false) => {
+        const removed = removedEntities(allUnits, kept);
+        const cutEntities = entities.filter(e => !removed.has(e.entity_number));
+        const selectedInserters = new Set(kept.flatMap(u => u.inserters));
+        return assemble(cutEntities, {
+            ...inputs, answers: { ...answers, ...inputs.answers }, product,
+            ...(product !== undefined && { setpoint: { ...inputs.setpoint, item: product } }),
+        }, data, worldOf(cutEntities, worldData), pasteNotes.filter(note => !removed.has(note.entity_number)), inserterFilters, decoded, {
+            removed, wholeFluid: whole.fluid_topology, selectedInserters, outsideFeedKeys, discoveringProducts,
+            feedConflicts: new Map(whole.questions.flatMap(q => q.feed_conflict === undefined ? [] : [[q.key, q.feed_conflict] as const])),
+            supplyItems: circuitCutSupply(whole, selectedInserters, removed, answers, inputs.answers),
+            requesterBlockers: new Map(whole.requester_blockers?.map(blocker => [blocker.entity_number, blocker])),
+            beltPlaces: new Map(whole.layout.lines.map(l => [l.first, l.place])),
+            drillPlaces: new Map(whole.layout.drills.map(d => [d.entity_number, d.place])),
+            ...wholeEdgesOfPaste(world),
+        });
+    };
+    const cutReply = (cut: ImportBuild, kept: ImportUnit[], choices: ImportBuild["products"], product?: string): ImportBuild => ({
         ...cut,
         paste_causes: whole.paste_causes,
-        units: whole.units, parts: whole.parts, products: whole.products,
+        units: whole.units, parts: whole.parts, products: choices,
         ...(whole.missing_circuit_recipes && { missing_circuit_recipes: whole.missing_circuit_recipes }),
         selection: {
-            ...(product !== undefined && { product: product.item }),
+            ...(product !== undefined && { product }),
             units: kept.map(u => u.key), parts: [...new Set(kept.map(u => u.part))].sort(byNumber), lanes: cut.selection!.lanes,
         },
         whole: {
@@ -381,7 +360,48 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
             output_lines: whole.output_lines, output_lines_item: whole.output_lines_item,
             ...(whole.fluid_topology && { fluid_topology: whole.fluid_topology }),
         },
+    });
+
+    const chooseProduct = (item: string | undefined, candidates: TerminalProduct[], pending: ImportBuild, units: ImportUnit[]): ImportOutcome => {
+        const product = candidates.find(candidate => candidate.item === item);
+        const choice = pending.products?.find(candidate => candidate.item === product?.item);
+        if (product === undefined || choice === undefined || choice.units.length === 0) return pending;
+        const kept = units.filter(unit => choice.units.includes(unit.key));
+        const picked = assembleCut(kept, product.item);
+        if ("kind" in picked) return picked;
+        const unavailable = unavailableProduct(product, picked);
+        if (unavailable !== undefined) {
+            choice.unavailable = unavailable;
+            return pending;
+        }
+        return cutReply(picked.build, kept, pending.products, product.item);
     };
+    if (inputs.product !== undefined) return chooseProduct(inputs.product, products, whole, allUnits);
+
+    const discovery = assembleCut(scope, undefined, true);
+    if ("kind" in discovery) return discovery;
+    if (discovery.build.machines.length === 0) return whole;
+    const choices = productSections(discovery.products, scope);
+    if (discovery.build.suggested_target !== null || choices.length <= 1) {
+        const ordinary = assembleCut(scope);
+        if ("kind" in ordinary) return ordinary;
+        return cutReply(ordinary.build, scope, choices.length > 1 ? undefined : choices);
+    }
+
+    const pending = cutReply(discovery.build, scope, choices);
+    return chooseProduct(inputs.sectionProduct, discovery.products, pending, scope);
+}
+
+function unavailableProduct(
+    product: TerminalProduct, cut: { build: ImportBuild; products: TerminalProduct[] },
+): ImportProduct["unavailable"] {
+    const accepted = cut.products.find(candidate => candidate.item === product.item);
+    const sameProducers = accepted?.producers.length === product.producers.length
+        && product.producers.every(producer => accepted.producers.some(candidate => candidate.number === producer.number));
+    if (!sameProducers || [...product.edges].some(edge => !accepted?.edges.has(edge))) return "route";
+    const target = cut.build.suggested_target?.target;
+    if (target?.item !== product.item || !(target.items_per_second > 0)) return "rate";
+    return undefined;
 }
 
 /** Keep the known item of a lane fed from outside a cut, even if the edited pickup cannot take it. */
@@ -498,6 +518,8 @@ function qualityModuleCauses(owners: readonly number[], world: BuildWorld, geome
 
 type Cut = Pick<Places, "beltPlaces" | "drillPlaces"> & {
     removed: ReadonlySet<number>;
+    /** Read the manual scope before an item is chosen, without asking for non-target export rates. */
+    discoveringProducts: boolean;
     wholeFluid: ImportBuild["fluid_topology"];
     selectedInserters: ReadonlySet<number>;
     supplyItems: ReadonlyMap<string, string>;
@@ -581,7 +603,7 @@ function assemble(
     const machineBase = machines.map(m => ({ id: m.id, recipe: m.recipe, productivity: m.productivity }));
     // A cut needs the item before it can ask which rates leave its belts. Caps only lower the rate of that same item.
     let cutTarget = inputs.setpoint?.item;
-    if (cut !== undefined && cutTarget === undefined) {
+    if (cut !== undefined && !cut.discoveringProducts && cutTarget === undefined) {
         const researched = applyResearch({ machines, inserters: [], belts: [] }, {
             machines: machineBase, drills: [], silos: [], inserters: [], belts: [],
         }, inputs.research, data);
@@ -626,7 +648,8 @@ function assemble(
     }
     // the lanes that a throttle empties: each asks how many items a second leave it; an answer above 0 makes the lane an export at that rate.
     // Only a lane whose one item is known is asked: not while its item is asked or depends on an answer, nor an empty lane
-    const exportLanes = cut === undefined ? throttles : cutLanes.filter(l => l.role === "drops" && l.item !== cutTarget);
+    const exportLanes = cut === undefined ? throttles
+        : cut.discoveringProducts ? [] : cutLanes.filter(l => l.role === "drops" && l.item !== cutTarget);
     const throttleLanes = [...new Set(exportLanes.map((t) => `${t.line}:${t.lane}`))].map((key) => key.split(":").map(Number) as [number, 1 | 2])
         .filter(([first, lane]) => knownLaneItem(flows, first, lane) !== "");
     const rateOf = new Map<string, number>();
@@ -964,7 +987,7 @@ function assemble(
     ])];
     const picked = inputs.setpoint?.item;
     const pickedFluid = picked !== undefined && fluid_products.includes(picked);
-    const needsProduct = cut === undefined && products.length > 1
+    const needsProduct = (cut === undefined || cut.discoveringProducts) && products.length > 1
         && (picked === undefined || !modeledFluids.includes(picked));
     const terminal = cut !== undefined && inputs.product !== undefined
         ? products.find(product => product.item === inputs.product)

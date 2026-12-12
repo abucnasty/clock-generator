@@ -18,6 +18,7 @@ interface PartPickerProps {
     onSelect: (units: readonly number[]) => void;
     /** The unit keys a box takes, live while it is drawn and after: the count says what they hold. Null where no box is in play */
     counted?: readonly number[] | null;
+    productScope?: readonly number[];
 }
 
 const WHOLE = 'whole';
@@ -78,16 +79,18 @@ function CutLanes({ lanes, questions, answers, onAnswer }: Pick<PartPickerProps,
     </Box>;
 }
 
-export function ProductPicker({ pasted, answers, onAnswer, requested, onSelect }: Pick<PartPickerProps, 'pasted' | 'answers' | 'onAnswer'> & {
+export function ProductPicker({ pasted, answers, onAnswer, requested, onSelect, withinSection = false }: Pick<PartPickerProps, 'pasted' | 'answers' | 'onAnswer'> & {
     requested: string | null;
+    withinSection?: boolean;
     onSelect: (item: string | null) => void;
 }) {
     const { itemLabel } = useGameNames();
+    const heading = withinSection ? 'Product to clock' : 'Section to clock';
     const selected = requested !== null && pasted.selection?.product === requested ? requested : null;
     return <Box data-part-picker="" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-        <Typography variant="subtitle2">Section to clock</Typography>
-        {selected === null && <Typography variant="caption" color="text.secondary">{IMPORT_CAUSE_WORDS.product}</Typography>}
-        <RadioGroup aria-label="Section to clock" value={selected ?? ''} onChange={(_, item) => onSelect(item)}>
+        <Typography variant="subtitle2">{heading}</Typography>
+        {selected === null && <Typography variant="caption" color="text.secondary">{withinSection ? IMPORT_CAUSE_WORDS.sectionProduct : IMPORT_CAUSE_WORDS.product}</Typography>}
+        <RadioGroup aria-label={heading} value={selected ?? ''} onChange={(_, item) => onSelect(item)}>
             {pasted.products?.map((product, index) => <FormControlLabel key={product.item} value={product.item} control={<Radio size="small" />}
                 disabled={product.unavailable !== undefined}
                 label={<span><Swatch part={index + 1} />{itemLabel(product.item)}
@@ -96,17 +99,17 @@ export function ProductPicker({ pasted, answers, onAnswer, requested, onSelect }
         </RadioGroup>
         {requested !== null && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             {selected !== null && <Typography variant="body2" role="status" data-part-status="">Selected product: {itemLabel(selected)}.</Typography>}
-            <Button size="small" onClick={() => onSelect(null)}>Clear selection</Button>
+            <Button size="small" onClick={() => onSelect(null)}>{withinSection ? 'Clear product selection' : 'Clear selection'}</Button>
         </Box>}
         {selected !== null && <CutLanes lanes={pasted.selection?.lanes ?? []} questions={pasted.questions} answers={answers} onAnswer={onAnswer} />}
     </Box>;
 }
 
 /**
- * The picker of the part to clock, on a paste that is cut at its belts into two or more parts. It reads one thing, the engine's
- * `selection`; every control asks for a set of unit keys and the answer comes back through it.
+ * The picker of the part to clock, on a paste that is cut at its belts into two or more parts. When a product narrows
+ * the import, the picker stays on the manual scope. Every control asks for a set of unit keys.
  */
-export function PartPicker({ pasted, answers, onAnswer, onSelect, counted = null }: PartPickerProps) {
+export function PartPicker({ pasted, answers, onAnswer, onSelect, counted = null, productScope }: PartPickerProps) {
     const { recipeLabel } = useGameNames();
     if (pasted.parts.length < 2) return null;
     const picture = pictureOf(pasted);
@@ -120,18 +123,19 @@ export function PartPicker({ pasted, answers, onAnswer, onSelect, counted = null
     const inLists = (number: number) => machineRows.has(number);
     const machineCount = (keys: readonly number[]) => units.filter(unit => keys.includes(unit.key)).reduce((sum, unit) => sum + unit.machines.filter(inLists).length, 0);
     const total = machineCount(units.map(unit => unit.key));
-    const taken = selection?.units ?? [];
-    const pickedPart = selection === null ? undefined : parts.findIndex(part => sameSet(part.units, taken));
-    const value = selection === null ? WHOLE : pickedPart !== undefined && pickedPart >= 0 ? `part:${parts[pickedPart].key}` : '';
+    const taken = productScope ?? selection?.units ?? [];
+    const takenParts = [...new Set(units.filter(unit => taken.includes(unit.key)).map(unit => unit.part))];
+    const pickedPart = parts.findIndex(part => sameSet(part.units, taken));
+    const value = taken.length === 0 ? WHOLE : pickedPart >= 0 ? `part:${parts[pickedPart].key}` : '';
     const partName = (part: ImportPart) => {
         const recipes = [...new Set(unitsOf(part).flatMap(unit => unit.machines.map(number => machineOf(number)?.recipe ?? '')).filter(recipe => recipe !== ''))];
         return `Section ${parts.indexOf(part) + 1}: ${machinesText(machineCount(part.units))}${recipes.length > 0 ? `, ${recipes.map(recipeLabel).join(', ')}` : ''}`;
     };
-    const status = selection === null ? `The whole paste: ${machinesText(total)}`
-        : pickedPart !== undefined && pickedPart >= 0 ? `Section ${pickedPart + 1} picked: ${machinesText(machineCount(taken))}`
-            : `Custom selection: ${taken.length} of ${units.length} units, ${machineCount(taken)} of ${total} machines, from ${listed(selection.parts.map(key => `section ${parts.findIndex(part => part.key === key) + 1}`))}`;
+    const status = taken.length === 0 ? `The whole paste: ${machinesText(total)}`
+        : pickedPart >= 0 ? `Section ${pickedPart + 1} picked: ${machinesText(machineCount(taken))}`
+            : `Custom selection: ${taken.length} of ${units.length} units, ${machineCount(taken)} of ${total} machines, from ${listed(takenParts.map(key => `section ${parts.findIndex(part => part.key === key) + 1}`))}`;
     const toggle = (key: number) => onSelect(taken.includes(key) ? taken.filter(unit => unit !== key) : [...taken, key].sort((a, b) => a - b));
-    const clearable = selection !== null;
+    const clearable = taken.length > 0;
     return <Box data-part-picker="" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         <Typography variant="subtitle2">Section to clock</Typography>
         <Typography variant="caption" color="text.secondary">The paste is cut at its belts. Pick a section on the layout or here, or draw a box on the layout: a unit with a machine whose centre is in the box is taken whole.</Typography>
@@ -155,6 +159,6 @@ export function PartPicker({ pasted, answers, onAnswer, onSelect, counted = null
                     label={`Unit ${ordinal + 1} (${unit.machines.map(number => entityLabel('machine', wholeId(number))).join(', ')})`} />
             </Box>)}
         </Box>)}
-        {selection !== null && <CutLanes lanes={selection.lanes} questions={pasted.questions} answers={answers} onAnswer={onAnswer} />}
+        {productScope === undefined && selection !== null && <CutLanes lanes={selection.lanes} questions={pasted.questions} answers={answers} onAnswer={onAnswer} />}
     </Box>;
 }
