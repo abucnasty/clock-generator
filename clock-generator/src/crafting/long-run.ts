@@ -178,13 +178,17 @@ export function judgeLongRun(
     hand: number,
     first_tick_drops: number = 0,
     produced: readonly (readonly number[])[] = [],
+    /** Where orbit judging fixes the end, judge only whole bins counted back from it. */
+    trailing_bin?: { ticks: number; window_cycles: number },
 ): LongRunVerdict {
     const run_window_cycles = Math.floor(ticks / window_cycle_ticks);
     // the first third of the run carries its start-up; at least the last window cycle is judged
     const settle_window_cycles = Math.min(Math.floor(run_window_cycles / LONG_RUN_SETTLE_SHARE), Math.max(0, run_window_cycles - 1));
-    const first_judged_tick = Math.ceil(settle_window_cycles * window_cycle_ticks - 1e-9);
+    const first_judged_tick = trailing_bin === undefined
+        ? Math.ceil(settle_window_cycles * window_cycle_ticks - 1e-9)
+        : ticks - Math.max(1, Math.floor((ticks - Math.floor(ticks / LONG_RUN_SETTLE_SHARE)) / trailing_bin.ticks)) * trailing_bin.ticks;
 
-    const whole = binOf(window_cycle_ticks, repeat);
+    const whole = trailing_bin ?? binOf(window_cycle_ticks, repeat);
     const bin_count = whole === null ? 0 : Math.floor((ticks - first_judged_tick) / whole.ticks);
     // without a whole repeat inside the judged part, the part is compared as one span: the window cycles run after the
     // settled ones, which the ticks left hold but for the fraction of a tick the run and its start are rounded up by

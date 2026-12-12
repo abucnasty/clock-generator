@@ -110,6 +110,8 @@ struct DrillKey {
     next_mine: Option<u8>,
     bonus: u64,
     buffer: Option<u64>,
+    attempted_drop: bool,
+    last_update_blocked: bool,
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Eq, Hash)]
@@ -132,6 +134,7 @@ pub struct StateKey {
     drills: Vec<DrillKey>,
     scheduler: SchedulerKey,
     controls: Vec<u64>,
+    disturbances: Vec<(i64, usize, bool)>,
     pub(crate) probe: Option<u64>,
 }
 
@@ -269,6 +272,8 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey) ->
         next_mine: None,
         bonus: word(d.bonus),
         buffer: d.energy.as_ref().map(|e| word(e.buffer)),
+        attempted_drop: d.attempted_drop,
+        last_update_blocked: d.last_update_blocked,
     }));
     let s = &world.sched;
     key.scheduler = SchedulerKey {
@@ -293,19 +298,24 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey) ->
     key.probe = None;
     if controls {
         world.belts.lanes_key_into(tick, &mut key.controls);
-        for ins in &world.inserters {
-            match &ins.control.kind {
+        let controls = world.inserters.iter().map(|ins| (&ins.control.kind, ins.items_picked_up))
+            .chain(world.drills.iter().map(|drill| (&drill.control.kind, 0.0)));
+        for (control, picked_up) in controls {
+            match control {
+                ControlKind::Clock { dark_until, offset, .. } =>
+                    key.controls.push((dark_until - (tick + offset)).max(0) as u64),
+                ControlKind::FloatClock(c) =>
+                    key.controls.push((c.dark_until - (tick + c.offset)).max(0) as u64),
                 ControlKind::Latch { latched, .. } => key.controls.push(*latched as u64),
-                ControlKind::Planned(nodes) => crate::planning::key_words(nodes, 0, tick, ins.items_picked_up, &word, &mut key.controls),
+                ControlKind::Planned(nodes) => crate::planning::key_words(nodes, 0, tick, picked_up, &word, &mut key.controls),
                 _ => {}
             }
         }
-        for d in &world.drills {
-            if let ControlKind::Planned(nodes) = &d.control.kind {
-                crate::planning::key_words(nodes, 0, tick, 0.0, &word, &mut key.controls);
-            }
-        }
     }
+    key.disturbances.clear();
+    key.disturbances.extend(world.disturb.iter()
+        .filter(|&&(at, _, _)| at > tick)
+        .map(|&(at, lane, open)| (at - tick, lane, open)));
     Ok(())
 }
 
@@ -317,6 +327,7 @@ pub(crate) fn observed_words(world: &mut World, controls: bool) -> Result<Vec<u6
     key.entity_words(|part| words.extend_from_slice(part));
     words.extend(key.fluid_stock);
     words.extend(key.controls);
+    words.extend(key.disturbances.into_iter().flat_map(|(after, lane, open)| [after as u64, lane as u64, u64::from(open)]));
     Ok(words)
 }
 
@@ -402,6 +413,7 @@ impl StateKey {
             records(&mut row, &d.held);
             row.extend([d.status as u64, d.progress, d.bonus]);
             row.extend(d.buffer);
+            row.extend([u64::from(d.attempted_drop), u64::from(d.last_update_blocked)]);
             emit(&row);
         }
         row.clear();
@@ -504,6 +516,27 @@ mod drill_tests {
     use crate::world::Control;
 
     #[test]
+    fn pending_disturbances_are_relative_and_keep_application_order() {
+        let mut world = crate::world::tests::belt_machine("iron-gear-wheel", 16);
+        let read = |world: &mut World| {
+            let mut key = StateKey::default();
+            key_into(world, false, &mut key).unwrap();
+            (key, observed_words(world, true).unwrap())
+        };
+        let (key, words) = read(&mut world);
+        world.disturb = vec![(1, 0, false), (1, 0, true)];
+        let (pending_key, pending_words) = read(&mut world);
+        assert_ne!(pending_key, key);
+        assert_ne!(pending_words, words);
+        world.disturb.reverse();
+        assert_ne!(read(&mut world), (pending_key, pending_words));
+        world.tick = 1;
+        let elapsed = read(&mut world);
+        world.disturb.clear();
+        assert_eq!(elapsed, read(&mut world));
+    }
+
+    #[test]
     fn the_mining_delay_distinguishes_progress_on_opposite_sides_of_a_threshold() {
         let mut drill = Drill {
             item: 0,
@@ -523,9 +556,36 @@ mod drill_tests {
             reports_chest_refusal: false,
         };
         assert_eq!(progress_word(drill.progress), progress_word(0.75));
+        assert_ne!(progress_word(0.75 + 0.6e-9), progress_word(0.75));
         assert_eq!(belt_drill_mining_delay(&drill), Some(2));
         drill.progress = 0.75;
         assert_eq!(belt_drill_mining_delay(&drill), Some(1));
+    }
+
+    #[test]
+    fn both_drill_waiting_flags_change_the_key_and_its_words() {
+        let mut world = crate::world::tests::belt_machine("iron-gear-wheel", 16);
+        world.drills.push(Drill {
+            item: 0, status: 0, held: Inventory { records: vec![], constant: false, writes: 0 },
+            progress: 0.0, bonus: 0.0,
+            mining_time: 1.0, step: 0.25, bonus_step: 0.0, results_placed: 0.0,
+            target: Target::Belt { belt: 0, lane: 0, spot: 0.0, stack: 4.0 },
+            control: Control::always(), energy: None, attempted_drop: false,
+            last_update_blocked: false, reports_chest_refusal: false,
+        });
+        let read = |world: &mut World| {
+            let mut key = StateKey::default();
+            key_into(world, false, &mut key).unwrap();
+            (key, observed_words(world, true).unwrap())
+        };
+        let (key, words) = read(&mut world);
+        for (attempted_drop, last_update_blocked) in [(true, false), (false, true)] {
+            world.drills[0].attempted_drop = attempted_drop;
+            world.drills[0].last_update_blocked = last_update_blocked;
+            let (changed_key, changed_words) = read(&mut world);
+            assert_ne!(changed_key, key);
+            assert_ne!(changed_words, words);
+        }
     }
 }
 

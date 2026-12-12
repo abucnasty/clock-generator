@@ -111,6 +111,10 @@ export function runBackendCounts(): RunCounts | undefined {
     return counts && { ...counts, answered: { ...counts.answered } };
 }
 
+export function orbitJudgingOn(): boolean {
+    return typeof process !== "undefined" && process.env?.CLOCK_ORBIT_JUDGING === "1";
+}
+
 /**
  * The request of a run as the core takes it: `{"config": <config codec text>, "options": <options codec text>}`, the texts
  * exactly as the corpus dumps hold them (scripts/blast/corpus-dump.ts), with the members asked for where given, and the paths
@@ -177,7 +181,18 @@ export function beginPrefetchedRuns(inputs: () => readonly (readonly [Config, Ru
     }
     const table = new Map(requests.map((request, index) => [request, answers[index]]));
     prefetched = table;
-    return { end() { if (prefetched === table) prefetched = undefined; } };
+    return { end() {
+        if (prefetched !== table) return;
+        prefetched = undefined;
+        if (!tickLedgerOn()) return;
+        for (const text of table.values()) {
+            const answer = JSON.parse(text);
+            if (answer.ok) {
+                feedTheLoops(answer.loops ?? {});
+                feedTheShadow(answer.shadow);
+            }
+        }
+    } };
 }
 
 function session() {
@@ -282,6 +297,9 @@ export function backendRun(config: Config, options: RunOptions, derive: RunDeriv
         return complete;
     };
     const result = readAnswer(() => builtRunOf(config, options, answer, derive, historyAnswer));
+    if (options.orbit_judging === true && answer.fills?.some((report: { fill?: { end?: string } }) => report.fill?.end === "cap")) {
+        result.orbit_fill_failed = true;
+    }
     recordWork(answer);
     counted.answered.seam++;
     return result;

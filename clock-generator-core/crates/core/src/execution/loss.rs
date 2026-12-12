@@ -19,13 +19,12 @@ use std::collections::HashMap;
 type Res<T> = Result<T, String>;
 
 /// `MAX_LOSS_WINDOW_CYCLES`, `MAX_RECOVERY_WINDOW_CYCLES`, `RECOVERY_HOLD_WINDOW_CYCLES`, `RUN_ON_EXACT_WINDOW_CYCLES`,
-/// `MAX_RUN_ON_WINDOW_CYCLES`, `LATE_AFTER_WINDOW_CYCLES`, `MULTI_CYCLE_HOLD_BINS` (disturbance-trial.ts 215-286)
+/// `MAX_RUN_ON_WINDOW_CYCLES`, `MULTI_CYCLE_HOLD_BINS` (disturbance-trial.ts 215-286)
 const MAX_LOSS_WINDOW_CYCLES: f64 = 200.0;
 const MAX_RECOVERY_WINDOW_CYCLES: f64 = 40.0;
 const RECOVERY_HOLD_WINDOW_CYCLES: f64 = 8.0;
 const RUN_ON_EXACT_WINDOW_CYCLES: f64 = 40.0;
 const MAX_RUN_ON_WINDOW_CYCLES: f64 = 200.0;
-const LATE_AFTER_WINDOW_CYCLES: f64 = MAX_RECOVERY_WINDOW_CYCLES - RECOVERY_HOLD_WINDOW_CYCLES;
 const MULTI_CYCLE_HOLD_BINS: f64 = 2.0;
 /// `LOSS_PLACES`, `LOSS_SHARES`
 const LOSS_PLACES: [f64; 4] = [0.0, 0.25, 0.5, 0.75];
@@ -565,14 +564,56 @@ fn runs_on(repeats_from: Option<usize>, late_after_bins: usize, back_bins: usize
 }
 
 /// `recoveryBinsOf` (disturbance-trial.ts 295-307)
-fn recovery_bins_of(window_cycles_per_bin: f64) -> (usize, usize) {
+fn recovery_bins_of(window_cycles_per_bin: f64, hold_cycles: f64) -> (usize, usize) {
     let recovery = libm::fmaximum(1.0, (MAX_RECOVERY_WINDOW_CYCLES / window_cycles_per_bin).ceil());
-    let hold = libm::fmaximum(1.0, (RECOVERY_HOLD_WINDOW_CYCLES / window_cycles_per_bin).ceil());
+    let hold = libm::fmaximum(1.0, (hold_cycles / window_cycles_per_bin).ceil());
     if window_cycles_per_bin <= 1.0 {
         return (recovery as usize, hold as usize);
     }
     let hold_bins = libm::fmaximum(hold, MULTI_CYCLE_HOLD_BINS);
     (libm::fmaximum(recovery, hold_bins + 1.0) as usize, hold_bins as usize)
+}
+
+#[cfg(test)]
+#[test]
+fn orbit_loss_hold_scales_with_proof_stride_and_leaves_eight_cycles() {
+    assert_eq!(orbit_hold_cycles(1, 2, 2.0), 12.0);
+    let (recovery, hold) = recovery_bins_of(2.0, orbit_hold_cycles(6, 2, 2.0));
+    assert_eq!((recovery, hold), (20, 12));
+    let (recovery, hold) = recovery_bins_of(1.0, orbit_hold_cycles(21, 2, 1.0));
+    assert_eq!((recovery, hold), (40, 32));
+    assert_eq!(recovery - hold, 8);
+}
+
+fn orbit_hold_cycles(cycle_bins: i64, proof_stride: u64, window_cycles_per_bin: f64) -> f64 {
+    let proof_wc = proof_stride as f64 * window_cycles_per_bin;
+    (cycle_bins as f64 * proof_wc).clamp(12.0, 32.0)
+}
+
+fn scout_loss_hold(world: &World, args: &Args) -> Res<(f64, i64)> {
+    let Some(stride) = args.proof_stride else { return Ok((RECOVERY_HOLD_WINDOW_CYCLES, 0)); };
+    let proof_bin = args.bin_ticks * stride as i64;
+    let limit = super::repeat::orbit_seek_ticks(proof_bin, super::run::SIMULATION_BUDGET_TICKS as i64);
+    if limit < proof_bin {
+        return Ok((RECOVERY_HOLD_WINDOW_CYCLES, 0));
+    }
+    let mut world = world.clone();
+    let mut seen = HashMap::new();
+    let mut key = keys::StateKey::default();
+    let start = world.tick;
+    keys::loss_key_into(&mut world, &mut key)?;
+    seen.insert(std::mem::take(&mut key), 0);
+    for boundary in 1..=limit / proof_bin {
+        for _ in 0..proof_bin {
+            crate::step(&mut world)?;
+        }
+        keys::loss_key_into(&mut world, &mut key)?;
+        if let Some(&earlier) = seen.get(&key) {
+            return Ok((orbit_hold_cycles(boundary - earlier, stride, args.window_cycles as f64), world.tick - start));
+        }
+        seen.insert(std::mem::take(&mut key), boundary);
+    }
+    Ok((RECOVERY_HOLD_WINDOW_CYCLES, world.tick - start))
 }
 
 /// `wholeWindowCyclesAfter` (disturbance-trial.ts 314-321)
@@ -670,6 +711,7 @@ pub fn loss_trials(
     opts: &TrialOptions,
     args: &Args,
     copies: Option<&[SharedEntry]>,
+    orbit_judging: bool,
     record: bool,
     tell: &mut dyn FnMut(&str, &World),
 ) -> Res<(Outcome, Option<Vec<TickSums>>)> {
@@ -768,10 +810,15 @@ pub fn loss_trials(
     let branch_dropped = |world: &World, g: usize| -> Vec<f64> { members[g].iter().map(|ks| dropped_of(world, ks)).collect() };
     let limit_ticks = opts.loss_limit_ticks.map_or(f64::INFINITY, |l| libm::fmaximum(1.0, l.ceil() - 1.0));
     let max_loss_ticks = libm::fminimum(limit_ticks, (MAX_LOSS_WINDOW_CYCLES * opts.window_cycle_ticks).ceil());
-    let (max_recovery_bins, hold_bins) = recovery_bins_of(wc);
+    let (hold_cycles, scout_ticks) = if orbit_judging && opts.loss != Loss::None {
+        scout_loss_hold(world, args)?
+    } else {
+        (RECOVERY_HOLD_WINDOW_CYCLES, 0)
+    };
+    let (max_recovery_bins, hold_bins) = recovery_bins_of(wc, hold_cycles);
     let max_run_on_bins = (MAX_RUN_ON_WINDOW_CYCLES / wc).floor() as usize;
     let run_on_bins = libm::fmaximum(1.0, (RUN_ON_EXACT_WINDOW_CYCLES / wc).ceil()) as usize;
-    let late_after_bins = (LATE_AFTER_WINDOW_CYCLES / wc).floor() as usize;
+    let late_after_bins = ((MAX_RECOVERY_WINDOW_CYCLES - hold_cycles) / wc).floor() as usize;
     let places: &[f64] = opts.places.as_deref().unwrap_or(&LOSS_PLACES);
     let shares = opts.shares.as_deref().unwrap_or(&LOSS_SHARES);
     let at_places = |until_stopped| places.iter().map(|p| PlanOf { cut_at: (p * bin_f).floor(), until_stopped, loss_ticks: 0.0 }).collect();
@@ -1108,7 +1155,7 @@ pub fn loss_trials(
         trials,
         planned_trials,
         recovers,
-        ticks: (world.tick - start_tick) as f64,
+        ticks: (world.tick - start_tick + scout_ticks) as f64,
     };
     Ok((outcome, series))
 }

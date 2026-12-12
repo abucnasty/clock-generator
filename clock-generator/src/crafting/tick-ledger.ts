@@ -281,8 +281,8 @@ const purposes_running: TickPurpose[] = [];
 const WINDOW_MAKING_PURPOSES: readonly TickPurpose[] = ["margin_check", "window_derivation", "pitch_pickups", "fuel_view"];
 
 /** Whether the work running now is inside a run that makes or tries windows, not one that judges a clock */
-export function runsThatMakeWindows(): boolean {
-    return purposes_running.some(purpose => WINDOW_MAKING_PURPOSES.includes(purpose));
+export function runsThatMakeWindows(include_planning: boolean = false): boolean {
+    return purposes_running.some(purpose => WINDOW_MAKING_PURPOSES.includes(purpose) || (include_planning && purpose === "planning"));
 }
 
 function countedUnderPurpose<T>(purpose: TickPurpose, work: () => T, options: { claim?: boolean }): T {
