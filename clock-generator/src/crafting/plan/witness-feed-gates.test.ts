@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import type { StockRecording } from "../machine-stock";
+import { intermediateStarvation } from "./takt-output-witness";
 import {
     coverWitnessMasks, directWitnessMask, encodeWitnessGate, expandWitnessFlags, mixedWitnessMask, mixedWitnessWidth,
     nextWitnessWidth, phaseOf, producerWitnessBus, terminalWitnessBus, validWitnessBus, widenDirectWitnessMask,
@@ -90,5 +92,18 @@ describe("compiled feed bands", () => {
         expect([...protectedTicks].every(tick => seed[phaseOf(tick, period)])).toBe(true);
         expect(wider[25]).toBe(1);
         expect(seed[25]).toBe(0);
+    });
+});
+
+it("uses the first tick beyond the reference shortage and the longest shortage within the span", () => {
+    const pair = { sink: "consumer", item: "ingredient", producers: new Set(["producer"]) };
+    const stock: StockRecording = { ticks: 12, inserters: [], machines: [{
+        machine_id: pair.sink, recipe: "product", inputs: { ingredient: [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0] },
+        outputs: {}, status: [], products_finished: [], crafts_started: [], crafting_progress: [], bonus_progress: [],
+    }] };
+    const ceiling = new Map([["consumer:ingredient", 2]]);
+    expect(intermediateStarvation(stock, 1, 9, [pair], ceiling)).toBeNull();
+    expect(intermediateStarvation(stock, 1, 11, [pair], ceiling)).toEqual({
+        ...pair, referenceMax: 2, firstStarvedTick: 9, maxRun: 4,
     });
 });
