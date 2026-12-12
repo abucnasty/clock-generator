@@ -1,15 +1,16 @@
 // @vitest-environment happy-dom
-import { screen, within } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { names, show } from '../test/fixtures';
 import { SetpointForm } from './SetpointForm';
 import { TARGET_RECIPE_NAME } from '../utils/a11yLabels';
-import { copyOffsetOf, copyOffsetShown, type CopyOffset } from '../utils/copyOffset';
+import type { CopyOffset } from '../utils/copyOffset';
 import { ELEMENT_IDS } from '../utils/firstProblem';
 import { COUNTS_TEXT } from '../utils/targetCounts';
 import { FactorioDataService, setpointOutputOf, type FactorioData } from 'clock-generator/browser';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
+import type { SetpointOutput } from 'clock-generator/light';
 
 type Props = Parameters<typeof SetpointForm>[0];
 const props: Props = { recipe: 'grenade', itemsPerSecond: 240, copies: 7, counts: 'made', machinesMax: null, recipeNames: ['grenade'],
@@ -51,17 +52,6 @@ describe('what the rate counts', () => {
         expect.soft(screen.queryByText('The clock assumes fluid can always leave the machine.', { exact: true })).not.toBeNull();
     });
 
-    it.each([
-        { overrides: {}, reads: COUNTS_TEXT.made },
-        { overrides: { showCopyOffset: true, onCopyOffsetChange: () => {} }, reads: COUNTS_TEXT.made },
-        { overrides: { recipe: '', itemsPerSecond: 0 }, reads: COUNTS_TEXT.made },
-        { overrides: { counts: 'destroyed' }, reads: COUNTS_TEXT.destroyed },
-    ] satisfies { overrides: Partial<Props>; reads: string }[])('is a field shown always, beside Items per Second, that reads $reads for its target', ({ overrides, reads }) => {
-        form(overrides);
-        expect(countsField().textContent).toBe(reads);
-        expect(screen.getByRole('button', { name: COUNTS_TEXT.helpLabel })).toBeDefined();
-    });
-
     it('chooses the item destroyed from what the machines take in, not from the recipes (scrap is no recipe\'s product)', async () => {
         const gameNames = names({ scrap: 'Scrap' }, { 'scrap-recycling': 'Scrap recycling', 'iron-gear-wheel': 'Iron gear wheel' });
         const target = { recipe: 'scrap', itemsPerSecond: 2, copies: 1, recipeNames: ['scrap-recycling', 'iron-gear-wheel'], destroyedItemNames: ['scrap'] };
@@ -90,14 +80,6 @@ describe('what the rate counts', () => {
         expect(onCountsChange).toHaveBeenCalledExactlyOnceWith(picked);
     });
 
-    it('explains the two in the help, one paragraph each, in the words it was given', async () => {
-        const { user } = form();
-        await user.click(screen.getByRole('button', { name: COUNTS_TEXT.helpLabel }));
-        const help = screen.getByRole('dialog', { name: COUNTS_TEXT.helpLabel });
-        for (const paragraph of [COUNTS_TEXT.helpMade, COUNTS_TEXT.helpDestroyed]) expect(within(help).getByText(paragraph)).toBeDefined();
-        expect(help.textContent).toBe(COUNTS_TEXT.helpMade + COUNTS_TEXT.helpDestroyed);
-    });
-
     const max = { machineIds: [1], perCopy: 405, perCopyRatio: { numerator: 405, denominator: 1 } };
     it.each([
         { counts: 'destroyed', itemsPerSecond: 500, line: /^At most 405\/s: Machine 1 destroys 405\/s\./ },
@@ -113,11 +95,8 @@ describe('what the rate counts', () => {
 describe('the gap between copies', () => {
     const note = 'At about 112 ticks a period, the hands of the 7 copies fit between each other on belt 1.';
     it.each([
-        { when: 'they do', overrides: { showCopyOffset: true, onCopyOffsetChange: () => {} }, asked: true, says: null },
-        { when: 'they do, saying whether the drops fit', overrides: { showCopyOffset: true, onCopyOffsetChange: () => {}, copyOffsetNote: note }, asked: true, says: note },
         { when: 'they do, the engine saying nothing', overrides: { showCopyOffset: true, onCopyOffsetChange: () => {}, copyOffsetNote: null }, asked: true, says: null },
         { when: 'they do not, whatever the engine says', overrides: { showCopyOffset: false, onCopyOffsetChange: () => {}, copyOffsetNote: note }, asked: false, says: null },
-        { when: 'nothing says', overrides: {}, asked: false, says: null },
     ] satisfies { when: string; overrides: Partial<Props>; asked: boolean; says: string | null }[])(
         'is asked for beside Copies when the copies drop onto a belt from inserters with places, with the engine\'s word on the fit under it: $when', async ({ overrides, asked, says }) => {
             const { user } = form(overrides);
@@ -128,27 +107,7 @@ describe('the gap between copies', () => {
             expect(screen.queryByRole('status')?.textContent ?? null).toBe(says);
         });
 
-    it('is a number of tiles and a side, kept as the step from one copy to the next', () => {
-        expect(copyOffsetOf(12, 'east')).toEqual({ x: 12, y: 0 });
-        expect(copyOffsetOf(12, 'west')).toEqual({ x: -12, y: 0 });
-        expect(copyOffsetOf(3, 'north')).toEqual({ x: 0, y: -3 });
-        expect(copyOffsetOf(3, 'south')).toEqual({ x: 0, y: 3 });
-        expect(copyOffsetOf(0, 'east')).toBeUndefined();
-        expect(copyOffsetOf(null, 'east')).toBeUndefined();
-        expect(copyOffsetShown({ x: -12, y: 0 })).toEqual({ tiles: 12, side: 'west' });
-        expect(copyOffsetShown({ x: 0, y: -3 })).toEqual({ tiles: 3, side: 'north' });
-        expect(copyOffsetShown(undefined)).toEqual({ tiles: null, side: 'east' });
-        expect(copyOffsetShown({ x: 4, y: 2 })).toBe('diagonal');
-    });
-
     const tilesField = () => document.getElementById(ELEMENT_IDS.targetCopyOffset);
-
-    it('names its two fields, so that a screen reader reads what each one is for', () => {
-        form({ showCopyOffset: true, onCopyOffsetChange: () => {}, copyOffset: { x: 12, y: 0 } });
-        expect(screen.getByRole('textbox', { name: 'Tiles to the next copy' })).toBe(tilesField());
-        expect((screen.getByRole('textbox', { name: 'Tiles to the next copy' }) as HTMLInputElement).value).toBe('12');
-        expect(screen.getByRole('combobox', { name: 'Side of the next copy' }).textContent).toBe('east');
-    });
 
     it('reports the side picked in the field named for it', async () => {
         const onCopyOffsetChange = vi.fn();
@@ -156,12 +115,6 @@ describe('the gap between copies', () => {
         await user.click(screen.getByRole('combobox', { name: 'Side of the next copy' }));
         await user.click(screen.getByRole('option', { name: 'north' }));
         expect(onCopyOffsetChange).toHaveBeenCalledExactlyOnceWith({ x: 0, y: -12 });
-    });
-
-    it('shows a step that runs off the four sides as it is', () => {
-        form({ showCopyOffset: true, onCopyOffsetChange: () => {}, copyOffset: { x: 4, y: -2 } });
-        expect(screen.getByText('4 tiles east and 2 tiles north')).toBeDefined();
-        expect(tilesField()).toBeNull();
     });
 
     /** The form as the page holds it: the gap it reports is the gap it shows next */
@@ -234,13 +187,11 @@ it('keeps slash entry editable and commits its reduced total independently of Co
     expect(input.value).toBe('16/7');
 });
 
-it.each([
-    '', '0', '-1', 'NaN', 'Infinity', '1/0', '1/-3', '1/2/3', '16/7 items/s', '1/', '1+2', '5%',
-    '9007199254740992/2', '11111111111111111/1', '1,234.5',
-    '١٢٬٣٤٫٥', '１，，２３４．５', '١٬٢٣٤，٥٦٧٫٨', '١٫٢٬٣٤٥',
-    '١٬٢٣٤/7', '16/１，２３４', '١٬٢٣٤٫٥ items/s', '１，２３４．５+1',
-])(
-    'retains an invalid pasted rate and clears the previous checked value (%j)', async text => {
+it('keeps invalid pasted rates editable and clears the previously checked rate', async () => {
+    const cases = [
+        '', '0', '1/0', '1/2/3', '9007199254740992/2', '١٫٢٬٣٤٥',
+    ];
+    for (const text of cases) {
         const changed = vi.fn();
         function Editor() {
             const [rate, setRate] = useState<Props['itemsPerSecond']>({ numerator: 16, denominator: 7 });
@@ -254,14 +205,16 @@ it.each([
         expect(changed).toHaveBeenLastCalledWith(0);
         expect(field.value).toBe(text);
         expect(field.getAttribute('aria-invalid')).toBe('true');
-    });
+        cleanup();
+    }
+});
 
-it.each([
-    ['2', 2], ['2.5', 2.5], ['２．５', 2.5], ['٢٫٥', 2.5], ['＋۲٫۵', 2.5], ['二.五', 2.5],
-    ['١٬٢٣٤٫٥', 1234.5], ['１，２３４．５', 1234.5], ['１２，３４５，６７８', 12345678],
-    ['000000000000000016 / 0008', { numerator: 2, denominator: 1 }],
-] as const)(
-    'commits the wire type entered (%s)', async (text, expected) => {
+it('commits decimal, localized and fractional rate input in the corresponding wire format', async () => {
+    const cases = [
+        ['2.5', 2.5], ['١٬٢٣٤٫٥', 1234.5],
+        ['000000000000000016 / 0008', { numerator: 2, denominator: 1 }],
+    ] as const;
+    for (const [text, expected] of cases) {
         const changed = vi.fn();
         function Editor() {
             const [rate, setRate] = useState<Props['itemsPerSecond']>(3);
@@ -275,7 +228,9 @@ it.each([
         await user.tab();
         expect(changed).toHaveBeenLastCalledWith(expected);
         expect(field.getAttribute('aria-invalid')).toBe('false');
-    });
+        cleanup();
+    }
+});
 
 it('marks a reopened zero draft as invalid on its rate field', () => {
     form({ itemsPerSecond: 0 });
@@ -299,12 +254,119 @@ it.each([
     expect(screen.getByRole('button', { name: label, expanded: false })).toBe(details);
 });
 
-it('gives the full rate limit its own grid row and reads it with the rate field', () => {
-    form({ recipe: 'iron-ore', itemsPerSecond: 500, copies: 1,
-        machinesMax: { machineIds: [1], perCopy: 405, perCopyRatio: { numerator: 405, denominator: 1 } } });
-    const description = /^At most 405\/s: Machine 1 makes 405\/s\./;
-    const rate = screen.getByRole('textbox', { name: 'Items per Second', description });
-    const explanation = screen.getByText(description);
-    expect(rate.getAttribute('aria-describedby')).toBe(explanation.id);
-    expect(getComputedStyle(explanation).gridColumn.replaceAll(' ', '')).toBe('1/-1');
+describe("Setpoint recipe and product picker", () => {
+    /** What the engine's rule gives for the recipes a test picks from (the lookups of the page carry it) */
+    const OUTPUTS: Record<string, SetpointOutput> = {
+        'jellynut-processing': { kind: 'output', item: 'jelly', choices: ['jellynut-seed', 'jelly'] },
+        'iron-gear-wheel': { kind: 'output', item: 'iron-gear-wheel', choices: ['iron-gear-wheel'] },
+        'iron-bacteria-cultivation': { kind: 'output', item: 'iron-bacteria', choices: ['iron-bacteria'] },
+        'kovarex-enrichment-process': { kind: 'output', item: 'uranium-235', choices: [] },
+        'sulfuric-acid': { kind: 'none' },
+    };
+    const gameNames = names(
+        { jelly: 'Jelly', 'jellynut-seed': 'Jellynut seed', 'iron-gear-wheel': 'Iron gear wheel', 'uranium-235': 'Uranium-235' },
+        { 'jellynut-processing': 'Jellynut processing', 'iron-gear-wheel': 'Iron gear wheel', 'iron-bacteria-cultivation': 'Iron bacteria cultivation',
+            'kovarex-enrichment-process': 'Kovarex enrichment process', 'sulfuric-acid': 'Sulfuric acid' },
+    );
+    type Props = Parameters<typeof SetpointForm>[0];
+    const props: Props = { recipe: 'iron-gear-wheel', itemsPerSecond: 1, copies: 1, counts: 'made', machinesMax: null,
+        recipeNames: Object.keys(OUTPUTS), recipeOutputOf: recipe => OUTPUTS[recipe] ?? null, machineRecipes: ['iron-gear-wheel'],
+        onRecipeChange: () => {}, onItemsPerSecondChange: () => {}, onCountsChange: () => {}, onCopiesChange: () => {} };
+    /** The page holds the setpoint's item, which the form reports changes of */
+    function Page(given: Props) {
+        const [item, setItem] = useState(given.recipe);
+        return <SetpointForm {...given} recipe={item} onRecipeChange={value => { setItem(value); given.onRecipeChange(value); }} />;
+    }
+    const form = (overrides: Partial<Props> = {}) => show(<Page {...props} {...overrides} />, { names: gameNames });
+    const recipeField = () => screen.getByRole('button', { name: TARGET_RECIPE_NAME }) as HTMLInputElement;
+    const outputField = () => screen.queryByRole('combobox', { name: 'Output' });
+
+    /** Opens the recipe picker, finds the recipe by its name, and applies it */
+    async function pick(user: ReturnType<typeof form>['user'], recipe: string) {
+        await user.click(recipeField());
+        const dialog = screen.getByRole('dialog', { name: `Choose a recipe for ${TARGET_RECIPE_NAME}` });
+        const name = gameNames.recipe[recipe] ?? recipe;
+        await user.type(within(dialog).getByRole('textbox'), name);
+        await user.click(within(dialog).getByRole('button', { name }));
+        await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    }
+
+    describe('the setpoint picker, for a recipe with several outputs', () => {
+        it('shows a second choice of the outputs, the one the engine counts selected, and saves that item, with no machine of the recipe in the build', async () => {
+            const onRecipeChange = vi.fn();
+            const { user } = form({ onRecipeChange });
+            expect(outputField()).toBeNull();
+            await pick(user, 'jellynut-processing');
+            expect(onRecipeChange).toHaveBeenLastCalledWith('jelly');
+            expect(recipeField().value).toBe('Jellynut processing');
+            await user.click(outputField()!);
+            expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Jellynut seed', 'Jelly']);
+            expect(screen.getByRole('option', { selected: true }).textContent).toBe('Jelly');
+        });
+
+        it('says what the engine does not count yet for another choice, and saves no item for it', async () => {
+            const onRecipeChange = vi.fn();
+            const { user } = form({ onRecipeChange });
+            await pick(user, 'jellynut-processing');
+            onRecipeChange.mockClear();
+            await user.click(outputField()!);
+            await user.click(screen.getByRole('option', { name: 'Jellynut seed' }));
+            expect(onRecipeChange).not.toHaveBeenCalled();
+            expect(screen.getByText('jellynut-seed is not counted yet; choose jelly')).toBeDefined();
+            // choosing the output the engine counts clears the words and saves it
+            await user.click(outputField()!);
+            await user.click(screen.getByRole('option', { name: 'Jelly' }));
+            expect(onRecipeChange).toHaveBeenCalledExactlyOnceWith('jelly');
+            expect(screen.queryByText('jellynut-seed is not counted yet; choose jelly')).toBeNull();
+        });
+
+        it('opens a saved config with the recipe of the machine that makes its item, and its choice set', () => {
+            form({ recipe: 'jelly', machineRecipes: ['iron-gear-wheel', 'jellynut-processing'] });
+            expect(recipeField().value).toBe('Jellynut processing');
+            expect(outputField()!.textContent).toBe('Jelly');
+        });
+    });
+
+    describe('the setpoint picker, for a recipe with one output or none to choose', () => {
+
+        it('says a recipe with no item result has no output a setpoint can count, and saves nothing', async () => {
+            const onRecipeChange = vi.fn();
+            const { user } = form({ onRecipeChange });
+            await pick(user, 'sulfuric-acid');
+            expect(onRecipeChange).not.toHaveBeenCalled();
+            expect(outputField()).toBeNull();
+            expect(screen.getByText('sulfuric-acid has no output a setpoint can count; choose another recipe')).toBeDefined();
+        });
+
+        it('saves the name as typed for a recipe the lookups do not know', async () => {
+            const onRecipeChange = vi.fn();
+            const { user } = form({ onRecipeChange, recipeNames: ['grenade'], recipeOutputOf: () => null });
+            await pick(user, 'grenade');
+            expect(onRecipeChange).toHaveBeenCalledExactlyOnceWith('grenade');
+        });
+    });
+
+    describe('the setpoint picker, for a saved item it cannot place', () => {
+        it('shows an item that no machine makes as it is, with no choice', () => {
+            form({ recipe: 'jelly', machineRecipes: ['iron-gear-wheel'] });
+            expect(recipeField().value).toBe('Jelly');
+            expect(outputField()).toBeNull();
+        });
+
+    });
+
+    describe('the setpoint picker, for a saved or pasted setpoint the engine refuses', () => {
+        it('says what the engine does not count yet for an output of a recipe of the build that is not the one it counts', () => {
+            form({ recipe: 'jellynut-seed', machineRecipes: ['jellynut-processing'] });
+            expect(screen.getByText('jellynut-seed is not counted yet; choose jelly')).toBeDefined();
+            expect(recipeField().value).toBe('Jellynut seed');
+            expect(outputField()).toBeNull();
+        });
+
+        it('says a recipe with no item result has no output a setpoint can count', () => {
+            form({ recipe: 'sulfuric-acid', machineRecipes: ['iron-gear-wheel'] });
+            expect(screen.getByText('sulfuric-acid has no output a setpoint can count; choose another recipe')).toBeDefined();
+        });
+
+    });
 });

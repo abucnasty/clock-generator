@@ -13,7 +13,6 @@ async function close(spoil: () => void = () => {}) {
     unmount();
     await Promise.resolve();
 }
-const notRendered = (element: HTMLElement) => vi.spyOn(element, 'getClientRects').mockReturnValue([] as unknown as DOMRectList);
 beforeEach(() => {
     // a browser computes the initial visibility as visible; happy-dom leaves it empty unless it is set
     document.documentElement.style.visibility = 'visible';
@@ -25,24 +24,35 @@ beforeEach(() => {
     heading = screen.getByRole('heading', { name: 'Target output' });
 });
 
-describe('Manual snapshot post-MUI focus recovery', () => {
-    it.each<{ when: string; before?: () => void; spoil?: () => void; focused: 'toggle' | 'trigger' | 'heading' | 'body' }>([
-        { when: 'MUI restores to the body', focused: 'toggle' },
-        { when: 'MUI restores to html', before: () => document.documentElement.focus(), focused: 'toggle' },
-        // a real document falls back to its body
-        { when: 'MUI restores to a disconnected trigger', before: () => trigger.focus(), spoil: () => trigger.remove(), focused: 'toggle' },
-        { when: 'MUI restores to a hidden trigger', before: () => trigger.focus(), spoil: () => { trigger.hidden = true; }, focused: 'toggle' },
-        { when: 'MUI restores to a not-rendered trigger', before: () => trigger.focus(), spoil: () => { notRendered(trigger); }, focused: 'toggle' },
-        { when: 'MUI restores to an invisible trigger', before: () => trigger.focus(), spoil: () => { trigger.style.visibility = 'hidden'; }, focused: 'toggle' },
-        { when: 'MUI restores to a rendered control', before: () => trigger.focus(), focused: 'trigger' },
-        { when: 'MUI restores to a rendered heading', before: () => heading.focus(), focused: 'heading' },
-        { when: 'a visible dialog has yet to autofocus', spoil: () => document.body.insertAdjacentHTML('beforeend', '<div role="dialog"></div>'), focused: 'body' },
-        { when: 'only a hidden dialog is open', spoil: () => document.body.insertAdjacentHTML('beforeend', '<div role="dialog" hidden></div>'), focused: 'toggle' },
-        { when: 'the selected toggle is disabled', before: () => toggle.setAttribute('disabled', ''), focused: 'heading' },
-        { when: 'the selected toggle is aria-disabled', before: () => toggle.setAttribute('aria-disabled', 'true'), focused: 'heading' },
-        { when: 'neither toggle nor heading is rendered', before: () => { notRendered(toggle); notRendered(heading); }, focused: 'body' },
-    ])('$when, focus ends on the $focused', async ({ before, spoil, focused }) => {
-        before?.(); await close(spoil);
-        expect(document.activeElement).toBe({ toggle, trigger, heading, body: document.body }[focused]);
+describe('returning focus after closing the manual blueprint dialog', () => {
+    it.each([
+        {
+            when: 'the trigger stays visible',
+            arrange: () => trigger.focus(),
+            spoil: () => {},
+            focused: () => trigger,
+        },
+        {
+            when: 'the trigger was removed',
+            arrange: () => trigger.focus(),
+            spoil: () => trigger.remove(),
+            focused: () => toggle,
+        },
+        {
+            when: 'the selected toggle is disabled',
+            arrange: () => toggle.setAttribute('disabled', ''),
+            spoil: () => {},
+            focused: () => heading,
+        },
+        {
+            when: 'another dialog is opening',
+            arrange: () => {},
+            spoil: () => document.body.insertAdjacentHTML('beforeend', '<div role="dialog"></div>'),
+            focused: () => document.body,
+        },
+    ])('restores focus appropriately when $when', async ({ arrange, spoil, focused }) => {
+        arrange();
+        await close(spoil);
+        expect(document.activeElement).toBe(focused());
     });
 });

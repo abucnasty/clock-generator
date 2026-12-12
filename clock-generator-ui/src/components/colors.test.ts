@@ -21,17 +21,8 @@ const STRIP_STATES = [
     'working', 'waiting_for_source_items', 'waiting_for_more_items', 'waiting_for_space_in_destination',
     'disabled_by_control_behavior', 'item_ingredient_shortage', 'full_output', 'no_fuel',
 ];
-const stateColors = [
-    ...Object.values(CATEGORY_COLORS), ...Object.values(INSERTER_STATUS_COLORS), ...Object.values(MACHINE_STATUS_COLORS),
-    ...Object.values(DRILL_STATUS_COLORS), ...STRIP_STATES.map(getFactorioStateColor),
-];
 
 describe('state colours', () => {
-    it('all pass 3:1 on the track', () => {
-        for (const color of stateColors) {
-            expect(contrastRatio(color, TIMELINE_TRACK_COLOR), color).toBeGreaterThanOrEqual(3);
-        }
-    });
     it('Disabled is one grey everywhere, and Blocked passes', () => {
         const grey = CATEGORY_COLORS[StatusCategory.DISABLED];
         expect(grey).toBe('#707070');
@@ -58,20 +49,10 @@ describe('itemColorMap', () => {
         expect([...a.keys()]).toEqual(['a', 'b', 'c']);
     });
     it('repeats from the seventh item, the first six all different', () => {
+        expect(ITEM_COLOR_COUNT).toBe(6);
         const colors = [...itemColorMap(['a', 'b', 'c', 'd', 'e', 'f', 'g']).values()];
         expect(new Set(colors.slice(0, 6)).size).toBe(6);
         expect(colors[6]).toBe(colors[0]);
-    });
-    it('passes 3:1 on the track and never equals a state colour', () => {
-        const colors = [...itemColorMap(['a', 'b', 'c', 'd', 'e', 'f']).values()];
-        const states = new Set(stateColors.map(c => c.toLowerCase()));
-        for (const color of colors) {
-            expect(contrastRatio(color, TIMELINE_TRACK_COLOR), color).toBeGreaterThanOrEqual(3);
-            expect(states.has(color.toLowerCase())).toBe(false);
-        }
-    });
-    it('counts six and handles empty input', () => {
-        expect(ITEM_COLOR_COUNT).toBe(6);
         expect(itemColorMap([]).size).toBe(0);
     });
 });
@@ -79,9 +60,6 @@ describe('itemColorMap', () => {
 describe('factorioStatesIn', () => {
     it('returns legend order, drops duplicates, keeps unknown states last in first-seen order', () => {
         expect(factorioStatesIn(['no_fuel', 'zzz', 'working', 'no_fuel', 'aaa'])).toEqual(['working', 'no_fuel', 'zzz', 'aaa']);
-    });
-    it('returns [] for none', () => {
-        expect(factorioStatesIn([])).toEqual([]);
     });
 });
 

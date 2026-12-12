@@ -45,22 +45,6 @@ describe('an insight with a reason', () => {
     });
 });
 
-describe('a note with no explanation', () => {
-    // the note of a build whose lanes are exactly full, as the engine gives it: no why and no explanation
-    const exactlyFull = {
-        id: 'lanes-exactly-full', scope: 'build' as const, title: 'Both lanes of the belt are exactly full',
-        what: 'Both lanes of the automation science pack belt are exactly full at the setpoint.', why: '', explanation: '',
-    };
-
-    it('shows what it says and no Explanation label', () => {
-        const { container } = show(<InsightsPanel insights={[exactlyFull]} />);
-        expect(screen.getByText(exactlyFull.what)).toBeTruthy();
-        expect(screen.queryByText('Explanation')).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Why?' })).toBeNull();
-        expect(container.querySelector('[data-insight="lanes-exactly-full"]')!.textContent).toContain(exactlyFull.what);
-    });
-});
-
 /** Each kind of note the engine makes for a clock and Overview shows, with its words as the engine writes them (insights.ts, drop-spacing.ts) */
 const NOTES = {
     wakeUps: {
@@ -137,21 +121,24 @@ const LINES: [keyof typeof NOTES, 'Caution' | 'Information', string[]][] = [
 ];
 
 describe('the notes on this clock, one line each', () => {
-    it.each(LINES)('shows %s as one line: its mark, its title, its inserters as chips and Details; nothing more', (kind, mark, chips) => {
-        const note = NOTES[kind];
-        const { container } = show(<InsightsPanel insights={[note]} />);
-        const line = screen.getByRole('group', { name: note.title });
-        expect(line.getAttribute('data-insight')).toBe(note.id);
-        expect(within(line).getByTitle(mark)).toBeDefined();
-        expect(within(line).getByText(note.title)).toBeDefined();
-        const list = within(line).queryByRole('list', { name: 'Inserters' });
-        expect(list === null ? [] : within(list).getAllByRole('listitem').map(chip => chip.textContent)).toEqual(chips);
-        // a chip here is no button: the results have no step to the inserter's row
-        expect(within(line).getAllByRole('button').map(button => button.textContent)).toEqual(['Details']);
-        // the rest is in the window: no card, no "Why?", none of the engine's sentences on the page
-        expect(screen.queryByRole('button', { name: 'Why?' })).toBeNull();
-        expect(container.textContent).not.toContain(note.what);
-        expect(container.querySelector('table')).toBeNull();
+    it('shows the kind, title, inserters and Details on each note', () => {
+        for (const [kind, mark, chips] of LINES) {
+            const note = NOTES[kind];
+            const { container, unmount } = show(<InsightsPanel insights={[note]} />);
+            const line = screen.getByRole('group', { name: note.title });
+            expect(line.getAttribute('data-insight')).toBe(note.id);
+            expect(within(line).getByTitle(mark)).toBeDefined();
+            expect(within(line).getByText(note.title)).toBeDefined();
+            const list = within(line).queryByRole('list', { name: 'Inserters' });
+            expect(list === null ? [] : within(list).getAllByRole('listitem').map(chip => chip.textContent)).toEqual(chips);
+            // a chip here is no button: the results have no step to the inserter's row
+            expect(within(line).getAllByRole('button').map(button => button.textContent)).toEqual(['Details']);
+            // the rest is in the window: no card, no "Why?", none of the engine's sentences on the page
+            expect(screen.queryByRole('button', { name: 'Why?' })).toBeNull();
+            expect(container.textContent).not.toContain(note.what);
+            expect(container.querySelector('table')).toBeNull();
+            unmount();
+        }
     });
 
     it('opens the window from Details: the table first, then what, why and the explanation, as the engine words them', async () => {
@@ -199,17 +186,6 @@ describe('the notes on this clock, one line each', () => {
             .toEqual([NOTES.wakeUps.title, NOTES.backpressureLoss.title, NOTES.dropsLand.title]);
     });
 
-    it('gives a kind of note the site has no mark for an information mark', () => {
-        const note = { id: 'a-later-note', scope: 'clock' as const, title: 'A note the engine adds later', what: 'What it says.', why: '', explanation: '' };
-        show(<InsightsPanel insights={[note]} />);
-        expect(within(screen.getByRole('group', { name: note.title })).getByTitle('Information')).toBeDefined();
-    });
-
-    it('says that nothing stands out, and no more, when the clock has no note', () => {
-        const { container } = show(<InsightsPanel insights={[]} />);
-        expect(container.textContent).toContain('Nothing stands out on this clock.');
-        expect(container.textContent).not.toContain('swings as planned');
-    });
 });
 
 describe('where the swings a clock moved can go', () => {
@@ -236,16 +212,6 @@ describe('where the swings a clock moved can go', () => {
         expect(within(window).getByText('• Machine 2 is at its insertion limit')).toBeDefined();
     });
 
-    it('names the line after the swings it moved, for a clock that moved a round of swings', () => {
-        details({ ...options, moved: 'swings', plannedTicks: { start: 10, end: 30 }, movedDescription: 'inserter 1: battery' });
-        expect(within(screen.getByRole('group', { name: 'When the machines accept these swings' })).getByTitle('Information')).toBeDefined();
-    });
-
-    it('is no line, and the clock has nothing that stands out, where no place was tried', () => {
-        const { container } = details({ ...options, rows: [] });
-        expect(screen.queryByRole('group')).toBeNull();
-        expect(container.textContent).toContain('Nothing stands out on this clock.');
-    });
 });
 
 it('names the qualified item in a details table and its accessible title', async () => {

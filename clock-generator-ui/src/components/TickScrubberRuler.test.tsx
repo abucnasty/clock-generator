@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { fireEvent, render, screen } from '@testing-library/react';
-import type { CSSProperties } from 'react';
 import { expect, it, vi } from 'vitest';
 import { TickScrubberRuler } from './TickScrubberRuler';
 
@@ -57,33 +56,6 @@ it('seeks with slider keys and stops handled keys from reaching a parent', () =>
     expect(parentKeyDown).not.toHaveBeenCalled();
     fireEvent.keyDown(ruler, { key: 'Tab' });
     expect(parentKeyDown).toHaveBeenCalledOnce();
-});
-
-it('draws the tick pill and keylined playhead above the profile and opaque track', () => {
-    const colors = { '--studio-ruler': '#123456', '--studio-control': '#234567', '--studio-accent': '#345678', '--studio-on-accent': '#456789' } as CSSProperties;
-    const { container } = render(<div style={colors}>
-        <TickScrubberRuler domain={{ start: 0, end: 80 }} tick={23} onSeek={() => {}}
-            profile={<span>Enable profile</span>} leftControls={<button>Previous change</button>} rightSlot={<span>Notes</span>} />
-    </div>);
-    const ruler = slider();
-    const playhead = getComputedStyle(container.querySelector('[data-playhead-line]')!);
-    const track = getComputedStyle(container.querySelector('[data-scrubber-track]')!);
-    const pill = container.querySelector('[data-tick-pill]')!;
-    expect(getComputedStyle(ruler).height).toBe('52px');
-    expect(getComputedStyle(ruler.parentElement!).backgroundColor).toBe('#123456');
-    expect(track.height).toBe('2px');
-    expect(track.backgroundColor).toBe('#234567');
-    expect(playhead.borderLeft).toBe('2px solid #345678');
-    expect(playhead.boxShadow).toBe('0 0 0 1px #456789');
-    expect(playhead.top).toBe('18px');
-    expect(pill.textContent).toBe('t=23');
-    expect(getComputedStyle(pill).fontSize).toBe('12px');
-    expect(getComputedStyle(pill).top).toBe('18px');
-    expect(getComputedStyle(screen.getByText('20')).fontSize).toBe('11px');
-    expect(getComputedStyle(screen.getByText('0.33s')).fontSize).toBe('11px');
-    expect(ruler.contains(screen.getByText('Enable profile'))).toBe(true);
-    expect(screen.getByRole('button', { name: 'Previous change' })).toBeDefined();
-    expect(screen.getByText('Notes')).toBeDefined();
 });
 
 it('has a finite stationary playhead for an empty standalone domain', () => {

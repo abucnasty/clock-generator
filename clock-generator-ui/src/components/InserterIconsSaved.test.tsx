@@ -2,13 +2,18 @@
 import { screen, within } from '@testing-library/react';
 import type { Config, TimelineRecording } from 'clock-generator/browser';
 import { describe, expect, it } from 'vitest';
-import { show } from '../test/fixtures';
+import { show, inserter, machine } from '../test/fixtures';
 import { DEFAULT_INSPECTION } from '../utils/timelineInspection';
 import type { ClockAlternativeView, FuelViewData } from '../worker/types';
 import { AUTOMATION_240, viewsOf } from '../test/checkedLanesFixtures';
 import { TimingResults } from './timing/TimingResults';
 import { DetailsPanel } from './DetailsPanel';
 import { FlowReplay } from './FlowReplay';
+import { ReactFlowProvider } from '@xyflow/react';
+import type { Advisory } from '../utils/advisory';
+import { AdvisoryLine } from './AdvisoryLine';
+import { BlueprintNotes } from './BlueprintImportPanel';
+import { InserterFlowNode } from './InserterFlowNode';
 
 const pictures = (root: Element) => [...root.querySelectorAll('img')].map(img => img.getAttribute('src'));
 const assetOf = (kind: string, grade: string) => [`/icons/${kind}.png`, `/images/inserter-preview/badge-${grade}.png`];
@@ -89,5 +94,44 @@ describe("a run's saved inserters", () => {
         await user.click(screen.getByText('Fuel use'));
         const timeline = within(screen.getByRole('region', { name: 'Fuel timeline' }));
         expect(pictures(timeline.getByText('Inserter 2').parentElement!).slice(0, 2)).toEqual(fastRare);
+    });
+});
+
+const ROWS = [inserter(1), inserter(2, { prototype: 'fast-inserter', quality: 'rare' }), inserter(3, { prototype: 'bulk-inserter', quality: 'epic' }), inserter(4, { quality: 'uncommon' })];
+
+describe('the Diagram', () => {
+
+    it.each([
+        { name: 'a fast inserter of Rare quality', data: { prototype: 'fast-inserter', quality: 'rare' }, shown: assetOf('fast-inserter', 'rare') },
+        { name: 'Automatic', data: {}, shown: assetOf('stack-inserter', 'legendary') },
+    ])('draws its node as $name', ({ data, shown }) => {
+        const { container } = show(<ReactFlowProvider><InserterFlowNode {...{ data: { inserterId: 2, stackSize: 4, ...data } } as unknown as Parameters<typeof InserterFlowNode>[0]} /></ReactFlowProvider>);
+        expect(pictures(container).slice(0, 2)).toEqual(shown);
+    });
+});
+
+describe('the Build check', () => {
+    const sideLoaded: Advisory = { kind: 'side-loaded-drop', drops: [{ inserter_id: 2, tiles: 2 }, { inserter_id: 3, tiles: 2 }] } as Advisory;
+
+    it('draws a mixed group in the side-load drawing with its own kinds and pips, and the other inserters as a schematic mark', async () => {
+        const { user } = show(<AdvisoryLine advisory={sideLoaded} severity="info" inserters={ROWS} machines={[machine()]} />);
+        await user.click(screen.getByRole('button', { name: /Details/ }));
+        const drawing = screen.getByRole('img', { name: /side-load|Inserters? 2/i });
+        const kinds = [...drawing.querySelectorAll('[data-kind]')].map(mark => mark.getAttribute('data-kind'));
+        expect(kinds).toEqual(['fast-inserter', 'bulk-inserter', 'schematic']);
+        expect([...drawing.querySelectorAll('image')].map(image => image.getAttribute('href')))
+            .toEqual([...assetOf('fast-inserter', 'rare'), ...assetOf('bulk-inserter', 'epic')]);
+    });
+});
+
+describe('the blueprint confirmation notes', () => {
+    it('draws a kept inserter and an inserter left out with their own qualities', () => {
+        const pasted = {
+            entities: [{ entity_number: 3, name: 'fast-inserter', quality: 'rare', row: { list: 'inserters', id: 1 } }, { entity_number: 9, name: 'bulk-inserter', quality: 'normal' }],
+            notes: [{ code: 'flow:no-pickup', entity_number: 3 }, { code: 'flow:no-pickup', entity_number: 9 }],
+        };
+        show(<BlueprintNotes pasted={pasted as never} />);
+        const lines = within(screen.getByRole('region')).getAllByRole('listitem');
+        expect(lines.map(line => pictures(line))).toEqual([assetOf('fast-inserter', 'rare'), assetOf('bulk-inserter', 'normal')]);
     });
 });

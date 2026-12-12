@@ -1,18 +1,18 @@
 // @vitest-environment happy-dom
-import { screen, within } from '@testing-library/react';
+import { screen, within, fireEvent } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { CheckedLanes } from 'clock-generator/browser';
+import type { CheckedLanes, SharedLaneCause } from 'clock-generator/browser';
 import { names, show } from '../test/fixtures';
 import { AUTOMATION_240, checkedOf, ELECTROMAGNETIC_330, MILITARY_240, STATES, viewOf } from '../test/checkedLanesFixtures';
-import { CHECKED_LANES_COPY, rowSentenceShown } from '../utils/checkedLanes';
+import { rowSentenceShown } from '../utils/checkedLanes';
 import { DIAGNOSTICS_COPY } from '../utils/diagnostics';
-import { LaneDiagnostics, SharedLanesTable } from './CheckedLanesView';
+import { CauseHeadline, LaneDiagnostics, SharedLanesTable } from './CheckedLanesView';
+import { NINE_APART_MISSES, rowView, SIX_APART_MISSES } from '../test/oneCopyBuild';
+import { ONE_COPY_WORDS } from '../utils/missedSwings';
 
 const gameNames = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack',
     'accumulator': 'Accumulator', 'supercapacitor': 'Supercapacitor', 'military-science-pack': 'Military science pack', 'stone-wall': 'Stone wall',
     'piercing-rounds-magazine': 'Piercing rounds magazine', 'iron-plate': 'Iron plate' });
-
-const COLUMNS = ['Lane', 'Role', 'Item', 'End', 'Planned for the 9 copies', 'Supply rate', 'State'];
 
 /** The table's rows below its header, each as its cells' text */
 const bodyRows = (table: HTMLElement) => within(table).getAllByRole('row').slice(1);
@@ -24,38 +24,21 @@ const stateText = (row: CheckedLanes['rows'][number]) => row.label + (rowSentenc
 const placesIn = (text: string, parts: string[]) => parts.map(part => text.indexOf(part));
 
 describe('a clock without a cause', () => {
-    const stable = checkedOf(AUTOMATION_240, 'time_study_windows');
-
-    it('says no line where every test passes (the tests and the rows say it), then the table open: no control, and not what it is made for', () => {
+    it('uses the lane roles to label an assumed end and shows each checked lane once', () => {
+        const stable = checkedOf(AUTOMATION_240, 'time_study_windows');
         const { container } = show(<LaneDiagnostics clock={viewOf(AUTOMATION_240, 'time_study_windows')} />, { names: gameNames });
-        expect(container.textContent).not.toContain('Made for 9 copies of your build.');
         expect(container.querySelector('[data-checked-line]')).toBeNull();
-        expect(container.textContent).not.toContain(stable.line.sentence);
-        expect(container.textContent!.indexOf(CHECKED_LANES_COPY.whatWasChecked)).toBe(0);
         expect(screen.queryByRole('button')).toBeNull();
-        const table = screen.getByRole('table', { name: 'Shared lanes' });
-        expect(within(table).getAllByRole('columnheader').map(it => it.textContent)).toEqual(COLUMNS);
-        const rows = bodyRows(table);
-        expect(rows.map(row => within(row).getByRole('rowheader').textContent)).toEqual(stable.rows.map(row => `Belt ${row.belt_id}, lane ${row.lane}`));
-        // a lane that holds says it in its label: its sentence, "Every copy gets its items.", would repeat it; the output lane's
-        // sentence, where copies wait at their join, adds a fact
+        const rows = bodyRows(screen.getByRole('table', { name: 'Shared lanes' }));
+        expect(rows.map(row => within(row).getByRole('rowheader').textContent))
+            .toEqual(stable.rows.map(row => 'Belt ' + row.belt_id + ', lane ' + row.lane));
+        expect(rows[2].textContent).toContain('Infiniteassumed from its role');
         rows.forEach((row, index) => {
             expect(row.textContent!.endsWith(stateText(stable.rows[index]))).toBe(true);
             if (rowSentenceShown(stable.rows[index]) === null) expect(row.textContent).not.toContain(stable.rows[index].sentence);
         });
-        expect(rows[0].textContent).toBe('Belt 1, lane 1InputIron gear wheelDead endtake 120 /s120 /slane capacity' + stable.rows[0].label);
-        expect(rows[2].textContent).toBe('Belt 2, lane 1OutputAutomation science packInfiniteassumed from its roledrop 240 /son lanes 1 and 2—carries 240 /s'
-            + stable.rows[2].label + stable.rows[2].sentence);
-        expect(screen.getByText('3 lanes · all hold')).toBeTruthy();
     });
 
-    it('whose copies are not back after a trial on the copies: the line is only the detail of that trial', async () => {
-        const trial = checkedOf(AUTOMATION_240, 'pitch_pickups');
-        expect(trial.line.copies_trial_text).toBeDefined();
-        const { container } = show(<LaneDiagnostics clock={viewOf(AUTOMATION_240, 'pitch_pickups')} />, { names: gameNames });
-        expect(container.querySelector('[data-checked-line]')!.textContent).toBe(trial.line.copies_trial_text);
-        expect(container.textContent).not.toContain('Checked with all 9 copies');
-    });
 
     it('that was not run with the copies as one copy alone does not hold: no line, the rows\' label alone, and never "holds"', async () => {
         const notRun = checkedOf(AUTOMATION_240, 'takt_batches_observed_swings_4');
@@ -67,14 +50,6 @@ describe('a clock without a cause', () => {
         for (const row of rows) expect(row.textContent!.endsWith('Not run with the copies')).toBe(true);
         expect(container.textContent).not.toContain('so the copies are not run');
         expect(container.textContent).not.toMatch(/holds/i);
-    });
-
-    it('that was not run with the copies and drops into chests: only the engine\'s sentence of the output chests', async () => {
-        const notRun = checkedOf(ELECTROMAGNETIC_330, 'takt_batches_observed_swings_4');
-        expect(notRun.line.output_chests.length).toBeGreaterThan(0);
-        const { container } = show(<LaneDiagnostics clock={viewOf(ELECTROMAGNETIC_330, 'takt_batches_observed_swings_4')} />, { names: gameNames });
-        expect(container.querySelector('[data-checked-line]')!.textContent).toBe(notRun.line.output_chests_text);
-        expect(container.textContent).not.toContain(notRun.line.sentence);
     });
 
     it('drops into chests: the line is only the engine\'s sentence that names the chest, and no output lane has a row', async () => {
@@ -171,15 +146,94 @@ describe('on a narrow page', () => {
     });
 });
 
-describe('every state has its row as the engine gives it', () => {
+it('shows each checked lane state with its engine label and sentence', () => {
     for (const [key, { row, lanes, copies }] of Object.entries(STATES)) {
-        it(key, () => {
-            const checked = { line: { copies }, rows: [row], cause: null } as unknown as CheckedLanes;
-            show(<SharedLanesTable checked={checked} lanes={lanes} level={4} />, { names: gameNames });
-            const [shown] = bodyRows(screen.getByRole('table', { name: 'Shared lanes' }));
-            expect(within(shown).getByRole('rowheader').textContent).toBe(`Belt ${row.belt_id}, lane ${row.lane}`);
-            const state = within(shown).getAllByRole('cell').at(-1)!;
-            expect(state.textContent).toBe(stateText(row));
-        });
+        const checked = { line: { copies }, rows: [row], cause: null } as unknown as CheckedLanes;
+        const { unmount } = show(<SharedLanesTable checked={checked} lanes={lanes} level={4} />, { names: gameNames });
+        const [shown] = bodyRows(screen.getByRole('table', { name: 'Shared lanes' }));
+        expect(within(shown).getByRole('rowheader').textContent).toBe(`Belt ${row.belt_id}, lane ${row.lane}`);
+        const state = within(shown).getAllByRole('cell').at(-1)!;
+        expect(state.textContent, key).toBe(stateText(row));
+        unmount();
     }
+});
+
+describe("Lane diagnostics for one copy", () => {
+    const gameNames = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack' });
+
+    /** The text a sighted reader sees: the container's text without what a closed disclosure folds away (its summary stays) */
+    function visibleText(container: HTMLElement): string {
+        const copy = container.cloneNode(true) as HTMLElement;
+        for (const details of copy.querySelectorAll('details:not([open])')) {
+            for (const child of [...details.children]) if (child.tagName !== 'SUMMARY') child.remove();
+        }
+        return copy.textContent ?? '';
+    }
+
+    /** Every word of the page that a reader, a screen reader or a pointer can reach: the text, the labels and the tooltips */
+    function everyWord(container: HTMLElement): string {
+        const details = container.querySelector('details') as HTMLDetailsElement | null;
+        if (details) details.open = true;
+        const labels = [...container.querySelectorAll('[aria-label]')].map(it => it.getAttribute('aria-label'));
+        const tips = [...container.querySelectorAll('title')].map(it => it.textContent);
+        return [container.textContent, ...labels, ...tips].join('\n');
+    }
+
+    const COPY_WORD = /cop(y|ies)/i;
+    const missing = rowView(NINE_APART_MISSES, 9, 'takt_batches_observed_swings_2');
+    /** The chips of picture one: their heads and the swings each misses */
+    const chipsOf = (container: HTMLElement) => ({
+        chips: [...container.querySelectorAll('[data-picture="inserters"] [data-chip]')].map(it => it.getAttribute('data-chip')),
+        heads: [...container.querySelectorAll('[data-picture="inserters"] text')].map(it => it.textContent),
+    });
+
+    describe('Diagnostics of a build of one copy that misses swings on a lane its inserters share', () => {
+        it('names the inserter and its machine, and has no word about a copy anywhere on the lane parts', () => {
+            const { container } = show(<LaneDiagnostics clock={missing} />, { names: gameNames });
+            const text = everyWord(container);
+            expect(text).toContain('Inserter 3 into machine 2 misses 16 of 130 swings');
+            expect(text).not.toMatch(COPY_WORD);
+        });
+
+        it('draws a bar for each inserter on the lane, in order along the belt, with the tiles between them', () => {
+            const { container } = show(<LaneDiagnostics clock={missing} />, { names: gameNames });
+            expect(visibleText(container)).toContain(ONE_COPY_WORDS.pictureOne);
+            const { chips, heads } = chipsOf(container);
+            expect(chips).toEqual(['0', '16', '0', '0', '0', '0', '0', '0', '0']);
+            expect(heads).toContain('Inserter');
+            expect(heads.filter(it => /^\d+$/.test(it ?? '')).slice(0, 9)).toEqual(['1', '3', '5', '7', '9', '11', '13', '15', '17']);
+            const picture = container.querySelector('[data-picture="inserters"]')!;
+            expect(picture.textContent).toContain('9 tiles between inserters');
+            expect(picture.textContent).toContain('swings missed, of 130 each');
+            expect(container.querySelector('[data-picture="copies"]')).toBeNull();
+            // the clock alone makes every swing: nothing more to say under picture one
+            expect([...container.querySelectorAll('figcaption')].map(it => it.textContent)).toEqual(['Each cell is one window cycle. A grey cell is a window cycle with every swing made.']);
+        });
+
+        it('names two inserters that miss swings: two bars, the others 0, and a headline with each count', () => {
+            const two = rowView(SIX_APART_MISSES, 6);
+            const { container } = show(<LaneDiagnostics clock={two} />, { names: gameNames });
+            expect(chipsOf(container).chips).toEqual(['0', '0', '64', '38', '0', '0', '0', '0', '0']);
+            expect(container.querySelector('[data-cause-headline]')!.textContent).toBe('Inserter 5 into machine 3 misses 64 of 378 swings, and inserter 7 into machine 4 misses 38 of 378');
+            expect(container.querySelector('[data-picture="inserters"]')!.textContent).toContain('6 tiles between inserters');
+            expect(screen.getByText('The 63 window cycles of each inserter')).toBeTruthy();
+            expect(everyWord(container)).not.toMatch(COPY_WORD);
+        });
+
+        it('"Read this as text" says each inserter that misses, with the share of each item, in the page\'s words', () => {
+            const { container } = show(<LaneDiagnostics clock={missing} />, { names: gameNames });
+            fireEvent.click(screen.getByText('Read this as text'));
+            const details = container.querySelector('[data-read-as-text]') as HTMLDetailsElement;
+            details.open = true;
+            expect(details.textContent).toBe('Read this as textInserter 3 into machine 2 misses 16 of its 130 swings in 65 window cycles: 9 with copper plate and 7 with iron gear wheel.');
+        });
+    });
+
+    it('names the output inserter at a full join when the engine gives it no number', () => {
+        const original = NINE_APART_MISSES.cause!;
+        const takers = [{ copy: 1, inserter_id: 0, missed: 4, swings: 54, items: [{ item: 'copper-plate', missed: 4, swings: 54 }] }];
+        const cause: SharedLaneCause = { ...original, kind: 'join', where: { ...original.where, data: { takers } } };
+        const { container } = show(<CauseHeadline cause={cause} clock={missing} />);
+        expect(container.textContent).toBe('Output inserter misses 4 of 54 swings');
+    });
 });

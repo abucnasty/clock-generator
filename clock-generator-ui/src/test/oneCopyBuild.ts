@@ -10,7 +10,7 @@ import { laneTakersOf } from '../utils/laneTakers';
 import { AUTOMATION_240, viewOf } from './checkedLanesFixtures';
 import { NINE_APART_HOLDS, NINE_APART_MISSES, ROW_LANES, SIX_APART_MISSES } from './oneCopyResults';
 
-export { NINE_APART_HOLDS, NINE_APART_MISSES, ROW_LANES, SIX_APART_MISSES };
+export { NINE_APART_HOLDS, NINE_APART_MISSES, SIX_APART_MISSES };
 
 /**
  * The row as a config, as far as the page reads it: machine n has input inserter 2n - 1 and output inserter 2n, no inserter has an

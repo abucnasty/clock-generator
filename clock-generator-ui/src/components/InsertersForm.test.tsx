@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
-import { screen, within } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
-import { belt, infinityChest, inserter, machine, show } from '../test/fixtures';
+import { screen, within, render } from '@testing-library/react';
+import { expect, it, vi, describe } from 'vitest';
+import { belt, infinityChest, inserter, machine, show, names } from '../test/fixtures';
 import type { InserterFormData } from '../utils/configForm/formData';
 import { describeEnableRule } from '../utils/enableRuleLabel';
-import { DROP_ROUTE_READ_ONLY } from '../utils/inserterMetadata';
+import { DROP_ROUTE_READ_ONLY, INSERTER_TIMING_ASSUMPTION } from '../utils/inserterMetadata';
 import { InserterEditor } from './InserterEditor';
 import { InsertersForm } from './InsertersForm';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { EntityEditDialog } from './EntityEditDialog';
+import { InserterStackSizeControl } from './InserterStackSizeControl';
 
 const base = inserter(2, { filters: ['iron-plate', 'copper-plate'] });
 // two items on its lanes, so an inserter taking from it has a pickup type and a nearest lane
@@ -108,4 +111,233 @@ it('outlines the rows of the inserters the engine refuses (#650), in the theme e
     expect(outline(3)).toBe(outline(5));
     expect(outline(3)).toMatch(/solid.*2px|2px.*solid/);
     expect(outline(2)).not.toMatch(/2px/);
+});
+
+describe("Editor layouts", () => {
+    const value = inserter(2, { filters: ['iron-plate'] });
+    const showEditor = (layout: 'workbench' | 'stacked') => show(<InserterEditor value={value} label="Inserter 2" layout={layout}
+        machines={[machine()]} inserters={[value]} belts={[]} chests={[infinityChest()]} itemNames={['iron-plate']} getRecipeInfo={() => null}
+        onChange={vi.fn()} identity={<span>Inserter identity</span>} routeActions={<button>Route actions</button>}
+        rowSettings={fields => <section aria-label="General settings">{fields}</section>} />, { names: names() });
+    // the route: where it picks up, where it drops, and what it moves
+    const ROUTE = [['combobox', 'Source, Inserter 2'], ['combobox', 'Destination, Inserter 2'], ['group', 'Inserter filter slots']] as const;
+
+    it('uses workbench route controls and sends only advanced fields to General', () => {
+        showEditor('workbench');
+        expect(screen.getByText('Inserter identity')).toBeDefined();
+        expect(screen.getByRole('button', { name: 'Route actions' })).toBeDefined();
+        for (const [role, name] of ROUTE) expect(screen.getByRole(role, { name })).toBeDefined();
+        const general = within(screen.getByRole('region', { name: 'General settings' }));
+        expect(general.getByRole('textbox', { name: 'Stack size' })).toBeDefined();
+        for (const [role, name] of ROUTE) expect(general.queryByRole(role, { name })).toBeNull();
+    });
+
+    it('preserves the stacked diagram editor with inline endpoints and filter controls', () => {
+        showEditor('stacked');
+        expect(screen.queryByRole('region', { name: 'General settings' })).toBeNull();
+        for (const [role, name] of ROUTE) expect(screen.getByRole(role, { name })).toBeDefined();
+        expect(screen.getByText('Explicit · Set by hand')).toBeDefined();
+        expect(screen.getByRole('textbox', { name: 'Stack size' })).toBeDefined();
+    });
+});
+
+describe("Inserter type and quality", () => {
+    // the game's names of the five kinds, as the page has them from its game data
+    const GAME_NAMES = names({ inserter: 'Inserter', 'long-handed-inserter': 'Long-handed inserter', 'fast-inserter': 'Fast inserter',
+        'bulk-inserter': 'Bulk inserter', 'stack-inserter': 'Stack inserter', 'burner-inserter': 'Burner inserter', automatic: 'automatic' });
+    const TYPES = ['Automatic', 'Inserter', 'Long-handed inserter', 'Fast inserter', 'Bulk inserter', 'Stack inserter'];
+    const QUALITIES = ['Automatic', 'Normal', 'Uncommon', 'Rare', 'Epic', 'Legendary'];
+    const type = () => screen.getByRole('combobox', { name: 'Type, Inserter 2' });
+    const quality = () => screen.getByRole('combobox', { name: 'Quality, Inserter 2' });
+    const optionsOf = async (user: UserEvent, field: HTMLElement) => {
+        await user.click(field);
+        return within(screen.getByRole('listbox')).getAllByRole('option');
+    };
+    const pick = async (user: UserEvent, field: HTMLElement, name: string) => {
+        const option = (await optionsOf(user, field)).find(it => it.textContent === name);
+        expect(option, name).toBeDefined();
+        await user.click(option!);
+    };
+    /** The asset and quality pip an inserter icon draws */
+    const pictures = (icon: Element) => [...icon.querySelectorAll('img')].map(img => img.getAttribute('src'));
+    const assetOf = (kind: string, grade: string) => [`/icons/${kind}.png`, `/images/inserter-preview/badge-${grade}.png`];
+
+    describe('the workbench controls', () => {
+        const showEditor = (fields: Partial<InserterFormData> = {}, onChange = vi.fn()) => {
+            const value = inserter(2, fields);
+            return { onChange, ...show(<InserterEditor value={value} label="Inserter 2" layout="workbench"
+                machines={[machine()]} inserters={[value]} belts={[]} chests={[infinityChest()]} itemNames={['iron-plate']} getRecipeInfo={() => null}
+                onChange={onChange} rowSettings={fields => <section aria-label="General settings">{fields}</section>} />, { names: GAME_NAMES }) };
+        };
+
+        it('offers Automatic and the five electric kinds, and Automatic and the five qualities, without the burner inserter', async () => {
+            const { user } = showEditor();
+            expect((await optionsOf(user, type())).map(it => it.textContent)).toEqual(TYPES);
+            await user.keyboard('{Escape}');
+            expect((await optionsOf(user, quality())).map(it => it.textContent)).toEqual(QUALITIES);
+        });
+
+        it('shows omitted fields as Automatic with the Stack and Legendary assumption, and explicit ones as chosen', () => {
+            showEditor();
+            expect([type().textContent, quality().textContent]).toEqual(['Automatic', 'Automatic']);
+            expect(screen.getByText(INSERTER_TIMING_ASSUMPTION)).toBeDefined();
+        });
+
+        it.each([
+            { from: {}, field: quality, choice: 'Rare', sent: { quality: 'rare' } },
+            { from: { quality: 'rare' }, field: quality, choice: 'Automatic', sent: { quality: undefined } },
+            // the hand is never sent: an explicit 5 stays 5, an omitted hand stays omitted
+            { from: { prototype: 'stack-inserter', stack_size: 5 }, field: type, choice: 'Fast inserter', sent: { prototype: 'fast-inserter' } },
+        ] as const)('sends only the field chosen: $choice from $from', async ({ from, field, choice, sent }) => {
+            const { user, onChange } = showEditor(from as Partial<InserterFormData>);
+            await pick(user, field(), choice);
+            expect(onChange).toHaveBeenCalledOnce();
+            expect(onChange.mock.calls[0][0]).toStrictEqual(sent);
+        });
+
+        it('clears a loaded prototype named automatic when Automatic is chosen', async () => {
+            const { user, onChange } = showEditor({ prototype: 'automatic' });
+            await pick(user, type(), 'Automatic');
+            expect(onChange.mock.calls).toStrictEqual([[{ prototype: undefined }]]);
+        });
+
+        it('offers only kinds of the same reach on a row with captured geometry (INS-8)', async () => {
+            const { user } = showEditor({ prototype: 'fast-inserter', position: { x: 0.5, y: 0.5 }, direction: 4 });
+            const disabled = (await optionsOf(user, type())).filter(it => it.getAttribute('aria-disabled') === 'true').map(it => it.textContent);
+            expect(disabled).toEqual([expect.stringMatching(/^Long-handed inserter/)]);
+        });
+
+        it('offers only long reach on an imported long-handed row, Automatic included', async () => {
+            const { user } = showEditor({ prototype: 'long-handed-inserter', position: { x: 0.5, y: 0.5 }, direction: 4 });
+            const offered = (await optionsOf(user, type())).filter(it => it.getAttribute('aria-disabled') !== 'true').map(it => it.textContent);
+            expect(offered).toEqual(['Long-handed inserter']);
+        });
+
+    });
+
+    describe('the List row', () => {
+        const showRows = (rows: InserterFormData[], onUpdate = vi.fn()) => ({ onUpdate, ...show(<InsertersForm inserters={rows} machines={[machine()]}
+            belts={[]} chests={[infinityChest()]} itemNames={['iron-plate']} getRecipeInfo={() => null}
+            onAdd={vi.fn()} onUpdate={onUpdate} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} onBulkUpdate={vi.fn()} />, { names: GAME_NAMES }) });
+
+        it('puts Type and Quality in General beside the stack size, and commits a pick live', async () => {
+            const { user, onUpdate } = showRows([inserter(1), inserter(2)]);
+            await user.click(screen.getByRole('button', { name: 'Entity details for Inserter 2' }));
+            const general = within(screen.getByRole('tabpanel', { name: 'General' }));
+            expect(general.getByRole('combobox', { name: 'Type, Inserter 2' })).toBeDefined();
+            expect(general.getByRole('combobox', { name: 'Quality, Inserter 2' })).toBeDefined();
+            expect(general.getByRole('textbox', { name: 'Stack size' })).toBeDefined();
+            await pick(user, type(), 'Fast inserter');
+            expect(onUpdate.mock.calls).toEqual([[1, { prototype: 'fast-inserter' }]]);
+        });
+
+        it('draws each row\'s own kind and quality, Automatic as Stack and Legendary', () => {
+            showRows([inserter(1), inserter(2, { prototype: 'fast-inserter', quality: 'rare' }), inserter(3, { quality: 'epic' })]);
+            const icon = (id: number) => document.getElementById(`entity-inserter-${id}`)!.querySelector('[role="img"]')!;
+            expect([1, 2, 3].map(id => pictures(icon(id)))).toEqual([assetOf('stack-inserter', 'legendary'), assetOf('fast-inserter', 'rare'), assetOf('stack-inserter', 'epic')]);
+        });
+
+    });
+
+    describe('the edit dialog', () => {
+        const showDialog = (row: Partial<InserterFormData> = {}) => {
+            const onUpdateInserter = vi.fn();
+            const onClose = vi.fn();
+            const view = show(<EntityEditDialog open onClose={onClose} entityType="inserter" entityId={2} machines={[machine()]}
+                inserters={[inserter(1), inserter(2, row)]} belts={[]} chests={[infinityChest()]} recipeNames={['iron-gear-wheel']} itemNames={['iron-plate']}
+                getRecipeInfo={() => null} onPatchMachine={vi.fn()} onUpdateInserter={onUpdateInserter} onUpdateBelt={vi.fn()} onUpdateChest={vi.fn()}
+                onSwitchChestType={vi.fn()} />, { names: GAME_NAMES });
+            const titleIcon = () => pictures(document.getElementById('entity-edit-bar')!);
+            const save = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Save' });
+            return { ...view, onUpdateInserter, onClose, titleIcon, save };
+        };
+
+        it('draws the title icon from the draft, and saves only the fields picked', async () => {
+            const { user, onUpdateInserter, titleIcon, save } = showDialog();
+            expect(titleIcon()).toEqual(assetOf('stack-inserter', 'legendary'));
+            await pick(user, type(), 'Fast inserter');
+            expect(titleIcon()).toEqual(assetOf('fast-inserter', 'legendary'));
+            await user.click(save());
+            expect(onUpdateInserter.mock.calls).toEqual([[1, { prototype: 'fast-inserter' }]]);
+        });
+
+        it('saves a return to Automatic as removed fields', async () => {
+            const { user, onUpdateInserter, save } = showDialog({ prototype: 'bulk-inserter', quality: 'epic' });
+            await pick(user, type(), 'Automatic');
+            await pick(user, quality(), 'Automatic');
+            await user.click(save());
+            expect(onUpdateInserter.mock.calls).toEqual([[1, { prototype: undefined, quality: undefined }]]);
+        });
+
+        it('discards a pick and its icon on Cancel', async () => {
+            const { user, onUpdateInserter, onClose, titleIcon } = showDialog({ prototype: 'fast-inserter', quality: 'rare' });
+            await pick(user, type(), 'Bulk inserter');
+            expect(titleIcon()).toEqual(assetOf('bulk-inserter', 'rare'));
+            await user.click(screen.getByRole('button', { name: 'Cancel' }));
+            await user.click(await screen.findByRole('button', { name: 'Discard' }));
+            expect(onUpdateInserter).not.toHaveBeenCalled();
+            expect(onClose).toHaveBeenCalled();
+        });
+    });
+});
+
+describe("Stack size overrides", () => {
+    type Value = Pick<InserterFormData, 'prototype' | 'stack_size'>;
+    const automatic: Value = { prototype: undefined, stack_size: undefined };
+    const unknown: Value = { prototype: 'modded-inserter', stack_size: undefined };
+    const control = (value: Value, onChange = vi.fn()) =>
+        <InserterStackSizeControl value={value} label="Inserter 3" id="stack-3" onChange={onChange} />;
+    function Render(value: Value = automatic) {
+        const onChange = vi.fn();
+        const view = render(control(value, onChange));
+        return { ...view, onChange, user: userEvent.setup(), rerender: (next: Value) => view.rerender(control(next, onChange)) };
+    }
+    const checkbox = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Override stack size, Inserter 3' });
+    const number = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Stack size' });
+    const shows = (checked: boolean, value: string, disabled: boolean) =>
+        expect({ checked: checkbox().checked, value: number().value, disabled: number().disabled }).toEqual({ checked, value, disabled });
+
+    it('renders automatic capacity unchecked with a disabled numeric field, and checks into the current capacity', async () => {
+        const { user, onChange } = Render();
+        shows(false, '16', true);
+        expect(number().id).toBe('stack-3');
+        await user.click(checkbox());
+        expect(onChange).toHaveBeenCalledWith(16);
+    });
+
+    it('turns off only from the checkbox and ignores a transient null while editing', async () => {
+        const { user, onChange } = Render({ prototype: undefined, stack_size: 16 });
+        await user.clear(number());
+        expect(onChange).not.toHaveBeenCalled();
+        shows(true, '', false);
+        await user.type(number(), '7');
+        expect(onChange).toHaveBeenCalledWith(7);
+
+        await user.click(checkbox());
+        expect(onChange).toHaveBeenLastCalledWith(undefined);
+    });
+
+    it('restores a blank numeric draft on leaving the control without clearing the saved override', async () => {
+        const { user, onChange } = Render({ prototype: 'stack-inserter', stack_size: 16 });
+        await user.clear(number());
+        shows(true, '', false);
+        await user.click(document.body);
+        shows(true, '16', false);
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('allows an unknown capacity to be overridden without inventing an initial number', async () => {
+        const { user, onChange } = Render(unknown);
+        shows(false, '', true);
+        expect(number().placeholder).toBe('Unavailable');
+        await user.click(checkbox());
+        expect(onChange).not.toHaveBeenCalled();
+
+        shows(true, '', false);
+        expect(number().placeholder).toBe('Unavailable');
+        await user.type(number(), '5');
+        expect(onChange).toHaveBeenCalledExactlyOnceWith(5);
+        await user.clear(number());
+        expect(onChange).toHaveBeenCalledOnce();
+    });
 });

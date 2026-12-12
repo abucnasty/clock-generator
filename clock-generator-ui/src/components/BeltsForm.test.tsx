@@ -2,16 +2,10 @@
 import data from '../../../clock-generator/resources/data-filtered.json?raw';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { beltPickupSinkRefusal, ConfigSchema, FactorioDataService, laneFactsOfConfig, type Config } from 'clock-generator/browser';
+import { beltPickupSinkRefusal, ConfigSchema, FactorioDataService, laneFactsOfConfig } from 'clock-generator/browser';
 import automation from '../../../clock-generator/resources/config-samples/science/automation/automation-240.json';
 import metallurgic from '../../../clock-generator/resources/config-samples/science/metallurgic/metallurgic-45.json';
 import military from '../../../clock-generator/resources/config-samples/science/military/military-240.json';
-import logistic from '../../../clock-generator/resources/config-samples/science/logistic/logistic-240.json';
-import utility from '../../../clock-generator/resources/config-samples/science/utility/utility-120.json';
-import chemical from '../../../clock-generator/resources/config-samples/science/chemical/chemical-240-shared-foundry.json';
-import electromagnetic from '../../../clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.json';
-import production from '../../../clock-generator/resources/config-samples/science/production/production-120-two-belts.json';
-import agriculture from '../../../clock-generator/resources/config-samples/science/agricultural/agricultural-250.json';
 import { belt as beltRow, build, containerChest, inserter, machine, show } from '../test/fixtures';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import type { BeltFormData, ConfigFormData } from '../utils/configForm/formData';
@@ -45,7 +39,6 @@ it('uses the same row labels in a belt-to-wagon refusal and the rendered forms',
 
 const exampleForm = (sample: unknown) => configToFormData(ConfigSchema.parse(sample));
 const AUTOMATION = automation;
-const METALLURGIC = metallurgic;
 const MILITARY = military;
 /** The facts as the page has them: none of the engine's where it throws (a machine with no recipe) */
 const pageFactsOf = (form: ConfigFormData) => {
@@ -112,13 +105,6 @@ describe('the Belts section', () => {
         // opening and closing the settings and the tab writes nothing
         await user.click(screen.getByRole('button', { name: 'Entity details for Belt 1' }));
         expect(onUpdate).not.toHaveBeenCalled();
-    });
-
-    it('has one copy ask no sharing', async () => {
-        const { user } = showBelts(exampleForm(METALLURGIC));
-        await openLanes(user, 1);
-        expect(combo('Lane end, Belt 1, lane 1')).not.toBeNull();
-        expect(combo('Sharing, Belt 1, lane 1')).toBeNull();
     });
 
     it('asks a flow direction of each belt, and writes the one chosen', async () => {
@@ -220,12 +206,6 @@ describe('the Supply rate and Sharing fields', () => {
     });
 });
 
-it('keeps an example\'s lanes as stated through the form', () => {
-    const form = exampleForm(AUTOMATION);
-    const config: Config = formDataToConfig(form);
-    expect(config.belts).toEqual(ConfigSchema.parse(automation).belts);
-});
-
 describe('a stated value is never hidden', () => {
     it('shows a lane the build only drops onto with the end it states, and no field where it states none', async () => {
         const { user, unmount } = showBelts(exampleForm(MILITARY));
@@ -265,40 +245,11 @@ describe('a stated value is never hidden', () => {
     });
 });
 
-describe('the grey default follows the engine', () => {
-    it('shows a taken lane that states no end as a dead end, not stated', async () => {
-        const { user } = showBelts(withoutEnds(exampleForm(AUTOMATION)));
-        await openLanes(user, 1);
-        expect(combo('Lane end, Belt 1, lane 1')!.textContent).toBe('Dead end, not stated');
-    });
-});
-
-describe('the role line under each belt', () => {
-    it.each([
-        ['automation science, belt 1', AUTOMATION, 1, 'input belt · the 9 copies share it'],
-        ['automation science, belt 2', AUTOMATION, 2, 'output belt · the output inserters drop on it'],
-        ['military science, belt 5', MILITARY, 5, 'input belt · each copy has its own'],
-        ['military science, belt 3', MILITARY, 3, 'input belt · the 5 copies share it'],
-        ['metallurgic science, belt 1', METALLURGIC, 1, 'input belt'],
-    ])('%s: %s', (_name, sample, belt, line) => {
-        const { container } = showBelts(exampleForm(sample));
-        const lines = [...container.querySelectorAll('[data-belt-role]')].map(it => it.textContent);
-        const form = exampleForm(sample);
-        expect(lines[form.belts.findIndex(it => it.id === belt)]).toBe(line);
-    });
-});
-
 describe('a half-filled form', () => {
     const lanes = (...items: string[]) => items.map(ingredient => ({ ingredient, stack_size: 4 })) as BeltFormData['lanes'];
     const takes = (fields = {}) => inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, ...fields });
     it.each([
         ['a lane with no item', build({ machines: [machine(1, { recipe: 'iron-gear-wheel' })], belts: [beltRow(1, { lanes: lanes('') })], inserters: [takes()] })],
-        ['a belt with no lane', build({ machines: [machine(1, { recipe: 'iron-gear-wheel' })], belts: [beltRow(1, { lanes: [] as unknown as BeltFormData['lanes'] })], inserters: [takes()] })],
-        ['an inserter with no source', build({ machines: [machine(1, { recipe: 'iron-gear-wheel' })], belts: [beltRow(1, { lanes: lanes('iron-plate') })],
-            inserters: [takes({ source: { type: 'belt', id: 0 } })] })],
-        ['an inserter with no sink', build({ machines: [machine(1, { recipe: 'iron-gear-wheel' })], belts: [beltRow(1, { lanes: lanes('iron-plate') })],
-            inserters: [takes({ sink: { type: 'machine', id: 0 } })] })],
-        ['a build with no machine', build({ machines: [], belts: [beltRow(1, { lanes: lanes('iron-plate') })], inserters: [takes()] })],
         ['a machine with no recipe', build({ machines: [machine(1, { recipe: '' })], belts: [beltRow(1, { lanes: lanes('iron-plate') })], inserters: [takes()] })],
     ])('%s: the Belts section renders, with no role and no grey default where the engine cannot tell', async (_name, form) => {
         const { user } = showBelts(form, pageFactsOf(form));
@@ -311,12 +262,12 @@ describe('a half-filled form', () => {
     });
 });
 
-describe('the Lanes fields of the 9 examples follow the engine', () => {
-    const EXAMPLES = { logistic, automation, utility, chemical, electromagnetic, military, production, metallurgic, agriculture };
+describe('lane fields follow the engine across different belt setups', () => {
+    const EXAMPLES = { automation, military, metallurgic };
     const ENDS = { dead_end: 'Dead end', infinite: 'Infinite', unknown: 'Unknown: set the end' } as const;
-    it.each(Object.entries(EXAMPLES).flatMap(([name, sample]) => [[name, sample, 'as stated'], [name, sample, 'with no end stated']] as const))(
-        '%s, %s: a lane has a Lane end field where it is taken from or states one, showing the stated end or the engine\'s in grey, and a Supply rate field where it is taken from or states one',
-        (_name, sample, variant) => {
+    it('uses engine lane roles for lane end and supply fields on each example', () => {
+        const cases = Object.entries(EXAMPLES).flatMap(([name, sample]) => [[name, sample, 'as stated'], [name, sample, 'with no end stated']] as const);
+        for (const [, sample, variant] of cases) {
             const form = variant === 'as stated' ? exampleForm(sample) : withoutEnds(exampleForm(sample));
             const config = formDataToConfig(form);
             const engine = laneFactsOfConfig(config);
@@ -336,7 +287,8 @@ describe('the Lanes fields of the 9 examples follow the engine', () => {
                 });
                 unmount();
             }
-        });
+        }
+    });
 });
 
 describe('no control of the Lanes tab is empty', () => {

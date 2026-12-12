@@ -3,15 +3,18 @@ import data from '../../../clock-generator/resources/data-filtered.json?raw';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { computeMachineFacts, ConfigSchema, FactorioDataService, type Config } from 'clock-generator/browser';
 import type { ComponentProps } from 'react';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { serializeConfig } from '../hooks/usePersistedConfigForm';
-import { names, show } from '../test/fixtures';
+import { names, show, machine as machineRow } from '../test/fixtures';
 import { furnaceBuild } from '../test/furnaceBuild';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
-import type { ConfigFormData } from '../utils/configForm/formData';
+import type { ConfigFormData, MachineFormData } from '../utils/configForm/formData';
 import { askEngine } from '../worker/engineClient';
-import type { EngineAnswers } from '../worker/types';
+import type { EngineAnswers, CraftingMachineData } from '../worker/types';
 import { MachinesForm } from './MachinesForm';
+import factorioData from '../../../clock-generator/resources/data-filtered.json';
+import { MachineIconPicker, MachinePrototypeField, RecipeNotMadeNote } from './MachineFields';
+import { MachineSettingsFields } from './EntityFields';
 
 vi.mock('../worker/engineClient', () => ({ askEngine: vi.fn() }));
 FactorioDataService.initialize(JSON.parse(data));
@@ -133,4 +136,42 @@ it('lists the configured quality variant as a pending row\'s inputs and outputs'
     fireEvent.click(within(row).getByRole('button', { name: 'Entity details for Machine 1' }));
     fireEvent.click(within(row).getByRole('tab', { name: 'Output Routes' }));
     expect(within(within(row).getByRole('tabpanel', { name: 'Output Routes' })).getAllByText(/Uncommon iron plate/).length).toBeGreaterThan(0);
+});
+
+describe("Machine fields", () => {
+    const craftingMachines: CraftingMachineData = {
+        machines: Object.values(factorioData.crafting_machine),
+        recipeCategories: Object.fromEntries(Object.values(factorioData.recipe).map(recipe => [recipe.name, recipe.categories])),
+    };
+    const machine = (fields: Partial<MachineFormData>) => machineRow(2, { recipe: 'lithium', crafting_speed: 40, ...fields });
+    const cryogenic = machine({ prototype: 'cryogenic-plant', quality: 'legendary' });
+
+    it.each([
+        { where: 'row', speed: '40', ui: <MachineSettingsFields machine={cryogenic} onChange={vi.fn()} onPatch={vi.fn()} /> },
+    ])('hints the Crafting Speed field with the machine at its quality ($where)', ({ speed, ui }) => {
+        show(ui, { craftingMachines });
+        expect(screen.getByText('cryogenic-plant (Legendary): 5× before modules and beacons, which change it. The clock uses the speed in this field.')).toBeDefined();
+        expect(screen.queryByRole<HTMLInputElement>('textbox', { name: 'Crafting Speed' })?.value).toBe(speed);
+    });
+
+    it.each([
+        { what: 'the Machine field', button: 'Machine, Machine 2', picker: 'Choose a machine for Machine, Machine 2',
+            ui: <MachinePrototypeField machine={machine({ prototype: 'electric-furnace', quality: 'rare' })} onPatch={vi.fn()} inputAriaLabel="Machine, Machine 2" /> },
+        { what: "a row's machine icon", button: 'Change machine, Machine 2', picker: 'Choose a machine for Machine 2',
+            ui: <MachineIconPicker machine={machine({ prototype: 'electric-furnace' })} onPatch={vi.fn()} buttonName="Change machine, Machine 2" rowName="Machine 2"><span>icon</span></MachineIconPicker> },
+    ])('shows $what as a button that opens the Machine picker, closed until pressed', async ({ button, picker, ui }) => {
+        const { user } = show(ui, { craftingMachines });
+        const opener = screen.getByRole('button', { name: button });
+        expect([opener.getAttribute('aria-haspopup'), opener.getAttribute('aria-expanded')]).toEqual(['dialog', 'false']);
+        expect(screen.queryByRole('combobox')).toBeNull();
+        expect(screen.queryByRole('dialog')).toBeNull();
+        await user.click(opener);
+        expect(screen.getByRole('dialog', { name: picker })).toBeDefined();
+        expect(opener.getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it("says on the row that a machine cannot make the row's recipe", () => {
+        show(<RecipeNotMadeNote machine={machine({ prototype: 'assembling-machine-1' })} />, { craftingMachines });
+        expect(screen.getByText("assembling-machine-1 can't craft lithium. Machines that can: chemical-plant, cryogenic-plant.")).toBeDefined();
+    });
 });

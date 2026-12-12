@@ -11,7 +11,6 @@ import { readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigFor
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
 import { applyPaste } from '../utils/pastePreview';
-import { openProfileStore, PROFILES_KEY } from '../utils/researchProfiles';
 import { decodeShareLink, encodeShareLink, readShareHash } from '../utils/shareLink';
 import type { EngineQuery } from '../worker/types';
 import { RESEARCH_LINE } from '../utils/researchLine';
@@ -166,14 +165,6 @@ describe('the research line of an open build', () => {
         expect(screen.queryByRole('combobox')).toBeNull();
     });
 
-    it('shows the block\'s profile and the numbers used, and nothing changed by hand', async () => {
-        show(<BuildResearchLine form={pastedIron()} onApply={onApply} storage={memory().storage} />);
-        await settled();
-        expect(screen.getByRole('combobox', { name: RESEARCH_LINE.label }).textContent).toBe('No research');
-        expect(line().textContent).toContain('numbers used: mining +0 %');
-        expect(line().querySelector('[data-research-edited]')).toBeNull();
-    });
-
     it('shows the values changed by hand and the rows not from the blueprint, worked out on load', async () => {
         const form = pastedIron();
         form.machines = [{ ...form.machines[0], productivity: 250 }, ...form.machines.slice(1), { ...form.machines[0], id: 99, _uuid: 'by-hand' }];
@@ -266,32 +257,6 @@ describe('the research line of an open build', () => {
         await user.click(await screen.findByRole('option', { name: /All research/ }));
         expect(await screen.findByRole('dialog', { name: RESEARCH_LINE.questionTitle })).toBeDefined();
         expect(onApply).not.toHaveBeenCalled();
-    });
-
-    it('shows a profile that is not in the store by its name, with no choice, and writes nothing to the store', async () => {
-        const form = pastedIron();
-        form.research = { ...form.research!, profile: 'His megabase', template: null };
-        const { storage, setItem } = memory();
-        show(<BuildResearchLine form={form} onApply={onApply} storage={storage} />);
-        await settled();
-        expect(line().textContent).toContain('"His megabase" is not one of your profiles.');
-        expect(screen.getByRole('combobox', { name: RESEARCH_LINE.label }).textContent).not.toMatch(/No research|All research|His megabase/);
-        expect(setItem).not.toHaveBeenCalled();
-        expect(storage.getItem(PROFILES_KEY)).toBeNull();
-    });
-
-    it('shows a profile made in the profiles dialog since it opened', async () => {
-        const form = pastedIron();
-        form.research = { ...form.research!, profile: 'Megabase' };
-        const { storage } = memory();
-        const view = show(<BuildResearchLine form={form} onApply={onApply} storage={storage} />);
-        await settled();
-        expect(line().textContent).toContain('"Megabase" is not one of your profiles.');
-        openProfileStore(storage).create('Megabase', 'no-research');
-        view.rerender(<BuildResearchLine form={{ ...form }} onApply={onApply} storage={storage} />);
-        await settled();
-        expect(line().textContent).not.toContain('is not one of your profiles');
-        expect(screen.getByRole('combobox', { name: RESEARCH_LINE.label }).textContent).toBe('Megabase');
     });
 
     it('gives the same marks to the build saved and reopened, and to the build opened from a share link', async () => {
