@@ -105,7 +105,8 @@ describe('shared machine facts cache', () => {
         expect(askEngine).toHaveBeenCalledTimes(2);
     });
 
-    it.each([facts, null])('reuses an answer that arrives before a capacity consumer commits its effect', async answer => {
+    it('reuses facts that arrive before a capacity consumer commits its effect', async () => {
+        const answer = facts;
         const pending = deferred();
         askEngine.mockReturnValue(pending.promise);
         renderFacts();

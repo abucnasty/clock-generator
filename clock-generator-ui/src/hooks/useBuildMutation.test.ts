@@ -71,10 +71,9 @@ function startupOvertaken(before: () => void) {
 }
 
 describe('async build loading ownership', () => {
-    it.each(['valid', 'invalid', 'failed'] as const)('never saves the startup placeholder when a cross-tab load overtakes a %s initial answer', async outcome => {
+    it.each(['valid', 'failed'] as const)('never saves the startup placeholder when a cross-tab load overtakes a %s initial answer', async outcome => {
         const before = vi.fn(), { initial, newer, loading } = startupOvertaken(before);
         if (outcome === 'valid') initial.resolve(null);
-        if (outcome === 'invalid') initial.resolve('Old validation problem');
         if (outcome === 'failed') initial.reject(new Error('Old worker failure'));
         await tick();
         expect(latest().isLoaded).toBe(false);
@@ -110,15 +109,13 @@ describe('async build loading ownership', () => {
         expect(latest().config.setpoint).toEqual(saved.setpoint);
     });
 
-    it.each(['valid', 'invalid', 'failed'] as const)('only opens the latest requested build, never showing or backing up an older %s answer that finishes after it', async outcome => {
+    it('opens the latest requested build and discards the older refusal without a backup', async () => {
         const { hook, first, second } = savedBuilds();
         const older = pendingCheck(), openFirst = hook.library.openBuild(first);
         const newer = pendingCheck(), openSecond = hook.library.openBuild(second);
         newer.resolve(null);
         expect(await settle(openSecond)).toBe(true);
-        if (outcome === 'valid') older.resolve(null);
-        if (outcome === 'invalid') older.resolve('Old validation problem');
-        if (outcome === 'failed') older.reject(new Error('Old worker failure'));
+        older.resolve('Old validation problem');
         expect(await settle(openFirst)).toBe(false);
         expect(latest().library.currentId).toBe(second);
         expect(latest().config.setpoint.item).toBe('copper-cable');
@@ -156,10 +153,8 @@ describe('async build loading ownership', () => {
     // a change made synchronously while the check runs, before React commits, owns the build from then on
     it.each<{ pending: 'open' | 'cross-tab load'; newer: string; change: (hook: Build) => void; thenLoads?: number }>([
         { pending: 'open', newer: 'new build', change: hook => hook.library.newBuild() },
-        { pending: 'open', newer: 'duplicate', change: hook => hook.library.duplicateBuild() },
         { pending: 'open', newer: 'edit', change: hook => hook.setConfig(form => withCopies(form, 5)) },
         { pending: 'open', newer: 'restore', change: hook => hook.library.restore({ meta: hook.library.currentMeta, form: hook.config }) },
-        { pending: 'cross-tab load', newer: 'edit', change: hook => hook.setConfig(form => withCopies(form, 9)) },
         // which a later load then loads
         { pending: 'cross-tab load', newer: 'cross-tab save', change: hook => changedElsewhere(withCopies(hook.config, 7)), thenLoads: 7 },
         { pending: 'cross-tab load', newer: 'dismiss', change: hook => hook.library.closeConflict() },

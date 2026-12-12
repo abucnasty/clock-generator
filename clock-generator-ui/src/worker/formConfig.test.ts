@@ -100,38 +100,44 @@ describe('parseFormConfig', () => {
         expect(() => readConfigFile('{ not json')).toThrow();
     });
 
-    it.each([1, 0.0001, 1 / 3])('never lets editable Copies %s bypass structural validation: rejects malformed entities alongside it', copies => {
-        const config = formDataToConfig(edits.updateSetpoint(createDefaultConfig(), 'copies', copies));
-        const withoutMachines: Record<string, unknown> = { ...config };
-        delete withoutMachines.machines;
-        expect(parseFormConfig(ConfigSchema, withoutMachines).success).toBe(false);
-        for (const malformed of [
-            { machines: 'broken' },
-            { machines: [{ ...config.machines[0], id: 1.5 }] },
-            { inserters: [{ source: 'machine 1', sink: { type: 'belt', id: 1 } }] },
-            { inserters: [{ source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1 }, quality: 'mythical' }] },
-        ]) expect(parseFormConfig(ConfigSchema, { ...config, ...malformed }).success).toBe(false);
+    it('rejects malformed entities even when Copies needs editing', () => {
+        const cases = [1, 0.0001, 1 / 3];
+        for (const copies of cases) {
+            const config = formDataToConfig(edits.updateSetpoint(createDefaultConfig(), 'copies', copies));
+            const withoutMachines: Record<string, unknown> = { ...config };
+            delete withoutMachines.machines;
+            expect(parseFormConfig(ConfigSchema, withoutMachines).success, String(copies)).toBe(false);
+            for (const malformed of [
+                { machines: 'broken' },
+                { machines: [{ ...config.machines[0], id: 1.5 }] },
+                { inserters: [{ source: 'machine 1', sink: { type: 'belt', id: 1 } }] },
+                { inserters: [{ source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1 }, quality: 'mythical' }] },
+            ]) expect(parseFormConfig(ConfigSchema, { ...config, ...malformed }).success).toBe(false);
+        }
     });
 });
 
 describe('fractional Copies and metadata draft round trips', () => {
-    it.each([0.0625, 0.0001, 1 / 3])('retains %s without resetting the editable build', copies => {
-        const form = edits.updateSetpoint(createDefaultConfig(), 'copies', copies);
-        form.inserters = [inserter(1, { prototype: 'bulk-inserter', quality: 'normal', sink: { type: 'belt', id: 1 } })];
-        const saved = readSavedConfig(serializeConfig(form))!;
-        expect(saved.setpoint.copies).toBe(copies);
-        const parsed = parseFormConfig(ConfigSchema, formDataToConfig(saved));
-        expect(parsed.success).toBe(true);
-        const reopened = configToFormData(parsed.data!);
-        expect(reopened.setpoint.copies).toBe(copies);
-        if (copies === 0.0625) {
-            expect(reopened.inserters[0]).toMatchObject({ prototype: 'bulk-inserter', quality: 'normal' });
-            expect(reopened.inserters[0].stack_size).toBeUndefined();
+    it('retains fractional Copies without resetting the editable build', () => {
+        const cases = [0.0625, 0.0001, 1 / 3];
+        for (const copies of cases) {
+            const form = edits.updateSetpoint(createDefaultConfig(), 'copies', copies);
+            form.inserters = [inserter(1, { prototype: 'bulk-inserter', quality: 'normal', sink: { type: 'belt', id: 1 } })];
+            const saved = readSavedConfig(serializeConfig(form))!;
+            expect(saved.setpoint.copies, String(copies)).toBe(copies);
+            const parsed = parseFormConfig(ConfigSchema, formDataToConfig(saved));
+            expect(parsed.success).toBe(true);
+            const reopened = configToFormData(parsed.data!);
+            expect(reopened.setpoint.copies).toBe(copies);
+            if (copies === 0.0625) {
+                expect(reopened.inserters[0]).toMatchObject({ prototype: 'bulk-inserter', quality: 'normal' });
+                expect(reopened.inserters[0].stack_size).toBeUndefined();
+            }
+            const file = exportAndImport(reopened);
+            expect(file.success).toBe(true);
+            expect(file.data!.setpoint.copies).toBe(copies);
+            expect(ConfigSchema.safeParse(file.data).success).toBe(copiesProblem(copies) === null);
         }
-        const file = exportAndImport(reopened);
-        expect(file.success).toBe(true);
-        expect(file.data!.setpoint.copies).toBe(copies);
-        expect(ConfigSchema.safeParse(file.data).success).toBe(copiesProblem(copies) === null);
     });
 
     it.each([

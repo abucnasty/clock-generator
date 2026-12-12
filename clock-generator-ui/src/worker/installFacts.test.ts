@@ -32,8 +32,8 @@ const someBlueprint = {} as NonNullable<BlueprintGenerationResult['modulo_bluepr
 
 /** A clock's schedule rows, already in order, its blueprint, the drill rows it should have and its wake windows */
 type DrillCase = [string, number[][], Input['blueprint'], number[][], Input['clock_windows']?];
-const expectDrills = (_: string, rows: number[][], blueprint: Input['blueprint'], drills: number[][], clock_windows: Input['clock_windows'] = {}) => {
-    expect(factsOf({ schedule: schedule(rows), blueprint, clock_windows })).toMatchObject({ wiring: rows, drills });
+const expectDrills = (name: string, rows: number[][], blueprint: Input['blueprint'], drills: number[][], clock_windows: Input['clock_windows'] = {}) => {
+    expect(factsOf({ schedule: schedule(rows), blueprint, clock_windows }), name).toMatchObject({ wiring: rows, drills });
 };
 
 describe('installFactsOf', () => {
@@ -58,32 +58,38 @@ describe('installFactsOf', () => {
         expect(input.inserter_combinators[0].inserter_ids).toEqual([3, 1]);
     });
 
-    it.each<DrillCase>([
-        ['finds the drills of a combinator by its tags, whatever its description says', [[9]], described({
-            1: { description: 'Clock for [item=stone-brick] 4/s' },
-            2: { description: '[entity=electric-mining-drill] [item=stone] → …', tags: { drills: [2, 1] } },
-            3: { description: 'Drill 9 for [item=stone]', tags: { inserters: [9] } },
-        }), [[1, 2]]],
-        ['finds a clocked drill by its combinator, also when every inserter is always on',
-            [], blueprint('Clock for 600 ticks', 'Drill 2 for [item=stone] into [recipe=stone-brick]\nOn at 1-30'), [[2]]],
-        ['keeps drills that share a combinator together, and reads only the first line',
-            [[1]], blueprint('Drills 3, 1 for [item=iron-ore]\n- 1: into [recipe=iron-plate]', 'Inserter 1 for [item=iron-plate]'), [[1, 3]]],
-        ['promises no drill combinator for a drill that is always on (it has none)',
-            [[1], [2]], blueprint('Inserter 1 for x', 'Inserter 2 for y', 'Clock lock'), []],
-    ])('%s', expectDrills);
+    it('reads clocked drills from tags or descriptions', () => {
+        const cases: DrillCase[] = [
+            ['finds the drills of a combinator by its tags, whatever its description says', [[9]], described({
+                1: { description: 'Clock for [item=stone-brick] 4/s' },
+                2: { description: '[entity=electric-mining-drill] [item=stone] → …', tags: { drills: [2, 1] } },
+                3: { description: 'Drill 9 for [item=stone]', tags: { inserters: [9] } },
+            }), [[1, 2]]],
+            ['finds a clocked drill by its combinator, also when every inserter is always on',
+                [], blueprint('Clock for 600 ticks', 'Drill 2 for [item=stone] into [recipe=stone-brick]\nOn at 1-30'), [[2]]],
+            ['keeps drills that share a combinator together, and reads only the first line',
+                [[1]], blueprint('Drills 3, 1 for [item=iron-ore]\n- 1: into [recipe=iron-plate]', 'Inserter 1 for [item=iron-plate]'), [[1, 3]]],
+            ['promises no drill combinator for a drill that is always on (it has none)',
+                [[1], [2]], blueprint('Inserter 1 for x', 'Inserter 2 for y', 'Clock lock'), []],
+        ];
+        for (const row of cases) expectDrills(...row);
+    });
 
     describe('drills: the descriptions checked against the enable windows', () => {
         const on = [{ start: 1, end: 30 }];
 
-        it.each<DrillCase>([
-            ['agree: the descriptions say which drills share a combinator',
-                [], blueprint('Drills 1, 3 for [item=iron-ore]'), [[1, 3]], { 'drill:1': on, 'drill:3': on }],
-            ['no description names a clocked drill (their wording changed): the enable windows win, a row per drill',
-                [], blueprint('Clock for 600 ticks', 'Drill-o-matic 2 for stone'), [[2], [5]], { 'drill:2': on, 'drill:5': on, 'inserter:1': on }],
-            ['a clocked drill the descriptions leave out is added; a described one is kept',
-                [[1]], blueprint('Drill 1 for stone'), [[1], [4]], { 'drill:1': on, 'drill:4': on }],
-            ['a drill with no enable windows (never switched on) gets no row', [[1]], empty, [], { 'drill:2': [] }],
-        ])('%s', expectDrills);
+        it('uses enable windows when descriptions are missing or incomplete', () => {
+            const cases: DrillCase[] = [
+                ['agree: the descriptions say which drills share a combinator',
+                    [], blueprint('Drills 1, 3 for [item=iron-ore]'), [[1, 3]], { 'drill:1': on, 'drill:3': on }],
+                ['no description names a clocked drill (their wording changed): the enable windows win, a row per drill',
+                    [], blueprint('Clock for 600 ticks', 'Drill-o-matic 2 for stone'), [[2], [5]], { 'drill:2': on, 'drill:5': on, 'inserter:1': on }],
+                ['a clocked drill the descriptions leave out is added; a described one is kept',
+                    [[1]], blueprint('Drill 1 for stone'), [[1], [4]], { 'drill:1': on, 'drill:4': on }],
+                ['a drill with no enable windows (never switched on) gets no row', [[1]], empty, [], { 'drill:2': [] }],
+            ];
+            for (const row of cases) expectDrills(...row);
+        });
     });
 
     describe('lines: the first line of each combinator\'s description', () => {

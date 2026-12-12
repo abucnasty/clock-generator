@@ -36,6 +36,22 @@ function render(config: Config) {
 beforeEach(() => { vi.useFakeTimers(); askEngine.mockReset(); });
 afterEach(() => { vi.useRealTimers(); });
 
+async function expectFreshCoverage(change: string, from: Config, edit: (config: Config) => unknown) {
+    askEngine.mockResolvedValue(refused);
+    const { result, rerender, unmount } = render(from);
+    await act(() => vi.runAllTimersAsync());
+    expect(result.current).toEqual(refused);
+
+    // the new answer never comes: what is shown meanwhile is under test
+    askEngine.mockReturnValue(new Promise(() => {}));
+    const edited = edit(from) as Config;
+    rerender({ config: edited });
+    expect(result.current, change).toBeNull();
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(askEngine).toHaveBeenLastCalledWith({ kind: 'inserter-coverage', config: edited });
+    unmount();
+}
+
 describe('the live connection check', () => {
     it('hands on the refusal of an inserter that is out of scope with its coverage', async () => {
         askEngine.mockResolvedValue(refused);
@@ -47,37 +63,54 @@ describe('the live connection check', () => {
         expect(result.current).toEqual(refused);
     });
 
-    it.each([
-        { change: 'the filter mode', from: blacklisting(), edit: () => blacklisting({ filter_mode: undefined }) },
-        { change: 'the inserter kind', from: blacklisting(), edit: () => blacklisting({ prototype: 'fast-inserter' }) },
-        { change: 'the quality', from: blacklisting(), edit: () => blacklisting({ quality: 'rare' }) },
-        { change: 'the hand', from: blacklisting(), edit: () => blacklisting({ stack_size: 8 }) },
-        { change: 'a lane stack size', from: blacklisting(), edit: (config: Config) => ({ ...config, belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 2 }] }] }) },
-        { change: 'a direct target being selected', from: blacklisting(), edit: retarget({ type: 'machine', id: 8 }) },
-        { change: 'a direct target being cleared', from: targeting, edit: retarget(undefined) },
-        { change: 'the direct target kind and ID', from: targeting, edit: retarget({ type: 'chest', id: 9 }) },
-        // a belt pickup may drop into the one and not the other
-        { change: 'a buffer chest\'s prototype', from: linked, edit: (config: Config) => ({ ...config, chests: [{ ...config.chests![0], prototype: 'infinity-chest' }] }) },
-        { change: 'a buffer chest\'s slots', from: linked, edit: (config: Config) => ({ ...config, chests: [{ ...config.chests![0], storage_size: 0 }] }) },
-        { change: 'a cargo wagon quality', from: wagon, edit: (config: Config) => ({ ...config, chests: [{ ...config.chests![0], quality: 'legendary' }] }) },
-        { change: 'a rocket silo recipe quality', from: silo, edit: (config: Config) => ({ ...config, chests: [{ ...config.chests![0], recipe_quality: 'normal' }] }) },
-        // and so what a lane is asked for against what it carries
-        { change: 'the belt type', from: blacklisting(), edit: (config: Config) => ({ ...config, belts: [{ ...config.belts[0], type: 'transport-belt' }] }) },
-        { change: 'the target rate', from: blacklisting(), edit: (config: Config) => ({ ...config, setpoint: { ...config.setpoint, items_per_second: 2 } }) },
-        { change: 'the copies', from: blacklisting(), edit: (config: Config) => ({ ...config, setpoint: { ...config.setpoint, copies: 3 } }) },
-        { change: 'the productivity', from: blacklisting(), edit: (config: Config) => ({ ...config, machines: [{ ...config.machines[0], productivity: 50 }] }) },
-    ])('shows no result checked before $change changed, and checks again', async ({ from, edit }) => {
-        askEngine.mockResolvedValue(refused);
-        const { result, rerender } = render(from);
-        await act(() => vi.runAllTimersAsync());
-        expect(result.current).toEqual(refused);
+    it('checks again after inserter edits', async () => {
+        for (const { change, from, edit } of [
+            { change: 'the filter mode', from: blacklisting(), edit: () => blacklisting({ filter_mode: undefined }) },
+            { change: 'the inserter kind', from: blacklisting(), edit: () => blacklisting({ prototype: 'fast-inserter' }) },
+            { change: 'the quality', from: blacklisting(), edit: () => blacklisting({ quality: 'rare' }) },
+            { change: 'the hand', from: blacklisting(), edit: () => blacklisting({ stack_size: 8 }) },
+        ]) {
+            await expectFreshCoverage(change, from, edit);
+        }
+    });
 
-        // the new answer never comes: what is shown meanwhile is under test
-        askEngine.mockReturnValue(new Promise(() => {}));
-        const edited = edit(from) as Config;
-        rerender({ config: edited });
-        expect(result.current).toBeNull();
-        act(() => { vi.advanceTimersByTime(200); });
-        expect(askEngine).toHaveBeenLastCalledWith({ kind: 'inserter-coverage', config: edited });
+    it('checks again after belt edits', async () => {
+        for (const { change, from, edit } of [
+            { change: 'a lane stack size', from: blacklisting(), edit: (config: Config) => ({ ...config, belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 2 }] }] }) },
+            { change: 'the belt type', from: blacklisting(), edit: (config: Config) => ({ ...config, belts: [{ ...config.belts[0], type: 'transport-belt' }] }) },
+        ]) {
+            await expectFreshCoverage(change, from, edit);
+        }
+    });
+
+    it('checks again after changes to a direct target', async () => {
+        for (const { change, from, edit } of [
+            { change: 'a direct target being selected', from: blacklisting(), edit: retarget({ type: 'machine', id: 8 }) },
+            { change: 'a direct target being cleared', from: targeting, edit: retarget(undefined) },
+            { change: 'the direct target kind and ID', from: targeting, edit: retarget({ type: 'chest', id: 9 }) },
+        ]) {
+            await expectFreshCoverage(change, from, edit);
+        }
+    });
+
+    it('checks again after receiver edits', async () => {
+        for (const { change, from, edit } of [
+            { change: 'a buffer chest\'s prototype', from: linked, edit: (config: Config) => ({ ...config, chests: [{ ...config.chests![0], prototype: 'infinity-chest' }] }) },
+            { change: 'a buffer chest\'s slots', from: linked, edit: (config: Config) => ({ ...config, chests: [{ ...config.chests![0], storage_size: 0 }] }) },
+            { change: 'a cargo wagon quality', from: wagon, edit: (config: Config) => ({ ...config, chests: [{ ...config.chests![0], quality: 'legendary' }] }) },
+            { change: 'a rocket silo recipe quality', from: silo, edit: (config: Config) => ({ ...config, chests: [{ ...config.chests![0], recipe_quality: 'normal' }] }) },
+        ]) {
+            await expectFreshCoverage(change, from, edit);
+        }
+    });
+
+    it('checks again after rate and production edits', async () => {
+        for (const { change, from, edit } of [
+            { change: 'the target rate', from: blacklisting(), edit: (config: Config) => ({ ...config, setpoint: { ...config.setpoint, items_per_second: 2 } }) },
+            { change: 'the copies', from: blacklisting(), edit: (config: Config) => ({ ...config, setpoint: { ...config.setpoint, copies: 3 } }) },
+            { change: 'the productivity', from: blacklisting(), edit: (config: Config) => ({ ...config, machines: [{ ...config.machines[0], productivity: 50 }] }) },
+        ]) {
+            await expectFreshCoverage(change, from, edit);
+        }
     });
 });
