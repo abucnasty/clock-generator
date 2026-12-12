@@ -8,6 +8,25 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: try longer clock repeats (#1071)
+
+Three jobs select a longer clock. All three keep their verdict, hold flag and production rate.
+
+- config-ELECTRONIC_CIRCUIT_2_BELT_CHEST — Coordinated Sources uses the 960-tick Takt Batches repeat. The copper cable inserter opens seven times in 960 ticks, down from eight, and the second output window closes earlier. Simulator wakeups fall from 82.50 to 74.46 per minute and signals fall from 52.50 to 48.26 per minute. Simulator recovery rises from 480 to 960 ticks. In Factorio 2.1.24 the clock holds at 2/s. Recovery from cutting copper cable rises from 784 to 4,192 ticks, recovery from cutting iron plates rises from 4,488 to 4,528 ticks, and recovery from blocking output stays at 4,008 ticks.
+- config-ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END — The Takt Batches repeat has 11 openings in 960 ticks, down from 12 under Coordinated Sources over the same span. Simulator wakeups stay at 75 per minute, signals fall from 45 to 41.25 per minute, and simulator recovery stays at 0 ticks.
+- config-LOGISTIC_SCIENCE_240_DIRECT_INSERT — The 1,152-tick Coordinated Sources clock uses the longer Takt Batches repeat. Inserters 3 and 5 each open once over 1,152 ticks, down from eight openings each over the same span. Simulator wakeups stay at 75 per minute, signals fall from 118.75 to 96.875 per minute, and simulator recovery rises from 576 to 1,152 ticks. In Factorio 2.1.24 the recorded copy holds at 40/s and both losses still recover in 3,776 ticks.
+
+Seventeen jobs offer more alternatives from the longer Takt Batches search and keep their selected clocks.
+
+- config-ADVANCED_CIRCUIT_240, variants-ADVANCED_CIRCUIT_240_BACKED_UP — Add the LCM 22 and 33 clocks.
+- config-AUTOMATION_SCIENCE_240 — Adds the LCM 4 and 6 clocks.
+- config-ELECTRIC_FURNACE_20 — Adds the LCM 18 clock.
+- config-GRENADE_240_FILLS_BELT_EXACTLY, front-front-entrance-turbo-mirrored-moving-different-items, front-front-entrance-turbo-unmirrored-moving-different-items, overhood-over-hood-turbo-mirrored-moving-different-items, overhood-over-hood-turbo-unmirrored-moving-different-items — Add the LCM 2 and 3 clocks.
+- config-PRODUCTION_SCIENCE_120_TWO_BELTS, variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP — Add the LCM 12 and 18 clocks.
+- config-ROCKET_FUEL_60 — Adds the LCM 8 and 12 clocks.
+- front-front-exit-turbo-mirrored-moving-config-different-items, front-front-exit-turbo-unmirrored-moving-config-different-items, pickup-electromagnetic-turbo-underground-entrance-moving, pickup-electromagnetic-turbo-underground-exit-moving — Add the LCM 22 clock.
+- variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP — Adds the LCM 4 and 6 clocks.
+
 ## fix: keep recorded clocks within the Takt output allowance (#1068)
 
 23 jobs have changes to the alternatives they offer or how those alternatives were made. The selected clocks keep their windows, verdicts, hold flags, rates and recorded wake-ups.

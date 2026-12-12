@@ -1145,59 +1145,59 @@
   },
   "electronic-circuit-2-belt-chest": {
    "recorded": {
-    "pr": 1069,
-    "commit": "860919bd88108b3ccba2b311cf3d8b4a13e17a5e",
-    "frozen_head": "860919bd88108b3ccba2b311cf3d8b4a13e17a5e",
-    "note": "Recorded from the backpressure start in Factorio 2.1.24, with four slots in the steel chest.",
-    "clock_sha256": "d6d2ff7b5978599b355bb02b52ca4061de784f793f8c91bebf3ceae856b7c21a",
-    "clock_basis": "capture"
+    "pr": 1071,
+    "commit": "9c63903b8be72affe44cd6ca6789de16434068fe",
+    "frozen_head": "9c63903b8be72affe44cd6ca6789de16434068fe",
+    "clock_sha256": "5f67ad0bd63c1789b7c6d99e0cfec61c957a6db775247c259006160f0ab66914",
+    "clock_basis": "capture",
+    "note": "Recorded from the backpressure start in Factorio 2.1.24, with four slots in the steel chest."
    },
    "native": {
     "protocol": "trailing-minute",
     "generationVerdict": "stable",
     "target": 2,
-    "period": 480,
+    "period": 960,
     "window": 3600,
     "expected": 120,
-    "steady": 6960,
+    "steady": 6480,
     "baseline": {
      "ticks": 3600,
      "total": 119,
      "expected": 120,
      "min": 118,
-     "max": 122,
+     "max": 124,
      "held": false,
      "meets": true,
      "measured": {
-      "ticks": 3360,
-      "items": 112,
-      "expected": 112,
-      "stock_start": 0,
-      "stock_end": 0,
-      "net": 112
+      "ticks": 2880,
+      "items": 96,
+      "expected": 96,
+      "stock_start": 1,
+      "stock_end": 1,
+      "net": 96
      }
     },
     "disturbances": [
      {
       "kind": "cut iron-plate",
-      "start": 10560,
-      "drop": 11083,
-      "release": 11083,
-      "recovered": 15571
+      "start": 10080,
+      "drop": 13003,
+      "release": 13003,
+      "recovered": 17531
      },
      {
       "kind": "block output",
-      "start": 15571,
-      "drop": 15883,
-      "release": 15883,
-      "recovered": 19891
+      "start": 17531,
+      "drop": 17803,
+      "release": 17803,
+      "recovered": 21811
      },
      {
       "kind": "cut copper-cable",
-      "start": 19891,
-      "drop": 20107,
-      "release": 20107,
-      "recovered": 20891
+      "start": 21811,
+      "drop": 21979,
+      "release": 21979,
+      "recovered": 26171
      }
     ],
     "stock": {
@@ -1206,19 +1206,19 @@
      "holds": true
     },
     "result": "holds",
-    "ended": 20891
+    "ended": 26171
    },
    "generation": {
-    "period": 480,
-    "expected": 16.0,
+    "period": 960,
+    "expected": 32,
     "verdict": "stable",
     "selection": {
-     "id": "takt_batches_observed",
+     "id": "coordinated_sources",
      "holds": true,
      "rate": 2,
      "supply": "backed_up"
     },
-    "clock_sha256": "d6d2ff7b5978599b355bb02b52ca4061de784f793f8c91bebf3ceae856b7c21a"
+    "clock_sha256": "5f67ad0bd63c1789b7c6d99e0cfec61c957a6db775247c259006160f0ab66914"
    }
   },
   "flying-robot-frame-80": {
@@ -1642,18 +1642,18 @@
   },
   "logistic-science-240-direct-insert": {
    "recorded": {
-    "pr": 852,
-    "commit": "214bd7ad",
-    "frozen_head": "214bd7ad",
-    "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24",
-    "clock_sha256": "539e717d128ba51e5e67b1b6dd1d300f9a06538a88ca9c1324000ff3e67d52d7",
-    "clock_basis": "capture"
+    "pr": 1071,
+    "commit": "9c63903b8be72affe44cd6ca6789de16434068fe",
+    "frozen_head": "9c63903b8be72affe44cd6ca6789de16434068fe",
+    "clock_sha256": "c1ea0113db018960e92f188d167435fa30aa9f68f2f7649628d7fc6fb8c1f2a1",
+    "clock_basis": "capture",
+    "note": "Recorded from the backpressure start in Factorio 2.1.24, on one of the six copies."
    },
    "native": {
     "protocol": "trailing-minute",
     "generationVerdict": "stable",
     "target": 40,
-    "period": 576,
+    "period": 1152,
     "window": 3600,
     "expected": 2400,
     "steady": 7056,
@@ -1699,8 +1699,8 @@
     "ended": 19015
    },
    "generation": {
-    "period": 576,
-    "expected": 384,
+    "period": 1152,
+    "expected": 768,
     "verdict": "stable",
     "selection": {
      "id": "coordinated_sources",
@@ -1708,7 +1708,7 @@
      "rate": 240,
      "supply": "backed_up"
     },
-    "clock_sha256": "539e717d128ba51e5e67b1b6dd1d300f9a06538a88ca9c1324000ff3e67d52d7"
+    "clock_sha256": "c1ea0113db018960e92f188d167435fa30aa9f68f2f7649628d7fc6fb8c1f2a1"
    }
   },
   "metallurgic-science-45": {

@@ -3,8 +3,11 @@ import { ConfigPaths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { withUnstatedLaneEnds } from "../../entities/traits/lane-ends";
 import { generateClockAlternatives } from "../alternatives";
+import * as generation from "../generate-clock";
 import { quiet } from "../generate-blueprint-test-helpers";
+import * as makers from "../maker-log";
 import { runBuild } from "../plan/unclocked-run";
+import * as regionLayer from "../region-layer";
 import { expandStateTransitionHistory, toPortable } from "./compact-history";
 import { askingMembers } from "../../../tests/core/core-backend";
 import * as coreResult from "../plan/core-result";
@@ -69,6 +72,43 @@ function readHistory(sealed: CompactStateTransitionHistory, expected: unknown, n
     read_back.unknown ||= expanded.entities.some(it => it.initial_status === "UNKNOWN" && it.transitions.length === 0 && it.factorio_states.length > 0);
     read_back.drill ||= expanded.entities.some(it => it.entity_type === "drill" && it.transitions.length > 0);
 }
+
+/** Run the repeat search as usual, while identifying the calls it added after the archive was recorded. */
+function trackLcmRepeatRequests() {
+    let inRepeat = false;
+    function repeat<T>(work: () => T): T {
+        const previous = inRepeat;
+        inRepeat = true;
+        try { return work(); } finally { inRepeat = previous; }
+    }
+
+    const timedMaker = makers.timedMaker;
+    const task = vi.spyOn(makers, "timedMaker").mockImplementation(<T>(id: string, work: () => T) =>
+        /^lcm-\d+$/.test(id) ? repeat(() => timedMaker(id, work)) : timedMaker(id, work));
+
+    const generate = generation.generateClockForConfig;
+    const precheck = vi.spyOn(generation, "generateClockForConfig").mockImplementation((config, options) => {
+        // The primary's tiling precheck runs before the repeat tasks, with its own pinned plan.
+        const overrides = config.overrides;
+        const tiling = overrides?.lcm !== undefined && overrides.terminal_swing_count !== undefined
+            && overrides.derive_clock_windows === false && options?.verify_as_built === false
+            && options.lane_hand_room === "always" && options.fuel_consumption_view === false && options.modulo_blueprint === false;
+        return tiling ? repeat(() => generate(config, options)) : generate(config, options);
+    });
+
+    const liftedClockOf = regionLayer.liftedClockOf;
+    const lift = vi.spyOn(regionLayer, "liftedClockOf").mockImplementation((...args) =>
+        /_lcm_\d+$/.test(args[3].id) ? repeat(() => liftedClockOf(...args)) : liftedClockOf(...args));
+    return {
+        active: () => inRepeat,
+        restore() {
+            lift.mockRestore();
+            precheck.mockRestore();
+            task.mockRestore();
+        },
+    };
+}
+
 describe("a run's sealed state transition history, read back", () => {
     it.each([
         ["a belt-fed build", ConfigPaths.AUTOMATION_SCIENCE_240, false],
@@ -76,7 +116,7 @@ describe("a run's sealed state transition history, read back", () => {
         ["drills", ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY, false],
         ["drills into a furnace", ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT, false],
         ["an inserter that does not move in some runs", ConfigPaths.UTILITY_SCIENCE_120, true],
-    ])("equals what was serialized before, for every run of the generation of %s", async (_, path, backed) => {
+    ])("equals what was serialized before, for every archived run in the generation of %s", async (_, path, backed) => {
         const config = await loadConfigFromFile(path);
         expect(reference.source).toBe("35a53566ed59862627622ba24fae5f9d9e3e568c");
         expect(reference.schedule_source).toBe("e220eafbec752211f035c7dae5a3f827ab8ad0a2");
@@ -95,9 +135,11 @@ describe("a run's sealed state transition history, read back", () => {
             }
         };
         const registries = new Map<string, ReturnType<typeof createEntityRegistryFromConfig>>();
+        const repeats = trackLcmRepeatRequests();
         const feed = coreResult.feedTheLoops;
         const ledger = vi.spyOn(coreResult, "feedTheLoops").mockImplementation(loops => {
             feed(loops);
+            if (repeats.active()) return;
             if (pending) compare(pending);
             pending = undefined;
         });
@@ -121,12 +163,14 @@ describe("a run's sealed state transition history, read back", () => {
                 else compare(sealed);
             // the runs as the reference recorded them, before the confirmation cut: with it off
             }, () => generateClockAlternatives(built, {logger: quiet, confirmation_cut: false}), request => {
+                if (repeats.active()) return false;
                 // The rate-only replay goes to a fixed tick with repeat detection off.
                 const { detect_repeat, observation_ticks } = JSON.parse(request.options);
                 return detect_repeat !== false || observation_ticks === undefined;
             });
         } finally {
             ledger.mockRestore();
+            repeats.restore();
         }
         if (failure) throw failure;
         expect(pending).toBeUndefined();
