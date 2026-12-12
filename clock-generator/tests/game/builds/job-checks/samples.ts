@@ -804,6 +804,7 @@ const automation240: JobCheck[] = [
                 time_study_windows: { code: "target_full", data: { missed: 122, swings: 1470 } },
                 takt_batches_observed_swings_2: { code: "belt_gaps", data: { missed: 61, with_gap: 31 } },
                 takt_batches_swings_1: { code: "belt_gaps", data: { missed: 110, with_gap: 110 } },
+                takt_batches_observed_lcm_6: { code: "target_full", data: { missed: 346, swings: 4140 } },
             });
             // the reason is a code: the engine writes no sentence for it
             for (const clock of generated.alternatives) {
@@ -814,7 +815,13 @@ const automation240: JobCheck[] = [
     {
         name: "gives the swings of each cause window cycle by window cycle, which add up to the counts the cause carries by copy, inserter and cause",
         run: ({ generated }) => {
-            expect(swingSumsOf(generated)).toEqual({ takt_batches_observed: [], time_study_windows: [], takt_batches_observed_swings_2: [], takt_batches_swings_1: [] });
+            expect(swingSumsOf(generated)).toEqual({
+                takt_batches_observed: [],
+                time_study_windows: [],
+                takt_batches_observed_swings_2: [],
+                takt_batches_swings_1: [],
+                takt_batches_observed_lcm_6: [],
+            });
         },
     },
     {

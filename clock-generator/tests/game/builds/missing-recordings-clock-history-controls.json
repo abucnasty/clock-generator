@@ -225,6 +225,157 @@
           },
           "clock_sha256": "bcbbac7e20a7795b2e4a52a5d8a0d38dc6d2b1230c236cf020e2423f0ac6d9ab"
         }
+      },
+      {
+        "recorded": {
+          "pr": 1069,
+          "commit": "860919bd88108b3ccba2b311cf3d8b4a13e17a5e",
+          "frozen_head": "860919bd88108b3ccba2b311cf3d8b4a13e17a5e",
+          "note": "Recorded from the backpressure start in Factorio 2.1.24, with four slots in the steel chest.",
+          "clock_sha256": "d6d2ff7b5978599b355bb02b52ca4061de784f793f8c91bebf3ceae856b7c21a",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 2,
+          "period": 480,
+          "window": 3600,
+          "expected": 120,
+          "steady": 6960,
+          "baseline": {
+            "ticks": 3600,
+            "total": 119,
+            "expected": 120,
+            "min": 118,
+            "max": 122,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 3360,
+              "items": 112,
+              "expected": 112,
+              "stock_start": 0,
+              "stock_end": 0,
+              "net": 112
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut iron-plate",
+              "start": 10560,
+              "drop": 11083,
+              "release": 11083,
+              "recovered": 15571
+            },
+            {
+              "kind": "block output",
+              "start": 15571,
+              "drop": 15883,
+              "release": 15883,
+              "recovered": 19891
+            },
+            {
+              "kind": "cut copper-cable",
+              "start": 19891,
+              "drop": 20107,
+              "release": 20107,
+              "recovered": 20891
+            }
+          ],
+          "stock": {
+            "lowest": 0,
+            "end": 1,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 20891
+        },
+        "generation": {
+          "period": 480,
+          "expected": 16.0,
+          "verdict": "stable",
+          "selection": {
+            "id": "takt_batches_observed",
+            "holds": true,
+            "rate": 2,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "d6d2ff7b5978599b355bb02b52ca4061de784f793f8c91bebf3ceae856b7c21a"
+        }
+      }
+    ],
+    "logistic-science-240-direct-insert": [
+      {
+        "recorded": {
+          "pr": 852,
+          "commit": "214bd7ad",
+          "frozen_head": "214bd7ad",
+          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24",
+          "clock_sha256": "539e717d128ba51e5e67b1b6dd1d300f9a06538a88ca9c1324000ff3e67d52d7",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 40,
+          "period": 576,
+          "window": 3600,
+          "expected": 2400,
+          "steady": 7056,
+          "baseline": {
+            "ticks": 3600,
+            "total": 2400,
+            "expected": 2400,
+            "min": 2396,
+            "max": 2408,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 3456,
+              "items": 2304,
+              "expected": 2304,
+              "stock_start": 56,
+              "stock_end": 56,
+              "net": 2304
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut inserter",
+              "start": 10656,
+              "drop": 10823,
+              "release": 10823,
+              "recovered": 14599
+            },
+            {
+              "kind": "block output",
+              "start": 14599,
+              "drop": 15239,
+              "release": 15239,
+              "recovered": 19015
+            }
+          ],
+          "stock": {
+            "lowest": 0,
+            "end": 64,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 19015
+        },
+        "generation": {
+          "period": 576,
+          "expected": 384,
+          "verdict": "stable",
+          "selection": {
+            "id": "coordinated_sources",
+            "holds": true,
+            "rate": 240,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "539e717d128ba51e5e67b1b6dd1d300f9a06538a88ca9c1324000ff3e67d52d7"
+        }
       }
     ]
   }
