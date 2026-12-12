@@ -655,7 +655,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 reportProgress(generation);
                 break;
             }
-            case 'planned':
+            case 'planned': {
                 generation.assumptions = { ...response.assumptions, complete: false };
                 generation.context = response.context;
                 const tasks = response.tasks.filter(task => task.id !== TAKT_WITNESS_MAKER);
@@ -672,6 +672,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 generation.idle = workersRef.current.filter(it => it !== worker);
                 dispatchTasks(generation);
                 break;
+            }
             case 'primary-completed':
                 generation.runs[0] = response.primary;
                 generation.compositionParts[0] = response.compositionParts;
