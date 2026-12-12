@@ -35,12 +35,13 @@ import { primitiveRoundRobinPollingConfigSupported } from "./candidates/round-ro
 import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS, swingCountsListed } from "./planner/window-cycles";
 import { secondaryPlanningCountOf, verificationPlanningConfigOf, withSecondaryPlanningProvenance, type SecondaryPlanningCount } from "./round-robin-polling-primitive-policy";
 import { isFluidSetpoint } from "../config/setpoint-check";
-import { collectingParts, coordinatedSourcesInputOf, type CoordinatedSourcesInput, type CoordinatedSourcesPart } from "./candidates/coordinated-sources-parts";
+import { collectingParts, coordinatedSourcesInputOf, type CheckedGroupedPart, type CoordinatedSourcesInput, type CoordinatedSourcesPart } from "./candidates/coordinated-sources-parts";
 import { coordinatedSourcesClock, onWindowCycles, withNotAdmitted, type NotAdmittedPart } from "./candidates/coordinated-sources";
 import { BlueprintGenerationResult, clockedByConfig, GenerateClockOptions, SimulationStabilityCheck, fractionalStartOf, fractionalSwingsOf } from "./plan/unclocked-run";
 import { EntityTransferCountMap } from "./sequence/cycle/swing-counts";
 import { currentRunMemo, withQuietSampledStarts, withRunMemo } from "./plan/run-memo";
 import { CodedError, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, noteClockLanes, noteClockRun, reasonOf, reasonOfError, timedMaker, withMakerLog, type MakerLogEvent } from "./maker-log";
+import { TaktOutputHandsError } from "./plan/takt-output-hands";
 import { madeCompositionEvent, notMadeEvent, resultEvents } from "./maker-log-events";
 import { clockCost, ClockRanking, combineClockAlternativeRuns, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, searchesToRun, searchesAreNeeded, stableClockOnOffer, type StableClockOnOffer } from "./rank";
 import { TargetProductionRate } from "./target-production-rate";
@@ -225,9 +226,15 @@ export interface ClockAlternativeTask {
 
 export interface ClockAlternativesPlan {
     primary: ClockAlternativeRun | null;
+    composition_parts?: CheckedGroupedPart[];
     context: ClockAlternativeContext;
     /** Independent of each other, so they can run in parallel; listed in display order */
     tasks: ClockAlternativeTask[];
+}
+
+interface ClockAlternativeTaskResult {
+    run: ClockAlternativeRun | null;
+    composition_parts?: CheckedGroupedPart[];
 }
 
 /** The options Round-Robin Polling with a shorter window cycle is verified with, as the primary alternative's (see primaryDefinition) */
@@ -409,20 +416,34 @@ export function withFuelHandRoomWhereNeeded(
     withoutRoom: () => BlueprintGenerationResult,
     withFuelHandRoom: () => BlueprintGenerationResult | undefined,
 ): BlueprintGenerationResult {
-    const result = withoutRoom();
+    let result: BlueprintGenerationResult | undefined;
+    let refusal: unknown;
+    try {
+        result = withoutRoom();
+    } catch (error) {
+        if (!(error instanceof TaktOutputHandsError)) throw error;
+        refusal = error;
+    }
     // the room changes nothing where no clocked inserter picks up from a belt, or in a window cycle of part ticks
-    if (holds(result) || result.belt === null || !Number.isInteger(result.simulation_duration.ticks)) {
+    if (result !== undefined && (holds(result) || result.belt === null || !Number.isInteger(result.simulation_duration.ticks))) {
         return result;
     }
     try {
         const with_room = withFuelHandRoom();
-        return with_room !== undefined && Object.keys(with_room.fuel_hand_room_ticks).length > 0 && holds(with_room) ? with_room : result;
+        if (with_room !== undefined && Object.keys(with_room.fuel_hand_room_ticks).length > 0 && holds(with_room)) {
+            return with_room;
+        }
     } catch (error) {
         if (isInternalError(error)) throw error;
-        return result;
     }
+    if (result !== undefined) return result;
+    throw refusal;
 }
 
+
+function primaryTaktDefinition(run: () => BlueprintGenerationResult): AlternativeDefinition {
+    return { id: "planned-belt-slack", label: TAKT_BATCHES, description: BATCHED_SWINGS_DESCRIPTION, strategy: "batched_swings", run };
+}
 
 function primaryDefinition(config: Config, options: GenerateClockOptions, report?: (detail: string) => void): AlternativeDefinition {
     const generate = (belt_config: Config, fuel_hand_room: boolean = false) => generateClockWithSwingBackoff(
@@ -438,13 +459,7 @@ function primaryDefinition(config: Config, options: GenerateClockOptions, report
             strategy: "round_robin_polling", settings: { shorter_window_cycle: true },
             run: () => result };
     }
-    return {
-        id: "planned-belt-slack",
-        label: TAKT_BATCHES,
-        description: BATCHED_SWINGS_DESCRIPTION,
-        strategy: "batched_swings",
-        run: () => result,
-    };
+    return primaryTaktDefinition(() => result);
 }
 
 /**
@@ -846,15 +861,16 @@ function runAlternative(
     verification_cache?: Map<string, VerificationAssessment>,
     on_not_made?: (clock: NotMadeClock) => void,
     settle_unstable?: boolean,
-): ClockAlternativeRun | null {
-    const { value: made, parts } = collectingParts(() => {
+): ClockAlternativeTaskResult {
+    const { value: made, parts, checked_grouped_parts } = collectingParts(() => {
         const run = runAlternativeOf(definition, config, logger, report, assessed, verification_cache, on_not_made, settle_unstable);
         if (run === null) return run;
         const per_hand = perHandRun(definition, run, config, logger, report, assessed, verification_cache, settle_unstable);
         const with_per_hand = per_hand === null ? run : { ...run, also: [...(run.also ?? []), per_hand] };
         return sharedRun(definition, with_per_hand, config, logger, report, assessed, verification_cache, settle_unstable);
     });
-    return made === null ? null : withParts(made, config, parts);
+    return made === null ? { run: null, ...(checked_grouped_parts.length > 0 && { composition_parts: checked_grouped_parts }) }
+        : { run: withParts(made, config, parts) };
 }
 
 /**
@@ -1428,12 +1444,17 @@ function planPrimaryAndTasks(
     const logger = options.logger ?? defaultLogger;
     // the primary clock is made here, before its run: the ways its constructions offer are the primary run's parts
     // the seconds and ticks of this planning are counted to a maker of their own: it is made before any maker runs
-    const { definition, primary_ways, result } = timedMaker(PRIMARY_PLANNING_MAKER, () => {
-        const { value: definition, parts: primary_ways } = collectingParts(() => primaryDefinition(config, options, options.on_progress_detail));
-        return { definition, primary_ways, result: definition.run() };
-    });
-    // a primary whose planning run moved nothing is refused by its run (runAlternativeOf): the tasks plan as if no primary held
-    const refused = planningRunMovedNothing(result);
+    const { value: { definition, result, hand_refusal }, parts: primary_ways, checked_grouped_parts } = timedMaker(PRIMARY_PLANNING_MAKER, () => collectingParts(() => {
+        try {
+            const definition = primaryDefinition(config, options, options.on_progress_detail);
+            return { definition, result: definition.run(), hand_refusal: null };
+        } catch (error) {
+            if (!(error instanceof TaktOutputHandsError)) throw error;
+            return { definition: primaryTaktDefinition(() => { throw error; }), result: null, hand_refusal: error };
+        }
+    }));
+    // The tasks still use the primary's count and period when its run is refused.
+    const refused = result === null || planningRunMovedNothing(result);
     // once a generation; where it goes changes no result, since the coverage check reads the game data itself when it comes first
     warnUncalibratedBeltPickups(config, logger);
     warnLanesSharedByCopies(config, logger);
@@ -1447,16 +1468,16 @@ function planPrimaryAndTasks(
         without_in_loop_windows: () => primaryDefinition(config, { ...options, loop_windows: "out-of-loop" }, options.on_progress_detail),
     };
     const context: ClockAlternativeContext = {
-        ...(result.primitive_round_robin_polling === undefined ? {} : { secondary_planning: {
+        ...(result?.primitive_round_robin_polling === undefined ? {} : { secondary_planning: {
             source: "primitive-primary" as const, terminal_swing_count: result.primitive_round_robin_polling.terminal_swing_count } }),
-        swings: terminalCountForAlternativePlanning(result),
-        planned_swings: result.primitive_round_robin_polling?.terminal_swing_count ?? result.swing_backoff_report?.window_cycle_limit_pruning?.requested_terminal_swing_count
-            ?? result.swing_backoff_report?.initial_terminal_swing_count,
-        primary_stable: !refused && holds(result),
-        window_cycle_ticks: result.simulation_duration.ticks,
-        ...((result.primitive_round_robin_polling !== undefined || result.swing_backoff_report?.primitive_grouped_attempt !== undefined) && { primitive_tried: true }),
-        ...(result.exhaust !== undefined && { exhaust: true }),
-        ...(!refused && fractionalMakesThePrimary(config, definition, result) && { fractional_is_primary: true as const }),
+        swings: result === null ? hand_refusal.terminal_swing_count : terminalCountForAlternativePlanning(result),
+        planned_swings: result?.primitive_round_robin_polling?.terminal_swing_count ?? result?.swing_backoff_report?.window_cycle_limit_pruning?.requested_terminal_swing_count
+            ?? result?.swing_backoff_report?.initial_terminal_swing_count ?? hand_refusal?.terminal_swing_count,
+        primary_stable: result !== null && !refused && holds(result),
+        window_cycle_ticks: result === null ? hand_refusal.window_cycle_ticks : result.simulation_duration.ticks,
+        ...((result?.primitive_round_robin_polling !== undefined || result?.swing_backoff_report?.primitive_grouped_attempt !== undefined) && { primitive_tried: true }),
+        ...(result?.exhaust !== undefined && { exhaust: true }),
+        ...(result !== null && !refused && fractionalMakesThePrimary(config, definition, result) && { fractional_is_primary: true as const }),
         regions,
     };
     const fluid_setpoint = isFluidSetpoint(config);
@@ -1473,9 +1494,12 @@ function planPrimaryAndTasks(
             ...(isExplored("coordinated_sources") && { explored: true as const }),
         }] : [])];
     // a refused primary is not listed, so no task is merged away as its duplicate
-    on_tasks?.(context, tasks, refused ? null : clockVerificationSignature(config, result));
-    const primary_run = timedMaker(primary.id, () => runAlternative(primary, config, logger, options.on_progress_detail, undefined, undefined, options.on_not_made));
-    return { primary: primary_run === null ? null : withParts(primary_run, config, primary_ways), context, tasks };
+    on_tasks?.(context, tasks, result === null || refused ? null : clockVerificationSignature(config, result));
+    const made = timedMaker(primary.id, () => runAlternative(primary, config, logger, options.on_progress_detail, undefined, undefined, options.on_not_made));
+    const primary_run = made.run;
+    const composition_parts = [...checked_grouped_parts, ...made.composition_parts ?? []];
+    return { primary: primary_run === null ? null : withParts(primary_run, config, primary_ways), context, tasks,
+        ...(primary_run === null && composition_parts.length > 0 && { composition_parts }) };
 }
 
 function reportObservedWindowCycleLimit(window_cycle_ticks: number, logger: Logger, on_not_made?: (clock: NotMadeClock) => void): void {
@@ -1544,6 +1568,14 @@ export function runClockAlternativeTask(
      */
     cut?: TaskConfirmationCut,
 ): ClockAlternativeRun | null {
+    return runClockAlternativeTaskWithParts(config, context, task_id, options, assessed_signatures, cut).run;
+}
+
+/** Runs a worker task and exposes its composition-only parts alongside the listing result. */
+export function runClockAlternativeTaskWithParts(
+    config: Config, context: ClockAlternativeContext, task_id: string, options: GenerateClockOptions = {},
+    assessed_signatures: readonly string[] = [], cut?: TaskConfirmationCut,
+): ClockAlternativeTaskResult {
     return withRunMemo(() => withBuildFeeders(config, () => {
         const build = withoutOutsideSupply(config);
         return withBuildRegions(context.regions ?? buildRegionsOf(build), () => runTask(build, context, task_id, options, assessed_signatures, cut));
@@ -1557,7 +1589,7 @@ function runTask(
     options: GenerateClockOptions,
     assessed_signatures: readonly string[],
     cut: TaskConfirmationCut | undefined,
-): ClockAlternativeRun | null {
+): ClockAlternativeTaskResult {
     const logger = options.logger ?? defaultLogger;
     const definition = runnable(alternativeDefinitions(config, context, quietOptions(options, logger, options.on_progress_detail)), options)
         .find(it => it.id === task_id);
@@ -1567,16 +1599,19 @@ function runTask(
     const cut_context = cut !== undefined && onlyWhenNeeded(definition, config) && definition.fallback !== true
         && confirmationCutApplies(config, options.confirmation_cut, currentRegionScope() !== undefined)
         ? { maker: definition.id, incumbent: cut.incumbent, on_cut: options.on_confirmation_cut } : undefined;
-    return madeUnderConfirmationCut(cut_context, () => {
+    let composition_parts: CheckedGroupedPart[] | undefined;
+    const run = madeUnderConfirmationCut(cut_context, () => {
         const held_not_made: NotMadeClock[] = [];
         const on_not_made = options.on_not_made === undefined ? undefined : (clock: NotMadeClock) => { held_not_made.push(clock); };
         const { value, events } = heldMakerLog(() => runAlternative(definition, config, logger, options.on_progress_detail, assessed, undefined, on_not_made,
             !context.primary_stable));
-        return { run: value, keep: () => {
+        return { run: value.run, keep: () => {
+            composition_parts = value.composition_parts;
             events.forEach(event => emitMakerLog(() => event));
             held_not_made.forEach(clock => options.on_not_made?.(clock));
         } };
     }, new Set(cut?.stable_signatures ?? []));
+    return { run, ...(composition_parts !== undefined && { composition_parts }) };
 }
 
 /** The id of the per-branch clock (DESIGN D7) */
@@ -1884,6 +1919,7 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
     const definitions = all_definitions.filter(definition => !isExplored(definition.strategy));
     // listed in the order of the definitions, whichever are made first
     const runs: (ClockAlternativeRun | null)[] = [plan.primary, ...definitions.map(() => null)];
+    const refused_parts: (CheckedGroupedPart[] | undefined)[] = [plan.composition_parts];
     // the confirmation cut (confirmation-cut.ts), where the options ask for it: a search's checks compared with the stable clock on
     // offer when the stage of searches started, never one a search of the same stage made, as the site's coordinator sends it
     const may_cut = confirmationCutApplies(config, options.confirmation_cut, currentRegionScope() !== undefined);
@@ -1893,6 +1929,7 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
     };
     const generate = (made: AlternativeDefinition[], incumbent?: StableClockOnOffer) => {
         for (const definition of made) {
+            const index = 1 + definitions.indexOf(definition);
             current_step = definition.label;
             report();
             // a run made again without the cut starts from the verifications made before the first
@@ -1906,13 +1943,14 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
                 const held_not_made: NotMadeClock[] = [];
                 const { value, events } = heldMakerLog(() => timedMaker(definition.id, () => runAlternative(definition, config, logger, report, undefined,
                     verification_cache, clock => { held_not_made.push(clock); }, !plan.context.primary_stable)));
-                return { run: value, keep: () => {
+                return { run: value.run, keep: () => {
+                    refused_parts[index] = value.composition_parts;
                     events.forEach(event => emitMakerLog(() => event));
                     held_not_made.forEach(on_not_made);
                 } };
             });
             completed++;
-            runs[1 + definitions.indexOf(definition)] = run;
+            runs[index] = run;
         }
     };
 
@@ -1945,7 +1983,7 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
         total++;
         report();
         runs.push(timedMaker(COORDINATED_SOURCES_MAKER, () =>
-            runCoordinatedSourcesTask(config, coordinatedSourcesInputOf(runs, ranked_ids), { ...options, on_progress_detail: report, on_not_made }, signaturesOf(runs),
+            runCoordinatedSourcesTask(config, coordinatedSourcesInputOf(runs, ranked_ids, refused_parts), { ...options, on_progress_detail: report, on_not_made }, signaturesOf(runs),
                 plan.context.regions)));
         completed++;
     }
@@ -1962,7 +2000,7 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
 
     // the explored strategies last, from the same runs: the selection below is of the shipped runs only
     const explored = options.explore_strategies !== true ? undefined : exploredRuns({ config, logger, report, definitions: all_definitions.filter(it => isExplored(it.strategy)),
-        shipped: runs, ranked_ids, verification_cache, settle_unstable: !plan.context.primary_stable, options });
+        shipped: runs, refused_parts, ranked_ids, verification_cache, settle_unstable: !plan.context.primary_stable, options });
 
     current_step = "Done";
     report();
@@ -1992,6 +2030,7 @@ function exploredRuns(input: {
     report: (detail?: string) => void;
     definitions: AlternativeDefinition[];
     shipped: (ClockAlternativeRun | null)[];
+    refused_parts: (CheckedGroupedPart[] | undefined)[];
     /** The ids of the shipped runs' clocks in the selection's order, the one they recommend first, which Coordinated Sources composes from when it is explored */
     ranked_ids: readonly string[];
     verification_cache: Map<string, VerificationAssessment>;
@@ -2011,11 +2050,11 @@ function exploredRuns(input: {
     for (const definition of input.definitions) {
         report(definition.label);
         // not_made is the shipped runs' list, which says why the selected clock is not stable
-        made(definition.id, runAlternative(definition, config, logger, report, new Set(shipped_signatures), verification_cache, undefined, input.settle_unstable));
+        made(definition.id, runAlternative(definition, config, logger, report, new Set(shipped_signatures), verification_cache, undefined, input.settle_unstable).run);
     }
     if (isExplored("coordinated_sources") && input.ranked_ids.length > 0) {
         report(COORDINATED_SOURCES_LABEL);
-        made(COORDINATED_SOURCES_MAKER, runCoordinatedSourcesTask(config, coordinatedSourcesInputOf(input.shipped, input.ranked_ids),
+        made(COORDINATED_SOURCES_MAKER, runCoordinatedSourcesTask(config, coordinatedSourcesInputOf(input.shipped, input.ranked_ids, input.refused_parts),
             { ...options, on_progress_detail: report, on_not_made: undefined }, shipped_signatures));
     }
     return { runs, same_as_shipped };

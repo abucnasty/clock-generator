@@ -1,6 +1,6 @@
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { expect, vi } from 'vitest';
-import type { Config } from 'clock-generator/browser';
+import type { CheckedGroupedPart, Config } from 'clock-generator/browser';
 import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun, stableClockOnOffer } from 'clock-generator/light';
 import { orderAlternativeTasks } from '../worker/alternativeQueue';
 import type { CoreTaskCounts } from '../worker/coreTally';
@@ -58,28 +58,36 @@ async function startWorker(given?: CoreAssets, onRequest?: (request: string) => 
     return send;
 }
 
-/** Reads the core requests the worker makes during its plan, without sending any generation tasks. */
-export async function planCoreRequests(config: Config, core: CoreAssets): Promise<string[]> {
-    const requests: string[] = [];
-    const send = await startWorker(core, request => requests.push(request));
+/** Runs just the worker plan and returns the configuration's tasks and context. */
+export async function planThroughWorker(config: Config, core: CoreAssets, onRequest?: (request: string) => void): Promise<PlannedResponse> {
+    const send = await startWorker(core, onRequest);
     try {
         const responses = await send({ type: 'plan', runId: 1, config, streamLogs: false });
         const error = responses.find(response => response.type === 'error');
         if (error) throw new Error(error.message);
-        expect(responses).toContainEqual(expect.objectContaining({ type: 'planned' }));
-        return requests;
+        const planned = responses.find(response => response.type === 'planned');
+        if (planned === undefined) throw new Error('The worker did not return a plan');
+        return planned;
     } finally {
         await send({ type: 'core-end' });
     }
+}
+
+/** Reads the core requests the worker makes during its plan, without sending any generation tasks. */
+export async function planCoreRequests(config: Config, core: CoreAssets): Promise<string[]> {
+    const requests: string[] = [];
+    await planThroughWorker(config, core, request => requests.push(request));
+    return requests;
 }
 
 /**
  * A generation of `config` through the worker's own entry, as the page runs it with one worker in its pool
  * (useSimulationWorker.ts): the plan, then each task in the order the page sends it, the searches that wait, the per-branch
  * clock and the region step. Gives the results the worker posted (the plan's and each task's, in order) and the core's
- * counts of each plan and task. With `onRequest`, every request the core is given goes to it.
+ * counts of each plan and task. The callbacks observe the core and worker requests respectively.
  */
-export async function generate(config: Config, given?: CoreAssets, generations = 1, onRequest?: (request: string) => void) {
+export async function generate(config: Config, given?: CoreAssets, generations = 1, onRequest?: (request: string) => void,
+    onTask?: (request: Extract<WorkerRequest, { type: 'task' }>) => void) {
     const send = await startWorker(given, onRequest);
     const results: unknown[][] = [];
     const counts: CoreTaskCounts[][] = [];
@@ -104,6 +112,7 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         const primary = planning.find(it => it.type === 'primary-completed');
         const tasks = planned.tasks;
         const runs: (ClockAlternativeRunView | null)[] = [primary?.type === 'primary-completed' ? primary.primary : null, ...tasks.map(() => null)];
+        const compositionParts: (CheckedGroupedPart[] | undefined)[] = [primary?.compositionParts];
         // a search is sent the stable clock on offer when the stage of searches starts, as the page does
         const run = async (task: typeof tasks[number], incumbent?: ReturnType<typeof stableClockOnOffer>) => {
             const index = 1 + tasks.findIndex(it => it.id === task.id);
@@ -112,17 +121,21 @@ export async function generate(config: Config, given?: CoreAssets, generations =
                 .flatMap(it => task.coordinated_sources === true || task.region_layer === true ? (it === null ? [] : signaturesOf(it)) : it?.alternatives.length ? [it.signature] : [])])];
             const ranked = combineClockAlternativeRuns(runs, it => it.ranking);
             const so_far = ranked.alternatives[ranked.selected_index];
-            const answer = await send({ type: 'task', runId, config, streamLogs: false, context: planned.context, taskId: task.id, assessedSignatures: assessed,
+            const request: Extract<WorkerRequest, { type: 'task' }> = { type: 'task', runId, config, streamLogs: false, context: planned.context, taskId: task.id, assessedSignatures: assessed,
                 ...(incumbent !== undefined && { confirmationCut: { incumbent,
                     stableSignatures: [...new Set(before.flatMap(it => it !== null && it.alternatives.length > 0 && listsOnlyStable(it) ? [it.signature] : []))] } }),
                 ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(runs.map(it => it === null ? null : {
-                    parts: it.parts, alternatives: it.alternatives.flatMap(({ id, strategy }) => strategy === undefined ? [] : [{ id, strategy }]) }), ranked.order.map(at => ranked.alternatives[at].id)) }),
+                    parts: it.parts, alternatives: it.alternatives.flatMap(({ id, strategy }) => strategy === undefined ? [] : [{ id, strategy }]) }),
+                ranked.order.map(at => ranked.alternatives[at].id), compositionParts) }),
                 ...(task.region_layer === true && { regionLayer: { regions: planned.context.regions!, recommended: { id: so_far.id, wake_ups: so_far.assessment.wake_ups_per_minute,
                     window_cycle_ticks: so_far.simulationDurationTicks, windows: so_far.clockWindows } } }),
-            });
+            };
+            onTask?.(request);
+            const answer = await send(request);
             take(answer);
             const completed = answer.find(it => it.type === 'task-completed');
-            runs[index] = completed?.type === 'task-completed' ? completed.run : null;
+            runs[index] = completed?.run ?? null;
+            compositionParts[index] = completed?.compositionParts;
         };
         const waiting = tasks.filter(task => task.only_when_needed && !task.coordinated_sources && !task.region_layer);
         for (const task of orderAlternativeTasks(tasks.filter(task => !task.only_when_needed && !task.coordinated_sources && !task.region_layer))) await run(task);

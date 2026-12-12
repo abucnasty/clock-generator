@@ -1,9 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { generateClockAlternatives } from "./generate-blueprint";
+import { generateClockAlternatives, generateClockForConfig } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
 import { TestConfigPaths } from "../../tests/configs/paths";
 import { ConfigPaths } from "../config/config-paths";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives";
+import type { MakerLogEvent } from "./maker-log";
+import { rankingWindowCount } from "./rank";
 import type { Config } from "../config/schema";
 import { quiet } from "./generate-blueprint-test-helpers";
 
@@ -29,17 +31,16 @@ describe("generateClockForConfig", () => {
             // The batched 5-swing clock (480 ticks) reads 100 windows with and without the feeders'. The simulator serves
             // the takers of one machine in the order the game serves them and judges a clock under every order
             // (docs/simulator.md, docs/stability.md): the 5-swing clock holds but does not get back after the bioflux
-            // stops arriving, and the 3-swing clock does not hold. The clocks of 1 and 2 swings get back from every loss
-            // (GOALS.md, "Backpressure Loss"), and so does Coordinated Sources, which wakes 4,276.538 times a minute where
-            // the 2-swing clock wakes 4,403.000: it is selected. All of these are verdicts of the simulator.
+            // stops arriving. The 1- and 3-swing plans drop an extra output hand. The 2-swing clock and Coordinated
+            // Sources get back from every loss (GOALS.md, "Backpressure Loss"). Coordinated Sources wakes less often.
             const config: Config = {
                 ...sample,
                 machines: sample.machines.map(it => it.id === 3 || it.id === 4 ? { ...it, crafting_speed: 80 } : it),
                 inserters: sample.inserters.map(it => it.id === 9 || it.id === 10 ? { ...it, stack_size: 8 } : it),
             };
-            const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });
+            const events: MakerLogEvent[] = [];
+            const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet, maker_log: event => events.push(event) });
             const five_swings = alternatives.find(it => it.maker === "planned-belt-slack")!;
-            const three_swings = alternatives.find(it => it.maker === "swings-3")!;
             expect(five_swings.verdict).toBe("no recovery");
             // its windows shaped against ghost wakeups (#641) wake fewer and do not get back from the bioflux loss; the
             // planned windows broke on the nutrients loss, the first tried
@@ -48,9 +49,19 @@ describe("generateClockForConfig", () => {
             expect(five_swings.inserter_window_count).toBe(100);
             expect(five_swings.ranking_window_count).toBe(100);
             expect(five_swings.result.simulation_duration.ticks).toBe(480);
-            expect(three_swings.ranking_window_count).toBe(336);
-            expect(three_swings.verdict).toBe("unstable");
-            expect(alternatives.filter(it => it.verdict === "stable").map(it => it.maker).sort()).toEqual(["per-branch", "swings-1", "swings-2"]);
+            // Count the three-swing draft on its own. The listing refuses it after checking physical output.
+            const three_swings = generateClockForConfig({ ...config,
+                overrides: { ...config.overrides, derive_clock_windows: false, terminal_swing_count: 3 } },
+                { logger: quiet, verify_as_built: true, lane_hand_room: "always" });
+            const windows = Object.values(three_swings.clock_windows).reduce((sum, ranges) => sum + ranges.length, 0);
+            expect(rankingWindowCount(windows, three_swings.clock_windows, three_swings.loop_windows)).toBe(336);
+            expect(alternatives.some(it => it.maker === "swings-3")).toBe(false);
+            expect(events).toContainEqual(expect.objectContaining({ event: "not_made", id: "swings-3",
+                reason: expect.objectContaining({ code: "takt_output_hands", stage: "planning", cycle: 0,
+                    terminal_swing_count: 3, window_cycle_ticks: 1440, allowed_items: 1200, dropped: 1216 }) }));
+            expect(events).toContainEqual(expect.objectContaining({ event: "not_made", id: "swings-1",
+                reason: expect.objectContaining({ code: "takt_output_hands", stage: "planning", allowed_items: 400, dropped: 416 }) }));
+            expect(alternatives.filter(it => it.verdict === "stable").map(it => it.maker).sort()).toEqual(["per-branch", "swings-2"]);
             const selected = alternatives[selected_index];
             expect(selected.maker).toBe("per-branch");
             expect(selected.verdict).toBe("stable");

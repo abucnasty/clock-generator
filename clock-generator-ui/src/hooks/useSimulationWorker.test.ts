@@ -94,7 +94,7 @@ function answerPlan(tasks: ClockAlternativeTask[], primary: ClockAlternativeRunV
     return runId;
 }
 /** The worker running this task of the run finishes it, with these clocks (none when null) */
-function finishTask(runId: number, taskId: string, run: ClockAlternativeRunView | null, extra: Pick<TaskCompletedResponse, 'notMade'> = {}) {
+function finishTask(runId: number, taskId: string, run: ClockAlternativeRunView | null, extra: Pick<TaskCompletedResponse, 'notMade' | 'compositionParts'> = {}) {
     const worker = workers.find(w => w.requests('task').some(m => m.runId === runId && m.taskId === taskId))!;
     worker.send({ type: 'task-completed', runId, taskId, run, ...extra });
 }
@@ -481,6 +481,26 @@ describe('tasks alongside the primary alternative', () => {
         const coordinatedSources = task('per-branch', 'Coordinated sources', { coordinated_sources: true });
         const part = (alternative_id: string) => ({ name: alternative_id, alternative_id, verdict: 'stable' as const, window_cycle_ticks: 10,
             windows: { 'inserter:1': [{ start: 0, end: alternative_id.length }] }, counted: true });
+
+        it('uses refused parts in task order without listing or assessing either refused task', async () => {
+            await initialize();
+            generate();
+            const runId = answerPlan(twoTasks.concat(coordinatedSources), {
+                signature: 'primary', alternatives: [selectionClock('primary', 3)], parts: [part('primary')],
+            });
+            const way = (name: string, start: number) => ({ name, window_cycle_ticks: 5, counted: false,
+                windows: { 'inserter:1': [{ start, end: start + 1 }] } });
+            const first = way('staged', 1), second = way('compact', 3);
+            const refusal = { id: 'two', label: 'Two', reason: 'Original planning refusal' };
+            finishTask(runId, 'two', null, { compositionParts: [second], notMade: [refusal] });
+            finishTask(runId, 'one', null, { compositionParts: [first] });
+            const request = workers.flatMap(w => w.requests('task')).find(m => m.taskId === 'per-branch');
+            expect(request?.coordinatedSources?.parts).toMatchObject([part('primary'), first, second]);
+            expect(request?.assessedSignatures).toEqual(['primary']);
+            finishTask(runId, 'per-branch', null);
+            expect(latest().alternatives.map(it => it.id)).toEqual(['primary']);
+            expect(latest().notMade).toContainEqual(refusal);
+        });
 
         it('runs last, after the searches, with the parts of every run and the clock they recommend, and is not a skipped search', async () => {
             await initialize();

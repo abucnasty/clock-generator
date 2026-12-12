@@ -741,7 +741,8 @@ function handlePlan(runId: number, asked: Config, streamLogs: boolean): void {
             type: 'planned', runId, context, tasks: [...tasks, ...[clockGenerator.regionLayerTaskOf(context) ?? []].flat()], primarySignature,
             assumptions: { startDependenceRequested: config.overrides?.check_start_dependence === true },
         }));
-        return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config), notMade: notMade.map(notMadeView) };
+        return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config), notMade: notMade.map(notMadeView),
+            ...(plan.composition_parts !== undefined && { compositionParts: plan.composition_parts }) };
     }));
 }
 
@@ -765,15 +766,16 @@ function handleTask(
         // the per-branch clock is made from the parts of the runs before it, not from the context
         const onNotMade = (clock: NotMadeClock) => notMade.push(clock);
         const cuts: ConfirmationCutEvent[] = [];
-        const run = regionLayer !== undefined
-            ? clockGenerator.runRegionLayerTask(config, regionLayer, { ...options, on_not_made: onNotMade }, assessedSignatures)
+        const { run, composition_parts } = regionLayer !== undefined
+            ? { run: clockGenerator.runRegionLayerTask(config, regionLayer, { ...options, on_not_made: onNotMade }, assessedSignatures) }
             : coordinatedSources !== undefined
-                ? clockGenerator.runCoordinatedSourcesTask(config, coordinatedSources, { ...options, on_not_made: onNotMade }, assessedSignatures, context.regions)
+                ? { run: clockGenerator.runCoordinatedSourcesTask(config, coordinatedSources, { ...options, on_not_made: onNotMade }, assessedSignatures, context.regions) }
                 // a search of the stage of searches is cut against the stable clock on offer when the stage started
-                : clockGenerator.runClockAlternativeTask(config, context, taskId, { ...options, on_not_made: onNotMade,
+                : clockGenerator.runClockAlternativeTaskWithParts(config, context, taskId, { ...options, on_not_made: onNotMade,
                     ...(reportCuts && { on_confirmation_cut: (cut: ConfirmationCutEvent) => { cuts.push(cut); } }) }, assessedSignatures,
                 confirmationCut && { incumbent: confirmationCut.incumbent, stable_signatures: confirmationCut.stableSignatures });
-        return { type: 'task-completed', runId, taskId, run: toRunView(run, config), notMade: notMade.map(notMadeView), ...(reportCuts && { cuts }) };
+        return { type: 'task-completed', runId, taskId, run: toRunView(run, config), notMade: notMade.map(notMadeView), ...(reportCuts && { cuts }),
+            ...(composition_parts !== undefined && { compositionParts: composition_parts }) };
     }));
 }
 

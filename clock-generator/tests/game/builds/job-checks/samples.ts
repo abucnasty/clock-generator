@@ -719,21 +719,13 @@ const militaryScience240: JobCheck[] = [{
     },
 }];
 
-// STONE_BRICK_120_DRILL_DIRECT_INSERT (from output-swings.generation.test.ts): one machine, two output hands and nine input hands per 288 ticks. Clocks for
-// it are easy to get to the expected output in one simulated window cycle without the build actually repeating that window cycle.
+// STONE_BRICK_120_DRILL_DIRECT_INSERT: seven and eight output swings exceed the planning hand allowance (352/336 and 400/384 items).
 const stoneBrick: JobCheck[] = [{
-    name: "the title of the insight of a clock that does not hold the setpoint says it underproduces below the expected output, and overproduces above it",
+    name: "refuses the seven- and eight-swing Takt clocks that exceed the planned output",
     run: ({ generated }) => {
-        const titleOf = (id: string) => generated.alternatives.find(it => it.id === id)!.insights.find(it => it.id === "unstable");
-        // 7 and 8 output swings forced over the setpoint: the build moves more items than the expected output
+        const ids = generated.alternatives.map(alternative => alternative.id);
         for (const id of ["takt_batches_observed_swings_7", "takt_batches_observed_swings_8"]) {
-            const insight = titleOf(id)!;
-            expect(insight.title).toBe("This clock overproduces");
-            // only what was measured: no reason, and one thing to do
-            expect(insight.why).toBe("");
-            expect(insight.explanation).toBe("Use a clock marked Stable.");
-            const [, moved, expected] = /moved ([\d.]+) of (\d+) items/.exec(insight.what)!;
-            expect(Number(moved)).toBeGreaterThan(Number(expected));
+            expect(ids).not.toContain(id);
         }
     },
 }];

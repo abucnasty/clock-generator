@@ -8,6 +8,24 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: keep recorded clocks within the Takt output allowance (#1068)
+
+23 jobs have changes to the alternatives they offer or how those alternatives were made. The selected clocks keep their windows, verdicts, hold flags, rates and recorded wake-ups.
+
+- blocked-blocked-output-turbo-stack-3 — Time-Study Windows offers the same 1,440-tick clock after the Takt continuation drops 135 items against 120.
+- config-ADVANCED_CIRCUIT_240, variants-ADVANCED_CIRCUIT_240_BACKED_UP — The 24-tick regional clock uses a different planning reference after the source parts change.
+- config-AGRICULTURAL_SCIENCE_250 — A stable one-swing Takt clock takes the place of the five-swing primary. It supplies a new 480-tick Coordinated Sources clock. The separate one-, three-, four-, six- and seven-swing Takt entries leave the list.
+- config-COPPER_CABLE_FAST, config-ELECTRONIC_CIRCUIT_LONG_HANDED — The one-swing Takt plans exceed the allowed output in 120 ticks, at 12 items against 8 and 6 against 4, respectively.
+- config-LDS_240 — Four- and five-swing Takt exceed their allowances at 208 against 192 and 256 against 240. Three Round-Robin Polling clocks leave after their branch plan drops 64 against 48. The 96-tick Coordinated Sources clock uses different parts.
+- config-LITHIUM_PLATE_80_SILO_CHEST — Five-swing Takt drops 256 against 240 in the 1,080-tick plan.
+- config-STONE_BRICK_120_DRILL_DIRECT_INSERT — Seven- and eight-swing Takt drop 352 against 336 and 400 against 384 in planning.
+- config-STONE_BRICK_HALF_DRILL_BELT — Twenty-swing Takt drops 42 against 40 in its 4,800-tick replay.
+- config-UTILITY_SCIENCE_320_METERED_TAKERS — Both the one- and two-swing Takt plans drop 1,552 against 1,536 over 5,184 ticks.
+- config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN — One-swing Takt drops 400 against 384 in the 1,344-tick plan. Checked grouped parts supply the 168-tick composition.
+- front-front-exit-turbo-mirrored-backed-different-items, front-front-exit-turbo-unmirrored-backed-different-items, pickup-electromagnetic-turbo-straight-belt-backed, pickup-electromagnetic-turbo-straight-belt-moving, pickup-electromagnetic-turbo-underground-entrance-backed, pickup-electromagnetic-turbo-underground-exit-backed — Two-swing Takt drops 368 against 352 in the 704-tick plan.
+- front-front-exit-turbo-mirrored-moving-config-different-items, front-front-exit-turbo-unmirrored-moving-config-different-items, pickup-electromagnetic-turbo-underground-entrance-moving, pickup-electromagnetic-turbo-underground-exit-moving — Four-swing Takt accumulates two extra items every cycle in the continuation replay.
+- variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING — The primary Takt replay drops 48 against 32 in 72 ticks.
+
 ## fix: count full clock cycles and prefer shorter ties (#1069)
 
 The simulator measures wakeups and signals over every update of a complete steady repeat. Ranking compares recovery in elapsed ticks and then prefers the shorter window cycle when the preceding keys tie. The 101-job comparison has ten selection moves and no verdict, hold or production-rate changes.

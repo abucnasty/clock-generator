@@ -21,7 +21,7 @@ import { pendingStartupStep, startupFailureText, type StartupProgress } from '..
 import { busyWorkersOf, checkToResend, crashOutcome, replaceWorkers } from '../worker/pool';
 import { orderAlternativeTasks } from '../worker/alternativeQueue';
 import { withOtherClocksOf } from '../utils/checkedLanes';
-import type { GenerationAssumptions, RepeatedUnitsRecovery } from '../worker/types';
+import type { GenerationAssumptions, RepeatedUnitsRecovery, TaskCompletedResponse } from '../worker/types';
 
 export type { ClockAlternativeView, RecipeInfo } from '../worker/types';
 
@@ -199,6 +199,7 @@ interface Generation {
     regionLast: ClockAlternativeTask[];
     /** Primary run first, then one per task in display order */
     runs: (ClockAlternativeRunView | null)[];
+    compositionParts: TaskCompletedResponse['compositionParts'][];
     /** The alternatives of each run that could not be made, in the order of `runs` */
     notMade: NotMadeClock[][];
     running: Map<Worker, ClockAlternativeTask>;
@@ -569,7 +570,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                     ...before.flatMap(run => task.coordinated_sources === true || task.region_layer === true ? (run === null ? [] : signaturesOf(run)) : run?.alternatives.length ? [run.signature] : [])])],
                 ...confirmationCutFor(generation, task, before),
                 ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(generation.runs.map(withStrategies),
-                    (({ alternatives, order }) => order.map(index => alternatives[index].id))(combineClockAlternativeRuns(generation.runs, it => it.ranking))) }),
+                    (({ alternatives, order }) => order.map(index => alternatives[index].id))(combineClockAlternativeRuns(generation.runs, it => it.ranking)), generation.compositionParts) }),
                 ...(task.region_layer === true && { regionLayer: regionInputOf(generation)! }),
             } satisfies WorkerRequest);
         }
@@ -653,6 +654,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 break;
             case 'primary-completed':
                 generation.runs[0] = response.primary;
+                generation.compositionParts[0] = response.compositionParts;
                 generation.notMade[0] = response.notMade ?? [];
                 generation.primaryPending = false;
                 generation.completed++;
@@ -661,8 +663,10 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 dispatchTasks(generation);
                 break;
             case 'task-completed': {
-                generation.runs[1 + generation.tasks.findIndex(task => task.id === response.taskId)] = response.run;
-                generation.notMade[1 + generation.tasks.findIndex(task => task.id === response.taskId)] = response.notMade ?? [];
+                const index = 1 + generation.tasks.findIndex(task => task.id === response.taskId);
+                generation.runs[index] = response.run;
+                generation.compositionParts[index] = response.compositionParts;
+                generation.notMade[index] = response.notMade ?? [];
                 generation.running.delete(worker);
                 generation.idle.push(worker);
                 generation.completed++;
@@ -828,7 +832,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         setLogs([]);
         const runId = ++runIdRef.current;
         generationRef.current = {
-            runId, config: engineConfig, streamLogs, context: null, tasks: [], queue: [], waiting: [], skipped: [], last: [], regionLast: [], runs: [], notMade: [], assumptions: null,
+            runId, config: engineConfig, streamLogs, context: null, tasks: [], queue: [], waiting: [], skipped: [], last: [], regionLast: [], runs: [], compositionParts: [], notMade: [], assumptions: null,
             running: new Map(), done: new Set(), idle: [], completed: 0, primaryPending: false, assessedSignatures: [],
             previous: shownRef.current, generatedFor: run.generatedFor, pickRule: rule, searchedDeeper: run.searchedDeeper,
             core: newCoreTally(performance.now()),
