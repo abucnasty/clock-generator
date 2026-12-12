@@ -1297,7 +1297,7 @@ export function ConfigImportExport({
                                 </Typography>}
                             </Box>
                         ) : (
-                            currentTarget.item === '' && (
+                            !productMode && currentTarget.item === '' && (
                                 <Typography variant="body2" color="text.secondary">
                                     {NO_TARGET_NOTE}
                                 </Typography>
