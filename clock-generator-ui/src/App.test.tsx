@@ -271,7 +271,7 @@ function pick(editor: HTMLElement, name: string, choice: string) {
     return click(within(list).getByText(choice));
 }
 async function openInserterDialog(id: number) {
-    const diagram = buildPanel().getByLabelText('Diagram beta view');
+    const diagram = buildPanel().getByLabelText('Diagram view');
     if (diagram.getAttribute('aria-pressed') !== 'true') fireEvent.click(diagram);
     const node = document.querySelector(`.react-flow__node[data-id="inserter-${id}"]`);
     expect(node).not.toBeNull();

@@ -40,6 +40,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: choose molten metal or stone as the setpoint for a lava foundry
 
 ### Changed
+- ui: remove the beta label from the Diagram view toggle
 - ui: compare two clocks on shared timelines and see which inserters are enabled at each tick
 - ui: edit a build in compact sections beside its layout
 - ui: a shorter first-visit introduction and a Changelog link that stays visible
