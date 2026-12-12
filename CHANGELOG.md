@@ -66,6 +66,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Fixed
 - ui: paste dialog no longer says the setpoint is unknown while a product choice waits
+- blueprint: fluid clock pastes drop unused combinators for the plate arm
 - ui: Check names the inserter whose blacklist leaves a steel chest empty
 - ui: pasting keeps belt lane items unknown while a drill or chest feed is unresolved
 - simulation: drills show waiting for space on the ticks the game does

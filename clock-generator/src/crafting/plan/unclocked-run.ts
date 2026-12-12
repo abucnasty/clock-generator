@@ -1249,12 +1249,17 @@ export function exportClock(
 
     const blueprintForWindows = (all_windows: Map<string, OpenRange[]>, subtick_clock?: SubtickClock, use_modulo = false): SignalPerInserterBlueprint => {
         const clocked = withInserterClocks(all_windows, inserter_clocks, duration.ticks);
+        // An unwired arm keeps its windows for the router, but cannot share an exported decider.
+        const scheduled = new Map(Array.from(clocked).filter(([key]) => {
+            const id = entity_ids.get(key)!;
+            return EntityId.isDrill(id) || namesWindowInserters(id, output_cycle_plan, inserter_clocks, entity_registry);
+        }));
         return createSignalPerInserterBlueprint(
             target_production_rate.machine_production_rate.item,
             output_cycle_plan,
             duration,
             recipe_lcm,
-            windowTransferHistory(clocked, entity_ids, inserter_clocks, item_names),
+            windowTransferHistory(scheduled, entity_ids, inserter_clocks, item_names),
             entity_registry,
             subtick_clock,
             use_modulo,

@@ -660,7 +660,7 @@ function clockWindowCycleOf(schedule: ClockSchedule): number {
  * inserters only). The mod reads the tags off the ghosts it builds the clock from, to wire each combinator to its
  * inserters and drills.
  */
-function withInserterTags(clock: GeneratedClock): string {
+export function withInserterTags(clock: GeneratedClock): string {
     const file = decodeBlueprintString(clock.blueprint);
     const inserter_ids = new Map(clock.schedule.inserter_combinators.map(it => [it.entity_number, it.inserter_ids]));
     for (const entity of file.blueprint?.entities ?? []) {
