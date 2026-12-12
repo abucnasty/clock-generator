@@ -1,15 +1,16 @@
 // @vitest-environment happy-dom
+import { useState } from 'react';
 import { coreAssets } from '../test/coreWasm';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { configFormatProblem, Option } from 'clock-generator/light';
+import { configFormatProblem, Option, parseItemKey } from 'clock-generator/light';
 import { ConfigImportExport, type BuildEntryHandle } from './ConfigImportExport';
 import { createDefaultConfig } from '../utils/configForm/formData';
 import { REFUSED_CONFIG_ERRORS, type EngineAnswers, type EngineQuery, type PastedEntities, type WorkerRequest, type WorkerResponse } from '../worker/types';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
-import { applyResearch, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, parseConfigFromJson, pasteRefusals, planRepeatedUnitConversion, withConfigFormat, type FactorioData } from 'clock-generator/browser';
+import { applyResearch, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, parseConfigFromJson, pasteRefusals, planRepeatedUnitConversion, withConfigFormat, recipeWithItemQuality, setpointOutputOfRecipe, type FactorioData } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import { readSavedConfig } from '../hooks/usePersistedConfigForm';
 // two units of one machine each: the split flows paste this. Its dialog is a sixth of the accumulator's, whose 54 machine rows
@@ -28,6 +29,7 @@ import ironFluidChain from '../../../clock-generator/src/import/fixtures/fluid-r
 import copperFluidChain from '../../../clock-generator/src/import/fixtures/fluid-rate/copper.json';
 import { fluidRateHandConfig } from '../../../clock-generator/tests/fixtures/fluid-rate-hand-config';
 import lava from '../../../clock-generator/src/import/fixtures/fluid-setpoint-mixed-recipe.json';
+import { SetpointForm } from './SetpointForm';
 import { GameNamesContext } from '../hooks/useGameNames';
 import { workerAnswerOf } from '../test/madeBuild';
 
@@ -60,15 +62,22 @@ vi.mock('../worker/engineClient', () => ({ askEngine: async (request: EngineQuer
 
 type Props = Parameters<typeof ConfigImportExport>[0];
 let props: Props, incoming: PastedEntities, entry: { current: BuildEntryHandle | null };
-function Render() {
-    const view = render(<ConfigImportExport {...props} />);
-    const rerender = (next: Partial<Props>) => { props = { ...props, ...next }; view.rerender(<ConfigImportExport {...props} />); };
+function Render(gameNames?: Parameters<typeof GameNamesContext.Provider>[0]['value']) {
+    const component = () => gameNames ? <GameNamesContext.Provider value={gameNames}><ConfigImportExport {...props} /></GameNamesContext.Provider>
+        : <ConfigImportExport {...props} />;
+    const view = render(component());
+    const rerender = (next: Partial<Props>) => { props = { ...props, ...next }; view.rerender(component()); };
     return { user: userEvent.setup(), rerender, container: view.container };
 }
+const testPage = window.location.href;
 const apply = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Import Selected' });
 // a disabled Apply takes no pointer events; a click dispatched on it still must not import
 const tryApply = () => fireEvent.click(apply());
 beforeEach(() => {
+    // Happy DOM follows the mocked download links to blob URLs.
+    if (window.location.href !== testPage) {
+        (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(testPage);
+    }
     vi.clearAllMocks(); entry = { current: null };
     refusals.configs.length = 0;
     refusals.answer = () => [];
@@ -162,7 +171,7 @@ describe('a pasted blueprint', () => {
         const circuitAnswer = reuseBlueprintAnswers(blueprintAnswer);
         const missingRecipe = 'Machine 40 gets its recipe from the circuit network. Turn off Set recipe, choose a recipe in Factorio, and paste again.';
 
-        function beltBlacklist(filter: { name: string; quality?: string; comparator?: string }) {
+        function beltBlacklist(filter: { name: string; quality?: string; comparator?: string }, mode = 'blacklist', slot = 1) {
             const at = (entity_number: number, name: string, x: number, y: number, fields: object = {}) =>
                 ({ entity_number, name, position: { x, y }, ...fields });
             const stock = (name: string) => ({ infinity_settings: { filters: [{ index: 1, name, count: 100, mode: 'at-least' }] } });
@@ -171,8 +180,8 @@ describe('a pasted blueprint', () => {
                 at(2, 'stack-inserter', 0.5, -0.5, { quality: 'legendary', direction: 0 }),
                 ...[0, 1, 2].map(x => at(3 + x, 'turbo-transport-belt', x + 0.5, 0.5, { direction: 4 })),
                 at(6, 'stack-inserter', 1.5, 1.5, {
-                    direction: 0, quality: 'legendary', use_filters: true, filter_mode: 'blacklist',
-                    filters: [{ index: 1, ...filter }],
+                    direction: 0, quality: 'legendary', use_filters: true, filter_mode: mode,
+                    filters: [{ index: slot, ...filter }],
                     control_behavior: { circuit_enabled: true, circuit_condition: { first_signal: { type: 'item', name: 'iron-plate' }, comparator: '>', constant: 0 } },
                 }),
                 at(7, 'assembling-machine-3', 1.5, 3.5, { recipe: 'iron-gear-wheel' }),
@@ -184,10 +193,8 @@ describe('a pasted blueprint', () => {
                 wires: [[6, 1, 10, 1]] } } as never);
         }
 
-        it.each([
-            { quality: 'uncommon', comparator: '=', filters: ['iron-plate/uncommon'] },
-            { quality: 'normal', comparator: '>', filters: ['iron-plate/uncommon', 'iron-plate/rare', 'iron-plate/epic', 'iron-plate/legendary'] },
-        ])('refuses a pasted blacklist of iron plate at $comparator $quality on a normal iron plate belt', async ({ quality, comparator, filters }) => {
+        it('keeps the exact uncommon blacklist when applied and reopened', async () => {
+            const quality = 'uncommon', comparator = '=', filters = ['iron-plate/uncommon'];
             await answerWithRealWorker();
             refusals.answer = config => pasteRefusals(config as Parameters<typeof pasteRefusals>[0]);
             const { user } = Render();
@@ -201,6 +208,49 @@ describe('a pasted blueprint', () => {
             const saved = JSON.stringify(applied);
             const reopened = formDataToConfig(readSavedConfig(saved)!);
             expect(reopened.inserters.find(arm => arm.source.type === 'belt')).toMatchObject({ filters, filter_mode: 'blacklist' });
+        });
+
+        it('blocks a normal-quality ordered blacklist before Apply', async () => {
+            await answerWithRealWorker();
+            Render(data.names);
+            await pasteText(beltBlacklist({ name: 'iron-plate', quality: 'normal', comparator: '>' }));
+            const dialog = await dialogOpen();
+            expect(within(within(dialog).getByRole('alert', { name: 'This paste cannot be imported yet:' })).queryByText('The filter on Inserter 6 uses > for Iron plate. Choose an exact quality filter.')).not.toBeNull();
+            expect(apply().disabled).toBe(true);
+            tryApply();
+            expect(props.onApplyPaste).not.toHaveBeenCalled();
+        });
+
+        it.each(['whitelist', 'blacklist'])('keeps the original unsupported %s rows through worker re-asks', async mode => {
+            const send = await answerWithRealWorker();
+            const research = researchChoiceOf(openProfileStore(null).find('no-research')!);
+            for (const [quality, comparator, code] of [
+                ['uncommon', '≥', 'filter-comparator'],
+                ['uncommon', '??', 'filter-comparator'],
+                ['unknown-quality-in-fixture', '=', 'filter-quality'],
+                ['quality-unknown', '=', 'filter-quality'],
+            ]) {
+                const text = beltBlacklist({ name: 'iron-plate', quality, comparator }, mode, 4);
+                const cause = { code, entity_number: 6, index: 4, item: 'iron-plate', quality, comparator, mode };
+                for (const setpoint of [undefined, { item: 'iron-gear-wheel/uncommon', copies: 2 }]) {
+                    const result = await send({ type: 'query', requestId: 57, query: {
+                        kind: 'pasted-blueprint', text, inputs: { research, answers: {}, setpoint },
+                    } });
+                    expect(result).toMatchObject({ type: 'answer', answer: { paste_causes: [cause] } });
+                }
+            }
+        });
+
+        it('explains an unknown filter quality using the base item name and blocks Apply', async () => {
+            await answerWithRealWorker();
+            Render(data.names);
+            await pasteText(beltBlacklist({ name: 'iron-plate', quality: 'unknown-quality-in-fixture', comparator: '=' }, 'whitelist'));
+            const dialog = await dialogOpen();
+            const alert = within(dialog).getByRole('alert', { name: 'This paste cannot be imported yet:' });
+            expect(within(alert).queryByText('The filter on Inserter 6 names an unknown quality for Iron plate. Choose an exact quality filter.')).not.toBeNull();
+            expect(apply().disabled).toBe(true);
+            tryApply();
+            expect(props.onApplyPaste).not.toHaveBeenCalled();
         });
 
         it('applies a static blacklist with an enable-only circuit and checks the applied build', async () => {
@@ -805,10 +855,10 @@ describe('a pasted blueprint', () => {
     }
 
     describe('installed quality modules in a paste', () => {
-        const textOf = (options: { modules?: boolean; noRecipe?: boolean; unknownArm?: boolean; sectionOnly?: boolean; unitPicker?: boolean } = {}) => {
-            const section = (first: number, x: number, material: string, recipe: string, settings: object = {}) => [
+        const textOf = (options: { modules?: boolean; noRecipe?: boolean; unknownArm?: boolean; sectionOnly?: boolean; unitPicker?: boolean; qualified?: boolean } = {}) => {
+            const section = (first: number, x: number, material: string, recipe: string, settings: object = {}, quality = 'normal') => [
                 { entity_number: first, name: 'infinity-chest', position: { x, y: -2.5 },
-                    infinity_settings: { filters: [{ index: 1, name: material, count: 50, mode: 'at-least' }] } },
+                    infinity_settings: { filters: [{ index: 1, name: material, quality, count: 50, mode: 'at-least' }] } },
                 { entity_number: first + 1, name: 'fast-inserter', position: { x, y: -1.5 }, direction: 0 },
                 { entity_number: first + 2, name: 'assembling-machine-2', position: { x, y: 0.5 }, recipe, ...settings },
                 { entity_number: first + 3, name: 'fast-inserter', position: { x, y: 2.5 }, direction: 0 },
@@ -817,7 +867,8 @@ describe('a pasted blueprint', () => {
             return encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities: [
                 ...section(71, 0.5, 'copper-plate', 'copper-cable', {
                     ...(options.modules && qualityModule), ...(options.noRecipe && { recipe: undefined }),
-                }).slice(0, options.unitPicker ? 3 : 5),
+                    ...(options.qualified && { recipe_quality: 'uncommon' }),
+                }, options.qualified ? 'uncommon' : 'normal').slice(0, options.unitPicker ? 3 : 5),
                 ...(!options.sectionOnly ? section(91, 20.5, 'iron-plate', 'iron-gear-wheel') : []),
                 ...(options.unknownArm ? [{ entity_number: 101, name: 'fast-inserter', position: { x: 3.5, y: 0.5 }, direction: 2 }] : []),
             ] } } as never);
@@ -943,12 +994,15 @@ describe('a pasted blueprint', () => {
             }
         });
 
-        it('blocks the selected product that keeps the owner and applies the independent product', async () => {
-            const { user } = Render();
-            await pasteText(textOf({ modules: true }));
+        it.each([false, true])('blocks the selected product that keeps the owner and applies the independent product (qualified: %s)', async qualified => {
+            await answerWithRealWorker();
+            const { user } = Render(data.names);
+            await pasteText(textOf({ modules: true, qualified }));
             const dialog = await dialogOpen();
-            await user.click(await within(dialog).findByRole('radio', { name: /^copper.cable$/i }));
-            await within(dialog).findByText(/Selected product: copper.cable/i);
+            const product = qualified ? 'Uncommon copper cable' : 'Copper cable';
+            await user.click(await within(dialog).findByRole('radio', { name: product }));
+            await within(dialog).findByText(`Selected product: ${product}.`);
+            expect(lastBlueprintQuery().inputs.setpoint?.item).toBe(qualified ? 'copper-cable/uncommon' : 'copper-cable');
             expect(apply().disabled).toBe(true);
             tryApply();
             expect(props.onApplyPaste).not.toHaveBeenCalled();
@@ -1746,27 +1800,224 @@ describe('a pasted blueprint', () => {
         expect(screen.queryByRole('dialog', { name: 'Confirm Import from Factorio' })).toBeNull();
     });
 
-    it.each([
-        ['rare', 'This belt feeds a rocket silo with an item above normal quality. Only normal-quality belt items are supported for this transfer.'],
-        ['normal', "This inserter's filter quality does not match the item on its belt."],
-    ])('blocks a silo paste with a %s belt item and names the reason', async (quality, message) => {
+    function siloCargoText(quality: string, filterQuality: string) {
         const at = (entity_number: number, name: string, x: number, y: number, fields = {}) => ({ entity_number, name, position: { x, y }, ...fields });
         const entities = [
-            at(1, 'infinity-chest', 0.5, -1.5, { infinity_settings: { filters: [{ index: 1, name: 'rocket-fuel', quality, count: 100, mode: 'at-least' }] } }),
+            at(1, 'infinity-chest', 0.5, -1.5, { infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality, count: 100, mode: 'at-least' }] } }),
             at(2, 'stack-inserter', 0.5, -0.5, { quality: 'legendary', direction: 0 }),
-            at(3, 'turbo-transport-belt', 0.5, 0.5, { direction: 4 }),
-            at(4, 'turbo-transport-belt', 1.5, 0.5, { direction: 4 }),
-            at(5, 'turbo-transport-belt', 2.5, 0.5, { direction: 4 }),
+            ...[0, 1, 2].map(x => at(3 + x, 'turbo-transport-belt', x + 0.5, 0.5, { direction: 4 })),
             at(6, 'stack-inserter', 1.5, 1.5, { quality: 'legendary', direction: 0, use_filters: true,
-                filter_mode: 'whitelist', filters: [{ index: 1, name: 'rocket-fuel', quality: 'rare', comparator: '=' }] }),
+                filter_mode: 'whitelist', filters: [{ index: 1, name: 'iron-plate', quality: filterQuality, comparator: '=' }] }),
             at(7, 'rocket-silo', 1.5, 6.5, { recipe: 'rocket-part', recipe_quality: 'rare' }),
+            at(8, 'steel-chest', -0.5, 0.5),
         ];
+        return encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', entities, version: 562949954076673 } } as never);
+    }
+
+    function qualityLaneText(mixed: boolean, secondProduct = false) {
+        const at = (entity_number: number, name: string, x: number, y: number, fields = {}) => ({ entity_number, name, position: { x, y }, ...fields });
+        const stock = (quality: string) => ({ infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality, count: 100, mode: 'at-least' }] } });
+        const extra = mixed ? -1 : 1;
+        const feedX = mixed ? 1.5 : 0.5;
+        const entities = [
+            at(1, 'infinity-chest', 0.5, -1.5, stock('normal')),
+            at(2, 'stack-inserter', 0.5, -0.5, { direction: 0, quality: 'legendary' }),
+            ...[0, 1, 2, 3].map(x => at(3 + x, 'turbo-transport-belt', x + 0.5, 0.5, { direction: 4 })),
+            at(7, 'infinity-chest', feedX, 0.5 + extra * 2, stock('uncommon')),
+            at(8, 'stack-inserter', feedX, 0.5 + extra, { direction: mixed ? 0 : 8, quality: 'legendary' }),
+            at(9, 'stack-inserter', 2.5, 1.5, { direction: 0, quality: 'legendary', use_filters: true,
+                filters: [{ index: 1, name: 'iron-plate', quality: 'uncommon', comparator: '=' }],
+                control_behavior: { circuit_set_filters: true } }),
+            at(10, 'assembling-machine-3', 2.5, 3.5, { recipe: 'iron-gear-wheel', recipe_quality: 'uncommon' }),
+            at(11, 'stack-inserter', 2.5, 5.5, { direction: 0, quality: 'legendary' }),
+            at(12, 'steel-chest', 2.5, 6.5),
+            at(13, 'steel-chest', -0.5, 0.5),
+            ...(secondProduct ? [
+                at(20, 'infinity-chest', 12.5, -1.5, stock('normal')),
+                at(21, 'stack-inserter', 12.5, -0.5, { direction: 0, quality: 'legendary' }),
+                at(22, 'assembling-machine-3', 12.5, 1.5, { recipe: 'iron-gear-wheel' }),
+            ] : []),
+        ];
+        return encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', entities, version: 562949954076673 } } as never);
+    }
+
+    it('reports proven mixed quality on the same physical lane through a held-item re-ask', async () => {
+        const send = await answerWithRealWorker();
+        const text = qualityLaneText(true);
+        const result = await send({ type: 'query', requestId: 55, query: {
+            kind: 'pasted-blueprint', text, inputs: { research: researchChoiceOf(openProfileStore(null).find('no-research')!), answers: {} },
+        } });
+        expect(result).toMatchObject({ type: 'answer', answer: {
+            layout: { drop_lanes: expect.arrayContaining([
+                expect.objectContaining({ inserter: 2, piece: 3, line: 2 }),
+                expect.objectContaining({ inserter: 8, piece: 4, line: 2 }),
+            ]) },
+            paste_causes: [expect.objectContaining({ code: 'mixed-quality-lane', entity_number: 3, lane: 2, items: ['iron-plate', 'iron-plate/uncommon'] })],
+        } });
+        const { rerender } = Render(data.names);
+        await pasteText(text);
+        const dialog = await dialogOpen();
+        const reason = 'Belt 3, lane 2 carries Iron plate and Uncommon iron plate. Put each quality on a separate lane.';
+        expect(within(within(dialog).getByRole('alert', { name: 'This paste cannot be imported yet:' })).queryByText(reason)).not.toBeNull();
+        const lane = dialog.querySelector<HTMLElement>('[data-question="lane-item:3:2"]')!;
+        for (const name of ['Iron plate', 'Uncommon iron plate']) {
+            const choice = within(lane).getByRole('button', { name });
+            expect(choice.querySelector('img')?.getAttribute('src'), choice.outerHTML).toBe('/icons/iron-plate.png');
+        }
+        const setpoint = { item: 'iron-gear-wheel/uncommon', copies: 2, items_per_second: 4 };
+        rerender({ target: setpoint, currentForm: { ...props.currentForm, setpoint } });
+        await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toMatchObject({ item: setpoint.item }));
+        expect(within(within(dialog).getByRole('alert', { name: 'This paste cannot be imported yet:' })).queryByText(reason)).not.toBeNull();
+        expect(apply().disabled).toBe(true);
+        tryApply();
+        expect(props.onApplyPaste).not.toHaveBeenCalled();
+    });
+
+    it('keeps both lane keys and the chosen qualified setpoint when applying and reopening the paste', async () => {
+        const send = await answerWithRealWorker();
+        const setpoint = { item: 'iron-gear-wheel/uncommon', copies: 1, items_per_second: 4 };
+        props.target = setpoint;
+        const { user } = Render(data.names);
+        await pasteText(qualityLaneText(false));
+        const dialog = await dialogOpen();
+        const filterRow = within(dialog).getByRole('group', { name: /inserter .* filters/i });
+        expect(within(filterRow).queryByRole('button', { name: /uncommon iron plate/i })).not.toBeNull();
+        expect(dialog.textContent).not.toMatch(/iron-(?:plate|gear-wheel)\/uncommon/);
+        const filter = within(filterRow).getByRole('button', { name: /uncommon iron plate/i });
+        fireEvent.contextMenu(filter);
+        await vi.waitFor(() => expect(lastBlueprintQuery().inputs.inserterFilters).toEqual({ 9: [] }));
+        fireEvent.click(within(filterRow).getByRole('button', { name: 'Add filter 1' }));
+        const dialogPicker = within(await screen.findByRole('dialog', { name: 'Choose an inserter filter' }));
+        fireEvent.change(dialogPicker.getByLabelText('Search items'), { target: { value: 'uncommon iron plate' } });
+        fireEvent.click(dialogPicker.getByRole('button', { name: 'Uncommon iron plate' }));
+        fireEvent.click(dialogPicker.getByRole('button', { name: 'Apply' }));
+        await vi.waitFor(() => expect(lastBlueprintQuery().inputs).toMatchObject({
+            setpoint: { item: setpoint.item, copies: 1 }, inserterFilters: { 9: ['iron-plate/uncommon'] },
+        }));
+        const picker = within(dialog).getByRole<HTMLInputElement>('combobox', { name: 'Setpoint item' });
+        fireEvent.mouseDown(picker);
+        const choices = await screen.findByRole('listbox');
+        const qualified = within(choices).getByRole('option', { name: 'Uncommon iron gear wheel' });
+        expect(qualified.querySelector('img')?.getAttribute('src'), qualified.outerHTML).toBe('/icons/iron-gear-wheel.png');
+        fireEvent.click(qualified);
+        const target = within(dialog).getByRole('checkbox', { name: /setpoint/i });
+        if (!(target as HTMLInputElement).checked) await user.click(target);
+        await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        await user.click(apply());
+        const applied = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+        const saved = JSON.parse(JSON.stringify(withConfigFormat(applied)));
+        const reopened = await send({ type: 'query', requestId: 1, query: { kind: 'saved-config', config: saved } });
+        expect(reopened).toMatchObject({ type: 'answer', answer: { problem: null, form: {
+            setpoint: { item: setpoint.item },
+            belts: [expect.objectContaining({ lanes: expect.arrayContaining([
+                expect.objectContaining({ ingredient: 'iron-plate' }),
+                expect.objectContaining({ ingredient: 'iron-plate/uncommon' }),
+            ]) })],
+            machines: [expect.objectContaining({ recipe: 'iron-gear-wheel', recipe_quality: 'uncommon', use_recipe_quality: true })],
+        } } });
+        const config = formDataToConfig(applied);
+        const legacy = { id: 99, recipe: 'iron-gear-wheel', recipe_quality: 'rare' as const, crafting_speed: 1, productivity: 0 };
+        const file = await send({ type: 'query', requestId: 2, query: { kind: 'config-file', config: withConfigFormat({
+            ...config, machines: [...config.machines, legacy],
+        }) } });
+        expect(file).toMatchObject({ type: 'answer', answer: {
+            setpoint: { item: setpoint.item }, belts: config.belts,
+            machines: [...config.machines, legacy], inserters: config.inserters,
+        } });
+        if (file.type !== 'answer') return;
+        const reopenedConfig = file.answer as EngineAnswers['config-file'];
+        const gear = 'iron-gear-wheel';
+        const output = FactorioDataService.findRecipe(gear)!;
+        const outputs = reopenedConfig.machines.map(machine => {
+            const quality = machine.use_recipe_quality ? parseItemKey(`${gear}/${machine.recipe_quality}`)?.quality : undefined;
+            return setpointOutputOfRecipe(recipeWithItemQuality(output, quality));
+        });
+        expect(outputs).toEqual([
+            expect.objectContaining({ item: setpoint.item }), expect.objectContaining({ item: gear }),
+        ]);
+        const change = vi.fn();
+        cleanup();
+        function ReopenedSetpoint() {
+            const [item, setItem] = useState(reopenedConfig.setpoint.item);
+            return <SetpointForm recipe={item} counts="made" copies={1} itemsPerSecond={2} machinesMax={null}
+                recipeNames={[gear]} machineRecipes={[gear]} eligibleOutputs={[gear, setpoint.item]}
+                recipeOutputOf={name => name === gear ? { kind: 'output', item: gear, choices: [gear, setpoint.item] } : null}
+                onRecipeChange={next => { change(next); setItem(next); }} onCopiesChange={vi.fn()} onItemsPerSecondChange={vi.fn()} onCountsChange={vi.fn()} />;
+        }
+        render(<GameNamesContext.Provider value={data.names!}><ReopenedSetpoint /></GameNamesContext.Provider>);
+        const outputPicker = screen.getByRole('combobox', { name: 'Output' });
+        expect(outputPicker.textContent).toBe('Uncommon iron gear wheel');
+        for (const label of ['Iron gear wheel', 'Uncommon iron gear wheel']) {
+            fireEvent.mouseDown(outputPicker);
+            fireEvent.click(screen.getByRole('option', { name: label }));
+        }
+        expect(change.mock.calls).toEqual([[gear], [setpoint.item]]);
+    });
+
+    it('chooses either terminal gear quality by its accessible name', async () => {
+        await answerWithRealWorker();
+        Render(data.names);
+        await pasteText(qualityLaneText(false, true));
+        const dialog = await dialogOpen();
+        const choices = within(within(dialog).getByRole('radiogroup', { name: 'Section to clock' }));
+        const normal = choices.getByRole<HTMLInputElement>('radio', { name: 'Iron gear wheel' });
+        const uncommon = choices.getByRole<HTMLInputElement>('radio', { name: 'Uncommon iron gear wheel' });
+        expect(normal.value).toBe('iron-gear-wheel');
+        expect(uncommon.value).toBe('iron-gear-wheel/uncommon');
+        fireEvent.click(uncommon);
+        await vi.waitFor(() => expect(lastBlueprintQuery().inputs.product).toBe(uncommon.value));
+        expect(await within(dialog).findByText('Selected product: Uncommon iron gear wheel.')).toBeDefined();
+        expect(dialog.textContent).not.toContain(uncommon.value);
+    });
+
+    it('names qualified fuel in Import details and keeps the normal fuel title', async () => {
+        const send = await answerWithRealWorker();
+        validate.mockImplementation(async (query: EngineQuery) => {
+            const result = await send({ type: 'query', requestId: 99, query });
+            if (result.type !== 'answer') throw new Error(JSON.stringify(result));
+            const answer = result.answer as EngineAnswers['pasted-blueprint'];
+            if (query.kind !== 'pasted-blueprint' || answer.kind !== 'build') return result.answer;
+            const machine = answer.machines[0];
+            return { ...answer, machines: [
+                { ...machine, fuel: 'coal/uncommon' },
+                { ...machine, id: 99, fuel: 'coal' },
+            ] };
+        });
+        Render(data.names);
+        await pasteText(qualityLaneText(false));
+        const dialog = await dialogOpen();
+        fireEvent.click(within(dialog).getByText('Import details'));
+        const qualified = within(dialog).getByText(/imported fuel uncommon coal/i);
+        const normal = within(dialog).getByText(/imported fuel coal/i);
+        expect(qualified.getAttribute('title')).toBe('Uncommon coal');
+        expect(normal.getAttribute('title')).toBe('Coal (coal)');
+        expect(dialog.textContent).not.toContain('coal/uncommon');
+    });
+
+    it('shows matched rare belt cargo with qualified lane and filter keys', async () => {
+        const send = await answerWithRealWorker();
+        const text = siloCargoText('rare', 'rare');
+        const result = await send({ type: 'query', requestId: 72, query: {
+            kind: 'pasted-blueprint', text, inputs: { research: researchChoiceOf(openProfileStore(null).find('no-research')!), answers: {} },
+        } });
+        expect(result).toMatchObject({ type: 'answer', answer: {
+            kind: 'build',
+            belts: [expect.objectContaining({ lanes: expect.arrayContaining([expect.objectContaining({ ingredient: 'iron-plate/rare' })]) })],
+            inserters: expect.arrayContaining([expect.objectContaining({ filters: ['iron-plate/rare'] })]),
+        } });
         Render();
-        await pasteText(encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', entities, version: 562949954076673 } } as never));
+        await pasteText(text);
+        expect(await dialogOpen()).toBeDefined();
+    });
+
+    it.each([['normal', 'rare'], ['rare', 'normal']])('blocks a silo paste with %s cargo and a %s filter', async (quality, filterQuality) => {
+        await answerWithRealWorker();
+        Render();
+        await pasteText(siloCargoText(quality, filterQuality));
         await screen.findByRole('dialog', { name: /^(Paste from Factorio|Confirm Import from Factorio)$/ });
         expect(screen.queryByRole('button', { name: 'Import Selected' })).toBeNull();
         expect(props.onApplyPaste).not.toHaveBeenCalled();
-        expect((await pastePrompt()).textContent).toContain(message);
+        expect((await pastePrompt()).textContent).toContain("This inserter's filter quality does not match the item on its belt.");
     });
 
     it('gives its own prompt, not the Sidecar\'s, where the worker throws', async () => {

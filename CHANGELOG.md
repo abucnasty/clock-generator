@@ -39,6 +39,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Changed
 - ui: show item qualities by name in pickers, checks and the belt editor
+- ui: keep item quality when importing, saving and reopening a pasted blueprint
+- ui: read exact-quality filters and explain mixed-quality lanes and unsupported filters in pasted blueprints
+- generation: clock qualified cargo from supported pasted belt feeds into rocket silos
 - ui: recipe and item selectors show pictures for barrels and for melting iron and copper ore
 - ui: every inserter icon shows that inserter's own type and quality
 - ui: fewer speed checks when a beacon has one speed module and one efficiency module

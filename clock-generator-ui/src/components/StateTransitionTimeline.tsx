@@ -27,6 +27,7 @@ import type {
 } from 'clock-generator/browser';
 import { expandStateTransitionHistory, statusToCategory } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
+import { nameQualifiedItemsInText } from '../utils/gameNames';
 import { CHART_NAMES, SCROLL_REGION_NAMES } from '../utils/a11yLabels';
 import { MIN_MARK_PX, markSpan, paintableCanvas, paintLayer, snapSpan } from '../utils/timelineGeometry';
 import { useElementWidth } from '../hooks/useElementWidth';
@@ -99,6 +100,7 @@ interface TimelineBarProps {
 /** Drawn on a canvas: an element per transition does not scale to tens of thousands of transitions */
 function TimelineBar({ transitions, totalDuration, height, entityType, viewMode, isFiltered, label }: TimelineBarProps) {
     const { status: getStatusColor, categoryColor: getCategoryColor, clock: CLOCK_WINDOW_COLOR } = PLOT_COLORS;
+    const { names } = useGameNames();
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const width = useElementWidth(canvasRef);
     const [hovered, setHovered] = useState<SerializableStateTransition | null>(null);
@@ -170,13 +172,14 @@ function TimelineBar({ transitions, totalDuration, height, entityType, viewMode,
         ? getStatusLabel(transition.to_status)
         : getCategoryLabel(statusToCategory(entityType, transition.to_status));
 
+    const reason = hovered === null ? null : formatTransitionReason(hovered.reason);
     return (
         <Tooltip
             open={hovered !== null}
             followCursor
             arrow
             placement="top"
-            title={hovered ? (
+            title={hovered && reason ? (
                 <Box>
                     <Typography variant="body2" sx={{ fontWeight: 'bold', mb: 0.5 }}>
                         {statusLabel(hovered)}
@@ -188,7 +191,7 @@ function TimelineBar({ transitions, totalDuration, height, entityType, viewMode,
                         Tick {hovered.tick} ({hovered.duration_ticks} ticks)
                     </Typography>
                     <Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
-                        {formatTransitionReason(hovered.reason).icon} {formatTransitionReason(hovered.reason).text}
+                        {reason.icon} {nameQualifiedItemsInText(names, reason.text)}
                     </Typography>
                 </Box>
             ) : ''}

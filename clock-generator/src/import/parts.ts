@@ -4,6 +4,8 @@ import type { MachineConfiguration } from "../config/schema";
 import { refusalOfSetpoint } from "../config/setpoint-check";
 import { readRecipeSetpointAsItem } from "../config/setpoint-item";
 import { pastedMachineFacts } from "../config/suggested-target";
+import { recipeItemQuality } from "../data/item-key";
+import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
 import { setpointOutputOfRecipe } from "../data/setpoint-output";
 import type { BlueprintEntityRead } from "./blueprint-entities";
 import { burnerFuelsOf } from "./burner-fuels";
@@ -171,7 +173,7 @@ export function terminalProductsOf(
     for (const { entity_number: number, machine, facts } of producers) {
         const recipe = data.recipe[machine.recipe];
         if (recipe === undefined) continue;
-        const supported = setpointOutputOfRecipe(recipe);
+        const supported = setpointOutputOfRecipe(recipeWithItemQuality(recipe, recipeItemQuality(machine)));
         // A fluid setpoint uses the paste's fluid selector and has no item route to cut.
         if (supported.kind === "output" && supported.product_kind === "fluid") continue;
         for (const output of facts.outputs ?? []) {
@@ -362,9 +364,20 @@ function cutLanesOf(
         const line = lineOf.get(pickup.piece);
         if (line === undefined) continue;
         const end = geometry.ends.find(e => e.inserter === pickup.inserter)?.sink;
-        const recipe = end?.target === "machine" ? (flows.machines.find(m => m.entity_number === end.entity_number)?.recipe ?? entities.find(e => e.entity_number === end.entity_number)?.recipe) : undefined;
-        // the data's empty recipe holds an empty object for its list
-        const listed = recipe ? data.recipe[recipe]?.ingredients : undefined;
+        const found = end?.target === "machine" ? flows.machines.find(m => m.entity_number === end.entity_number) : undefined;
+        const read = end?.target === "machine" ? entities.find(e => e.entity_number === end.entity_number) : undefined;
+        const recipe = found?.recipe ?? read?.recipe;
+        const source = recipe ? data.recipe[recipe] : undefined;
+        const quality = found?.quality ?? read?.recipe_quality;
+        // The data's empty recipe holds an empty object for its list.
+        let listed = source?.ingredients;
+        if (source !== undefined && quality !== undefined && quality !== "normal") {
+            try {
+                listed = recipeWithItemQuality(source, recipeItemQuality({ use_recipe_quality: true, recipe_quality: quality })).ingredients;
+            } catch {
+                listed = undefined;
+            }
+        }
         const entries = Array.isArray(listed) ? listed : [];
         const ingredients = new Set(entries.map(i => i.name));
         const filter = filters.get(pickup.inserter);

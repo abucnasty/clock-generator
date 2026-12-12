@@ -9,11 +9,11 @@
  *
  * Tiles, directions and lanes are as in `world.ts`.
  */
-import type { BlueprintEntityRead, FilterRead } from "./blueprint-entities";
-import { ITEM_QUALITIES, itemKey } from "../data/item-key";
+import type { BlueprintEntityRead } from "./blueprint-entities";
+import { ITEM_QUALITIES, itemKey, parseItemKey } from "../data/item-key";
 import { soleFuelOf } from "./burner-fuels";
 import type { BuildGeometry, InserterEnds } from "./geometry";
-import type { LaneFeedConflict, LaneItemQuestionReason, RequesterBlocker, SiloBeltQualityProblem } from "./outcome";
+import type { LaneFeedConflict, LaneItemQuestionReason, MixedLaneCause, PasteFilterCause, RequesterBlocker } from "./outcome";
 import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, prototypeVectorOf, tileOf, turnedVector } from "./world";
 
 /** A vector as the game data writes it: a pair, or an object with x and y */
@@ -31,6 +31,7 @@ export type FlowsData = {
     /** A resource's category (`basic-solid` where the data leaves it out) and what it gives when mined */
     resources: Readonly<Record<string, { category?: string; minable: { result?: string; results?: readonly FlowsEntry[] } }>>;
     recipes: Readonly<Record<string, { categories: readonly string[]; ingredients: readonly FlowsEntry[]; results: readonly FlowsEntry[] }>>;
+    recipeForQuality?: (recipe: string, quality: ItemQuality) => FlowsData["recipes"][string] | undefined;
     /**
      * A crafting machine's type and crafting categories; a recycler also holds where it places its results, and a machine
      * with a burner the items it burns (`burner-fuels.ts`)
@@ -95,7 +96,7 @@ export type RecipeHow = "blueprint" | "ore" | "input" | "output";
  * A furnace's or recycler's recipe, and how it was found (`via` is the ore or the item it took the recipe from; for
  * `output`, the item it makes that its output inserters take)
  */
-export type MachineRecipe = { entity_number: number; recipe: string | null; how: RecipeHow | null; via?: string };
+export type MachineRecipe = { entity_number: number; recipe: string | null; how: RecipeHow | null; via?: string; quality?: ItemQuality };
 
 export type ChestFlow = { entity_number: number; items: string[]; requester?: true };
 
@@ -235,7 +236,13 @@ function reaches(polygon: readonly Point[], tile: Tile, reach: number): boolean 
 }
 
 type Tag = "infinity-loader" | "drop-lane-outside-pin";
-type Found = { how: RecipeHow; recipe: string; via?: string };
+type ItemQuality = (typeof ITEM_QUALITIES)[number];
+type Found = { how: RecipeHow; recipe: string; via?: string; quality?: ItemQuality };
+
+export function decodedItemKey(item: string, quality: string): string | undefined {
+    const known = ITEM_QUALITIES.find(value => value === quality);
+    return known === undefined || item.includes("/") ? undefined : itemKey(item, known);
+}
 
 const laneKey = (piece: number, lane: number) => `${piece}:${lane}`;
 
@@ -261,14 +268,15 @@ type Solved = {
     fills: ReadonlyMap<string, string>;
     conflicts: ReadonlyMap<string, LaneFeedConflict>;
     internalItems: () => ReadonlySet<string>;
+    mixedLanes: MixedLaneCause[];
+    siloFilterMismatch?: number;
 };
 
 interface InserterFilter {
     items: string[];
     blacklist: boolean;
     missingItem: boolean;
-    saved?: readonly FilterRead[];
-    savedBlacklist?: boolean;
+    causes: PasteFilterCause[];
 }
 
 export function resolveInserterFilters(
@@ -280,17 +288,25 @@ export function resolveInserterFilters(
         if (resolved.has(e.entity_number)) continue;
         const saved = e.use_filters ? [...e.filters].sort((a, b) => a.index - b.index) : [];
         const edited = e.control_behavior?.circuit_set_filters === true ? edits?.[e.entity_number] : undefined;
+        const mode = e.filter_mode === "blacklist" ? "blacklist" : "whitelist";
+        const causes: PasteFilterCause[] = [];
         const items = edited === undefined ? saved.flatMap(row => {
-            const name = row.item;
-            if (!name) return [];
-            if (e.filter_mode !== "blacklist" || name.includes("/")) return [name];
-            return ITEM_QUALITIES.filter(quality => matchesFilterQuality(row, quality)).map(quality => itemKey(name, quality));
+            if (!row.item) return [];
+            const key = decodedItemKey(row.item, row.quality);
+            if (key !== undefined && (row.comparator ?? "=") === "=") return [key];
+            causes.push({
+                code: key === undefined ? "filter-quality" : "filter-comparator",
+                entity_number: e.entity_number, index: row.index, item: row.item, quality: row.quality,
+                ...(row.comparator !== undefined && { comparator: row.comparator }),
+                mode,
+            });
+            return [];
         }) : [...edited];
         resolved.set(e.entity_number, {
             items,
-            blacklist: items.length > 0 && e.filter_mode === "blacklist",
+            blacklist: items.length > 0 && mode === "blacklist",
             missingItem: !edited?.some(Boolean) && saved.some(f => !f.item),
-            ...(edited === undefined && saved.length > 0 && { saved, savedBlacklist: e.filter_mode === "blacklist" }),
+            causes,
         });
     }
     return resolved;
@@ -304,38 +320,6 @@ export function filterLetsThrough(filter: InserterFilter | undefined, item: stri
 /** Prototype-compatible fuels that a taker's effective filter allows. */
 export function allowedBurnerFuels(fuels: readonly string[], filter: InserterFilter | undefined): string[] {
     return fuels.filter(item => filterLetsThrough(filter, item));
-}
-
-/** Match the saved filter where the import knows a route's item quality. */
-function qualityFilterLetsThrough(filter: InserterFilter | undefined, item: string, quality: string): boolean {
-    if (!filter?.saved) return filterLetsThrough(filter, item);
-    const matches = filter.saved.some(row => (!row.item || row.item === item) && matchesFilterQuality(row, quality));
-    return matches !== filter.savedBlacklist;
-}
-
-/** An unknown filter is distinct from a known filter that does not match. */
-function matchesFilterQuality(filter: FilterRead, quality: string): boolean | undefined {
-    if (filter.quality === "quality-unknown") return true;
-    const itemLevel = ITEM_QUALITIES.findIndex(name => name === quality);
-    const filterLevel = ITEM_QUALITIES.findIndex(name => name === filter.quality);
-    if (itemLevel < 0 || filterLevel < 0) return undefined;
-    switch (filter.comparator ?? "=") {
-        case "=": return itemLevel === filterLevel;
-        case "<": return itemLevel < filterLevel;
-        case "≤": case "<=": return itemLevel <= filterLevel;
-        case ">": return itemLevel > filterLevel;
-        case "≥": case ">=": return itemLevel >= filterLevel;
-        case "≠": case "!=": return itemLevel !== filterLevel;
-        default: return undefined;
-    }
-}
-
-function requesterFilterLetsThrough(filter: InserterFilter | undefined, item: string): boolean {
-    if (!filter?.saved) return filterLetsThrough(filter, item);
-    const matching = filter.saved.filter(row => !row.item || row.item === item).map(row => matchesFilterQuality(row, "normal"));
-    // An unknown comparator or quality cannot establish a supported route.
-    if (matching.includes(undefined)) return false;
-    return matching.includes(true) !== filter.savedBlacklist;
 }
 
 function requestsOf(chest: BlueprintEntityRead, itemNames: ReadonlySet<string>): Set<string> | RequesterBlocker {
@@ -542,7 +526,8 @@ export function flowsOf(
     internal_items: ReadonlySet<string>;
     requester_blockers: RequesterBlocker[];
     outside_feed_keys: ReadonlySet<string>;
-    silo_belt_quality_problem?: { problem: SiloBeltQualityProblem; entity_number: number };
+    mixed_lanes: MixedLaneCause[];
+    silo_filter_mismatch?: number;
 } {
     const reads = new Map<number, BlueprintEntityRead>();
     for (const e of entities) if (!reads.has(e.entity_number)) reads.set(e.entity_number, e);
@@ -554,8 +539,9 @@ export function flowsOf(
         return placed ? (placed.prototype ?? own(data.entity_types, placed.name) ?? null) : null;
     };
     const isItem = (entry: FlowsEntry) => entry.type === undefined || entry.type === "item";
-    const itemsOf = (recipe: string, field: "ingredients" | "results"): Set<string> => {
-        const row = own(data.recipes, recipe);
+    const itemsOf = (recipe: string, field: "ingredients" | "results", quality?: ItemQuality): Set<string> => {
+        const row = quality === undefined || quality === "normal" || !data.recipeForQuality
+            ? own(data.recipes, recipe) : data.recipeForQuality(recipe, quality);
         return new Set(listOf(row?.[field]).filter(isItem).map((x) => x.name));
     };
 
@@ -574,29 +560,42 @@ export function flowsOf(
         return filter?.items.length && !filter.blacklist ? new Set(filter.items) : null;
     };
     const lets = (ins: { n: number }, item: string): boolean => filterLetsThrough(filters.get(ins.n), item);
-    const infinityFilters = (n: number): Set<string> => new Set((reads.get(n)?.infinity?.filters ?? []).map((f) => f.item));
+    const infinityFilters = (n: number): Set<string> => new Set((reads.get(n)?.infinity?.filters ?? []).flatMap(f => {
+        const key = decodedItemKey(f.item, f.quality);
+        return key === undefined ? [] : [key];
+    }));
     /** The slot filters of a chest: a wagon's or a car's `inventory.filters` (no `use_filters`) and an infinity chest's */
     const slotFilters = (n: number): Set<string> => {
         const set = infinityFilters(n);
-        for (const f of reads.get(n)?.inventory?.filters ?? []) if (f.item !== undefined) set.add(f.item);
+        for (const f of reads.get(n)?.inventory?.filters ?? []) {
+            if (f.item === undefined || (f.comparator ?? "=") !== "=") continue;
+            const key = decodedItemKey(f.item, f.quality);
+            if (key !== undefined) set.add(key);
+        }
         return set;
     };
-    const blueprintRecipes = new Map<number, string>();
+    const blueprintRecipes = new Map<number, Found>();
     for (const e of world.entities) {
         if (e.kind !== "machine" && e.prototype !== "rocket-silo") continue;
-        const recipe = reads.get(e.entity_number)?.recipe;
-        if (recipe !== undefined && recipe !== "" && !circuitRecipe.has(e.entity_number)) blueprintRecipes.set(e.entity_number, recipe);
+        const read = reads.get(e.entity_number);
+        const recipe = read?.recipe;
+        if (recipe === undefined || recipe === "" || circuitRecipe.has(e.entity_number)) continue;
+        const quality = ITEM_QUALITIES.find(value => value === read?.recipe_quality) ?? "normal";
+        blueprintRecipes.set(e.entity_number, { recipe, how: "blueprint", ...(quality !== "normal" && { quality }) });
     }
 
     const categoriesOf = (machine: string): Set<string> => new Set(listOf(own(data.crafting_machines, machine)?.crafting_categories));
     /** The recipes of a machine's crafting categories whose one item ingredient is `item` */
     const furnaceRecipes = (machine: string, item: string): string[] => {
+        const parsed = parseItemKey(item);
+        if (parsed === null) return [];
         const categories = categoriesOf(machine);
         const found: string[] = [];
         for (const [name, recipe] of Object.entries(data.recipes)) {
             if (!listOf(recipe.categories).some((c) => categories.has(c))) continue;
             const ingredients = listOf(recipe.ingredients).filter(isItem).map((x) => x.name);
-            if (ingredients.length === 1 && ingredients[0] === item) found.push(name);
+            if (ingredients.length === 1 && ingredients[0] === parsed.name
+                && itemsOf(name, "ingredients", parsed.quality).has(item)) found.push(name);
         }
         return found;
     };
@@ -669,7 +668,7 @@ export function flowsOf(
         const placed = world.entity(target)!;
         const recipe = blueprintRecipes.get(target);
         if (placed.kind === "machine" && recipe !== undefined) {
-            return { candidates, final: intersect(candidates, itemsOf(recipe, "ingredients")), steps: ["set-recipe"] };
+            return { candidates, final: intersect(candidates, itemsOf(recipe.recipe, "ingredients", recipe.quality)), steps: ["set-recipe"] };
         }
         const isFurnace = placed.prototype === "furnace";
         if (placed.kind === "machine" && !isFurnace) return { candidates, final: new Set(), steps: [] };
@@ -682,7 +681,7 @@ export function flowsOf(
             const sink = ins.sink;
             const sinkRecipe = sink && sink.target === "machine" ? blueprintRecipes.get(sink.entity_number) : undefined;
             if (sinkRecipe !== undefined) {
-                const ingredients = itemsOf(sinkRecipe, "ingredients");
+                const ingredients = itemsOf(sinkRecipe.recipe, "ingredients", sinkRecipe.quality);
                 for (const x of wl ? intersect(ingredients, wl) : ingredients) nextMachine.add(x);
             }
             if (sink && sink.target === "chest") for (const x of slotFilters(sink.entity_number)) filters.add(x);
@@ -814,60 +813,6 @@ export function flowsOf(
 
     const siloTakers = inserters.filter(ins => ins.source?.target === "belt" && ins.sink?.target === "chest"
         && protoOf(ins.sink.entity_number) === "rocket-silo");
-    let siloBeltQualityProblem: { problem: SiloBeltQualityProblem; entity_number: number } | undefined;
-    if (siloTakers.length > 0) {
-        type Feed = { item: string; quality: string; actual: boolean; flattened: boolean };
-        const atPickup = new Map<number, Feed[]>();
-        const trackFeed = (piece: BeltPiece, lane: number, feed: Feed[]) => {
-            if (feed.length === 0) return;
-            walkLane(piece, lane, new Set(), (_, reached) => {
-                const existing = atPickup.get(reached.entity_number);
-                if (existing) existing.push(...feed);
-                else atPickup.set(reached.entity_number, [...feed]);
-            });
-        };
-        const stockOf = (chest: number, filter?: InserterFilter): Feed[] => (reads.get(chest)?.infinity?.filters ?? []).map(row => ({
-            item: row.item, quality: row.quality,
-            actual: qualityFilterLetsThrough(filter, row.item, row.quality), flattened: filterLetsThrough(filter, row.item),
-        }));
-        for (const ins of inserters) {
-            if (ins.source?.target !== "chest" || ins.sink?.target !== "belt") continue;
-            const piece = world.piece(ins.sink.entity_number);
-            const landing = piece && world.laneOfDrop(ins.drop, piece, ins.mirror);
-            if (piece && landing) trackFeed(piece, landing.line, stockOf(ins.source.entity_number, filters.get(ins.n)));
-        }
-        for (const piece of world.pieces) {
-            if (piece.kind !== "loader" || piece.end !== "output" || piece.loader?.chest == null) continue;
-            const feed = stockOf(piece.loader.chest);
-            for (const next of world.lineAfter(piece)) for (const lane of [1, 2]) trackFeed(next, lane, feed);
-        }
-        for (const ins of siloTakers) {
-            const filter = filters.get(ins.n);
-            const feeds = atPickup.get(ins.source!.entity_number) ?? [];
-            let problem: SiloBeltQualityProblem | undefined;
-            for (const { item, quality, actual, flattened } of feeds) {
-                const carries = actual && qualityFilterLetsThrough(filter, item, quality);
-                const bareCarries = flattened && filterLetsThrough(filter, item);
-                if (quality !== "normal" && (carries || bareCarries)) {
-                    problem = "silo-belt-item-quality";
-                    break;
-                }
-                if (carries !== bareCarries) problem = "silo-belt-filter-quality-mismatch";
-            }
-            // On a belt with no known feed, a qualified whitelist can itself supply the inferred bare item.
-            if (feeds.length === 0 && filter?.savedBlacklist === false && filter.saved?.some(row =>
-                row.item !== undefined && filterLetsThrough(filter, row.item)
-                && !qualityFilterLetsThrough(filter, row.item, "normal")
-                && ITEM_QUALITIES.slice(1).some(quality => qualityFilterLetsThrough(filter, row.item!, quality)))) {
-                problem = "silo-belt-item-quality";
-            }
-            if (problem !== undefined) {
-                siloBeltQualityProblem = { problem, entity_number: ins.n };
-                break;
-            }
-        }
-    }
-
     // A wired recipe leaves the drop's item unknown on every lane it reaches, including on its own line.
     const wiredReach = new Set<string>();
     const wiredReachOther = new Set<string>();
@@ -909,6 +854,7 @@ export function flowsOf(
         const lane = new Map<string, Set<string>>();
         // What drops and loaders put on each lane. Local answers and inferred items are separate.
         const dropped = new Map<string, Set<string>>();
+        const provenFeeds = new Map<string, Set<string>>();
         const knownFeeds = new Map<string, Map<string, LaneFeedConflict>>();
         const rememberFeed = (key: string, item: string, source: LaneFeedConflict["source"], entity_number: number) => {
             const feeds = knownFeeds.get(key) ?? new Map<string, LaneFeedConflict>();
@@ -945,7 +891,7 @@ export function flowsOf(
             }
         };
 
-        for (const [n, r] of blueprintRecipes) recipe.set(n, { how: "blueprint", recipe: r });
+        for (const [n, r] of blueprintRecipes) recipe.set(n, r);
 
         // a drill's ore: by the rule or by an answer
         const oreOf = new Map<number, { item: string; steps: OreStep[] }>();
@@ -993,11 +939,11 @@ export function flowsOf(
 
         const products = (n: number): Set<string> | null => {
             const r = recipe.get(n);
-            return r ? itemsOf(r.recipe, "results") : null;
+            return r ? itemsOf(r.recipe, "results", r.quality) : null;
         };
         const ingredients = (n: number): Set<string> | null => {
             const r = recipe.get(n);
-            return r ? itemsOf(r.recipe, "ingredients") : null;
+            return r ? itemsOf(r.recipe, "ingredients", r.quality) : null;
         };
         const beltItems = (n: number): Set<string> | null => {
             const set = new Set<string>();
@@ -1010,7 +956,7 @@ export function flowsOf(
             if (src.target === "machine") return products(src.entity_number);
             if (src.target === "chest") {
                 const requested = requesterStock.get(src.entity_number);
-                if (requested !== undefined) return new Set([...requested].filter(item => requesterFilterLetsThrough(filters.get(ins.n), item)));
+                if (requested !== undefined) return new Set([...requested].filter(item => lets(ins, item)));
                 if (protoOf(src.entity_number) === "infinity-container") {
                     const f = infinityFilters(src.entity_number);
                     if (f.size > 0) return f;
@@ -1018,7 +964,8 @@ export function flowsOf(
                     const item = latched.get(src.entity_number);
                     return item === undefined ? null : new Set(lets(ins, item) ? [item] : []);
                 }
-                return chest.get(src.entity_number) ?? null;
+                const slots = slotFilters(src.entity_number);
+                return slots.size > 0 ? slots : chest.get(src.entity_number) ?? null;
             }
             return world.piece(src.entity_number) ? beltItems(src.entity_number) : null;
         };
@@ -1139,7 +1086,7 @@ export function flowsOf(
          * inserter or one drops into what takes any item. What an inserter takes: the ingredients of a machine with a
          * recipe, or the filter items of a chest, met with its whitelist
          */
-        const outputFits = (furnace: PlacedEntity): { recipe: string; via: string }[] | null => {
+        const outputFits = (furnace: PlacedEntity): { recipe: string; via: string; quality?: ItemQuality }[] | null => {
             const takes: Set<string>[] = [];
             for (const ins of inserters) {
                 if (ins.source?.target !== "machine" || ins.source.entity_number !== furnace.entity_number) continue;
@@ -1156,19 +1103,23 @@ export function flowsOf(
             }
             if (takes.length === 0) return null;
             const categories = categoriesOf(furnace.name);
-            const fits: { recipe: string; via: string }[] = [];
+            const fits: { recipe: string; via: string; quality?: ItemQuality }[] = [];
+            const qualities = new Set([...takes[0]].map(item => parseItemKey(item)?.quality ?? "normal"));
             for (const name of Object.keys(data.recipes).sort(compareText)) {
                 const row = data.recipes[name];
                 if (!listOf(row.categories).some((c) => categories.has(c))) continue;
                 if (listOf(row.ingredients).filter(isItem).length !== 1) continue;
-                const made = sortedOf(itemsOf(name, "results")).filter((x) => takes.every((set) => set.has(x)));
-                if (made.length > 0) fits.push({ recipe: name, via: made[0] });
+                for (const quality of qualities) {
+                    const made = sortedOf(itemsOf(name, "results", quality)).find(x => takes.every(set => set.has(x)));
+                    if (made !== undefined) fits.push({ recipe: name, via: made, ...(quality !== "normal" && { quality }) });
+                }
             }
             return fits;
         };
 
-        /** Puts items on a lane of a piece and on every lane that lane runs onto */
-        const push = (piece: BeltPiece, l: number, items: ReadonlySet<string>, mark: Tag | null, source: LaneFeedConflict["source"], entity: number) =>
+        /** Puts items on a lane of a piece and on every lane that lane runs onto. */
+        const push = (piece: BeltPiece, l: number, items: ReadonlySet<string>, mark: Tag | null,
+            source: LaneFeedConflict["source"], entity: number, proven: boolean) => {
             walkLane(piece, l, new Set(), (key, reached) => {
                 grow(laneSet(key), items);
                 let own = dropped.get(key);
@@ -1178,6 +1129,14 @@ export function flowsOf(
                 if (line !== undefined && fuelTakers.has(line)) for (const item of items) rememberFeed(key, item, source, entity);
                 if (mark) tag(key, mark);
             });
+            if (!proven) return;
+            walkLane(piece, l, new Set(), (key, reached) => {
+                if (reached.kind === "splitter" && reads.get(reached.entity_number)?.filter !== undefined) return false;
+                const known = provenFeeds.get(key) ?? new Set<string>();
+                grow(known, items);
+                provenFeeds.set(key, known);
+            });
+        };
 
         for (;;) {
             const before = changes;
@@ -1190,7 +1149,12 @@ export function flowsOf(
                 if (!hand || hand.size !== 1) continue;
                 const landing = world.laneOfDrop(ins.drop, piece, ins.mirror);
                 if (!landing) continue;
-                push(piece, landing.line, hand, landing.mark !== null && dropBasis.get(ins.n) === "unread" ? "drop-lane-outside-pin" : null, "inserter", ins.n);
+                const [item] = hand;
+                const source = ins.source;
+                const proven = source !== null && (source.target === "machine" && products(source.entity_number)?.has(item) === true
+                    || source.target === "chest" && (slotFilters(source.entity_number).has(item) || requesterStock.get(source.entity_number)?.has(item) === true)
+                    || source.target === "belt" && PHYSICAL_LANES.some(lane => provenFeeds.get(laneKey(source.entity_number, lane))?.has(item) === true));
+                push(piece, landing.line, hand, landing.mark !== null && dropBasis.get(ins.n) === "unread" ? "drop-lane-outside-pin" : null, "inserter", ins.n, proven);
             }
             // loaders taking out of an infinity chest onto a belt: the chest's filter items on both lanes of what follows
             for (const piece of world.pieces) {
@@ -1198,9 +1162,10 @@ export function flowsOf(
                 if (protoOf(piece.loader.chest) !== "infinity-container") continue;
                 const f = infinityFilters(piece.loader.chest);
                 if (f.size === 0) continue;
-                for (const next of world.lineAfter(piece)) for (const l of PHYSICAL_LANES) push(next, l, f, "infinity-loader", "loader", piece.entity_number);
+                for (const next of world.lineAfter(piece)) for (const l of PHYSICAL_LANES) push(next, l, f, "infinity-loader", "loader", piece.entity_number, true);
             }
-            // buffer chests and furnaces, from their inserters
+            // Read all offers before assigning a furnace recipe, including offers from separate arms.
+            const furnaceOffers = new Map<number, Set<string>>();
             for (const ins of inserters) {
                 const { sink, source } = ins;
                 const hand = handItems(ins);
@@ -1209,13 +1174,10 @@ export function flowsOf(
                     let give = sourceItems(ins);
                     const wl = requesterPickup(ins) ? null : whitelist(ins.n);
                     if (wl) give = give === null ? wl : intersect(give, wl);
-                    if (give && give.size === 1) {
-                        const item = [...give][0];
-                        const found = furnaceRecipes(sink.name, item);
-                        if (found.length === 1) {
-                            recipe.set(sink.entity_number, { how: "input", recipe: found[0], via: item });
-                            changes += 1;
-                        }
+                    if (give !== null) {
+                        const offered = furnaceOffers.get(sink.entity_number) ?? new Set<string>();
+                        for (const item of give) if (lets(ins, item)) offered.add(item);
+                        furnaceOffers.set(sink.entity_number, offered);
                     }
                 }
                 if (source?.target === "chest" && !requesterStock.has(source.entity_number) && protoOf(source.entity_number) !== "infinity-container") {
@@ -1225,15 +1187,27 @@ export function flowsOf(
                     else if (accepts && accepts.size === 1) grow(chestSet(source.entity_number), accepts);
                 }
             }
+            for (const [number, offered] of furnaceOffers) {
+                if (offered.size !== 1) continue;
+                const [item] = offered;
+                const found = furnaceRecipes(world.entity(number)!.name, item);
+                if (found.length !== 1) continue;
+                const quality = parseItemKey(item)?.quality;
+                recipe.set(number, { how: "input", recipe: found[0], via: item,
+                    ...(quality !== undefined && quality !== "normal" && { quality }) });
+                changes += 1;
+            }
             // once nothing that reaches a furnace gives more, the output rule: each furnace that one recipe fits makes it
             if (changes === before) {
                 for (const furnace of smelters) {
                     if (recipe.has(furnace.entity_number)) continue;
+                    const offered = furnaceOffers.get(furnace.entity_number);
+                    if (offered !== undefined && offered.size > 1 && [...offered].some(item => item.includes("/"))) continue;
                     // a furnace fed from a belt-fed infinity chest not yet settled waits for the chest's item
                     if (inserters.some((ins) => ins.sink?.entity_number === furnace.entity_number && waitsOnChest(ins))) continue;
                     const fits = outputFits(furnace);
                     if (fits === null || fits.length !== 1) continue;
-                    recipe.set(furnace.entity_number, { how: "output", recipe: fits[0].recipe, via: fits[0].via });
+                    recipe.set(furnace.entity_number, { ...fits[0], how: "output" });
                     changes += 1;
                 }
             }
@@ -1275,7 +1249,7 @@ export function flowsOf(
             const fits = outputFits(furnace);
             if (fits !== null && fits.length > 1) {
                 const set = new Set<string>();
-                for (const fit of fits) for (const x of itemsOf(fit.recipe, "ingredients")) set.add(x);
+                for (const fit of fits) for (const x of itemsOf(fit.recipe, "ingredients", fit.quality)) set.add(x);
                 fitIngredients.set(furnace.entity_number, set);
             } else noProduct.push(furnace.entity_number);
         }
@@ -1403,6 +1377,7 @@ export function flowsOf(
         const lanes: LaneFlow[] = [];
         const unread: UnreadFlow[] = [];
         const questions: FlowQuestion[] = [];
+        const mixedLanes: MixedLaneCause[] = [];
         for (const line of readLines) {
             const pickupPieces = line.pickups.map((p) => p.piece);
             const waiting = waitsForDrill(line);
@@ -1412,6 +1387,7 @@ export function flowsOf(
                 const c = whitelist(ins.n) ?? sinkAccepts(ins) ?? (ins.sink ? fitIngredients.get(ins.sink.entity_number) : undefined);
                 if (c) for (const x of c) if (lets(ins, x)) takers.add(x);
             }
+            const filteredSilo = pickupArms.some(ins => siloTakers.includes(ins) && [...(whitelist(ins.n) ?? [])].some(item => item.includes("/")));
             const fuel = fuelTakers.get(line.first) ?? [];
             const fuels = new Set(fuel.flatMap(taker => taker.fuels));
             const fuelPieces = new Set(fuel.map(taker => taker.piece));
@@ -1419,6 +1395,29 @@ export function flowsOf(
             const fed = line.pieces.some((p) => [1, 2].some((l) => (dropped.get(laneKey(p, l))?.size ?? 0) > 0));
             for (const l of [1, 2] as const) {
                 const key = `lane-item:${line.first}:${l}`;
+                const mixed = new Map<string, { items: Set<string>; pieces: number[] }>();
+                for (const piece of line.pieces) {
+                    const known = provenFeeds.get(laneKey(piece, l));
+                    if (known === undefined || known.size < 2) continue;
+                    const byItem = new Map<string, string[]>();
+                    for (const item of known) {
+                        const parsed = parseItemKey(item);
+                        if (parsed === null) continue;
+                        const group = byItem.get(parsed.name) ?? [];
+                        group.push(item);
+                        byItem.set(parsed.name, group);
+                    }
+                    for (const [name, items] of byItem) {
+                        if (items.length < 2) continue;
+                        const cause = mixed.get(name) ?? { items: new Set<string>(), pieces: [] };
+                        for (const item of items) cause.items.add(item);
+                        cause.pieces.push(piece);
+                        mixed.set(name, cause);
+                    }
+                }
+                for (const { items, pieces } of mixed.values()) {
+                    mixedLanes.push({ code: "mixed-quality-lane", entity_number: line.first, lane: l, items: sortedOf(items), pieces });
+                }
                 const answer = applied.get(key);
                 const union = (pieces: readonly number[]) => {
                     const set = new Set<string>();
@@ -1512,7 +1511,8 @@ export function flowsOf(
                 const row: LaneFlow = { line: line.first, lane: l, items: sortedOf(items), source, waiting: wait, read_at: readAt, ...(unreadDrop && { unread_drop: true as const }),
                     ...(unsettled && { unsettled: true as const }), ...(awaitsDrillOre && { awaits_drill_ore: true as const }) };
                 lanes.push(row);
-                const askItem = unreadDrop ? askWired : items.size !== 1;
+                const needsSiloLane = filteredSilo && !fed && !applied.has(`lane-item:${line.first}:${3 - l}`);
+                const askItem = unreadDrop ? askWired : items.size !== 1 || needsSiloLane;
                 if (source !== "answered" && source !== "other-lane" && !wait && (fuelQuestion || askItem)) {
                     questions.push({ type: "lane-item", key, subject: { entity_number: line.first, lane: l }, candidates: sortedOf(items),
                         ...(fuelQuestion ? { reason: "fuel" } : outsideFeed ? { reason: "outside-feed" } : {}),
@@ -1569,7 +1569,7 @@ export function flowsOf(
             .map((e) => {
                 const found = recipe.get(e.entity_number);
                 return found
-                    ? { entity_number: e.entity_number, recipe: found.recipe, how: found.how, ...(found.via !== undefined ? { via: found.via } : {}) }
+                    ? { entity_number: e.entity_number, recipe: found.recipe, how: found.how, ...(found.via !== undefined ? { via: found.via } : {}), ...(found.quality !== undefined && { quality: found.quality }) }
                     : { entity_number: e.entity_number, recipe: null, how: null };
             });
         // a belt-fed infinity chest holds its one item, or none: a drill's ore put into one with no item is not its item
@@ -1612,7 +1612,15 @@ export function flowsOf(
             no_product: noProduct.sort((a, b) => a - b),
             drop_hands,
         };
-        return { flows, fills, conflicts, internalItems };
+        const siloFilterMismatch = siloTakers.find(ins => {
+            const filter = filters.get(ins.n);
+            if (!filter?.items.length || filter.blacklist || filter.causes.length > 0) return false;
+            const piece = ins.source!.entity_number;
+            const feeds = PHYSICAL_LANES.flatMap(lane => [...(provenFeeds.get(laneKey(piece, lane)) ?? [])]);
+            const bases = new Set(filter.items.map(item => parseItemKey(item)?.name));
+            return feeds.some(item => bases.has(parseItemKey(item)?.name)) && !feeds.some(item => lets(ins, item));
+        })?.n;
+        return { flows, fills, conflicts, internalItems, mixedLanes, siloFilterMismatch };
     }
 
     // an answer counts only for a key that is asked; one answer can make another key appear, so this repeats until none is added.
@@ -1638,7 +1646,7 @@ export function flowsOf(
         const outside = new Set(solved.flows.questions.filter(q => q.reason === "outside-feed").map(q => q.key));
         const added = solved.flows.questions.map(q => q.key)
             .filter(key => !applied.has(key) && !rejected.has(key) && typeof own(answers, key) === "string"
-                && (!outside.has(key) || (answers[key].trim() !== "" && catalog.has(answers[key]))))
+                && (!outside.has(key) || (answers[key].trim() !== "" && catalog.has(parseItemKey(answers[key])?.name ?? ""))))
             .sort(compareText);
         const settled = solved.fills.size === filled.size && [...solved.fills].every(([key, item]) => filled.get(key) === item);
         const state = JSON.stringify([[...applied], [...solved.fills], added]);
@@ -1648,7 +1656,8 @@ export function flowsOf(
                 internal_items: solved.internalItems(),
                 requester_blockers: requesterBlockers,
                 outside_feed_keys: new Set([...answeredOutside, ...outside]),
-                ...(siloBeltQualityProblem !== undefined && { silo_belt_quality_problem: siloBeltQualityProblem }),
+                mixed_lanes: solved.mixedLanes,
+                silo_filter_mismatch: solved.siloFilterMismatch,
             };
         }
         seen.add(state);

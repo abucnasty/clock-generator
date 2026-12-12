@@ -221,3 +221,16 @@ it('reaches a transfer\'s mark with the keyboard and tells what the pointer is t
     }
     expect(focused).toEqual(marks.map(mark => mark.name));
 });
+
+it.each([
+    ['iron-plate/uncommon', 'Picked up full stack of Uncommon iron plate'],
+    ['iron-plate', 'Picked up full stack of iron-plate'],
+])('formats the state timeline hover for %s', async (item, expected) => {
+    const arm = entity('inserter', ['PICKUP']);
+    arm.transitions[0].reason = `Picked up full stack of ${item}`;
+    showStates({ viewMode: 'detailed' }, { total_duration_ticks: 10, entities: [arm] });
+    const canvas = screen.getByRole('img', { name: CHART_NAMES.stateTimeline(arm.label, 1) });
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 20));
+    fireEvent.mouseMove(canvas, { clientX: 30 });
+    expect((await screen.findByRole('tooltip')).textContent).toContain(expected);
+});

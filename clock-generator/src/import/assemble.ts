@@ -14,6 +14,8 @@ import type { OutputLines, OutputLinesFallback, OutputLinesGraph, OutputLinesLin
 import type { ResearchBase } from "../config/research-block";
 import { inferSuggestedTarget, suggestedTargetOf } from "../config/suggested-target";
 import { terminalFluidProducts } from "../config/setpoint-check";
+import { parseItemKey } from "../data/item-key";
+import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
 import type { FactorioData } from "../data/factorio-data-types";
 import { beltSpeedOf, laneItemsPerSecond } from "../entities/belt/belt-speed";
 import { applyResearch } from "./apply-research";
@@ -22,7 +24,7 @@ import { burnerFuelsOf } from "./burner-fuels";
 import { decodeBlueprint, type DecodeOutcome } from "./decode";
 import { fluidTopologyOf } from "./fluid-topology";
 import { modeledFluidProducts } from "../config/setpoint-refusal";
-import { flowsOf, knownLaneItem, laneSettledEmpty, resolveInserterFilters, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
+import { decodedItemKey, flowsOf, knownLaneItem, laneSettledEmpty, resolveInserterFilters, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
 import { geometryOf, type Basis, type Based, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from "./geometry";
 import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type InserterId } from "./ids";
 import type { DropLane, DropPosition, GeometryNoteField, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, LayoutNotClocked, NoteCode, NotClockedCode, OutputLine, QuestionKind, ReadKind, RequesterBlocker } from "./outcome";
@@ -83,7 +85,16 @@ export function flowsDataOf(data: FactorioData): FlowsData {
         entity_types: Object.fromEntries(Object.entries(data.entity_footprint ?? {}).map(([name, row]) => [name, row.type])),
         mining_drills: Object.fromEntries(Object.entries(drills).map(([name, row]) => [name, { resource_categories: row.resource_categories, vector_to_place_result: row.vector_to_place_result }])),
         resources: Object.fromEntries(Object.entries(resources).map(([name, row]) => [name, { ...("category" in row && typeof row.category === "string" ? { category: row.category } : {}), minable: row.minable }])),
-        recipes: Object.fromEntries(Object.entries(data.recipe).map(([name, row]) => [name, { categories: row.categories, ingredients: row.ingredients, results: row.results }])),
+        recipes: data.recipe,
+        recipeForQuality: (name, quality) => {
+            const recipe = own(data.recipe, name);
+            if (recipe === undefined) return undefined;
+            try {
+                return recipeWithItemQuality(recipe, quality);
+            } catch {
+                return undefined;
+            }
+        },
         crafting_machines: Object.fromEntries(Object.entries(data.crafting_machine).map(([name, row]) => {
             const burner_fuels = burnerFuelsOf(data, name);
             return [name, {
@@ -517,8 +528,8 @@ function assemble(
         ...(inputs.setpoint?.item !== undefined && { setpoint: { item: inputs.setpoint.item } }) };
     const geometry: BuildGeometry = geometryOf(world, entities, geometryData);
     const flows = flowsOf(world, geometry, entities, flowsInputs, flowsData, inserterFilters);
-    if (cut === undefined && flows.silo_belt_quality_problem !== undefined) {
-        return { kind: "problem", ...flows.silo_belt_quality_problem };
+    if (cut === undefined && flows.silo_filter_mismatch !== undefined) {
+        return { kind: "problem", problem: "silo-belt-filter-quality-mismatch", entity_number: flows.silo_filter_mismatch };
     }
     const speeds: SpeedResult = speedsOf(entities, world, speedData);
     const ids: BuildIds = idsOf(world, entities, geometry, flows, idsData);
@@ -541,15 +552,16 @@ function assemble(
     const endsOf = new Map(geometry.ends.map((e) => [e.inserter, e]));
 
     // ------------------------------------------------ machines
-    const furnaceRecipe = new Map(flows.machines.filter((m) => m.recipe !== null).map((m) => [m.entity_number, m.recipe as string]));
+    const furnaceRecipe = new Map(flows.machines.map(m => [m.entity_number, m]));
     const recipeOfMachine = (n: number): string => {
         const placed = world.entity(n);
-        return (placed?.prototype === "furnace" ? furnaceRecipe.get(n) : entityOf.get(n)?.recipe) ?? "";
+        return (placed?.prototype === "furnace" ? furnaceRecipe.get(n)?.recipe : entityOf.get(n)?.recipe) ?? "";
     };
     const percent = (value: { toDecimal(): number } | undefined): number => (value === undefined ? 0 : value.toDecimal());
     const machines: MachineConfiguration[] = ids.machines.map((m) => {
         const e = entityOf.get(m.entity_number)!;
         const row = speedOf.get(m.entity_number);
+        const recipeQuality = furnaceRecipe.get(m.entity_number)?.quality ?? e.recipe_quality ?? "normal";
         const crafting_speed = row?.crafting_speed?.toDecimal() ?? own(data.crafting_machine, e.name)?.crafting_speed ?? 1;
         return {
             id: m.id,
@@ -559,7 +571,8 @@ function assemble(
             ...(row?.energy_consumption_bonus !== undefined && { energy_consumption_bonus: row.energy_consumption_bonus.toDecimal() }),
             prototype: e.name,
             quality: e.quality as MachineConfiguration["quality"],
-            recipe_quality: (e.recipe_quality ?? "normal") as MachineConfiguration["recipe_quality"],
+            recipe_quality: recipeQuality as MachineConfiguration["recipe_quality"],
+            ...(recipeQuality !== "normal" && { use_recipe_quality: true }),
             position: position(e),
             ...(m.result_target !== null && { result_target: m.result_target }),
         } as MachineConfiguration;
@@ -813,7 +826,11 @@ function assemble(
 
     // ------------------------------------------------ chests (b)
     const slotFiltersOf = (e: BlueprintEntityRead) => itemsOfFilters(e.inventory?.filters, () => notes.add("filter-no-item:inventory", e.entity_number))
-        .map((row) => (BLOCKING_FILTERS.includes(row.item as string) ? { slot: row.index, blocked: true as const } : { slot: row.index, item: row.item as string }));
+        .flatMap((row): NonNullable<Extract<ChestConfig, { type: "car" }>["slot_filters"]> => {
+            if (BLOCKING_FILTERS.includes(row.item!)) return [{ slot: row.index, blocked: true }];
+            const key = (row.comparator ?? "=") === "=" ? decodedItemKey(row.item!, row.quality) : undefined;
+            return key === undefined ? [] : [{ slot: row.index, item: key }];
+        });
     const chests: ChestConfig[] = keptChests.map((c): ChestConfig => {
         const e = entityOf.get(c.entity_number)!;
         if (c.chest_type === "infinity-chest") {
@@ -822,12 +839,15 @@ function assemble(
                 return {
                     type: "infinity-chest",
                     id: c.id,
-                    item_filter: c.items.map(item_name => ({ item_name, request_count: own(data.item, item_name)!.stack_size })),
+                    item_filter: c.items.map(item_name => ({ item_name, request_count: own(data.item, parseItemKey(item_name)?.name ?? "")!.stack_size })),
                     remove_unfiltered_items: false,
                     position: position(e),
                 };
             }
-            const filters = [...(e.infinity?.filters ?? [])].map((f) => ({ item_name: f.item, request_count: f.count ?? 0 })).sort((a, b) => compareText(a.item_name, b.item_name));
+            const filters = (e.infinity?.filters ?? []).flatMap(f => {
+                const key = decodedItemKey(f.item, f.quality);
+                return key === undefined ? [] : [{ item_name: key, request_count: f.count ?? 0 }];
+            }).sort((a, b) => compareText(a.item_name, b.item_name));
             return { type: "infinity-chest", id: c.id, item_filter: filters, remove_unfiltered_items: e.infinity?.remove_unfiltered_items === true, position: position(e) } as ChestConfig;
         }
         if (c.chest_type === "rocket-silo") {
@@ -1092,8 +1112,12 @@ function assemble(
         [machine_id, { direction, mirror }]));
     const build: ImportBuild = {
         kind: "build",
-        paste_causes: cut === undefined && speeds.qualityModuleOwners !== undefined
-            ? qualityModuleCauses(speeds.qualityModuleOwners, world, geometry, flows, flowsData, fluidTopology, pasteNotes) : [],
+        paste_causes: cut === undefined ? [
+            ...qualityModuleCauses(speeds.qualityModuleOwners ?? [], world, geometry, flows, flowsData, fluidTopology, pasteNotes),
+            ...entities.flatMap(e => world.entity(e.entity_number)?.prototype === "inserter"
+                ? inserterFilters.get(e.entity_number)?.causes ?? [] : []),
+            ...flows.mixed_lanes,
+        ] : [],
         ...(missingCircuitRecipes.length > 0 && { missing_circuit_recipes: missingCircuitRecipes }),
         ...(flows.requester_blockers.length > 0 && { requester_blockers: flows.requester_blockers }),
         machines: fluidMachineLayout.size > 0

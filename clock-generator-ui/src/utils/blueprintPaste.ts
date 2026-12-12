@@ -44,10 +44,6 @@ export const BLUEPRINT_PROMPTS: Record<ImportProblem, PastePrompt> = {
         severity: 'error',
         text: 'Labs are not supported yet. This build cannot be clocked.',
     },
-    'silo-belt-item-quality': {
-        severity: 'error',
-        text: 'This belt feeds a rocket silo with an item above normal quality. Only normal-quality belt items are supported for this transfer.',
-    },
     'silo-belt-filter-quality-mismatch': {
         severity: 'error',
         text: "This inserter's filter quality does not match the item on its belt.",
@@ -365,7 +361,22 @@ export const IMPORT_CAUSES_HEADING = 'This paste cannot be imported yet:';
 export const CLOCK_CAUSES_HEADING = 'After import, the clock generator refuses this build:';
 /** The words of each cause that keeps Import off, but the failed ask's and the geometry problem's, which have their own */
 export const IMPORT_CAUSE_WORDS = {
-    qualityModule: (number: number) => `Machine ${number} holds quality modules. Quality chance is not modelled yet.`,
+    paste: (cause: ImportBuild['paste_causes'][number], itemLabel: (item: string) => string): string => {
+        switch (cause.code) {
+            case 'quality-module':
+                return `Machine ${cause.entity_number} holds quality modules. Quality chance is not modelled yet.`;
+            case 'mixed-quality-lane': {
+                const items = new Intl.ListFormat('en', { type: 'conjunction' }).format(cause.items.map(itemLabel));
+                return `Belt ${cause.entity_number}, lane ${cause.lane} carries ${items}. Put each quality on a separate lane.`;
+            }
+            case 'filter-quality':
+                return `The filter on Inserter ${cause.entity_number} names an unknown quality for ${itemLabel(cause.item)}. Choose an exact quality filter.`;
+            case 'filter-comparator': {
+                const key = cause.quality === 'normal' ? cause.item : `${cause.item}/${cause.quality}`;
+                return `The filter on Inserter ${cause.entity_number} uses ${cause.comparator} for ${itemLabel(key)}. Choose an exact quality filter.`;
+            }
+        }
+    },
     requester: (blocker: NonNullable<ImportBuild['requester_blockers']>[number], itemLabel: (item: string) => string) => {
         const prefix = `Requester chest ${blocker.entity_number} cannot supply this build because`;
         if (blocker.reason === 'quality') {
