@@ -42,6 +42,8 @@ describe('the lane editor mode of the Layout view', () => {
         expect(right[1]).toBeCloseTo(-left[1]);
         expect(lane(tile, 'left').getAttribute('data-lane')).toBe('1');
         expect(lane(tile, 'right').getAttribute('data-lane')).toBe('2');
+        expect(tile.querySelector('foreignObject')).toBeNull();
+        expect(tile.querySelector('image')?.getAttribute('href')).toBe('/icons/iron-plate.png');
     });
 
     it('draws an underground entrance and its exit of one belt id, each with its two lanes and one number', () => {

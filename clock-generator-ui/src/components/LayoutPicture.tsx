@@ -9,7 +9,7 @@ import { beltColour, LAYOUT_GROUND, regionColour } from '../utils/layoutColours'
 import type { RegionTints } from '../utils/layoutRegions';
 import { entityLabel } from '../utils/entityLabel';
 import { tileKey, type LaneEditorBelt } from '../utils/layoutLanes';
-import { FactorioIcon } from './FactorioIcon';
+import { factorioIconPath } from '../utils/factorioIcon';
 import type { EntityClickType } from './ConfigFlowDiagram';
 
 /** The colours of the picture: it is drawn on its own dark ground, so they hold in either theme */
@@ -206,21 +206,59 @@ export interface BoxName {
     detail?: string;
 }
 
+/** Native SVG icon image so pan/zoom transforms stay aligned in WebKit/Safari without foreignObject. */
+function SvgIcon({ name, recipe = false, x, y, size, fallback = null }: {
+    name: string; recipe?: boolean; x: number; y: number; size: number; fallback?: ReactNode;
+}) {
+    const [failedPath, setFailedPath] = useState<string | null>(null);
+    const iconPath = factorioIconPath(name, recipe);
+    if (iconPath === null || failedPath === iconPath) return <>{fallback}</>;
+    return (
+        <image
+            key={iconPath}
+            href={iconPath}
+            x={x}
+            y={y}
+            width={size}
+            height={size}
+            preserveAspectRatio="xMidYMid meet"
+            style={{ imageRendering: 'pixelated' }}
+            onError={() => setFailedPath(iconPath)}
+        />
+    );
+}
+
 function BoxLabel({ box, name }: { box: LayoutBox; name: BoxName }) {
     // a marker has no box of its own: its label is one tile around it
     const small = box.freeFacing || box.unsized;
     const span = small ? 1 : box.width, spanHeight = small ? 1 : box.height;
+    const left = px(box.x - span / 2), top = px(box.y - spanHeight / 2);
+    const width = px(span), height = px(spanHeight);
     const side = Math.min(span, spanHeight) * PX;
     const iconSize = Math.min(40, Math.round(side * 0.52)), cornerSize = Math.round(Math.min(24, side * 0.3));
+    const idText = String(name.id);
+    const badgeWidth = Math.max(14, idText.length * 7 + 6), badgeHeight = 15;
     return (
-        <foreignObject x={px(box.x - span / 2)} y={px(box.y - spanHeight / 2)} width={px(span)} height={px(spanHeight)} pointerEvents="none" style={{ overflow: 'hidden' }}>
-            <div style={{ position: 'relative', width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <FactorioIcon name={name.icon} recipe={name.recipe} size={iconSize} fallback={name.detail ? <span style={{ fontSize: 9.5, color: INK, textAlign: 'center', lineHeight: 1.1 }}>{name.detail}</span> : null} />
-                {name.corner && !small && <span style={{ position: 'absolute', right: 2, bottom: 2, display: 'flex' }}><FactorioIcon name={name.corner} size={cornerSize} alt="" /></span>}
-                <span style={{ position: 'absolute', left: 2, top: 2, minWidth: 12, padding: '0 3px', boxSizing: 'border-box', background: INK, color: '#ffffff', border: `1px solid ${RIM}`,
-                    font: '700 10px/13px sans-serif', textAlign: 'center' }}>{name.id}</span>
-            </div>
-        </foreignObject>
+        <g pointerEvents="none" data-box-label="">
+            <SvgIcon
+                name={name.icon}
+                recipe={name.recipe}
+                x={left + (width - iconSize) / 2}
+                y={top + (height - iconSize) / 2}
+                size={iconSize}
+                fallback={name.detail ? (
+                    <text x={left + width / 2} y={top + height / 2} textAnchor="middle" dominantBaseline="central" fontSize={9.5} fill={INK}>
+                        {name.detail}
+                    </text>
+                ) : null}
+            />
+            {name.corner && !small && (
+                <SvgIcon name={name.corner} x={left + width - cornerSize - 2} y={top + height - cornerSize - 2} size={cornerSize} />
+            )}
+            <rect data-box-number-bg="" x={left + 2} y={top + 2} width={badgeWidth} height={badgeHeight} fill={INK} stroke={RIM} strokeWidth={1} />
+            <text data-box-number="" x={left + 2 + badgeWidth / 2} y={top + 2 + badgeHeight / 2 + 0.5} textAnchor="middle" dominantBaseline="central"
+                fontSize={10} fontWeight={700} fontFamily="sans-serif" fill="#ffffff">{idText}</text>
+        </g>
     );
 }
 
@@ -247,7 +285,8 @@ function BeltLanes({ belt, direction }: { belt: LaneEditorBelt; direction: numbe
                         <rect x={cx - width / 2} y={cy - height / 2} width={width} height={height} data-lane={lane.id} data-lane-side={lane.side}
                             fill={lane.item ? '#f1f1f1' : '#2e2e2e'} fillOpacity={0.9} stroke={INK} strokeWidth={0.8} strokeDasharray={lane.item ? undefined : '2 2'} />
                         {lane.item
-                            ? <foreignObject x={cx - 6} y={cy - 6} width={12} height={12}><FactorioIcon name={lane.item} size={12} alt="" /></foreignObject>
+                            ? <SvgIcon name={lane.item} x={cx - 6} y={cy - 6} size={12}
+                                fallback={<text x={cx} y={cy + 3} textAnchor="middle" fontSize={9} fontWeight={700} fill={INK}>{lane.id}</text>} />
                             : <text x={cx} y={cy + 3} textAnchor="middle" fontSize={9} fontWeight={700} fill="#ffffff">{lane.id}</text>}
                     </g>
                 );

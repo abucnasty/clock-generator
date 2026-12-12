@@ -39,9 +39,11 @@ describe('the Layout view of utility 320', () => {
         const { container } = draw(utility);
         expect(buttons(container, /^Machine \d+$/)).toHaveLength(9);
         expect(buttons(container, /^Inserter \d+$/)).toHaveLength(21);
-        // the number of each inserter is drawn: its id, 1 to 21
-        const numbers = [...container.querySelectorAll('svg text')].map(text => text.textContent ?? '').filter(text => /^\d+$/.test(text));
+        // the number of each inserter (1 to 21) and each machine (1 to 9) is drawn in native SVG text
+        const numbers = [...container.querySelectorAll('svg text:not([data-box-number])')].map(text => text.textContent ?? '').filter(text => /^\d+$/.test(text));
         expect(numbers.map(Number).sort((a, b) => a - b)).toEqual(Array.from({ length: 21 }, (_, index) => index + 1));
+        const boxNumbers = [...container.querySelectorAll('svg text[data-box-number]')].map(text => Number(text.textContent));
+        expect(boxNumbers.sort((a, b) => a - b)).toEqual(Array.from({ length: 9 }, (_, index) => index + 1));
         const tiles = buttons(container, /^Belt \d+$/);
         expect(tiles).toHaveLength(13);
         const perBelt = new Map<number, number>();
@@ -70,7 +72,7 @@ describe('the Layout view of utility 320', () => {
 
     it('draws no region while the answer is null, and tints machines 1, 2, 3, 5 and 6, 7, 8, 9 with the engine\'s answer', () => {
         const none = draw(utility);
-        const halo = (container: HTMLElement, id: number) => within(container).getByRole('button', { name: `Machine ${id}` }).querySelectorAll('rect');
+        const halo = (container: HTMLElement, id: number) => within(container).getByRole('button', { name: `Machine ${id}` }).querySelectorAll('rect:not([data-box-number-bg])');
         for (const id of [1, 4, 6]) expect(halo(none.container, id)).toHaveLength(1);
         none.unmount();
 
@@ -88,20 +90,43 @@ describe('the Layout view of utility 320', () => {
     it('draws no region where the finder refused one', () => {
         const refused: FoundOrbit[] = [{ kind: 'refused', reason: 'no_map', group: 'g', anchor: ['machine:4'], regions: [{ key: 'machine:4/region:1', nodes: ['machine:1'], arms: [] }] }];
         const { container } = draw(utility, { orbits: refused });
-        expect(within(container).getByRole('button', { name: 'Machine 1' }).querySelectorAll('rect')).toHaveLength(1);
+        expect(within(container).getByRole('button', { name: 'Machine 1' }).querySelectorAll('rect:not([data-box-number-bg])')).toHaveLength(1);
         expect(container.textContent).not.toContain('Region');
     });
 });
 
 describe('the pictures of the Layout view', () => {
-    it('draws a machine as its recipe\'s icon with its own icon in the corner and its number, keeping the words as its name', () => {
+    it('draws a machine as native SVG images inside its box with its number and zero foreignObject elements', () => {
         const { container } = draw(utility);
+        expect(container.querySelector('foreignObject')).toBeNull();
         const machine = utility.machines.find(it => it.id === 3)!;
         const box = within(container).getByRole('button', { name: 'Machine 3' });
-        const sources = [...box.querySelectorAll('img')].map(it => it.getAttribute('src'));
-        expect(sources).toEqual([`/icons/${machine.recipe}.png`, `/icons/${machine.prototype}.png`]);
-        expect(box.querySelector('foreignObject span:last-child')!.textContent).toBe('3');
+        const footprint = box.querySelector('rect:not([data-box-number-bg])')!;
+        const boxX = Number(footprint.getAttribute('x')), boxY = Number(footprint.getAttribute('y'));
+        const boxW = Number(footprint.getAttribute('width')), boxH = Number(footprint.getAttribute('height'));
+        const images = [...box.querySelectorAll('image')];
+        expect(images.map(it => it.getAttribute('href'))).toEqual([`/icons/${machine.recipe}.png`, `/icons/${machine.prototype}.png`]);
+        for (const image of images) {
+            const x = Number(image.getAttribute('x')), y = Number(image.getAttribute('y'));
+            const w = Number(image.getAttribute('width')), h = Number(image.getAttribute('height'));
+            expect(x).toBeGreaterThanOrEqual(boxX);
+            expect(y).toBeGreaterThanOrEqual(boxY);
+            expect(x + w).toBeLessThanOrEqual(boxX + boxW);
+            expect(y + h).toBeLessThanOrEqual(boxY + boxH);
+        }
+        const badge = box.querySelector('[data-box-number]')!;
+        expect(badge.textContent).toBe('3');
         expect(box.querySelector('title')!.textContent).toBe(`Machine 3: ${machine.recipe}`);
+    });
+
+    it('falls back to SVG text inside the box when an icon fails to load', () => {
+        const form = build({ machines: [machine(1, { recipe: 'missing-recipe', position: { x: 2.5, y: 2.5 } })] });
+        const { container } = draw(form);
+        const box = within(container).getByRole('button', { name: 'Machine 1' });
+        const image = box.querySelector('image[href="/icons/missing-recipe.png"]')!;
+        fireEvent.error(image);
+        expect(box.querySelector('image[href="/icons/missing-recipe.png"]')).toBeNull();
+        expect(box.querySelector('[data-box-label]')!.textContent).toContain('missing-recipe');
     });
 
     it('names the items of each belt in the legend by their icons', () => {
@@ -116,7 +141,7 @@ describe('the pictures of the Layout view', () => {
         const form = build({ machines: [machine(1, { recipe: 'water-barrel', position: { x: 2.5, y: 2.5 } })] });
         const { container } = draw(form);
         const box = within(container).getByRole('button', { name: 'Machine 1' });
-        expect(box.querySelector('img')?.getAttribute('src')).toBe('/icons/water-barrel-recipe.png');
+        expect(box.querySelector('image')?.getAttribute('href')).toBe('/icons/water-barrel-recipe.png');
     });
 });
 
@@ -290,7 +315,7 @@ describe('the pictures of a drill and a chest', () => {
             drills: { configs: [drill(1, { position: { x: 4.5, y: 10.5 }, mined_item_name: 'iron-ore', type: 'electric-mining-drill' })] },
         });
         const { container } = draw(form);
-        const sources = (name: string) => [...within(container).getByRole('button', { name }).querySelectorAll('img')].map(it => it.getAttribute('src'));
+        const sources = (name: string) => [...within(container).getByRole('button', { name }).querySelectorAll('image')].map(it => it.getAttribute('href'));
         expect(sources('Drill 1')).toEqual(['/icons/iron-ore.png', '/icons/electric-mining-drill.png']);
         expect(sources('Chest 1')).toEqual(['/icons/steel-chest.png']);
         expect(sources('Car 2')).toEqual(['/icons/car.png']);
