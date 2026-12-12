@@ -108,4 +108,17 @@ describe('the digest of an alternative and of a job', () => {
         expect(Object.keys(job.results)).toEqual(['why_not_stable', 'selected_index', 'ids']);
         expect(digestJob({ why_not_stable: null, selected_index: 1, alternatives: [{ id: 'a' }, { id: 'b' }] }).results_sha256).not.toBe(job.results_sha256);
     });
+
+    it.each(['native', 'as_built'] as const)('digests a change to the %s fluid verdict on its own', judge => {
+        const digest = (native: string, asBuilt: string) => digestAlternative(alternative({}, {
+            stability_check: { holds: true, fluid_balance: { verdict: native }, as_built: { holds: true, fluid_balance: { verdict: asBuilt } } },
+        }), undefined);
+        const before = digest('Steady', 'Steady');
+        const after = judge === 'native' ? digest('Constrained', 'Steady') : digest('Steady', 'Constrained');
+        expect(after.results_sha256).not.toBe(before.results_sha256);
+        expect(Object.keys(before.results).filter(name => before.results[name] !== after.results[name])).toEqual([
+            judge === 'native' ? 'fluid_balance' : 'as_built_fluid_balance',
+        ]);
+        expect(after.fluid_verdicts).toEqual({ native: judge === 'native' ? 'Constrained' : 'Steady', as_built: judge === 'as_built' ? 'Constrained' : 'Steady' });
+    });
 });

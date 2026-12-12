@@ -4,7 +4,8 @@ alternatives' exported clocks changed. The clock hash is of the clock's identity
 changed (text_sha256, where both sides have it) are counted apart. The results digest (results_sha256, with the sha of
 each component beside it) covers what the clock hash leaves out (label, description, insights, verdict, assessment, the
 histories, the clock-only run, the fuel view, why_not_stable): a job whose digest differs is listed with the alternative
-and component that moved, whether or not its clock did. A side without the digest (a cache entry from before it) is named.
+and component that moved, whether or not its clock did. Fluid verdict changes name the judge and both verdicts. A side
+without the digest (a cache entry from before it) is named.
 
 usage: compare.py [--map renames.txt] <before> <after> [--json out.json]   exit 1, naming the side, when a side has no jobs
 
@@ -100,6 +101,18 @@ def results_moved(b, a):
         moved += [f"{i}:{n}" for n in sorted(set(alt_b[i]) | set(alt_a[i])) if alt_b[i].get(n) != alt_a[i].get(n)]
     return moved
 
+
+def fluid_verdicts_moved(b, a):
+    """The named native and as-built verdict changes of alternatives present on both sides."""
+    before = {alt['id']: alt.get('fluid_verdicts', {}) for alt in b['alternatives']}
+    after = {alt['id']: alt.get('fluid_verdicts', {}) for alt in a['alternatives']}
+    return [
+        {'id': alt, 'judge': judge, 'before': before[alt].get(judge), 'after': after[alt].get(judge)}
+        for alt in sorted(before.keys() & after.keys())
+        for judge in ('native', 'as_built')
+        if before[alt].get(judge) != after[alt].get(judge)
+    ]
+
 def parse_args(argv):
     """(positional, map file or None, json out or None); --map and --json take the argument after them, anywhere"""
     pos, map_file, json_out, i = [], None, None, 0
@@ -183,6 +196,7 @@ for key in sorted(before):
         'before': {f: field_of(sb, f) for f in fields + ['clock_sha256']}, 'after': {f: field_of(sa, f) for f in fields + ['clock_sha256']},
         'wake_ups': [sb.get('wake_ups'), sa.get('wake_ups')],
         'alternatives_hash_changed': alt_changed, 'alternative_verdict_changes': alt_verdicts,
+        'fluid_verdict_changes': fluid_verdicts_moved(b, a),
         'alternatives_text_only_changed': text_only,
     })
 
@@ -202,6 +216,10 @@ for title, group in [('selected clock hash changed', hash_changed), ('selected v
 print('\n## results digest changed')
 for r in results_changed:
     print(f"- {r['key']}: {', '.join(r['results_changed'])}")
+for r in rows:
+    for change in r.get('fluid_verdict_changes', []):
+        print(f"- {r['key']}: {change['id']} {change['judge']} fluid verdict "
+              f"{change['before'] or 'missing'} -> {change['after'] or 'missing'}")
 if undigested:
     print(f"results digest not compared (a side has none): {len(undigested)} jobs")
 checks = [j for j in after.values() if is_check(j)]

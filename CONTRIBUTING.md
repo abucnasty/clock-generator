@@ -174,7 +174,7 @@ reduction from scheduling changes; do not report a faster test from a less busy 
 
 ## The record of the blast jobs
 
-[`clock-generator/record/`](clock-generator/record/README.md) holds one small JSON file for each of the 91 blast jobs: the clock the generator selects for the
+[`clock-generator/record/`](clock-generator/record/README.md) holds one small JSON file for each blast job: the clock the generator selects for the
 sample or fixture and every clock it weighed (verdict, holds, rate, window cycle time, wakeups, windows, clock hash). The check named "Rec summary" in CI
 generates the jobs in two shards (`Rec 1/2` and `Rec 2/2`, dealt out by the seconds each job took on a runner,
 `clock-generator/ci/record-durations.json`), joins them and compares them with the committed files field by field; a difference fails with a table of job,
@@ -202,7 +202,7 @@ A pull request that changes what the generator selects or computes on purpose re
 [`record/MOVES.md`](clock-generator/record/MOVES.md) that names each moved job and why. From `clock-generator/`, with a clean engine commit:
 
 ```bash
-BLAST_GROUPS=config,pickup,overhood,front,blocked,containers,variants bash scripts/blast/blast.sh run .. <out>   # cached by the engine's key; a rerun is selective
+BLAST_GROUPS=config,pickup,overhood,front,blocked,containers,variants,fluid bash scripts/blast/blast.sh run .. <out>   # cached by the engine's key; a rerun is selective
 bash scripts/blast/blast.sh record write <out>        # rewrites record/ (the cache entry's key works in place of <out>)
 bash scripts/blast/blast.sh record check <out>        # exit 0: the committed files equal the run
 git diff --stat record/                               # the moved jobs; each one gets a line in MOVES.md
@@ -234,7 +234,7 @@ has what it needs, then make a full blast, so that every job file carries the ne
 fails `record check`):
 
 ```bash
-BLAST_GROUPS=config,pickup,overhood,front,blocked,containers,variants bash scripts/blast/blast.sh run .. <out> --full
+BLAST_GROUPS=config,pickup,overhood,front,blocked,containers,variants,fluid bash scripts/blast/blast.sh run .. <out> --full
 bash scripts/blast/blast.sh record check <out>        # the problems, by job, property and clock
 ```
 
@@ -262,7 +262,7 @@ is never loosened because a job fails it.
 | --- | --- | --- |
 | `Unit 1/4` to `Unit 4/4` and `Code checks`, then `Unit tests` | `npm test` (the units, `clock-controls.test.ts` among them) dealt out by `ci/unit-durations.json`; knip, typecheck, build and lint in `Code checks` | every pull request that changes more than documentation |
 | `Gen 1/5` to `Gen 5/5`, then `Gen summary` | the `*.generation.test.ts` files, dealt out by `ci/generation-durations.json` | ready pull requests to `master` or `hotfix/` that change more than documentation, and releases; on a draft the shards do not run and the check fails (below) |
-| `Rec 1/2` and `Rec 2/2`, then `Rec summary` | the 91 jobs, joined, compared with `record/`, with the properties, the per-job checks and the never-worse rule | ready pull requests to `master` or `hotfix/` that change more than documentation; on a draft the shards do not run and the check fails (below) |
+| `Rec 1/2` and `Rec 2/2`, then `Rec summary` | all blast jobs, joined and compared with `record/`, with the properties, the per-job checks and the never-worse rule | ready pull requests to `master` or `hotfix/` that change more than documentation; on a draft the shards do not run and the check fails (below) |
 | `UI build`, `UI samples`, `UI browser` | the UI, with the Rust core's module compiled from `clock-generator-core` | every pull request that changes more than documentation |
 | `Rust core` | `cargo test` of `clock-generator-core` | every pull request that changes more than documentation |
 | `Docs checks` | The configuration file fields topic is current, the bold labels of the user topics are strings of the site, the sidecar or the game, and each relative link in the Markdown files names a file or folder that exists ([docs/README.md](docs/README.md#checks)) | every pull request |

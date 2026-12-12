@@ -1,7 +1,7 @@
 // The results digest of a blast job: what the clock hash leaves out. clock_sha256 hashes the exported clock's identity; the
 // results digest hashes the rest of what an alternative shows a player (its label, description, insights, verdict, assessment
 // and strategy), what the simulation recorded (the transfer and state transition histories, the clock-only run, the fuel
-// view) and, for the job, why_not_stable, the selected index and the alternatives' ids. Each component is hashed on its own,
+// view), both fluid verdicts and, for the job, why_not_stable, the selected index and the alternatives' ids. Each component is hashed on its own,
 // so that a difference names what moved; results_sha256 is the sha256 of all the component lines.
 //
 // Values are walked in a canonical order (object keys sorted, Map and Set in entry order, members that are undefined left
@@ -100,6 +100,10 @@ export interface ResultsDigest {
     results: Record<string, string>;
 }
 
+interface AlternativeDigest extends ResultsDigest {
+    fluid_verdicts?: { native?: string; as_built?: string };
+}
+
 function digestOf(components: Record<string, unknown>): ResultsDigest {
     const results: Record<string, string> = {};
     const whole = createHash('sha256');
@@ -111,9 +115,11 @@ function digestOf(components: Record<string, unknown>): ResultsDigest {
 }
 
 /** The digest of one alternative of generateClockAlternatives' result */
-export function digestAlternative(alternative: any, expand: ExpandHistory | undefined): ResultsDigest {
+export function digestAlternative(alternative: any, expand: ExpandHistory | undefined): AlternativeDigest {
     const run = alternative.result;
-    return digestOf({
+    const native = run.stability_check?.fluid_balance?.verdict;
+    const as_built = run.stability_check?.as_built?.fluid_balance?.verdict;
+    const digest = digestOf({
         label: alternative.label,
         description: alternative.description,
         insights: alternative.insights,
@@ -133,7 +139,10 @@ export function digestAlternative(alternative: any, expand: ExpandHistory | unde
             ...run.fuel_consumption_view,
             state_transition_history: expandedLazily(run.fuel_consumption_view.state_transition_history, expand),
         },
+        ...(native !== undefined && { fluid_balance: native }),
+        ...(as_built !== undefined && { as_built_fluid_balance: as_built }),
     });
+    return native === undefined && as_built === undefined ? digest : { ...digest, fluid_verdicts: { native, as_built } };
 }
 
 /** The digest of what belongs to the job and no alternative: why_not_stable, the selected index and the ids */
