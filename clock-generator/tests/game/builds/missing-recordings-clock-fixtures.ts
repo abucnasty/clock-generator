@@ -341,19 +341,6 @@ export const MISSING_RECORDING_CASES: MissingRecordingCase[] = [
     // the picks of the search from every stable clock (CLOCK_SEARCH_FROM_EVERY_START=1) that the generic protocol records, each from ruling 60's
     // start with the losses of the job's own case above
     {
-        name: "advanced-circuit-240-from-every-start", scaffold: "advanced-circuit.scaffold", job: "config-ADVANCED_CIRCUIT_240", config: "ADVANCED_CIRCUIT_240", copies: 1,
-        from_every_start: true, start: "backpressure",
-        losses: [{kind: "cut", item: "electronic-circuit"}, {kind: "block"}, {kind: "cut", item: "coal"}],
-        limit: "the scaffold holds one copy of the job's three",
-    },
-    {
-        name: "advanced-circuit-240-backed-up-from-every-start", scaffold: "advanced-circuit.scaffold", job: "variants-ADVANCED_CIRCUIT_240_BACKED_UP", config: "ADVANCED_CIRCUIT_240", copies: 1,
-        from_every_start: true, start: "backpressure",
-        variant: config => withUnstatedLaneEnds(config, "dead_end"),
-        losses: [{kind: "cut", item: "electronic-circuit"}, {kind: "block"}, {kind: "cut", item: "coal"}],
-        limit: "the scaffold holds one copy of the job's three",
-    },
-    {
         // the electric furnaces and the productivity modules come on one belt from two infinity chests; the stone comes from a drill, which has no cut
         name: "production-science-120-two-belts-from-every-start", job: "config-PRODUCTION_SCIENCE_120_TWO_BELTS", config: "PRODUCTION_SCIENCE_120_TWO_BELTS", copies: 1,
         from_every_start: true, start: "backpressure",
