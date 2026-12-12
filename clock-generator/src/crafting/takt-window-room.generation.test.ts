@@ -5,7 +5,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { withoutOutsideSupply } from "../config/outside-supply";
 import type { Config } from "../config/schema";
 import type { Logger } from "../common/logger";
-import { OpenRange } from "../data-types";
+import { Duration, OpenRange } from "../data-types";
 import { generateClockAlternatives, planClockAlternatives, runAlternativeOf, type AlternativeDefinition } from "./alternatives";
 import { roundRobinPollingClock } from "./candidates/round-robin-polling";
 import { generateClockForConfig, generateClockWithSwingBackoff } from "./generate-clock";
@@ -20,7 +20,7 @@ import { targetInsertersOf, targetItemOf, targetMachinesOf } from "./sequence/cy
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { AS_BUILT_START_PHASES, disturbanceTrialVerdictOf, runClockOnBuild, startShiftsOf } from "./trial";
 import {
-    armSetsOf, cellsByCycle as stepCellsByCycle, cycleOfIndex, cycleVerdictOf, discoveryRunOf, dutyOf, handsOfStock, keptClockRefusal, outputOfCycle, sameCyclesThrough, settledTaktClock, steadyCycleOf as stepSteadyCycleOf, TAKT_WINDOW_ROOM_LOG, taktWindowRoomApplies, taktWindowRoomClock,
+    armSetsOf, cellsByCycle as stepCellsByCycle, cycleOfIndex, cycleVerdictOf, discoveryRunOf, dutyOf, handRestOf, handsOfStock, keptClockRefusal, outputArmsOf, outputOfCycle, sameCyclesThrough, settledTaktClock, steadyCycleOf as stepSteadyCycleOf, TAKT_WINDOW_ROOM_LOG, taktWindowRoomApplies, taktWindowRoomClock,
     type ArmSets,
 } from "./plan/takt-window-room";
 import { cycleAmountsOf, cycleExportShortfalls, exportsOf, type RecordedSpan } from "./plan/takt-cycle-exports";
@@ -307,6 +307,17 @@ describe("a backoff count whose planning run does not hold", () => {
 
     it("reaches the makers and the step where an output arm's hand fills after its window and the step is asked for", async () => {
         const config = withOneArmAlways(atCount(await loadConfigFromFile(MOCK), COUNT));
+        const plan = unclockedRun(config, { logger: quiet });
+        expect(taktWindowRoomApplies(plan)).toBe(true);
+        const ticks = plan.run.duration.ticks;
+        expect(Number.isInteger(ticks)).toBe(true);
+        expect(taktWindowRoomApplies({ ...plan, run: { ...plan.run,
+            duration: Duration.ofTicks(ticks, { numerator: ticks, denominator: 1 }),
+        } })).toBe(false);
+        expect(taktWindowRoomApplies({ ...plan, run: { ...plan.run, duration: Duration.ofTicks(ticks + 0.5) } })).toBe(false);
+        expect(taktWindowRoomApplies({ ...plan, run: { ...plan.run,
+            output_cycle_plan: { ...plan.run.output_cycle_plan, fractional_swings_enabled: true },
+        } })).toBe(false);
         const lines: string[] = [];
         const result = generateClockForConfig(config, primary({ ...STEP, backoff_count: true, logger: { ...quiet, log: line => lines.push(line) } }));
         expect(result.stability_check.as_built).toBeDefined();
@@ -322,14 +333,35 @@ describe("a backoff count whose planning run does not hold", () => {
     it("refuses the over-budget reference with always-enabled output arms", async () => {
         // the output inserters 9 and 10 always enabled too: the plan clocks neither, so no roster arm meets O-rest's predicate
         const config = withArmsAlways(atCount(await loadConfigFromFile(MOCK), COUNT), [8, 9, 10]);
-        const plan = unclockedRun(config, { logger: quiet });
+        const lines: string[] = [];
+        const plan = unclockedRun(config, { logger: { ...quiet, log: line => lines.push(line) } });
         expect(plan.run.stability_check.holds).toBe(false);
+        expect(outputArmsOf(config, plan.run.entity_registry).has("inserter:9")).toBe(true);
+        const rest = handRestOf(plan.run.entity_registry, "inserter:9");
+        expect(rest).not.toBeNull();
+        expect(rest!.hand).toBeGreaterThan(rest!.held);
         expect(["inserter:9", "inserter:10"].filter(id => plan.unslacked_windows.has(id))).toEqual([]);
         expect(taktWindowRoomApplies(plan)).toBe(false);
         expect(() => generateClockForConfig(config, primary({ ...STEP, backoff_count: true, logger: quiet })))
             .toThrow(expect.objectContaining({ reason: expect.objectContaining({
                 code: "takt_output_hands", stage: "planning", inserter: "inserter:9", allowed_items: 400, picked: 600,
             }) }));
+
+        const attempt = { call: "primary" } as const;
+        const events: MakerLogEvent[] = [];
+        const outcome = withMakerLog(event => events.push(event), () => taktWindowRoomClock(plan, STEP, attempt));
+        expect(events.filter(event => event.event === "takt_step")).toEqual([{
+            event: "takt_step", attempt, count: COUNT, steady_cycle: null, transform: "hand_rest", kept: false, outcome: "not_applicable",
+        }]);
+        const reason = "the plan clocks no target output inserter whose hand exceeds what its machine holds at the output block, "
+            + "or the plan uses a non-whole-tick window cycle, an exact period, or fractional swings";
+        expect({ kept: outcome.kept, steady_cycle: outcome.steady_cycle, code: outcome.code }).toEqual({
+            kept: null, steady_cycle: null, code: "not_applicable",
+        });
+        expect({ reason: outcome.reason, lines: lines.filter(line => line.startsWith(TAKT_WINDOW_ROOM_LOG)) }).toEqual({
+            reason,
+            lines: [`${TAKT_WINDOW_ROOM_LOG} primary, count ${COUNT}, steady window cycle none, transform hand_rest, not kept: ${reason}`],
+        });
     }, 300_000);
 
     it("refuses the over-budget reference when hand rest is inapplicable", async () => {

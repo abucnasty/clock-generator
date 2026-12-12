@@ -35,6 +35,7 @@ export const MAKER_REASON_CODES = {
     no_search_pick: ["search"],
     fractional_swings_over_limit: ["sub_cycle", "swings_required", "swings_max", "total_swings", "cycle_multiplier"],
     output_share_limit: ["hands_required", "window_cycle_ticks"],
+    primitive_grouped_hand_limit: ["inserter", "machine", "hands_required", "hands_fit"],
     observed_window_cycle_limit: ["window_cycle_ticks", "limit_ticks"],
     lcm_repeat_plan_changed: ["expected_ticks", "planned_ticks", "expected_swings", "planned_swings",
         "expected_computed_lcm", "planned_computed_lcm"],

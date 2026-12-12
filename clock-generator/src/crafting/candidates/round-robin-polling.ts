@@ -80,6 +80,20 @@ const DEFAULT_OPTIONS: RoundRobinPollingOptions = { surplus_guard: false, feeder
 /** Why the grouped hands rule does not apply to a build; the clock then keeps the windows it was planned with */
 export class RoundRobinPollingNotApplicable extends Error { }
 
+export interface RoundRobinPollingHandLimit {
+    inserter: string;
+    machine: string;
+    hands_required: number;
+    hands_fit: number;
+}
+
+export class RoundRobinPollingHandLimitError extends RoundRobinPollingNotApplicable {
+    constructor(readonly hand_limit: RoundRobinPollingHandLimit) {
+        const { inserter, machine, hands_required, hands_fit } = hand_limit;
+        super(`${hands_required} hands of ${inserter} do not follow each other under the limit of ${machine} (${hands_fit} do)`);
+    }
+}
+
 /**
  * A way of placing the windows in which a machine filled in turn would hold its product at its ingredient block when its
  * turn opens (`heldAtTurn`): it would take nothing in its turn. That way is not offered; another way may be.
@@ -475,7 +489,9 @@ export function roundRobinPollingPlan(
                     stack_size: inserter.metadata.stack_size,
                     animation_total_ticks: cycle,
                 });
-                if (hands > room) refuse(`${hands} hands of ${inserter.entity_id.id} do not follow each other under the limit of ${sink.entity_id.id} (${room} do)`);
+                if (hands > room) throw new RoundRobinPollingHandLimitError({
+                    inserter: inserter.entity_id.id, machine: sink.entity_id.id, hands_required: hands, hands_fit: room,
+                });
                 if (room > hands + 1) more_room_than_a_hand_over = true;
                 count += hands;
                 items += hands * hand;

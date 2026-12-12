@@ -76,12 +76,33 @@ describe("verified primitive adapter orchestration (verification outcomes are ex
         expect(spies.starts).not.toHaveBeenCalled();
     });
 
+    const hand_limit = { inserter: "inserter:2", machine: "machine:3", hands_required: 5, hands_fit: 3 };
+    it.each([
+        ["the same hand limit", new grouped.RoundRobinPollingHandLimitError({ ...hand_limit }), hand_limit],
+        ["a different hand limit", new grouped.RoundRobinPollingHandLimitError({ ...hand_limit, hands_fit: 4 }), undefined],
+        ["another construction refusal", new grouped.RoundRobinPollingNotApplicable("no control disposition"), undefined],
+    ] as const)("checks attribution when some separate ways have %s", (_name, other, expected) => {
+        const refusal = new grouped.RoundRobinPollingHandLimitError(hand_limit);
+        vi.spyOn(grouped, "roundRobinPollingPlan").mockImplementation((_registry, _transfers, _lcm, _ticks, options) => {
+            if (options?.share_windows) throw new grouped.RoundRobinPollingNotApplicable("no shared windows");
+            throw options?.feeder_offset === 1 ? other : refusal;
+        });
+
+        const result = verifiedPrimitiveRoundRobinPollingClock(config, { verify_as_built: true, logger: quiet }, 602);
+        expect(result.clock).toBeNull();
+        expect(result.hand_limit).toEqual(expected);
+        expect(result.report.reason).toContain(refusal.message);
+        expect(result.report.reason).toContain(other.message);
+        expect(result.report.reason).not.toContain("no shared windows");
+    });
+
     it.each([false, null, "incomplete"] as const)("declines unsuccessful/unknown recovery %s rather than calling it stable", outcome => {
         const spies = arrange();
         spies.recovery.mockReturnValue({ disturbance_trial: outcome === null ? null : { ...recovered,
             survives: outcome !== false, ...(outcome === "incomplete" ? { not_tried: ["input"] } : {}) } });
         const result = verifiedPrimitiveRoundRobinPollingClock(config, { verify_as_built: true, logger: quiet }, 602);
         expect(result.clock).toBeNull();
+        expect(result.hand_limit).toBeUndefined();
         expect(result.report.attempts.every(attempt => attempt.stage === "recovery")).toBe(true);
     });
 

@@ -859,7 +859,11 @@ function alternativeDefinitionsFor(
             run: () => {
                 const made = verifiedPrimitiveRoundRobinPollingClock(small_batches_config, { ...quiet, ...SMALL_BATCHES_OPTIONS },
                     context.planned_swings ?? swings, "no-count-holds");
-                if (made.clock === null) throw new Error(made.report.reason ?? `no ${nameOf("round_robin_polling")} clock with a ${SHORTER_WINDOW_CYCLE} holds`);
+                if (made.clock === null) {
+                    const reason = made.report.reason ?? `no ${nameOf("round_robin_polling")} clock with a ${SHORTER_WINDOW_CYCLE} holds`;
+                    if (made.hand_limit !== undefined) throw new CodedError(reason, reasonOf("primitive_grouped_hand_limit", { ...made.hand_limit }));
+                    throw new Error(reason);
+                }
                 return made.clock;
             },
             fallback: true,

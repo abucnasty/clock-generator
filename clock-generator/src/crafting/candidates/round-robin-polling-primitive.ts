@@ -15,14 +15,14 @@ import { alwaysEnabledInserters, unplannedInserterClocks } from "../sequence/unp
 import { canonicalVerificationJson } from "../verification-signature";
 import { SIMULATION_BUDGET_TICKS } from "../plan/unclocked-run";
 import { ClockWindowCycleLimitError } from "../plan/clock-window-cycle-limit";
-import { roundRobinPollingCycles, roundRobinPollingPlan, RoundRobinPollingNotApplicable, type RoundRobinPollingComposition, type RoundRobinPollingOptions } from "./round-robin-polling";
+import { roundRobinPollingCycles, roundRobinPollingPlan, RoundRobinPollingHandLimitError, RoundRobinPollingNotApplicable, type RoundRobinPollingComposition, type RoundRobinPollingHandLimit, type RoundRobinPollingOptions } from "./round-robin-polling";
 
 type Windows = Record<string, { start: number; end: number }[]>;
 export interface PrimitiveRoundRobinPollingAttempt {
     options: RoundRobinPollingOptions;
     result: { kind: "constructed"; planned_windows: Windows; control_windows: Windows; busy: string[]; control_key: string; duplicate_of?: number;
         dispositions: { inserter_id: string; control: "clocked" | "always"; basis: "grouped-window" | "computed-by-product" | "grouped-busy"; reason: string }[] }
-        | { kind: "refused"; reason: string };
+        | { kind: "refused"; reason: string; hand_limit?: RoundRobinPollingHandLimit };
 }
 export interface PrimitiveRoundRobinPollingConstruction {
     /** Construction facts only: no prepare, simulated output, stability or recovery verdict. */
@@ -177,7 +177,8 @@ export function constructPrimitiveRoundRobinPolling(config: Config): PrimitiveRo
                 control_key, dispositions, ...(duplicate_of === undefined ? {} : { duplicate_of }) } });
         } catch (error) {
             if (!(error instanceof RoundRobinPollingNotApplicable)) throw error;
-            attempts.push({ options, result: { kind: "refused", reason: error.message } });
+            attempts.push({ options, result: { kind: "refused", reason: error.message,
+                ...(error instanceof RoundRobinPollingHandLimitError && { hand_limit: error.hand_limit }) } });
         }
     }
     return { kind: "pure-construction", terminal_swing_count: plannedTerminalSwingCount(cycle)!,
