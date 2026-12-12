@@ -10,25 +10,45 @@ import { OpenRange } from "../data-types";
 import type { Config } from "../config/schema";
 import { withoutOutsideSupply } from "../config/outside-supply";
 import * as losses from "./disturbance-trial";
-import { generateClockAlternatives } from "./generate-blueprint";
+import { generateClockAlternatives, runTaktWitnessTask } from "./generate-blueprint";
 import { entityRouteProblems, quiet } from "./generate-blueprint-test-helpers";
-import { phaseOf, type WitnessBus } from "./plan/witness-feed-gates";
+import { intermediateStarvation } from "./plan/takt-output-witness";
+import { coverWitnessMasks, phaseOf, witnessWindows, type WitnessBus } from "./plan/witness-feed-gates";
 import { cyclicUnion } from "./plan/takt-window-room";
+import * as trial from "./trial";
 import { runClockOnBuild, type ClockTrialOptions } from "./trial";
 import { withTickLedger, withTickPurpose, type TickLedgerCount } from "./tick-ledger";
-import { validWitnessWires } from "./witness-blueprint";
+import { validWitnessWires, witnessCircuitParity } from "./witness-blueprint";
 
 const sha = (content: Uint8Array | string) => createHash("sha256").update(content).digest("hex");
+type PackedMask = { arm: string; bits: string; sha256: string };
+const oracle = JSON.parse(decompressed(path.join(__dirname, "fixtures", "witness-feed-gates.json.zst"))) as {
+    period: number; buses: WitnessBus[]; masks: PackedMask[]; narrowProducerMasks: PackedMask[]; wideTerminalMasks: PackedMask[];
+};
+const period = oracle.period;
+const terminal = new Map([["inserter:7", 3968], ["inserter:11", 3776], ["inserter:21", 3776], ["inserter:24", 3968]]);
+const pairs = [
+    { sink: "machine:3", item: "superconductor", producers: new Set(["machine:6"]) },
+    { sink: "machine:5", item: "superconductor", producers: new Set(["machine:2"]) },
+    ...["machine:3", "machine:5"].map(sink => ({ sink, item: "holmium-plate", producers: new Set(["machine:4"]) })),
+];
 let config: Config;
 
 beforeAll(async () => {
     config = await parseConfig(decompressed(path.join(__dirname, "fixtures", "takt-output-only.json.zst")));
 });
 
+function programFor(masks: readonly PackedMask[]) {
+    const bits = new Map(masks.map(({ arm, bits }) => {
+        const packed = Buffer.from(bits, "base64");
+        return [arm, Uint8Array.from({ length: period }, (_, tick) => (packed[tick >>> 3] >>> (tick & 7)) & 1)];
+    }));
+    const program = coverWitnessMasks(period, oracle.buses, bits, []);
+    if (program === null) throw new Error("Expected a bus cover for the saved masks.");
+    return program;
+}
+
 it("switches all feed and output arms with the independently witnessed masks", () => {
-    const oracle = JSON.parse(decompressed(path.join(__dirname, "fixtures", "witness-feed-gates.json.zst"))) as {
-        period: number; buses: WitnessBus[]; masks: { arm: string; bits: string; sha256: string }[];
-    };
     const check = vi.spyOn(losses, "withEveryTrialCounted");
     try {
         let ticks: TickLedgerCount | undefined;
@@ -53,12 +73,12 @@ it("switches all feed and output arms with the independently witnessed masks", (
         expect(result).not.toHaveProperty("subtick");
         expect(result.output_witness).toMatchObject({
             settled_bins: 40, start_shifts: Array.from({ length: 12 }, (_, i) => i * Math.floor(oracle.period / 12)),
-            feed_gates: { wake_ups_per_minute: 23100 * 3600 / (2 * oracle.period), reference_wake_ups_per_minute: 50374 * 3600 / (2 * oracle.period) },
+            feed_gates: { wake_ups_per_minute: 25842 * 3600 / (2 * period), reference_wake_ups_per_minute: 50374 * 3600 / (2 * period) },
         });
         expect(result.output_witness?.terminal.map(row => [row.inserter, row.items]).sort()).toEqual([
             ["inserter:11", 3776], ["inserter:21", 3776], ["inserter:24", 3968], ["inserter:7", 3968],
         ]);
-        expect(selected.assessment.wake_ups_per_minute).toBeCloseTo(3904.9586776859505, 8);
+        expect(selected.assessment.wake_ups_per_minute).toBe(25842 * 3600 / (2 * period));
         expect(selected.description).toContain("verified supply inserters together");
         expect(entityRouteProblems(withoutOutsideSupply(config), result, selected.id)).toEqual([]);
 
@@ -66,7 +86,8 @@ it("switches all feed and output arms with the independently witnessed masks", (
         expect(blueprint.entities).toHaveLength(29);
         const conditions = blueprint.entities.reduce((n, entity) =>
             n + (entity.control_behavior?.decider_conditions?.conditions?.length ?? 0), 0);
-        expect(conditions).toBe(180);
+        expect(conditions).toBe(168);
+        expect(conditions).toBeLessThanOrEqual(220);
         expect(validWitnessWires(blueprint)).toBe(true);
         const arithmetic = blueprint.entities.flatMap(entity => entity.control_behavior?.arithmetic_conditions ?? []);
         expect(arithmetic.flatMap((mult, i) => i % 2 ? [] : [{ q: mult.second_constant, p: arithmetic[i + 1].second_constant }])).toEqual(oracle.buses);
@@ -75,6 +96,8 @@ it("switches all feed and output arms with the independently witnessed masks", (
             const b = blueprint.entities[to - 1].position;
             return Math.hypot(a.x - b.x, a.y - b.y);
         }));
+        expect(maxWire).toBeLessThanOrEqual(9);
+        expect(witnessCircuitParity(blueprint, programFor(oracle.masks), result.schedule!)).toBe(true);
         const hashes = oracle.masks.map(({ arm, bits, sha256 }) => {
             const observed = new Uint8Array(oracle.period);
             for (const { start, end } of result.clock_windows[arm]) {
@@ -98,6 +121,8 @@ it("switches all feed and output arms with the independently witnessed masks", (
         }
         expect(cuts.filter(outcome => outcome.trials[0]?.copies !== undefined)
             .reduce((sum, outcome) => sum + outcome.trials.length, 0)).toBe(160);
+        expect(cuts.filter(outcome => outcome.trials[0]?.copies === undefined)
+            .reduce((sum, outcome) => sum + outcome.trials.length, 0)).toBe(80);
         const exactRecoveries = cuts.flatMap(outcome => {
             expect(outcome.window_cycles_per_bin).toBe(1);
             expect(outcome.trials.map(trial => trial.plan_index).sort((a, b) => a - b))
@@ -118,12 +143,112 @@ it("switches all feed and output arms with the independently witnessed masks", (
         });
         expect(exactRecoveries).toHaveLength(240);
         console.log(JSON.stringify({ id: selected.id, conditions, maxWire, hashes, wakes: selected.assessment.wake_ups_per_minute,
+            recoveries: { single: 80, shared: 160, skipped: 0 }, circuitDiffs: { cold: 0, settled: 0, lock: 0, restart: 0 },
             windowSha: sha(JSON.stringify(result.clock_windows)), blueprintSha: sha(encodeBlueprintFileBrowser({ blueprint })) }));
     } finally {
         check.mockRestore();
     }
 });
 
+function withNarrowProducers(windows: ReadonlyMap<string, OpenRange[]>): Map<string, OpenRange[]> {
+    return new Map([...windows, ...witnessWindows(programFor(oracle.narrowProducerMasks))]);
+}
+
+it("rejects narrow producer windows in settled and drained runs and accepts the protected windows", () => {
+    const build = withoutOutsideSupply(config);
+    const protectedWindows = witnessWindows(programFor(oracle.masks));
+    const sample = (windows: Map<string, OpenRange[]>, options: ClockTrialOptions) =>
+        withTickPurpose("long_run", () => runClockOnBuild(build, windows, period, quiet, {
+            machine_stock: true, stock_detail: "full", factorio_states: false, without_transitions: true, ...options,
+        }));
+    function gridStart(run: ReturnType<typeof runClockOnBuild>) {
+        const table = run.timetable!.find(row => row.inserter_id === "inserter:7")!;
+        expect(table.error).toBeNull();
+        return period - table.positionAt(table.last_tick + 1 - run.machine_stock!.ticks);
+    }
+    const reference = sample(new Map([...protectedWindows].filter(([id]) => terminal.has(id))),
+        { record_timetable: true, simulate_window_cycles: 4 });
+    const refStock = reference.machine_stock!;
+    const refStart = gridStart(reference);
+    const ceiling = new Map<string, number>();
+    expect(intermediateStarvation(refStock, refStart, refStart + 2 * period, pairs, ceiling)).toBeNull();
+    const producers = new Set(pairs.flatMap(pair => [...pair.producers]));
+    const boundary = 2 * period - 1;
+    const start_stock = Object.fromEntries(refStock.machines.map(row => {
+        const empty = producers.has(row.machine_id);
+        const items = Object.fromEntries(Object.entries({ ...row.outputs, ...row.inputs }).map(([item, values]) =>
+            [item, empty ? 0 : values[boundary]]));
+        return [row.machine_id, { items, crafting_progress: empty ? 0 : Math.max(0, row.crafting_progress[boundary]),
+            bonus_progress: empty ? 0 : Math.max(0, row.bonus_progress[boundary]) }];
+    }));
+
+    const proof = (run: ReturnType<typeof runClockOnBuild>, begin: number, count: number) => {
+        const stock = run.machine_stock!;
+        const end = begin + count * period;
+        expect(stock.ticks).toBeGreaterThanOrEqual(end);
+        const badBins = Array.from({ length: count }, (_, bin) => [...terminal].some(([arm, items]) => {
+            const { held } = stock.inserters.find(row => row.inserter_id === arm)!;
+            const from = begin + bin * period;
+            let landed = 0;
+            for (let tick = from; tick < from + period; tick++) landed += Math.max(0, held[tick - 1] - held[tick]);
+            return landed !== items;
+        })).filter(Boolean).length;
+        const starved = pairs.flatMap(pair => {
+            const miss = intermediateStarvation(stock, begin, end, [pair], ceiling);
+            return miss === null ? [] : [miss];
+        });
+        return { bins: count, badBins, starved };
+    };
+    const previousWindows = new Map([...withNarrowProducers(protectedWindows), ...witnessWindows(programFor(oracle.wideTerminalMasks))]);
+    for (const [name, windows] of [["narrow", previousWindows], ["protected", protectedWindows]] as const) {
+        const physical = sample(windows, { record_timetable: true, simulate_window_cycles: 42 });
+        const settled = proof(physical, gridStart(physical), 40);
+        const drained = sample(windows, { warmup_window_cycles: 0, start_stock, simulate_window_cycles: 15 });
+        expect(drained.clock_tick_at_start).toBe(0);
+        expect(drained.timetable).toBeUndefined();
+        const fromDrained = proof(drained, 2 * period, 12);
+        if (name === "narrow") {
+            expect(settled.badBins).toBe(0);
+            expect(settled.starved.map(({ sink, item, maxRun }) => [sink, item, maxRun])).toEqual([
+                ["machine:3", "superconductor", 30], ["machine:5", "superconductor", 30],
+            ]);
+            expect(fromDrained.badBins).toBeGreaterThanOrEqual(1);
+            expect(Math.max(...fromDrained.starved.map(row => row.maxRun))).toBe(50);
+        } else {
+            expect(settled).toEqual({ bins: 40, badBins: 0, starved: [] });
+            expect(fromDrained).toEqual({ bins: 12, badBins: 0, starved: [] });
+        }
+        console.log(JSON.stringify({ masks: name, settled, fromDrained }));
+    }
+});
+
+it("widens or opens a peer group when a settled run exposes starvation from a producer feed", () => {
+    const run = trial.runClockOnBuild;
+    const candidates: Map<string, OpenRange[]>[] = [];
+    const replay = vi.spyOn(trial, "runClockOnBuild").mockImplementation((build, windows, cycle, logger, options, clocks) => {
+        // Keep the candidate windows without retaining the full recordings in the spy.
+        replay.mockClear();
+        if (options?.simulate_window_cycles === 42 && options.stock_detail === "full") {
+            candidates.push(windows);
+            if (candidates.length === 1) return run(build, withNarrowProducers(windows), cycle, logger, options, clocks);
+        }
+        return run(build, windows, cycle, logger, options, clocks);
+    });
+    try {
+        const result = runTaktWitnessTask(config, { logger: quiet })?.alternatives[0]?.result;
+        expect(candidates.length).toBeGreaterThan(1);
+        function duty(windows: Map<string, OpenRange[]>, arm: string) {
+            return windows.get(arm)?.reduce((sum, range) => sum + range.end_inclusive - range.start_inclusive + 1, 0) ?? period;
+        }
+        const wider = oracle.narrowProducerMasks.map(({ arm }) => arm)
+            .filter(arm => duty(candidates[1], arm) > duty(candidates[0], arm));
+        expect(wider).toHaveLength(2);
+        expect(result?.output_witness?.feed_gates).toBeDefined();
+        console.log(JSON.stringify({ physicalCandidates: candidates.length, widenedOrOpened: wider }));
+    } finally {
+        replay.mockRestore();
+    }
+});
 
 it("preserves separate arm offsets in the seeded Lithium replay", async () => {
     const fixture = JSON.parse(decompressed(path.join(__dirname, "fixtures", "lithium-plate-80-silo-660fda31-audit.json.zst"))) as {

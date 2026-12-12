@@ -2,6 +2,7 @@ import type { Config } from "../../config/schema";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { Duration, OpenRange, TICKS_PER_SECOND } from "../../data-types";
 import { fraction } from "../../data-types/fraction";
+import type { SerializableMachineFacts } from "../../data-types/machine-facts";
 import type { GraphEdge, PlannerGraph } from "../../data-types/planner-graph";
 import { amountVariance, Entity, handSizeFor } from "../../entities";
 import { mainProductRateOf, traitsOf } from "../../entities/traits/traits-of";
@@ -9,7 +10,7 @@ import type { AlwaysOnReason } from "../enable-control-router";
 import { exportedItemsOf, exportShortfallsOfRun } from "../export-delivery";
 import { graphOf } from "../feasibility/assert-feasible";
 import { CodedError, reasonOf } from "../maker-log";
-import type { InserterHandSeries, StockRecording } from "../machine-stock";
+import type { InserterHandSeries, MachineStockSeries, StockRecording } from "../machine-stock";
 import { inserterEnds } from "../inserter-counters";
 import { wakeUpsOfStock } from "../wake-ups";
 import {
@@ -27,9 +28,11 @@ import { AS_BUILT_START_PHASES, runClockOnBuild, startShiftsOf, withExportedWiri
 import { cyclicUnion, outputArmsOf } from "./takt-window-room";
 import { checkTaktWitnessLedger, type WitnessOutputAllowance } from "./takt-output-hands";
 import { checkedClock, clockBeltOf, fractionalStartOf, fractionalSwingsOf, setFractionalStart, SIMULATION_BUDGET_TICKS } from "./unclocked-run";
-import type { BlueprintGenerationResult, GenerateClockOptions, TrialRun, UnclockedRun } from "./unclocked-run";
+import type { BlueprintGenerationResult, GenerateClockOptions, MachineStartStock, TrialRun, UnclockedRun } from "./unclocked-run";
 
 const SETTLED_BINS = 40;
+const DRAINED_WARMUP_BINS = 2;
+const DRAINED_SETTLED_BINS = 12;
 
 export interface WitnessSummary {
     terminal: readonly WitnessOutputAllowance[];
@@ -341,8 +344,8 @@ export function outputWitnessClock(plan: UnclockedRun, options: GenerateClockOpt
     const witness: Witness = { plan: candidate, options: checkedOptions, terminal, feeds, settled_boundaries,
         result: { ...result, output_witness: { terminal: ledger, settled_bins: SETTLED_BINS, start_shifts } } };
     if (run.inserter_clocks.size !== 0 || result.chest_drills?.length || period < 4) return witness;
-    return { ...witness, compiled: compileSupplyWindows(witness, graph.graph, reference, (replay, driven, cycles, shift) => {
-        activeFeeds(audit("replay", replay, driven, 1, cycles, shift), outputs, auxiliary, feeds, shift);
+    return { ...witness, compiled: compileSupplyWindows(witness, graph.graph, reference, (replay, driven, cycles, shift, firstCycle = 1) => {
+        activeFeeds(audit("replay", replay, driven, firstCycle, cycles, shift), outputs, auxiliary, feeds, shift);
     }) };
 }
 
@@ -351,6 +354,7 @@ interface FeedDraft {
     sink: string;
     bus: WitnessBus;
     protectedTicks: ReadonlySet<number>;
+    peer?: string;
     kind: FeedShape;
 }
 
@@ -400,6 +404,17 @@ function handEvidence(arm: InserterHandSeries, first: number, period: number) {
         bin.set(item, counts);
     }
     return { ticks, bins };
+}
+
+function unblockedTicks(ownTicks: ReadonlySet<number>, machine: SerializableMachineFacts, stock: MachineStockSeries,
+    first: number, period: number): Set<number> | null {
+    const outputs = machine.outputs?.filter(output => output.output_block_size !== null) ?? [];
+    if (outputs.length === 0 || outputs.some(output => stock.outputs[output.item_name] === undefined)) return null;
+    const ticks = new Set(ownTicks);
+    for (let i = 0; i < 2 * period; i++) {
+        if (outputs.every(output => stock.outputs[output.item_name][first + i] < output.output_block_size!)) ticks.add(i % period);
+    }
+    return ticks;
 }
 
 function draftFeeds(witness: Witness, graph: PlannerGraph, reference: TrialRun,
@@ -455,19 +470,20 @@ function draftFeeds(witness: Witness, graph: PlannerGraph, reference: TrialRun,
         } else bus = terminalBuses.get(terminal.ledger.inserter);
         if (bus == null) return [];
         const source = registry.getEntityById(arm.source.entity_id);
-        if (terminal !== undefined && source !== null && Entity.isBelt(source) && items.size > 1) {
-            const outputs = machine.outputs?.filter(output => output.output_block_size !== null) ?? [];
-            if (outputs.length === 0 || outputs.some(output => stock.outputs[output.item_name] === undefined)) return [];
-            const ticks = new Set(own.ticks);
-            for (let i = 0; i < 2 * period; i++) {
-                if (outputs.every(output => stock.outputs[output.item_name][grid.first + i] < output.output_block_size!)) ticks.add(i % period);
-            }
+        const handSizes = [...items].map(item => handSizeFor(arm, item)).sort((a, b) => a - b);
+        if (terminal === undefined) {
+            const ticks = unblockedTicks(own.ticks, machine, stock, grid.first, period) ?? own.ticks;
+            const peer = JSON.stringify([machine.recipe, bus, arm.animation.total.ticks, arm.animation.pickup.ticks, handSizes]);
+            return [{ arm: id, sink, bus, peer, protectedTicks: ticks, kind: { direct: directWitnessMask(ticks, bus) } }];
+        }
+        if (source !== null && Entity.isBelt(source) && items.size > 1) {
+            const ticks = unblockedTicks(own.ticks, machine, stock, grid.first, period);
+            if (ticks === null) return [];
             const openings = openingsOf(terminal.effective);
             const fullDuty = Math.max(...openings.map((opening, i) => (openings[i + 1] ?? openings[0] + period) - opening - 2));
             const width = mixedWitnessWidth(openings, ticks, period);
             const swing = arm.animation.total.ticks;
-            const peer = JSON.stringify([machine.recipe, swing, arm.animation.pickup.ticks,
-                [...items].map(item => handSizeFor(arm, item)).sort((a, b) => a - b)]);
+            const peer = JSON.stringify([machine.recipe, swing, arm.animation.pickup.ticks, handSizes]);
             return [{ arm: id, sink, bus, protectedTicks: ticks, kind: { openings, width, fullDuty, swing, peer } }];
         }
         return [{ arm: id, sink, bus, protectedTicks: own.ticks, kind: { direct: directWitnessMask(own.ticks, bus) } }];
@@ -479,15 +495,79 @@ function draftMask(draft: FeedDraft, period: number) {
     return "direct" in kind ? expandWitnessFlags(kind.direct.flags, bus, period) : mixedWitnessMask(kind.openings, kind.width, period);
 }
 
+interface IntermediateInput {
+    sink: string;
+    item: string;
+    producers: ReadonlySet<string>;
+}
+
+function intermediateSupplyOf(witness: Witness) {
+    const registry = witness.plan.run.entity_registry;
+    const inserters = registry.getAll().filter(Entity.isInserter);
+    const terminalMachines = new Set(inserters.filter(arm => witness.terminal.has(arm.entity_id.id))
+        .map(arm => arm.source.entity_id.id));
+    const intermediateMachines = new Set<string>();
+    const terminalIntermediateInputs = new Map<string, IntermediateInput & { producers: Set<string> }>();
+    for (const arm of inserters) {
+        const source = registry.getEntityById(arm.source.entity_id);
+        const sink = registry.getEntityById(arm.sink.entity_id);
+        if (source === null || sink === null || !Entity.isMachine(source) || !Entity.isMachine(sink)
+            || terminalMachines.has(source.entity_id.id)) continue;
+        intermediateMachines.add(source.entity_id.id);
+        if (!terminalMachines.has(sink.entity_id.id)) continue;
+        for (const { item_name: item } of source.outputs) {
+            if (!arm.filtered_items.has(item) || !sink.inputs.has(item)) continue;
+            const key = `${sink.entity_id.id}:${item}`;
+            const pair = terminalIntermediateInputs.get(key) ?? { sink: sink.entity_id.id, item, producers: new Set<string>() };
+            pair.producers.add(source.entity_id.id);
+            terminalIntermediateInputs.set(key, pair);
+        }
+    }
+    return { intermediateMachines, terminalIntermediateInputs: [...terminalIntermediateInputs.values()] };
+}
+
+function zeroInventoryRun(values: readonly number[] | undefined, from: number, to: number, referenceMax = 0) {
+    let run = 0, maxRun = 0;
+    let firstStarvedTick: number | undefined;
+    for (let tick = from; tick < to; tick++) {
+        run = values?.[tick] === 0 ? run + 1 : 0;
+        if (run > maxRun) maxRun = run;
+        if (run > referenceMax) firstStarvedTick ??= tick;
+    }
+    return { maxRun, firstStarvedTick };
+}
+
+export function intermediateStarvation(stock: StockRecording, from: number, to: number,
+    pairs: readonly IntermediateInput[], referenceMaxZero: ReadonlyMap<string, number>) {
+    for (const pair of pairs) {
+        const values = stock.machines.find(row => row.machine_id === pair.sink)?.inputs[pair.item];
+        const referenceMax = referenceMaxZero.get(`${pair.sink}:${pair.item}`) ?? 0;
+        const { maxRun, firstStarvedTick } = zeroInventoryRun(values, from, to, referenceMax);
+        if (firstStarvedTick !== undefined) return { ...pair, maxRun, referenceMax, firstStarvedTick };
+    }
+    return null;
+}
+
+function starvationFeed(starved: IntermediateInput, drafts: readonly FeedDraft[], masks: ReadonlyMap<string, Uint8Array>,
+    feeds: Witness["feeds"], phase: number) {
+    const draft = drafts.find(draft => masks.has(draft.arm) && starved.producers.has(draft.sink))
+        ?? drafts.find(draft => masks.has(draft.arm) && draft.sink === starved.sink && feeds.get(draft.arm)?.has(starved.item));
+    return draft === undefined ? null : { draft, phase };
+}
+
 function failedFeed(run: TrialRun, drafts: readonly FeedDraft[], masks: ReadonlyMap<string, Uint8Array>,
-    witness: Witness, master: string, period: number, shift: number, native: boolean) {
+    witness: Witness, master: string, period: number, shift: number, native: boolean, span?: { begin: number; end: number }) {
+    const stock = run.machine_stock;
+    if (stock === undefined) return null;
     const grid = settledGrid(run, master, period);
-    if (grid === null) return null;
-    const { stock, zero } = grid;
-    const begin = native ? 1 : grid.first;
-    const end = Math.min(begin + period, stock.ticks);
-    const table = run.timetable!.find(row => row.inserter_id === master)!;
-    const maskPhase = (index: number) => phaseOf(table.positionAt(zero + index) - shift, period);
+    const table = run.timetable?.find(row => row.inserter_id === master);
+    const maskPhase = grid !== null && table !== undefined
+        ? (index: number) => phaseOf(table.positionAt(grid.zero + index) - shift, period)
+        : run.timetable === undefined && run.clock_tick_at_start === 0 && span !== undefined
+            ? (index: number) => phaseOf(index + 1 - shift, period) : null;
+    if (maskPhase === null) return null;
+    const begin = span?.begin ?? (native ? 1 : grid!.first);
+    const end = span?.end ?? Math.min(begin + period, stock.ticks);
     let firstMiss: { opening: number; sink: string; product: string; close: number } | undefined;
     for (const [id, { effective, ledger }] of witness.terminal) {
         const hand = stock.inserters.find(row => row.inserter_id === id);
@@ -518,7 +598,7 @@ function failedFeed(run: TrialRun, drafts: readonly FeedDraft[], masks: Readonly
     while (nextCraft < Math.min(stock.ticks, close + period) && output[nextCraft] <= output[opening - 1]) nextCraft++;
     // A delayed input hand that refills a missing ingredient ahead of the next output implicates its own route.
     for (const draft of drafts.filter(draft => draft.sink === sink)) {
-        const hand = stock.inserters.find(row => row.inserter_id === draft.arm);
+        const hand: InserterHandSeries | undefined = stock.inserters.find(row => row.inserter_id === draft.arm);
         const bits = masks.get(draft.arm);
         if (hand === undefined || bits === undefined) continue;
         for (let i = opening; i < Math.min(nextCraft + 1, stock.ticks); i++) {
@@ -535,7 +615,7 @@ function failedFeed(run: TrialRun, drafts: readonly FeedDraft[], masks: Readonly
 }
 
 function compileSupplyWindows(witness: Witness, graph: PlannerGraph, reference: TrialRun,
-    audit: (run: TrialRun, driven: Map<string, OpenRange[]>, cycles: number, shift: number) => void): BlueprintGenerationResult | undefined {
+    audit: (run: TrialRun, driven: Map<string, OpenRange[]>, cycles: number, shift: number, firstCycle?: number) => void): BlueprintGenerationResult | undefined {
     const { plan, options, terminal, result } = witness;
     const { config, logger, run } = plan;
     const { ticks: period, exact_ticks } = run.duration;
@@ -554,17 +634,34 @@ function compileSupplyWindows(witness: Witness, graph: PlannerGraph, reference: 
     logger.debug(`Supply clock inputs: ${JSON.stringify([[...terminalBuses], drafts.map(draft =>
         [draft.arm, draft.bus, "width" in draft.kind ? draft.kind.width : draft.kind.direct.removed.length])])}`);
     if (drafts.length === 0) return;
+    const { intermediateMachines, terminalIntermediateInputs } = intermediateSupplyOf(witness);
+    const referenceEnd = grid.first + 2 * period;
+    const referenceMaxZero = new Map(terminalIntermediateInputs.map(({ sink, item }) => {
+        const values = grid.stock.machines.find(row => row.machine_id === sink)?.inputs[item];
+        return [`${sink}:${item}`, zeroInventoryRun(values, grid.first, referenceEnd).maxRun];
+    }));
+    const drainedCycles = DRAINED_WARMUP_BINS + DRAINED_SETTLED_BINS + 1;
+    const drainedStock = intermediateMachines.size > 0 && drainedCycles * period < SIMULATION_BUDGET_TICKS
+        ? Object.fromEntries<MachineStartStock>(Object.entries(witness.settled_boundaries[1].machines).map(([id, row]) => {
+            const items = { ...row.outputs, ...row.inputs };
+            return [id, intermediateMachines.has(id)
+                ? { items: Object.fromEntries(Object.keys(items).map(item => [item, 0])), crafting_progress: 0, bonus_progress: 0 }
+                : { items, crafting_progress: Math.max(0, row.crafting_progress), bonus_progress: Math.max(0, row.bonus_progress) }];
+        })) : undefined;
     const ends = inserterEnds(config);
-    const referenceWakes = wakeUpsOfStock({ ...grid.stock, ticks: grid.first + 2 * period }, ends, grid.first).wake_ups_per_minute;
+    const referenceWakes = wakeUpsOfStock({ ...grid.stock, ticks: referenceEnd }, ends, grid.first).wake_ups_per_minute;
     const candidates = [...terminalBuses.values(), ...drafts.map(draft => draft.bus)];
     const swings = fractionalSwingsOf(run.output_cycle_plan, exact_ticks);
     const record = { ...swings, machine_stock: true, stock_detail: "full", record_timetable: true, without_transitions: true,
         timeline_recording: { window_cycle_ticks: period, max_ticks: 0 } } as const;
+    // Both long checks read stock rather than transfer history.
+    const gateRecord = { ...swings, machine_stock: true, stock_detail: "full", factorio_states: false,
+        without_transitions: true, record_histories: false } as const;
     const start_shifts = result.output_witness!.start_shifts;
     const leftOpen = new Set<string>();
     const attempts = new Map<string, number>();
     let widenings = 0, salvages = 0;
-    const groupOf = (draft: FeedDraft) => "direct" in draft.kind ? draft.arm : JSON.stringify([draft.kind.peer, draft.bus]);
+    const groupOf = (draft: FeedDraft) => "direct" in draft.kind ? draft.peer ?? draft.arm : JSON.stringify([draft.kind.peer, draft.bus]);
     for (;;) {
         const masks = new Map(outputMasks);
         for (const draft of drafts) {
@@ -628,10 +725,56 @@ function compileSupplyWindows(witness: Witness, graph: PlannerGraph, reference: 
         logger.debug(`Supply clock screen: ${JSON.stringify({ wakes, referenceWakes, failed, miss: miss?.draft.arm, gates: masks.size })}`);
         if (!failed) {
             if (!(wakes < referenceWakes)) return;
-            const physical = withTickPurpose("long_run", () => runClockOnBuild(config, windows, period, logger, {
-                ...record, stock_detail: "loop-windows", simulate_window_cycles: SETTLED_BINS + 2,
-            }, run.inserter_clocks));
-            if (!check(physical, SETTLED_BINS, 0)) { logger.debug("Supply clock failed its long output check."); return; }
+            const checked = withTickPurpose("long_run", () => {
+                const physical = runClockOnBuild(config, windows, period, logger, {
+                    ...gateRecord, record_timetable: true, simulate_window_cycles: SETTLED_BINS + 2,
+                }, run.inserter_clocks);
+                const physicalGrid = settledGrid(physical, master, period);
+                if (physicalGrid === null) return;
+                const span = { begin: physicalGrid.first, end: physicalGrid.first + SETTLED_BINS * period };
+                if (span.end > physicalGrid.stock.ticks) return;
+                const starved = intermediateStarvation(physicalGrid.stock, span.begin, span.end, terminalIntermediateInputs, referenceMaxZero);
+                const ok = check(physical, SETTLED_BINS, 0);
+                if (starved !== null) {
+                    logger.debug(`Supply clock ran short of ${starved.item} at ${starved.sink} in the settled run.`);
+                    const phase = phaseOf(starved.firstStarvedTick - physicalGrid.first, period);
+                    return { miss: starvationFeed(starved, drafts, masks, witness.feeds, phase) };
+                }
+                return ok ? null : { miss: failedFeed(physical, drafts, masks, witness, master, period, 0, false, span) };
+            });
+            if (checked === undefined) return;
+            failed = checked !== null;
+            miss = checked?.miss ?? null;
+        }
+        if (!failed && drainedStock !== undefined) {
+            const checked = withTickPurpose("long_run", () => {
+                const drained = runClockOnBuild(config, windows, period, logger, {
+                    ...gateRecord, warmup_window_cycles: 0, start_stock: drainedStock, simulate_window_cycles: drainedCycles,
+                }, run.inserter_clocks);
+                const stock = drained.machine_stock;
+                if (stock === undefined || drained.clock_tick_at_start !== 0 || stock.ticks < drainedCycles * period) return;
+                const span = { begin: DRAINED_WARMUP_BINS * period, end: (DRAINED_WARMUP_BINS + DRAINED_SETTLED_BINS) * period };
+                const starved = intermediateStarvation(stock, span.begin, span.end, terminalIntermediateInputs, referenceMaxZero);
+                let ok = true;
+                try {
+                    audit(drained, windows, DRAINED_SETTLED_BINS, 0, DRAINED_WARMUP_BINS);
+                } catch (error) {
+                    if (!(error instanceof CodedError)) throw error;
+                    logger.debug(error.message);
+                    ok = false;
+                }
+                if (starved !== null) {
+                    logger.debug(`Supply clock ran short of ${starved.item} at ${starved.sink} after a drained start.`);
+                    const phase = phaseOf(starved.firstStarvedTick + 1, period);
+                    return { miss: starvationFeed(starved, drafts, masks, witness.feeds, phase) };
+                }
+                return ok ? null : { miss: failedFeed(drained, drafts, masks, witness, master, period, 0, false, span) };
+            });
+            if (checked === undefined) return;
+            failed = checked !== null;
+            miss = checked?.miss ?? null;
+        }
+        if (!failed) {
             const coldConfig: Config = { ...config, overrides: { ...config.overrides, judged_start: "cold" } };
             const cold = withTickPurpose("planning", () => runClockOnBuild(coldConfig, windows, period, logger, {
                 ...swings, warmup_window_cycles: 0, observation_ticks: 6, record_timetable: true,
