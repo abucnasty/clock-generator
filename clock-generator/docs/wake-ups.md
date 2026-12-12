@@ -50,7 +50,11 @@ The measure for goal 2 is the number of wake-ups per minute, summed over the ins
 
 #### Wake-ups from more than one start
 
-The simulator counts wake-ups and window openings over all observed updates of one proven steady repeat. It uses the preceding repeat as history for the inserters' wake-up lists. A fractional clock's repeat is measured in whole game ticks. If no state repeat is proven, the rate uses the observed updates of the settled sample. The divisor is the number of counted updates, with 3,600 game ticks to a minute.
+The simulator counts wakeups and window openings over all observed updates of one proven steady repeat.
+It uses the preceding repeat as history for the inserters' wakeup lists.
+The simulator measures a subtick clock's repeat in whole game ticks.
+If the simulator cannot prove a repeat, it counts the updates it observes in the settled sample.
+To get the rate per minute, multiply the count by 3,600 and divide by the number of observed updates.
 
 A build on a fixed clock can settle into more than one steady state, and which one depends on how it starts: where its clock stands when its machines start empty, and, for a loop, what the loop holds. Each start settles for good: on the iron bacteria sample with one window a window cycle on its loop inserters the wake-ups from five starts stayed at 317, 373, 756, 766 and 907 a minute, each within 2% over ten stretches of 12,000 ticks of a run of 180,000. The places in the window cycle that settle alike form bands (there, the first 13 ticks all give 373.3).
 
@@ -107,9 +111,22 @@ A clock can settle into more than one steady state with the same output, dependi
 
 Most clocks are like that. Surveyed on 2026-10-11 over the samples, from 24 places in the window cycle to start each clock at (`clock-generator/.scratch/probes/steady-states/` on the machine the survey ran on): with belts moving, 91 of the 149 clocks whose long run counts wake-ups settle into more than one steady state, and 69 of 121 with backed-up belts. Batched swings on the gleba rocket fuel sample (`ROCKET_FUEL_60`) counts 1,187 a minute from the start the generator gives it and from 952 to 2,052 from the others, a different figure from each of the 24 starts. Fractional swings on the electric furnace sample (`ELECTRIC_FURNACE_20`) counts 33 from its own start and up to 96 from another. Batched swings without the slack on the flying robot frame sample (`FLYING_ROBOT_FRAME_160`) counts 12.5 from its own start and none from another. Over all the clocks surveyed, the range between the lowest and the highest figure is a third of the highest at the median, and the whole of it at the widest. The wake-ups the generator reports for a clock are the count from one start, its own, and that is what the selection compares. Ranked by the highest figure instead, 7 samples with belts moving and 8 without would select another clock; on utility science (`UTILITY_SCIENCE_120`) that would be the uneven output swings that deadlocked in the game (21.4 a minute from every start), over batched swings (10.7 from its own start, 32.1 at the highest), since on a build with a deadlock risk the wake-ups decide. Counting the range for the clocks that compete would cost about 60% more time searching, which is not spent (Working Rules, 6).
 
-Beside the wake-ups, each clock alternative carries per-inserter counters from the same run and the same ticks (`as_built.counters`, `src/crafting/inserter-counters.ts`), a minute like the wake-ups: each inserter's wake-ups split by the list that woke it (input: the machine it puts into; output: the machine it takes from), the kinds of its two ends, grabs, swings, part-hand swings and the grabs beyond one a swing, the ticks it works and waits (each wait keyed by the end it waits at and what is there), its switch-ons and switch-offs (a switch-on that finds the arm at rest or still moving), the inserters on its decider times the copies, and for a machine pickup the crafts that finish in the tick after a wake-up while the inserter is still at its pickup. The switch-on count gives the signal rate. The stock has no series for the stack ahead of a belt pickup.
+Each clock also carries counters for each inserter over the same ticks (`as_built.counters`, `src/crafting/inserter-counters.ts`).
+The counters give the wakeups due to the machine the inserter takes from or puts into.
+They record the types of pickup and drop, grabs, swings, part-hand swings and extra grabs within a swing.
+They count the ticks an inserter works or waits, by where and why it waits.
+They count openings and closings of enable windows, with openings split by whether the arm is at rest.
+They also give the number of inserters on the decider across all copies.
+For a machine pickup, they count crafts that finish on the tick after a wakeup while the inserter is at pickup.
+The opening count gives the signal rate. The stock has no series for the stack ahead of a belt pickup.
 
-Each clock carries the signals a minute its window deciders send (`assessment.signals_per_minute`, `src/crafting/clock-signals.ts`), from the same run and ticks as the as-built wake-up count. A decider sends one signal each time one of its enable windows opens. Inserters that share a decider share its signals, so the count uses the most switch-ons of any inserter wired to it. For a decider of chest drills it uses the drill windows in a window cycle. The signal rate is null where wake-ups were uncounted. When wake-up rates tie, fewer signals come first, then fewer ticks from restore to recovery, then the shorter window cycle and fewer windows.
+Each clock carries the signals a minute its window deciders send (`assessment.signals_per_minute`, `src/crafting/clock-signals.ts`).
+The rate uses the same run and ticks as the as-built wakeup count.
+A decider sends one signal each time one of its enable windows opens.
+Inserters that share a decider share its signals. The count uses the most switch-ons of any inserter wired to it.
+For a decider of chest drills, it counts the drill windows in a window cycle.
+The signal rate is null where wakeups were uncounted.
+When wakeup rates tie, fewer signals come first. Next come fewer ticks from restore to recovery, a shorter window cycle, and fewer windows.
 
 Belts and chests are left out of this measure. An inserter that works with a moving belt tracks the position of the item it is going to pick up, which costs more than a wake-up. Backed-up supply avoids that tracking in the game. The simulator models pickup timing for both supply settings; it does not assign a separate UPS cost to belt tracking.
 
