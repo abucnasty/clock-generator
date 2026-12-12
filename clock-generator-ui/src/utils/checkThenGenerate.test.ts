@@ -18,6 +18,9 @@ import { formDataToConfig } from './configForm/configMapping';
 import * as edits from './configForm/edits';
 import { createDefaultConfig, type ConfigFormData } from './configForm/formData';
 import { PROBLEM_TEXT, type Problem } from './firstProblem';
+import factorioData from '../../../clock-generator/resources/data-filtered.json';
+import { ENGINE_DATA_SECTIONS, bugReportText, missingDataSections } from './internalError';
+import { pendingStartupStep, startupFailureText, startupTimeoutText, type StartupProgress } from './startupSteps';
 
 /** A build as the page holds it: a target, a machine, and two inserters */
 function form(): ConfigFormData {
@@ -43,55 +46,67 @@ const problems = (...texts: string[]): Problem[] => texts.map((text) => ({ text,
 const idle = { initialized: true, generating: false, checkStatus: 'none' as CheckStatus, problems: [] as Problem[] };
 
 describe('decideGenerate and decideCheckOnly', () => {
-    it.each([
-        ['the page starts', { initialized: false }],
-        ['a generation runs', { generating: true }],
-        ['a check runs', { checkStatus: 'running' }],
-    ] as const)('both wait while %s, even with problems', (_, running) => {
-        for (const listed of [[], problems('a')]) {
-            expect(decideGenerate({ ...idle, ...running, problems: listed })).toEqual({ kind: 'wait' });
-            expect(decideCheckOnly({ ...idle, ...running, problems: listed })).toEqual({ kind: 'wait' });
+    it('waits for pending work even with problems', () => {
+        const cases = [
+            ['the page starts', { initialized: false }],
+            ['a generation runs', { generating: true }],
+            ['a check runs', { checkStatus: 'running' }],
+        ] as const;
+        for (const [, running] of cases) {
+            for (const listed of [[], problems('a')]) {
+                expect(decideGenerate({ ...idle, ...running, problems: listed })).toEqual({ kind: 'wait' });
+                expect(decideCheckOnly({ ...idle, ...running, problems: listed })).toEqual({ kind: 'wait' });
+            }
         }
     });
 
     const rateAboveMax: Problem = { text: PROBLEM_TEXT.rateAboveMax(252.656), target: { kind: 'target-rate' } };
-    it.each([
-        ['the first problem', problems('first', 'second')],
-        ['Items per Second for a target more than the machines can make', [rateAboveMax]],
-    ])('Generate goes to %s and Check only shows the problems, never checking, whatever the check says, a passed check included', (_, listed) => {
-        for (const checkStatus of ['none', 'valid', 'invalid', 'out-of-date'] as const) {
-            expect(decideGenerate({ ...idle, checkStatus, problems: listed })).toEqual({ kind: 'go-to-problem', problem: listed[0] });
-            expect(decideCheckOnly({ ...idle, checkStatus, problems: listed })).toEqual({ kind: 'show-problems' });
+    it('sends Generate to the problem and lets Check show it', () => {
+        const cases = [
+            ['the first problem', problems('first', 'second')],
+            ['Items per Second for a target more than the machines can make', [rateAboveMax]],
+        ] satisfies [unknown, unknown, ...unknown[]][];
+        for (const [, listed] of cases) {
+            for (const checkStatus of ['none', 'valid', 'invalid', 'out-of-date'] as const) {
+                expect(decideGenerate({ ...idle, checkStatus, problems: listed })).toEqual({ kind: 'go-to-problem', problem: listed[0] });
+                expect(decideCheckOnly({ ...idle, checkStatus, problems: listed })).toEqual({ kind: 'show-problems' });
+            }
         }
     });
 
     // with no problems; Check only checks again whatever the last check said, a passed one or a crash included
-    it.each([
-        ['no check for this build', { checkStatus: 'none' }, 'check-first'],
-        ['an out-of-date check', { checkStatus: 'out-of-date' }, 'check-first'],
-        ['a passed check for this build', { checkStatus: 'valid' }, 'generate'],
-        ['a failed check', { checkStatus: 'invalid' }, 'go-to-check-error'],
-        ['a failed check whose worker did not crash', { checkStatus: 'invalid', lastCheckCrashed: false }, 'go-to-check-error'],
-        ['a check whose worker crashed', { checkStatus: 'invalid', lastCheckCrashed: true }, 'check-first'],
-    ] as const)('after %s, Generate does %s', (_, check, kind) => {
-        expect(decideGenerate({ ...idle, ...check })).toEqual({ kind });
-        expect(decideCheckOnly({ ...idle, ...check })).toEqual({ kind: 'check' });
+    it('chooses the next generation action from the Check state', () => {
+        const cases = [
+            ['no check for this build', { checkStatus: 'none' }, 'check-first'],
+            ['an out-of-date check', { checkStatus: 'out-of-date' }, 'check-first'],
+            ['a passed check for this build', { checkStatus: 'valid' }, 'generate'],
+            ['a failed check', { checkStatus: 'invalid' }, 'go-to-check-error'],
+            ['a failed check whose worker did not crash', { checkStatus: 'invalid', lastCheckCrashed: false }, 'go-to-check-error'],
+            ['a check whose worker crashed', { checkStatus: 'invalid', lastCheckCrashed: true }, 'check-first'],
+        ] as const;
+        for (const [, check, kind] of cases) {
+            expect(decideGenerate({ ...idle, ...check })).toEqual({ kind });
+            expect(decideCheckOnly({ ...idle, ...check })).toEqual({ kind: 'check' });
+        }
     });
 });
 
 describe('startsRun', () => {
     // every kind of both decisions, made the way a press makes it; a new kind that `startsRun` does not classify fails
     // the build (its table is typed by both decisions' kinds), and belongs in this list
-    it.each([
-        ['Generate', 'generate', decideGenerate({ ...idle, checkStatus: 'valid' }), true],
-        ['Generate', 'check-first (no check)', decideGenerate({ ...idle, checkStatus: 'none' }), true],
-        ['Generate', 'wait (generating)', decideGenerate({ ...idle, generating: true }), false],
-        ['Generate', 'go-to-problem', decideGenerate({ ...idle, problems: problems('a') }), false],
-        ['Generate', 'go-to-check-error', decideGenerate({ ...idle, checkStatus: 'invalid' }), false],
-        ['Check only', 'check', decideCheckOnly({ ...idle, checkStatus: 'valid' }), true],
-        ['Check only', 'show-problems', decideCheckOnly({ ...idle, problems: problems('a') }), false],
-    ] as const)('%s, %s: %s', (_press, _kind, decision, expected) => {
-        expect(startsRun(decision)).toBe(expected);
+    it('matches the action to the current and pending Check results', () => {
+        const cases = [
+            ['Generate', 'generate', decideGenerate({ ...idle, checkStatus: 'valid' }), true],
+            ['Generate', 'check-first (no check)', decideGenerate({ ...idle, checkStatus: 'none' }), true],
+            ['Generate', 'wait (generating)', decideGenerate({ ...idle, generating: true }), false],
+            ['Generate', 'go-to-problem', decideGenerate({ ...idle, problems: problems('a') }), false],
+            ['Generate', 'go-to-check-error', decideGenerate({ ...idle, checkStatus: 'invalid' }), false],
+            ['Check only', 'check', decideCheckOnly({ ...idle, checkStatus: 'valid' }), true],
+            ['Check only', 'show-problems', decideCheckOnly({ ...idle, problems: problems('a') }), false],
+        ] as const;
+        for (const [, , decision, expected] of cases) {
+            expect(startsRun(decision)).toBe(expected);
+        }
     });
 });
 
@@ -106,26 +121,27 @@ describe('afterCheck', () => {
 describe('checkKeyOf', () => {
     const base = keyOf();
 
-    it('ignores the switch only the clock search reads', () => {
+    it('ignores only generation-only flags when identifying a Check', () => {
         const searched = configOf(withOverrides({ search_for_fewer_wake_ups: true }));
         expect(searched.overrides).toBeDefined();
         expect(checkKeyOf(searched)).toBe(base);
         expect(configOf().overrides).toBeUndefined();
-    });
 
-    it('keeps the other overrides next to those switches', () => {
         expect(keyOf(withOverrides({ search_for_fewer_wake_ups: true, lcm: 2 }))).toBe(keyOf(withOverrides({ lcm: 2 })));
     });
 
-    it.each<[string, Edit]>([
-        ['the LCM override', withOverrides({ lcm: 2 })],
-        ['the forced output swings', withOverrides({ terminal_swing_count: 3 })],
-        ['the ingredients left out of the LCM', withOverrides({ ignored_lcm_ingredients: ['iron-plate'] })],
-        ['a machine recipe', (c) => edits.updateMachine(c, 0, 'recipe', 'automation-science-pack')],
-        ['the target rate', (c) => edits.updateSetpoint(c, 'items_per_second', 200)],
-        ['an inserter enable rule', (c) => edits.updateInserter(c, 0, { overrides: { enable_control: { mode: 'ALWAYS' } } })],
-    ])('changes with %s', (_, edit) => {
-        expect(keyOf(edit)).not.toBe(base);
+    it('changes the Check key after a relevant edit', () => {
+        const cases: [string, Edit][] = [
+            ['the LCM override', withOverrides({ lcm: 2 })],
+            ['the forced output swings', withOverrides({ terminal_swing_count: 3 })],
+            ['the ingredients left out of the LCM', withOverrides({ ignored_lcm_ingredients: ['iron-plate'] })],
+            ['a machine recipe', (c) => edits.updateMachine(c, 0, 'recipe', 'automation-science-pack')],
+            ['the target rate', (c) => edits.updateSetpoint(c, 'items_per_second', 200)],
+            ['an inserter enable rule', (c) => edits.updateInserter(c, 0, { overrides: { enable_control: { mode: 'ALWAYS' } } })],
+        ];
+        for (const [, edit] of cases) {
+            expect(keyOf(edit)).not.toBe(base);
+        }
     });
 
     it('does not change the config it is given', () => {
@@ -142,20 +158,16 @@ describe('checkStatusOf', () => {
     const valid: ValidationState = { status: 'valid', config, validation: {} as ConfigValidation };
     const invalid: ValidationState = { status: 'invalid', config, message: 'no' };
 
-    it('passes none and running through, and says valid or invalid for the same build', () => {
+    it('uses a settled Check only for the build it checked', () => {
         expect(checkStatusOf({ status: 'none' }, key)).toBe('none');
         expect(checkStatusOf({ status: 'running', config }, key)).toBe('running');
         expect(checkStatusOf(valid, key)).toBe('valid');
         expect(checkStatusOf(invalid, key)).toBe('invalid');
-    });
 
-    it('is out of date once the build changed', () => {
         const edited = keyOf((c) => edits.updateSetpoint(c, 'items_per_second', 200));
         expect(checkStatusOf(valid, edited)).toBe('out-of-date');
         expect(checkStatusOf(invalid, edited)).toBe('out-of-date');
-    });
 
-    it('stays valid after a generation-only switch', () => {
         expect(checkStatusOf(valid, keyOf(withOverrides({ search_for_fewer_wake_ups: true })))).toBe('valid');
     });
 });
@@ -237,5 +249,50 @@ describe('CHECK_TEXT', () => {
         expect(CHECK_TEXT.generating).toBe('Generating...');
         expect(CHECK_TEXT.cancel).toBe('Cancel');
         expect(PROBLEM_TEXT.validationFailed).not.toMatch(/valid/i);
+    });
+});
+
+it('lists exactly the sections of the committed game data', () => {
+    expect([...ENGINE_DATA_SECTIONS].sort()).toEqual(Object.keys(factorioData).sort());
+    expect(missingDataSections(factorioData)).toEqual([]);
+});
+
+it('names the sections an older data file lacks', () => {
+    const older: Record<string, unknown> = { ...factorioData };
+    delete older.item_weight;
+    delete older.names;
+    expect(missingDataSections(older)).toEqual(['item_weight', 'names']);
+    expect(missingDataSections(null)).toHaveLength(ENGINE_DATA_SECTIONS.length);
+});
+
+it('puts the error, its stack and the page version in the bug report', () => {
+    expect(bugReportText({ message: 'boom', stack: 'at x', dataMismatch: false }, '1.2.3')).toBe('boom\nat x\nPage version: 1.2.3');
+});
+
+const ALL_DONE: StartupProgress = { dataLoaded: true, engineReady: true, workersReady: true, configLoaded: true, storeOpened: true, resultsRestored: true };
+
+describe('pendingStartupStep', () => {
+    it('finds the first unfinished startup step among those listed', () => {
+        expect(pendingStartupStep({ ...ALL_DONE, dataLoaded: false, storeOpened: false })).toBe('loading the game data');
+        expect(pendingStartupStep({ ...ALL_DONE, engineReady: false, resultsRestored: false })).toBe('starting the engine');
+        expect(pendingStartupStep({ ...ALL_DONE, storeOpened: false, resultsRestored: false })).toBe('opening the kept clocks');
+        expect(pendingStartupStep({ ...ALL_DONE, resultsRestored: false })).toBe('restoring the kept clocks');
+
+        expect(pendingStartupStep(ALL_DONE)).toBeNull();
+
+        expect(pendingStartupStep({ dataLoaded: true, engineReady: true, workersReady: false })).toBe('starting the simulator workers');
+        expect(pendingStartupStep({ dataLoaded: true, engineReady: true, workersReady: true })).toBeNull();
+    });
+});
+
+describe('the startup alert texts', () => {
+    it('says what failed and in which step', () => {
+        expect(startupFailureText('The simulator stopped unexpectedly', 'starting the simulator workers'))
+            .toBe('The simulator stopped unexpectedly (while starting the simulator workers)');
+        expect(startupFailureText('Failed to initialize', null)).toBe('Failed to initialize');
+    });
+
+    it('names the step that did not answer, and the time waited', () => {
+        expect(startupTimeoutText('starting the engine', 60_000)).toBe('starting the engine did not finish in 60 seconds');
     });
 });

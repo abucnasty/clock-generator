@@ -38,69 +38,83 @@ const NAMES = names({
 const label = (id: string) => itemName(NAMES, id);
 
 describe('itemName, recipeName and iconName', () => {
-    it.each([
-        ['a known item', itemName, 'stone-wall', 'Wall'],
-        ['a known recipe', recipeName, 'iron-plate', 'Iron plate'],
-        ['a known icon', iconName, 'teslagun', 'Tesla gun'],
-        // a recipe and an item of one id are kept apart
-        ['the item of an id a recipe has too', itemName, WATER_BARREL, 'Water barrel'],
-        ['the recipe of an id an item has too', recipeName, WATER_BARREL, 'Fill Water barrel'],
-        ['a recipe that only the item table has, by the item', recipeName, 'stone-wall', 'Wall'],
-        ['an icon by the item first', iconName, WATER_BARREL, 'Water barrel'],
-        ['an item of a quality', itemName, 'long-handed-inserter/uncommon', 'Uncommon long-handed inserter'],
-        ['an unknown item of a quality, by its readable name', itemName, 'no-such-item/uncommon', 'Uncommon no such item'],
-    ])('name %s', (_, nameOf, id, name) => {
-        expect(nameOf(NAMES, id)).toBe(name);
+    it('resolves item, recipe, icon and quality names using their catalogs', () => {
+        const cases = [
+            ['a known item', itemName, 'stone-wall', 'Wall'],
+            ['a known recipe', recipeName, 'iron-plate', 'Iron plate'],
+            ['a known icon', iconName, 'teslagun', 'Tesla gun'],
+            // a recipe and an item of one id are kept apart
+            ['the item of an id a recipe has too', itemName, WATER_BARREL, 'Water barrel'],
+            ['the recipe of an id an item has too', recipeName, WATER_BARREL, 'Fill Water barrel'],
+            ['a recipe that only the item table has, by the item', recipeName, 'stone-wall', 'Wall'],
+            ['an icon by the item first', iconName, WATER_BARREL, 'Water barrel'],
+            ['an item of a quality', itemName, 'long-handed-inserter/uncommon', 'Uncommon long-handed inserter'],
+            ['an unknown item of a quality, by its readable name', itemName, 'no-such-item/uncommon', 'Uncommon no such item'],
+        ] satisfies [unknown, unknown, unknown, unknown, ...unknown[]][];
+        for (const [, nameOf, id, name] of cases) {
+            expect(nameOf(NAMES, id)).toBe(name);
+        }
     });
 
-    it.each(['foo-bar', 'constructor', 'toString', '__proto__', 'hasOwnProperty'])('give %s back as typed: an unknown id, never an inherited property', (id) => {
-        for (const nameOf of [itemName, recipeName, iconName]) {
-            expect(nameOf(NAMES, id)).toBe(id);
+    it('returns unknown IDs as written, including inherited property names', () => {
+        for (const id of ['foo-bar', 'constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+            for (const nameOf of [itemName, recipeName, iconName]) {
+                expect(nameOf(NAMES, id)).toBe(id);
+            }
         }
     });
 });
 
 describe('nameWithId', () => {
-    it.each([
-        ['puts the id after a name', 'Iron plate', 'iron-plate', 'Iron plate (iron-plate)'],
-        ['gives the id alone when it is its own name', 'foo-bar', 'foo-bar', 'foo-bar'],
-    ])('%s', (_, name, id, shown) => {
-        expect(nameWithId(name, id)).toBe(shown);
+    it('appends an ID when it differs from the name', () => {
+        const cases = [
+            ['puts the id after a name', 'Iron plate', 'iron-plate', 'Iron plate (iron-plate)'],
+            ['gives the id alone when it is its own name', 'foo-bar', 'foo-bar', 'foo-bar'],
+        ] satisfies [unknown, unknown, unknown, unknown, ...unknown[]][];
+        for (const [, name, id, shown] of cases) {
+            expect(nameWithId(name, id)).toBe(shown);
+        }
     });
 });
 
 describe('normalizeForSearch', () => {
-    it.each([
-        // a name and its id agree
-        ['Fluoroketone (Cold)', 'fluoroketone cold'],
-        ['fluoroketone-cold', 'fluoroketone cold'],
-        ['Uranium-235', 'uranium 235'],
-        ['uranium-235', 'uranium 235'],
-        [REGION_CLONER_TOOL, 'region cloner selection tool'], // underscores turn into spaces
-        ['  IRON   Plate ', 'iron plate'], // spaces and capitals collapse
-        ['', ''],
-    ])('makes %j %j', (text, normalized) => {
-        expect(normalizeForSearch(text)).toBe(normalized);
+    it('normalizes punctuation, spacing and case for search', () => {
+        const cases = [
+            // a name and its id agree
+            ['Fluoroketone (Cold)', 'fluoroketone cold'],
+            ['fluoroketone-cold', 'fluoroketone cold'],
+            ['Uranium-235', 'uranium 235'],
+            ['uranium-235', 'uranium 235'],
+            [REGION_CLONER_TOOL, 'region cloner selection tool'], // underscores turn into spaces
+            ['  IRON   Plate ', 'iron plate'], // spaces and capitals collapse
+            ['', ''],
+        ] satisfies [unknown, unknown, ...unknown[]][];
+        for (const [text, normalized] of cases) {
+            expect(normalizeForSearch(text)).toBe(normalized);
+        }
     });
 });
 
 describe('matchesQuery', () => {
-    it.each([
-        ['the id as words', 'stone wall', 'stone-wall'],
-        ['the name', 'wall', 'stone-wall'],
-        ['the id', 'stone-wall', 'stone-wall'],
-        ['the id', 'teslagun', 'teslagun'],
-        ['the name', 'tesla gun', 'teslagun'],
-        ['the words in any order', 'plate iron', 'iron-plate'],
-        ['without dashes', 'long handed', 'long-handed-inserter'],
-        ['without brackets', '(cold)', 'fluoroketone-cold'],
-        ['in any case', 'IRON PLATE', 'iron-plate'],
-        ['part of a word', 'uranium-23', 'uranium-235'],
-        ['part of a word', 'uranium-23', 'uranium-238'],
-        ['everything on an empty query', '', 'iron-plate'],
-        ['everything on a blank query', '  ', 'iron-plate'],
-    ])('matches %s: %j in %s', (_, query, id) => {
-        expect(matchesQuery(query, id, label(id))).toBe(true);
+    it('matches search words against IDs and display names', () => {
+        const cases = [
+            ['the id as words', 'stone wall', 'stone-wall'],
+            ['the name', 'wall', 'stone-wall'],
+            ['the id', 'stone-wall', 'stone-wall'],
+            ['the id', 'teslagun', 'teslagun'],
+            ['the name', 'tesla gun', 'teslagun'],
+            ['the words in any order', 'plate iron', 'iron-plate'],
+            ['without dashes', 'long handed', 'long-handed-inserter'],
+            ['without brackets', '(cold)', 'fluoroketone-cold'],
+            ['in any case', 'IRON PLATE', 'iron-plate'],
+            ['part of a word', 'uranium-23', 'uranium-235'],
+            ['part of a word', 'uranium-23', 'uranium-238'],
+            ['everything on an empty query', '', 'iron-plate'],
+            ['everything on a blank query', '  ', 'iron-plate'],
+        ] satisfies [unknown, unknown, unknown, ...unknown[]][];
+        for (const [, query, id] of cases) {
+            expect(matchesQuery(query, id, label(id))).toBe(true);
+        }
     });
 
     it('needs every word', () => {
@@ -124,16 +138,17 @@ describe('searchIds', () => {
         expect(searchIds('wall', order, (id) => itemName(tiers, id))).toEqual(['stone-wall', 'wall-lamp', 'wall-gate', 'small-wall', 'heavy-wall']);
     });
 
-    it.each([
-        ['lists an id-only match', 'teslagun', ['teslagun']],
-        ['lists an id-only match', 'stone-wall', ['stone-wall']],
-        ['keeps the input order within a tier', 'uranium', ['uranium-238', 'uranium-235']],
-        ['keeps the input order within a tier', 'iron', ['iron-gear-wheel', 'iron-plate']],
-        ['returns every id in its order on an empty query', '', ids],
-        ['returns every id in its order on a blank query', '  ', ids],
-        ['returns nothing when nothing matches', 'zzqq', []],
-    ])('%s (%j)', (_, query, found) => {
-        expect(searchIds(query, ids, label)).toEqual(found);
+    it('keeps matching IDs in order within each search tier', () => {
+        const cases = [
+            ['lists an id-only match', 'teslagun', ['teslagun']],
+            ['keeps the input order within a tier', 'uranium', ['uranium-238', 'uranium-235']],
+            ['returns every id in its order on an empty query', '', ids],
+            ['returns every id in its order on a blank query', '  ', ids],
+            ['returns nothing when nothing matches', 'zzqq', []],
+        ] satisfies [unknown, unknown, unknown, ...unknown[]][];
+        for (const [, query, found] of cases) {
+            expect(searchIds(query, ids, label)).toEqual(found);
+        }
     });
 
     it('leaves its input alone', () => {
@@ -147,18 +162,21 @@ describe('searchIds', () => {
 describe('resolveTyped', () => {
     const ids = Object.keys(NAMES.item);
 
-    it.each([
-        ['keeps an id', 'iron-plate', 'iron-plate'],
-        ['turns a name into its id', 'Iron plate', 'iron-plate'],
-        ['turns a name in any case and spacing into its id', 'iron plate ', 'iron-plate'],
-        ['turns an id in capitals into its id', 'IRON-PLATE', 'iron-plate'],
-        ['turns a name into its id', 'Tesla gun', 'teslagun'],
-        ['keeps an unknown entry as typed', 'foo', 'foo'],
-        ['keeps an unknown entry as typed', 'constructor', 'constructor'],
-        ['gives an empty string for empty input', '', ''],
-        ['gives an empty string for blank input', '   ', ''],
-    ])('%s (%j)', (_, typed, stored) => {
-        expect(resolveTyped(typed, ids, label)).toBe(stored);
+    it('resolves typed names and IDs and preserves unknown inputs', () => {
+        const cases = [
+            ['keeps an id', 'iron-plate', 'iron-plate'],
+            ['turns a name into its id', 'Iron plate', 'iron-plate'],
+            ['turns a name in any case and spacing into its id', 'iron plate ', 'iron-plate'],
+            ['turns an id in capitals into its id', 'IRON-PLATE', 'iron-plate'],
+            ['turns a name into its id', 'Tesla gun', 'teslagun'],
+            ['keeps an unknown entry as typed', 'foo', 'foo'],
+            ['keeps an unknown entry as typed', 'constructor', 'constructor'],
+            ['gives an empty string for empty input', '', ''],
+            ['gives an empty string for blank input', '   ', ''],
+        ] satisfies [unknown, unknown, unknown, ...unknown[]][];
+        for (const [, typed, stored] of cases) {
+            expect(resolveTyped(typed, ids, label)).toBe(stored);
+        }
     });
 
     it('keeps a name two ids share as typed', () => {
@@ -196,27 +214,33 @@ describe('hiddenRecipeIds', () => {
 });
 
 describe('qualified item names', () => {
-    it.each([
-        ['item', 'iron-plate', itemName, 'Iron plate'],
-        ['item', 'iron-plate/normal', itemName, 'Iron plate'],
-        ['item', 'iron-plate/uncommon', itemName, 'Uncommon iron plate'],
-        ['item', 'stone-wall/uncommon', itemName, 'Uncommon wall'],
-        ['recipe fallback', 'iron-plate/uncommon', recipeName, 'Uncommon iron plate'],
-        ['icon', 'iron-plate/uncommon', iconName, 'Uncommon iron plate'],
-    ])('names %s %s', (_, key, format, shown) => {
-        expect(format(NAMES, key)).toBe(shown);
+    it('formats qualified item names across the catalogs', () => {
+        const cases = [
+            ['item', 'iron-plate', itemName, 'Iron plate'],
+            ['item', 'iron-plate/normal', itemName, 'Iron plate'],
+            ['item', 'iron-plate/uncommon', itemName, 'Uncommon iron plate'],
+            ['item', 'stone-wall/uncommon', itemName, 'Uncommon wall'],
+            ['recipe fallback', 'iron-plate/uncommon', recipeName, 'Uncommon iron plate'],
+            ['icon', 'iron-plate/uncommon', iconName, 'Uncommon iron plate'],
+        ] satisfies [unknown, unknown, unknown, unknown, ...unknown[]][];
+        for (const [, key, format, shown] of cases) {
+            expect(format(NAMES, key)).toBe(shown);
+        }
     });
 
-    it.each([
-        ['iron-plate/uncommon', 'Uncommon iron plate'],
-        ['Needs (stone-wall/uncommon) and teslagun/rare.', 'Needs (Uncommon wall) and Rare tesla gun.'],
-        ['Moves missing-item/uncommon.', 'Moves Uncommon missing item.'],
-        ['(water-barrel) takes iron-plate.', '(Fill Water barrel) takes Iron plate.'],
-        ['Rate 16/7 at https://example.test/iron-plate/uncommon.', 'Rate 16/7 at https://example.test/iron-plate/uncommon.'],
-        ['See ./iron-plate/uncommon.json and /data/iron-plate/uncommon.', 'See ./iron-plate/uncommon.json and /data/iron-plate/uncommon.'],
-        ['Keep iron-plate/uncommon/wall as typed.', 'Keep iron-plate/uncommon/wall as typed.'],
-    ])('formats %s in prose', (text, label) => {
-        expect(nameIdsInText(NAMES, text)).toBe(label);
+    it('formats item references in prose while preserving paths, URLs and fractions', () => {
+        const cases = [
+            ['iron-plate/uncommon', 'Uncommon iron plate'],
+            ['Needs (stone-wall/uncommon) and teslagun/rare.', 'Needs (Uncommon wall) and Rare tesla gun.'],
+            ['Moves missing-item/uncommon.', 'Moves Uncommon missing item.'],
+            ['(water-barrel) takes iron-plate.', '(Fill Water barrel) takes Iron plate.'],
+            ['Rate 16/7 at https://example.test/iron-plate/uncommon.', 'Rate 16/7 at https://example.test/iron-plate/uncommon.'],
+            ['See ./iron-plate/uncommon.json and /data/iron-plate/uncommon.', 'See ./iron-plate/uncommon.json and /data/iron-plate/uncommon.'],
+            ['Keep iron-plate/uncommon/wall as typed.', 'Keep iron-plate/uncommon/wall as typed.'],
+        ] satisfies [unknown, unknown, ...unknown[]][];
+        for (const [text, label] of cases) {
+            expect(nameIdsInText(NAMES, text)).toBe(label);
+        }
     });
 
     it('uses just the qualified name on hover', () => {

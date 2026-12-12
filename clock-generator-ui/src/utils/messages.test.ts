@@ -25,13 +25,16 @@ describe('messagesReducer', () => {
         expect(notify(NO_MESSAGE, 1, { text: 'Hello' }).current).toEqual({ id: 1, text: 'Hello', severity: 'info', durationMs: 6000 });
     });
 
-    it.each([
-        ['success', 6000],
-        ['info', 6000],
-        ['warning', 10000],
-        ['error', null],
-    ] as const)('keeps a %s message for %s ms by default', (severity, durationMs) => {
-        expect(notify(NO_MESSAGE, 1, { text: 'x', severity }).current?.durationMs).toBe(durationMs);
+    it('keeps each message severity for its default duration', () => {
+        const cases = [
+            ['success', 6000],
+            ['info', 6000],
+            ['warning', 10000],
+            ['error', null],
+        ] as const;
+        for (const [severity, durationMs] of cases) {
+            expect(notify(NO_MESSAGE, 1, { text: 'x', severity }).current?.durationMs).toBe(durationMs);
+        }
     });
 
     it('takes a duration given with the message over the default, including none at all', () => {
@@ -77,13 +80,16 @@ describe('the live region', () => {
     const exported = notify(NO_MESSAGE, 1, { text: 'Build exported.', severity: 'success' });
 
     // errors and warnings are announced the same way, over what was announced before
-    it.each<[string, MessageState, MessageInput, string]>([
-        ['a success message', NO_MESSAGE, { text: 'Build exported.', severity: 'success' }, 'Build exported.'],
-        ['an info message with its hint', NO_MESSAGE, { text: 'Build reset.', hint: 'Or press Ctrl+Z to undo.' }, 'Build reset. Or press Ctrl+Z to undo.'],
-        ['an error', exported, { text: 'Failed to paste: no', severity: 'error' }, 'Failed to paste: no'],
-        ['a warning with its hint', exported, { text: 'Copied. Slow.', severity: 'warning', hint: 'Check the rate.' }, 'Copied. Slow. Check the rate.'],
-    ])('announces %s under the message\'s id', (_, before, message, text) => {
-        expect(notify(before, 2, message).announcement).toEqual({ id: 2, text });
+    it('announces each message under its stable ID', () => {
+        const cases: [string, MessageState, MessageInput, string][] = [
+            ['a success message', NO_MESSAGE, { text: 'Build exported.', severity: 'success' }, 'Build exported.'],
+            ['an info message with its hint', NO_MESSAGE, { text: 'Build reset.', hint: 'Or press Ctrl+Z to undo.' }, 'Build reset. Or press Ctrl+Z to undo.'],
+            ['an error', exported, { text: 'Failed to paste: no', severity: 'error' }, 'Failed to paste: no'],
+            ['a warning with its hint', exported, { text: 'Copied. Slow.', severity: 'warning', hint: 'Check the rate.' }, 'Copied. Slow. Check the rate.'],
+        ];
+        for (const [, before, message, text] of cases) {
+            expect(notify(before, 2, message).announcement).toEqual({ id: 2, text });
+        }
     });
 
     it('announces the same message raised twice under two ids, so that it is read out twice', () => {

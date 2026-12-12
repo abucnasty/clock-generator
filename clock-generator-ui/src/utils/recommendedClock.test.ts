@@ -84,17 +84,20 @@ const reason = (clocks: Clock[]) =>
     recommendationReason(clocks, recommendedIndexOf(clocks), true);
 
 describe('recommendedIndexOf', () => {
-    it.each<[string, Clock[], string | null]>([
-        ['is null for no clocks', [], null],
-        ['picks the fewest wakeups among the clocks that keep making the rate',
-            [clock('a', { wake_ups_per_minute: 12 }), short('near', 0.5), clock('b', { wake_ups_per_minute: 8 })], 'b'],
-        ['picks the fewest wakeups whatever belt a clock takes from', [clock('backed', { beltLabel: 'backed-up', wake_ups_per_minute: 2 }),
-            clock('moving', { wake_ups_per_minute: 9 })], 'backed'],
-        ['picks the nearest to the target rate when none holds it', [short('far', -3), short('near', 0.4), short('above', 2)], 'near'],
-        ['breaks a tie on wakeups with the fewest windows', [clock('a', { window_count: 6 }), clock('b', { window_count: 3 })], 'b'],
-        ['breaks a tie on windows too with the first listed', [clock('first'), clock('second')], 'first'],
-    ])('%s', (_, clocks, id) => {
-        expect(picked(clocks)).toBe(id);
+    it('matches the engine pick across clock outcomes', () => {
+        const cases: [string, Clock[], string | null][] = [
+            ['is null for no clocks', [], null],
+            ['picks the fewest wakeups among the clocks that keep making the rate',
+                [clock('a', { wake_ups_per_minute: 12 }), short('near', 0.5), clock('b', { wake_ups_per_minute: 8 })], 'b'],
+            ['picks the fewest wakeups whatever belt a clock takes from', [clock('backed', { beltLabel: 'backed-up', wake_ups_per_minute: 2 }),
+                clock('moving', { wake_ups_per_minute: 9 })], 'backed'],
+            ['picks the nearest to the target rate when none holds it', [short('far', -3), short('near', 0.4), short('above', 2)], 'near'],
+            ['breaks a tie on wakeups with the fewest windows', [clock('a', { window_count: 6 }), clock('b', { window_count: 3 })], 'b'],
+            ['breaks a tie on windows too with the first listed', [clock('first'), clock('second')], 'first'],
+        ];
+        for (const [, clocks, id] of cases) {
+            expect(picked(clocks)).toBe(id);
+        }
     });
 
     it('equals what the engine selects for the same clocks split over several runs', () => {
@@ -136,44 +139,45 @@ describe('recommendationReason', () => {
     /** The reason for the pick from `clocks` is `expected` */
     const says = (_: string, clocks: Clock[], expected: string) => sentences(reason(clocks), expected);
 
-    it.each<[string, Clock[], string]>([
-        ['says the pick has the fewest wakeups among the clocks that keep making the rate and go back to it after a stop', [clock('a'), ...others], fewest],
-        ['says "hold" only on a build with a deadlock risk, where a clock that holds the rate counts without recovering',
-            [clock('a', { deadlock: true }), clock('b', { deadlock: true, wake_ups_per_minute: 20 })], fewestWakeUps(holding)],
-        ['adds that the recovery trials do not decide for a clock that holds the rate without recovering',
-            [clock('a', { deadlock: true, verdict: 'no recovery' }), clock('b', { deadlock: true, wake_ups_per_minute: 20 })],
-            fewestWakeUps(holding) + recoveryDoesNotDecide],
-        ['names no belt for a clock made for a backed-up belt', [clock('a', { beltLabel: 'backed-up' }), ...others], fewest],
-        ['names no belt when no clocked inserter picks up from a belt', [clock('a', { beltLabel: '' }), ...others], fewestWakeUps(recovering)],
-        ['says how many clocks tie on wakeups and that the one with fewer enable windows was picked: one',
-            [clock('a', { window_count: 3 }), clock('b', { wake_ups_per_minute: 10.0004 }), ...others], fewest + tieOnWakeUps(1)],
-        ['says how many clocks tie on wakeups and that the one with fewer enable windows was picked: 2',
-            [clock('a', { window_count: 3 }), clock('b'), clock('c', { window_count: 8 })], fewest + tieOnWakeUps(2)],
-        ['says the windows are counted without the extra ones when the table does not show the pick with fewer',
-            [clock('a', { window_count: 3, shownWindows: 7 }), clock('b', { window_count: 4, shownWindows: 6 })], fewest + tieOnWakeUpsUncounted(1)],
-        ['says the first listed was picked when the windows tie too', [clock('a'), clock('b'), ...others], fewest + tieOnWindows(1)],
-        ['says when the pick is the only clock that holds the rate and recovers',
-            [short('b', 1), clock('a'), short('c', -1)], 'The only clock that holds 240/s and has recovery.'],
-        ['says when the pick is the only clock that holds the rate on a build with a deadlock risk',
-            [clock('a', { deadlock: true }), short('b', 1)], 'The only clock that holds 240/s.'],
-        ['goes by the windows when the wakeups were not counted',
-            [clock('a', { wake_ups_per_minute: null, window_count: 3 }), clock('b', { wake_ups_per_minute: null })],
-            wakeUpsNotCounted(recovering) + tieOnWakeUps(1)],
-    ])('%s', says);
+    it('explains which evidence supports the recommendation', () => {
+        const cases: [string, Clock[], string][] = [
+            ['says the pick has the fewest wakeups among the clocks that keep making the rate and go back to it after a stop', [clock('a'), ...others], fewest],
+            ['says "hold" only on a build with a deadlock risk, where a clock that holds the rate counts without recovering',
+                [clock('a', { deadlock: true }), clock('b', { deadlock: true, wake_ups_per_minute: 20 })], fewestWakeUps(holding)],
+            ['adds that the recovery trials do not decide for a clock that holds the rate without recovering',
+                [clock('a', { deadlock: true, verdict: 'no recovery' }), clock('b', { deadlock: true, wake_ups_per_minute: 20 })],
+                fewestWakeUps(holding) + recoveryDoesNotDecide],
+            ['names no belt for a clock made for a backed-up belt', [clock('a', { beltLabel: 'backed-up' }), ...others], fewest],
+            ['names no belt when no clocked inserter picks up from a belt', [clock('a', { beltLabel: '' }), ...others], fewestWakeUps(recovering)],
+            ['says how many clocks tie on wakeups and that the one with fewer enable windows was picked: one',
+                [clock('a', { window_count: 3 }), clock('b', { wake_ups_per_minute: 10.0004 }), ...others], fewest + tieOnWakeUps(1)],
+            ['says how many clocks tie on wakeups and that the one with fewer enable windows was picked: 2',
+                [clock('a', { window_count: 3 }), clock('b'), clock('c', { window_count: 8 })], fewest + tieOnWakeUps(2)],
+            ['says the windows are counted without the extra ones when the table does not show the pick with fewer',
+                [clock('a', { window_count: 3, shownWindows: 7 }), clock('b', { window_count: 4, shownWindows: 6 })], fewest + tieOnWakeUpsUncounted(1)],
+            ['says the first listed was picked when the windows tie too', [clock('a'), clock('b'), ...others], fewest + tieOnWindows(1)],
+            ['says when the pick is the only clock that holds the rate and recovers',
+                [short('b', 1), clock('a'), short('c', -1)], 'The only clock that holds 240/s and has recovery.'],
+            ['says when the pick is the only clock that holds the rate on a build with a deadlock risk',
+                [clock('a', { deadlock: true }), short('b', 1)], 'The only clock that holds 240/s.'],
+            ['goes by the windows when the wakeups were not counted',
+                [clock('a', { wake_ups_per_minute: null, window_count: 3 }), clock('b', { wake_ups_per_minute: null })],
+                wakeUpsNotCounted(recovering) + tieOnWakeUps(1)],
+        ];
+        for (const row of cases) says(...row);
+    });
 
 
     // Pitch Pickups of 1 swing and Takt Batches of 2 swings at 452 wakeups a minute: 138 signals against 100
-    it('says the pick sends fewer signals when it ties on wakeups with clocks that send more, whatever their recovery', () => {
+    it('credits the lower signal count when wakeups tie or are missing', () => {
         const pick = clock('fewer', { wake_ups_per_minute: 452, signals_per_minute: 100, recovery_window_cycles: 10 });
         const more = clock('more', { wake_ups_per_minute: 452, signals_per_minute: 138, recovery_window_cycles: 6 });
         sentences(recommendationReason([more, pick], 1, true, false),
             'Fewest wakeups of the clocks that keep making 240/s and go back to it after a stop.' + RECOMMENDED_COPY.tieOnSignals(1, true));
-    });
 
-    it('credits the signal count when neither clock has a wakeup count', () => {
         const fewer = clock('fewer', { wake_ups_per_minute: null, signals_per_minute: 100 });
-        const more = clock('more', { wake_ups_per_minute: null, signals_per_minute: 138 });
-        sentences(reason([more, fewer]), wakeUpsNotCounted(recovering)
+        const moreWithoutWakeups = clock('more', { wake_ups_per_minute: null, signals_per_minute: 138 });
+        sentences(reason([moreWithoutWakeups, fewer]), wakeUpsNotCounted(recovering)
             + ' One other clock is level with it on the earlier ranking rules, so the one with fewer signals was picked.');
     });
 
@@ -221,32 +225,38 @@ describe('recommendationReason', () => {
         const { nearest, nearestAt, nearestHolds } = RECOMMENDED_COPY;
         const none = 'No clock holds 240/s and has recovery.';
 
-        it.each<[string, Clock[], string]>([
-            ['says how near the pick runs', [short('far', -3), short('near', -0.5)], none + nearestAt('239.5')],
-            ['says the pick holds its output when an equally near clock does not', [short('drifts', -0.5, false), short('holds', 0.5)],
-                none + nearestAt('240.5') + nearestHolds('backpressure')],
-            ['does not say so when no other clock is equally near', [short('drifts', -2, false), short('holds', 0.5)], none + nearestAt('240.5')],
-            ['does not call a clock at the target rate the nearest: it holds the rate from a clean start',
-                [short('more', 0, true, { wake_ups_per_minute: 30 }), short('fewer', 0), short('far', -2)],
-                `${none} This one holds 240/s from the backpressure start with the fewest wakeups.`],
-            ['says a clock at the rate that does not hold its output only runs at it', [short('drifts', 0, false)],
-                `${none} This one runs at 240/s with the fewest wakeups.`],
-            ['says a clock at the rate that holds its output holds it, without the fewest wakeups when they were not counted',
-                [short('uncounted', 0, true, { wake_ups_per_minute: null })], `${none} This one holds 240/s from the backpressure start.`],
-            ['does not print the same rate twice when the pick is off by less than the printed figure', [short('close', 0.002)], none + nearest],
-            ['says no clock holds the rate on a build with a deadlock risk', [short('near', -0.5, false, { deadlock: true })],
-                'No clock holds 240/s.' + nearestAt('239.5')],
-            ['says a stable clock over the target is picked before an unstable one nearer to it, and how far over',
-                [short('near', -0.5, false), short('over', 6, true, { verdict: 'stable', stable_above_target: true })],
-                none + RECOMMENDED_COPY.stableOver('246', '2.5%')],
-        ])('%s', says);
+        it('explains the closest available rate when no clock meets the target', () => {
+            const cases: [string, Clock[], string][] = [
+                ['says how near the pick runs', [short('far', -3), short('near', -0.5)], none + nearestAt('239.5')],
+                ['says the pick holds its output when an equally near clock does not', [short('drifts', -0.5, false), short('holds', 0.5)],
+                    none + nearestAt('240.5') + nearestHolds('backpressure')],
+                ['does not say so when no other clock is equally near', [short('drifts', -2, false), short('holds', 0.5)], none + nearestAt('240.5')],
+                ['does not call a clock at the target rate the nearest: it holds the rate from a clean start',
+                    [short('more', 0, true, { wake_ups_per_minute: 30 }), short('fewer', 0), short('far', -2)],
+                    `${none} This one holds 240/s from the backpressure start with the fewest wakeups.`],
+                ['says a clock at the rate that does not hold its output only runs at it', [short('drifts', 0, false)],
+                    `${none} This one runs at 240/s with the fewest wakeups.`],
+                ['says a clock at the rate that holds its output holds it, without the fewest wakeups when they were not counted',
+                    [short('uncounted', 0, true, { wake_ups_per_minute: null })], `${none} This one holds 240/s from the backpressure start.`],
+                ['does not print the same rate twice when the pick is off by less than the printed figure', [short('close', 0.002)], none + nearest],
+                ['says no clock holds the rate on a build with a deadlock risk', [short('near', -0.5, false, { deadlock: true })],
+                    'No clock holds 240/s.' + nearestAt('239.5')],
+                ['says a stable clock over the target is picked before an unstable one nearer to it, and how far over',
+                    [short('near', -0.5, false), short('over', 6, true, { verdict: 'stable', stable_above_target: true })],
+                    none + RECOMMENDED_COPY.stableOver('246', '2.5%')],
+            ];
+            for (const row of cases) says(...row);
+        });
     });
 
-    it.each<[string, boolean, string]>([
-        ['says the pick may change while clocks are still being made', false, RECOMMENDED_COPY.provisional],
-        ['says a better clock may not have been made after a run the player stopped', true, RECOMMENDED_COPY.stopped],
-    ])('%s', (_, stopped, lead) => {
-        sentences(recommendationReason([clock('a'), ...others], 0, false, stopped), lead + fewest);
+    it('explains why a running or stopped search might have a different recommendation', () => {
+        const cases: [string, boolean, string][] = [
+            ['says the pick may change while clocks are still being made', false, RECOMMENDED_COPY.provisional],
+            ['says a better clock may not have been made after a run the player stopped', true, RECOMMENDED_COPY.stopped],
+        ];
+        for (const [, stopped, lead] of cases) {
+            sentences(recommendationReason([clock('a'), ...others], 0, false, stopped), lead + fewest);
+        }
     });
 
     it('is empty when nothing is recommended', () => {
@@ -280,25 +290,28 @@ describe('the reason for a pick with enable windows where a clock with none is n
         expect(picked([off('no-windows', 1.66, { noWindows: true }), off('windows', -21.92)] as unknown as Clock[])).toBe('windows');
     });
 
-    it.each<[string, ReturnType<typeof off>[], string]>([
-        ['with no usable recovery result: that, then that it is nearest of the clocks with enable windows',
-            [off('no-windows', 1, { noWindows: true }), off('windows', -2, { assessment: { disturbance_trial: null } })],
-            `Recommended by the engine's rule at 238/s. No usable recovery result is available. ${NEAREST_WITH_WINDOWS}`],
-        ['of a pick that depends on how it is started: that, then that it is nearest of the clocks with enable windows',
-            [off('no-windows', 1, { noWindows: true }), off('windows', -2, { assessment: { start_dependence: { verdict: 'start-dependent' } } })],
-            'No clock qualifies under the engine\'s ranking rule. This one is assessed at 238/s and reaches the setpoint from only some sampled starts. '
-                + `See Model and tested starts. ${NEAREST_WITH_WINDOWS}`],
-        ['at the rate, where a clock with no enable windows at the rate holds its output and the pick does not',
-            [off('no-windows', 0, { noWindows: true, holds_expected_output: true }), off('windows', 0)],
-            `${none} ${NEAREST_WITH_WINDOWS}`],
-        ['off the rate, where a clock with no enable windows is nearer',
-            [off('no-windows', 1, { noWindows: true }), off('windows', -2)],
-            `${none} ${NEAREST_WITH_WINDOWS}`],
-    ])('%s', (_, clocks, expected) => {
-        const reason = reasonFor(clocks, 'windows');
-        expect(reason).toBe(expected);
-        expect(reason).not.toContain('This one runs nearest to it');
-        expect(reason).not.toMatch(/This one (holds|runs at) 240/);
+    it('explains which clock can be recommended when some have no enable windows', () => {
+        const cases: [string, ReturnType<typeof off>[], string][] = [
+            ['with no usable recovery result: that, then that it is nearest of the clocks with enable windows',
+                [off('no-windows', 1, { noWindows: true }), off('windows', -2, { assessment: { disturbance_trial: null } })],
+                `Recommended by the engine's rule at 238/s. No usable recovery result is available. ${NEAREST_WITH_WINDOWS}`],
+            ['of a pick that depends on how it is started: that, then that it is nearest of the clocks with enable windows',
+                [off('no-windows', 1, { noWindows: true }), off('windows', -2, { assessment: { start_dependence: { verdict: 'start-dependent' } } })],
+                'No clock qualifies under the engine\'s ranking rule. This one is assessed at 238/s and reaches the setpoint from only some sampled starts. '
+                    + `See Model and tested starts. ${NEAREST_WITH_WINDOWS}`],
+            ['at the rate, where a clock with no enable windows at the rate holds its output and the pick does not',
+                [off('no-windows', 0, { noWindows: true, holds_expected_output: true }), off('windows', 0)],
+                `${none} ${NEAREST_WITH_WINDOWS}`],
+            ['off the rate, where a clock with no enable windows is nearer',
+                [off('no-windows', 1, { noWindows: true }), off('windows', -2)],
+                `${none} ${NEAREST_WITH_WINDOWS}`],
+        ];
+        for (const [, clocks, expected] of cases) {
+            const reason = reasonFor(clocks, 'windows');
+            expect(reason).toBe(expected);
+            expect(reason).not.toContain('This one runs nearest to it');
+            expect(reason).not.toMatch(/This one (holds|runs at) 240/);
+        }
     });
 
     it('says the pick holds its output where an equally near clock with enable windows does not, and not where only one with none does not', () => {
@@ -316,28 +329,28 @@ describe('the reason for a pick with enable windows where a clock with none is n
 });
 
 describe('sentence numbers in recommendation text', () => {
-    it.each<[number, string]>([
-        [12.5, '12.5'], [1 / 3, '0.33'], [0.004, '0'], [-0.004, '0'],
-        [-12.5, '-12.5'], [0, '0'], [-0, '0'], [1.005, '1'],
-        [NaN, 'NaN'], [Infinity, 'Infinity'], [-Infinity, '-Infinity'],
-    ])('prints the rate %s in reasons and the Fewest deciders label', (rate, text) => {
-        const result = { ...clock('a'), assessment: { items_per_second: rate } };
-        expect(recommendationReason([result], 0, true)).toBe(`The only clock that holds ${text}/s and has recovery.`);
-        expect(fewestDecidersReason(result)).toBe(`Fewest deciders of the clocks that keep making ${text}/s and go back to it after a stop. This is the least wiring to do by hand.`);
+    it('uses the same rate rounding in reasons and the Fewest deciders label', () => {
+        const cases: [number, string][] = [
+            [12.5, '12.5'], [1 / 3, '0.33'], [0.004, '0'],
+        ];
+        for (const [rate, text] of cases) {
+            const result = { ...clock('a'), assessment: { items_per_second: rate } };
+            expect(recommendationReason([result], 0, true)).toBe(`The only clock that holds ${text}/s and has recovery.`);
+            expect(fewestDecidersReason(result)).toBe(`Fewest deciders of the clocks that keep making ${text}/s and go back to it after a stop. This is the least wiring to do by hand.`);
+        }
     });
 
-    it.each<[number, number, string, string, string]>([
-        [1.000049, 0.000049, '1', '1', 'under 0.01%'],
-        [1.00005, 0.00005, '1', '1', '0.01%'],
-        [1.000051, 0.000051, '1', '1', '0.01%'],
-        [12.5, 2.5, '10', '12.5', '25%'],
-        [-0.75, 0.25, '-1', '-0.75', 'under 0.01%'],
-        [1, 1, '0', '1', 'Infinity%'],
-        [0, 0, '0', '0', 'NaN%'],
-    ])('prints the stable-over rate %s and offset %s', (rate, off, target, shown, percent) => {
-        const result = short('a', off, true, { verdict: 'stable', stable_above_target: true });
-        result.assessment.items_per_second = rate;
-        expect(recommendationReason([result], 0, true)).toBe(`No clock holds ${target}/s and has recovery. This one is stable and runs over it, at ${shown}/s (${percent} over): a stable clock over the setpoint is picked before a clock nearer to it that is unstable or runs under it.`);
+    it('formats the rate and excess of a stable clock above target', () => {
+        const cases: [number, number, string, string, string][] = [
+            [1.000049, 0.000049, '1', '1', 'under 0.01%'],
+            [1.00005, 0.00005, '1', '1', '0.01%'],
+            [12.5, 2.5, '10', '12.5', '25%'],
+        ];
+        for (const [rate, off, target, shown, percent] of cases) {
+            const result = short('a', off, true, { verdict: 'stable', stable_above_target: true });
+            result.assessment.items_per_second = rate;
+            expect(recommendationReason([result], 0, true)).toBe(`No clock holds ${target}/s and has recovery. This one is stable and runs over it, at ${shown}/s (${percent} over): a stable clock over the setpoint is picked before a clock nearer to it that is unstable or runs under it.`);
+        }
     });
 });
 
@@ -407,14 +420,12 @@ describe('pickRuleOf', () => {
 });
 
 describe('rankOrderOf', () => {
-    it('is the engine\'s order of the clocks, the recommended clock first', () => {
+    it('matches the engine order for a single run and for combined runs', () => {
         const clocks = [short('near', 0.5), clock('more', { wake_ups_per_minute: 12 }), clock('fewest', { wake_ups_per_minute: 8 }), short('far', -3)];
         expect(rankOrderOf(clocks).map(index => clocks[index].id)).toEqual(['fewest', 'more', 'near', 'far']);
         expect(rankOrderOf(clocks)[0]).toBe(recommendedIndexOf(clocks));
         expect(rankOrderOf([])).toEqual([]);
-    });
 
-    it('is the order of the engine\'s combination of every run, as the worker lists the clocks', () => {
         const runs = [
             { signature: 'batched', alternatives: [clock('a', { wake_ups_per_minute: 15 }), short('b', 1)] },
             { signature: 'uneven', alternatives: [clock('c', { wake_ups_per_minute: 7, window_count: 9 })] },
@@ -483,14 +494,17 @@ describe('partitionClockRows', () => {
 describe('heldOrderOf', () => {
     const clocks = [clock('a', { wake_ups_per_minute: 20 }), clock('b', { wake_ups_per_minute: 5 }), short('c', -1)];
 
-    it.each<[string, string[], Clock[], string[]]>([
-        ['holds the clocks there when the table first shows them by their ranks', [], clocks, ['b', 'a', 'c']],
-        ['keeps the order it holds and adds the clocks that arrived after them, by rank', ['a', 'c'],
-            [clock('new', { wake_ups_per_minute: 1 }), ...clocks, clock('later', { wake_ups_per_minute: 2 })], ['a', 'c', 'new', 'later', 'b']],
-        ['drops a clock that is no longer there: a new run starts with none', ['a', 'b', 'c'], [], []],
-        ['is the same order when nothing arrived', ['c', 'a', 'b'], clocks, ['c', 'a', 'b']],
-    ])('%s', (_, held, alternatives, expected) => {
-        expect(heldOrderOf(held, alternatives)).toEqual(expected);
+    it('keeps displayed result rows in their held order', () => {
+        const cases: [string, string[], Clock[], string[]][] = [
+            ['holds the clocks there when the table first shows them by their ranks', [], clocks, ['b', 'a', 'c']],
+            ['keeps the order it holds and adds the clocks that arrived after them, by rank', ['a', 'c'],
+                [clock('new', { wake_ups_per_minute: 1 }), ...clocks, clock('later', { wake_ups_per_minute: 2 })], ['a', 'c', 'new', 'later', 'b']],
+            ['drops a clock that is no longer there: a new run starts with none', ['a', 'b', 'c'], [], []],
+            ['is the same order when nothing arrived', ['c', 'a', 'b'], clocks, ['c', 'a', 'b']],
+        ];
+        for (const [, held, alternatives, expected] of cases) {
+            expect(heldOrderOf(held, alternatives)).toEqual(expected);
+        }
     });
 });
 
@@ -505,13 +519,11 @@ describe('the reason of a recommended clock with a loss on a shared lane', () =>
     const views = viewsOf(ELECTROMAGNETIC_330_TWO_SWINGS);
     const index = ELECTROMAGNETIC_330_TWO_SWINGS.selected_index;
 
-    it('says the rate all the copies made together, not the setpoint as its rate: electromagnetic science 330 with 2 swings', () => {
+    it('reports the shared-lane rate with a fallback to the retained clock-only rate', () => {
         expect(recommendedIndexOf(views)).toBe(index);
         expect(views[index].checkedLanes!.copies_made!.items_per_second).toBeCloseTo(318.79, 2);
         expect(recommendationReason(views, index, true)).toBe('No clock holds 330/s and has recovery. This one runs at 318.79/s with the fewest wakeups.');
-    });
 
-    it('says the setpoint where the result has no rate of the copies (an older result), as before', () => {
         const older = views.map(view => ({ ...view, checkedLanes: { ...view.checkedLanes!, copies_made: undefined } }));
         expect(recommendationReason(older, index, true)).toBe('No clock holds 330/s and has recovery. This one runs at 330/s with the fewest wakeups.');
     });

@@ -36,36 +36,42 @@ describe('buildChangesOf', () => {
     const toAutomation: Edit = (config) => edits.updateSetpoint(config, 'item', 'automation-science-pack');
 
     // what it lists, the edit made to the build (`form()`, or the build given last), and the changes listed
-    it.each<[string, Edit, string[], ConfigFormData?]>([
-        ['is nothing for the same build', (config) => config, []],
-        ['names the rate with its values', (config) => edits.updateSetpoint(config, 'items_per_second', 200), ['Items per second (240 → 200)']],
-        ['names the recipe', toAutomation, ['Recipe (logistic-science-pack → automation-science-pack)']],
-        ['names the copies', (config) => edits.updateSetpoint(config, 'copies', 2), ['Copies (1 → 2)']],
-        ['counts the inserters when one was added', (config) => edits.addInserter(config), ['Inserters (3 → 4)']],
-        ['names one edited inserter by its label', (config) => edits.updateInserter(config, 2, { stack_size: 12 }), ['Inserter 3']],
-        ['names two edited inserters together',
-            (config) => edits.updateInserter(edits.updateInserter(config, 0, { stack_size: 7 }), 2, { stack_size: 12 }), ['Inserters 1, 3']],
-        ['names the deeper-search switch', (config) => edits.updateOverrides(config, 'search_for_fewer_wake_ups', true), ['Search for fewer wakeups (off → on)']],
-        ['calls any other override "Advanced Overrides"', (config) => edits.updateOverrides(config, 'lcm', 120), ['Advanced Overrides']],
-        ['names the drill whose productivity changed', (config) => edits.updateDrill(config, 0, { productivity: 30 }), ['Drill 1'], edits.addDrill(form())],
-    ])('%s', (_, edit, expected, base) => {
-        expect(changes(edit, base)).toEqual(expected);
+    it('reports changes to settings that affect the clock', () => {
+        const cases: [string, Edit, string[], ConfigFormData?][] = [
+            ['is nothing for the same build', (config) => config, []],
+            ['names the rate with its values', (config) => edits.updateSetpoint(config, 'items_per_second', 200), ['Items per second (240 → 200)']],
+            ['names the recipe', toAutomation, ['Recipe (logistic-science-pack → automation-science-pack)']],
+            ['names the copies', (config) => edits.updateSetpoint(config, 'copies', 2), ['Copies (1 → 2)']],
+            ['counts the inserters when one was added', (config) => edits.addInserter(config), ['Inserters (3 → 4)']],
+            ['names one edited inserter by its label', (config) => edits.updateInserter(config, 2, { stack_size: 12 }), ['Inserter 3']],
+            ['names two edited inserters together',
+                (config) => edits.updateInserter(edits.updateInserter(config, 0, { stack_size: 7 }), 2, { stack_size: 12 }), ['Inserters 1, 3']],
+            ['names the deeper-search switch', (config) => edits.updateOverrides(config, 'search_for_fewer_wake_ups', true), ['Search for fewer wakeups (off → on)']],
+            ['calls any other override "Advanced Overrides"', (config) => edits.updateOverrides(config, 'lcm', 120), ['Advanced Overrides']],
+            ['names the drill whose productivity changed', (config) => edits.updateDrill(config, 0, { productivity: 30 }), ['Drill 1'], edits.addDrill(form())],
+        ];
+        for (const [, edit, expected, base] of cases) {
+            expect(changes(edit, base)).toEqual(expected);
+        }
     });
 
-    it.each<[string, Edit, ConfigFormData, string[]]>([
-        ['names a lane end stated where none was, by the lane\'s item, and not the belt again', endOf(0, 0, 'infinite'), twoLanes(form()),
-            ['Lane end of the iron gear wheel lane (not stated → Infinite)']],
-        ['names a lane end that changed', endOf(0, 1, 'infinite'), endOf(0, 1, 'dead_end')(twoLanes(form())),
-            ['Lane end of the iron plate lane (Dead end → Infinite)']],
-        ['names a lane end taken back', endOf(0, 1), endOf(0, 1, 'dead_end')(twoLanes(form())),
-            ['Lane end of the iron plate lane (Dead end → not stated)']],
-        ['names the belt as well where something else of it changed', (config) => endOf(0, 0, 'dead_end')(edits.updateBelt(config, 0, { type: 'fast-transport-belt' })),
-            twoLanes(form()), ['Belt 1', 'Lane end of the iron gear wheel lane (not stated → Dead end)']],
-        ['names the belt of a lane whose item is on another lane too', endOf(1, 0, 'dead_end'),
-            edits.updateBelt(edits.addBelt(twoLanes(form())), 1, { lanes: [{ ingredient: 'iron-plate', stack_size: 4 }] as Lanes }),
-            ['Lane end of the iron plate lane of Belt 2 (not stated → Dead end)']],
-    ])('%s', (_, edit, base, expected) => {
-        expect(changes(edit, base, undefined, gameItems)).toEqual(expected);
+    it('reports differences in individual build rows', () => {
+        const cases: [string, Edit, ConfigFormData, string[]][] = [
+            ['names a lane end stated where none was, by the lane\'s item, and not the belt again', endOf(0, 0, 'infinite'), twoLanes(form()),
+                ['Lane end of the iron gear wheel lane (not stated → Infinite)']],
+            ['names a lane end that changed', endOf(0, 1, 'infinite'), endOf(0, 1, 'dead_end')(twoLanes(form())),
+                ['Lane end of the iron plate lane (Dead end → Infinite)']],
+            ['names a lane end taken back', endOf(0, 1), endOf(0, 1, 'dead_end')(twoLanes(form())),
+                ['Lane end of the iron plate lane (Dead end → not stated)']],
+            ['names the belt as well where something else of it changed', (config) => endOf(0, 0, 'dead_end')(edits.updateBelt(config, 0, { type: 'fast-transport-belt' })),
+                twoLanes(form()), ['Belt 1', 'Lane end of the iron gear wheel lane (not stated → Dead end)']],
+            ['names the belt of a lane whose item is on another lane too', endOf(1, 0, 'dead_end'),
+                edits.updateBelt(edits.addBelt(twoLanes(form())), 1, { lanes: [{ ingredient: 'iron-plate', stack_size: 4 }] as Lanes }),
+                ['Lane end of the iron plate lane of Belt 2 (not stated → Dead end)']],
+        ];
+        for (const [, edit, base, expected] of cases) {
+            expect(changes(edit, base, undefined, gameItems)).toEqual(expected);
+        }
     });
 
     it('names the recipe by its game name when given one', () => {
@@ -97,11 +103,14 @@ describe('buildChangesText', () => {
     );
 
     // what it lists, the edit made to `form()`, and the lines listed
-    it.each<[string, Edit, string[]]>([
-        ['lists five changes as three, the last with "and 2 more"', five, ['Items per second (240 → 200)', 'Copies (1 → 2)', 'Inserters (3 → 4) and 2 more changes']],
-        ['lists one change as it is', (config) => edits.updateSetpoint(config, 'copies', 2), ['Copies (1 → 2)']],
-        ['lists nothing for the same build', (config) => config, []],
-    ])('%s', (_, edit, expected) => {
-        expect(text(edit)).toEqual(expected);
+    it('formats change lists and truncates beyond three changes', () => {
+        const cases: [string, Edit, string[]][] = [
+            ['lists five changes as three, the last with "and 2 more"', five, ['Items per second (240 → 200)', 'Copies (1 → 2)', 'Inserters (3 → 4) and 2 more changes']],
+            ['lists one change as it is', (config) => edits.updateSetpoint(config, 'copies', 2), ['Copies (1 → 2)']],
+            ['lists nothing for the same build', (config) => config, []],
+        ];
+        for (const [, edit, expected] of cases) {
+            expect(text(edit)).toEqual(expected);
+        }
     });
 });

@@ -10,17 +10,22 @@ const drillOnly = { book: false, wiring: [], drills: [[2]] };
 const withDrill = { book: false, wiring: [[1]], drills: [[1]] };
 
 describe('installSteps', () => {
-    it.each<[string, Input, InstallStepId[]]>([
-        ['lists the steps in order for a single blueprint', plain, ['import', 'place', 'wire', 'enable', 'others', 'lock']],
-        ['adds the book step after import for a book', book, ['import', 'book', 'place', 'wire', 'enable', 'others', 'lock']],
-        ['wires a clocked drill in a step of its own when every inserter runs all the time', drillOnly, ['import', 'place', 'drills', 'others', 'lock']],
-        ['lists the same steps for clocked drills wired with the inserters', withDrill, ['import', 'place', 'wire', 'enable', 'others', 'lock']],
-    ])('%s', (_, input, order) => {
-        expect(installSteps(input).map(it => it.id)).toEqual(order);
+    it('describes the steps for each installation plan', () => {
+        const cases: [string, Input, InstallStepId[]][] = [
+            ['lists the steps in order for a single blueprint', plain, ['import', 'place', 'wire', 'enable', 'others', 'lock']],
+            ['adds the book step after import for a book', book, ['import', 'book', 'place', 'wire', 'enable', 'others', 'lock']],
+            ['wires a clocked drill in a step of its own when every inserter runs all the time', drillOnly, ['import', 'place', 'drills', 'others', 'lock']],
+            ['lists the same steps for clocked drills wired with the inserters', withDrill, ['import', 'place', 'wire', 'enable', 'others', 'lock']],
+        ];
+        for (const [, input, order] of cases) {
+            expect(installSteps(input).map(it => it.id)).toEqual(order);
+        }
     });
 
-    it.each([false, true])('needs no clock when no inserter or drill is on the clock (each Always on, or with nothing to wait for): one step, book %s', book => {
-        expect(installSteps({ book, wiring: [], drills: [] })).toEqual([{ id: 'none', ...INSTALL_COPY.none }]);
+    it('uses one step without a clock for independent inserters and drills', () => {
+        for (const book of [false, true]) {
+            expect(installSteps({ book, wiring: [], drills: [] })).toEqual([{ id: 'none', ...INSTALL_COPY.none }]);
+        }
     });
 
     it('wires clocked drills with the inserters, in the wire and enable steps', () => {
@@ -35,36 +40,42 @@ describe('installSteps', () => {
         expect(detail).toContain('Factorio 2.1');
     });
 
-    it.each<[string, Input, InstallStepId, string[]]>([
-        ['says to use the first blueprint of a book', book, 'book', ['Use the first blueprint', 'the book opens on it']],
-        ['says how to wire a drill and set it to switch on', drillOnly, 'drills', ['"1 drill"', 'Anything > 0']],
-        ['says how to set an inserter to switch on', plain, 'enable', ['Anything > 0', 'Enable if']],
-        ['says what the combinator\'s lines hold: the count of inserters, then source, item and sink', plain, 'wire', [
-            'starts with a count of inserters, such as "2 inserters"',
-            'each inserter has a line of source, item and sink',
-        ]],
-        ['names the clock lock among the parts to leave, and points the description to the list', plain, 'wire', [
-            'the Clock lock and every combinator described "Part of the clock"',
-            'The combinator\'s description names the same inserters; this list has all of it.',
-        ]],
-        ['says what an inserter outside the list does, true for Always on and nothing to wait for, and how to undo an older clock', plain, 'others', [
-            'gets no combinator',
-            'One set to Always on, or with nothing to wait for, runs all the time: do not wire it.',
-            'remove its wire, or untick Enable if',
-        ]],
-        ['says the lock is off', plain, 'lock', ['It is off']],
-    ])('%s', (_, input, id, claims) => {
-        const detail = detailOf(installSteps(input), id);
-        for (const claim of claims) expect(detail).toContain(claim);
+    it('assembles the steps for each installation mode', () => {
+        const cases: [string, Input, InstallStepId, string[]][] = [
+            ['says to use the first blueprint of a book', book, 'book', ['Use the first blueprint', 'the book opens on it']],
+            ['says how to wire a drill and set it to switch on', drillOnly, 'drills', ['"1 drill"', 'Anything > 0']],
+            ['says how to set an inserter to switch on', plain, 'enable', ['Anything > 0', 'Enable if']],
+            ['says what the combinator\'s lines hold: the count of inserters, then source, item and sink', plain, 'wire', [
+                'starts with a count of inserters, such as "2 inserters"',
+                'each inserter has a line of source, item and sink',
+            ]],
+            ['names the clock lock among the parts to leave, and points the description to the list', plain, 'wire', [
+                'the Clock lock and every combinator described "Part of the clock"',
+                'The combinator\'s description names the same inserters; this list has all of it.',
+            ]],
+            ['says what an inserter outside the list does, true for Always on and nothing to wait for, and how to undo an older clock', plain, 'others', [
+                'gets no combinator',
+                'One set to Always on, or with nothing to wait for, runs all the time: do not wire it.',
+                'remove its wire, or untick Enable if',
+            ]],
+            ['says the lock is off', plain, 'lock', ['It is off']],
+        ];
+        for (const [, input, id, claims] of cases) {
+            const detail = detailOf(installSteps(input), id);
+            for (const claim of claims) expect(detail).toContain(claim);
+        }
     });
 
-    it.each<[string, Input, RegExp]>([
-        ['anything of 500 bytes, as the list has all of the description', plain, /500 bytes/],
-        ['that an inserter not in the list runs all the time', plain, /not in the list runs all the time/],
-        ['anything of drills when the only drill is always on, as it has no combinator', plain, /drill/i],
-        ['what is not confirmed: carrying the wire along power poles', { ...withDrill, book: true }, /power pole/i],
-    ])('does not state %s', (_, input, claim) => {
-        expect(installSteps(input).map(it => it.detail).join(' ')).not.toMatch(claim);
+    it('omits unrequired claims from installation step details', () => {
+        const cases: [string, Input, RegExp][] = [
+            ['anything of 500 bytes, as the list has all of the description', plain, /500 bytes/],
+            ['that an inserter not in the list runs all the time', plain, /not in the list runs all the time/],
+            ['anything of drills when the only drill is always on, as it has no combinator', plain, /drill/i],
+            ['what is not confirmed: carrying the wire along power poles', { ...withDrill, book: true }, /power pole/i],
+        ];
+        for (const [, input, claim] of cases) {
+            expect(installSteps(input).map(it => it.detail).join(' ')).not.toMatch(claim);
+        }
     });
 
     it('never shows an enum, an old word or an empty string', () => {
@@ -91,17 +102,20 @@ describe('wiringList', () => {
         expect(combinators({ wiring: [[3], [2, 1], [10]], drills: [[1]] })).toEqual(['Inserters 1, 2', 'Inserter 3', 'Inserter 10', 'Drill 1']);
     });
 
-    it.each([
-        ['gives each inserter its item ids (shown as icons), its ends and the recipe of a machine, one entry each', { wiring: [[2, 1], [3]], drills: [] }, [
-            [
-                { label: 'Inserter 1', items: ['iron-plate'], route: 'Belt 1 to Machine 1', from: { label: 'Belt 1' }, to: { label: 'Machine 1', recipe: 'iron-gear-wheel' } },
-                { label: 'Inserter 2', items: ['copper-cable'], route: 'Machine 2 to Machine 1' },
-            ],
-            [{ label: 'Inserter 3', items: [], route: '' }],
-        ]],
-        ['gives a drill its item and where it mines into', { wiring: [], drills: [[1]] }, [[{ label: 'Drill 1', items: ['stone'], route: 'into Machine 3', to: { label: 'Machine 3', recipe: 'rail' } }]]],
-    ])('%s', (_, facts, entries) => {
-        expect(wiringList(facts, movesOf).map(it => it.entries)).toEqual(entries);
+    it('lists per-inserter and per-drill wiring entries with items and routes', () => {
+        const cases = [
+            ['gives each inserter its item ids (shown as icons), its ends and the recipe of a machine, one entry each', { wiring: [[2, 1], [3]], drills: [] }, [
+                [
+                    { label: 'Inserter 1', items: ['iron-plate'], route: 'Belt 1 to Machine 1', from: { label: 'Belt 1' }, to: { label: 'Machine 1', recipe: 'iron-gear-wheel' } },
+                    { label: 'Inserter 2', items: ['copper-cable'], route: 'Machine 2 to Machine 1' },
+                ],
+                [{ label: 'Inserter 3', items: [], route: '' }],
+            ]],
+            ['gives a drill its item and where it mines into', { wiring: [], drills: [[1]] }, [[{ label: 'Drill 1', items: ['stone'], route: 'into Machine 3', to: { label: 'Machine 3', recipe: 'rail' } }]]],
+        ] satisfies [unknown, unknown, unknown, ...unknown[]][];
+        for (const [, facts, entries] of cases) {
+            expect(wiringList(facts, movesOf).map(it => it.entries)).toEqual(entries);
+        }
     });
 
     it('names each inserter once, by its number, never by an entity id', () => {

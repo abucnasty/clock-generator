@@ -15,6 +15,7 @@ import {
     type FocusTarget,
     type Problem,
 } from './firstProblem';
+import { nextStepOf, type NextStepInput } from './nextStep';
 
 type Input = Parameters<typeof problemsOf>[0];
 type Overrides = Omit<Partial<Input>, 'setpoint'> & { setpoint?: Partial<Input['setpoint']> };
@@ -37,9 +38,12 @@ describe('problemsOf', () => {
         expect(problemsOf(filledIn())).toEqual([]);
     });
 
-    it.each([[1, 1e-23], [1e308, 1]])('defers unsupported target/capacity arithmetic to worker validation without formatting an unknown limit (%d copies, %d/s)', (copies, items_per_second) => {
-        const machinesMax = { machineIds: [1], perCopy: 2, perCopyRatio: { numerator: 2, denominator: 1 } };
-        expect(problemsOf(filledIn({ machinesMax, setpoint: { copies, items_per_second } }))).toEqual([]);
+    it('defers unsupported target arithmetic to worker validation', () => {
+        const cases = [[1, 1e-23], [1e308, 1]] satisfies [unknown, unknown, ...unknown[]][];
+        for (const [copies, items_per_second] of cases) {
+            const machinesMax = { machineIds: [1], perCopy: 2, perCopyRatio: { numerator: 2, denominator: 1 } };
+            expect(problemsOf(filledIn({ machinesMax, setpoint: { copies, items_per_second } }))).toEqual([]);
+        }
     });
 
     it('finds two problems in the default build: the target recipe, then the machine recipe', () => {
@@ -51,14 +55,17 @@ describe('problemsOf', () => {
         expect(first).toEqual(machineProblem(1));
     });
 
-    it.each<[string, Overrides, Problem]>([
-        ['a target without a recipe', { setpoint: { item: '' } }, recipeProblem],
-        ['a rate of 0', { setpoint: { items_per_second: 0 } }, rateProblem],
-        ['a rate below 0', { setpoint: { items_per_second: -3 } }, rateProblem],
-        ['0 copies', { setpoint: { copies: 0 } }, { text: PROBLEM_TEXT.noCopies, target: { kind: 'target-copies' } }],
-        ['no machine', { machines: [] }, { text: PROBLEM_TEXT.noMachines, target: { kind: 'add-machine' } }],
-    ])('says what is wrong with %s, alone, and where it is fixed', (_, overrides, problem) => {
-        expect(problemsOf(filledIn(overrides))).toEqual([problem]);
+    it('identifies invalid overrides and their fields', () => {
+        const cases: [string, Overrides, Problem][] = [
+            ['a target without a recipe', { setpoint: { item: '' } }, recipeProblem],
+            ['a rate of 0', { setpoint: { items_per_second: 0 } }, rateProblem],
+            ['a rate below 0', { setpoint: { items_per_second: -3 } }, rateProblem],
+            ['0 copies', { setpoint: { copies: 0 } }, { text: PROBLEM_TEXT.noCopies, target: { kind: 'target-copies' } }],
+            ['no machine', { machines: [] }, { text: PROBLEM_TEXT.noMachines, target: { kind: 'add-machine' } }],
+        ];
+        for (const [, overrides, problem] of cases) {
+            expect(problemsOf(filledIn(overrides))).toEqual([problem]);
+        }
     });
 
     it('puts the target first, then each machine without a recipe, in machine order', () => {
@@ -127,23 +134,26 @@ describe('barNoteOf', () => {
     const start: Problem = { text: PROBLEM_TEXT.start, target: { kind: 'target-recipe' } };
     const failed: Problem = { text: PROBLEM_TEXT.validationFailed, target: { kind: 'validation-error' } };
 
-    it.each<[string, Bar, Problem | null]>([
-        ['nothing while something runs, whatever else is wrong', bar({ problems: [recipeProblem], busy: true, checkStatus: 'invalid' }), null],
-        ['nothing while something runs, after a failed check', bar({ busy: true, checkStatus: 'invalid' }), null],
-        ['the first problem with its target', bar({ problems: [recipeProblem, rateProblem] }), recipeProblem],
-        ['the first problem ahead of a failed check', bar({ problems: [rateProblem], checkStatus: 'invalid' }), rateProblem],
-        // a blank build describes the entry routes until building by hand is chosen, then points to the recipe
-        ['the entry routes on a blank build', bar({ problems: [rateProblem, recipeProblem], blank: true }), routes],
-        ['the start once building by hand is chosen', bar({ problems: [rateProblem, recipeProblem], blank: true, entryRoute: 'manual' }), start],
-        ['nothing on a blank build while something runs', bar({ problems: [recipeProblem], busy: true, blank: true }), null],
-        ['nothing on a blank build without a problem', bar({ blank: true }), null],
-        ['the reason for a failed check when the build has no problem', bar({ checkStatus: 'invalid' }), failed],
-        ['nothing for a check that is none', bar({ checkStatus: 'none' }), null],
-        ['nothing for a check that is valid', bar({ checkStatus: 'valid' }), null],
-        ['nothing for a check that is out-of-date', bar({ checkStatus: 'out-of-date' }), null],
-        ['nothing for a check that is running', bar({ checkStatus: 'running' }), null],
-    ])('gives %s', (_, input, note) => {
-        expect(barNoteOf(input)).toEqual(note);
+    it('decides when to show a problem, an entry route or a failed Check', () => {
+        const cases: [string, Bar, Problem | null][] = [
+            ['nothing while something runs, whatever else is wrong', bar({ problems: [recipeProblem], busy: true, checkStatus: 'invalid' }), null],
+            ['nothing while something runs, after a failed check', bar({ busy: true, checkStatus: 'invalid' }), null],
+            ['the first problem with its target', bar({ problems: [recipeProblem, rateProblem] }), recipeProblem],
+            ['the first problem ahead of a failed check', bar({ problems: [rateProblem], checkStatus: 'invalid' }), rateProblem],
+            // a blank build describes the entry routes until building by hand is chosen, then points to the recipe
+            ['the entry routes on a blank build', bar({ problems: [rateProblem, recipeProblem], blank: true }), routes],
+            ['the start once building by hand is chosen', bar({ problems: [rateProblem, recipeProblem], blank: true, entryRoute: 'manual' }), start],
+            ['nothing on a blank build while something runs', bar({ problems: [recipeProblem], busy: true, blank: true }), null],
+            ['nothing on a blank build without a problem', bar({ blank: true }), null],
+            ['the reason for a failed check when the build has no problem', bar({ checkStatus: 'invalid' }), failed],
+            ['nothing for a check that is none', bar({ checkStatus: 'none' }), null],
+            ['nothing for a check that is valid', bar({ checkStatus: 'valid' }), null],
+            ['nothing for a check that is out-of-date', bar({ checkStatus: 'out-of-date' }), null],
+            ['nothing for a check that is running', bar({ checkStatus: 'running' }), null],
+        ];
+        for (const [, input, note] of cases) {
+            expect(barNoteOf(input)).toEqual(note);
+        }
     });
 });
 
@@ -183,8 +193,10 @@ describe('focus targets', () => {
         expect(new Set(targets.map(focusIdOf)).size).toBe(targets.length);
     });
 
-    it.each(elements)('uses the id the forms and the alert set for %j', (target, id) => {
-        expect(focusIdOf(target)).toBe(id);
+    it('maps each focus target to its form ID and panel anchor', () => {
+        for (const [target, id] of elements) {
+            expect(focusIdOf(target)).toBe(id);
+        }
     });
 
     it('names a machine\'s recipe and a coverage issue by what tells them apart', () => {
@@ -198,7 +210,20 @@ describe('focus targets', () => {
 });
 
 describe('problemCountLabel', () => {
-    it.each([[1, '1 problem'], [2, '2 problems'], [10, '10 problems']])('counts %i in words', (count, words) => {
-        expect(problemCountLabel(count)).toBe(words);
+    it('pluralizes the problem count', () => {
+        const cases = [[1, '1 problem'], [2, '2 problems'], [10, '10 problems']] satisfies [unknown, unknown, ...unknown[]][];
+        for (const [count, words] of cases) {
+            expect(problemCountLabel(count)).toBe(words);
+        }
     });
+});
+
+it('offers Generate before Copy when there are problems or the build has changed', () => {
+    const ready: NextStepInput = {
+        problemCount: 0, isRunning: false, hasBlueprint: true, stale: false, view: 'results', pageHasCopy: true,
+    };
+    expect(nextStepOf(ready)).toBe('copy-page');
+    expect(nextStepOf({ ...ready, view: 'configure' })).toBe('copy-bar');
+    expect(nextStepOf({ ...ready, problemCount: problemsIn(createDefaultConfig()).length })).toBe('generate');
+    expect(nextStepOf({ ...ready, stale: true })).toBe('generate');
 });

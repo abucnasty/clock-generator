@@ -97,24 +97,25 @@ const rowsOf = (fields?: SourceFields, options?: EntityOption[]) => buildWakeWin
 describe('normalizeWindows', () => {
     const shape = (window_cycle_ticks: number, ...pairs: Pair[]) => normalize(window_cycle_ticks, ...pairs).map(w => [w.start, w.end, w.length, w.wraps]);
 
-    it.each<[string, number, Pair[], [number, number, number, boolean][]]>([
-        ['sorts windows', 600, [[50, 59], [0, 9]], [[0, 9, 10, false], [50, 59, 10, false]]],
-        ['merges touching windows', 600, [[0, 9], [10, 19]], [[0, 19, 20, false]]],
-        ['merges overlapping windows', 600, [[0, 15], [10, 19], [30, 31]], [[0, 19, 20, false], [30, 31, 2, false]]],
-        ['clamps a window that runs past the period', 600, [[590, 640]], [[590, 599, 10, false]]],
-        ['drops an inverted window', 600, [[20, 10], [700, 710]], []],
-        ['leaves an empty list empty', 600, [], []],
-        ['does not wrap a lone window at tick 0', 100, [[0, 4]], [[0, 4, 5, false]]],
-        ['keeps the wrapped window last, after the others', 100, [[0, 4], [40, 49], [96, 99]], [[40, 49, 10, false], [96, 4, 9, true]]],
-    ])('%s', (_name, window_cycle_ticks, raw, windows) => {
-        expect(shape(window_cycle_ticks, ...raw)).toEqual(windows);
+    it('projects clock windows into the visible period', () => {
+        const cases: [string, number, Pair[], [number, number, number, boolean][]][] = [
+            ['sorts windows', 600, [[50, 59], [0, 9]], [[0, 9, 10, false], [50, 59, 10, false]]],
+            ['merges touching windows', 600, [[0, 9], [10, 19]], [[0, 19, 20, false]]],
+            ['merges overlapping windows', 600, [[0, 15], [10, 19], [30, 31]], [[0, 19, 20, false], [30, 31, 2, false]]],
+            ['clamps a window that runs past the period', 600, [[590, 640]], [[590, 599, 10, false]]],
+            ['drops an inverted window', 600, [[20, 10], [700, 710]], []],
+            ['leaves an empty list empty', 600, [], []],
+            ['does not wrap a lone window at tick 0', 100, [[0, 4]], [[0, 4, 5, false]]],
+            ['keeps the wrapped window last, after the others', 100, [[0, 4], [40, 49], [96, 99]], [[40, 49, 10, false], [96, 4, 9, true]]],
+        ];
+        for (const [, window_cycle_ticks, raw, windows] of cases) {
+            expect(shape(window_cycle_ticks, ...raw)).toEqual(windows);
+        }
     });
 
-    it('joins a window that wraps past the end of the period into one with two segments', () => {
+    it('represents wrapping and fractional periods in whole ticks', () => {
         expect(normalize(100, [0, 4], [96, 99])).toEqual([{ start: 96, end: 4, length: 9, segments: spans([96, 99], [0, 4]), wraps: true }]);
-    });
 
-    it('takes the last tick of a fractional period as its whole part', () => {
         expect([lastTickOf(550.957), lastTickOf(600)]).toEqual([550, 599]);
         expect(shape(550.957, [540, 550.957], [0, 3])).toEqual([[540, 3, 15, true]]);
     });
@@ -129,14 +130,17 @@ describe('windowLengthTicks', () => {
 });
 
 describe('coverage', () => {
-    it.each<[string, number, Pair[], number]>([
-        ['is 1 for a window over the whole period', 600, [[0, 599]], 1],
-        ['adds the windows up', 600, [[0, 28], [212, 240]], 58 / 600],
-        ['counts a wrapped window once', 100, [[0, 4], [96, 99]], 9 / 100],
-        ['uses the fractional period', 550.957, [[0, 99]], 100 / 550.957],
-        ['is at most 1 over a fractional period', 550.957, [[0, 550.957]], 1],
-    ])('%s', (_name, window_cycle_ticks, raw, share) => {
-        expect(coverage(normalize(window_cycle_ticks, ...raw), window_cycle_ticks)).toBe(share);
+    it('reports the rest of a partial or repeated window', () => {
+        const cases: [string, number, Pair[], number][] = [
+            ['is 1 for a window over the whole period', 600, [[0, 599]], 1],
+            ['adds the windows up', 600, [[0, 28], [212, 240]], 58 / 600],
+            ['counts a wrapped window once', 100, [[0, 4], [96, 99]], 9 / 100],
+            ['uses the fractional period', 550.957, [[0, 99]], 100 / 550.957],
+            ['is at most 1 over a fractional period', 550.957, [[0, 550.957]], 1],
+        ];
+        for (const [, window_cycle_ticks, raw, share] of cases) {
+            expect(coverage(normalize(window_cycle_ticks, ...raw), window_cycle_ticks)).toBe(share);
+        }
     });
 });
 
@@ -250,13 +254,11 @@ describe('buildWakeWindowRows', () => {
         expect(row.ownClock).toBeUndefined();
     });
 
-    it('has a row for an id only the wakeups or only the windows know', () => {
+    it('reads window and wakeup evidence independently by entity ID', () => {
         const rows = rowsOf({ clockWindows: { 'inserter:5': spans([0, 9]), 'drill:2': spans([100, 120]) }, asBuilt: asBuilt({ 'inserter:6': 3 }) });
         expect(rows.map(row => row.id)).toEqual(['inserter:5', 'inserter:6', 'drill:2']);
         expect(rows[0]).toMatchObject({ items: [], route: '' });
-    });
 
-    it('takes the wakeups by id, and has none for a drill or a clock without a count', () => {
         const clockWindows = { 'inserter:1': spans([0, 9]), 'inserter:2': spans([20, 29]), 'drill:1': spans([0, 9]) };
         const wakeUps = (check: AsBuiltStabilityCheck | null) => rowsOf({ clockWindows, asBuilt: check }).map(row => row.wakeUpsPerMinute);
         expect(wakeUps(asBuilt({ 'inserter:1': 12.5, 'inserter:2': 3, 'drill:1': 99 }))).toEqual([12.5, 3, null]);
@@ -287,17 +289,20 @@ describe('sumWakeUps and wakeUpsCounted', () => {
 });
 
 describe('axisTicks', () => {
-    it.each([
-        [60, 4, [0, 20, 40]],
-        [168, 4, [0, 50, 100, 150]],
-        [2240, 6, [0, 500, 1000, 1500, 2000]],
-        [550.957, 6, [0, 100, 200, 300, 400, 500]],
-        [600, 6, [0, 100, 200, 300, 400, 500]],
-        [600, 10, [0, 100, 200, 300, 400, 500]],
-        [60, 10, [0, 10, 20, 30, 40, 50]],
-        [1, 6, [0]],
-    ])('marks a period of %s with at most %s marks, at the finest step of 1, 2 or 5 that fits', (window_cycle_ticks, maxMarks, marks) => {
-        expect(axisTicks(window_cycle_ticks, maxMarks)).toEqual(marks);
+    it('chooses the finest tick spacing that stays within the mark limit', () => {
+        const cases = [
+            [60, 4, [0, 20, 40]],
+            [168, 4, [0, 50, 100, 150]],
+            [2240, 6, [0, 500, 1000, 1500, 2000]],
+            [550.957, 6, [0, 100, 200, 300, 400, 500]],
+            [600, 6, [0, 100, 200, 300, 400, 500]],
+            [600, 10, [0, 100, 200, 300, 400, 500]],
+            [60, 10, [0, 10, 20, 30, 40, 50]],
+            [1, 6, [0]],
+        ] satisfies [unknown, unknown, unknown, ...unknown[]][];
+        for (const [window_cycle_ticks, maxMarks, marks] of cases) {
+            expect(axisTicks(window_cycle_ticks, maxMarks)).toEqual(marks);
+        }
     });
 });
 

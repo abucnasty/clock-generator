@@ -1,14 +1,25 @@
-import { describe, expect, it } from 'vitest';
-// the exports of the Sidecar mod that the engine's import tests keep as reads of the three builds
+import { describe, expect, it, beforeAll } from 'vitest';
 import ironCar from '../../../clock-generator/src/import/fixtures/assemble/reads/iron.json?raw';
 import lithiumSilo from '../../../clock-generator/src/import/fixtures/assemble/reads/lithium.json?raw';
 import steelWagon from '../../../clock-generator/src/import/fixtures/assemble/reads/steel.json?raw';
-import type { Config } from 'clock-generator/browser';
+import { type Config, FactorioDataService, regionOrbitsOfConfig, type FoundOrbit } from 'clock-generator/browser';
 import { ConfigPaths } from '../../../clock-generator/dist/config/config-paths.js';
 import { loadConfigFromFile } from '../../../clock-generator/dist/config/loader.js';
 import { configToFormData } from './configForm/configMapping';
 import { layoutOf, type LayoutLists } from './layoutOf';
-import { tileSizeOf } from './layoutSizes';
+import { tileSizeOf, INSERTER_REACH, TILE_SIZES, reachOf } from './layoutSizes';
+import { AA, contrastRatio, parseColor } from '../theme/contrast';
+import { TILE_GRID_SHADE } from '../theme/tileGrid';
+import { SURFACE, tokensFor } from '../theme/tokens';
+import { COMBINATOR_COLOURS, COMBINATOR_INK, combinatorColour } from './combinatorColours';
+import { LAYOUT_TILE_PX } from './layoutBounds';
+import { isBoxDrag, machineIdsInBox, pixelRectIn, tileRectOf } from './layoutBoxHits';
+import { beltColour } from './layoutColours';
+import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
+import { regionTintsOf } from './layoutRegions';
+import data from '../../../clock-generator/resources/data-filtered.json';
+import { madeBuild } from '../test/madeBuild';
+import { toCutRow, toEntityNumber, toWholeRow } from './selectionIds';
 
 const listsOfForm = (config: Config): LayoutLists => {
     const form = configToFormData(config);
@@ -49,19 +60,21 @@ const BUILDS: { name: string; lists: () => Promise<LayoutLists> | LayoutLists; c
 ];
 
 describe('the layout of a build with positions', () => {
-    it.each(BUILDS)('$name: every end that can be tested lies inside the box of its entity', async ({ lists, counts, name }) => {
-        const layout = layoutOf(await lists(), tileSizeOf);
-        const ends = layout.inserters.flatMap(inserter => inserter.ends.map(end => ({ ...end, inserter: inserter.number })));
-        const outside = ends.filter(end => end.check === 'outside');
-        expect(outside, `${name}: ends outside the box`).toEqual([]);
-        const found: Counts = {
-            placed: layout.inserters.length,
-            notPlaced: layout.leftOut.filter(it => it.kind === 'inserter').length,
-            inside: ends.filter(end => end.check === 'inside').length,
-            belt: ends.filter(end => end.check === 'belt').length,
-            untestable: ends.filter(end => end.check !== 'inside' && end.check !== 'belt').length,
-        };
-        expect(found).toEqual(counts);
+    it('keeps tested inserter ends inside their entities across the shipped builds', async () => {
+        for (const { lists, counts, name } of BUILDS) {
+            const layout = layoutOf(await lists(), tileSizeOf);
+            const ends = layout.inserters.flatMap(inserter => inserter.ends.map(end => ({ ...end, inserter: inserter.number })));
+            const outside = ends.filter(end => end.check === 'outside');
+            expect(outside, `${name}: ends outside the box`).toEqual([]);
+            const found: Counts = {
+                placed: layout.inserters.length,
+                notPlaced: layout.leftOut.filter(it => it.kind === 'inserter').length,
+                inside: ends.filter(end => end.check === 'inside').length,
+                belt: ends.filter(end => end.check === 'belt').length,
+                untestable: ends.filter(end => end.check !== 'inside' && end.check !== 'belt').length,
+            };
+            expect(found).toEqual(counts);
+        }
     });
 
     it('holds 107 inserters with a position across the eleven builds', async () => {
@@ -92,5 +105,184 @@ describe('the machines that are not clocked', () => {
         expect(layoutOf(lists, tileSizeOf).boxes).toEqual([
             { kind: 'machine', id: 1, name: 'assembling-machine-2', x: 1.5, y: 1.5, width: 3, height: 3, unsized: false, freeFacing: false, samePlace: [] },
         ]);
+    });
+});
+
+/** The lighter square of the Layout view's ground: the shared checker's shade over the dark square, as an opaque colour */
+function lighterSquare(): string {
+    const shade = parseColor(TILE_GRID_SHADE);
+    const under = parseColor(SURFACE.inset);
+    const mix = (over: number, below: number) => Math.round(over * shade.a + below * (1 - shade.a));
+    return `rgb(${mix(shade.r, under.r)}, ${mix(shade.g, under.g)}, ${mix(shade.b, under.b)})`;
+}
+
+describe('combinator colours', () => {
+    it('uses eleven distinct colours in letter slot order', () => {
+        expect(COMBINATOR_COLOURS).toHaveLength(11);
+        expect(new Set(COMBINATOR_COLOURS).size).toBe(11);
+        expect(combinatorColour({ letter: 'A', colour: 0, round: false })).toBe(COMBINATOR_COLOURS[0]);
+        expect(combinatorColour({ letter: 'L', colour: 0, round: true })).toBe(COMBINATOR_COLOURS[0]);
+        expect(combinatorColour({ letter: 'K', colour: 10, round: false })).toBe(COMBINATOR_COLOURS[10]);
+    });
+
+    it('keeps letters, rings, joins and swatch edges readable', () => {
+        const squares = [SURFACE.inset, lighterSquare()];
+        for (const colour of COMBINATOR_COLOURS) {
+            expect(contrastRatio(COMBINATOR_INK, colour), colour).toBeGreaterThanOrEqual(AA.text);
+            expect(contrastRatio(colour, COMBINATOR_INK), colour).toBeGreaterThanOrEqual(AA.nonText);
+            for (const square of squares) {
+                expect(contrastRatio(colour, square), `${colour} on ${square}`).toBeGreaterThanOrEqual(AA.nonText);
+            }
+        }
+
+        for (const mode of ['dark', 'light'] as const) {
+            const { text, surface } = tokensFor(mode);
+            expect(contrastRatio(text.primary, surface.panel), mode).toBeGreaterThanOrEqual(AA.nonText);
+        }
+    });
+});
+
+describe('a box drawn on the layout', () => {
+    it('projects box drags into tile coordinates regardless of drag direction or view transform', () => {
+        expect(pixelRectIn({ left: 100, top: 40 }, { x: 160, y: 140 }, { x: 130, y: 90 })).toEqual({ x0: 30, y0: 50, x1: 60, y1: 100 });
+        expect(pixelRectIn({ left: 0, top: 0 }, { x: 5, y: 6 }, { x: 25, y: 36 })).toEqual({ x0: 5, y0: 6, x1: 25, y1: 36 });
+
+        const rect = { x0: 30, y0: 50, x1: 60, y1: 100 };
+        expect(tileRectOf(rect, { x: 0, y: 0, zoom: 1 })).toEqual({ minX: 30 / LAYOUT_TILE_PX, maxX: 60 / LAYOUT_TILE_PX, minY: 50 / LAYOUT_TILE_PX, maxY: 100 / LAYOUT_TILE_PX });
+        // panned by (10, -20) and zoomed 2: the frame offset is already out of the pixels, and the pan and zoom come out here
+        expect(tileRectOf(rect, { x: 10, y: -20, zoom: 2 })).toEqual({ minX: 20 / 2 / LAYOUT_TILE_PX, maxX: 50 / 2 / LAYOUT_TILE_PX, minY: 70 / 2 / LAYOUT_TILE_PX, maxY: 120 / 2 / LAYOUT_TILE_PX });
+    });
+
+    it('is a box only from 4 pixels of drag; less is a click', () => {
+        expect(isBoxDrag({ x0: 10, y0: 10, x1: 12, y1: 12 })).toBe(false);
+        expect(isBoxDrag({ x0: 10, y0: 10, x1: 10, y1: 13.9 })).toBe(false);
+        expect(isBoxDrag({ x0: 10, y0: 10, x1: 14, y1: 10 })).toBe(true);
+        expect(isBoxDrag({ x0: 10, y0: 10, x1: 20, y1: 22 })).toBe(true);
+    });
+
+    it('holds a machine when its centre is inside the box, edges included, and no other', () => {
+        const machines = [{ id: 1, x: 2, y: 2 }, { id: 2, x: 5, y: 2 }, { id: 3, x: 8, y: 8 }, { id: 4, x: 3.5, y: 3 }];
+        const box = { minX: 1, minY: 1, maxX: 5, maxY: 3 };
+        expect(machineIdsInBox(machines, box)).toEqual([1, 2, 4]);
+        // a box that touches the machine's body but not its centre holds nothing
+        expect(machineIdsInBox([{ id: 9, x: 6, y: 2 }], box)).toEqual([]);
+    });
+});
+
+describe('the belt colours of the Layout view', () => {
+    it('keeps every belt colour visible on both ground tiles', () => {
+        for (const square of [SURFACE.inset, lighterSquare()]) {
+            for (let id = 0; id < 8; id++) {
+                expect(contrastRatio(beltColour(id), square), `belt ${id} ${beltColour(id)}`).toBeGreaterThanOrEqual(AA.nonText);
+            }
+        }
+    });
+
+    it('are eight different colours, and repeat after the eighth', () => {
+        expect(new Set(Array.from({ length: 8 }, (_, id) => beltColour(id))).size).toBe(8);
+        expect(beltColour(8)).toBe(beltColour(0));
+    });
+});
+
+describe('layout regions', () => {
+    beforeAll(() => { FactorioDataService.initialize(JSON.parse(factorioData)); });
+
+    const machinesIn = (tints: NonNullable<ReturnType<typeof regionTintsOf>>, region: number) =>
+        [...tints.of].flatMap(([key, number]) => number === region && key.startsWith('machine:') ? [Number(key.slice(8))] : []).sort((a, b) => a - b);
+
+    describe('the region tints of the finder\'s answers', () => {
+        it('tints utility 320 as two regions about its cryogenic plant and pairs their inserters', async () => {
+            const tints = regionTintsOf(regionOrbitsOfConfig(await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS)))!;
+            expect([machinesIn(tints, 1), machinesIn(tints, 2), machinesIn(tints, 0)]).toEqual([[1, 2, 3, 5], [6, 7, 8, 9], [4]]);
+            expect(tints.count).toBe(2);
+            // inserter 5 stands where 14 does in the other region; the cryogenic plant's own inserters have no twin
+            expect([tints.twins.get(5), tints.twins.get(14), tints.twins.get(1), tints.twins.get(7)]).toEqual([[14], [5], [11], undefined]);
+        });
+
+        it('tints grenade 240 as machines 1, 2 and 4, 5 around machine 3', async () => {
+            const tints = regionTintsOf(regionOrbitsOfConfig(await loadConfigFromFile(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY)))!;
+            expect([machinesIn(tints, 1), machinesIn(tints, 2), machinesIn(tints, 0)]).toEqual([[1, 2], [4, 5], [3]]);
+        });
+
+        it('tints nothing where there is no answer, no orbit or only a refused one', () => {
+            const refused: FoundOrbit = { kind: 'refused', reason: 'capacity_short', group: 'g', anchor: ['machine:1'], regions: [] };
+            expect(regionTintsOf(null)).toBeNull();
+            expect(regionTintsOf([])).toBeNull();
+            expect(regionTintsOf([refused])).toBeNull();
+        });
+    });
+});
+
+type Sized = Record<string, { tile_width: number; tile_height: number }>;
+type Inserters = Record<string, { pickup_position: number[]; insert_position: number[] }>;
+
+describe('the tile sizes of the Layout view', () => {
+    it('reads the tile counts from the game data and handles unknown prototypes', () => {
+        const cases = [['crafting_machine', data.crafting_machine as Sized], ['mining-drill', data['mining-drill'] as Sized]] satisfies [unknown, unknown, ...unknown[]][];
+        for (const [, rows] of cases) {
+            for (const [name, row] of Object.entries(rows)) expect(tileSizeOf(name), name).toEqual([row.tile_width, row.tile_height]);
+        }
+
+        expect(tileSizeOf('buffer-chest')).toEqual([1, 1]);
+        expect(tileSizeOf('infinity-chest')).toEqual([1, 1]);
+        expect(tileSizeOf('toString')).toBeNull();
+        expect(tileSizeOf('beacon')).toBeNull();
+        expect(Object.keys(TILE_SIZES)).toHaveLength(Object.keys(data.crafting_machine).length + Object.keys(data['mining-drill']).length + 6);
+    });
+});
+
+describe('the reach of the inserters of the Layout view', () => {
+    it('reads the reach from the game data and uses one tile for unknown inserters', () => {
+        const rows = data.inserter as Inserters;
+        expect(Object.keys(INSERTER_REACH).sort()).toEqual(Object.keys(rows).sort());
+        for (const [name, row] of Object.entries(rows)) {
+            expect(reachOf(name), name).toEqual({ pickup: Math.abs(row.pickup_position[1]), drop: Math.round(Math.abs(row.insert_position[1])) });
+        }
+
+        expect(reachOf(undefined)).toEqual({ pickup: 1, drop: 1 });
+        expect(reachOf('modded-inserter')).toEqual({ pickup: 1, drop: 1 });
+    });
+});
+
+const PART_100 = [100, 105, 110];
+
+describe('the identities of an entity in a selection', () => {
+    const cut = madeBuild({ selection: PART_100 });
+    const whole = madeBuild();
+    const rowOf = (build: { entities: readonly { entity_number: number; row?: unknown }[] }, number: number) => build.entities.find(entity => entity.entity_number === number)?.row as { list: 'machines'; id: number };
+
+    it('maps the cut row of entity 100 to its whole row and back, by the entity number', () => {
+        const cutRow = rowOf(cut, 100), wholeRow = rowOf(cut.whole!, 100);
+        expect(cutRow).toBeDefined();
+        // the cut renumbers its machines: the two ids differ, so a label by the wrong one would show
+        expect(cutRow.id).not.toBe(wholeRow.id);
+        expect(toEntityNumber(cut, cutRow)).toBe(100);
+        expect(toWholeRow(cut, cutRow)).toEqual(wholeRow);
+        expect(toCutRow(cut, wholeRow)).toEqual(cutRow);
+    });
+
+    it('agrees between the whole and cut layouts for both retained and removed entities', () => {
+        const removed = rowOf(cut.whole!, 63);
+        expect(removed).toBeDefined();
+        expect(rowOf(cut, 63)).toBeUndefined();
+        expect(toCutRow(cut, removed)).toBeNull();
+        expect(toEntityNumber(cut.whole!, removed)).toBe(63);
+
+        const kept = cut.entities.filter(entity => entity.row !== undefined);
+        expect(kept.length).toBeGreaterThan(0);
+        for (const entity of kept) {
+            const counterpart = cut.whole!.entities.find(other => other.entity_number === entity.entity_number);
+            expect(counterpart?.name).toBe(entity.name);
+            expect(counterpart?.row?.list).toBe(entity.row!.list);
+            expect(toWholeRow(cut, entity.row!)).toEqual(counterpart!.row);
+        }
+    });
+
+    it('is the identity where the paste has no selection', () => {
+        const row = rowOf(whole, 100);
+        expect(whole.whole).toBeNull();
+        expect(toWholeRow(whole, row)).toEqual(row);
+        expect(toCutRow(whole, row)).toEqual(row);
+        expect(toEntityNumber(whole, row)).toBe(100);
     });
 });

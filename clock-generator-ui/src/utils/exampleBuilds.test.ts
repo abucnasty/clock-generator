@@ -9,46 +9,58 @@ const { chests: _chests, ...missingChests } = logistic;
 void _chests;
 
 describe('readExampleManifest', () => {
-    it.each([
-        { why: 'a good list', examples: [logistic] },
-        { why: 'a list with a rate that is an exact fraction', examples: [logistic, { ...chemical(1), items_per_second: { numerator: 480, denominator: 11 } }] },
-        ...[5.5, 2.25, 0.5, 0.001, 0.0625].map(copies => ({ why: `a list with supported Copies ${copies}`, examples: [logistic, chemical(copies)] })),
-    ])('keeps every example of $why', ({ examples }) => {
-        expect(readExampleManifest(JSON.stringify(examples))).toEqual(examples);
+    it('keeps every registered example for supported inputs', () => {
+        const cases = [
+            { why: 'a good list', examples: [logistic] },
+            { why: 'a list with a rate that is an exact fraction', examples: [logistic, { ...chemical(1), items_per_second: { numerator: 480, denominator: 11 } }] },
+            ...[5.5, 2.25, 0.5, 0.001, 0.0625].map(copies => ({ why: `a list with supported Copies ${copies}`, examples: [logistic, chemical(copies)] })),
+        ];
+        for (const { examples } of cases) {
+            expect(readExampleManifest(JSON.stringify(examples))).toEqual(examples);
+        }
     });
 
-    it.each([
-        { why: 'an empty list', text: '[]' },
-        { why: 'the HTML page the dev server answers', text: '<!doctype html><html><body></body></html>' },
-        { why: 'broken JSON', text: '[{"id": ' },
-        { why: 'an object instead of a list', text: JSON.stringify({ examples: [logistic] }) },
-        { why: 'a list with a row missing a field', text: JSON.stringify([logistic, missingChests]) },
-        { why: 'a rate of 0', text: JSON.stringify([{ ...logistic, items_per_second: 0 }]) },
-        { why: 'a fraction that is not reduced', text: JSON.stringify([{ ...logistic, items_per_second: { numerator: 960, denominator: 22 } }]) },
-        ...[0, 0.0001, 1 / 3, -1].map(copies => ({ why: `unsupported Copies ${copies}`, text: JSON.stringify([{ ...logistic, copies }]) })),
-        { why: 'Copies 5.5 but 1.5 machines', text: JSON.stringify([{ ...logistic, copies: 5.5, machines: 1.5 }]) },
-    ])('reads $why as no examples', ({ text }) => {
-        expect(readExampleManifest(text)).toEqual([]);
+    it('reads absent and malformed example lists as empty', () => {
+        const cases = [
+            { why: 'an empty list', text: '[]' },
+            { why: 'the HTML page the dev server answers', text: '<!doctype html><html><body></body></html>' },
+            { why: 'broken JSON', text: '[{"id": ' },
+            { why: 'an object instead of a list', text: JSON.stringify({ examples: [logistic] }) },
+            { why: 'a list with a row missing a field', text: JSON.stringify([logistic, missingChests]) },
+            { why: 'a rate of 0', text: JSON.stringify([{ ...logistic, items_per_second: 0 }]) },
+            { why: 'a fraction that is not reduced', text: JSON.stringify([{ ...logistic, items_per_second: { numerator: 960, denominator: 22 } }]) },
+            ...[0, 0.0001, 1 / 3, -1].map(copies => ({ why: `unsupported Copies ${copies}`, text: JSON.stringify([{ ...logistic, copies }]) })),
+            { why: 'Copies 5.5 but 1.5 machines', text: JSON.stringify([{ ...logistic, copies: 5.5, machines: 1.5 }]) },
+        ];
+        for (const { text } of cases) {
+            expect(readExampleManifest(text)).toEqual([]);
+        }
     });
 });
 
 describe('exampleTitle', () => {
-    it.each([
-        { why: "the game's name of the recipe", name: (id: string) => (id === 'logistic-science-pack' ? 'Logistic science pack (named)' : id), title: 'Logistic science pack (named)' },
-        { why: 'the recipe in sentence case if unnamed', name: (id: string) => id, title: 'Logistic science pack' },
-    ])('is $why', ({ name, title }) => {
-        expect(exampleTitle(logistic, name)).toBe(title);
+    it('preserves exact fractional example setpoints', () => {
+        const cases = [
+            { why: "the game's name of the recipe", name: (id: string) => (id === 'logistic-science-pack' ? 'Logistic science pack (named)' : id), title: 'Logistic science pack (named)' },
+            { why: 'the recipe in sentence case if unnamed', name: (id: string) => id, title: 'Logistic science pack' },
+        ];
+        for (const { name, title } of cases) {
+            expect(exampleTitle(logistic, name)).toBe(title);
+        }
     });
 });
 
 describe('exampleSummary', () => {
-    it.each([
-        { why: '11 copies, 1 machine and 2 inserters', example: logistic, summary: '240/s · 11 copies · 1 machine, 2 inserters' },
-        { why: 'a rate that is an exact fraction', example: { ...logistic, items_per_second: { numerator: 480, denominator: 11 }, copies: 1 },
-            summary: '480/11/s · 1 copy · 1 machine, 2 inserters' },
-        { why: '1 copy, 4 machines and 1 inserter', example: { ...logistic, items_per_second: 22.5, copies: 1, machines: 4, inserters: 1 },
-            summary: '22.5/s · 1 copy · 4 machines, 1 inserter' },
-    ])('gives the rate, the copies and what the build holds, in the singular or plural, for $why', ({ example, summary }) => {
-        expect(exampleSummary(example)).toBe(summary);
+    it('summarizes rates, copy counts and inventories', () => {
+        const cases = [
+            { why: '11 copies, 1 machine and 2 inserters', example: logistic, summary: '240/s · 11 copies · 1 machine, 2 inserters' },
+            { why: 'a rate that is an exact fraction', example: { ...logistic, items_per_second: { numerator: 480, denominator: 11 }, copies: 1 },
+                summary: '480/11/s · 1 copy · 1 machine, 2 inserters' },
+            { why: '1 copy, 4 machines and 1 inserter', example: { ...logistic, items_per_second: 22.5, copies: 1, machines: 4, inserters: 1 },
+                summary: '22.5/s · 1 copy · 4 machines, 1 inserter' },
+        ];
+        for (const { example, summary } of cases) {
+            expect(exampleSummary(example)).toBe(summary);
+        }
     });
 });

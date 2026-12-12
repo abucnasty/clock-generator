@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { loadConfigFromFile } from '../../../clock-generator/dist/config/loader.js';
 import { EXAMPLES } from '../../scripts/examples.ts';
 import { configToFormData } from './configForm/configMapping';
@@ -38,32 +38,32 @@ const KNOWN_MISMATCHES: KnownMismatch[] = [
 ];
 
 // every example "Try an example" offers: a tenth one is held to the same, whatever its length
-describe.each(EXAMPLES)('the example $id opens in the Layout view as a picture', ({ id, path }) => {
-    it('has every entity placed, every inserter facing, and every end on an entity or a belt', async () => {
+it('opens each shipped example in Layout with its entities placed and inserter ends attached', async () => {
+    for (const { id, path } of EXAMPLES) {
         const config = await loadConfigFromFile(new URL(path, SAMPLES).pathname);
         const form = configToFormData(config);
         const lists: LayoutLists = { machines: form.machines, drills: form.drills?.configs ?? [], inserters: form.inserters, belts: form.belts, chests: form.chests };
         const layout = layoutOf(lists, tileSizeOf);
 
-        expect(layout.leftOut, 'entities with no position').toEqual([]);
-        expect(layout.inserters, 'inserters drawn').toHaveLength(lists.inserters.length);
+        expect(layout.leftOut, `${id}: entities with no position`).toEqual([]);
+        expect(layout.inserters, `${id}: inserters drawn`).toHaveLength(lists.inserters.length);
         const withoutDirection = layout.inserters.filter(inserter => inserter.direction === null).map(inserter => inserter.number);
-        expect(withoutDirection, 'inserters with no direction of 0, 4, 8 or 12').toEqual([]);
+        expect(withoutDirection, `${id}: inserters with no cardinal direction`).toEqual([]);
         const ends = layout.inserters.flatMap(inserter => inserter.ends.map(end => ({ inserter: inserter.number, role: end.role, check: end.check })));
         const known = KNOWN_MISMATCHES.filter(mismatch => mismatch.example === id);
         const isKnown = (end: { inserter: number; role: string }) => known.some(mismatch => mismatch.inserter === end.inserter && mismatch.role === end.role);
         // every end is inside its entity or on a belt
         expect(ends.filter(end => end.check !== 'inside' && end.check !== 'belt' && !isKnown(end)),
-            'ends that are not inside their entity or on a belt').toEqual([]);
+            `${id}: ends outside their entity or belt`).toEqual([]);
         expect(known.filter(mismatch => !ends.some(end => end.inserter === mismatch.inserter && end.role === mismatch.role && end.check === 'outside')),
-            'known mismatches that are no longer outside their entity').toEqual([]);
+            `${id}: known mismatches that are no longer outside their entity`).toEqual([]);
 
         const boxes = layout.boxes;
-        expect(boxes).toHaveLength(lists.machines.length + lists.drills.length + lists.chests.length);
+        expect(boxes, id).toHaveLength(lists.machines.length + lists.drills.length + lists.chests.length);
         const off = [
             ...boxes.filter(box => !placedOnGrid(box, [box.width, box.height])).map(box => `${box.kind} ${box.id}`),
             ...layout.inserters.filter(inserter => !placedOnGrid(inserter, [1, 1])).map(inserter => `inserter ${inserter.number}`),
         ];
-        expect(off, 'entities off the grid of their size').toEqual([]);
-    });
+        expect(off, `${id}: entities off the grid of their size`).toEqual([]);
+    }
 });

@@ -93,20 +93,23 @@ const pickup = { inserter_id: 1, belt_id: 1, item: 'iron-plate', lane_stack_size
 const drops = [{ inserter_id: 11, tiles: 2 }, { inserter_id: 12, tiles: 2 }];
 
 // each advisory is the engine's data, or its words with the inserters they are about; the line is the site's words for its kind
-it.each([
-    ['a belt pickup whose timing is not tested', { pickupsNotTested: [pickup] }, 'belt-pickup-not-tested', 'warning', 'calibration',
-        'Belt pickup not tested', { kind: 'pickup-not-tested', pickups: [pickup] }],
-    ['lanes the copies would share over capacity', { laneSharedByCopies: 'Over', laneSharedByCopiesInserters: [2, 5] }, 'lanes-shared-by-copies', 'warning', 'lanes',
-        'Copies drop more than a shared lane carries', { kind: 'lanes-shared-by-copies', inserters: [2, 5], text: 'Over' }],
-    ['a drop that side-loads onto another belt', { sideLoadedDrops: drops }, 'side-loaded-drop', 'warning', 'drop',
-        'Drops onto a belt that side-loads', { kind: 'side-loaded-drop', drops }],
-    ['lanes the drops fill exactly', { lanesExactlyFull: 'Full', lanesExactlyFullInserters: [3] }, 'lanes-exactly-full', 'info', 'lanes',
-        'Lanes exactly full', { kind: 'lanes-exactly-full', inserters: [3], text: 'Full' }],
-    ['the missing gap between copies', { copyGapNeeded: 'Gap' }, 'copy-gap-needed', 'info', 'drop',
-        'Copies may drop onto the same belt', { kind: 'copy-gap-needed', text: 'Gap' }],
-] as const)('lists %s as one advisory line that never blocks generation', (_name, input, id, severity, source, text, advisory) => {
-    const advice: BuildValidationIssue = { id, text, severity, blocksGeneration: false, source, advisory, target: { kind: 'validation-issue', id } };
-    expect(buildValidationIssues({ ...none, ...input })).toEqual([advice]);
+it('lists each nonblocking advisory on one line', () => {
+    const cases = [
+        ['a belt pickup whose timing is not tested', { pickupsNotTested: [pickup] }, 'belt-pickup-not-tested', 'warning', 'calibration',
+            'Belt pickup not tested', { kind: 'pickup-not-tested', pickups: [pickup] }],
+        ['lanes the copies would share over capacity', { laneSharedByCopies: 'Over', laneSharedByCopiesInserters: [2, 5] }, 'lanes-shared-by-copies', 'warning', 'lanes',
+            'Copies drop more than a shared lane carries', { kind: 'lanes-shared-by-copies', inserters: [2, 5], text: 'Over' }],
+        ['a drop that side-loads onto another belt', { sideLoadedDrops: drops }, 'side-loaded-drop', 'warning', 'drop',
+            'Drops onto a belt that side-loads', { kind: 'side-loaded-drop', drops }],
+        ['lanes the drops fill exactly', { lanesExactlyFull: 'Full', lanesExactlyFullInserters: [3] }, 'lanes-exactly-full', 'info', 'lanes',
+            'Lanes exactly full', { kind: 'lanes-exactly-full', inserters: [3], text: 'Full' }],
+        ['the missing gap between copies', { copyGapNeeded: 'Gap' }, 'copy-gap-needed', 'info', 'drop',
+            'Copies may drop onto the same belt', { kind: 'copy-gap-needed', text: 'Gap' }],
+    ] as const;
+    for (const [, input, id, severity, source, text, advisory] of cases) {
+        const advice: BuildValidationIssue = { id, text, severity, blocksGeneration: false, source, advisory, target: { kind: 'validation-issue', id } };
+        expect(buildValidationIssues({ ...none, ...input })).toEqual([advice]);
+    }
 });
 
 it('lists no advisory where the engine has nothing to say', () => {
@@ -163,20 +166,23 @@ it('has no refusal once the build has changed: the check then no longer counts a
 });
 
 // the schema's errors keep a place to find, in the names the page shows
-it.each([
-    [['setpoint', 'items_per_second'], 'Items per Second: Required'],
-    [['setpoint', 'item'], 'Recipe: Required'],
-    [['machines', 1, 'recipe'], 'Machine 8 recipe: Required'],
-    [['inserters', 0, 'source', 'pickup_layout'], 'Inserter 4 source pickup layout: Required'],
-    [['belts', 0, 'lanes', 1, 'stack_size'], 'Belt 9 lane 2 stack size: Required'],
-    [['chests', 0, 'item_filter', 1, 'item_name'], 'Chest 7 item filter 2 item name: Required'],
-    [['chests', 0, 'item_filter'], 'Chest 7 item filter: Required'],
-    [['overrides', 'terminal_swing_count'], 'Advanced settings terminal swing count: Required'],
-    [[], 'Build: Required'],
-])('names the place of a schema error at %j as "%s", not as a config path', (path, text) => {
-    const issues = buildValidationIssues({ ...none, machines: [{ id: 5 }, { id: 8 }], inserters: [inserter(4)], belts: [{ id: 9 }],
-        chests: [empty], failure: { message: 'x', diagnostics: [{ kind: 'field', path, message: 'Required' }] } });
-    expect(issues.at(-1)?.text).toBe(text);
+it('identifies the form field for each schema error', () => {
+    const cases = [
+        [['setpoint', 'items_per_second'], 'Items per Second: Required'],
+        [['setpoint', 'item'], 'Recipe: Required'],
+        [['machines', 1, 'recipe'], 'Machine 8 recipe: Required'],
+        [['inserters', 0, 'source', 'pickup_layout'], 'Inserter 4 source pickup layout: Required'],
+        [['belts', 0, 'lanes', 1, 'stack_size'], 'Belt 9 lane 2 stack size: Required'],
+        [['chests', 0, 'item_filter', 1, 'item_name'], 'Chest 7 item filter 2 item name: Required'],
+        [['chests', 0, 'item_filter'], 'Chest 7 item filter: Required'],
+        [['overrides', 'terminal_swing_count'], 'Advanced settings terminal swing count: Required'],
+        [[], 'Build: Required'],
+    ] satisfies [unknown, unknown, ...unknown[]][];
+    for (const [path, text] of cases) {
+        const issues = buildValidationIssues({ ...none, machines: [{ id: 5 }, { id: 8 }], inserters: [inserter(4)], belts: [{ id: 9 }],
+            chests: [empty], failure: { message: 'x', diagnostics: [{ kind: 'field', path, message: 'Required' }] } });
+        expect(issues.at(-1)?.text).toBe(text);
+    }
 });
 
 // a build of several identical copies is clocked as given: Build check notes it, and the note never blocks generation
