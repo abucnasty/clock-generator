@@ -97,7 +97,7 @@ export function checkTaktRecordedAllowance(span: RecordedAllowance) {
 }
 
 function recordedTaktAllowance(span: RecordedAllowance) {
-    const { period, firstCycle, cycles, recording: { machine_stock: stock, timeline_recording: timeline }, roster, target } = span;
+    const { period, firstCycle, cycles, recording: { machine_stock: stock }, roster, target } = span;
     const begin = firstCycle * period, end = begin + period * cycles;
     const traceError = (message: string) => new TaktOutputHandsError(span, message);
     if (stock === undefined || stock.ticks < end) throw traceError("the stock recording did not reach the end of the span");
@@ -105,17 +105,7 @@ function recordedTaktAllowance(span: RecordedAllowance) {
         [item, { item, limit, opening: 0, closing: 0, picked: 0, dropped: 0 }]));
 
     const arms = roster.map(({ inserter, item }) => {
-        const series = stock.inserters.find(arm => arm.inserter_id === inserter);
-        const quantities = series?.held, items = series?.held_item;
-        if (quantities === undefined || items === undefined || quantities.length < end || items.length < end) {
-            throw traceError(`no complete recording for ${inserter} (${item})`);
-        }
-        const initial = begin === 0 ? timeline?.entities.find(entity => entity.id === inserter)?.signals : undefined;
-        const amount = begin === 0 ? initial?.find(signal => signal.id === "hand")?.values[0] : quantities[begin - 1];
-        const openingItem = begin === 0 ? initial?.find(signal => signal.id === "hand-item")?.values[0] : items[begin - 1];
-        if (typeof amount !== "number" || (amount > 0 && typeof openingItem !== "string")) {
-            throw traceError(`no opening hand recorded for ${inserter} (${item})`);
-        }
+        const { quantities, items, amount, openingItem } = recordedHand(span.recording, { inserter, item }, begin, end, traceError);
         const total = byItem.get(item);
         if (total === undefined) throw traceError(`no item target for ${inserter} (${item})`);
         const held = openingItem === item ? amount : 0;
@@ -162,6 +152,125 @@ function recordedTaktAllowance(span: RecordedAllowance) {
             firstRefusal);
     }
     return { items: totals.map(total => ({ ...total, needsCarryCheck: total.picked > total.limit })), arms };
+}
+
+function recordedHand(recording: Recording, { inserter, item }: OutputArm, begin: number, end: number,
+    traceError: (message: string) => TaktOutputHandsError) {
+    const series = recording.machine_stock?.inserters.find(arm => arm.inserter_id === inserter);
+    const quantities = series?.held, items = series?.held_item;
+    if (quantities === undefined || items === undefined || quantities.length < end || items.length < end) {
+        throw traceError(`no complete recording for ${inserter} (${item})`);
+    }
+    const initial = begin === 0 ? recording.timeline_recording?.entities.find(entity => entity.id === inserter)?.signals : undefined;
+    const amount = begin === 0 ? initial?.find(signal => signal.id === "hand")?.values[0] : quantities[begin - 1];
+    const openingItem = begin === 0 ? initial?.find(signal => signal.id === "hand-item")?.values[0] : items[begin - 1];
+    if (typeof amount !== "number" || (amount > 0 && typeof openingItem !== "string")) {
+        throw traceError(`no opening hand recorded for ${inserter} (${item})`);
+    }
+    return { quantities, items, amount, openingItem };
+}
+
+export type WitnessOutputAllowance = OutputArm & Allowance;
+
+interface WitnessLedgerSpan {
+    stage: Stage;
+    period: number;
+    firstCycle: number;
+    cycles: number;
+    recording: Recording;
+    ledger: readonly WitnessOutputAllowance[];
+    /** Effective openings as stock indices, modulo the period. */
+    openings: ReadonlyMap<string, readonly number[]>;
+}
+
+/** Audit exact physical bins and the complete hands they start, including the last hand's continuation. */
+export function checkTaktWitnessLedger(span: WitnessLedgerSpan): void {
+    const { firstCycle, cycles, period, recording, ledger, openings } = span;
+    const begin = period * firstCycle, end = begin + period * cycles;
+    for (const arm of ledger) {
+        const { inserter, item, hands, items: allowedItems } = arm;
+        const traceError = (message: string) => new TaktOutputHandsError(span, `${inserter} (${item}): ${message}`);
+        const phases = openings.get(inserter);
+        if (phases === undefined || phases.length !== hands || hands === 0 || allowedItems % hands !== 0
+            || phases.some((phase, index) => !Number.isInteger(phase) || phase < 0 || phase >= period || phase <= (phases[index - 1] ?? -1))) {
+            throw traceError("the declared ledger does not match the effective openings");
+        }
+
+        const firstOpening = phases[0], lastOpening = phases[phases.length - 1];
+        // The first and last bins can straddle an opening. Read the previous opening through the next one.
+        const preceding = firstOpening === 0 ? begin : begin - period + lastOpening;
+        const following = end + firstOpening;
+        const { quantities, items, amount, openingItem } = recordedHand(recording, arm, Math.max(0, preceding), following, traceError);
+        const fullHand = allowedItems / hands;
+        if (fullHand <= 0 || !Number.isSafeInteger(amount) || amount < 0 || amount > fullHand || (amount > 0 && openingItem !== item)) {
+            throw traceError("the opening hand has unexpected contents");
+        }
+
+        const heldAt = (index: number) => {
+            const held = quantities[index];
+            if (!Number.isInteger(held) || held < 0 || held > fullHand || (held > 0 && items[index] !== item)) {
+                throw traceError(`unexpected hand at tick ${index + 1}`);
+            }
+            return held;
+        };
+        let held = amount;
+        let starts = 0, picked = 0, dropped = 0;
+        let opening = held;
+        for (let index = Math.max(0, preceding); index < end; index++) {
+            if (index === begin) {
+                opening = held;
+                starts = 0;
+                picked = 0;
+                dropped = 0;
+            }
+            const next = heldAt(index);
+            if (next > held) {
+                if (held === 0) starts++;
+                picked += next - held;
+            } else {
+                dropped += held - next;
+            }
+            held = next;
+            if (index >= begin && (index + 1) % period === 0) {
+                if (starts !== hands || dropped !== allowedItems || opening + picked !== dropped + held) {
+                    const tally = { inserter, item, started: starts, picked, dropped };
+                    throw new TaktOutputHandsError({ ...span, firstCycle: Math.floor(index / period) },
+                        `${inserter} started ${starts}/${hands} hands and dropped ${dropped}/${allowedItems} items (carried ${opening} in, ${held} out)`,
+                        { arm: tally, allowance: arm, first_excess_tick: index + 1 });
+                }
+                opening = held;
+                starts = 0;
+                picked = 0;
+                dropped = 0;
+            }
+        }
+
+        // An increase on a carried hand belongs to its original opening, even on the other side of a bin boundary.
+        for (let cycle = firstCycle - (firstOpening > 0 ? 1 : 0); cycle < firstCycle + cycles; cycle++) {
+            for (let slot = 0; slot < phases.length; slot++) {
+                const from = cycle * period + phases[slot];
+                if (from < preceding) continue;
+                const to = cycle * period + (phases[slot + 1] ?? period + firstOpening);
+                let previous = from > 0 ? heldAt(from - 1) : amount;
+                if (previous !== 0) throw traceError(`a hand was still in flight at opening ${from + 1}`);
+                let taken = 0, landed = 0;
+                for (let index = Math.max(0, from); index < to; index++) {
+                    const next = heldAt(index);
+                    if (next > previous) {
+                        if (landed > 0) throw traceError(`a second pickup followed the opening at tick ${from + 1}`);
+                        taken += next - previous;
+                    } else {
+                        landed += previous - next;
+                    }
+                    previous = next;
+                }
+                if (from < 0 && taken === 0) continue; // The first cold tick can precede the clock's first opening.
+                if (taken !== fullHand || landed !== fullHand || previous !== 0) {
+                    throw traceError(`opening at tick ${from + 1} took ${taken} and dropped ${landed} of ${fullHand} items`);
+                }
+            }
+        }
+    }
 }
 
 /** The planned ledger and the physical drops in its reference span must both fit the setpoint. */

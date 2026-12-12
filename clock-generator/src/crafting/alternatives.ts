@@ -4,6 +4,7 @@ import { judgedStartOf, type TargetCounts } from "../config/schema";
 import { fraction } from "../data-types/fraction";
 import { Config } from "../config";
 import { isPlainJsonConfiguration } from "../config/json-configuration";
+import { FeasibilityError, InserterCoverageError, LaneCapacityError } from "../config/errors";
 import { withoutOutsideSupply } from "../config/outside-supply";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { warnUncalibratedBeltPickups } from "../config/pickup-calibration";
@@ -37,10 +38,13 @@ import { secondaryPlanningCountOf, verificationPlanningConfigOf, withSecondaryPl
 import { isFluidSetpoint } from "../config/setpoint-check";
 import { collectingParts, coordinatedSourcesInputOf, type CheckedGroupedPart, type CoordinatedSourcesInput, type CoordinatedSourcesPart } from "./candidates/coordinated-sources-parts";
 import { coordinatedSourcesClock, onWindowCycles, withNotAdmitted, type NotAdmittedPart } from "./candidates/coordinated-sources";
-import { BlueprintGenerationResult, clockedByConfig, GenerateClockOptions, SimulationStabilityCheck, fractionalStartOf, fractionalSwingsOf } from "./plan/unclocked-run";
+import { BlueprintGenerationResult, clockedByConfig, GenerateClockOptions, SimulationStabilityCheck, fractionalStartOf, fractionalSwingsOf, unclockedRun } from "./plan/unclocked-run";
 import { EntityTransferCountMap } from "./sequence/cycle/swing-counts";
 import { currentRunMemo, withQuietSampledStarts, withRunMemo } from "./plan/run-memo";
 import { CodedError, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, noteClockLanes, noteClockRun, reasonOf, reasonOfError, timedMaker, withMakerLog, type MakerLogEvent } from "./maker-log";
+import { ClockWindowCycleLimitError } from "./plan/clock-window-cycle-limit";
+import { outputWitnessClock, witnessRefusal } from "./plan/takt-output-witness";
+import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible, taktWitnessTaskOf } from "./takt-witness-task";
 import { TaktOutputHandsError } from "./plan/takt-output-hands";
 import { madeCompositionEvent, notMadeEvent, resultEvents } from "./maker-log-events";
 import { clockCost, ClockRanking, combineClockAlternativeRuns, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, searchesToRun, searchesAreNeeded, stableClockOnOffer, type StableClockOnOffer } from "./rank";
@@ -68,6 +72,7 @@ import { buildToNameOf, entityNamesInSentence } from "./build-names";
 import { beltBufferChestIdsOf } from "../config/belt-buffer";
 import { capitalized, drillNameInText, insertersInSentence, textWords } from "./entity-name";
 import { CopiesTrialVerdict } from "./shared-lane-trial";
+import { modelLanesOf } from "./shared-lane-lanes";
 import { fillsAreObserved } from "./fill-report";
 
 
@@ -1816,6 +1821,73 @@ function listedLiftedClock(config: Config, clock: CutClock, result: BlueprintGen
     return { signature: run.signature, alternatives };
 }
 
+/** Runs the final whole-build task after the caller has checked the combined shipped listings. */
+export function runTaktWitnessTask(
+    configuration: Config,
+    options: GenerateClockOptions = {},
+    assessed_signatures: readonly string[] = [],
+): ClockAlternativeRun | null {
+    if (currentRegionScope() !== undefined || !taktWitnessEligible(configuration, {
+        shared_windows: options.shared_windows,
+        ...(isFluidSetpoint(configuration) && { is_fluid_setpoint: true }),
+    })) return null;
+
+    return withRunMemo(() => withBuildFeeders(configuration, () => {
+        const config = withoutOutsideSupply(configuration);
+        return withBuildRegions(buildRegionsOf(config), () => runTaktWitnessOnBuild(config, options, assessed_signatures));
+    }));
+}
+
+function runTaktWitnessOnBuild(config: Config, options: GenerateClockOptions, assessed_signatures: readonly string[]): ClockAlternativeRun | null {
+    return timedMaker(TAKT_WITNESS_MAKER, () => {
+        const logger = options.logger ?? defaultLogger;
+        const label = TAKT_WITNESS_LABEL;
+        const refuse = (error: CodedError) => {
+            logger.log(`${label}: ${error.message}`);
+            options.on_not_made?.({ id: TAKT_WITNESS_MAKER, label, reason: error.message });
+            emitMakerLog(() => notMadeEvent(TAKT_WITNESS_MAKER, error.reason));
+            return null;
+        };
+        let result: BlueprintGenerationResult;
+        try {
+            if (config.inserters.some(arm => arm.overrides?.enable_control?.mode === "CLOCKED"
+                || arm.overrides?.enable_control?.mode === "CONDITIONAL")
+                || config.drills?.configs.some(drill => drill.overrides?.enable_control?.mode === "CLOCKED")) {
+                witnessRefusal("The build has a configured enable rule that the output clock cannot preserve.");
+            }
+            result = outputWitnessClock(unclockedRun(config, options), options).result;
+        } catch (error) {
+            if (error instanceof CodedError) return refuse(error);
+            if (error instanceof EntityRouteError || error instanceof ClockWindowCycleLimitError || error instanceof LaneCapacityError
+                || error instanceof FeasibilityError || error instanceof InserterCoverageError) {
+                const cause = error.message;
+                return refuse(new CodedError(cause, reasonOf("takt_witness_unproved", { cause })));
+            }
+            throw error;
+        }
+        const run = runAlternativeOf({
+            id: TAKT_WITNESS_MAKER, label, strategy: "batched_swings",
+            description: "Times the target output inserters and leaves the verified supply inserters always on.",
+            run: () => result,
+        }, config, logger, options.on_progress_detail, new Set(assessed_signatures));
+        if (run === null) return null;
+        const sharedRecoveryNeeded = modelLanesOf(config).some(lane => lane.shared);
+        const alternatives = run.alternatives.filter(clock => {
+            const recovery = clock.assessment.disturbance_trial;
+            const copies = recovery?.on_copies;
+            return clock.assessment.holds && clock.verdict === "stable" && recovery?.survives === true
+                && (recovery.not_tried?.length ?? 0) === 0
+                && (!sharedRecoveryNeeded || (copies?.survives === true && copies.not_tried === undefined
+                    && (copies.copies_not_judged?.length ?? 0) === 0));
+        });
+        if (alternatives.length === 0) {
+            const cause = "The output clock did not pass the recovery trials.";
+            return refuse(new CodedError(cause, reasonOf("takt_witness_unproved", { cause })));
+        }
+        return { ...run, alternatives: alternatives.map(clock => ({ ...clock, id: `${clock.id}_witness`, maker: TAKT_WITNESS_MAKER })) };
+    });
+}
+
 /** The signatures of every run and the runs listed after it, for a run that must not make one of their clocks again */
 function signaturesOf(runs: readonly (ClockAlternativeRun | null)[]): string[] {
     const out: string[] = [];
@@ -1995,6 +2067,18 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
         total++;
         report();
         runs.push(runRegionLayerTask(config, region_input, { ...options, on_progress_detail: report }, signaturesOf(runs)));
+        completed++;
+    }
+
+    const shipped = combineClockAlternativeRuns(runs, it => it.ranking);
+    const witness = currentRegionScope() === undefined ? taktWitnessTaskOf(config, shipped.alternatives, {
+        shared_windows: options.shared_windows, ...(fluid && { is_fluid_setpoint: true }),
+    }) : null;
+    if (witness !== null) {
+        current_step = witness.label;
+        total++;
+        report();
+        runs.push(runTaktWitnessOnBuild(config, { ...options, on_progress_detail: report, on_not_made }, signaturesOf(runs)));
         completed++;
     }
 

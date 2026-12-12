@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AsBuiltStabilityCheck, CompactEntityStateTransitions, FuelInserterPlan } from 'clock-generator/browser';
 import type { FuelViewData } from '../worker/types';
+import { modeText } from './wakeWindowCopy';
 import type { EntityOption } from './inserterOptions';
 import {
     axisTicks,
@@ -233,6 +234,14 @@ describe('buildWakeWindowRows', () => {
             ['inserter:2', 'always-on', { kind: 'full-duty-cycle', window_cycle_ticks: 24 }],
             ['inserter:3', 'always-on', undefined],
         ]);
+    });
+
+    it('explains why an output clock keeps its supply inserter always on', () => {
+        const [row] = rowsOf({
+            entities: ['inserter:3'],
+            alwaysOnReasons: { 'inserter:3': { kind: 'output-witness' } },
+        });
+        expect(modeText(row)).toBe('Always on: this inserter supplies machines whose output inserters are timed');
     });
 
     it('keeps a fuel inserter on the period clock when it has windows', () => {

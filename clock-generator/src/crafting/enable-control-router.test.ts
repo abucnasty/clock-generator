@@ -55,6 +55,12 @@ describe("phase 1: the route of each inserter and drill", () => {
         expect(routes.get("inserter:3")).toEqual(E.left({ kind: "full-duty-cycle", window_cycle_ticks: 24 }));
     });
 
+    it("keeps the output clock's open supply reason on an inserter that swung", () => {
+        const reason = { kind: "output-witness" } as const;
+        const routes = classify(["inserter:3"], { left_open: new Map([["inserter:3", reason]]) });
+        expect(routes.get("inserter:3")).toEqual(E.left(reason));
+    });
+
     it("a drill into a chest that nothing can time: Left chest-drill, with its why", () => {
         const routes = classify(["drill:1"], { chest_drills: [drill({ always_enabled_because: { kind: "no-taker", item: "iron-ore" } })] });
         expect(routes.get("drill:1")).toEqual(E.left({ kind: "chest-drill", why: { kind: "no-taker", item: "iron-ore" } }));

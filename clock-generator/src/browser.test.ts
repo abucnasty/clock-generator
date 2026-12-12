@@ -93,6 +93,7 @@ describe("the light entry", () => {
             "crafting/rank.ts",
             "crafting/sequence/compact-history.ts",
             "crafting/strategy-catalog.ts",
+            "crafting/takt-witness-task.ts",
             "crafting/tick-ledger.ts",
             "crafting/why-not-stable.ts",
             "data-types/constants.ts",

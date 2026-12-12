@@ -132,3 +132,4 @@ export type { SetpointRate } from "./config/setpoint-rate";
 export { canonicalRate, compareRateToCapacity, exactRateUnits, isPositiveRate, isRatePair, rateDecimal, rateText, RATE_PRECISION_ERROR } from "./config/setpoint-rate";
 
 export { outputLinesAtSetpoint, refusedOutputLines } from "./config/output-lines-at-setpoint";
+export { TAKT_WITNESS_MAKER, taktWitnessTaskOf } from "./crafting/takt-witness-task";

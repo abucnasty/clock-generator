@@ -6,7 +6,9 @@ import {loadConfigFromFile, parseConfig} from "../config/loader";
 import {withUnstatedLaneEnds} from "../entities/traits/lane-ends";
 import {EnableControlMode, type Config} from "../config/schema";
 import {Duration} from "../data-types";
-import {planClockAlternatives, runClockAlternativeTask} from "./alternatives";
+import {planClockAlternatives, runClockAlternativeTask, runTaktWitnessTask} from "./alternatives";
+import {combineClockAlternativeRuns} from "./rank";
+import {TAKT_WITNESS_MAKER, taktWitnessTaskOf} from "./takt-witness-task";
 import {quiet} from "./generate-blueprint-test-helpers";
 import * as generation from "./generate-clock";
 import type {NotMadeClock} from "./why-not-stable";
@@ -186,5 +188,24 @@ describe("the primary window cycle limit for observed windows", () => {
         const { tasks, notMade } = planAtPeriod(config, 2_401);
         expect(tasks.filter(observed)).toEqual([]);
         expect(notMade).toEqual([]);
+    });
+});
+
+
+describe("the final timed-output task", () => {
+    it("is absent from the plan and considers every shipped listing, including a later listing from the same run", async () => {
+        const config = await loadConfigFromFile(ConfigPaths.IRON_GEAR_WHEEL_BULK);
+        const plan = planClockAlternatives(config, options);
+        expect(plan.tasks.map(task => task.id)).not.toContain(TAKT_WITNESS_MAKER);
+        const stable = plan.primary!.alternatives[0];
+        const unstable = { ...stable, id: stable.id + "_short", assessment: { ...stable.assessment, holds: false } };
+        const primary = { signature: "first", alternatives: [unstable] };
+        const settled = combineClockAlternativeRuns([{ ...primary, also: [{ signature: "second", alternatives: [stable] }] }], clock => clock.ranking);
+        expect(taktWitnessTaskOf(config, [unstable])?.id).toBe(TAKT_WITNESS_MAKER);
+        expect(taktWitnessTaskOf(config, settled.alternatives)).toBeNull();
+        expect(taktWitnessTaskOf(config, [unstable], { is_fluid_setpoint: true })).toBeNull();
+        expect(taktWitnessTaskOf(config, [unstable], { shared_windows: true })).toBeNull();
+        expect(taktWitnessTaskOf({ ...config, overrides: { derive_clock_windows: true } }, [unstable])).toBeNull();
+        expect(runTaktWitnessTask({ ...config, overrides: { terminal_swing_count: 1 } }, options)).toBeNull();
     });
 });

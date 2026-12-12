@@ -38,6 +38,7 @@ export const MAKER_REASON_CODES = {
     observed_window_cycle_limit: ["window_cycle_ticks", "limit_ticks"],
     takt_output_hands: ["stage", "cycle", "terminal_swing_count", "window_cycle_ticks", "inserter", "item",
         "allowed_hands", "allowed_items", "started", "picked", "dropped", "first_excess_tick"],
+    takt_witness_unproved: ["cause", "inserter", "shift"],
     takt_output_trace: ["stage", "cycle", "terminal_swing_count", "window_cycle_ticks", "cause"],
     window_cycle_not_whole: ["window_cycle_ticks"],
     no_source_has_choice: [],

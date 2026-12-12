@@ -98,11 +98,18 @@ function finishTask(runId: number, taskId: string, run: ClockAlternativeRunView 
     const worker = workers.find(w => w.requests('task').some(m => m.runId === runId && m.taskId === taskId))!;
     worker.send({ type: 'task-completed', runId, taskId, run, ...extra });
 }
+const witnessWorker = (runId: number) => workers.find(worker =>
+    worker.requests('takt-witness').some(request => request.runId === runId));
+function finishWitness(runId: number, run: ClockAlternativeRunView | null = null) {
+    witnessWorker(runId)!.send({ type: 'task-completed', runId, taskId: 'takt-witness', run });
+}
+
 /** The planner plans twoTasks, which two workers run side by side and finish: the generation ends without an error */
 function finishGeneration(planner: WorkerTransport) {
     const runId = answerPlan(twoTasks, null, { planner });
     expect(workers.filter(w => w.requests('task').some(m => m.runId === runId))).toHaveLength(2);
     twoTasks.forEach(({ id }) => finishTask(runId, id, null));
+    finishWitness(runId);
     expect(latest().isRunning).toBe(false);
     expect(latest().error).toBeNull();
 }
@@ -147,6 +154,7 @@ describe('selection after generation', () => {
         const notMade = (id: string, label: string) => finishTask(runId, id, null, { notMade: [{ id, label, reason: `no ${id} passes the clock-only check` }] });
         notMade('two', 'Two');
         notMade('one', 'One');
+        finishWitness(runId);
         expect(latest().isRunning).toBe(false);
         expect(latest().notMade.map(clock => clock.label)).toEqual(['One', 'Two']);
         // a new run starts without them
@@ -577,9 +585,63 @@ describe('tasks alongside the primary alternative', () => {
             const runId = answerPlan([task('one', 'One'), coordinatedSources]);
             finishTask(runId, 'one', null);
             expect(workers.flatMap(w => w.requests('task')).filter(m => m.runId === runId).map(m => m.taskId)).toEqual(['one']);
+            finishWitness(runId);
             expect(latest().isRunning).toBe(false);
             expect(latest().skippedSearches).toEqual([]);
         });
+    });
+});
+
+describe('the final timed-output task', () => {
+    const ordinary = task('ordinary', 'Ordinary');
+    const perBranch = task('per-branch', 'Coordinated sources', { coordinated_sources: true });
+    const region = task('region-layer', 'Repeated groups', { region_layer: true });
+    const context = { regions: { orbits: [] } } as unknown as ClockAlternativeContext;
+    const short = { ...selectionClock('short', 1), verdict: 'unstable' as const,
+        ranking: { ...selectionClock('short', 1).ranking, meets_target_rate: false, holds_expected_output: false },
+        assessment: { ...selectionClock('short', 1).assessment, holds: false } };
+
+    it('waits for ordinary and composed tasks, then lists the separate output clock', async () => {
+        await initialize();
+        generate();
+        const runId = answerPlan([ordinary, perBranch, region], { signature: 'short', alternatives: [short] }, { context });
+        expect(witnessWorker(runId)).toBeUndefined();
+        finishTask(runId, ordinary.id, null);
+        expect(witnessWorker(runId)).toBeUndefined();
+        finishTask(runId, perBranch.id, null);
+        expect(witnessWorker(runId)).toBeUndefined();
+        finishTask(runId, region.id, null);
+        const dispatched = witnessWorker(runId)?.requests('takt-witness');
+        expect(dispatched).toHaveLength(1);
+        expect(dispatched?.[0].assessedSignatures).toEqual(['short']);
+        finishWitness(runId, { signature: 'timed', alternatives: [selectionClock('takt_batches_observed_witness', 10)] });
+        expect(latest().alternatives[latest().selectedAlternativeIndex].id).toBe('takt_batches_observed_witness');
+        expect(latest().isRunning).toBe(false);
+    });
+
+    it('skips when any shipped listing holds, even with a failed recovery verdict', async () => {
+        await initialize();
+        generate();
+        const runId = answerPlan([ordinary], { signature: 'short', alternatives: [short] });
+        const held = selectionClock('holds', 5);
+        finishTask(runId, ordinary.id, { signature: 'empty', alternatives: [], also: [{ signature: 'holds',
+            alternatives: [{ ...held, verdict: 'no recovery' }] }] });
+        expect(witnessWorker(runId)).toBeUndefined();
+        expect(latest().isRunning).toBe(false);
+    });
+
+    it('discards a late witness response to a cancelled generation', async () => {
+        await initialize();
+        generate();
+        const runId = answerPlan([], { signature: 'short', alternatives: [short] });
+        const owner = witnessWorker(runId)!;
+        expect(owner).toBeDefined();
+        call(hook => hook.cancel());
+        expect(owner.terminate).toHaveBeenCalled();
+        owner.send({ type: 'task-completed', runId, taskId: 'takt-witness',
+            run: { signature: 'late', alternatives: [selectionClock('takt_batches_observed_witness', 10)] } });
+        expect(latest().alternatives.map(clock => clock.id)).toEqual(['short']);
+        expect(latest().isRunning).toBe(false);
     });
 });
 

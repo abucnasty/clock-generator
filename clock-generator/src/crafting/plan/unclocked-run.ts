@@ -1,3 +1,4 @@
+import type { WitnessSummary } from "./takt-output-witness";
 import type { InserterTimetableRecord } from "../timetable";
 import type { TaktStepAttempt } from "../maker-log";
 import { compareRateToCapacity, rateText } from "../../config/setpoint-rate";
@@ -212,6 +213,8 @@ export interface GuardedTaker {
 }
 
 export interface BlueprintGenerationResult {
+    /** Qualification of a clock that times the terminal outputs and leaves verified supply routes open. */
+    output_witness?: WitnessSummary;
     /**
      * The enable windows closed earlier or dropped against ghost wakeups (generate-clock.ts, plan/ghost-windows.ts), each
      * as it was and as it is (null where dropped), with the ghost wakeups after it in the run of the clock before; absent

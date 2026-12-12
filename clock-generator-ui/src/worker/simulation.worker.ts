@@ -224,6 +224,7 @@ function toRunView(run: ClockAlternativeRun | null, config: Config): ClockAltern
         inserterClocks: result.unplanned_inserter_clocks ?? {},
         backedUpBelts: alternative.belt?.kind === 'backed_up',
         replayReadsConfig: true,
+        ...(result.output_witness !== undefined && { outputWitness: result.output_witness }),
     }));
     // the same clock made with shared windows, listed after it
     const also = run.also?.flatMap(it => toRunView(it, config) ?? []);
@@ -779,6 +780,18 @@ function handleTask(
     }));
 }
 
+function handleTaktWitness(request: Extract<WorkerRequest, { type: 'takt-witness' }>): void {
+    const { runId, streamLogs, assessedSignatures } = request;
+    runStreaming(runId, streamLogs, options => withCore(runId, () => {
+        const config = requireValidConfig(engineBuildOf(request.config));
+        const notMade: NotMadeClock[] = [];
+        const run = clockGenerator.isFluidSetpoint(config) ? null : clockGenerator.runTaktWitnessTask(config,
+            { ...options, on_not_made: clock => notMade.push(clock) }, assessedSignatures);
+        return { type: 'task-completed', runId, taskId: clockGenerator.TAKT_WITNESS_MAKER,
+            run: toRunView(run, clockGenerator.withoutOutsideSupply(config)), notMade: notMade.map(notMadeView) };
+    }));
+}
+
 /** The answer to a request that could not run because the worker never loaded the data */
 function failedRequest(request: Exclude<WorkerRequest, { type: 'initialize' } | { type: 'core-end' }>, message: string): WorkerResponse {
     switch (request.type) {
@@ -788,6 +801,7 @@ function failedRequest(request: Exclude<WorkerRequest, { type: 'initialize' } | 
             return { type: 'query-failed', requestId: request.requestId, message };
         case 'plan':
         case 'task':
+        case 'takt-witness':
             return { type: 'error', runId: request.runId, message };
     }
 }
@@ -819,6 +833,9 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         case 'task':
             handleTask(request.runId, request.config, request.streamLogs, request.context, request.taskId, request.assessedSignatures, request.coordinatedSources, request.regionLayer,
                 request.confirmationCut, request.reportCuts);
+            break;
+        case 'takt-witness':
+            handleTaktWitness(request);
             break;
         case 'query':
             if (request.core && request.core !== coreAssets) {
