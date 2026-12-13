@@ -13,8 +13,22 @@ export interface SideLoadedDropFact {
     tiles: number;
 }
 
+/** A drop that the import or the simulator left outside its output lines. */
+export interface OutputLineFallbackFact {
+    inserter: number;
+    copy: number;
+    reason: string;
+}
+
+declare module '../worker/types' {
+    interface LiveCoverage {
+        outputLineFallbacks?: OutputLineFallbackFact[];
+    }
+}
+
 export type Advisory =
     | { kind: 'side-loaded-drop'; drops: readonly SideLoadedDropFact[] }
+    | { kind: 'output-line-fallback'; inserters: readonly number[]; text: string }
     | { kind: 'pickup-not-tested'; pickups: readonly UncalibratedBeltPickup[] }
     /** The engine's words, whole: they say what and what to do in one sentence for each lane */
     | { kind: 'lanes-shared-by-copies'; inserters: readonly number[]; text: string }
@@ -30,6 +44,7 @@ export const ADVISORY_COPY = {
     marks: { warning: 'Advisory, does not block generation', info: 'Note, does not block generation' },
     lines: {
         'side-loaded-drop': 'Drops onto a belt that side-loads',
+        'output-line-fallback': 'Drop outside the output lines',
         'pickup-not-tested': 'Belt pickup not tested',
         'lanes-shared-by-copies': 'Copies drop more than a shared lane carries',
         'lanes-exactly-full': 'Lanes exactly full',
@@ -78,6 +93,7 @@ export function advisoryInserters(advisory: Advisory): number[] {
     switch (advisory.kind) {
         case 'side-loaded-drop': return inOrder(advisory.drops.map(drop => drop.inserter_id));
         case 'pickup-not-tested': return inOrder(advisory.pickups.map(pickup => pickup.inserter_id));
+        case 'output-line-fallback':
         case 'lanes-shared-by-copies':
         case 'lanes-exactly-full': return inOrder(advisory.inserters);
         default: return [];

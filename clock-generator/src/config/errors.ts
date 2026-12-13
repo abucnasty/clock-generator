@@ -790,7 +790,7 @@ export interface FeasibilityBeltCap {
 
 interface SingleItemOutputTerms {
     timed?: boolean;
-    output_lanes?: readonly (FeasibilityLane & { stack: number })[];
+    output_lanes?: readonly (FeasibilityLane & { stack: number; capacity?: number })[];
     output_elsewhere?: number;
 }
 
@@ -948,6 +948,11 @@ export function describeFeasibilityIssue(issue: FeasibilityIssue): string {
     return describeFeasibilityIssueIn(issue, []);
 }
 
+/** The capacity of each terminal lane, in belt and lane order. */
+export function terminalLaneLimitsText(lanes: readonly (FeasibilityLane & { capacity: number })[]): string {
+    return lanes.map(lane => `${capitalized(laneNamed(lane))} carries at most ${formatRate(lane.capacity)} a second.`).join(" ");
+}
+
 function singleItemOutputText(terms: Extract<FeasibilityTerms, { rule: 'C3' | 'C6' }>): string | null {
     if (!terms.timed && terms.output_lanes === undefined) return null;
     const target = terms.rule === 'C3' ? terms.target_per_second : terms.consumed_per_second;
@@ -960,6 +965,10 @@ function singleItemOutputText(terms: Extract<FeasibilityTerms, { rule: 'C3' | 'C
     const purpose = terms.rule === 'C3' ? 'the setpoint' : 'the export rate';
     const lanes = terms.output_lanes;
     if (lanes !== undefined) {
+        const terminals = lanes.filter((lane): lane is typeof lane & { capacity: number } => lane.capacity !== undefined);
+        if (terminals.length > 0) {
+            return `${need} ${rate}. The output can carry ${capacity}. ${terminalLaneLimitsText(terminals)}`;
+        }
         const belt = lanes[0].belt;
         const both = lanes.length === 2 && lanes.every(lane => lane.belt === belt) && lanes[0].lane !== lanes[1].lane;
         const where = both ? `Belt ${belt}` : capitalized(listed(lanes.map(laneNamed)));

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { sideLoadedDrops } from 'clock-generator/browser';
 import { Option } from 'clock-generator/light';
 import { belt, bufferChest, drill as formDrill, infinityChest, inserter as formInserter, machine as formMachine } from '../test/fixtures';
 import type { PastedEntities } from '../worker/types';
+import { buildValidationIssues } from './buildValidation';
+import { formDataToConfig } from './configForm/configMapping';
 import { createDefaultConfig, type ConfigFormData } from './configForm/formData';
 import { applyPaste, pastePreview, type ImportSelections, type PasteCategory } from './pastePreview';
 import { pasteBlockers, type PasteState } from './pasteBlockers';
@@ -302,6 +305,7 @@ describe('the output lines on Apply', () => {
         const next = applyPaste(formWith(graph()), pasted(), { ...none, machines: true });
         expect(next.output_lines).toEqual(graph());
         expect(next.output_belt).toBe(handSection);
+        expect(applyPaste(formWith(), pasted(), { ...none, machines: true }).output_belt).toBe(handSection);
     });
 
     it('a target-only Apply to another item removes the saved graph with its reason, and to the same item keeps it', () => {
@@ -311,6 +315,52 @@ describe('the output lines on Apply', () => {
         expect(applyPaste(formWith(graph()), empty(), { ...none, target: true }, { ...iron, items_per_second: 30 }).output_lines).toEqual(graph());
         const fallbacks = { fallbacks: [{ inserter: 1, copy: 1, entity: 8, rule: 'drop-no-rule' as const, reason: 'kept' }] };
         expect(applyPaste(formWith(fallbacks), empty(), { ...none, target: true }, { ...iron, item: 'copper-plate' }).output_lines).toEqual(fallbacks);
+    });
+
+
+    const markedDrop = (id: number): PastedEntities['inserters'][number] => ({ id, source: { type: 'chest', id: 1 },
+        sink: { type: 'belt', id: 1, drop_capture: { status: 'side-loaded', tiles: 2 } } });
+    const markedRow = (id: number) => formInserter(id, { sink: markedDrop(id).sink });
+
+    const dropWarning = (form: ConfigFormData) => buildValidationIssues({
+        fieldProblems: [], coverage: [], chests: [], inserters: [], machines: [], chestIssues: [], coverageText: () => '',
+        sideLoadedDrops: sideLoadedDrops(formDataToConfig(form)),
+    }).find(issue => issue.id === 'side-loaded-drop');
+    const legacyWarning = { text: 'Drops onto a belt that side-loads', severity: 'warning' };
+
+    it.each<['target' | 'machines', string, PastedEntities]>([
+        ['target', 'empty', empty()],
+        ['machines', 'empty', { ...empty(), machines: [machine(1)] }],
+        ['target', 'blueprint', pasted()],
+        ['machines', 'blueprint', { ...pasted(), machines: [machine(1)] }],
+    ])('keeps the hand-config side-drop warning when Apply replaces %s from %s', (category, _source, incoming) => {
+        const next = applyPaste({ ...formWith(), inserters: [markedRow(1)] },
+            incoming, { ...none, [category]: true }, { ...iron, items_per_second: 30 });
+        expect({ outputBelt: next.output_belt, outputLines: next.output_lines, warning: dropWarning(next) }).toEqual({
+            outputBelt: handSection, outputLines: undefined, warning: expect.objectContaining(legacyWarning),
+        });
+        expect(next.output_belt).toBe(handSection);
+    });
+
+    it.each([
+        ['a form without output lines', undefined],
+        ['a form with a saved graph', graph()],
+    ] as const)('keeps the Sidecar side-drop warning when importing into %s', (_name, lines) => {
+        const next = applyPaste(formWith(lines), { ...empty(), inserters: [markedDrop(2)], belts: [ironBelt] }, all);
+        expect({ outputLines: next.output_lines, warning: dropWarning(next) }).toEqual({
+            outputLines: undefined, warning: expect.objectContaining(legacyWarning),
+        });
+    });
+
+    it.each(['belts', 'target', 'machines'] as const)('writes fallbacks for all final marks when a partial Apply replaces %s', category => {
+        const next = applyPaste({ ...formWith(graph()), inserters: [markedRow(1), markedRow(2)] },
+            { ...pasted(), machines: [machine(1)] }, { ...none, [category]: true }, { ...iron, item: 'copper-plate' });
+        expect(next.output_lines?.fallbacks).toEqual((category === 'machines' ? [2] : [1, 2]).map(id => expect.objectContaining({ inserter: id, copy: 1, rule: 'graph-refused', reason: expect.any(String) })));
+    });
+
+    it('keeps the replacement graph and states a fallback for a mark the graph does not name', () => {
+        const next = applyPaste(formWith(), { ...pasted(), inserters: [...pasted().inserters, markedDrop(2)] }, { ...all });
+        expect(next.output_lines).toMatchObject({ drops: graph().drops, fallbacks: [{ inserter: 2, copy: 1, rule: 'graph-refused', reason: expect.any(String) }] });
     });
 
     it('never removes or restores a mark on the rows', () => {

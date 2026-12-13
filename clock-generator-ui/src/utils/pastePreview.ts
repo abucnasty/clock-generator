@@ -154,18 +154,41 @@ export function applyPaste(current: ConfigFormData, incoming: PastedEntities, se
     delete rest.output_belt;
     delete rest.output_lines;
     const belts = replacing('belts') ? incoming.belts : current.belts;
+    const inserters = replacing('inserters')
+        ? incoming.inserters.map((row, index) => withUuid({ ...row, id: row.id ?? index + 1 }))
+        : current.inserters;
     const lines = outputLinesAfterPaste(current, incoming, replacing, setpoint, belts);
+    const saved = lines.output_lines;
+    const hasOutputLines = saved !== undefined || current.output_lines !== undefined
+        || ((replacing('inserters') || replacing('belts')) && incoming.output_lines !== undefined);
+    const replacesWithLegacyDrops = blueprint === undefined && incoming.output_lines === undefined
+        && replacing('inserters') && replacing('belts');
+    let outputLines = saved;
+    if (hasOutputLines && !replacesWithLegacyDrops) {
+        const drops = saved !== undefined && 'drops' in saved ? saved.drops : [];
+        const named = new Set([...drops, ...(saved?.fallbacks ?? [])].map(row => `${row.inserter}/${row.copy}`));
+        const refusal = saved?.fallbacks.find(row => row.rule === 'graph-refused')?.reason
+            ?? (replacing('belts') && !replacing('inserters')
+                ? 'Apply kept the current inserters and replaced the belts. The kept drops have no output lines for the new belts.'
+                : 'The applied output lines do not name this drop.');
+        const missing = inserters.flatMap(row => {
+            if (row.sink.type !== 'belt' || row.sink.drop_capture === undefined) return [];
+            return Array.from({ length: Math.max(1, Math.ceil(setpoint.copies)) }, (_, index) => index + 1)
+                .filter(copy => !named.has(`${row.id}/${copy}`))
+                .map(copy => ({ inserter: row.id, copy, entity: null, rule: 'graph-refused' as const, reason: refusal }));
+        });
+        if (missing.length > 0) outputLines = { ...saved, fallbacks: [...(saved?.fallbacks ?? []), ...missing] };
+    }
     return sanitizePickupPathPositions({
         ...rest,
         ...lines,
+        ...(outputLines !== undefined && { output_lines: outputLines }),
         setpoint: blueprint ? withCopyOffset(setpoint, blueprint.copy_offset) : setpoint,
         ...(research !== null && { research }),
         machines: replacing('machines')
             ? incoming.machines.map(row => withUuid({ ...row, ...(blueprint && row.prototype !== undefined && { _prototype_source: 'blueprint' as const }) }))
             : current.machines,
-        inserters: replacing('inserters')
-            ? incoming.inserters.map((row, index) => withUuid({ ...row, id: row.id ?? index + 1 }))
-            : current.inserters,
+        inserters,
         belts: replacing('belts') ? incoming.belts.map(withUuid) : current.belts,
         chests: replacing('chests') ? incoming.chests.map(withUuid) : current.chests,
         ...(replacing('drills') && { drills: { configs: incoming.drills.map(withUuid) } }),

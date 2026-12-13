@@ -85,6 +85,17 @@ describe('the part picker', () => {
         expect(onAnswer).toHaveBeenLastCalledWith(lane.supply_key, '12');
     });
 
+
+    it('shows the terminal output lanes and their capacity in the selected part', () => {
+        const pasted = madeBuild({ selection: [100] });
+        const { selection } = pasted;
+        const drop = { line: 31, place: 7, lane: 1 as const, item: 'chemical-science-pack', role: 'drops' as const, capacity: 120, target: true };
+        const lane = { ...drop, terminal_lanes: [{ place: 7, lane: 1, capacity: 120 }, { place: 7, lane: 2, capacity: 120 }] };
+        const { container } = draw({ ...pasted, selection: { ...selection!, lanes: [lane] } });
+        expect(container.textContent).toContain('Belt 7, lane 1 carries 120 a second');
+        expect(container.textContent).toContain('Belt 7, lane 2 carries 120 a second');
+    });
+
     it('marks a typed supply as checked, removes it when emptied, and takes a value above the capacity', async () => {
         const unit = madeBuild({ selection: [100] });
         const lane = unit.selection!.lanes.find(row => row.role === 'takes' && row.line === 24 && row.lane === 2)!;

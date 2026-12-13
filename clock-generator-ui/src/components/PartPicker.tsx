@@ -21,6 +21,10 @@ interface PartPickerProps {
     productScope?: readonly number[];
 }
 
+type PartCutLane = ImportCutLane & {
+    terminal_lanes?: readonly { place: number; lane: number; capacity: number }[];
+};
+
 const WHOLE = 'whole';
 const machinesText = (count: number) => `${count} ${count === 1 ? 'machine' : 'machines'}`;
 const sameSet = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every(value => b.includes(value));
@@ -33,7 +37,7 @@ function Swatch({ part }: { part: number }) {
 
 /** One lane where the selection is cut: where items come in (with the supply the user can state) or go out */
 function CutLane({ lane, itemAsked, answer, onAnswer }: {
-    lane: ImportCutLane;
+    lane: PartCutLane;
     itemAsked: boolean;
     answer: string | undefined;
     onAnswer: (key: string, value: string) => void;
@@ -61,6 +65,9 @@ function CutLane({ lane, itemAsked, answer, onAnswer }: {
             {!stated && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" />}
             {!stated && <Typography variant="caption" color="text.secondary">the lane's capacity; what feeds it is not in the selection</Typography>}
         </>}
+        {lane.terminal_lanes?.map(terminal => <Typography key={`${terminal.place}/${terminal.lane}`} variant="caption" color="text.secondary">
+            Belt {terminal.place}, lane {terminal.lane} carries {terminal.capacity} a second
+        </Typography>)}
         {lane.role === 'drops' && lane.target && <Typography variant="caption" color="text.secondary">the setpoint of this section</Typography>}
     </Box>;
 }

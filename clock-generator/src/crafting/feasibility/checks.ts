@@ -79,6 +79,8 @@ function carriersOf(edges: readonly GraphEdge[]): FeasibilityCarriers {
 }
 
 /** The most items a second edges carry: the sum of their ceilings; null where one has none (a placement, a null floor) */
+const graphTerminal = (lane: OutputLane) => lane.key.startsWith("terminal:");
+
 const ceilingOf = (edges: readonly GraphEdge[]): Fraction | null => sumOf(edges.map(edge => edge.ceiling === null ? null : exact(edge.ceiling)));
 
 /** A lane cut only charges edges that cannot use a route outside it. Credit every other edge its full ceiling. */
@@ -89,18 +91,21 @@ function terminalCut(edges: readonly GraphEdge[], routes: ReadonlyMap<string, re
     let elsewhere = ZERO;
     for (const set of sets) {
         const cut = new Map(set.map(lane => [lane.key, lane]));
-        if (cut.size === 0 || !set.some(lane => lane.stack === 1)) continue;
+        if (cut.size === 0 || !set.some(lane => lane.stack === 1 || graphTerminal(lane))) continue;
         const bypass = ceilingOf(edges.filter((_, i) =>
             candidates[i].length === 0 || candidates[i].some(lane => !cut.has(lane.key))));
         if (bypass === null) continue;
         const bound = [...cut.values()].reduce((sum, lane) => sum.add(laneItemsPerSecond(lane.speed, lane.stack)), bypass);
-        if (capacity === null || above(capacity, bound)) {
+        const on_lines = [...cut.values()].every(graphTerminal);
+        const equally_tight = capacity !== null && !above(bound, capacity) && !above(capacity, bound);
+        if (capacity === null || above(capacity, bound) || (equally_tight && on_lines && cut.size > lanes.length)) {
             capacity = bound;
             lanes = [...cut.values()];
             elsewhere = bypass;
         }
     }
-    return { capacity, lanes, elsewhere };
+    return { capacity, lanes: lanes.map(lane => graphTerminal(lane)
+        ? { ...lane, capacity: laneItemsPerSecond(lane.speed, lane.stack).toDecimal() } : lane), elsewhere };
 }
 
 const laneCeiling = (view: BuildView, vertex: string): Fraction => exact((view.node.get(nodeKeyOf(vertex)) as LaneNode).lane.items_per_second_ceiling);

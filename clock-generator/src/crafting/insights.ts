@@ -1,5 +1,5 @@
 import { assumedCopySpacings, droppedOntoSharedLanes } from "./shared-lane-verdict";
-import { sharedLanesOf } from "./checked-lanes";
+import { buildLanesOf, sharedLanesOf } from "./checked-lanes";
 import { SerializableMachineFacts } from "../data-types/machine-facts";
 import { InserterStatus, MachineStatus } from "../state";
 import { recoveryBinsOf, type DisturbanceTrialVerdict } from "./disturbance-trial";
@@ -24,7 +24,9 @@ import { buildToNameOf } from "./build-names";
 import type { BuildRegions } from "./graph/build-regions";
 import { joinedRegionsOfConfig } from "./graph/regions";
 import { beltNameInText, capitalized, chestNameInText, drillNameInText, entityNameOf, lanesInSentence, listedInText, NO_BUILD, textWords, theName, type BuildToName } from "./entity-name";
-import { plannedOutputLinesOf } from "../config/output-lines-plan";
+import { carriedItemsOf } from "../entities/traits/build-traits";
+import type { OutputLinesEvidence, OutputLinesJoin } from "./plan/core-result";
+import { outputLineDropKey } from "../entities/belt/join/output-line";
 
 /** Facts of one machine of the build, for explaining what its limits allow */
 export interface MachineFactsEntry {
@@ -566,10 +568,10 @@ export function dropSpacingInsights(result: Pick<BlueprintGenerationResult, "clo
 }
 
 /** That the drops of the copies fill the lanes of a belt exactly, so that nothing is left over for a wait */
-export function lanesExactlyFullInsights(config: Config): ClockInsight[] {
+export function lanesExactlyFullInsights(config: Config, judged?: OutputLinesEvidence): ClockInsight[] {
     let issues;
     try {
-        issues = lanesExactlyFull(config);
+        issues = lanesExactlyFull(config, judged ?? null);
     } catch {
         return [];
     }
@@ -580,9 +582,60 @@ export function lanesExactlyFullInsights(config: Config): ClockInsight[] {
     }
     const lanes = issues.map(issue => lanesInSentence(issue.lanes.map(lane => ({ belt_id: issue.belt_id, lane })), build)).join(" and ");
     const title = `${capital(lanes)} ${issues.length === 1 && issues[0].lanes.length === 1 ? "is" : "are"} exactly full`;
-    return [{ id: "lanes-exactly-full", scope: "build", title, what: note, why: "", explanation: "" }];
+    return [{ id: "lanes-exactly-full", scope: config.output_lines === undefined ? "build" : "clock", title, what: note, why: "", explanation: "" }];
 }
 
+
+const inserterOnLines = (inserter: number, copy: number) => `Inserter ${inserter}${copy > 1 ? ` of copy ${copy}` : ""}`;
+const joinOnLines = (join: OutputLinesJoin | null) => {
+    if (join === null) return "the output lines";
+    switch (join.kind) {
+        case "side_load": return `the join from line ${join.sender} to line ${join.receiver}`;
+        case "splitter": return `the splitter from line ${join.input} to line ${join.output}`;
+        case "end": return `the end of line ${join.line}`;
+    }
+};
+
+/** Observations on the output lines for this listing. Imported reasons are available even without a run. */
+export function outputLinesInsights(config: Config, evidence: OutputLinesEvidence | undefined, judged: boolean, holds = true): ClockInsight[] {
+    if (config.output_lines === undefined) return [];
+    const insights: ClockInsight[] = [];
+    const reasons = new Map(config.output_lines.fallbacks.map(row => [outputLineDropKey(row.inserter, row.copy), row] as const));
+    if (judged) {
+        for (const row of evidence?.statuses ?? []) {
+            if (row.status === "fallback" && row.rule === "runtime-refused" && row.reason !== undefined) {
+                reasons.set(outputLineDropKey(row.inserter, row.copy), { inserter: row.inserter, copy: row.copy, entity: row.entity ?? null,
+                    rule: "runtime-refused", reason: row.reason });
+            }
+        }
+    }
+    for (const row of reasons.values()) {
+        const in_run = row.rule === "runtime-refused";
+        insights.push({ id: `output-line-fallback-${row.inserter}-${row.copy}`, scope: in_run ? "clock" : "build",
+            title: "Drop outside the output lines", what: `${inserterOnLines(row.inserter, row.copy)}. ${row.reason}`, why: "", explanation: "" });
+    }
+    if (!judged) {
+        insights.push({ id: "output-lines-reused-run", scope: "clock", title: "Exact clock run reused",
+            what: "This listing reuses the exact clock's run.", why: "", explanation: "" });
+        return insights;
+    }
+    if (holds) {
+        for (const [index, wait] of (evidence?.waits ?? []).entries()) {
+            insights.push({ id: `output-line-wait-${index + 1}`, scope: "clock", title: "Held hand on the output lines",
+                what: `${inserterOnLines(wait.inserter, wait.copy)} waits at ${joinOnLines(wait.join)} from tick ${wait.start}. `
+                    + (wait.recovery === "open" ? "Recovery is open at the end of the run." : `It recovers at tick ${wait.recovery}.`),
+                why: "", explanation: "" });
+        }
+    }
+    for (const [index, miss] of (evidence?.misses ?? []).entries()) {
+        const lane = miss.belt === undefined ? "" : ` on lane ${miss.lane} of belt ${miss.belt}`;
+        const tick = miss.tick === null ? "" : ` at tick ${miss.tick}`;
+        insights.push({ id: `output-line-miss-${index + 1}`, scope: "clock", title: "Missed swings on the output lines",
+            what: `${inserterOnLines(miss.inserter, miss.copy)} misses swings${lane}. The join is ${joinOnLines(miss.join)}${tick}.`,
+            why: "", explanation: "" });
+    }
+    return insights;
+}
 
 /**
  * That the copies were checked on the lanes they share at a spacing the config does not give (no `copy_offset`): a
@@ -623,25 +676,36 @@ export function droppedOntoSharedLaneInsights(config: Config): ClockInsight[] {
  * That the output hands that share a belt are not judged as one line: two or more output inserters drop the target onto a
  * belt, counting those of every copy, and the config states neither an `output_belt` nor a drop spot (`sink.drop`) for the
  * hands on that belt. The clock is judged as if each hand dropped onto a free belt (checked-lanes.ts: a plain output lane).
- * A warning only: the clock keeps its verdict. None where the line is stated, or each belt has one output hand in all.
+ * Without output lines this applies only to shared output lanes. A stated graph uses the listed clock's evidence for
+ * each output belt. The note does not decide the clock's verdict.
  */
-export function outputLineNotJudgedInsights(config: Config): ClockInsight[] {
+export function outputLineNotJudgedInsights(config: Config, judged?: OutputLinesEvidence): ClockInsight[] {
     // a config that states its output belt states its line: its own checks refuse what the generator does not model there
-    if (config.output_belt !== undefined) return [];
+    if (config.output_lines === undefined && config.output_belt !== undefined) return [];
     let lanes;
     try {
-        lanes = sharedLanesOf(config).filter(lane => lane.role === "output" && lane.item === config.setpoint.item);
+        const candidates = config.output_lines === undefined ? sharedLanesOf(config) : buildLanesOf(config);
+        lanes = candidates.filter(lane => lane.role === "output" && lane.item === config.setpoint.item);
     } catch {
         return [];
     }
-    // a drop that the output lines plan is on a stated line: the run of the lines judges it (output-lines-plan.ts)
-    const on_lines = plannedOutputLinesOf(config)?.inserters ?? new Set<number>();
-    const geometry = (belt_id: number) => config.inserters.filter(inserter => inserter.sink.type === "belt" && inserter.sink.id === belt_id)
-        .every(inserter => inserter.sink.type === "belt" && (inserter.sink.drop !== undefined || on_lines.has(inserter.id ?? config.inserters.indexOf(inserter) + 1)));
+    const graph = new Set(judged?.statuses.filter(row => row.status === "graph").map(row => outputLineDropKey(row.inserter, row.copy)));
+    const carried = config.output_lines !== undefined && lanes.length > 0 ? carriedItemsOf(config) : null;
+    const geometry = (belt_id: number) => config.inserters.every((inserter, index) => {
+        if (inserter.sink.type !== "belt" || inserter.sink.id !== belt_id) return true;
+        if (carried === null) return inserter.sink.drop !== undefined;
+        if (!carried(index).has(config.setpoint.item)) return true;
+        const id = inserter.id ?? index + 1;
+        return Array.from({ length: Math.ceil(config.setpoint.copies) }, (_, copy) => outputLineDropKey(id, copy + 1)).every(key => graph.has(key));
+    });
     const belts = [...new Set(lanes.map(lane => lane.belt_id))].filter(belt_id => !geometry(belt_id)).sort((a, b) => a - b);
     const build = belts.length === 0 ? NO_BUILD : buildToNameOf(config);
     return belts.map(belt_id => {
         const belt = theName(beltNameInText(belt_id, build));
+        if (config.output_lines !== undefined) return { id: `output-line-not-judged-${belt_id}`, scope: "clock" as const,
+            title: `Output lines of ${belt} were not judged`,
+            what: `The run did not judge every output drop onto ${belt} on the output lines.`, why: "",
+            explanation: "See the notes for drops outside the output lines. Check the clock in the game." };
         return { id: `output-line-not-judged-${belt_id}`, scope: "build" as const,
             title: `The output line of ${belt} was not judged`,
             what: `Two or more output inserters drop onto ${belt}, counting those of every copy, and the configuration does not state its output line. `

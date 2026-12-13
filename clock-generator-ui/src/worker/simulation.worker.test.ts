@@ -260,7 +260,7 @@ const nothingLive: LiveCoverage = { issues: [], refusal: null, refusal_inserters
 const listed = (live: LiveCoverage, machines: { id: number }[], failure?: { message: string; diagnostics?: ValidationDiagnostic[] }) => buildValidationIssues({
     fieldProblems: [], chests: [], inserters: [], chestIssues: [], machines, failure,
     coverage: live.issues, scopeRefusal: live.refusal, scopeRefusalInserters: live.refusal_inserters, pickupsNotTested: live.pickupsNotTested,
-    laneSharedByCopies: live.laneSharedByCopies, laneSharedByCopiesInserters: live.laneSharedByCopiesInserters, sideLoadedDrops: live.sideLoadedDrops,
+    laneSharedByCopies: live.laneSharedByCopies, laneSharedByCopiesInserters: live.laneSharedByCopiesInserters, sideLoadedDrops: live.sideLoadedDrops, outputLineFallbacks: live.outputLineFallbacks,
     lanesExactlyFull: live.lanesExactlyFull, lanesExactlyFullInserters: live.lanesExactlyFullInserters, copyGapNeeded: live.copyGapNeeded,
     machinePrototypes: live.machinePrototypes, coverageText: issue => `${issue.kind} ${issue.item_name}`,
 });
@@ -1226,6 +1226,22 @@ describe('live advice on a gear assembler, which does not block', () => {
         expect(live.sideLoadedDrops).toEqual([{ inserter_id: 2, tiles: 3 }]);
         expect(listed(live, marked.machines).map(({ text, blocksGeneration }) => ({ text, blocksGeneration })))
             .toEqual([{ text: 'Drops onto a belt that side-loads', blocksGeneration: false }]);
+    });
+
+    it.each([
+        ['another item', 'It drops copper plate onto a belt that side-loads, and the site read only the output lines of iron plate.'],
+        ["a shut lane", "The underground's hood shuts lane 1. No item passes."],
+    ])('reports the %s fallback as information in Build check', async (_case, reason) => {
+        const fed = gears();
+        const marked = { ...fed, inserters: [fed.inserters[0], { ...fed.inserters[1], sink: { type: 'belt', id: 2, drop_capture: { status: 'side-loaded', tiles: 3 } } }],
+            belts: [...fed.belts, { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 4 }] }],
+            output_lines: { fallbacks: [{ inserter: 2, copy: 1, entity: null, rule: 'drop-no-rule', reason }] } } as Config;
+        const live = await coverageOf(marked);
+        expect(live.sideLoadedDrops).toEqual([]);
+        const advisories = listed(live, marked.machines);
+        expect(advisories.find(issue => issue.advisory?.kind === 'side-loaded-drop')).toBeUndefined();
+        expect(advisories.find(issue => issue.advisory?.kind === 'output-line-fallback')).toMatchObject({ severity: 'info', blocksGeneration: false,
+            advisory: { text: expect.stringContaining(reason) } });
     });
 
     it('logs the untested belt pickup in generation, as it warns of it live, and makes the clock with it as an insight', async () => {
