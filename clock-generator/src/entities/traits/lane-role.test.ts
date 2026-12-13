@@ -189,6 +189,7 @@ describe("the roles of the lanes of the samples", () => {
     ADVANCED_CIRCUIT_230: "input output input input input output",
     CHEMICAL_SCIENCE_240_SHARED_FOUNDRY: "input input input input input input input input output output",
     ELECTROMAGNETIC_SCIENCE_330: "input input",
+    ELECTROMAGNETIC_SCIENCE_480: "input input input input output output output output",
     ELECTRIC_FURNACE_20: "input output output",
     LOGISTIC_SCIENCE_240: "output output input input",
     INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK: "input input input input output input input",
@@ -245,6 +246,6 @@ describe("the roles of the lanes of the samples", () => {
             }
             for (const role of expected ?? []) counts.set(role, (counts.get(role) ?? 0) + 1);
         }
-        expect(Object.fromEntries(counts)).toEqual({ input: 100, buffer: 3, output: 48, empty: 15 });
+        expect(Object.fromEntries(counts)).toEqual({ input: 104, buffer: 3, output: 52, empty: 15 });
     });
 });

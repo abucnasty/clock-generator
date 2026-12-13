@@ -161,6 +161,7 @@ pub struct RunOutcome {
     pub planning_key_counts: Option<Value>,
     pub growing_control_key: Option<u64>,
     pub timetable: Option<Vec<crate::timetable::Record>>,
+    pub first_cycle_stability: Option<Stability>,
     /// What the copies made at each end the run was asked at, where the request has `go_on_at`: `{count, made,
     /// last_tick}` an end, in order, the end it stopped at included
     pub copies_at_ends: Option<Vec<serde_json::Value>>,

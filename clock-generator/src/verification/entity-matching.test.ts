@@ -201,3 +201,49 @@ describe("matching an inserter whose belt holds more or fewer items than the con
         expect(match.inserters.size).toBe(0);
     });
 });
+
+describe("matching a large group of identical recipes", () => {
+    const recipe = "electromagnetic-science-pack";
+    const machines = Array.from({ length: 16 }, (_, index) => ({
+        ...config.machines[0], id: index + 1, recipe,
+        position: { x: 9 * Math.floor(index / 2), y: 11 * (index % 2) },
+    }));
+    const shift = { x: 410, y: -300 };
+    const built = [...machines].reverse().map(({ position, ...machine }, index) => ({
+        ...machine, id: index + 101, position: { x: position.x + shift.x, y: position.y + shift.y },
+    }));
+    const laid = { ...config, machines, inserters: [], belts: [] };
+    const recordingWith = (placed = built) => parseRecording({
+        format: "clock-generator-recording", version: 1, start_game_tick: 0, sample_count: 0,
+        config: { machines: placed, inserters: [], belts: [] },
+        machines: placed.map(machine => ({
+            id: machine.id, recipe, name: "electromagnetic-plant",
+            samples: { status: [], crafting_progress: [], bonus_progress: [], products_finished: [], inputs: {}, outputs: {} },
+        })),
+        inserters: [],
+    });
+
+    test("matches 16 shifted machines by position", () => {
+        const match = matchRecordingToConfig(recordingWith(), laid);
+        expect(match.machines.size).toBe(16);
+        const layoutError = built.reduce((sum, recorded) => {
+            const configured = machines.find(machine => machine.id === match.machines.get(recorded.id))!;
+            return sum + (recorded.position.x - configured.position.x - shift.x) ** 2
+                + (recorded.position.y - configured.position.y - shift.y) ** 2;
+        }, 0);
+        expect(layoutError).toBe(0);
+    });
+
+    test("uses index order when the group sizes differ", () => {
+        const match = matchRecordingToConfig(recordingWith(built.slice(0, -1)), laid);
+        expect([...match.machines]).toEqual(built.slice(0, -1).map((machine, index) => [machine.id, machines[index].id]));
+        expect(match.unmatched_config_machines).toEqual([16]);
+    });
+
+    test("uses index order when a position is missing", () => {
+        const missing = { ...laid, machines: machines.map((machine, index) => index === 4 ? { ...machine, position: undefined } : machine) };
+        expect([...matchRecordingToConfig(recordingWith(), missing).machines]).toEqual(
+            built.map((machine, index) => [machine.id, machines[index].id]),
+        );
+    });
+});

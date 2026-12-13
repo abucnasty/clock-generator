@@ -87,6 +87,12 @@ function followRenumber(prev: ConfigFormData, kind: EntityKind, idMap: Map<numbe
     };
     return {
         ...prev,
+        ...(prev._ground_inserters && { _ground_inserters: prev._ground_inserters.map(row => {
+            const { connected, ...ground } = row;
+            if (connected?.list !== kind) return row;
+            const id = idMap.get(connected.id);
+            return id === undefined ? ground : { ...ground, connected: { list: kind, id } };
+        }) }),
         inserters: prev.inserters.map((ins) => ({ ...ins, source: follow(ins.source), sink: follow(ins.sink) })),
         ...(prev.drills && {
             drills: { ...prev.drills, configs: prev.drills.configs.map((d) => ({

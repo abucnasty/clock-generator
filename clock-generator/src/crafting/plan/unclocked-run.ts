@@ -526,6 +526,10 @@ export interface RunOptions {
     /** Opt in to whole-bin judging and an orbit-sized loss hold in the simulator. */
     orbit_judging?: boolean;
     record_timetable?: boolean;
+    /** Record only the judged span, using the compact timetable member. */
+    timetable_span_only?: boolean;
+    /** Judge the first cycle of a longer whole-tick run. */
+    first_cycle_stability?: boolean;
     final_hand_drops?: string;
     /** The verified period of the clock under trial, when it comes from a rate pair. */
     exact_window_cycle?: Ratio;
@@ -697,6 +701,7 @@ export interface BuildRun extends RunOutputCycle, TransferPlan {
      * again with it (a clock of p/q ticks, `runThroughTicks`)
      */
     every_clock_runs_through?: boolean;
+    first_cycle_stability?: SimulationStabilityCheck;
     entity_registry: EntityRegistry;
     output_inserter_ids: Set<string>;
     swing_counts: EntityTransferCountMap;
@@ -889,6 +894,8 @@ export interface LateOutputHandsCheck {
  * what was recorded of it. It plans nothing of its own and exports nothing.
  */
 export interface TrialRun {
+    every_clock_runs_through?: boolean;
+    first_cycle_stability?: SimulationStabilityCheck;
     timetable?: InserterTimetableRecord[];
     /** The ticks the clocks of the game have run when the recorded run starts, where they run through the warm-up (`BuildRun`) */
     clock_tick_at_start?: number;
@@ -925,6 +932,8 @@ export function trialRunOf(run: BuildRun): TrialRun {
     let serialized: SerializableTransferHistory | undefined;
     return withOutputLinesOfRun({
         ...(run.clock_tick_at_start !== undefined && { clock_tick_at_start: run.clock_tick_at_start }),
+        ...(run.every_clock_runs_through !== undefined && { every_clock_runs_through: run.every_clock_runs_through }),
+        ...(run.first_cycle_stability !== undefined && { first_cycle_stability: run.first_cycle_stability }),
         timeline_recording: run.timeline_recording,
         state_repeat: run.state_repeat,
         stability_check: run.stability_check,

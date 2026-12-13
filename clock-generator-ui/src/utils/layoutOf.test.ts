@@ -12,7 +12,7 @@ import { AA, contrastRatio, parseColor } from '../theme/contrast';
 import { TILE_GRID_SHADE } from '../theme/tileGrid';
 import { SURFACE, tokensFor } from '../theme/tokens';
 import { COMBINATOR_COLOURS, COMBINATOR_INK, combinatorColour } from './combinatorColours';
-import { LAYOUT_TILE_PX } from './layoutBounds';
+import { boundsOf, LAYOUT_TILE_PX } from './layoutBounds';
 import { isBoxDrag, machineIdsInBox, pixelRectIn, tileRectOf } from './layoutBoxHits';
 import { beltColour } from './layoutColours';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
@@ -81,6 +81,20 @@ describe('the layout of a build with positions', () => {
         const placed = await Promise.all(BUILDS.map(async build => layoutOf(await build.lists(), tileSizeOf).inserters.length));
         expect(placed.reduce((sum, count) => sum + count, 0)).toBe(107);
     });
+});
+
+it('maps a left-out ground inserter at its real centre and includes it in the picture bounds', () => {
+    const row = {
+        entity_number: 8, name: 'stack-inserter', end: 'drop', chained: true,
+        position: { x: -25.5, y: -0.5 }, pickup: { x: -25.5, y: 0.5 }, drop: { x: -25.5, y: -1.7 },
+    } as const;
+    const { position, pickup, drop } = row;
+    const layout = layoutOf({ machines: [], drills: [], inserters: [], belts: [], chests: [],
+        groundInserters: [row, { entity_number: 9, name: 'stack-inserter', end: 'pickup', chained: true }],
+    }, tileSizeOf);
+    expect(layout.inserters).toEqual([]);
+    expect(layout.groundInserters).toMatchObject([{ entity_number: 8, position, pickup, drop }]);
+    expect(boundsOf(layout)).toEqual({ minX: -27.5, minY: -2.5, maxX: -23.5, maxY: 1.5 });
 });
 
 describe('the machines that are not clocked', () => {

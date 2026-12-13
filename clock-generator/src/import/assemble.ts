@@ -25,15 +25,15 @@ import { decodeBlueprint, type DecodeOutcome } from "./decode";
 import { fluidTopologyOf } from "./fluid-topology";
 import { modeledFluidProducts } from "../config/setpoint-refusal";
 import { decodedItemKey, flowsOf, knownLaneItem, laneSettledEmpty, resolveInserterFilters, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
-import { foldedLaneTiesOf, geometryOf, pickupPathOf, type Basis, type Based, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from "./geometry";
+import { foldedLaneTiesOf, geometryOf, pickupPathOf, type Basis, type Based, type BuildGeometry, type EndEntity, type GeometryData, type GeometryRow, type PickupProblem } from "./geometry";
 import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type InserterId } from "./ids";
-import type { DropLane, DropPosition, GeometryNoteField, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportProduct, ImportQuestion, ImportUnit, LayoutNotClocked, NoteCode, NotClockedCode, OutputLine, QuestionKind, ReadKind, RequesterBlocker } from "./outcome";
+import type { DropLane, DropPosition, GeometryNoteField, GroundInserter, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportProduct, ImportQuestion, ImportUnit, LayoutNotClocked, NoteCode, NotClockedCode, OutputLine, QuestionKind, ReadKind, RequesterBlocker } from "./outcome";
 import { isPleaseCheck, NOT_CLOCKED_CODES, READ_KINDS, SHARING_ANSWERS } from "./outcome";
 import { placesOf, questionLayoutOf, type Places } from "./question-layout";
 import { cutLaneRoles, partsOf, productSections, removedEntities, selectedUnits, suppliedCutLanes, terminalProductsOf, type TerminalProduct } from "./parts";
 import { speedsOf, type SpeedData, type SpeedResult } from "./speeds";
 import { throttlesOf } from "./throttles";
-import { admitWorldEntities, prototypeVectorOf, tileOf, turnedVector, worldOf, type BeltPiece, type BuildWorld, type PrototypeRow, type WorldData, type WorldProblemCode } from "./world";
+import { admitWorldEntities, prototypeVectorOf, tileOf, turnedVector, worldOf, type BeltPiece, type BuildWorld, type Point, type PrototypeRow, type WorldData, type WorldProblemCode } from "./world";
 import { outputLinesProblems } from "../config/output-lines";
 import { lanesCapacityOf } from "../config/lane-capacity-validator";
 import { endsOfDrops } from "../config/output-lines-plan";
@@ -373,6 +373,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
         whole: {
             machines: whole.machines, drills: whole.drills, inserters: whole.inserters, belts: whole.belts, chests: whole.chests, layout: whole.layout, entities: whole.entities,
             paste_causes: whole.paste_causes,
+            ...(whole.ground_inserters && { ground_inserters: whole.ground_inserters }),
             output_lines: whole.output_lines, output_lines_item: whole.output_lines_item,
             ...(whole.fluid_topology && { fluid_topology: whole.fluid_topology }),
         },
@@ -1163,9 +1164,37 @@ function assemble(
     // the pickup comes before the drop: one whose drop reaches nothing but whose pickup is a chest with no slot gets the pickup's note
     const noSlotChests = new Set(ids.chests.filter((c) => noSlots.has(c.id)).map((c) => c.entity_number));
     const pickupAtNoSlots = new Set(geometry.ends.filter((e) => e.source?.target === "chest" && noSlotChests.has(e.source.entity_number)).map((e) => e.inserter));
+    const tileKey = ({ x, y }: Point): string => `${x},${y}`;
+    const unplacedTiles = new Set(world.entities.filter(e => !e.placed).map(e => tileKey(tileOf(e.position))));
+    const isEmptyGround = (point: Point, resolved: EndEntity | null, candidates: readonly number[]): boolean => {
+        if (resolved !== null || candidates.length > 0) return false;
+        const tile = tileOf(point);
+        return world.entityAt(tile) === undefined && !unplacedTiles.has(tileKey(tile));
+    };
+    const groundEnds = new Map<number, { end: GroundInserter["end"]; pickup?: string; drop?: string; connectedNumber?: number }>();
+    const groundPickups = new Set<string>();
+    const groundDrops = new Set<string>();
     for (const i of ids.left_out_inserters) {
         if (heldInserters.has(i.entity_number)) continue;
-        leaveOut(pickupAtNoSlots.has(i.entity_number) ? LEFT_OUT_INSERTER_NOTES.pickup : LEFT_OUT_INSERTER_NOTES[i.end], i.entity_number);
+        if (pickupAtNoSlots.has(i.entity_number)) {
+            leaveOut(LEFT_OUT_INSERTER_NOTES.pickup, i.entity_number);
+            continue;
+        }
+        const ends = endsOf.get(i.entity_number);
+        const groundPickup = ends !== undefined && isEmptyGround(ends.pickup, ends.source, ends.source_candidates);
+        const groundDrop = ends !== undefined && isEmptyGround(ends.drop, ends.sink, ends.sink_candidates);
+        if (ends === undefined || (!groundPickup && !groundDrop)) {
+            leaveOut(LEFT_OUT_INSERTER_NOTES[i.end], i.entity_number);
+            continue;
+        }
+        const pickup = groundPickup ? tileKey(tileOf(ends.pickup)) : undefined;
+        const drop = groundDrop ? tileKey(tileOf(ends.drop)) : undefined;
+        if (pickup !== undefined) groundPickups.add(pickup);
+        if (drop !== undefined) groundDrops.add(drop);
+        const end = groundPickup && groundDrop ? "both" : groundPickup ? "pickup" : "drop";
+        const connectedNumber = (end === "drop" ? ends.source : end === "pickup" ? ends.sink : null)?.entity_number;
+        groundEnds.set(i.entity_number, { end, pickup, drop, connectedNumber });
+        leaveOut(`inserter-left-out:ground-${end}`, i.entity_number);
     }
     for (const d of ids.left_out_drills) {
         if (d.reason === "no-ore" && oreAsked.has(d.entity_number)) continue;
@@ -1185,6 +1214,14 @@ function assemble(
     for (const i of keptInserters) rowOf.set(i.entity_number, { list: "inserters", id: i.id });
     for (const c of keptChests) rowOf.set(c.entity_number, { list: "chests", id: c.id });
     for (const b of ids.belts) for (const n of b.lines) for (const piece of lineOf.get(n)?.pieces ?? []) if (!rowOf.has(piece)) rowOf.set(piece, { list: "belts", id: b.id });
+    const groundInserters: GroundInserter[] = [...groundEnds].sort(([a], [b]) => a - b).map(([entity_number, ground]) => {
+        const { name, quality, position } = entityOf.get(entity_number)!;
+        const { pickup, drop } = endsOf.get(entity_number)!;
+        const connected = ground.connectedNumber === undefined ? undefined : rowOf.get(ground.connectedNumber);
+        const chained = (ground.drop !== undefined && groundPickups.has(ground.drop))
+            || (ground.pickup !== undefined && groundDrops.has(ground.pickup));
+        return { entity_number, name, quality, position, pickup, drop, end: ground.end, chained, ...(connected && { connected }) };
+    });
     const importEntities: ImportEntity[] = [...entities].sort((a, b) => a.entity_number - b.entity_number).map((e) => {
         const row = rowOf.get(e.entity_number);
         const editable = endsOf.has(e.entity_number) && e.control_behavior?.circuit_set_filters === true;
@@ -1260,6 +1297,7 @@ function assemble(
         inserters: listed.inserters,
         belts: listed.belts,
         chests: listed.chests ?? [],
+        ...(groundInserters.length > 0 && { ground_inserters: groundInserters }),
         suggested_target: O.toNullable(suggestion),
         output_lines: lines.section,
         output_lines_item: lines.section === null || fluidTarget ? null : walkTarget,

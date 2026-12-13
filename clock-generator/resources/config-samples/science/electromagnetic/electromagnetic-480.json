@@ -1,0 +1,3547 @@
+{
+  "format": 1,
+  "setpoint": {
+    "item": "electromagnetic-science-pack",
+    "copies": 1,
+    "items_per_second": 480,
+    "copy_offset": {
+      "x": 9,
+      "y": 0
+    }
+  },
+  "machines": [
+    {
+      "id": 1,
+      "recipe": "electromagnetic-science-pack",
+      "productivity": 175,
+      "crafting_speed": 109.475,
+      "prototype": "electromagnetic-plant",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": -496,
+        "y": -982
+      },
+      "direction": 4,
+      "mirror": false
+    },
+    {
+      "id": 2,
+      "recipe": "electromagnetic-science-pack",
+      "productivity": 175,
+      "crafting_speed": 109.475,
+      "prototype": "electromagnetic-plant",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": -496,
+        "y": -971
+      },
+      "direction": 4,
+      "mirror": true
+    },
+    {
+      "id": 3,
+      "recipe": "electromagnetic-science-pack",
+      "productivity": 175,
+      "crafting_speed": 109.475,
+      "prototype": "electromagnetic-plant",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": -487,
+        "y": -982
+      },
+      "direction": 4,
+      "mirror": false
+    },
+    {
+      "id": 4,
+      "recipe": "electromagnetic-science-pack",
+      "productivity": 175,
+      "crafting_speed": 109.475,
+      "prototype": "electromagnetic-plant",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": -487,
+        "y": -971
+      },
+      "direction": 4,
+      "mirror": true
+    },
+    {
+      "id": 5,
+      "recipe": "electromagnetic-science-pack",
+      "productivity": 175,
+      "crafting_speed": 109.475,
+      "prototype": "electromagnetic-plant",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": -478,
+        "y": -982
+      },
+      "direction": 4,
+      "mirror": false
+    },
+    {
+      "id": 6,
+      "recipe": "electromagnetic-science-pack",
+      "productivity": 175,
+      "crafting_speed": 109.475,
+      "prototype": "electromagnetic-plant",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": -478,
+        "y": -971
+      },
+      "direction": 4,
+      "mirror": true
+    },
+    {
+      "id": 7,
+      "recipe": "electromagnetic-science-pack",
+      "productivity": 175,
+      "crafting_speed": 109.475,
+      "prototype": "electromagnetic-plant",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": -469,
+        "y": -982
+      },
+      "direction": 4,
+      "mirror": false
+    },
+    {
+      "id": 8,
+      "recipe": "electromagnetic-science-pack",
+      "productivity": 175,
+      "crafting_speed": 109.475,
+      "prototype": "electromagnetic-plant",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": -469,
+        "y": -971
+      },
+      "direction": 4,
+      "mirror": true
+    },
+    {
+      "id": 9,
+      "recipe": "electromagnetic-science-pack",
+      "productivity": 175,
+      "crafting_speed": 109.475,
+      "prototype": "electromagnetic-plant",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": -460,
+        "y": -982
+      },
+      "direction": 4,
+      "mirror": false
+    },
+    {
+      "id": 10,
+      "recipe": "electromagnetic-science-pack",
+      "productivity": 175,
+      "crafting_speed": 109.475,
+      "prototype": "electromagnetic-plant",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": -460,
+        "y": -971
+      },
+      "direction": 4,
+      "mirror": true
+    },
+    {
+      "id": 11,
+      "recipe": "electromagnetic-science-pack",
+      "productivity": 175,
+      "crafting_speed": 109.475,
+      "prototype": "electromagnetic-plant",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": -451,
+        "y": -982
+      },
+      "direction": 4,
+      "mirror": false
+    },
+    {
+      "id": 12,
+      "recipe": "electromagnetic-science-pack",
+      "productivity": 175,
+      "crafting_speed": 109.475,
+      "prototype": "electromagnetic-plant",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": -451,
+        "y": -971
+      },
+      "direction": 4,
+      "mirror": true
+    },
+    {
+      "id": 13,
+      "recipe": "electromagnetic-science-pack",
+      "productivity": 175,
+      "crafting_speed": 109.475,
+      "prototype": "electromagnetic-plant",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": -442,
+        "y": -982
+      },
+      "direction": 4,
+      "mirror": false
+    },
+    {
+      "id": 14,
+      "recipe": "electromagnetic-science-pack",
+      "productivity": 175,
+      "crafting_speed": 109.475,
+      "prototype": "electromagnetic-plant",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": -442,
+        "y": -971
+      },
+      "direction": 4,
+      "mirror": true
+    },
+    {
+      "id": 15,
+      "recipe": "electromagnetic-science-pack",
+      "productivity": 175,
+      "crafting_speed": 109.475,
+      "prototype": "electromagnetic-plant",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": -433,
+        "y": -982
+      },
+      "direction": 4,
+      "mirror": false
+    },
+    {
+      "id": 16,
+      "recipe": "electromagnetic-science-pack",
+      "productivity": 175,
+      "crafting_speed": 109.475,
+      "prototype": "electromagnetic-plant",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": -433,
+        "y": -971
+      },
+      "direction": 4,
+      "mirror": true
+    }
+  ],
+  "drills": {
+    "configs": []
+  },
+  "inserters": [
+    {
+      "id": 1,
+      "source": {
+        "type": "chest",
+        "id": 1
+      },
+      "sink": {
+        "type": "belt",
+        "id": 1,
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -505.5,
+        "y": -979.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 2,
+      "source": {
+        "type": "chest",
+        "id": 2
+      },
+      "sink": {
+        "type": "belt",
+        "id": 1,
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -505.5,
+        "y": -977.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 3,
+      "source": {
+        "type": "chest",
+        "id": 2
+      },
+      "sink": {
+        "type": "belt",
+        "id": 2,
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -505.5,
+        "y": -975.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 4,
+      "source": {
+        "type": "chest",
+        "id": 3
+      },
+      "sink": {
+        "type": "belt",
+        "id": 2,
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -505.5,
+        "y": -973.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 5,
+      "source": {
+        "type": "chest",
+        "id": 4
+      },
+      "sink": {
+        "type": "belt",
+        "id": 1,
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -504.5,
+        "y": -979.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 6,
+      "source": {
+        "type": "chest",
+        "id": 5
+      },
+      "sink": {
+        "type": "belt",
+        "id": 1,
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -504.5,
+        "y": -977.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 7,
+      "source": {
+        "type": "chest",
+        "id": 5
+      },
+      "sink": {
+        "type": "belt",
+        "id": 2,
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -504.5,
+        "y": -975.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 8,
+      "source": {
+        "type": "chest",
+        "id": 6
+      },
+      "sink": {
+        "type": "belt",
+        "id": 2,
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -504.5,
+        "y": -973.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 9,
+      "source": {
+        "type": "belt",
+        "id": 1,
+        "path_position": {
+          "1": 8.5,
+          "2": 8.5
+        },
+        "near_lane": 1,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "transport-belt",
+          "entity_name": "turbo-transport-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 1
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -497.5,
+        "y": -979.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 10,
+      "source": {
+        "type": "belt",
+        "id": 2,
+        "path_position": {
+          "1": 8.5,
+          "2": 8.5
+        },
+        "near_lane": 2,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "transport-belt",
+          "entity_name": "turbo-transport-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 2
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -497.5,
+        "y": -973.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 11,
+      "source": {
+        "type": "machine",
+        "id": 1
+      },
+      "sink": {
+        "type": "belt",
+        "id": 3,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 32
+        },
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -494.5,
+        "y": -984.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 12,
+      "source": {
+        "type": "machine",
+        "id": 2
+      },
+      "sink": {
+        "type": "belt",
+        "id": 4,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 32
+        },
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -494.5,
+        "y": -968.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 13,
+      "source": {
+        "type": "belt",
+        "id": 1,
+        "path_position": {
+          "1": 17.5,
+          "2": 17.5
+        },
+        "near_lane": 1,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "transport-belt",
+          "entity_name": "turbo-transport-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 3
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -488.5,
+        "y": -979.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 14,
+      "source": {
+        "type": "belt",
+        "id": 2,
+        "path_position": {
+          "1": 17.5,
+          "2": 17.5
+        },
+        "near_lane": 2,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "transport-belt",
+          "entity_name": "turbo-transport-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -488.5,
+        "y": -973.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 15,
+      "source": {
+        "type": "machine",
+        "id": 3
+      },
+      "sink": {
+        "type": "belt",
+        "id": 3,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 2
+        },
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -485.5,
+        "y": -984.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 16,
+      "source": {
+        "type": "machine",
+        "id": 4
+      },
+      "sink": {
+        "type": "belt",
+        "id": 4,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 2
+        },
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -485.5,
+        "y": -968.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 17,
+      "source": {
+        "type": "belt",
+        "id": 1,
+        "path_position": {
+          "1": 26.5,
+          "2": 26.5
+        },
+        "near_lane": 1,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "transport-belt",
+          "entity_name": "turbo-transport-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 5
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -479.5,
+        "y": -979.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 18,
+      "source": {
+        "type": "belt",
+        "id": 2,
+        "path_position": {
+          "1": 26.5,
+          "2": 26.5
+        },
+        "near_lane": 2,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "transport-belt",
+          "entity_name": "turbo-transport-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 6
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -479.5,
+        "y": -973.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 19,
+      "source": {
+        "type": "machine",
+        "id": 5
+      },
+      "sink": {
+        "type": "belt",
+        "id": 3,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 2
+        },
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -476.5,
+        "y": -984.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 20,
+      "source": {
+        "type": "machine",
+        "id": 6
+      },
+      "sink": {
+        "type": "belt",
+        "id": 4,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 2
+        },
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -476.5,
+        "y": -968.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 21,
+      "source": {
+        "type": "belt",
+        "id": 1,
+        "path_position": {
+          "1": 35.5,
+          "2": 35.5
+        },
+        "near_lane": 1,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "transport-belt",
+          "entity_name": "turbo-transport-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 7
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -470.5,
+        "y": -979.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 22,
+      "source": {
+        "type": "belt",
+        "id": 2,
+        "path_position": {
+          "1": 35.5,
+          "2": 35.5
+        },
+        "near_lane": 2,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "transport-belt",
+          "entity_name": "turbo-transport-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 8
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -470.5,
+        "y": -973.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 23,
+      "source": {
+        "type": "machine",
+        "id": 7
+      },
+      "sink": {
+        "type": "belt",
+        "id": 3,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 2
+        },
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -467.5,
+        "y": -984.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 24,
+      "source": {
+        "type": "machine",
+        "id": 8
+      },
+      "sink": {
+        "type": "belt",
+        "id": 4,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 2
+        },
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -467.5,
+        "y": -968.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 25,
+      "source": {
+        "type": "belt",
+        "id": 1,
+        "path_position": {
+          "1": 44.5,
+          "2": 44.5
+        },
+        "near_lane": 1,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "transport-belt",
+          "entity_name": "turbo-transport-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 9
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -461.5,
+        "y": -979.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 26,
+      "source": {
+        "type": "belt",
+        "id": 2,
+        "path_position": {
+          "1": 44.5,
+          "2": 44.5
+        },
+        "near_lane": 2,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "transport-belt",
+          "entity_name": "turbo-transport-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 10
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -461.5,
+        "y": -973.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 27,
+      "source": {
+        "type": "machine",
+        "id": 9
+      },
+      "sink": {
+        "type": "belt",
+        "id": 3,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 2
+        },
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -458.5,
+        "y": -984.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 28,
+      "source": {
+        "type": "machine",
+        "id": 10
+      },
+      "sink": {
+        "type": "belt",
+        "id": 4,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 2
+        },
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -458.5,
+        "y": -968.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 29,
+      "source": {
+        "type": "belt",
+        "id": 1,
+        "path_position": {
+          "1": 53.5,
+          "2": 53.5
+        },
+        "near_lane": 1,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "transport-belt",
+          "entity_name": "turbo-transport-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 11
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -452.5,
+        "y": -979.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 30,
+      "source": {
+        "type": "belt",
+        "id": 2,
+        "path_position": {
+          "1": 53.5,
+          "2": 53.5
+        },
+        "near_lane": 2,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "transport-belt",
+          "entity_name": "turbo-transport-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 12
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -452.5,
+        "y": -973.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 31,
+      "source": {
+        "type": "machine",
+        "id": 11
+      },
+      "sink": {
+        "type": "belt",
+        "id": 3,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 2
+        },
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -449.5,
+        "y": -984.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 32,
+      "source": {
+        "type": "machine",
+        "id": 12
+      },
+      "sink": {
+        "type": "belt",
+        "id": 4,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 2
+        },
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -449.5,
+        "y": -968.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 33,
+      "source": {
+        "type": "belt",
+        "id": 1,
+        "path_position": {
+          "1": 62.5,
+          "2": 62.5
+        },
+        "near_lane": 1,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "transport-belt",
+          "entity_name": "turbo-transport-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 13
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -443.5,
+        "y": -979.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 34,
+      "source": {
+        "type": "belt",
+        "id": 2,
+        "path_position": {
+          "1": 62.5,
+          "2": 62.5
+        },
+        "near_lane": 2,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "transport-belt",
+          "entity_name": "turbo-transport-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 14
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -443.5,
+        "y": -973.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 35,
+      "source": {
+        "type": "machine",
+        "id": 13
+      },
+      "sink": {
+        "type": "belt",
+        "id": 3,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 2
+        },
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -440.5,
+        "y": -984.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 36,
+      "source": {
+        "type": "machine",
+        "id": 14
+      },
+      "sink": {
+        "type": "belt",
+        "id": 4,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 2
+        },
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -440.5,
+        "y": -968.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 37,
+      "source": {
+        "type": "belt",
+        "id": 1,
+        "path_position": {
+          "1": 71.5,
+          "2": 71.5
+        },
+        "near_lane": 1,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "transport-belt",
+          "entity_name": "turbo-transport-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 15
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -434.5,
+        "y": -979.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 38,
+      "source": {
+        "type": "belt",
+        "id": 2,
+        "path_position": {
+          "1": 71.5,
+          "2": 71.5
+        },
+        "near_lane": 2,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "transport-belt",
+          "entity_name": "turbo-transport-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 16
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -434.5,
+        "y": -973.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 39,
+      "source": {
+        "type": "machine",
+        "id": 15
+      },
+      "sink": {
+        "type": "belt",
+        "id": 3,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 2
+        },
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -431.5,
+        "y": -984.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 40,
+      "source": {
+        "type": "machine",
+        "id": 16
+      },
+      "sink": {
+        "type": "belt",
+        "id": 4,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 2
+        },
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": -431.5,
+        "y": -968.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    }
+  ],
+  "belts": [
+    {
+      "id": 1,
+      "type": "turbo-transport-belt",
+      "flow_direction": 4,
+      "lanes": [
+        {
+          "ingredient": "accumulator",
+          "stack_size": 4,
+          "lane_end": {
+            "kind": "dead_end"
+          },
+          "sharing": "shared"
+        },
+        {
+          "ingredient": "supercapacitor",
+          "stack_size": 4,
+          "lane_end": {
+            "kind": "dead_end"
+          },
+          "sharing": "shared"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "turbo-transport-belt",
+      "flow_direction": 4,
+      "lanes": [
+        {
+          "ingredient": "supercapacitor",
+          "stack_size": 4,
+          "lane_end": {
+            "kind": "dead_end"
+          },
+          "sharing": "shared"
+        },
+        {
+          "ingredient": "accumulator",
+          "stack_size": 4,
+          "lane_end": {
+            "kind": "dead_end"
+          },
+          "sharing": "shared"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "turbo-transport-belt",
+      "lanes": [
+        {
+          "ingredient": "electromagnetic-science-pack",
+          "stack_size": 4,
+          "sharing": "per_copy"
+        },
+        {
+          "ingredient": "electromagnetic-science-pack",
+          "stack_size": 4
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "turbo-transport-belt",
+      "lanes": [
+        {
+          "ingredient": "electromagnetic-science-pack",
+          "stack_size": 4
+        },
+        {
+          "ingredient": "electromagnetic-science-pack",
+          "stack_size": 4,
+          "sharing": "per_copy"
+        }
+      ]
+    }
+  ],
+  "output_lines": {
+    "lines": [
+      {
+        "id": "56/1",
+        "length": 256,
+        "feeds": "64/1",
+        "entity": 56,
+        "line": 1
+      },
+      {
+        "id": "56/2",
+        "length": 256,
+        "feeds": "64/2",
+        "entity": 56,
+        "line": 2
+      },
+      {
+        "id": "62/1",
+        "length": 256,
+        "feeds": "67/1",
+        "entity": 62,
+        "line": 1
+      },
+      {
+        "id": "62/2",
+        "length": 256,
+        "feeds": "67/2",
+        "entity": 62,
+        "line": 2
+      },
+      {
+        "id": "64/2",
+        "length": 106,
+        "entity": 64,
+        "line": 2
+      },
+      {
+        "id": "64/1",
+        "length": 295,
+        "entity": 64,
+        "line": 1
+      },
+      {
+        "id": "65/1",
+        "length": 128,
+        "feeds": "68/1",
+        "entity": 65,
+        "line": 1
+      },
+      {
+        "id": "65/2",
+        "length": 128,
+        "feeds": "68/2",
+        "entity": 65,
+        "line": 2
+      },
+      {
+        "id": "66/1",
+        "length": 128,
+        "feeds": "69/1",
+        "entity": 66,
+        "line": 1
+      },
+      {
+        "id": "66/2",
+        "length": 128,
+        "feeds": "69/2",
+        "entity": 66,
+        "line": 2
+      },
+      {
+        "id": "67/1",
+        "length": 106,
+        "entity": 67,
+        "line": 1
+      },
+      {
+        "id": "67/2",
+        "length": 295,
+        "entity": 67,
+        "line": 2
+      },
+      {
+        "id": "68/1",
+        "length": 128,
+        "feeds": "68/3",
+        "entity": 68,
+        "line": 1
+      },
+      {
+        "id": "68/2",
+        "length": 128,
+        "feeds": "68/4",
+        "entity": 68,
+        "line": 2
+      },
+      {
+        "id": "68/3",
+        "length": 2048,
+        "feeds": "110/1",
+        "entity": 68,
+        "line": 3
+      },
+      {
+        "id": "68/4",
+        "length": 2048,
+        "feeds": "110/2",
+        "entity": 68,
+        "line": 4
+      },
+      {
+        "id": "69/1",
+        "length": 128,
+        "feeds": "69/3",
+        "entity": 69,
+        "line": 1
+      },
+      {
+        "id": "69/2",
+        "length": 128,
+        "feeds": "69/4",
+        "entity": 69,
+        "line": 2
+      },
+      {
+        "id": "69/3",
+        "length": 2048,
+        "feeds": "111/1",
+        "entity": 69,
+        "line": 3
+      },
+      {
+        "id": "69/4",
+        "length": 2048,
+        "feeds": "111/2",
+        "entity": 69,
+        "line": 4
+      },
+      {
+        "id": "101/1",
+        "length": 256,
+        "feeds": "109/1",
+        "entity": 101,
+        "line": 1
+      },
+      {
+        "id": "101/2",
+        "length": 256,
+        "feeds": "109/2",
+        "entity": 101,
+        "line": 2
+      },
+      {
+        "id": "107/1",
+        "length": 256,
+        "feeds": "112/1",
+        "entity": 107,
+        "line": 1
+      },
+      {
+        "id": "107/2",
+        "length": 256,
+        "feeds": "112/2",
+        "entity": 107,
+        "line": 2
+      },
+      {
+        "id": "109/2",
+        "length": 106,
+        "entity": 109,
+        "line": 2
+      },
+      {
+        "id": "109/1",
+        "length": 295,
+        "entity": 109,
+        "line": 1
+      },
+      {
+        "id": "110/1",
+        "length": 128,
+        "feeds": "113/1",
+        "entity": 110,
+        "line": 1
+      },
+      {
+        "id": "110/2",
+        "length": 128,
+        "feeds": "113/2",
+        "entity": 110,
+        "line": 2
+      },
+      {
+        "id": "111/1",
+        "length": 128,
+        "feeds": "114/1",
+        "entity": 111,
+        "line": 1
+      },
+      {
+        "id": "111/2",
+        "length": 128,
+        "feeds": "114/2",
+        "entity": 111,
+        "line": 2
+      },
+      {
+        "id": "112/1",
+        "length": 106,
+        "entity": 112,
+        "line": 1
+      },
+      {
+        "id": "112/2",
+        "length": 295,
+        "entity": 112,
+        "line": 2
+      },
+      {
+        "id": "113/1",
+        "length": 128,
+        "feeds": "113/3",
+        "entity": 113,
+        "line": 1
+      },
+      {
+        "id": "113/2",
+        "length": 128,
+        "feeds": "113/4",
+        "entity": 113,
+        "line": 2
+      },
+      {
+        "id": "113/3",
+        "length": 2048,
+        "feeds": "157/1",
+        "entity": 113,
+        "line": 3
+      },
+      {
+        "id": "113/4",
+        "length": 2048,
+        "feeds": "157/2",
+        "entity": 113,
+        "line": 4
+      },
+      {
+        "id": "114/1",
+        "length": 128,
+        "feeds": "114/3",
+        "entity": 114,
+        "line": 1
+      },
+      {
+        "id": "114/2",
+        "length": 128,
+        "feeds": "114/4",
+        "entity": 114,
+        "line": 2
+      },
+      {
+        "id": "114/3",
+        "length": 2048,
+        "feeds": "158/1",
+        "entity": 114,
+        "line": 3
+      },
+      {
+        "id": "114/4",
+        "length": 2048,
+        "feeds": "158/2",
+        "entity": 114,
+        "line": 4
+      },
+      {
+        "id": "148/1",
+        "length": 256,
+        "feeds": "156/1",
+        "entity": 148,
+        "line": 1
+      },
+      {
+        "id": "148/2",
+        "length": 256,
+        "feeds": "156/2",
+        "entity": 148,
+        "line": 2
+      },
+      {
+        "id": "154/1",
+        "length": 256,
+        "feeds": "159/1",
+        "entity": 154,
+        "line": 1
+      },
+      {
+        "id": "154/2",
+        "length": 256,
+        "feeds": "159/2",
+        "entity": 154,
+        "line": 2
+      },
+      {
+        "id": "156/2",
+        "length": 106,
+        "entity": 156,
+        "line": 2
+      },
+      {
+        "id": "156/1",
+        "length": 295,
+        "entity": 156,
+        "line": 1
+      },
+      {
+        "id": "157/1",
+        "length": 128,
+        "feeds": "160/1",
+        "entity": 157,
+        "line": 1
+      },
+      {
+        "id": "157/2",
+        "length": 128,
+        "feeds": "160/2",
+        "entity": 157,
+        "line": 2
+      },
+      {
+        "id": "158/1",
+        "length": 128,
+        "feeds": "161/1",
+        "entity": 158,
+        "line": 1
+      },
+      {
+        "id": "158/2",
+        "length": 128,
+        "feeds": "161/2",
+        "entity": 158,
+        "line": 2
+      },
+      {
+        "id": "159/1",
+        "length": 106,
+        "entity": 159,
+        "line": 1
+      },
+      {
+        "id": "159/2",
+        "length": 295,
+        "entity": 159,
+        "line": 2
+      },
+      {
+        "id": "160/1",
+        "length": 128,
+        "feeds": "160/3",
+        "entity": 160,
+        "line": 1
+      },
+      {
+        "id": "160/2",
+        "length": 128,
+        "feeds": "160/4",
+        "entity": 160,
+        "line": 2
+      },
+      {
+        "id": "160/3",
+        "length": 2048,
+        "feeds": "212/1",
+        "entity": 160,
+        "line": 3
+      },
+      {
+        "id": "160/4",
+        "length": 2048,
+        "feeds": "212/2",
+        "entity": 160,
+        "line": 4
+      },
+      {
+        "id": "161/1",
+        "length": 128,
+        "feeds": "161/3",
+        "entity": 161,
+        "line": 1
+      },
+      {
+        "id": "161/2",
+        "length": 128,
+        "feeds": "161/4",
+        "entity": 161,
+        "line": 2
+      },
+      {
+        "id": "161/3",
+        "length": 2048,
+        "feeds": "213/1",
+        "entity": 161,
+        "line": 3
+      },
+      {
+        "id": "161/4",
+        "length": 2048,
+        "feeds": "213/2",
+        "entity": 161,
+        "line": 4
+      },
+      {
+        "id": "203/1",
+        "length": 256,
+        "feeds": "211/1",
+        "entity": 203,
+        "line": 1
+      },
+      {
+        "id": "203/2",
+        "length": 256,
+        "feeds": "211/2",
+        "entity": 203,
+        "line": 2
+      },
+      {
+        "id": "209/1",
+        "length": 256,
+        "feeds": "214/1",
+        "entity": 209,
+        "line": 1
+      },
+      {
+        "id": "209/2",
+        "length": 256,
+        "feeds": "214/2",
+        "entity": 209,
+        "line": 2
+      },
+      {
+        "id": "211/2",
+        "length": 106,
+        "entity": 211,
+        "line": 2
+      },
+      {
+        "id": "211/1",
+        "length": 295,
+        "entity": 211,
+        "line": 1
+      },
+      {
+        "id": "212/1",
+        "length": 128,
+        "feeds": "216/1",
+        "entity": 212,
+        "line": 1
+      },
+      {
+        "id": "212/2",
+        "length": 128,
+        "feeds": "216/2",
+        "entity": 212,
+        "line": 2
+      },
+      {
+        "id": "213/1",
+        "length": 128,
+        "feeds": "217/1",
+        "entity": 213,
+        "line": 1
+      },
+      {
+        "id": "213/2",
+        "length": 128,
+        "feeds": "217/2",
+        "entity": 213,
+        "line": 2
+      },
+      {
+        "id": "214/1",
+        "length": 106,
+        "entity": 214,
+        "line": 1
+      },
+      {
+        "id": "214/2",
+        "length": 295,
+        "entity": 214,
+        "line": 2
+      },
+      {
+        "id": "215/1",
+        "length": 256,
+        "feeds": "220/1",
+        "entity": 215,
+        "line": 1
+      },
+      {
+        "id": "215/2",
+        "length": 256,
+        "feeds": "220/2",
+        "entity": 215,
+        "line": 2
+      },
+      {
+        "id": "216/1",
+        "length": 256,
+        "feeds": "221/1",
+        "entity": 216,
+        "line": 1
+      },
+      {
+        "id": "216/2",
+        "length": 256,
+        "feeds": "221/2",
+        "entity": 216,
+        "line": 2
+      },
+      {
+        "id": "217/1",
+        "length": 256,
+        "feeds": "227/1",
+        "entity": 217,
+        "line": 1
+      },
+      {
+        "id": "217/2",
+        "length": 256,
+        "feeds": "227/2",
+        "entity": 217,
+        "line": 2
+      },
+      {
+        "id": "218/1",
+        "length": 256,
+        "feeds": "228/1",
+        "entity": 218,
+        "line": 1
+      },
+      {
+        "id": "218/2",
+        "length": 256,
+        "feeds": "228/2",
+        "entity": 218,
+        "line": 2
+      },
+      {
+        "id": "220/1",
+        "length": 256,
+        "feeds": "230/1",
+        "entity": 220,
+        "line": 1
+      },
+      {
+        "id": "220/2",
+        "length": 256,
+        "feeds": "230/2",
+        "entity": 220,
+        "line": 2
+      },
+      {
+        "id": "221/1",
+        "length": 106,
+        "entity": 221,
+        "line": 1
+      },
+      {
+        "id": "221/2",
+        "length": 295,
+        "entity": 221,
+        "line": 2
+      },
+      {
+        "id": "227/2",
+        "length": 106,
+        "entity": 227,
+        "line": 2
+      },
+      {
+        "id": "227/1",
+        "length": 295,
+        "entity": 227,
+        "line": 1
+      },
+      {
+        "id": "228/1",
+        "length": 256,
+        "feeds": "233/1",
+        "entity": 228,
+        "line": 1
+      },
+      {
+        "id": "228/2",
+        "length": 256,
+        "feeds": "233/2",
+        "entity": 228,
+        "line": 2
+      },
+      {
+        "id": "230/1",
+        "length": 295,
+        "feeds": "231/1",
+        "entity": 230,
+        "line": 1
+      },
+      {
+        "id": "230/2",
+        "length": 106,
+        "feeds": "231/2",
+        "entity": 230,
+        "line": 2
+      },
+      {
+        "id": "231/1",
+        "length": 106,
+        "feeds": "234/1",
+        "entity": 231,
+        "line": 1
+      },
+      {
+        "id": "231/2",
+        "length": 295,
+        "feeds": "234/2",
+        "entity": 231,
+        "line": 2
+      },
+      {
+        "id": "232/1",
+        "length": 295,
+        "feeds": "237/1",
+        "entity": 232,
+        "line": 1
+      },
+      {
+        "id": "232/2",
+        "length": 106,
+        "feeds": "237/2",
+        "entity": 232,
+        "line": 2
+      },
+      {
+        "id": "233/1",
+        "length": 106,
+        "feeds": "232/1",
+        "entity": 233,
+        "line": 1
+      },
+      {
+        "id": "233/2",
+        "length": 295,
+        "feeds": "232/2",
+        "entity": 233,
+        "line": 2
+      },
+      {
+        "id": "234/1",
+        "length": 128,
+        "feeds": "234/3",
+        "entity": 234,
+        "line": 1
+      },
+      {
+        "id": "234/2",
+        "length": 128,
+        "feeds": "234/4",
+        "entity": 234,
+        "line": 2
+      },
+      {
+        "id": "234/3",
+        "length": 1280,
+        "feeds": "269/1",
+        "entity": 234,
+        "line": 3
+      },
+      {
+        "id": "234/4",
+        "length": 1280,
+        "feeds": "269/2",
+        "entity": 234,
+        "line": 4
+      },
+      {
+        "id": "237/1",
+        "length": 128,
+        "feeds": "237/3",
+        "entity": 237,
+        "line": 1
+      },
+      {
+        "id": "237/2",
+        "length": 128,
+        "feeds": "237/4",
+        "entity": 237,
+        "line": 2
+      },
+      {
+        "id": "237/3",
+        "length": 1280,
+        "feeds": "270/1",
+        "entity": 237,
+        "line": 3
+      },
+      {
+        "id": "237/4",
+        "length": 1280,
+        "feeds": "270/2",
+        "entity": 237,
+        "line": 4
+      },
+      {
+        "id": "260/1",
+        "length": 256,
+        "feeds": "268/1",
+        "entity": 260,
+        "line": 1
+      },
+      {
+        "id": "260/2",
+        "length": 256,
+        "feeds": "268/2",
+        "entity": 260,
+        "line": 2
+      },
+      {
+        "id": "266/1",
+        "length": 256,
+        "feeds": "271/1",
+        "entity": 266,
+        "line": 1
+      },
+      {
+        "id": "266/2",
+        "length": 256,
+        "feeds": "271/2",
+        "entity": 266,
+        "line": 2
+      },
+      {
+        "id": "268/2",
+        "length": 106,
+        "entity": 268,
+        "line": 2
+      },
+      {
+        "id": "268/1",
+        "length": 295,
+        "entity": 268,
+        "line": 1
+      },
+      {
+        "id": "269/1",
+        "length": 128,
+        "feeds": "272/1",
+        "entity": 269,
+        "line": 1
+      },
+      {
+        "id": "269/2",
+        "length": 128,
+        "feeds": "272/2",
+        "entity": 269,
+        "line": 2
+      },
+      {
+        "id": "270/1",
+        "length": 128,
+        "feeds": "273/1",
+        "entity": 270,
+        "line": 1
+      },
+      {
+        "id": "270/2",
+        "length": 128,
+        "feeds": "273/2",
+        "entity": 270,
+        "line": 2
+      },
+      {
+        "id": "271/1",
+        "length": 106,
+        "entity": 271,
+        "line": 1
+      },
+      {
+        "id": "271/2",
+        "length": 295,
+        "entity": 271,
+        "line": 2
+      },
+      {
+        "id": "272/1",
+        "length": 128,
+        "feeds": "272/3",
+        "entity": 272,
+        "line": 1
+      },
+      {
+        "id": "272/2",
+        "length": 128,
+        "feeds": "272/4",
+        "entity": 272,
+        "line": 2
+      },
+      {
+        "id": "272/3",
+        "length": 2048,
+        "feeds": "314/1",
+        "entity": 272,
+        "line": 3
+      },
+      {
+        "id": "272/4",
+        "length": 2048,
+        "feeds": "314/2",
+        "entity": 272,
+        "line": 4
+      },
+      {
+        "id": "273/1",
+        "length": 128,
+        "feeds": "273/3",
+        "entity": 273,
+        "line": 1
+      },
+      {
+        "id": "273/2",
+        "length": 128,
+        "feeds": "273/4",
+        "entity": 273,
+        "line": 2
+      },
+      {
+        "id": "273/3",
+        "length": 2048,
+        "feeds": "315/1",
+        "entity": 273,
+        "line": 3
+      },
+      {
+        "id": "273/4",
+        "length": 2048,
+        "feeds": "315/2",
+        "entity": 273,
+        "line": 4
+      },
+      {
+        "id": "305/1",
+        "length": 256,
+        "feeds": "313/1",
+        "entity": 305,
+        "line": 1
+      },
+      {
+        "id": "305/2",
+        "length": 256,
+        "feeds": "313/2",
+        "entity": 305,
+        "line": 2
+      },
+      {
+        "id": "311/1",
+        "length": 256,
+        "feeds": "316/1",
+        "entity": 311,
+        "line": 1
+      },
+      {
+        "id": "311/2",
+        "length": 256,
+        "feeds": "316/2",
+        "entity": 311,
+        "line": 2
+      },
+      {
+        "id": "313/2",
+        "length": 106,
+        "entity": 313,
+        "line": 2
+      },
+      {
+        "id": "313/1",
+        "length": 295,
+        "entity": 313,
+        "line": 1
+      },
+      {
+        "id": "314/1",
+        "length": 128,
+        "feeds": "317/1",
+        "entity": 314,
+        "line": 1
+      },
+      {
+        "id": "314/2",
+        "length": 128,
+        "feeds": "317/2",
+        "entity": 314,
+        "line": 2
+      },
+      {
+        "id": "315/1",
+        "length": 128,
+        "feeds": "318/1",
+        "entity": 315,
+        "line": 1
+      },
+      {
+        "id": "315/2",
+        "length": 128,
+        "feeds": "318/2",
+        "entity": 315,
+        "line": 2
+      },
+      {
+        "id": "316/1",
+        "length": 106,
+        "entity": 316,
+        "line": 1
+      },
+      {
+        "id": "316/2",
+        "length": 295,
+        "entity": 316,
+        "line": 2
+      },
+      {
+        "id": "317/1",
+        "length": 128,
+        "feeds": "317/3",
+        "entity": 317,
+        "line": 1
+      },
+      {
+        "id": "317/2",
+        "length": 128,
+        "feeds": "317/4",
+        "entity": 317,
+        "line": 2
+      },
+      {
+        "id": "317/3",
+        "length": 2048,
+        "feeds": "361/1",
+        "entity": 317,
+        "line": 3
+      },
+      {
+        "id": "317/4",
+        "length": 2048,
+        "feeds": "361/2",
+        "entity": 317,
+        "line": 4
+      },
+      {
+        "id": "318/1",
+        "length": 128,
+        "feeds": "318/3",
+        "entity": 318,
+        "line": 1
+      },
+      {
+        "id": "318/2",
+        "length": 128,
+        "feeds": "318/4",
+        "entity": 318,
+        "line": 2
+      },
+      {
+        "id": "318/3",
+        "length": 2048,
+        "feeds": "362/1",
+        "entity": 318,
+        "line": 3
+      },
+      {
+        "id": "318/4",
+        "length": 2048,
+        "feeds": "362/2",
+        "entity": 318,
+        "line": 4
+      },
+      {
+        "id": "352/1",
+        "length": 256,
+        "feeds": "360/1",
+        "entity": 352,
+        "line": 1
+      },
+      {
+        "id": "352/2",
+        "length": 256,
+        "feeds": "360/2",
+        "entity": 352,
+        "line": 2
+      },
+      {
+        "id": "358/1",
+        "length": 256,
+        "feeds": "363/1",
+        "entity": 358,
+        "line": 1
+      },
+      {
+        "id": "358/2",
+        "length": 256,
+        "feeds": "363/2",
+        "entity": 358,
+        "line": 2
+      },
+      {
+        "id": "360/2",
+        "length": 106,
+        "entity": 360,
+        "line": 2
+      },
+      {
+        "id": "360/1",
+        "length": 295,
+        "entity": 360,
+        "line": 1
+      },
+      {
+        "id": "361/1",
+        "length": 128,
+        "feeds": "364/1",
+        "entity": 361,
+        "line": 1
+      },
+      {
+        "id": "361/2",
+        "length": 128,
+        "feeds": "364/2",
+        "entity": 361,
+        "line": 2
+      },
+      {
+        "id": "362/1",
+        "length": 128,
+        "feeds": "365/1",
+        "entity": 362,
+        "line": 1
+      },
+      {
+        "id": "362/2",
+        "length": 128,
+        "feeds": "365/2",
+        "entity": 362,
+        "line": 2
+      },
+      {
+        "id": "363/1",
+        "length": 106,
+        "entity": 363,
+        "line": 1
+      },
+      {
+        "id": "363/2",
+        "length": 295,
+        "entity": 363,
+        "line": 2
+      },
+      {
+        "id": "364/1",
+        "length": 128,
+        "feeds": "364/3",
+        "entity": 364,
+        "line": 1
+      },
+      {
+        "id": "364/2",
+        "length": 128,
+        "feeds": "364/4",
+        "entity": 364,
+        "line": 2
+      },
+      {
+        "id": "364/3",
+        "length": 2048,
+        "feeds": "414/1",
+        "entity": 364,
+        "line": 3
+      },
+      {
+        "id": "364/4",
+        "length": 2048,
+        "feeds": "414/2",
+        "entity": 364,
+        "line": 4
+      },
+      {
+        "id": "365/1",
+        "length": 128,
+        "feeds": "365/3",
+        "entity": 365,
+        "line": 1
+      },
+      {
+        "id": "365/2",
+        "length": 128,
+        "feeds": "365/4",
+        "entity": 365,
+        "line": 2
+      },
+      {
+        "id": "365/3",
+        "length": 2048,
+        "feeds": "415/1",
+        "entity": 365,
+        "line": 3
+      },
+      {
+        "id": "365/4",
+        "length": 2048,
+        "feeds": "415/2",
+        "entity": 365,
+        "line": 4
+      },
+      {
+        "id": "405/1",
+        "length": 256,
+        "feeds": "413/1",
+        "entity": 405,
+        "line": 1
+      },
+      {
+        "id": "405/2",
+        "length": 256,
+        "feeds": "413/2",
+        "entity": 405,
+        "line": 2
+      },
+      {
+        "id": "411/1",
+        "length": 256,
+        "feeds": "416/1",
+        "entity": 411,
+        "line": 1
+      },
+      {
+        "id": "411/2",
+        "length": 256,
+        "feeds": "416/2",
+        "entity": 411,
+        "line": 2
+      },
+      {
+        "id": "413/2",
+        "length": 106,
+        "entity": 413,
+        "line": 2
+      },
+      {
+        "id": "413/1",
+        "length": 295,
+        "entity": 413,
+        "line": 1
+      },
+      {
+        "id": "414/1",
+        "length": 128,
+        "feeds": "417/1",
+        "entity": 414,
+        "line": 1
+      },
+      {
+        "id": "414/2",
+        "length": 128,
+        "feeds": "417/2",
+        "entity": 414,
+        "line": 2
+      },
+      {
+        "id": "415/1",
+        "length": 128,
+        "feeds": "418/1",
+        "entity": 415,
+        "line": 1
+      },
+      {
+        "id": "415/2",
+        "length": 128,
+        "feeds": "418/2",
+        "entity": 415,
+        "line": 2
+      },
+      {
+        "id": "416/1",
+        "length": 106,
+        "entity": 416,
+        "line": 1
+      },
+      {
+        "id": "416/2",
+        "length": 295,
+        "entity": 416,
+        "line": 2
+      },
+      {
+        "id": "417/1",
+        "length": 128,
+        "feeds": "417/3",
+        "entity": 417,
+        "line": 1
+      },
+      {
+        "id": "417/2",
+        "length": 128,
+        "feeds": "417/4",
+        "entity": 417,
+        "line": 2
+      },
+      {
+        "id": "417/3",
+        "length": 768,
+        "feeds": "426/1",
+        "entity": 417,
+        "line": 3
+      },
+      {
+        "id": "417/4",
+        "length": 768,
+        "feeds": "426/2",
+        "entity": 417,
+        "line": 4
+      },
+      {
+        "id": "418/1",
+        "length": 128,
+        "feeds": "418/3",
+        "entity": 418,
+        "line": 1
+      },
+      {
+        "id": "418/2",
+        "length": 128,
+        "feeds": "418/4",
+        "entity": 418,
+        "line": 2
+      },
+      {
+        "id": "418/3",
+        "length": 768,
+        "feeds": "427/1",
+        "entity": 418,
+        "line": 3
+      },
+      {
+        "id": "418/4",
+        "length": 768,
+        "feeds": "427/2",
+        "entity": 418,
+        "line": 4
+      },
+      {
+        "id": "426/1",
+        "length": 128,
+        "feeds": "428/1",
+        "entity": 426,
+        "line": 1
+      },
+      {
+        "id": "426/2",
+        "length": 128,
+        "feeds": "428/2",
+        "entity": 426,
+        "line": 2
+      },
+      {
+        "id": "427/1",
+        "length": 128,
+        "feeds": "429/1",
+        "entity": 427,
+        "line": 1
+      },
+      {
+        "id": "427/2",
+        "length": 128,
+        "feeds": "429/2",
+        "entity": 427,
+        "line": 2
+      },
+      {
+        "id": "428/1",
+        "length": 256,
+        "feeds": "430/1",
+        "entity": 428,
+        "line": 1
+      },
+      {
+        "id": "428/2",
+        "length": 256,
+        "feeds": "430/2",
+        "entity": 428,
+        "line": 2
+      },
+      {
+        "id": "429/1",
+        "length": 256,
+        "feeds": "431/1",
+        "entity": 429,
+        "line": 1
+      },
+      {
+        "id": "429/2",
+        "length": 256,
+        "feeds": "431/2",
+        "entity": 429,
+        "line": 2
+      },
+      {
+        "id": "430/1",
+        "length": 256,
+        "feeds": "432/1",
+        "entity": 430,
+        "line": 1
+      },
+      {
+        "id": "430/2",
+        "length": 256,
+        "feeds": "432/2",
+        "entity": 430,
+        "line": 2
+      },
+      {
+        "id": "431/1",
+        "length": 256,
+        "feeds": "433/1",
+        "entity": 431,
+        "line": 1
+      },
+      {
+        "id": "431/2",
+        "length": 256,
+        "feeds": "433/2",
+        "entity": 431,
+        "line": 2
+      },
+      {
+        "id": "432/1",
+        "length": 256,
+        "feeds": "434/1",
+        "entity": 432,
+        "line": 1
+      },
+      {
+        "id": "432/2",
+        "length": 256,
+        "feeds": "434/2",
+        "entity": 432,
+        "line": 2
+      },
+      {
+        "id": "433/1",
+        "length": 256,
+        "feeds": "435/1",
+        "entity": 433,
+        "line": 1
+      },
+      {
+        "id": "433/2",
+        "length": 256,
+        "feeds": "435/2",
+        "entity": 433,
+        "line": 2
+      },
+      {
+        "id": "434/1",
+        "length": 256,
+        "feeds": "436/1",
+        "entity": 434,
+        "line": 1
+      },
+      {
+        "id": "434/2",
+        "length": 256,
+        "feeds": "436/2",
+        "entity": 434,
+        "line": 2
+      },
+      {
+        "id": "435/1",
+        "length": 256,
+        "feeds": "437/1",
+        "entity": 435,
+        "line": 1
+      },
+      {
+        "id": "435/2",
+        "length": 256,
+        "feeds": "437/2",
+        "entity": 435,
+        "line": 2
+      },
+      {
+        "id": "436/1",
+        "length": 256,
+        "feeds": "438/1",
+        "entity": 436,
+        "line": 1
+      },
+      {
+        "id": "436/2",
+        "length": 256,
+        "feeds": "438/2",
+        "entity": 436,
+        "line": 2
+      },
+      {
+        "id": "437/1",
+        "length": 256,
+        "feeds": "439/1",
+        "entity": 437,
+        "line": 1
+      },
+      {
+        "id": "437/2",
+        "length": 256,
+        "feeds": "439/2",
+        "entity": 437,
+        "line": 2
+      },
+      {
+        "id": "438/1",
+        "length": 128,
+        "end": "loader",
+        "entity": 438,
+        "line": 1
+      },
+      {
+        "id": "438/2",
+        "length": 128,
+        "end": "loader",
+        "entity": 438,
+        "line": 2
+      },
+      {
+        "id": "439/1",
+        "length": 128,
+        "end": "loader",
+        "entity": 439,
+        "line": 1
+      },
+      {
+        "id": "439/2",
+        "length": 128,
+        "end": "loader",
+        "entity": 439,
+        "line": 2
+      }
+    ],
+    "side_loads": [
+      {
+        "sender": "64/2",
+        "receiver": "65/1",
+        "side": "upstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "64/1",
+        "receiver": "65/1",
+        "side": "downstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "67/1",
+        "receiver": "66/2",
+        "side": "upstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "67/2",
+        "receiver": "66/2",
+        "side": "downstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "109/2",
+        "receiver": "110/1",
+        "side": "upstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "109/1",
+        "receiver": "110/1",
+        "side": "downstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "112/1",
+        "receiver": "111/2",
+        "side": "upstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "112/2",
+        "receiver": "111/2",
+        "side": "downstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "156/2",
+        "receiver": "157/1",
+        "side": "upstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "156/1",
+        "receiver": "157/1",
+        "side": "downstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "159/1",
+        "receiver": "158/2",
+        "side": "upstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "159/2",
+        "receiver": "158/2",
+        "side": "downstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "211/2",
+        "receiver": "212/1",
+        "side": "upstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "211/1",
+        "receiver": "212/1",
+        "side": "downstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "214/1",
+        "receiver": "213/2",
+        "side": "upstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "214/2",
+        "receiver": "213/2",
+        "side": "downstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "221/1",
+        "receiver": "220/2",
+        "side": "upstream",
+        "onto": "belt"
+      },
+      {
+        "sender": "221/2",
+        "receiver": "220/2",
+        "side": "downstream",
+        "onto": "belt"
+      },
+      {
+        "sender": "227/2",
+        "receiver": "228/1",
+        "side": "upstream",
+        "onto": "belt"
+      },
+      {
+        "sender": "227/1",
+        "receiver": "228/1",
+        "side": "downstream",
+        "onto": "belt"
+      },
+      {
+        "sender": "268/2",
+        "receiver": "269/1",
+        "side": "upstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "268/1",
+        "receiver": "269/1",
+        "side": "downstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "271/1",
+        "receiver": "270/2",
+        "side": "upstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "271/2",
+        "receiver": "270/2",
+        "side": "downstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "313/2",
+        "receiver": "314/1",
+        "side": "upstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "313/1",
+        "receiver": "314/1",
+        "side": "downstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "316/1",
+        "receiver": "315/2",
+        "side": "upstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "316/2",
+        "receiver": "315/2",
+        "side": "downstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "360/2",
+        "receiver": "361/1",
+        "side": "upstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "360/1",
+        "receiver": "361/1",
+        "side": "downstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "363/1",
+        "receiver": "362/2",
+        "side": "upstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "363/2",
+        "receiver": "362/2",
+        "side": "downstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "413/2",
+        "receiver": "414/1",
+        "side": "upstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "413/1",
+        "receiver": "414/1",
+        "side": "downstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "416/1",
+        "receiver": "415/2",
+        "side": "upstream",
+        "onto": "underground-exit"
+      },
+      {
+        "sender": "416/2",
+        "receiver": "415/2",
+        "side": "downstream",
+        "onto": "underground-exit"
+      }
+    ],
+    "splitters": [],
+    "drops": [
+      {
+        "inserter": 11,
+        "copy": 1,
+        "entity": 57,
+        "line": "56/1",
+        "spot": 128
+      },
+      {
+        "inserter": 12,
+        "copy": 1,
+        "entity": 61,
+        "line": "62/2",
+        "spot": 128
+      },
+      {
+        "inserter": 15,
+        "copy": 1,
+        "entity": 102,
+        "line": "101/1",
+        "spot": 128
+      },
+      {
+        "inserter": 16,
+        "copy": 1,
+        "entity": 106,
+        "line": "107/2",
+        "spot": 128
+      },
+      {
+        "inserter": 19,
+        "copy": 1,
+        "entity": 149,
+        "line": "148/1",
+        "spot": 128
+      },
+      {
+        "inserter": 20,
+        "copy": 1,
+        "entity": 153,
+        "line": "154/2",
+        "spot": 128
+      },
+      {
+        "inserter": 23,
+        "copy": 1,
+        "entity": 204,
+        "line": "203/1",
+        "spot": 128
+      },
+      {
+        "inserter": 24,
+        "copy": 1,
+        "entity": 208,
+        "line": "209/2",
+        "spot": 128
+      },
+      {
+        "inserter": 27,
+        "copy": 1,
+        "entity": 261,
+        "line": "260/1",
+        "spot": 128
+      },
+      {
+        "inserter": 28,
+        "copy": 1,
+        "entity": 265,
+        "line": "266/2",
+        "spot": 128
+      },
+      {
+        "inserter": 31,
+        "copy": 1,
+        "entity": 306,
+        "line": "305/1",
+        "spot": 128
+      },
+      {
+        "inserter": 32,
+        "copy": 1,
+        "entity": 310,
+        "line": "311/2",
+        "spot": 128
+      },
+      {
+        "inserter": 35,
+        "copy": 1,
+        "entity": 353,
+        "line": "352/1",
+        "spot": 128
+      },
+      {
+        "inserter": 36,
+        "copy": 1,
+        "entity": 357,
+        "line": "358/2",
+        "spot": 128
+      },
+      {
+        "inserter": 39,
+        "copy": 1,
+        "entity": 406,
+        "line": "405/1",
+        "spot": 128
+      },
+      {
+        "inserter": 40,
+        "copy": 1,
+        "entity": 410,
+        "line": "411/2",
+        "spot": 128
+      }
+    ],
+    "terminal_lanes": [
+      {
+        "line": "438/1",
+        "belt": 3,
+        "lane": 1,
+        "physical": 1
+      },
+      {
+        "line": "438/2",
+        "belt": 3,
+        "lane": 2,
+        "physical": 2
+      },
+      {
+        "line": "439/1",
+        "belt": 4,
+        "lane": 1,
+        "physical": 1
+      },
+      {
+        "line": "439/2",
+        "belt": 4,
+        "lane": 2,
+        "physical": 2
+      }
+    ],
+    "copies": 1,
+    "fallbacks": []
+  },
+  "chests": [
+    {
+      "type": "infinity-chest",
+      "id": 1,
+      "item_filter": [
+        {
+          "item_name": "supercapacitor",
+          "request_count": 100
+        }
+      ],
+      "remove_unfiltered_items": true,
+      "position": {
+        "x": -505.5,
+        "y": -980.5
+      }
+    },
+    {
+      "type": "infinity-chest",
+      "id": 2,
+      "item_filter": [
+        {
+          "item_name": "accumulator",
+          "request_count": 100
+        }
+      ],
+      "remove_unfiltered_items": true,
+      "position": {
+        "x": -505.5,
+        "y": -976.5
+      }
+    },
+    {
+      "type": "infinity-chest",
+      "id": 3,
+      "item_filter": [
+        {
+          "item_name": "supercapacitor",
+          "request_count": 100
+        }
+      ],
+      "remove_unfiltered_items": true,
+      "position": {
+        "x": -505.5,
+        "y": -972.5
+      }
+    },
+    {
+      "type": "infinity-chest",
+      "id": 4,
+      "item_filter": [
+        {
+          "item_name": "supercapacitor",
+          "request_count": 100
+        }
+      ],
+      "remove_unfiltered_items": true,
+      "position": {
+        "x": -504.5,
+        "y": -980.5
+      }
+    },
+    {
+      "type": "infinity-chest",
+      "id": 5,
+      "item_filter": [
+        {
+          "item_name": "accumulator",
+          "request_count": 100
+        }
+      ],
+      "remove_unfiltered_items": true,
+      "position": {
+        "x": -504.5,
+        "y": -976.5
+      }
+    },
+    {
+      "type": "infinity-chest",
+      "id": 6,
+      "item_filter": [
+        {
+          "item_name": "supercapacitor",
+          "request_count": 100
+        }
+      ],
+      "remove_unfiltered_items": true,
+      "position": {
+        "x": -504.5,
+        "y": -972.5
+      }
+    }
+  ],
+  "research": {
+    "profile": "probe",
+    "template": null,
+    "bonuses": {
+      "mining_drill_productivity_bonus": 0,
+      "inserter_stack_size_bonus": 3,
+      "bulk_inserter_capacity_bonus": 11,
+      "belt_stack_size_bonus": 3,
+      "recipes": {}
+    },
+    "base": {
+      "machines": [
+        {
+          "id": 1,
+          "recipe": "electromagnetic-science-pack",
+          "productivity": 175
+        },
+        {
+          "id": 2,
+          "recipe": "electromagnetic-science-pack",
+          "productivity": 175
+        },
+        {
+          "id": 3,
+          "recipe": "electromagnetic-science-pack",
+          "productivity": 175
+        },
+        {
+          "id": 4,
+          "recipe": "electromagnetic-science-pack",
+          "productivity": 175
+        },
+        {
+          "id": 5,
+          "recipe": "electromagnetic-science-pack",
+          "productivity": 175
+        },
+        {
+          "id": 6,
+          "recipe": "electromagnetic-science-pack",
+          "productivity": 175
+        },
+        {
+          "id": 7,
+          "recipe": "electromagnetic-science-pack",
+          "productivity": 175
+        },
+        {
+          "id": 8,
+          "recipe": "electromagnetic-science-pack",
+          "productivity": 175
+        },
+        {
+          "id": 9,
+          "recipe": "electromagnetic-science-pack",
+          "productivity": 175
+        },
+        {
+          "id": 10,
+          "recipe": "electromagnetic-science-pack",
+          "productivity": 175
+        },
+        {
+          "id": 11,
+          "recipe": "electromagnetic-science-pack",
+          "productivity": 175
+        },
+        {
+          "id": 12,
+          "recipe": "electromagnetic-science-pack",
+          "productivity": 175
+        },
+        {
+          "id": 13,
+          "recipe": "electromagnetic-science-pack",
+          "productivity": 175
+        },
+        {
+          "id": 14,
+          "recipe": "electromagnetic-science-pack",
+          "productivity": 175
+        },
+        {
+          "id": 15,
+          "recipe": "electromagnetic-science-pack",
+          "productivity": 175
+        },
+        {
+          "id": 16,
+          "recipe": "electromagnetic-science-pack",
+          "productivity": 175
+        }
+      ],
+      "drills": [],
+      "silos": [],
+      "inserters": [
+        {
+          "id": 1
+        },
+        {
+          "id": 2
+        },
+        {
+          "id": 3
+        },
+        {
+          "id": 4
+        },
+        {
+          "id": 5
+        },
+        {
+          "id": 6
+        },
+        {
+          "id": 7
+        },
+        {
+          "id": 8
+        },
+        {
+          "id": 9
+        },
+        {
+          "id": 10
+        },
+        {
+          "id": 11
+        },
+        {
+          "id": 12
+        },
+        {
+          "id": 13
+        },
+        {
+          "id": 14
+        },
+        {
+          "id": 15
+        },
+        {
+          "id": 16
+        },
+        {
+          "id": 17
+        },
+        {
+          "id": 18
+        },
+        {
+          "id": 19
+        },
+        {
+          "id": 20
+        },
+        {
+          "id": 21
+        },
+        {
+          "id": 22
+        },
+        {
+          "id": 23
+        },
+        {
+          "id": 24
+        },
+        {
+          "id": 25
+        },
+        {
+          "id": 26
+        },
+        {
+          "id": 27
+        },
+        {
+          "id": 28
+        },
+        {
+          "id": 29
+        },
+        {
+          "id": 30
+        },
+        {
+          "id": 31
+        },
+        {
+          "id": 32
+        },
+        {
+          "id": 33
+        },
+        {
+          "id": 34
+        },
+        {
+          "id": 35
+        },
+        {
+          "id": 36
+        },
+        {
+          "id": 37
+        },
+        {
+          "id": 38
+        },
+        {
+          "id": 39
+        },
+        {
+          "id": 40
+        }
+      ],
+      "belts": [
+        {
+          "id": 1
+        },
+        {
+          "id": 2
+        },
+        {
+          "id": 3
+        },
+        {
+          "id": 4
+        }
+      ]
+    }
+  }
+}

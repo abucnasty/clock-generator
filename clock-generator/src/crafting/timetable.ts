@@ -118,16 +118,35 @@ export function timetableRecordsOf(value: unknown): InserterTimetableRecord[] {
     if (!Array.isArray(value)) throw new Error("The simulator returned no timetable for this run.");
     timetableRecorders.made++;
     return value.map(entry => {
-        if (typeof entry?.id !== "string" || !Number.isSafeInteger(entry.first_tick) || !Array.isArray(entry.rows)
+        if (typeof entry?.id !== "string" || !Number.isSafeInteger(entry.first_tick)
             || !(entry.window_cycle_ticks === null || Number.isSafeInteger(entry.window_cycle_ticks) && entry.window_cycle_ticks > 0)) {
             throw new Error("The simulator returned an invalid inserter timetable.");
         }
         const record = new InserterTimetableRecord(0, entry.id);
         record.window_cycle_ticks = entry.window_cycle_ticks;
-        entry.rows.forEach((row: unknown, index: number) => {
-            if (!Array.isArray(row) || row.length !== 3 || !row.every(Number.isSafeInteger)) throw new Error("Invalid simulator timetable tick.");
-            record.push(entry.first_tick + index, row[0], row[1], row[2]);
-        });
+        if (Array.isArray(entry.runs)) {
+            let tick = entry.first_tick;
+            const period = record.window_cycle_ticks;
+            for (const run of entry.runs) {
+                if (!Array.isArray(run) || run.length !== 4 || !run.every(Number.isSafeInteger)) {
+                    throw new Error("Invalid simulator timetable run.");
+                }
+                const [count, bits, held, first] = run;
+                if (count < 1 || (period === null ? first !== -1 : first < 0 || first >= period)) {
+                    throw new Error("Invalid simulator timetable run.");
+                }
+                for (let offset = 0; offset < count; offset++) {
+                    record.push(tick++, bits, held, period === null ? -1 : (first + offset) % period);
+                }
+            }
+        } else if (Array.isArray(entry.rows)) {
+            entry.rows.forEach((row: unknown, index: number) => {
+                if (!Array.isArray(row) || row.length !== 3 || !row.every(Number.isSafeInteger)) throw new Error("Invalid simulator timetable tick.");
+                record.push(entry.first_tick + index, row[0], row[1], row[2]);
+            });
+        } else {
+            throw new Error("The simulator returned an invalid inserter timetable.");
+        }
         return record;
     });
 }

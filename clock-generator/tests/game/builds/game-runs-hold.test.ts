@@ -35,6 +35,7 @@ describe("the game's run of the recorded clock holds the target and recovers", (
     });
 
     test.each([
+        ["electromagnetic-science-480-clock-controls.json", "generated-one-copy"],
         ["productivity-module-80-chest-chain-clock-controls.json", "generated-one-copy"],
         ["utility-science-480-lds-foundry-chain-clock-controls.json", "generated-one-copy"],
     ])("%s: %s", holds);

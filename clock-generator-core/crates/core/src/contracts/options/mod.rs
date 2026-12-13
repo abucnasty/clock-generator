@@ -23,6 +23,10 @@ pub struct RunOptions {
     pub output_block_trace: Option<crate::output_block_trace::Request>,
     pub phase_crossings: Option<crate::phase_crossings::Request>,
     pub record_timetable: Option<bool>,
+    /// Attach the timetable for the recorded span only.
+    pub timetable_span_only: Option<bool>,
+    /// Judge a one-cycle endpoint inside a longer, whole-cycle solid run.
+    pub first_cycle_stability: Option<bool>,
     pub final_hand_drops: Option<String>,
     pub planning_key_counts: Option<bool>,
     /// Probe the original nonrepeating planning count on the actual warm-up boundaries.
@@ -51,7 +55,7 @@ pub struct RunOptions {
     pub record_histories: Option<bool>,
     /// The stock recorder is told after each tick of the span: its series are not kept (not compared), its lane asks are made
     pub machine_stock: Option<bool>,
-    /// Which series the stock recorder keeps (`StockDetail`): "hands" makes no lane ask
+    /// Which series the stock recorder keeps (`StockDetail`): hand-only and hand/input details make no lane ask
     pub stock_detail: Option<String>,
     /// The fuel each burner machine held over the span (`FuelLevelRecorder`, recording/fuel.rs): recorded where the member
     /// `fuel_levels` is asked too; it only reads, so the run is the same without it

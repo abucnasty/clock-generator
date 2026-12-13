@@ -1,7 +1,7 @@
 //! The maker log's one-copy timetable, sampled after the inserters update.
 //! Only the phase rule contributes a control read. The sleep scheduler asks separately.
 use crate::{config::Labels, world::{ControlKind, World, InserterPhase}};
-use serde::Serialize;
+use serde::{ser::SerializeSeq, Serialize, Serializer};
 
 const READ: u16 = 1;
 const READ_ON: u16 = 2;
@@ -23,7 +23,56 @@ pub struct Record {
     #[serde(skip)] held: f64,
     #[serde(skip)] pub(crate) read: u8,
 }
+/// Serialize the legacy rows, or compact runs of (length, bits, held, first position).
+pub struct Recording<'a>(pub &'a [Record], pub bool);
+
+impl Serialize for Recording<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if !self.1 {
+            return self.0.serialize(serializer);
+        }
+        let mut records = serializer.serialize_seq(Some(self.0.len()))?;
+        for record in self.0 {
+            if let Some(runs) = record.runs() {
+                #[derive(Serialize)]
+                struct Compact<'a> {
+                    id: &'a str,
+                    first_tick: i64,
+                    window_cycle_ticks: Option<i64>,
+                    runs: Vec<(usize, u16, u16, i64)>,
+                }
+                records.serialize_element(&Compact {
+                    id: &record.id,
+                    first_tick: record.first_tick,
+                    window_cycle_ticks: record.window_cycle_ticks,
+                    runs,
+                })?;
+            } else {
+                records.serialize_element(record)?;
+            }
+        }
+        records.end()
+    }
+}
+
 impl Record {
+    fn runs(&self) -> Option<Vec<(usize, u16, u16, i64)>> {
+        let mut runs: Vec<(usize, u16, u16, i64)> = Vec::new();
+        let mut next = self.rows.first().map(|&(_, _, position)| position);
+        for &(bits, held, position) in &self.rows {
+            let valid_position = self.window_cycle_ticks.map_or(position == -1, |period| (0..period).contains(&position));
+            if Some(position) != next || !valid_position {
+                return None;
+            }
+            next = Some(self.window_cycle_ticks.map_or(-1, |period| (position + 1) % period));
+            match runs.last_mut() {
+                Some((count, last_bits, last_held, _)) if *last_bits == bits && *last_held == held => *count += 1,
+                _ => runs.push((1, bits, held, position)),
+            }
+        }
+        Some(runs)
+    }
+
     pub fn of(world: &World, labels: &Labels) -> Vec<Self> {
         world.inserters.iter().zip(&labels.inserters).map(|(hand, (id, _))| Record {
             id: id.clone(), first_tick: -1, window_cycle_ticks: None, rows: Vec::new(),

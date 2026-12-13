@@ -56,8 +56,10 @@ struct Machine<'a, const RUNS: bool> {
     #[serde(skip_serializing_if = "Option::is_none")]
     fuel: Option<Option<Series<'a, RUNS>>>,
     status: Series<'a, RUNS>,
-    products_finished: Series<'a, RUNS>,
-    crafts_started: Series<'a, RUNS>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    products_finished: Option<Series<'a, RUNS>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    crafts_started: Option<Series<'a, RUNS>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     fluid_produced: Option<Series<'a, RUNS>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -111,8 +113,8 @@ impl<'a, const RUNS: bool> From<&'a crate::stock::Stock> for Stock<'a, RUNS> {
                     .map(|(_, v)| Some(numbers(v)))
                     .or_else(|| st.full().then_some(None)),
                 status: Series(Samples::Names(&m.status, machine_status_name)),
-                products_finished: numbers(&m.products_finished),
-                crafts_started: numbers(&m.crafts_started),
+                products_finished: (st.detail != "hand-inputs").then(|| numbers(&m.products_finished)),
+                crafts_started: (st.detail != "hand-inputs").then(|| numbers(&m.crafts_started)),
                 fluid_produced: m.fluid_produced.as_ref().map(numbers),
                 results_placed: m.results_placed.as_ref().map(numbers),
                 fuel_taken: m.fuel.as_ref().map(|(taken, _)| numbers(taken)),
@@ -396,8 +398,10 @@ pub fn stock_as_periods(s: &crate::stock::Stock) -> Value {
         // runs of the recorded values first, then a name's code a run (not a tick)
         let status: Vec<(Val, u64)> = runs_by(&m.status).into_iter().map(|(x, n)| (names.code(machine_status_name(x)), n)).collect();
         o.insert("status".into(), periodic_series(&status));
-        o.insert("products_finished".into(), numbers(&m.products_finished));
-        o.insert("crafts_started".into(), numbers(&m.crafts_started));
+        if s.detail != "hand-inputs" {
+            o.insert("products_finished".into(), numbers(&m.products_finished));
+            o.insert("crafts_started".into(), numbers(&m.crafts_started));
+        }
         if let Some(v) = &m.fluid_produced {
             o.insert("fluid_produced".into(), numbers(v));
         }

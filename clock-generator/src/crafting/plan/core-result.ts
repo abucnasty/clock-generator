@@ -112,6 +112,7 @@ export function membersAsked(options: RunOptions, unread = false, periodicStock 
         ...(options.machine_stock === true && { stock: true, ...(periodicStock ? { stock_periods: true } : { stock_runs: true }) }),
         ...(options.fuel_levels === true && { fuel_levels: true }),
         ...(options.timeline_recording !== undefined && { timeline_recording: true }),
+        ...(options.record_timetable === true && options.timetable_span_only === true && { timetable_runs: true }),
         ...(options.raw_transfers === true && { transfers: true }) };
 }
 
@@ -985,6 +986,7 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
         ...(options.record_timetable && { timetable: timetableRecordsOf(answer.timetable) }),
         clock_tick_at_start: fields.clock_tick_at_start,
         every_clock_runs_through: fields.every_clock_runs_through,
+        ...(answer.first_cycle_stability !== undefined && { first_cycle_stability: decoded(answer.first_cycle_stability) }),
         ...(options.final_hand_drops && { final_hand_drops: answer.final_hand_drops }),
         entity_registry: registry,
         target_production_rate,
