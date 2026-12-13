@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { describe, expect, test } from "vitest";
 import { COPIES, layoutOf } from "./cases";
+import { expectedRecordedLines } from "./pck-audit";
 import { PCK_COPIES, TIER_STEP } from "./pck-cases";
 import { dropLinesOf, loadKept, RECORDINGS_DIR, replay } from "./recording";
 import { replayTier } from "./tier-replay";
@@ -40,10 +41,11 @@ for (const copy of PCK_COPIES) {
         expect(recording.belt_stack_size).toBe(copy.beltStackSizeBonus + 1);
         expect(recording.drop_lines).toEqual(dropLinesOf(copy));
         expect(recording.rows.length).toBe(copy.ticks + 1);
-        const layout = layoutOf(copy);
-        expect(new Map(recording.lines)).toEqual(new Map(layout.lines.map(line => [line.id, line.length])));
+        const lengths = expectedRecordedLines(copy);
+        expect(recording.lines).toHaveLength(lengths.size);
+        expect(new Map(recording.lines)).toEqual(lengths);
         const difference = copy.tier === "turbo" ? replay(copy, recording)
-            : replayTier(layout, recording, TIER_STEP[copy.tier]);
+            : replayTier(copy.layout, recording, TIER_STEP[copy.tier]);
         expect(difference).toBeNull();
     });
 }

@@ -1,4 +1,5 @@
-import { PCK_WARMUP, PckCopy } from "./pck-cases";
+import { TUNNEL_LINE_LENGTH_A_TILE } from "../../../../src/entities/belt/join/join-rules";
+import { PCK_WARMUP, type PckCopy } from "./pck-cases";
 import type { JoinInfo, KeptCopy } from "./recording";
 
 export interface InserterTrace {
@@ -11,14 +12,38 @@ export interface InserterTrace {
     supply: number;
 }
 
+function unusedExitLines(copy: PckCopy): string[] {
+    const lines: string[] = [];
+    for (const entity of copy.entities) {
+        if (entity.type !== "output" || !entity.name.endsWith("underground-belt")) continue;
+        const tile = `${Math.floor(entity.x)},${Math.floor(entity.y)}`;
+        lines.push(`${tile}/3`, `${tile}/4`);
+    }
+    return lines;
+}
+
+/** Factorio 2.1.24 reports two additional, unused lines on each underground exit. */
+export function expectedRecordedLines(copy: PckCopy): Map<string, number> {
+    const lengths = new Map(copy.layout.lines.map(line => [line.id, line.length]));
+    for (const line of unusedExitLines(copy)) lengths.set(line, TUNNEL_LINE_LENGTH_A_TILE);
+    return lengths;
+}
+
 export function checkPckSetup(copy: PckCopy, own: JoinInfo["copies"][number], kept: KeptCopy, trace: InserterTrace[], lastTick: number): string[] {
     const issues: string[] = [];
     const check = (ok: boolean, message: string) => { if (!ok) issues.push(`${copy.name}: ${message}`); };
     check(own.built === copy.entities.length, `built ${own.built ?? 0} of ${copy.entities.length} entities`);
     const lengths = new Map(kept.lines);
-    check(lengths.size === copy.layout.lines.length, `read ${lengths.size} of ${copy.layout.lines.length} transport lines`);
-    for (const line of copy.layout.lines) {
-        check(lengths.get(line.id) === line.length, `line_length ${line.id}: ${lengths.get(line.id)} (expected ${line.length})`);
+    const expected = expectedRecordedLines(copy);
+    check(kept.lines.length === expected.size, `read ${kept.lines.length} of ${expected.size} transport lines`);
+    for (const [line, length] of expected) {
+        check(lengths.get(line) === length, `line_length ${line}: ${lengths.get(line)} (expected ${length})`);
+    }
+    const unused = new Set(unusedExitLines(copy));
+    for (const [index, [line]] of kept.lines.entries()) {
+        if (!unused.has(line)) continue;
+        const tick = kept.rows.findIndex(row => row.some(([lineIndex]) => lineIndex === index));
+        check(tick === -1, `unused exit line ${line} contains a stack at tick ${tick}`);
     }
     for (const stream of copy.streams) {
         const read = own.streams.find(s => s.line === stream.line);

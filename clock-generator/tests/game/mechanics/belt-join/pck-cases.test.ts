@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { GAP, SIDE_LOAD_POINT, STRAIGHT_LINE_LENGTH, TILE_MIDDLE } from "../../../../src/entities/belt/join/join-rules";
 import { COPIES, layoutOf } from "./cases";
+import { checkPckSetup, type InserterTrace } from "./pck-audit";
 import { PCK_COPIES, TIER_STEP, type PeriodicInserter } from "./pck-cases";
+import type { JoinInfo, KeptCopy } from "./recording";
 import { joinRun } from "./run-config";
 import { replayTier } from "./tier-replay";
 
@@ -45,6 +47,61 @@ function mergedTurboArrivals(back: PeriodicInserter, front: PeriodicInserter): n
     }
     return arrivals.sort((a, b) => a - b);
 }
+
+function exitRecording(name: string, exitTiles: string[]) {
+    const copy = PCK_COPIES.find(c => c.name === name)!;
+    const lastTick = 125;
+    const own: JoinInfo["copies"][number] = {
+        name, built: copy.entities.length, pieces: [], actions: [],
+        streams: copy.streams.map(stream => ({ line: stream.line, done: [stream.first], failed: [] })),
+        inserters: copy.inserters.map(arm => ({
+            name: arm.name, hand: arm.hand, quality: "legendary", override: arm.override ?? 0,
+            pickup_target: arm.pickup, drop_target: arm.dropLine.split("/")[0], unpowered_ticks: [],
+            refills: [{ t: arm.first, requested: arm.swings * arm.hand, inserted: arm.swings * arm.hand }],
+        })),
+    };
+    const trace: InserterTrace[] = copy.inserters.flatMap(arm => Array.from({ length: lastTick + 1 }, (_, t) => ({
+        t, copy: name, inserter: arm.name, held_stack: { count: t > arm.first ? arm.hand : 0 },
+        status: 1, status_name: "working", supply: 0,
+    })));
+    const kept: KeptCopy = {
+        name, factorio: "2.1.24", belt_stack_size: 4, ends: [],
+        lines: [
+            ...copy.layout.lines.map((line): [string, number] => [line.id, line.length]),
+            ...exitTiles.flatMap((tile): [string, number][] => [[`${tile}/3`, 256], [`${tile}/4`, 256]]),
+        ],
+        put_ons: copy.inserters.map(arm => [arm.first + 5, arm.dropLine, 96, 1]),
+        rows: Array.from({ length: lastTick + 1 }, () => []),
+    };
+    return { kept, check: () => checkPckSetup(copy, own, kept, trace, lastTick) };
+}
+
+describe("Piece 6 setup audit for underground exits", () => {
+    test.each([
+        { name: "pck-lone-exit-empty", tiles: ["5,4"] },
+        { name: "pck-four-exits-other-empty", tiles: ["5,4", "14,4", "23,4", "32,4"] },
+    ])("$name accepts both empty underground lines for each exit", ({ name, tiles }) => {
+        expect(exitRecording(name, tiles).check()).toEqual([]);
+    });
+
+    test("rejects an unexpected extra transport line", () => {
+        const { kept, check } = exitRecording("pck-lone-exit-empty", ["5,4"]);
+        kept.lines.push(["5,4/5", 256]);
+        expect(check()).toEqual(["pck-lone-exit-empty: read 27 of 26 transport lines"]);
+    });
+
+    test.each(["5,4/3", "5,4/4"])("rejects the wrong length for %s", line => {
+        const { kept, check } = exitRecording("pck-lone-exit-empty", ["5,4"]);
+        kept.lines.find(([id]) => id === line)![1] = 128;
+        expect(check()).toEqual([`pck-lone-exit-empty: line_length ${line}: 128 (expected 256)`]);
+    });
+
+    test.each(["5,4/3", "5,4/4"])("rejects a stack on %s at any sampled tick", line => {
+        const { kept, check } = exitRecording("pck-lone-exit-empty", ["5,4"]);
+        kept.rows[125].push([kept.lines.findIndex(([id]) => id === line), 128]);
+        expect(check()).toEqual([`pck-lone-exit-empty: unused exit line ${line} contains a stack at tick 125`]);
+    });
+});
 
 describe("Piece 6 recording matrix", () => {
     test("allocates the exact matrix to separate force settings and limits audit ticks", () => {
