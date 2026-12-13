@@ -32,6 +32,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Changed
 
+- generation: disturbance trials on long window cycles bound the stop wait and the recovery and hold horizons in ticks, not window cycles
 - execution: distinguish discrete repeat states and support opt-in whole-bin judging and orbit-sized loss holds
 - simulation: hold an empty hand while its producer’s fluid output is full
 - build: the core builds with Rust 1.100.1

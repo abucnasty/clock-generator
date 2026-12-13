@@ -42,6 +42,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ### Changed
 - generation: shorter verified enable windows reduce inserter wake-ups on more builds
 - generation: skip output swing counts that overfill isolated turbo buffer belts
+- generation: judge recovery faster on long window cycles
 - ui: pasted blueprints show when inserters drop onto or pick up from the ground
 - ui: recognize belt lanes draining through a loader into a voiding infinity chest
 - generation: generate clocks with timed outputs and supply inserters faster on long window cycles
