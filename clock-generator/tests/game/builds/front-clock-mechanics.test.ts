@@ -2,8 +2,12 @@ import { rateDecimal } from "../../../src/config/setpoint-rate";
 import {describe, expect, test} from "vitest";
 import {expectRunIsConsistent} from "../helpers/fixture-mechanics";
 import {FRONT_GENERATED} from "./front-clock-cases";
-import {frontClockConfig, FrontClockCase, frontEntranceClockCases, frontExitClockCases} from "./front-clock-fixtures";
+import {Config} from "../../../src/config";
+import {Recording, RecordingSchema} from "../../../src/verification/recording";
+import {frontClockConfig, FrontClockCase, frontClockScaffold, frontClockScenario, frontEntranceClockCases, frontExitClockCases}
+    from "./front-clock-fixtures";
 import {readControls, runHolds, RunControls} from "./clock-controls";
+import {assertPickupClockHardware} from "./pickup-clock-speed-hardware";
 
 /**
  * The front underground entrance and exit family (`front-clock-fixtures.ts`, turbo: 8 entrance clocks and 4 exit clocks),
@@ -76,5 +80,83 @@ describe("the recorded clock controls of the front fixtures", () => {
             expect(variants.map(variant => variant.name), name).toContain(name);
             expect(path.length, name).toBeGreaterThan(10);
         }
+    });
+});
+
+type LaneEndKind = "dead_end" | "infinite";
+
+/**
+ * A recording as Sidecar exports the config's build: the input belt's lanes end in `inputLaneEnd`, the output belt carries
+ * no lane end (Sidecar reports lane ends for pickup belts only), and Sidecar numbers the input belt 1 and the output belt 2.
+ */
+function sidecarRecording(config: Config, inputLaneEnd: LaneEndKind): Recording {
+    const machine = config.machines[0];
+    const input = config.inserters.find(inserter => inserter.source.type === "belt" && inserter.sink.type === "machine")!;
+    const output = config.inserters.find(inserter => inserter.source.type === "machine")!;
+    if (input.source.type !== "belt" || output.sink.type !== "belt") throw new Error("Expected a belt input and a belt output");
+    const inputBelt = config.belts.find(belt => belt.id === input.source.id)!;
+    const outputBelt = config.belts.find(belt => belt.id === output.sink.id)!;
+    const stack = outputBelt.lanes[0].stack_size;
+    const inputRef = {source: {type: "belt", id: 1, near_lane: input.source.near_lane, pickup_length: input.source.pickup_length,
+        pickup_layout: input.source.pickup_layout}, sink: {type: "machine", id: 1}, stack_size: input.stack_size};
+    const outputRef = {source: {type: "machine", id: 1}, sink: {type: "belt", id: 2}, stack_size: output.stack_size};
+    return RecordingSchema.parse({
+        format: "clock-generator-recording", version: 1, start_game_tick: 0, sample_count: 3,
+        config: {
+            machines: [{id: 1, recipe: machine.recipe, crafting_speed: machine.crafting_speed, productivity: machine.productivity}],
+            inserters: [inputRef, outputRef],
+            belts: [
+                {id: 1, type: inputBelt.type, flow_direction: 0, lanes: inputBelt.lanes.map(({ingredient, stack_size}) =>
+                    ({ingredient, stack_size, lane_end: {kind: inputLaneEnd}}))},
+                {id: 2, type: outputBelt.type, lanes: outputBelt.lanes.map(({ingredient, stack_size}) => ({ingredient, stack_size}))},
+            ],
+            chests: [],
+        },
+        inserters: [
+            {...inputRef, id: 1, name: "stack-inserter", samples: {held_count: [0, 0, 0], held_item: [[0, ""]], status: [[0, "working"]]}},
+            {...outputRef, id: 2, name: "stack-inserter", drop_lane: {index: 1, length: 1},
+                samples: {held_count: [2 * stack, stack, 0], held_item: [[0, config.setpoint.item]], status: [[0, "working"]]}},
+        ],
+        machines: [{id: 1, name: machine.prototype, recipe: machine.recipe, samples: {status: [[0, "working"]], crafting_progress: [0, 0, 0],
+            bonus_progress: [0, 0, 0], products_finished: [0, 0, 0], inputs: {}, outputs: {}}}],
+    });
+}
+
+const lanesEnd = (config: Config, kind: LaneEndKind) =>
+    config.belts.every(belt => belt.lanes.every(lane => lane.lane_end?.kind === kind));
+
+describe("the native setup audit of the front clocks: the input belt's lane ends", () => {
+    // the front exit's inserter stands on the exit's output tile, so Sidecar exports its lanes as dead ends whatever the config says
+    test.each(frontExitClockCases(false).map(variant => variant.name))("%s: the moving config passes on the backed-up exit", async name => {
+        const variant = frontExitClockCases(false).find(it => it.name === name)!;
+        const scenario = frontClockScenario(variant);
+        const config = await frontClockConfig(variant);
+        expect(lanesEnd(config, "infinite")).toBe(true);
+        const recording = sidecarRecording(config, "dead_end");
+        expect(recording.config.belts[0].lanes).toEqual([
+            {ingredient: "accumulator", stack_size: 4, lane_end: {kind: "dead_end"}},
+            {ingredient: "supercapacitor", stack_size: 4, lane_end: {kind: "dead_end"}},
+        ]);
+        (scenario.assertHardware ?? assertPickupClockHardware)(recording, config, frontClockScaffold(variant));
+        // the check leaves the moving config as it was
+        expect(lanesEnd(config, "infinite")).toBe(true);
+    });
+
+    test.each(frontExitClockCases(false).map(variant => variant.name))("%s: a moving recording of the exit is refused", async name => {
+        const variant = frontExitClockCases(false).find(it => it.name === name)!;
+        const scenario = frontClockScenario(variant);
+        const config = await frontClockConfig(variant);
+        expect(() => (scenario.assertHardware ?? assertPickupClockHardware)(sidecarRecording(config, "infinite"), config,
+            frontClockScaffold(variant))).toThrow();
+    });
+
+    test("a moving entrance still requires moving lanes in the game", async () => {
+        const variant = frontEntranceClockCases("different-items").find(it => !it.backed && !it.mirrored)!;
+        const scenario = frontClockScenario(variant);
+        const config = await frontClockConfig(variant);
+        const check = (kind: LaneEndKind) => (scenario.assertHardware ?? assertPickupClockHardware)(sidecarRecording(config, kind),
+            config, frontClockScaffold(variant));
+        check("infinite");
+        expect(() => check("dead_end")).toThrow();
     });
 });
