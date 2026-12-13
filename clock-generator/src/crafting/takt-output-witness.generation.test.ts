@@ -4,8 +4,10 @@ import { beforeAll, expect, it, vi } from "vitest";
 import { decompressed } from "../../tests/committed-data.cjs";
 import { parseConfig } from "../config/loader";
 import type { Config } from "../config/schema";
+import { windowDeciderCount } from "./alternatives";
 import { clockIdentity } from "./clock-identity";
 import * as losses from "./disturbance-trial";
+import { withNetwork } from "./inserter-counters";
 import * as trial from "./trial";
 import { withTickLedger, type TickLedgerCount } from "./tick-ledger";
 import { MAKER_REASON_CODES, withMakerLog, type MakerLogEvent } from "./maker-log";
@@ -14,62 +16,112 @@ import { generateClockAlternatives, runTaktWitnessTask } from "./generate-bluepr
 import { entityRouteProblems, quiet } from "./generate-blueprint-test-helpers";
 import { withoutOutsideSupply } from "../config/outside-supply";
 import { checkTaktRecordedAllowance, checkTaktWitnessLedger } from "./plan/takt-output-hands";
+import { withRunMemo } from "./plan/run-memo";
+import { fractionalSwingsOf, unclockedRun } from "./plan/unclocked-run";
+import { markMachineOutputShares, markPlannedWithFractionalSwings } from "./sequence/cycle/output-cycle";
 
 const item = "supercapacitor";
 const outputIds = ["inserter:7", "inserter:11", "inserter:21", "inserter:24"];
 const hands = [248, 236, 236, 248];
 let config: Config;
+let generated: ReturnType<typeof generateClockAlternatives>;
+let ticks: TickLedgerCount | undefined;
+let outcomes: ReturnType<typeof losses.withEveryTrialCounted>[];
 
 beforeAll(async () => {
-    config = await parseConfig(decompressed(path.join(__dirname, "fixtures", "takt-output-only.json.zst")));
-});
-
-it("qualifies the timed outputs over 40 bins, 12 starts and the full recovery matrix", () => {
+    const fixture = await parseConfig(decompressed(path.join(__dirname, "fixtures", "takt-output-only.json.zst")));
+    config = { ...fixture, setpoint: { ...fixture.setpoint, items_per_second: 87.27272727272727 } };
     const check = vi.spyOn(losses, "withEveryTrialCounted");
     try {
-        let ticks: TickLedgerCount | undefined;
-        const generated = withTickLedger(count => { ticks = count; },
+        generated = withTickLedger(count => { ticks = count; },
             () => generateClockAlternatives(config, { logger: quiet }));
-        expect(ticks?.rows.filter(row => row.purpose === "no_purpose")).toEqual([]);
-        const selected = generated.alternatives[generated.selected_index];
-        expect(selected, JSON.stringify(generated.not_made)).toMatchObject({
-            id: "takt_batches_observed_witness", maker: "takt-witness", verdict: "stable",
-            assessment: { holds: true, disturbance_trial: { survives: true, on_copies: { survives: true } } },
-        });
-        expect(generated.alternatives.filter(clock => clock.maker !== "takt-witness")).toHaveLength(3);
-        const { result } = selected;
-        expect(result.simulation_duration.ticks).toBe(10648);
-        expect(result.stability_check).toMatchObject({ actual_output_items: 15488, expected_output_items: 15488,
-            as_built: { holds: true, start_phases_checked: 12 } });
-        expect(Object.keys(result.clock_windows).sort()).toEqual(Array.from({ length: 20 }, (_, i) => `inserter:${i + 6}`).sort());
-        expect(result.output_witness).toMatchObject({ settled_bins: 40,
-            start_shifts: Array.from({ length: 12 }, (_, i) => i * 887),
-            terminal: expect.arrayContaining(outputIds.map((inserter, index) => ({
-                inserter, item, hands: hands[index], items: 16 * hands[index],
-            }))) });
-        const feeds = Object.entries(result.always_on_reasons ?? {}).filter(([, reason]) => reason.kind === "output-witness");
-        expect(feeds).toEqual([]);
-        expect(entityRouteProblems(withoutOutsideSupply(config), result, selected.id)).toEqual([]);
-
-        const outcomes = check.mock.results.flatMap(record => record.type === "return" && record.value.bin_ticks === 10648
+        outcomes = check.mock.results.flatMap(record => record.type === "return" && record.value.bin_ticks === 10648
             && record.value.expected_per_bin === 15488 ? [record.value] : []);
-        const undisturbed = outcomes.filter(outcome => outcome.loss.kind === "none");
-        const cuts = outcomes.filter(outcome => outcome.loss.kind !== "none");
-        expect(undisturbed).toHaveLength(3);
-        expect(cuts).toHaveLength(15);
-        for (const outcome of [...undisturbed, ...cuts]) {
-            expect(outcome.recovers).toBe(true);
-            expect(outcome.trials).toHaveLength(outcome.loss.kind === "none" ? 1 : 16);
-            expect(outcome.trials.every(trial => trial.recovers)).toBe(true);
-        }
-        const onSharedLanes = cuts.filter(outcome => outcome.trials[0]?.copies !== undefined);
-        expect(onSharedLanes.reduce((sum, outcome) => sum + outcome.trials.length, 0)).toBe(160);
-        expect(cuts.reduce((sum, outcome) => sum + outcome.trials.length, 0)).toBe(240);
-        const windowSha = createHash("sha256").update(JSON.stringify(result.clock_windows)).digest("hex");
-        console.log(`${selected.id}: 40 settled bins; 12 starts; 240 recovered losses; 3 undisturbed checks; windows SHA-256 ${windowSha}`);
     } finally {
         check.mockRestore();
     }
+});
+
+it("qualifies the timed outputs over 40 bins, 12 starts and the full recovery matrix", () => {
+    expect(ticks?.rows.filter(row => row.purpose === "no_purpose")).toEqual([]);
+    const selected = generated.alternatives[generated.selected_index];
+    expect(selected, JSON.stringify(generated.not_made)).toMatchObject({
+        id: "takt_batches_observed_witness", maker: "takt-witness", verdict: "stable",
+        assessment: { holds: true, disturbance_trial: { survives: true, on_copies: { survives: true } } },
+    });
+    expect(generated.alternatives.filter(clock => clock.maker !== "takt-witness")).toHaveLength(3);
+    const { result } = selected;
+    expect(result.simulation_duration.ticks).toBe(10648);
+    expect(result.stability_check).toMatchObject({ actual_output_items: 15488, expected_output_items: 15488,
+        as_built: { holds: true, start_phases_checked: 12 } });
+    expect(Object.keys(result.clock_windows).sort()).toEqual(Array.from({ length: 20 }, (_, i) => `inserter:${i + 6}`).sort());
+    expect(result.output_witness).toMatchObject({ settled_bins: 40,
+        start_shifts: Array.from({ length: 12 }, (_, i) => i * 887),
+        terminal: expect.arrayContaining(outputIds.map((inserter, index) => ({
+            inserter, item, hands: hands[index], items: 16 * hands[index],
+        }))) });
+    const feeds = Object.entries(result.always_on_reasons ?? {}).filter(([, reason]) => reason.kind === "output-witness");
+    expect(feeds).toEqual([]);
+    expect(entityRouteProblems(withoutOutsideSupply(config), result, selected.id)).toEqual([]);
+
+    const undisturbed = outcomes.filter(outcome => outcome.loss.kind === "none");
+    const cuts = outcomes.filter(outcome => outcome.loss.kind !== "none");
+    expect(undisturbed).toHaveLength(3);
+    expect(cuts).toHaveLength(15);
+    for (const outcome of [...undisturbed, ...cuts]) {
+        expect(outcome.recovers).toBe(true);
+        expect(outcome.trials).toHaveLength(outcome.loss.kind === "none" ? 1 : 16);
+        expect(outcome.trials.every(trial => trial.recovers)).toBe(true);
+    }
+    const onSharedLanes = cuts.filter(outcome => outcome.trials[0]?.copies !== undefined);
+    expect(onSharedLanes.reduce((sum, outcome) => sum + outcome.trials.length, 0)).toBe(160);
+    expect(cuts.reduce((sum, outcome) => sum + outcome.trials.length, 0)).toBe(240);
+    const windowSha = createHash("sha256").update(JSON.stringify(result.clock_windows)).digest("hex");
+    console.log(`${selected.id}: 40 settled bins; 12 starts; 240 recovered losses; 3 undisturbed checks; windows SHA-256 ${windowSha}`);
+});
+
+it("compiles the same timed-output witness for the exact 960/11 setpoint", () => {
+    const exactConfig = { ...config, setpoint: { ...config.setpoint, items_per_second: { numerator: 960, denominator: 11 } } };
+    const exactWitness = withRunMemo(() =>
+        witness.outputWitnessClock(unclockedRun(withoutOutsideSupply(exactConfig), { logger: quiet }), { logger: quiet }));
+    const compiled = exactWitness.compiled;
+    const numeric = generated.alternatives[generated.selected_index];
+
+    if (!compiled) throw new Error("The exact witness did not compile");
+    expect(compiled.simulation_duration.ticks).toBe(10648);
+    expect(compiled.simulation_duration.ticks).toBe(numeric.result.simulation_duration.ticks);
+    expect(compiled.stability_check).toMatchObject({ actual_output_items: 15488, expected_output_items: 15488 });
+    const { as_built } = compiled.stability_check;
+    // Listing fills in the exported decider network on the simulation's counters.
+    expect({
+        ...compiled.stability_check,
+        ...(as_built?.counters && { as_built: {
+            ...as_built, counters: withNetwork(as_built.counters, compiled.blueprint, windowDeciderCount(compiled.blueprint)),
+        } }),
+    }).toEqual(numeric.result.stability_check);
+    expect(compiled.clock_windows).toEqual(numeric.result.clock_windows);
+    expect(compiled.output_witness).toEqual(numeric.result.output_witness);
+    expect(compiled.output_witness?.feed_gates?.wake_ups_per_minute).toBeCloseTo(4744.440270473328, 9);
+
+    // The export prints the exact setpoint on the blueprint and the main clock's description.
+    const blueprint = numeric.result.blueprint;
+    const clockDescription = `Clock for [item=${item}] 87.273/s.`;
+    expect(blueprint.description).toContain("Setpoint: 87.273 ");
+    expect(blueprint.entities.filter(entity => entity.player_description?.startsWith(clockDescription))).toHaveLength(1);
+    expect(compiled.blueprint).toEqual({
+        ...blueprint,
+        description: blueprint.description!.replace("Setpoint: 87.273 ", "Setpoint: 960/11 "),
+        entities: blueprint.entities.map(entity => entity.player_description?.startsWith(clockDescription) ? {
+            ...entity, player_description: entity.player_description.replace(clockDescription, `Clock for [item=${item}] 960/11/s.`),
+        } : entity),
+    });
+});
+
+it("keeps both swing options when no exact window cycle is passed", () => {
+    const plan = { ...generated.alternatives[generated.selected_index].result.output_cycle_plan };
+    markPlannedWithFractionalSwings(plan);
+    markMachineOutputShares(plan, true);
+    expect(fractionalSwingsOf(plan)).toEqual({ fractional_swings: true, equal_output_shares: true });
 });
 
 it("keeps the holding 80/s clock and the forced one-swing refusal without attempting a witness", () => {

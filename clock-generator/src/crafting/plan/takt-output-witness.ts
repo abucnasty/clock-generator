@@ -255,7 +255,7 @@ export function outputWitnessClock(plan: UnclockedRun, options: GenerateClockOpt
     if (exported.some(item => item.filler_ids.some(id => !outputs.has(id) && !auxiliary.has(id)))) {
         return witnessRefusal("The build exports an item outside the verified output routes.");
     }
-    const swings = fractionalSwingsOf(own.run.output_cycle_plan, exact_ticks);
+    const swings = fractionalSwingsOf(own.run.output_cycle_plan);
     const recording = { ...swings, machine_stock: true, factorio_states: false,
         timeline_recording: { window_cycle_ticks: period, max_ticks: 0 } } as const;
     const audit = (stage: "planning" | "replay", replay: TrialRun, driven: Map<string, OpenRange[]>, firstCycle: number, cycles: number, shift = 0) => {
@@ -693,10 +693,10 @@ function compileSupplyWindows(witness: Witness, supply: SupplyInputs, final: Map
     audit: (run: TrialRun, driven: Map<string, OpenRange[]>, cycles: number, shift: number, firstCycle?: number) => void): BlueprintGenerationResult | undefined {
     const { plan, options, terminal, result } = witness;
     const { config, logger, run } = plan;
-    const { ticks: period, exact_ticks } = run.duration;
+    const period = run.duration.ticks;
     const { master, outputMasks, drafts, terminalInputs, drainedCycles, drainedStock, referenceWakes, candidates } = supply;
     const ends = inserterEnds(config);
-    const swings = fractionalSwingsOf(run.output_cycle_plan, exact_ticks);
+    const swings = fractionalSwingsOf(run.output_cycle_plan);
     const record = { ...swings, machine_stock: true, stock_detail: "full", factorio_states: false, record_timetable: true,
         without_transitions: true, record_histories: false, timeline_recording: { window_cycle_ticks: period, max_ticks: 0 } } as const;
     // Long checks read stock rather than transfer history.
