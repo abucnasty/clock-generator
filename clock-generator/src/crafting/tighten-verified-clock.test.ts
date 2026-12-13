@@ -152,8 +152,15 @@ it("tightens only the edges that moved when proving the zero-wake margin", () =>
     expect(marginOf(baseline, edited, 32)).toEqual({
         "inserter:1": [{ start: 5, end: 9 }, { start: 12, end: 17 }, { start: 24, end: 28 }],
     });
-    expect(marginOf({ "inserter:1": [{ start: 0, end: 1 }, { start: 5, end: 7 }] },
-        { "inserter:1": [{ start: 0, end: 0 }, { start: 5, end: 7 }] }, 8)).toBeNull();
+    expect(marginOf({ "inserter:1": [{ start: 1, end: 2 }, { start: 5, end: 7 }] },
+        { "inserter:1": [{ start: 1, end: 1 }, { start: 5, end: 7 }] }, 8)).toBeNull();
+});
+
+it("unwraps a closing margin and rejects a split within a wrapped window", () => {
+    const baseline = { "inserter:1": [{ start: 0, end: 3 }, { start: 26, end: 31 }] };
+    expect(marginOf(baseline, { "inserter:1": [{ start: 0, end: 0 }, { start: 26, end: 31 }] }, 32))
+        .toEqual({ "inserter:1": [{ start: 26, end: 31 }] });
+    expect(marginOf(baseline, { "inserter:1": [{ start: 1, end: 3 }, { start: 26, end: 30 }] }, 32)).toBeNull();
 });
 
 it.each([-1, 1, 0])("requires both edited-group shifts to hold (failed shift %s)", async failed => {
@@ -239,7 +246,7 @@ describe("stock-guided proposals", () => {
     const period = 32;
     const ids = ["inserter:6", "inserter:8"];
     const windows = [{ start: 1, end: 13 }, { start: 17, end: 29 }];
-    const seriesOf = (id: string, delay: number, ranges = windows): InserterHandSeries => {
+    const seriesOf = (id: string, delay: number, ranges = windows, sleep_at_close = false): InserterHandSeries => {
         const series = { ...trace(Array<number>(period * 3).fill(0)), inserter_id: id };
         series.factorio_state.fill(State.DISABLED_BY_CONTROL_BEHAVIOR);
         for (const window of clockWindowsOf(ranges, period)) {
@@ -247,11 +254,12 @@ describe("stock-guided proposals", () => {
                 series.factorio_state.fill(State.WAITING_FOR_SOURCE_ITEMS, open, open + delay);
                 series.factorio_state.fill(State.WORKING, open + delay, open + window.ticks);
                 series.held.fill(1, open + delay, open + delay + 2);
+                if (sleep_at_close) series.factorio_state[open + window.ticks - 1] = State.WAITING_FOR_SOURCE_ITEMS;
             }
         }
         return series;
     };
-    const proposals = async (opts: { lifted?: boolean; cycles?: number; drill?: boolean; wrapped?: boolean } = {}) => {
+    const proposals = async (opts: { lifted?: boolean; cycles?: number; drill?: boolean; wrapped?: boolean; sleep_at_close?: boolean } = {}) => {
         const base = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
         const chest_id = 1;
         const config = opts.drill ? { ...base,
@@ -259,7 +267,7 @@ describe("stock-guided proposals", () => {
             inserters: base.inserters.map(inserter =>
             ids.includes(`inserter:${inserter.id}`) ? { ...inserter, source: { type: "chest" as const, id: chest_id } } : inserter) } : base;
         const ranges = opts.wrapped ? [{ start: 0, end: 5 }, { start: 26, end: 31 }] : windows;
-        const stock = { ticks: period * 3, machines: [], inserters: ids.map((id, index) => seriesOf(id, index === 0 ? 8 : 6, ranges)) };
+        const stock = { ticks: period * 3, machines: [], inserters: ids.map((id, index) => seriesOf(id, index === 0 ? 8 : 6, ranges, opts.sleep_at_close)) };
         const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
             from_tick: period, to_tick: stock.ticks, ticks: 2 * period, wake_ups: 2, wake_ups_per_minute: 2,
             rows: ids.map(inserter_id => ({ inserter_id, input: { machine: 1, inserter: 0 }, output: { machine: 0, inserter: 0 },
@@ -314,40 +322,54 @@ describe("stock-guided proposals", () => {
         expect(groups.every(group => group.cands.every(ranges => ranges.every((range, i) => range.start === windows[i].start)))).toBe(true);
     });
 
-    it("rejoins wrapped windows and keeps every edited wrap attached", async () => {
-        const groups = await proposals({ wrapped: true });
-        expect(groups[0].cands.length).toBeGreaterThan(0);
-        for (const { cands } of groups) for (const ranges of cands) {
-            const logical = clockWindowsOf(ranges, period);
-            expect(logical).toHaveLength(1);
-            expect(logical[0].start + logical[0].ticks).toBeGreaterThan(period);
-        }
+    it("tries a sleep-only closing cut before deeper cuts with the same wake-up savings", async () => {
+        const [group] = await proposals({ sleep_at_close: true });
+        const id = ids[0];
+        const baseline = { [id]: windows };
+        const gentle = [{ start: 1, end: 12 }, { start: 17, end: 28 }];
+        const deep = [{ start: 1, end: 9 }, { start: 17, end: 25 }];
+        const [best] = screenTightening(baseline, [group], 2, candidate =>
+            [gentle, deep].some(ranges => JSON.stringify(candidate[id]) === JSON.stringify(ranges)) ? 1 : null);
+        expect(best).toEqual({ [id]: gentle });
+        expect(marginOf(baseline, best, period)).toEqual({ [id]: [{ start: 1, end: 11 }, { start: 17, end: 27 }] });
+    });
+
+    it("screens a half closing cut when deeper and shallower cuts fail", async () => {
+        const [group] = await proposals();
+        const id = ids[0];
+        const half_close = [{ start: 1, end: 11 }, { start: 17, end: 27 }];
+        const [best] = screenTightening({ [id]: windows }, [group], 2, candidate =>
+            JSON.stringify(candidate[id]) === JSON.stringify(half_close) ? 1 : null);
+        expect(best).toEqual({ [id]: half_close });
+    });
+
+    it("rejoins wrapped windows and permits a single non-wrapping result", async () => {
+        const [group] = await proposals({ wrapped: true });
+        expect(group.cands).toContainEqual([{ start: 2, end: 5 }]);
+        for (const ranges of group.cands) expect(clockWindowsOf(ranges, period)).toHaveLength(1);
     });
 });
 
-it.each(["one-copy recovery", "copies recovery", "one-copy survival", "copies survival", "one-copy not tried",
-    "copies not tried", "shared lanes", "long-run proof", "sampled starts", "equal cost", "verdict", "holds",
+it.each(["copies recovery", "one-copy survival", "copies survival", "one-copy not tried",
+    "copies not tried", "shared lanes", "sampled starts", "equal cost", "verdict", "holds",
 ])("rejects a tightened clock with degraded %s", failure => {
     const loss = { survives: true, recovered_after_window_cycles: 2,
         on_copies: { survives: true, recovered_after_window_cycles: 3 } };
     const selected = { verdict: "stable", wake_ups: 10, disturbance_trial: loss,
-        long_run_proven: true, has_wake_ups_from_starts: true } as TightenSelectedInput;
+        as_built_holds: true } as TightenSelectedInput;
     const replacement = {
         verdict: "stable", ranking: { wake_ups_per_minute: 5 },
-        result: { stability_check: { as_built: { long_run_proven: true } } },
         assessment: { holds: true, disturbance_trial: structuredClone(loss), wake_ups_from_starts: { mean: 5 } },
     };
     const accepts = () => acceptsTightenedClock(selected, replacement as unknown as ClockAlternative, true);
     expect(accepts()).toBe(true);
     switch (failure) {
-        case "one-copy recovery": replacement.assessment.disturbance_trial.recovered_after_window_cycles++; break;
         case "copies recovery": replacement.assessment.disturbance_trial.on_copies.recovered_after_window_cycles++; break;
         case "one-copy survival": replacement.assessment.disturbance_trial.survives = false; break;
         case "copies survival": replacement.assessment.disturbance_trial.on_copies.survives = false; break;
         case "one-copy not tried": Object.assign(replacement.assessment.disturbance_trial, { not_tried: ["loss"] }); break;
         case "copies not tried": Object.assign(replacement.assessment.disturbance_trial.on_copies, { not_tried: "limit" }); break;
         case "shared lanes": Object.assign(replacement.assessment, { shared_lane_losses: [{}] }); break;
-        case "long-run proof": replacement.result.stability_check.as_built.long_run_proven = false; break;
         case "sampled starts": Reflect.deleteProperty(replacement.assessment, "wake_ups_from_starts"); break;
         case "equal cost": replacement.ranking.wake_ups_per_minute = 10; break;
         case "verdict": replacement.verdict = "fragile"; break;
@@ -356,13 +378,32 @@ it.each(["one-copy recovery", "copies recovery", "one-copy survival", "copies su
     expect(accepts()).toBe(false);
 });
 
+it("accepts slower one-copy settling with survival and faster copies settling", () => {
+    const selected = { verdict: "stable", wake_ups: 300, disturbance_trial: {
+        survives: true, recovered_after_window_cycles: 2,
+        on_copies: { survives: true, recovered_after_window_cycles: 43 },
+    } } as TightenSelectedInput;
+    const replacement = {
+        verdict: "stable", ranking: { wake_ups_per_minute: 0 },
+        result: { stability_check: { as_built: {} } },
+        assessment: { holds: true, disturbance_trial: {
+            survives: true, recovered_after_window_cycles: 3,
+            on_copies: { survives: true, recovered_after_window_cycles: 6 },
+        } },
+    } as unknown as ClockAlternative;
+    expect(acceptsTightenedClock(selected, replacement, false)).toBe(true);
+});
+
 it("skips zero wakes, fractional periods, fluids and specialized clock protocols before recording", () => {
     const clock = {
         strategy: { routing: { router: "single" } }, assessment: { wake_ups_per_minute: 100 },
         result: { simulation_duration: { ticks: 72 }, output_cycle_plan: {}, schedule: { inserter_combinators: [] },
             stability_check: { as_built: { holds: true, long_run_proven: true } } },
     } as unknown as ClockAlternative;
-    expect(tightenSelectedInputOf(clock)).toMatchObject({ long_run_proven: true, has_wake_ups_from_starts: false });
+    const input = tightenSelectedInputOf(clock);
+    expect(input).toBeDefined();
+    expect(input).not.toHaveProperty("long_run_proven");
+    expect(input).not.toHaveProperty("has_wake_ups_from_starts");
     for (const overrides of [{ loop_windows: {} }, { output_witness: {} }, { secondary_planning: {} },
         { primitive_round_robin_polling: {} }, { output_cycle_plan: { exhaust: {} } },
         { simulation_duration: { ticks: 72.5 } }, { stability_check: { as_built: { holds: false } } }]) {

@@ -15,8 +15,6 @@ export interface TightenSelectedInput extends Pick<ClockAlternative, "id" | "mak
     disturbance_trial: ClockAlternative["assessment"]["disturbance_trial"];
     shared_lane_losses: ClockAlternative["assessment"]["shared_lane_losses"];
     as_built_holds: boolean;
-    long_run_proven?: boolean;
-    has_wake_ups_from_starts?: boolean;
     beside_sources?: StrategyRef;
     wired_inserters: number[];
 }

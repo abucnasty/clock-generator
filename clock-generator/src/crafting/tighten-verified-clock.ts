@@ -149,10 +149,6 @@ function slackSignature(member: Member, group: Group): string {
     }));
 }
 
-function staysWrapped(original: ClockWindow, edited: ClockWindow, period: number): boolean {
-    return original.start + original.ticks <= period || edited.start + edited.ticks > period;
-}
-
 function proposalsOf(group: Group, period: number, ghost_windows: SerializableClockWindows, per_window: boolean): TighteningGroupProposal {
     const ids = group.members.map(it => it.id);
     const windows = clockWindowsOf(group.windows, period);
@@ -162,36 +158,37 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
     const single_hand = !group.belt && closing.some(list => list.some(it => it.single_hand));
     const min_sleep = opening.map(list => group.allowOpen ? minOrZero(list.map(it => it.sleep)) : 0);
     const min_open = opening.map((list, index) => {
-        const window = windows[index];
-        const limit = window.start + window.ticks > period ? period - window.start - 1 : window.ticks - 1;
-        return group.allowOpen ? Math.min(limit, Math.max(min_sleep[index], minOrZero(list.map(it => it.pickup)))) : 0;
+        return group.allowOpen ? Math.min(windows[index].ticks - 1, Math.max(min_sleep[index], minOrZero(list.map(it => it.pickup)))) : 0;
     });
     const starts = [min_open, min_open.map(cut => Math.max(0, cut - 1)), min_open.map(cut => Math.floor(cut / 2)),
         min_open.map(cut => Math.floor(cut / 4)), min_sleep.map((cut, index) => Math.min(cut, min_open[index])),
         min_open.map((cut, index) => min_sleep[index] > 0 ? Math.min(cut, 1) : 0)];
     const safeClose = (index: number, open: number, proposed: number) => {
-        const window = windows[index];
-        const minimum = window.start + window.ticks > period ? period - window.start + 1 : open + 1;
-        for (let cut = Math.min(window.ticks - minimum, proposed); cut > 0; cut--) {
+        for (let cut = Math.min(windows[index].ticks - open - 1, proposed); cut > 0; cut--) {
             if (occurrences[index].every(it => canCloseWindow(it.series, it.open + open, it.off - cut, group.belt, group.room))) return cut;
         }
         return 0;
     };
+    const min_sleep_close = closing.map(list => list.length === 0 ? 0 : Math.max(single_hand ? 1 : 0,
+        minOrZero(list.map(it => Math.max(it.sleep, it.carry)))));
     const min_close = closing.map(list => list.length === 0 ? 0 : Math.max(single_hand ? 1 : 0, minOrZero(list.map(closeSlack))));
     const max_close = closing.map(list => list.length === 0 ? 0 : Math.max(single_hand ? 1 : 0, ...list.map(closeSlack)));
+    const half_close = max_close.map(cut => Math.floor(cut / 2));
     const plus_one = closing.map(list => list.length === 0 ? 0 : Math.max(single_hand ? 1 : 0,
         ...list.map(it => closeSlack({ ...it, carry: it.carry > 0 ? it.carry + 1 : 0 }))));
     const seen = new Set([JSON.stringify(rangesOf(windows, period))]);
     const cands: WindowRange[][] = [];
     const separate = per_window && windows.length > 1 ? windows.map(() => new Map<string, WindowRange[]>()) : [];
-    const add = (edited: ClockWindow[], collect = true) => {
-        if (edited.some((window, index) => window.ticks <= 0 || !staysWrapped(windows[index], window, period))) return;
+    const sleep_first = new Set<WindowRange[]>();
+    const add = (edited: ClockWindow[], collect = true, gentle = false) => {
+        if (edited.some(window => window.ticks <= 0)) return;
         const ranges = rangesOf(edited, period);
         if (ranges.length === 0 || clockWindowsOf(ranges, period).length !== windows.length) return;
         const key = JSON.stringify(ranges);
         if (!seen.has(key)) {
             seen.add(key);
             cands.push(ranges);
+            if (gentle) sleep_first.add(ranges);
         }
         if (!collect) return;
         separate.forEach((options, index) => {
@@ -199,7 +196,10 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
             const one = rangesOf(windows.map((window, i) => i === index ? edited[i] : window), period);
             if (clockWindowsOf(one, period).length === windows.length) {
                 const part = rangesOf([edited[index]], period);
-                options.set(JSON.stringify(part), part);
+                const key = JSON.stringify(part);
+                if (options.has(key)) return;
+                options.set(key, part);
+                if (gentle) sleep_first.add(part);
             }
         });
     };
@@ -208,11 +208,13 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
         ticks: window.ticks - opens[index] - safeClose(index, opens[index], closes[index]),
     }));
     const zero = windows.map(() => 0);
+    // Preserve closing margin when removing sleep or carry already saves the wake-up.
+    if (min_sleep_close.some(Boolean)) add(edit(zero, min_sleep_close), true, true);
     for (const opens of starts) {
         add(edit(opens, min_close));
         add(edit(opens, zero));
     }
-    for (const closes of [max_close, plus_one, min_close, max_close.map(cut => Math.min(cut, 1))]) add(edit(zero, closes));
+    for (const closes of [max_close, plus_one, min_close, half_close, max_close.map(cut => Math.min(cut, 1))]) add(edit(zero, closes));
     const [first] = ids;
     if (!group.belt && group.room === 0 && ids.every(id => JSON.stringify(ghost_windows[id]) === JSON.stringify(ghost_windows[first]))) {
         const ghost = clockWindowsOf(ghost_windows[first], period);
@@ -226,7 +228,8 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
             add(edited.map((window, index) => index === windows.length - 1 ? windows[index] : window), false);
         }
     }
-    const byTicks = (a: WindowRange[], b: WindowRange[]) => enabledTicks(a) - enabledTicks(b);
+    const byTicks = (a: WindowRange[], b: WindowRange[]) =>
+        Number(sleep_first.has(b)) - Number(sleep_first.has(a)) || enabledTicks(a) - enabledTicks(b);
     const fallback = separate.flatMap((options, index) => options.size === 0 ? [] : [{
         ids, cands: [...options.values()].sort(byTicks), replace: rangesOf([windows[index]], period),
     }]);
@@ -385,16 +388,20 @@ export function marginOf(baseline: SerializableClockWindows, windows: Serializab
     for (const { id, narrowed } of changedWindows(baseline, windows, period)) {
         const original = clockWindowsOf(baseline[id], period);
         const trimmed: ClockWindow[] = [];
+        const hosts = new Set<ClockWindow>();
         for (const window of narrowed) {
             const host = original.find(it => mod(window.start - it.start, period) + window.ticks <= it.ticks);
-            if (host === undefined) return null;
+            if (host === undefined || hosts.has(host)) return null;
+            hosts.add(host);
             const open = Number(window.start !== host.start);
             const close = Number(endsAt(window, period) !== endsAt(host, period));
             const next = { start: mod(window.start + open, period), ticks: window.ticks - open - close };
-            if (next.ticks <= 0 || !staysWrapped(host, next, period)) return null;
+            if (next.ticks <= 0) return null;
             trimmed.push(next);
         }
-        margin[id] = rangesOf(trimmed, period);
+        const ranges = rangesOf(trimmed, period);
+        if (ranges.length === 0 || clockWindowsOf(ranges, period).length !== narrowed.length) return null;
+        margin[id] = ranges;
     }
     return margin;
 }
@@ -470,6 +477,7 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
         const confirmation = runAsBuiltCheck(...input(windows, FULL_CHECK_START_PHASES));
         const { check } = confirmation;
         if (!check.holds || check.confirmation_cut !== undefined || check.wake_ups === undefined
+            || (capture.check.long_run_proven === true && check.long_run_proven !== true)
             || costKey(check.wake_ups) >= baseline_cost || !edgeIsSafe(windows, confirmation, costKey(check.wake_ups) === 0)) continue;
         plan ??= unclockedRun(planned, { ...options, ...swings, logger });
         if (plan.run.duration.ticks !== period) return null;

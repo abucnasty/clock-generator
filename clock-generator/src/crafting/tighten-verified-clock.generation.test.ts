@@ -64,6 +64,18 @@ it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, 
             reject.mockRestore();
         }
 
+        const proof = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation((...args) => {
+            const checked = Reflect.apply(check, undefined, args) as AsBuiltRun;
+            if (checked === null || (args[4] !== 1 && args[4] !== trials.FULL_CHECK_START_PHASES)) return checked;
+            return { ...checked, check: { ...checked.check, long_run_proven: args[4] === 1 } };
+        });
+        try {
+            expect(runTightenSelectedTask(config, task.input, options)).toBeNull();
+            expect(proof.mock.calls.some(args => args[4] === trials.FULL_CHECK_START_PHASES)).toBe(true);
+        } finally {
+            proof.mockRestore();
+        }
+
         const loss = vi.spyOn(trials, "disturbanceTrialVerdictOf").mockReturnValue({ disturbance_trial: null });
         try {
             expect(runTightenSelectedTask(config, task.input, options)).toBeNull();

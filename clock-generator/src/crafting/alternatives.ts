@@ -2288,8 +2288,6 @@ export function tightenSelectedInputOf(alternative: ClockAlternative, output_swi
     return { id, maker, label, description, verdict, strategy, belt, period, wake_ups, clock_windows, used_terminal_swing_count,
         used_lcm, always_on_reasons, coordinated_sources, region_layer, search, fuel_hand_room_ticks, chest_drills, unplanned_inserter_clocks,
         derived_clock_windows, metered_takers, round_robin_polling, window_maker, pickups_from_entry, as_built_holds: true,
-        long_run_proven: result.stability_check.as_built?.long_run_proven,
-        has_wake_ups_from_starts: assessment.wake_ups_from_starts !== undefined,
         ...fractionalSwingsOf(result.output_cycle_plan, exact_ticks),
         disturbance_trial: assessment.disturbance_trial, shared_lane_losses: assessment.shared_lane_losses,
         beside_sources: alternative.beside_sources,
@@ -2307,12 +2305,10 @@ export function acceptsTightenedClock(selected: TightenSelectedInput, clock: Clo
         before == null || (after != null && after <= before);
     return clock.verdict === selected.verdict && assessment.holds
         && (selected.output_swing_wait === undefined || qualifiesAtOutputWait(clock, selected.output_swing_wait))
-        && (selected.long_run_proven !== true || clock.result.stability_check.as_built?.long_run_proven === true)
-        && (!(selected.has_wake_ups_from_starts || needs_sampled_starts) || assessment.wake_ups_from_starts !== undefined)
+        && (!needs_sampled_starts || assessment.wake_ups_from_starts !== undefined)
         && costKey(clock.ranking) < costKey({ wake_ups_per_minute: selected.wake_ups })
         && (baseline?.survives !== true || loss?.survives === true)
         && (loss?.not_tried ?? []).every(trial => baseline?.not_tried?.includes(trial))
-        && recoversAsBefore(baseline?.recovered_after_window_cycles, loss?.recovered_after_window_cycles)
         && (baseline_copies?.survives !== true || copies?.survives === true)
         && (copies?.not_tried === undefined || copies.not_tried === baseline_copies?.not_tried)
         && recoversAsBefore(baseline_copies?.recovered_after_window_cycles, copies?.recovered_after_window_cycles)
