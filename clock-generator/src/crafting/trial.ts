@@ -526,6 +526,21 @@ export function longRunWindowCyclesOf(window_cycle_ticks: number, check_ticks: n
     return longRunWindowCycles(window_cycle_ticks, subtickClockForWindowCycle(window_cycle_ticks, exact), Math.min(check_ticks > FREE_RUNNING_CHECK_TICKS ? wanted_window_cycles : Math.min(LONG_RUN_MAX_WINDOW_CYCLES, wanted_window_cycles), max_window_cycles), max_window_cycles);
 }
 
+/**
+ * Whether the long run of a clock of this window cycle counts no wake-ups whatever its windows (`longRunInputsOf` gives
+ * null): without orbit judging, one window cycle covers the standard check; with it, the whole-tick bin of the window
+ * cycle alone is longer than the longest long run, and the bin of a build with clocks of its own is no shorter. Arithmetic
+ * only: nothing is planned or run.
+ */
+export function isWakeLessLongRunPeriod(window_cycle_ticks: number, exact?: Ratio): boolean {
+    if (!orbitJudgingOn()) {
+        return longRunWindowCyclesOf(window_cycle_ticks, FREE_RUNNING_CHECK_TICKS, exact) <= 1;
+    }
+    const repeat = subtickClockForWindowCycle(window_cycle_ticks, exact);
+    const base_bin_ticks = repeat === null ? Math.floor(window_cycle_ticks) : repeat.window_cycle_ticks;
+    return base_bin_ticks > Math.min(SIMULATION_BUDGET_TICKS - 1, LONG_RUN_MAX_TICKS);
+}
+
 type LongRunLimit = "no_repeat" | "budget_cap" | "unsupported_control" | "excessive_lcm" | "failed_fill";
 
 function orbitHorizon(config: Config, window_cycle_ticks: number, repeat: SubtickWindowCycle | null, exact?: Ratio) {

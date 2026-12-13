@@ -1,6 +1,6 @@
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import scaffold from '../test/supercapacitor-paste.scaffold?raw';
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun, taktWitnessTaskOf } from 'clock-generator/light';
+import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun, stableClockOnOffer, taktWitnessTaskOf } from 'clock-generator/light';
 import type { CheckedGroupedPart, ClockAlternativeTask } from 'clock-generator/browser';
 import { afterEach, expect, it, vi } from 'vitest';
 import { coreModule } from '../test/coreWasm';
@@ -97,11 +97,15 @@ it('selects the timed-output witness for a supercapacitor paste at 960/11 and re
         for (const task of orderAlternativeTasks(ordinary.filter(task => !task.only_when_needed))) await runTask(task);
         const waiting = ordinary.filter(task => task.only_when_needed);
         const searches = waiting.filter(task => !task.fallback);
+        const fallbacks = waiting.filter(task => task.fallback && !task.wake_less_fallback);
         const needed = searches.length ? searchesToRun(runs, clock => clock.ranking, searches, plan.context.window_cycle_ticks)
-            : searchesAreNeeded(runs, clock => clock.ranking) ? waiting : [];
+            : searchesAreNeeded(runs, clock => clock.ranking) ? fallbacks : [];
         for (const task of orderAlternativeTasks(needed)) await runTask(task);
         if (searches.length && searchesAreNeeded(runs, clock => clock.ranking)) {
-            for (const task of waiting.filter(task => task.fallback)) await runTask(task);
+            for (const task of fallbacks) await runTask(task);
+        }
+        if (stableClockOnOffer(runs, clock => clock.ranking) === undefined) {
+            for (const task of orderAlternativeTasks(waiting.filter(task => task.wake_less_fallback))) await runTask(task);
         }
         for (const task of plan.tasks.filter(task => task.coordinated_sources || task.region_layer)) await runTask(task);
 

@@ -3,7 +3,7 @@ import {
     generateClockAlternatives, planClockAlternatives, regionLayerTaskOf, runClockAlternativeTask, runCoordinatedSourcesTask, runRegionLayerTask, runTightenSelectedTask, tightenSelectedInputOf, withoutOutsideSupply,
     type ClockAlternative, type ClockAlternativeRun,
 } from 'clock-generator';
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, replaceAlternativeInRuns, searchesAreNeeded, searchesToRun, tightenSelectedTaskOf } from 'clock-generator/light';
+import { combineClockAlternativeRuns, coordinatedSourcesInputOf, replaceAlternativeInRuns, searchesAreNeeded, searchesToRun, stableClockOnOffer, tightenSelectedTaskOf } from 'clock-generator/light';
 import { ConfigPaths } from '../../../clock-generator/dist/config/config-paths.js';
 import { loadConfigFromFile } from '../../../clock-generator/dist/config/loader.js';
 
@@ -28,9 +28,10 @@ async function pageAndEngine(file: string) {
     for (const it of tasks.filter(it => !it.only_when_needed)) runs.push(task(it.id, primary));
     const waiting = tasks.filter(it => it.only_when_needed);
     const searches = waiting.filter(it => !it.fallback);
-    const fallbacks = waiting.filter(it => it.fallback);
+    const fallbacks = waiting.filter(it => it.fallback && !it.wake_less_fallback);
     for (const it of searchesToRun(runs, rank, searches, context!.window_cycle_ticks)) runs.push(task(it.id, primary));
     if (searchesAreNeeded(runs, rank)) for (const it of fallbacks) runs.push(task(it.id, primary));
+    if (stableClockOnOffer(runs, rank) === undefined) for (const it of waiting.filter(it => it.wake_less_fallback)) runs.push(task(it.id, primary));
     if (plan.tasks.some(it => it.coordinated_sources)) {
         const ranked = combineClockAlternativeRuns(runs, rank);
         runs.push(runCoordinatedSourcesTask(config, posted(coordinatedSourcesInputOf(runs, ranked.order.map(index => ranked.alternatives[index].id))),

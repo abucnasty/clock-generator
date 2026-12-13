@@ -541,13 +541,16 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         while (generation.waiting.length > 0 && generation.queue.length === 0 && generation.running.size === 0 && !generation.primaryPending) {
             // every clock made before them is in: the searches run when none of them can be selected as stable, or
             // those that can still improve on the stable one (searchesToRun), and after them the fallbacks (a clock for
-            // another belt than the config's), when still none can
+            // another belt than the config's), when still none can; last the swing counts whose wake-ups the long run
+            // cannot count, when no stable clock with counted wake-ups is on offer (the engine's wakeLessFallbacksToRun)
             const searches = generation.waiting.filter(task => !task.fallback);
-            const stage = searches.length > 0 ? searches : generation.waiting;
+            const fallbacks = generation.waiting.filter(task => task.fallback === true && task.wake_less_fallback !== true);
+            const stage = searches.length > 0 ? searches : fallbacks.length > 0 ? fallbacks : generation.waiting;
             generation.waiting = generation.waiting.filter(task => !stage.includes(task));
             const run = searches.length > 0
                 ? searchesToRun(generation.runs, ranking, stage, generation.context!.window_cycle_ticks)
-                : searchesAreNeeded(generation.runs, ranking) ? stage : [];
+                : fallbacks.length > 0 ? (searchesAreNeeded(generation.runs, ranking) ? stage : [])
+                : stableClockOnOffer(generation.runs, ranking) === undefined ? stage : [];
             // the searches are cut against the stable clock on offer now, whatever order they finish in (none for the fallbacks)
             generation.incumbent = searches.length > 0 ? stableClockOnOffer(generation.runs, ranking) : undefined;
             generation.queue = orderAlternativeTasks(run);

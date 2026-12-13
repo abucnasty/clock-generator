@@ -1,15 +1,17 @@
-import { exactCycleLcm } from "../../config/setpoint-rate";
+import { composedPeriod, exactCycleLcm } from "../../config/setpoint-rate";
+import type { Config } from "../../config";
+import type { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { gcdNumberSigned } from "../../data-types/fraction";
 import type { Ratio } from "../../entities/traits/ratio";
 import { OpenRange } from "../../data-types";
 import { Entity, EntityId, handSizeFor, Inserter, isNeverBlockingSink, Machine, MiningDrill, miningDrillMaxInsertion, ReadableEntityRegistry } from "../../entities";
 import { DRILL_ITEMS_PER_SWING } from "../planner/balance";
-import { EntityTransferCountMap, type OutputPath } from "../sequence/cycle/swing-counts";
+import { EntityTransferCountMap, type EntityTransferCount, type OutputPath } from "../sequence/cycle/swing-counts";
 import { SwingDistribution } from "../sequence/cycle/swing-distribution";
-import { BlueprintGenerationResult, GenerateClockOptions, GuardedTaker, UnclockedRun, checkedClock, clockBeltOf, clockOfPlan, fractionalSwingsOf, unclockedRun } from "../plan/unclocked-run";
+import { BlueprintGenerationResult, GenerateClockOptions, GuardedTaker, UnclockedRun, alwaysEnabledByConfig, checkedClock, clockBeltOf, clockOfPlan, fractionalSwingsOf, unclockedRun } from "../plan/unclocked-run";
 import { checkTaktPlanningHands, checkedTaktClock, taktOutputHandsApply, TaktOutputHandsError } from "../plan/takt-output-hands";
-import { alwaysEnabledInserters, isByProductOnlyInserter, unplannedInserterClocks, type InserterClock } from "../sequence/unplanned-inserter-clock";
-import { disturbanceTrialVerdictOf, runClockOnBuild } from "../trial";
+import { alwaysEnabledInserters, byProductOnlyInserters, fuelOnlyInserters, isByProductOnlyInserter, unplannedInserterClocks, type InserterClock } from "../sequence/unplanned-inserter-clock";
+import { disturbanceTrialVerdictOf, isWakeLessLongRunPeriod, runClockOnBuild } from "../trial";
 import { laneHandRoomTicks } from "../clock";
 import { DropTieBreak, dropTieBreak } from "../../config/drop-spacing";
 import { TurnGroup } from "../turn-groups";
@@ -395,52 +397,51 @@ export interface RoundRobinPollingPlan {
     hands_rounded_up: boolean;
 }
 
-/** The windows of `roundRobinPollingWindows`, with the groups whose turns they are */
-export function roundRobinPollingPlan(
+/** Hands an output inserter moves a window cycle of `recipe_lcm` cycles: a whole number above none, or Round-Robin Polling refuses it */
+function outputHandsOf(transfers: ReadonlyMap<string, EntityTransferCount>, recipe_lcm: number, inserter: Inserter): number {
+    const transfer = transfers.get(inserter.entity_id.id);
+    if (transfer === undefined) refuse(`${inserter.entity_id.id} is not in the plan's hand counts`);
+    const exact = transfer.total_transfer_count.toDecimal() * recipe_lcm;
+    const whole = Math.round(exact);
+    if (whole <= 0 || Math.abs(exact - whole) > 1e-9) refuse(`${inserter.entity_id.id} moves ${exact} hands each window cycle, not a whole number`);
+    return whole;
+}
+
+/** A taker as the walk of `roundRobinPollingStructure` finds it: a drain with its window, or a taker into a machine with its hands */
+type WalkedTaker = (Taker & { drain: true })
+    | (Omit<Taker, "window_ticks" | "guarded_hands" | "drain"> & { drain?: undefined; count: number; cycle: number; more_room_than_a_hand_over: boolean });
+
+/** What the walk of a build's inserters finds that Round-Robin Polling makes its windows of */
+interface RoundRobinPollingStructure {
+    /** The machines something is put into, and the chests a machine fills that others take from */
+    sinks: Set<string>;
+    /** A machine or a chest that something takes from is itself filled */
+    chained: boolean;
+    takers: WalkedTaker[];
+    outputs: Inserter[];
+    hands_rounded_up: boolean;
+}
+
+/**
+ * The refusals of `roundRobinPollingPlan` that the build's sources, sinks and hands decide, in its order, and what it makes its
+ * windows of: one walk of the inserters, which `canRoundRobinPollingShorten` takes too. With `hand_limit` a taker into a machine
+ * whose hands do not follow each other under its insertion limit is refused where the walk comes to it
+ * (RoundRobinPollingHandLimitError); without, the walk goes on. Throws RoundRobinPollingNotApplicable where the rule refuses the build.
+ */
+function roundRobinPollingStructure(
     entity_registry: ReadableEntityRegistry,
-    swing_counts: EntityTransferCountMap,
+    transfers: ReadonlyMap<string, EntityTransferCount>,
     recipe_lcm: number,
-    window_cycle_ticks: number,
-    options: RoundRobinPollingOptions = DEFAULT_OPTIONS,
-    drop_tie_break: DropTieBreak | null = null,
-    composition?: RoundRobinPollingComposition,
-    /** Where the turn rule reports what the takers into other recipes take (`turnOffsets`); not reported without it */
-    log?: (line: string) => void,
-): RoundRobinPollingPlan {
-    // its turns are whole ticks of the window cycle, and every hand of a window cycle lands on the same tick of the next:
-    // a p/q-tick window cycle moves them by a part of a tick from one window cycle to the next
-    if (!Number.isInteger(window_cycle_ticks)) refuse(`not offered on a fractional window cycle (${window_cycle_ticks} ticks)`);
-    const entities = entity_registry.getAll();
-    const transfers = new Map(Array.from(swing_counts.entries(), ([entity_id, transfer]) => [entity_id.id, transfer] as const));
-    const computed_clocks = composition?.retained_clocks.size ? unplannedInserterClocks(entity_registry, window_cycle_ticks) : new Map<string, InserterClock>();
-    for (const [id, clock] of composition?.retained_clocks ?? []) {
-        const inserter = entities.filter(Entity.isInserter).find(it => it.entity_id.id === id);
-        const computed = computed_clocks.get(id);
-        if (inserter === undefined || clock.kind !== "by-product" || !isByProductOnlyInserter(entity_registry, inserter)
-            || transfers.has(id) || clock.inserter_id.id !== id || clock.own_clock || window_cycle_ticks % clock.modulus !== 0
-            || computed === undefined || computed.modulus !== clock.modulus
-            || computed.window.start_inclusive !== clock.window.start_inclusive || computed.window.end_inclusive !== clock.window.end_inclusive) {
-            refuse(`${id} is not a retained unplanned by-product clock`);
-        }
-    }
-    const inserters = entities.filter(Entity.isInserter).filter(it => !composition?.retained_clocks.has(it.entity_id.id));
-    const lane_hand_room = laneHandRoomTicks(entity_registry);
-
-    const outputHands = (inserter: Inserter): number => {
-        const transfer = transfers.get(inserter.entity_id.id);
-        if (transfer === undefined) refuse(`${inserter.entity_id.id} is not in the plan's hand counts`);
-        const exact = transfer.total_transfer_count.toDecimal() * recipe_lcm;
-        const whole = Math.round(exact);
-        if (whole <= 0 || Math.abs(exact - whole) > 1e-9) refuse(`${inserter.entity_id.id} moves ${exact} hands each window cycle, not a whole number`);
-        return whole;
-    };
-
+    inserters: readonly Inserter[],
+    drills: readonly MiningDrill[],
+    composition: RoundRobinPollingComposition | undefined,
+    hand_limit: boolean,
+): RoundRobinPollingStructure {
     // the machines something is put into by an inserter or a drill
     const sinks = new Set<string>();
     for (const inserter of inserters) {
         if (EntityId.isMachine(inserter.sink.entity_id)) sinks.add(inserter.sink.entity_id.id);
     }
-    const drills = entities.filter(Entity.isDrill);
     for (const drill of drills) {
         if (!EntityId.isMachine(drill.sink_id)) refuse(`${drill.entity_id.id} drops into something that is not a machine`);
         sinks.add(drill.sink_id.id);
@@ -448,7 +449,7 @@ export function roundRobinPollingPlan(
     if (sinks.size === 0) refuse("nothing is put into a machine");
 
     let hands_rounded_up = false;
-    const takers: Taker[] = [];
+    const takers: WalkedTaker[] = [];
     const outputs: Inserter[] = [];
     // the chests something takes from to fill a machine: an inserter that fills one from a machine is a taker of that machine
     const chests_taken_from = new Set(inserters.filter(it => EntityId.isMachine(it.sink.entity_id) && EntityId.isChest(it.source.entity_id)).map(it => it.source.entity_id.id));
@@ -489,7 +490,7 @@ export function roundRobinPollingPlan(
                     stack_size: inserter.metadata.stack_size,
                     animation_total_ticks: cycle,
                 });
-                if (hands > room) throw new RoundRobinPollingHandLimitError({
+                if (hand_limit && hands > room) throw new RoundRobinPollingHandLimitError({
                     inserter: inserter.entity_id.id, machine: sink.entity_id.id, hands_required: hands, hands_fit: room,
                 });
                 if (room > hands + 1) more_room_than_a_hand_over = true;
@@ -497,15 +498,7 @@ export function roundRobinPollingPlan(
                 items += hands * hand;
                 items_of.set(item.item_name, (items_of.get(item.item_name) ?? 0) + hands * hand);
             }
-            const room = EntityId.isBelt(source.entity_id) ? lane_hand_room.get(inserter.entity_id.id) ?? 0 : 0;
-            const surplus_kept = more_room_than_a_hand_over && !EntityId.isBelt(source.entity_id);
-            // per taker, the guard is for a taker the extra start would leave busy all window cycle (`open_all_window_cycle`, below)
-            const busy_with_extra_start = count * cycle + WINDOW_MARGIN_TICKS + room + INPUT_OFFSET_TICKS >= window_cycle_ticks;
-            const guarded = surplus_kept && (options.surplus_guard
-                || (options.per_taker_guard === true && busy_with_extra_start && options.unguarded_sinks?.has(sink.entity_id.id) !== true));
-            const starts = guarded ? count : count + 1;
-            takers.push({ inserter, source: source.entity_id, sink: sink.entity_id, items, items_of, window_ticks: (starts - 1) * cycle + WINDOW_MARGIN_TICKS + room,
-                ...(guarded && { guarded_hands: count }) });
+            takers.push({ inserter, source: source.entity_id, sink: sink.entity_id, items, items_of, count, cycle, more_room_than_a_hand_over });
         } else if (EntityId.isMachine(source.entity_id) && EntityId.isChest(sink.entity_id) && chests_taken_from.has(sink.entity_id.id)) {
             // it takes what the machine made, and the chest takes every hand: one swing more than the hands, and the draw is not tested
             const carried = transfers.get(inserter.entity_id.id)?.item_transfers ?? [];
@@ -516,11 +509,63 @@ export function roundRobinPollingPlan(
         } else {
             if (!sinks.has(source.entity_id.id)) refuse(`${inserter.entity_id.id} takes ${source.entity_id.id}, which nothing is put into, to ${sink.entity_id.id}`);
             if (!EntityId.isBelt(sink.entity_id) && !EntityId.isChest(sink.entity_id)) refuse(`${inserter.entity_id.id} puts into ${sink.entity_id.id}`);
-            if (outputHands(inserter) !== 1 && !chained) refuse(`${inserter.entity_id.id} moves ${outputHands(inserter)} hands each window cycle, not one`);
+            const hands = outputHandsOf(transfers, recipe_lcm, inserter);
+            if (hands !== 1 && !chained) refuse(`${inserter.entity_id.id} moves ${hands} hands each window cycle, not one`);
             outputs.push(inserter);
         }
     }
     if (takers.length === 0 || outputs.length === 0) refuse("the build has no input hands or no output hands");
+    return { sinks, chained, takers, outputs, hands_rounded_up };
+}
+
+/** The windows of `roundRobinPollingWindows`, with the groups whose turns they are */
+export function roundRobinPollingPlan(
+    entity_registry: ReadableEntityRegistry,
+    swing_counts: EntityTransferCountMap,
+    recipe_lcm: number,
+    window_cycle_ticks: number,
+    options: RoundRobinPollingOptions = DEFAULT_OPTIONS,
+    drop_tie_break: DropTieBreak | null = null,
+    composition?: RoundRobinPollingComposition,
+    /** Where the turn rule reports what the takers into other recipes take (`turnOffsets`); not reported without it */
+    log?: (line: string) => void,
+): RoundRobinPollingPlan {
+    // its turns are whole ticks of the window cycle, and every hand of a window cycle lands on the same tick of the next:
+    // a p/q-tick window cycle moves them by a part of a tick from one window cycle to the next
+    if (!Number.isInteger(window_cycle_ticks)) refuse(`not offered on a fractional window cycle (${window_cycle_ticks} ticks)`);
+    const entities = entity_registry.getAll();
+    const transfers = new Map(Array.from(swing_counts.entries(), ([entity_id, transfer]) => [entity_id.id, transfer] as const));
+    const computed_clocks = composition?.retained_clocks.size ? unplannedInserterClocks(entity_registry, window_cycle_ticks) : new Map<string, InserterClock>();
+    for (const [id, clock] of composition?.retained_clocks ?? []) {
+        const inserter = entities.filter(Entity.isInserter).find(it => it.entity_id.id === id);
+        const computed = computed_clocks.get(id);
+        if (inserter === undefined || clock.kind !== "by-product" || !isByProductOnlyInserter(entity_registry, inserter)
+            || transfers.has(id) || clock.inserter_id.id !== id || clock.own_clock || window_cycle_ticks % clock.modulus !== 0
+            || computed === undefined || computed.modulus !== clock.modulus
+            || computed.window.start_inclusive !== clock.window.start_inclusive || computed.window.end_inclusive !== clock.window.end_inclusive) {
+            refuse(`${id} is not a retained unplanned by-product clock`);
+        }
+    }
+    const inserters = entities.filter(Entity.isInserter).filter(it => !composition?.retained_clocks.has(it.entity_id.id));
+    const lane_hand_room = laneHandRoomTicks(entity_registry);
+
+    const outputHands = (inserter: Inserter): number => outputHandsOf(transfers, recipe_lcm, inserter);
+    const drills = entities.filter(Entity.isDrill);
+    const { sinks, chained, outputs, hands_rounded_up, takers: walked } = roundRobinPollingStructure(entity_registry, transfers, recipe_lcm, inserters, drills,
+        composition, true);
+    // each taker into a machine gets the window its hands take, with the room of a belt it takes from and the extra start
+    const takers: Taker[] = walked.map(taker => {
+        if (taker.drain === true) return taker;
+        const { inserter, count, cycle, more_room_than_a_hand_over, ...made } = taker;
+        const room = EntityId.isBelt(taker.source) ? lane_hand_room.get(inserter.entity_id.id) ?? 0 : 0;
+        const surplus_kept = more_room_than_a_hand_over && !EntityId.isBelt(taker.source);
+        // per taker, the guard is for a taker the extra start would leave busy all window cycle (`open_all_window_cycle`, below)
+        const busy_with_extra_start = count * cycle + WINDOW_MARGIN_TICKS + room + INPUT_OFFSET_TICKS >= window_cycle_ticks;
+        const guarded = surplus_kept && (options.surplus_guard
+            || (options.per_taker_guard === true && busy_with_extra_start && options.unguarded_sinks?.has(taker.sink.id) !== true));
+        const starts = guarded ? count : count + 1;
+        return { inserter, ...made, window_ticks: (starts - 1) * cycle + WINDOW_MARGIN_TICKS + room, ...(guarded && { guarded_hands: count }) };
+    });
     const output_ticks = (output: Inserter): number => {
         const hands = outputHands(output);
         if (options.output_room === true && EntityId.isMachine(output.source.entity_id)
@@ -893,6 +938,47 @@ function roundRobinPollingPlanRun(plan: UnclockedRun, options: GenerateClockOpti
     const { duration } = made.run;
     if (duration.exact_ticks && duration.exact_ticks.denominator !== 1) refuse(`not offered on a fractional window cycle (${duration.ticks} ticks)`);
     return made;
+}
+
+/**
+ * Whether the build has inserters the plan of Round-Robin Polling leaves out, so that `roundRobinPollingPlanRun` refuses it:
+ * those the config sets always enabled, those that are always enabled by what they do, and those that get a clock of their own
+ * outside the plan (fuel only, a by-product only: `unplannedInserterClocks` gives every one of them a clock where the config
+ * sets none always enabled). Arithmetic on the entities only.
+ */
+export function hasInsertersOutsideRoundRobinPlan(config: Config, entity_registry: ReadableEntityRegistry): boolean {
+    return alwaysEnabledByConfig(config).size > 0 || alwaysEnabledInserters(entity_registry).length > 0
+        || fuelOnlyInserters(entity_registry).length > 0 || byProductOnlyInserters(entity_registry).length > 0;
+}
+
+/**
+ * Whether Round-Robin Polling could make this cycle on a shorter whole window cycle than `effective_lcm` cycles give: the
+ * cycles of `roundRobinPollingCycles` where the config sets no lcm, on a whole window cycle the long run counts wake-ups of,
+ * on a build whose sources, sinks and hands it does not refuse (`roundRobinPollingStructure`, without the hand limit, which
+ * the windows it would make decide). False where it refuses before that; arithmetic only, nothing is planned or run.
+ * Throws what the arithmetic throws, other than a refusal of the rule.
+ */
+export function canRoundRobinPollingShorten(config: Config, entity_registry: ReadableEntityRegistry, cycle: OutputCyclePlan, effective_lcm: number): boolean {
+    if (config.overrides?.lcm !== undefined || hasInsertersOutsideRoundRobinPlan(config, entity_registry)) return false;
+    const exact = cycle.production_rate.exact_setpoint;
+    const rr_cycles = roundRobinPollingCycles(entity_registry, cycle.entity_transfer_map, undefined, exact);
+    if (rr_cycles === null || rr_cycles === effective_lcm) return false;
+    const rr_period = composedPeriod(cycle.total_duration_ticks, rr_cycles, exact);
+    if (rr_period.getDenominator !== 1 || isWakeLessLongRunPeriod(rr_period.toDecimal())) return false;
+    const transfers = new Map(Array.from(cycle.entity_transfer_map.entries(), ([entity_id, transfer]) => [entity_id.id, transfer] as const));
+    const entities = entity_registry.getAll();
+    const drills = entities.filter(Entity.isDrill);
+    let chained: boolean;
+    try {
+        ({ chained } = roundRobinPollingStructure(entity_registry, transfers, rr_cycles, entities.filter(Entity.isInserter), drills, undefined, false));
+    } catch (error) {
+        if (error instanceof RoundRobinPollingNotApplicable) return false;
+        throw error;
+    }
+    // a chain of machines with drills, and a drill outside the plan's hands, are refused when the windows are made
+    if (chained && drills.length > 0) return false;
+    if (!chained && drills.some(drill => !transfers.has(drill.entity_id.id))) return false;
+    return true;
 }
 
 /**

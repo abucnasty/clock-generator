@@ -333,7 +333,10 @@ describe("swing counts whose counter is too long for the long run to count wake-
                 expect(isWakeLessLongRunPeriod(36_000)).toBe(false);
                 expect(isWakeLessLongRunPeriod(95_040)).toBe(false);
                 expect(isWakeLessLongRunPeriod(108_000)).toBe(false);
-                expect(isWakeLessLongRunPeriod(108_000.5)).toBe(false);
+                // not a subtick window cycle (no p/q with q up to 1000): its whole ticks, 108,000, are within the longest long run
+                expect(isWakeLessLongRunPeriod(108_000 + 1 / 1009)).toBe(false);
+                // a subtick window cycle of 216,001 / 2 ticks: its counter repeats on 216,001 ticks, past the longest long run
+                expect(isWakeLessLongRunPeriod(108_000.5)).toBe(true);
                 expect(isWakeLessLongRunPeriod(108_001)).toBe(true);
                 expect(isWakeLessLongRunPeriod(120_000)).toBe(true);
                 expect(isWakeLessLongRunPeriod(72_001 / 2, {numerator: 72_001, denominator: 2})).toBe(false);
@@ -401,11 +404,12 @@ describe("swing counts whose counter is too long for the long run to count wake-
 
         it("is not a count planned on output shares weighted by machine", () => {
             const config = weightedShares();
-            const [, registry, cycle, effective_lcm] = shortening(config, 64);
+            // 20 swings: 67,200 ticks
+            const [, registry, cycle, effective_lcm] = shortening(config, 20);
             expect(usesMachineOutputShares(cycle)).toBe(true);
             expect(isWakeLessLongRunPeriod(cycle.total_duration_ticks.toDecimal() * effective_lcm)).toBe(true);
             expect(registry.getAll().length).toBeGreaterThan(0);
-            expect(isWakeLessSwingsCandidate(config, 64)).toBe(false);
+            expect(isWakeLessSwingsCandidate(config, 20)).toBe(false);
         });
 
         it("is not a count whose arithmetic fails: the alternative is made and refused as before", async () => {
@@ -504,15 +508,15 @@ function shortening(config: Config, count: number) {
     return [candidate, registry, cycle, effective_lcm] as const;
 }
 
-/** Four gear machines of two speeds, each with its own output inserter: the output shares are weighted by machine */
+/** Two gear machines of two speeds, each with its own output inserter: the output shares are weighted by machine */
 function weightedShares(): Config {
-    const config = gearSetpoint({numerator: 240, denominator: 11}, 4);
+    const config = gearSetpoint({numerator: 1, denominator: 7}, 4);
     const [input, output] = config.inserters;
     return {
         ...config,
         overrides: undefined,
-        machines: [3.2, 2.5, 2.5, 3.2].map((crafting_speed, index) => ({...config.machines[0], id: index + 1, crafting_speed})),
-        inserters: [1, 2, 3, 4].flatMap(id => [
+        machines: [1.25, 0.75].map((crafting_speed, index) => ({...config.machines[0], id: index + 1, crafting_speed})),
+        inserters: [1, 2].flatMap(id => [
             {...input, id: id * 2 - 1, sink: {type: "machine", id}},
             {...output, id: id * 2, source: {type: "machine", id}},
         ]),
