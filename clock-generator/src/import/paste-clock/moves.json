@@ -8,7 +8,7 @@
     "cause": "The sample config sets what the build does not hold. Fields: inserters[].filters (the sample sets coal and coal by hand on 8 inserters; the build writes none), overrides (the sample sets lcm 5; the build writes none) and chests[].item_filter (the sample sets an empty list; the build writes none). The build also keeps 8 infinity-chest feeders and their 8 inserters that the sample leaves out; they are left out of the pairing by id."
   },
   "processing-unit-80-circuit-export": {
-    "direction": "wake-ups a minute 3195 to 3172.5 (-0.7 %)",
+    "direction": "wake-ups a minute 3067.5 to 3056.25 (-0.4 %)",
     "cause": "The sample config sets what the build does not hold. Fields: inserters[].direction (the sample is the scaffold turned by 270 degrees and sets the turned directions; the build keeps the scaffold's), inserters[].prototype and quality on 2 inserters (the sample sets none on its 2 inserters with no position; the build writes stack-inserter and legendary), inserters[].sink.belt_direction on 4 inserters (the sample sets none; the build writes one) and machines[].crafting_speed (the sample sets 52.443999999999996 and 112.78750000000001, the build 52.444 and 112.7875). The build asks the export rate of belt 3's two lanes; the answer 40 gives the sample's export belt, and the config is the one of the same paste with belt 3 as the sample's export. 4 infinity-chest feeders with their 4 inserters are left out of the pairing by id; the 4 throttles and their 4 chests, and 2 infinity chests with no inserter, are left out by the import."
   }
 }

@@ -231,8 +231,8 @@ export function resultEvents(config: Config, result: Pick<ClockAlternativesResul
 }
 
 /**
- * The `takt_listed` event of a listed Takt clock: what the window room step noted of the clock it kept, found by the listed
- * result's windows (`noteTaktStep`); the note is null where the listed clock is not one the step kept
+ * The `takt_listed` event retains the window room step's note when the listed clock comes from that step, including after
+ * its windows were tightened and verified.
  */
 function taktListedEvent(alternative: ClockAlternative): MakerLogEvent {
     const note = taktStepOf(alternative.result.clock_windows);

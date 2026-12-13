@@ -302,12 +302,13 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
     const edgeIsSafe = (candidate: SerializableClockWindows, run: AsBuiltRun, empty: boolean): boolean => {
         const by_id = new Map(run.stock?.inserters.map(series => [series.inserter_id, series]));
         return changedWindows(clock_windows, candidate, period).every(({ id, changed }) => {
-            if (!belt.has(id)) return true;
+            const belt_input = belt.has(id);
+            if (!belt_input && !empty) return true;
             const series = by_id.get(id);
             if (series === undefined) return false;
             return [...closingOccurrences(series, changed, period, run.check).values()].every(list =>
                 list.length > 0 && list.every(it => (!empty || it.series.held[it.off] === 0)
-                    && canCloseWindow(it.series, it.open, it.off, true, room.get(id) ?? 0)));
+                    && (!belt_input || canCloseWindow(it.series, it.open, it.off, true, room.get(id) ?? 0))));
         });
     };
     const windows = screenTightening(clock_windows, groups, baseline_cost, (candidate, below, extraScreen) => {

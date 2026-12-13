@@ -4,7 +4,7 @@ import { generateClockAlternatives, planClockAlternatives, runClockAlternativeTa
 import { gearSetpoint } from "../../tests/configs/fractional-setpoint";
 import { plannedTerminalSwingCount, plannedWithFractionalSwings } from "./sequence/cycle/output-cycle";
 import type { GenerateClockOptions } from "./plan/unclocked-run";
-import { disturbanceTrialOf, withExportedWiring } from "./trial";
+import { AS_BUILT_START_PHASES, disturbanceTrialOf, FULL_CHECK_START_PHASES, withExportedWiring } from "./trial";
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };
 
@@ -34,16 +34,17 @@ function twin(arms: number[], items_per_second = 2, cable_hand = 6, output_hand 
 }
 
 const twins = [
-    { name: "twin-m1", arms: [5], lcm: 2, period: 960, output: 32, pinnedWakeups: 270, ceiling: 270.3 },
-    { name: "twin-m3", arms: [5, 6], lcm: 3, period: 1440, output: 48, pinnedWakeups: 472.5, ceiling: 472.8 },
+    { name: "twin-m1", arms: [5], lcm: 2, period: 960, output: 32, pinnedWakeups: 270, ceiling: 270.3, explicitStartPhases: AS_BUILT_START_PHASES },
+    // The explicit three-cycle clock is tightened and confirmed on the full set of starts.
+    { name: "twin-m3", arms: [5, 6], lcm: 3, period: 1440, output: 48, pinnedWakeups: 465, ceiling: 472.8, explicitStartPhases: FULL_CHECK_START_PHASES },
 ];
 
-function expectClockToHold(config: Config, clock: ClockAlternative, period: number, output: number): void {
+function expectClockToHold(config: Config, clock: ClockAlternative, period: number, output: number, startPhases = AS_BUILT_START_PHASES): void {
     const { result } = clock;
     expect(result.simulation_duration.ticks).toBe(period);
     expect(result.stability_check).toMatchObject({
         expected_output_items: output,
-        as_built: { actual_output_items: output, holds: true, start_phases_checked: 12 },
+        as_built: { actual_output_items: output, holds: true, start_phases_checked: startPhases },
     });
     expect(result.stability_check.as_built?.failed_start_offset).toBeUndefined();
     expect(clock.verdict).toBe("stable");
@@ -67,12 +68,12 @@ function expectRepeat(clock: ClockAlternative | undefined, lcm: number): asserts
     expect(plannedTerminalSwingCount(clock!.result.output_cycle_plan)).toBe(1);
 }
 
-test.each(twins)("recovers the original repeat with an explicit LCM on $name", ({ arms, lcm, period, output, pinnedWakeups }) => {
+test.each(twins)("recovers the original repeat with an explicit LCM on $name", ({ arms, lcm, period, output, pinnedWakeups, explicitStartPhases }) => {
     const config = { ...twin(arms), overrides: { lcm } };
     const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });
     const control = alternatives[selected_index];
     expectRepeat(control, lcm);
-    expectClockToHold(config, control, period, output);
+    expectClockToHold(config, control, period, output, explicitStartPhases);
     expect(Math.round(control.assessment.wake_ups_per_minute! * 10) / 10).toBe(pinnedWakeups);
 });
 

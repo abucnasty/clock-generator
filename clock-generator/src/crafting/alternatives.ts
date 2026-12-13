@@ -47,7 +47,7 @@ import { BlueprintGenerationResult, clockedByConfig, GenerateClockOptions, Simul
 import { plannedTerminalSwingCount, plannedWithFractionalSwings } from "./sequence/cycle/output-cycle";
 import { EntityTransferCountMap } from "./sequence/cycle/swing-counts";
 import { currentRunMemo, withQuietSampledStarts, withRunMemo } from "./plan/run-memo";
-import { CodedError, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, noteClockLanes, noteClockRun, reasonOf, reasonOfError, timedCheck, timedMaker, withMakerLog, type MakerLogEvent } from "./maker-log";
+import { CodedError, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, noteClockLanes, noteClockRun, noteTaktStep, reasonOf, reasonOfError, taktStepOf, timedCheck, timedMaker, withMakerLog, type MakerLogEvent } from "./maker-log";
 import { ClockWindowCycleLimitError } from "./plan/clock-window-cycle-limit";
 import { outputWitnessClock, witnessRefusal } from "./plan/takt-output-witness";
 import { canTightenSelected, replaceAlternativeInRuns, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, type TightenSelectedInput } from "./tighten-selected-task";
@@ -2269,6 +2269,8 @@ function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, 
                 || (baseline?.on_copies?.survives === true && (loss?.on_copies?.survives !== true
                     || (baseline.on_copies.not_tried === undefined && loss.on_copies.not_tried !== undefined)))
                 || (clock.assessment.shared_lane_losses?.length ?? 0) > (selected.shared_lane_losses?.length ?? 0)) return null;
+            const takt_step = taktStepOf(selected.clock_windows);
+            if (takt_step !== undefined) noteTaktStep(clock.result.clock_windows, takt_step);
             return run;
         } catch (error) {
             if (error instanceof EntityRouteError) return null;

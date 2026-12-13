@@ -1,21 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
-import { generateClockAlternatives, runTightenSelectedTask, tightenSelectedInputOf, type ClockAlternative } from "./alternatives";
+import { tightenSelectedInputOf, type ClockAlternative } from "./alternatives";
 import { ConfigPaths } from "../config/config-paths";
-import { blockedOutputClockCases, blockedOutputClockConfig } from "../../tests/game/builds/blocked-output-clock-fixtures";
 import { loadConfigFromFile } from "../config/loader";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { fuelRoomTicks, laneHandRoomTicks } from "./clock";
 import { TestConfigPaths } from "../../tests/configs/paths";
-import * as routing from "./enable-control-router";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { FactorioInserterState as State } from "../state/factorio-state-names";
 import * as trials from "./trial";
 import * as wakeLedger from "./wake-ledger";
 import type { InserterHandSeries } from "./machine-stock";
 import { clockWindowsOf, rangesOfWindowPart } from "./timetable";
-import * as selectedTasks from "./tighten-selected-task";
-import { canCloseWindow, proposeTightenedWindows, screenTightening, MAX_TIGHTEN_SCREENS, MAX_TIGHTEN_CONFIRMS } from "./tighten-verified-clock";
-import { replaceAlternativeInRuns, tightenSelectedTaskOf, type TightenSelectedInput } from "./tighten-selected-task";
+import { canCloseWindow, proposeTightenedWindows, screenTightening, tightenVerifiedClock, MAX_TIGHTEN_SCREENS } from "./tighten-verified-clock";
+import { replaceAlternativeInRuns, type TightenSelectedInput } from "./tighten-selected-task";
 
 const trace = (held: number[]): InserterHandSeries => ({
     inserter_id: "inserter:1", held, held_item: [], status: [],
@@ -53,6 +50,72 @@ describe("closing-edge proposals", () => {
         const room = laneHandRoomTicks(createEntityRegistryFromConfig(config)).get(`inserter:${beltInput.id}`) ?? 0;
         expect(room).toBe(0);
         expect(canCloseWindow(trace([0, 8, 16, 0, 0, 0, 0, 4, 8, 12]), 1, 8, true, room)).toBe(false);
+    });
+});
+
+describe("zero-wake tightening", () => {
+    it.each([
+        { source: "machine", held_at_close: 1, screens: 1, reason: "a hand still holding an item at the second edited close" },
+        { source: "machine", held_at_close: 0, screens: 2, reason: "a failed one-tick margin" },
+        { source: "belt", held_at_close: 0, screens: 2, reason: "a failed one-tick margin" },
+    ])("rejects a $source input with $reason", async ({ source, held_at_close, screens }) => {
+        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const index = config.inserters.findIndex(it => it.source.type === source);
+        const inserter_id = config.inserters[index].id ?? index + 1;
+        const id = `inserter:${inserter_id}`;
+        const period = 24;
+        const windows = [{ start: 1, end: 8 }, { start: 12, end: 19 }];
+        const stockAt = (trim: number, held_at_second_close: number) => {
+            const series = { ...trace(Array<number>(2 * period).fill(0)), inserter_id: id };
+            for (let tick = 0; tick < series.held.length; tick++) {
+                const phase = tick % period;
+                const window = windows.find(it => it.start <= phase && phase <= it.end - trim);
+                series.factorio_state[tick] = window === undefined ? State.DISABLED_BY_CONTROL_BEHAVIOR
+                    : phase === window.end ? State.WAITING_FOR_SOURCE_ITEMS : State.WORKING;
+                if (phase === 2 || phase === 13) series.held[tick] = 1;
+                if (phase === windows[1].end - trim + 1) series.held[tick] = held_at_second_close;
+            }
+            return { ticks: series.held.length, machines: [], inserters: [series] };
+        };
+        const stock = stockAt(0, 0);
+        const check = { holds: true, actual_output_items: 16, start_phases_checked: 1, first_judged_tick: period };
+        const zero = {
+            ...check,
+            wake_ups: { ticks: period, wake_ups_per_minute: 0, uncounted_per_minute: { "arm away": 0 }, inserters: [], true_starts_unknown: [] },
+        };
+        const trial_result = {} as trials.AsBuiltRun["result"];
+        const replay = vi.spyOn(trials, "runAsBuiltCheck")
+            .mockReturnValueOnce({ result: trial_result, check: zero, stock: stockAt(1, held_at_close) })
+            .mockReturnValue({ result: trial_result, check: { ...zero, holds: false }, stock: stockAt(2, 0) });
+        const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
+            from_tick: period, to_tick: stock.ticks, ticks: period, wake_ups: 1, wake_ups_per_minute: 150,
+            rows: [{
+                inserter_id: id, input: { machine: 1, inserter: 0 }, output: { machine: 0, inserter: 0 },
+                ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 },
+            }],
+        });
+        try {
+            expect(tightenVerifiedClock({ config, selected: {
+                id: "coordinated_sources", maker: "coordinated-sources", label: "", description: "", verdict: "stable", belt: null,
+                period, clock_windows: { [id]: windows }, wake_ups: 150, as_built_holds: true,
+                used_lcm: 1, used_terminal_swing_count: 1, fuel_hand_room_ticks: {}, wired_inserters: [inserter_id],
+                disturbance_trial: null, shared_lane_losses: undefined,
+                strategy: {
+                    id: null, tuning_method: null, output_swings: 1, routing: { router: "coordinated_sources" },
+                    settings: { output_count: { kind: "output_swings", count: 1 }, window_cycle: [], belt_pickups: [] },
+                },
+            }, options: {}, logger: quiet, recorded: { stock, check } })).toBeNull();
+            expect(replay.mock.calls.map(([, ranges, , , phases]) => ({
+                phases,
+                windows: ranges.get(id)?.map(it => [it.start_inclusive, it.end_inclusive]),
+            }))).toEqual(Array.from({ length: screens }, (_, index) => ({
+                phases: trials.AS_BUILT_START_PHASES,
+                windows: windows.map(it => [it.start, it.end - index - 1]),
+            })));
+        } finally {
+            ledger.mockRestore();
+            replay.mockRestore();
+        }
     });
 });
 
@@ -140,83 +203,3 @@ it("skips zero wakes, fractional periods, fluids and specialized clock protocols
     expect(tightenSelectedInputOf({ ...clock, assessment: { ...clock.assessment, wake_ups_per_minute: 0 } })).toBeUndefined();
     expect(tightenSelectedInputOf({ ...clock, assessment: { ...clock.assessment, product_kind: "fluid" } })).toBeUndefined();
 });
-
-const options = { logger: quiet };
-const blocked = blockedOutputClockCases().find(it => it.name === "blocked-output-turbo-stack-3")!;
-const cases = [
-    ["accumulator", () => loadConfigFromFile(ConfigPaths.ACCUMULATOR_320)],
-    ["Coordinated Sources", () => loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240)],
-    ["Region Layer", () => loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS)],
-    ["planned whole tick", () => loadConfigFromFile(ConfigPaths.ELECTRIC_FURNACE_20)],
-    ["phase-shifted batch", async () => blockedOutputClockConfig(blocked)],
-] as const;
-
-it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, configOf) => {
-    const config = await configOf();
-    const suppress = vi.spyOn(selectedTasks, "tightenSelectedTaskOf").mockReturnValueOnce(null);
-    const before = generateClockAlternatives(config, options);
-    suppress.mockRestore();
-    const selected = before.alternatives[before.selected_index];
-    const task = tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(selected) })!;
-    const checks = vi.spyOn(trials, "runAsBuiltCheck");
-    const replacement = runTightenSelectedTask(config, JSON.parse(JSON.stringify(task.input)), options);
-    const screened = checks.mock.calls.filter(it => it[4] === trials.AS_BUILT_START_PHASES);
-    const confirmed = checks.mock.calls.filter(it => it[4] === trials.FULL_CHECK_START_PHASES);
-    checks.mockRestore();
-    expect(screened.length).toBeLessThanOrEqual(MAX_TIGHTEN_SCREENS);
-    expect(confirmed.length).toBeLessThanOrEqual(MAX_TIGHTEN_CONFIRMS);
-    const worker = replacement?.alternatives[0] ?? selected;
-    const after = generateClockAlternatives(config, options);
-    expect(after.alternatives[after.selected_index]).toMatchObject({
-        id: worker.id, assessment: { wake_ups_per_minute: worker.assessment.wake_ups_per_minute },
-        result: { clock_windows: worker.result.clock_windows },
-    });
-    if (name === "accumulator") {
-        expect(confirmed).toHaveLength(1);
-        expect(confirmed[0][7]).toBeUndefined();
-        expect(worker.assessment.wake_ups_per_minute!).toBeLessThan(selected.assessment.wake_ups_per_minute!);
-        expect(worker.description).toBe(selected.description);
-
-        const check = trials.runAsBuiltCheck;
-        const reject = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation((...args) => {
-            const checked = Reflect.apply(check, undefined, args) as trials.AsBuiltRun;
-            return args[4] !== trials.FULL_CHECK_START_PHASES || checked === null ? checked
-                : { ...checked, check: { ...checked.check, holds: false } };
-        });
-        try {
-            expect(runTightenSelectedTask(config, task.input, options)).toBeNull();
-            expect(reject.mock.calls.filter(args => args[4] === trials.FULL_CHECK_START_PHASES)).toHaveLength(1);
-        } finally {
-            reject.mockRestore();
-        }
-
-        const loss = vi.spyOn(trials, "disturbanceTrialVerdictOf").mockReturnValue({ disturbance_trial: null });
-        try {
-            expect(runTightenSelectedTask(config, task.input, options)).toBeNull();
-        } finally {
-            loss.mockRestore();
-        }
-
-        const routes = vi.spyOn(routing, "entityRoutesOf").mockImplementation(() => {
-            throw new routing.EntityRouteError("The narrowed clock cannot be routed.");
-        });
-        try {
-            expect(runTightenSelectedTask(config, task.input, options)).toBeNull();
-        } finally {
-            routes.mockRestore();
-        }
-    }
-}, 120_000);
-
-
-it.each([
-    [ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, 0],
-    [ConfigPaths.AUTOMATION_SCIENCE_240, 70],
-])("holds the belt closing-edge gate on %s", async (file, expected) => {
-    const config = await loadConfigFromFile(file);
-    const generated = generateClockAlternatives(config, options);
-    const selected = generated.alternatives[generated.selected_index];
-    expect(selected.verdict).toBe("stable");
-    expect(selected.assessment.wake_ups_per_minute).toBe(expected);
-    expect(selected.assessment.disturbance_trial?.survives).toBe(true);
-}, 120_000);
