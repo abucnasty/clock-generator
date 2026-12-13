@@ -275,34 +275,25 @@ describe("parseConfig", () => {
             expect(config.overrides?.terminal_swing_count).toBe(10);
         });
 
+        const armConfig = (overrides: object) => JSON.stringify({
+            belts: [],
+            inserters: [{ overrides, sink: { id: 1, type: "machine" }, source: { id: 1, type: "belt" }, stack_size: 4 }],
+            machines: [],
+            setpoint: { copies: 1, items_per_second: 1, item: "test" },
+        });
+        const drillConfig = (overrides: object) => JSON.stringify({
+            belts: [],
+            drills: { configs: [{
+                id: 1, mined_item_name: "iron-ore", overrides, speed_bonus: 0.5, productivity: 500,
+                target: { id: 1, type: "machine" }, type: "electric-mining-drill",
+            }] },
+            inserters: [],
+            machines: [],
+            setpoint: { copies: 1, items_per_second: 1, item: "test" },
+        });
+
         it("should parse inserter enable_control override with AUTO mode", async () => {
-            const json = `{
-                "belts": [],
-                "inserters": [
-                    {
-                        "overrides": {
-                            "enable_control": {
-                                "mode": "AUTO"
-                            }
-                        },
-                        "sink": {
-                            "id": 1,
-                            "type": "machine"
-                        },
-                        "source": {
-                            "id": 1,
-                            "type": "belt"
-                        },
-                        "stack_size": 4
-                    }
-                ],
-                "machines": [],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": "test"
-                }
-            }`;
+            const json = armConfig({ enable_control: { mode: "AUTO" } });
 
             const config = await parseConfig(json);
 
@@ -311,33 +302,7 @@ describe("parseConfig", () => {
         });
 
         it("should parse inserter enable_control override with ALWAYS mode", async () => {
-            const json = `{
-                "belts": [],
-                "inserters": [
-                    {
-                        "overrides": {
-                            "enable_control": {
-                                "mode": "ALWAYS"
-                            }
-                        },
-                        "sink": {
-                            "id": 1,
-                            "type": "machine"
-                        },
-                        "source": {
-                            "id": 1,
-                            "type": "belt"
-                        },
-                        "stack_size": 4
-                    }
-                ],
-                "machines": [],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": "test"
-                }
-            }`;
+            const json = armConfig({ enable_control: { mode: "ALWAYS" } });
 
             const config = await parseConfig(json);
 
@@ -345,44 +310,7 @@ describe("parseConfig", () => {
         });
 
         it("should parse inserter enable_control override with CLOCKED mode", async () => {
-            const json = `{
-                "belts": [],
-                "inserters": [
-                    {
-                        "overrides": {
-                            "enable_control": {
-                                "mode": "CLOCKED",
-                                "window_cycle_ticks": 500,
-                                "ranges": [
-                                    {
-                                        "end": 100,
-                                        "start": 0
-                                    },
-                                    {
-                                        "end": 300,
-                                        "start": 200
-                                    }
-                                ]
-                            }
-                        },
-                        "sink": {
-                            "id": 1,
-                            "type": "machine"
-                        },
-                        "source": {
-                            "id": 1,
-                            "type": "belt"
-                        },
-                        "stack_size": 4
-                    }
-                ],
-                "machines": [],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": "test"
-                }
-            }`;
+            const json = armConfig({ enable_control: { mode: "CLOCKED", window_cycle_ticks: 500, ranges: [{ end: 100, start: 0 }, { end: 300, start: 200 }] } });
 
             const config = await parseConfig(json);
 
@@ -397,39 +325,7 @@ describe("parseConfig", () => {
         });
 
         it("should parse inserter enable_control CLOCKED mode without optional window_cycle_ticks", async () => {
-            const json = `{
-                "belts": [],
-                "inserters": [
-                    {
-                        "overrides": {
-                            "enable_control": {
-                                "mode": "CLOCKED",
-                                "ranges": [
-                                    {
-                                        "end": 50,
-                                        "start": 0
-                                    }
-                                ]
-                            }
-                        },
-                        "sink": {
-                            "id": 1,
-                            "type": "machine"
-                        },
-                        "source": {
-                            "id": 1,
-                            "type": "belt"
-                        },
-                        "stack_size": 4
-                    }
-                ],
-                "machines": [],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": "test"
-                }
-            }`;
+            const json = armConfig({ enable_control: { mode: "CLOCKED", ranges: [{ end: 50, start: 0 }] } });
 
             const config = await parseConfig(json);
 
@@ -442,36 +338,7 @@ describe("parseConfig", () => {
         });
 
         it("should parse inserter with both animation and enable_control overrides", async () => {
-            const json = `{
-                "belts": [],
-                "inserters": [
-                    {
-                        "overrides": {
-                            "animation": {
-                                "pickup_duration_ticks": 15
-                            },
-                            "enable_control": {
-                                "mode": "ALWAYS"
-                            }
-                        },
-                        "sink": {
-                            "id": 1,
-                            "type": "machine"
-                        },
-                        "source": {
-                            "id": 1,
-                            "type": "belt"
-                        },
-                        "stack_size": 4
-                    }
-                ],
-                "machines": [],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": "test"
-                }
-            }`;
+            const json = armConfig({ animation: { pickup_duration_ticks: 15 }, enable_control: { mode: "ALWAYS" } });
 
             const config = await parseConfig(json);
 
@@ -480,36 +347,7 @@ describe("parseConfig", () => {
         });
 
         it("should parse drill enable_control override", async () => {
-            const json = `{
-                "belts": [],
-                "drills": {
-                    "configs": [
-                        {
-                            "id": 1,
-                            "mined_item_name": "iron-ore",
-                            "overrides": {
-                                "enable_control": {
-                                    "mode": "ALWAYS"
-                                }
-                            },
-                            "speed_bonus": 0.5,
-                            "productivity": 500,
-                            "target": {
-                                "id": 1,
-                                "type": "machine"
-                            },
-                            "type": "electric-mining-drill"
-                        }
-                    ]
-                },
-                "inserters": [],
-                "machines": [],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": "test"
-                }
-            }`;
+            const json = drillConfig({ enable_control: { mode: "ALWAYS" } });
 
             const config = await parseConfig(json);
 
@@ -517,42 +355,7 @@ describe("parseConfig", () => {
         });
 
         it("should parse drill enable_control override with CLOCKED mode", async () => {
-            const json = `{
-                "belts": [],
-                "drills": {
-                    "configs": [
-                        {
-                            "id": 1,
-                            "mined_item_name": "iron-ore",
-                            "overrides": {
-                                "enable_control": {
-                                    "mode": "CLOCKED",
-                                    "ranges": [
-                                        {
-                                            "end": 60,
-                                            "start": 10
-                                        }
-                                    ]
-                                }
-                            },
-                            "speed_bonus": 0.5,
-                            "productivity": 500,
-                            "target": {
-                                "id": 1,
-                                "type": "machine"
-                            },
-                            "type": "electric-mining-drill"
-                        }
-                    ]
-                },
-                "inserters": [],
-                "machines": [],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": "test"
-                }
-            }`;
+            const json = drillConfig({ enable_control: { mode: "CLOCKED", ranges: [{ end: 60, start: 10 }] } });
 
             const config = await parseConfig(json);
 
