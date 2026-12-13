@@ -73,6 +73,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting a blueprint with labs says that labs are not supported
 
 ### Fixed
+- generation: restore stable clocks for exact fractional rates
 - simulation: record timelines for exact clock periods, multiple copies, and separate replay periods
 - generation: timed mixed-belt inserters keep wide enough enable windows to deliver every ingredient
 - ui: keep layout entity icons and numbers aligned with their boxes on Safari and mobile browsers
