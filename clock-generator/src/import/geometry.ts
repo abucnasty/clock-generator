@@ -8,9 +8,9 @@
  * property names. It is pure and total: the same input gives the same geometry, every list is sorted by a stated key,
  * and an entity it cannot read is a listed problem, never a throw.
  *
- * Every value but a vehicle's box carries a basis: `game` where a kept read of the game agrees on its case, `unread`
- * where no read of the game holds the case, and `default` where the blueprint cannot show the value (a lane's sharing
- * with one copy, a lane that ends at the blueprint's edge). The box is computed from the data and the blueprint alone.
+ * Every value but a vehicle's box carries a basis: `game` where a kept read of the game agrees on its case,
+ * `blueprint` where the value is proven on the blueprint itself, `unread` where the case is unverified, and
+ * `default` where the blueprint cannot show the value. The box is computed from the data and the blueprint alone.
  *
  * Frames, tiles, directions and lanes are as in `world.ts`.
  */
@@ -18,7 +18,7 @@ import type { BlueprintEntityRead } from "./blueprint-entities";
 import type { BeltPickupLayout } from "../common/belt-pickup-layout";
 import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, kindOfType, prototypeVectorOf, tileOf, turnedVector } from "./world";
 
-export type Basis = "game" | "unread" | "default";
+export type Basis = "game" | "blueprint" | "unread" | "default";
 
 /** A value with its basis */
 export type Based<T> = { value: T; basis: Basis };
@@ -36,6 +36,8 @@ export type GeometryRow = {
     collision_box?: readonly [DataVector, DataVector];
     /** A belt piece's speed in tiles per tick */
     speed?: number;
+    supply_area_distance?: number;
+    quality_affects_supply_area_distance?: boolean;
 };
 
 /** The prototype rows by entity name */
@@ -647,6 +649,174 @@ function copyOffset(world: BuildWorld, takers: readonly Taker[]): Point | null {
     return best ? { x: best.x + 0, y: best.y + 0 } : null;
 }
 
+const COPY_RECEIVERS = ["assembling-machine", "furnace", "mining-drill", "rocket-silo"];
+const COPY_CONTAINERS = ["container", "logistic-container", "linked-container", "infinity-container", ...VEHICLE_TYPES];
+const COPY_CORE = [...COPY_RECEIVERS, "lab", ...COPY_CONTAINERS.filter((type) => type !== "infinity-container")];
+
+const sortedTuples = (rows: unknown[][]): string[] => rows.map((row) => JSON.stringify(row)).sort();
+const copyRequests = (r: BlueprintEntityRead) => sortedTuples(r.requests.map((f) => [f.inventory, f.item, f.quality, f.count ?? 1]));
+
+/** Unit contents include infinity chests connected to a machine or container and exclude external belt feeders and sinks. */
+function copyUnit(world: BuildWorld, ends: readonly InserterEnds[]): PlacedEntity[] {
+    const core = world.entities.filter((e) => COPY_CORE.includes(e.prototype ?? ""));
+    const infinity = new Set(world.entities.filter((e) => e.prototype === "infinity-container").map((e) => e.entity_number));
+    const neighbors = new Map<number, number[]>();
+    for (const { source, sink } of ends) {
+        if (source === null || sink === null) continue;
+        for (const [from, to] of [[source, sink], [sink, source]]) {
+            if (!infinity.has(to.entity_number)) continue;
+            const list = neighbors.get(from.entity_number) ?? [];
+            list.push(to.entity_number);
+            neighbors.set(from.entity_number, list);
+        }
+    }
+    const attached = new Set<number>();
+    const pending = core.map((e) => e.entity_number);
+    for (const id of pending) {
+        for (const neighbor of neighbors.get(id) ?? []) {
+            if (attached.has(neighbor)) continue;
+            attached.add(neighbor);
+            pending.push(neighbor);
+        }
+    }
+    const external = (end: EndEntity | null) => end !== null && infinity.has(end.entity_number) && !attached.has(end.entity_number);
+    const feeders = new Set(ends.filter(({ basis, source, sink }) => basis === "game"
+        && ((external(source) && sink?.target === "belt") || (external(sink) && source?.target === "belt")))
+        .map((end) => end.inserter));
+    return [...core, ...world.entities.filter((e) => attached.has(e.entity_number)
+        || (e.prototype === "inserter" && !feeders.has(e.entity_number)))];
+}
+
+function copyEnd(world: BuildWorld, end: EndEntity | null, from: Point): unknown[] | null {
+    if (end === null) return ["none"];
+    const target = world.entity(end.entity_number);
+    if (!target) return null;
+    const relative = [fixed(target.position.x - from.x), fixed(target.position.y - from.y)];
+    if (end.target !== "belt") return ["entity", target.name, ...relative];
+    const piece = world.piece(end.entity_number);
+    return piece ? ["belt", piece.name, piece.direction, piece.end, piece.shape, ...relative] : null;
+}
+
+function copyContainer(r: BlueprintEntityRead): unknown[] {
+    const inventory = r.inventory && [r.inventory.bar, sortedTuples(r.inventory.filters.map((f) => [f.index, f.item ?? "", f.quality, f.comparator ?? "="]))];
+    const logistics = r.request_filters && [r.request_filters.trash_not_requested, sortedTuples(r.request_filters.sections.map((s) => [
+        s.index, s.active, s.group, s.multiplier, sortedTuples(s.filters.map((f) => [
+            f.index, f.type, f.item, f.quality, f.comparator, f.count, f.max_count, f.import_from, f.minimum_delivery_count, f.request_from,
+        ])),
+    ]))];
+    const infinity = r.infinity && [r.infinity.remove_unfiltered_items, sortedTuples(r.infinity.filters.map((f) => [f.index, f.item, f.quality, f.count, f.mode]))];
+    const setRequests = r.control_behavior?.set_requests === true;
+    return [r.bar ?? null, r.orientation === undefined ? "" : fixed(r.orientation), inventory, logistics, setRequests, setRequests && r.wired === true, infinity];
+}
+
+function copySignature(world: BuildWorld, e: PlacedEntity, r: BlueprintEntityRead, end: InserterEnds | undefined): string | null {
+    const base = [e.name, e.direction, e.mirror, r.quality, r.recipe ?? "", r.recipe === undefined ? "" : r.recipe_quality ?? "normal", copyRequests(r)];
+    if (e.prototype === "inserter") {
+        if (!end || end.basis !== "game" || (end.source === null && end.source_candidates.length > 0)
+            || (end.sink === null && end.sink_candidates.length > 0)) return null;
+        const source = copyEnd(world, end.source, e.position);
+        const sink = copyEnd(world, end.sink, e.position);
+        if (source === null || sink === null) return null;
+        const filters = sortedTuples(r.filters.map((f) => [f.item ?? "", f.quality, f.comparator ?? "="]));
+        // The generated clock replaces the inserter's enable condition.
+        return JSON.stringify([...base, r.use_filters, r.filter_mode ?? "whitelist", filters, r.override_stack_size ?? null,
+            r.spoil_priority ?? "", r.control_behavior?.circuit_set_filters === true, source, sink]);
+    }
+    if (COPY_CONTAINERS.includes(e.prototype ?? "")) return JSON.stringify([...base, ...copyContainer(r)]);
+    const setRecipe = r.control_behavior?.set_recipe === true;
+    return JSON.stringify([...base, setRecipe, setRecipe && r.wired === true]);
+}
+
+/** The relative beacons that reach each receiver, using the same tile overlap as the speed calculation. */
+function copyBeacons(
+    world: BuildWorld, read: ReadonlyMap<number, BlueprintEntityRead>, data: GeometryData, bad: ReadonlySet<number>, unit: readonly PlacedEntity[],
+): Map<number, string> | null {
+    const receivers = new Set(unit.filter((e) => COPY_RECEIVERS.includes(e.prototype ?? "")).map((e) => e.entity_number));
+    const reached = new Map<number, unknown[][]>();
+    if (receivers.size === 0) return new Map();
+    for (const b of world.entities) {
+        if (b.prototype !== "beacon") continue;
+        const r = read.get(b.entity_number);
+        const row = data[b.name];
+        const distance = row?.supply_area_distance;
+        if (!r || !b.placed || b.tiles.length === 0 || bad.has(b.entity_number)
+            || distance === undefined || !Number.isFinite(distance) || distance < 0 || row.quality_affects_supply_area_distance === true) return null;
+        const xs = new Set(b.tiles.map((t) => t.x));
+        const ys = new Set(b.tiles.map((t) => t.y));
+        if (xs.size !== ys.size) return null;
+        const left = Math.min(...xs);
+        const top = Math.min(...ys);
+        const size = xs.size;
+        const signature = [b.name, b.direction, b.mirror, r.quality, copyRequests(r)];
+        const seen = new Set<number>();
+        for (let x = left - distance; x < left + size + distance; x += 1) {
+            for (let y = top - distance; y < top + size + distance; y += 1) {
+                const m = world.entityAt({ x, y });
+                if (!m || !receivers.has(m.entity_number) || seen.has(m.entity_number)) continue;
+                seen.add(m.entity_number);
+                const list = reached.get(m.entity_number) ?? [];
+                list.push([fixed(b.position.x - m.position.x), fixed(b.position.y - m.position.y), signature]);
+                reached.set(m.entity_number, list);
+            }
+        }
+    }
+    return new Map([...reached].map(([id, list]) => [id, JSON.stringify(sortedTuples(list))]));
+}
+
+/** Every unit entity must repeat for the full taker run, with the same inserter ends and reaching beacons. */
+function proveCopyOffset(
+    world: BuildWorld, read: ReadonlyMap<number, BlueprintEntityRead>, ends: readonly InserterEnds[], takers: readonly Taker[],
+    data: GeometryData, problems: readonly GeometryProblem[], offset: Point,
+): boolean {
+    // copyOffset already checked that all taker runs have the same length.
+    const takerSpots = new Set(takers.map((t) => spot(t.x, t.y, t.like)));
+    const head = takers.find((t) => !takerSpots.has(spot(t.x - offset.x, t.y - offset.y, t.like)));
+    if (!head) return false;
+    let length = 0;
+    while (takerSpots.has(spot(head.x + length * offset.x, head.y + length * offset.y, head.like))) length += 1;
+
+    const badWorld = new Set<number>();
+    for (const p of world.problems) {
+        badWorld.add(p.entity_number);
+        if (p.code === "overlap" && p.other !== undefined) badWorld.add(p.other);
+    }
+    const badGeometry = new Set(problems.map((p) => p.entity_number));
+    const hasProblem = (id: number) => badWorld.has(id) || badGeometry.has(id);
+    if (takers.some((t) => hasProblem(t.inserter))) return false;
+    const unit = copyUnit(world, ends);
+    if (unit.length === 0) return false;
+    const endOf = new Map(ends.map((end) => [end.inserter, end]));
+    const at = new Map<string, PlacedEntity>();
+    const entries: { entity: PlacedEntity; signature: string }[] = [];
+    for (const entity of unit) {
+        const r = read.get(entity.entity_number);
+        if (!r || hasProblem(entity.entity_number) || (!entity.placed && !VEHICLE_TYPES.includes(entity.prototype ?? ""))) return false;
+        const signature = copySignature(world, entity, r, endOf.get(entity.entity_number));
+        if (signature === null) return false;
+        const key = spot(entity.position.x, entity.position.y, signature);
+        if (at.has(key)) return false;
+        at.set(key, entity);
+        entries.push({ entity, signature });
+    }
+    const beacons = copyBeacons(world, read, data, badWorld, unit);
+    if (beacons === null) return false;
+    let runs = 0;
+    for (const { entity, signature } of entries) {
+        const { x, y } = entity.position;
+        const nth = (n: number) => at.get(spot(x + n * offset.x, y + n * offset.y, signature));
+        if (nth(-1)) continue;
+        const expectedBeacons = beacons.get(entity.entity_number);
+        let count = 0;
+        for (let next = nth(count); next; next = nth(count)) {
+            if (beacons.get(next.entity_number) !== expectedBeacons) return false;
+            count += 1;
+        }
+        if (count !== length) return false;
+        runs += 1;
+    }
+    return runs * length === unit.length;
+}
+
 /** The way a copy spacing points, where it lies along one axis */
 function wayOf(step: Point): number | null {
     if (step.y === 0) return step.x > 0 ? 4 : 12;
@@ -820,7 +990,10 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
         takers.push({ inserter: end.inserter, x: e.position.x, y: e.position.y, like, piece: end.source.entity_number });
     }
     const offset = copyOffset(world, takers);
-    const copy_offset: Based<Point | null> = { value: offset, basis: offset ? "unread" : "default" };
+    const copy_offset: Based<Point | null> = {
+        value: offset,
+        basis: offset ? (proveCopyOffset(world, read, ends, takers, data, problems, offset) ? "blueprint" : "unread") : "default",
+    };
 
     // the copy of each inserter: how many steps back an inserter of its kind stands at each step
     const copyOf = new Map<number, number>();

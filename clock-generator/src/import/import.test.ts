@@ -492,6 +492,127 @@ const unpack = (text: string): { blueprint: { entities: Raw[] } & Raw } => JSON.
 const VERSION_2 = 2 * 2 ** 48 + 1 * 2 ** 32 + 25 * 2 ** 16 + 10;
 const NO_RESEARCH: ImportInputs = { research: { profile: "No research", template: "no-research", bonuses: { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} } }, answers: {} };
 
+describe("copy spacing proved by the pasted entities", () => {
+    type Copy = { machine: Raw; output: Raw; drop: Raw };
+    type Layout = { entities: Raw[]; copies: Copy[]; beacons: Raw[] };
+    const offset = { x: 9, y: 0 };
+    const entity = (name: string, x: number, y: number, direction = 0): Raw => ({ name, position: { x, y }, direction });
+    const modules = (names: string[], inventory: number) => names.map((name, stack) => ({
+        id: { name, quality: "normal" }, items: { in_inventory: [{ inventory, stack }] },
+    }));
+
+    function row(side: -1 | 1, count: number, withBeacons: boolean): Layout {
+        const copies: Copy[] = [];
+        const entities: Raw[] = [];
+        const input = side * 8.5;
+        const mirror = side === 1;
+        const inward = mirror ? 0 : 8;
+        const outward = mirror ? 8 : 0;
+        if (withBeacons) {
+            entities.push({ ...entity("infinity-chest", -2.5, input), infinity_settings: { filters: [{ index: 1, name: "iron-plate", count: 50, mode: "at-least" }] } });
+            entities.push(entity("inserter", -1.5, input, 12));
+        }
+        for (let x = -0.5; x <= count * 9 + 0.5; x += 1) {
+            entities.push(entity("transport-belt", x, input, 4));
+            // Two turns in the north row's output line between the last two side-load buffers.
+            const shift = side === -1 && count === 3 && x >= 20.5 && x <= 22.5;
+            if (shift) {
+                entities.push(entity("transport-belt", x, -1.5, x === 22.5 ? 8 : 4));
+                if (x !== 21.5) entities.push(entity("transport-belt", x, -0.5, x === 20.5 ? 0 : 4));
+            } else {
+                entities.push(entity("transport-belt", x, side * 0.5, 4));
+            }
+        }
+        for (let i = 0; i < count; i += 1) {
+            const x = 8.5 + i * 9;
+            const machine = { ...entity("assembling-machine-3", x, side * 5.5), recipe: "iron-gear-wheel", mirror };
+            const taker = { ...entity("inserter", x, side * 7.5, outward), mirror };
+            const output = { ...entity("inserter", x, side * 3.5, outward), mirror };
+            const drop = entity("transport-belt", x, side * 2.5, inward);
+            entities.push(machine, taker, output, drop, entity("transport-belt", x, side * 1.5, inward));
+            copies.push({ machine, output, drop });
+        }
+        // Each machine sees two beacons. An interior beacon reaches the machines on both sides.
+        const beacons = withBeacons ? [4.5, 13.5, 22.5, 31.5].map((x) => entity("beacon", x, side * 5.5)) : [];
+        entities.push(...beacons);
+        return { entities, copies, beacons };
+    }
+
+    function multiMachine(layout: Layout): Raw[] {
+        return layout.copies.map(({ machine, output }, i) => {
+            const { x, y } = machine.position as Point;
+            const next = { ...entity("assembling-machine-3", x + 4, y), recipe: "transport-belt" };
+            layout.entities.push(entity("inserter", x + 2, y, 12), next);
+            machine.items = modules(i === 1 ? ["speed-module", "productivity-module"] : ["productivity-module", "speed-module"], 4);
+            output.control_behavior = { circuit_enabled: true, circuit_condition: { constant: i, comparator: "=" } };
+            return next;
+        });
+    }
+
+    function check(entities: Raw[], value: Point | null, basis: string): void {
+        const text = pack({ blueprint: { item: "blueprint", version: VERSION_2, entities: entities.map((e, i) => ({ ...e, entity_number: i + 1 })) } });
+        const decoded = decodeBlueprint(text);
+        if (decoded.kind !== "blueprint") throw new Error("Copy spacing mock did not decode");
+        const geometry = geometryOf(worldOf(decoded.entities, worldDataOf(DATA)), decoded.entities, geometryDataOf(DATA));
+        const build = buildOf(importBlueprint(text, NO_RESEARCH, DATA), "copy spacing mock");
+        expect(geometry.copy_offset.value).toEqual(value);
+        expect(build.copy_offset).toEqual(value);
+        const copyNotes = build.notes.filter((n) => n.code === "unread:copy-offset").map((n) => ({ code: n.code, please_check: n.please_check }));
+        expect({ basis: geometry.copy_offset.basis, copyNotes }).toEqual({
+            basis, copyNotes: basis === "unread" ? [{ code: "unread:copy-offset", please_check: true }] : [],
+        });
+    }
+
+    it("proves three alike copies on a shared belt", () => check(row(-1, 3, false).entities, offset, "blueprint"));
+
+    it("proves two mirrored rows with shared beacons, west feeders and output buffers", () => {
+        check([...row(-1, 3, true).entities, ...row(1, 3, true).entities], offset, "blueprint");
+    });
+
+    it("proves three multi-machine units with exchanged module slots and different enable windows", () => {
+        const layout = row(-1, 3, false);
+        multiMachine(layout);
+        check(layout.entities, offset, "blueprint");
+    });
+
+    it("proves one retained row with the feeders and all the beacons", () => {
+        const north = row(-1, 3, true);
+        check([...north.entities, ...row(1, 3, true).beacons], offset, "blueprint");
+    });
+
+    const remove = (layout: Layout, entity: Raw) => { layout.entities = layout.entities.filter((e) => e !== entity); };
+    const changes: Record<string, (layout: Layout, second: Copy) => void> = {
+        "rotated output inserter": (_, { output }) => { output.direction = 4; },
+        "mirrored output inserter": (_, { output }) => { output.mirror = true; },
+        "machine module": (_, { machine }) => { machine.items = modules(["speed-module-2"], 4); },
+        "machine quality": (_, { machine }) => { machine.quality = "rare"; },
+        "recipe quality": (_, { machine }) => { machine.recipe_quality = "rare"; },
+        "second machine recipe": (layout) => { multiMachine(layout)[1].recipe = "fast-transport-belt"; },
+        "inserter filter": (_, { output }) => { output.use_filters = true; output.filters = [{ index: 1, name: "iron-gear-wheel" }]; },
+        "inserter stack override": (_, { output }) => { output.override_stack_size = 2; },
+        "missing output inserter": (layout, { output }) => remove(layout, output),
+        "missing output belt piece": (layout, { drop }) => remove(layout, drop),
+        "missing last flanking beacon": (layout) => remove(layout, layout.beacons[3]),
+        "beacon module": (layout) => { layout.beacons[1].items = modules(["speed-module"], 1); },
+        "beacon quality": (layout) => { layout.beacons[1].quality = "rare"; },
+    };
+    it.each(Object.entries(changes))("keeps the spacing unread with a %s difference", (name, change) => {
+        const layout = row(-1, 3, name.includes("beacon"));
+        change(layout, layout.copies[1]);
+        check(layout.entities, offset, "unread");
+    });
+
+    it("keeps the default for a single retained unit with its beacons", () => {
+        check(row(-1, 1, true).entities, null, "default");
+    });
+
+    it("keeps the default when a different recipe breaks the taker run", () => {
+        const layout = row(-1, 3, false);
+        layout.copies[1].machine.recipe = "copper-cable";
+        check(layout.entities, null, "default");
+    });
+});
+
 describe("installed quality modules in a paste", () => {
     const items = (inventory: number, name = "quality-module", quality = "normal") => [
         { id: { name, quality }, items: { in_inventory: [{ inventory, stack: 0 }] } },
