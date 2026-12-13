@@ -1,5 +1,5 @@
-import type { Config, ConversionEntityKind, GroundInserter, RepeatedUnitConversionPlan } from 'clock-generator/browser';
-import { sanitizePickupPathPositions, type ConfigFormData } from './formData';
+import type { Config, ConversionEntityKind, RepeatedUnitConversionPlan } from 'clock-generator/browser';
+import { sanitizePickupPathPositions, type ConfigFormData, type GroundInserterNote } from './formData';
 import { formDataToConfig } from './configMapping';
 import { configKeyOf } from '../resultsStaleness';
 
@@ -17,8 +17,8 @@ function sameRecords(a: unknown, b: unknown): boolean {
         && sameRecords((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
 }
 /** Keep notes for the entities retained by the plan, with their resulting row numbers. */
-export function remapGroundInserters(rows: readonly GroundInserter[] | undefined,
-    resultId: (list: ConversionEntityKind, id: number) => number | undefined): GroundInserter[] | undefined {
+export function remapGroundInserters<Row extends GroundInserterNote>(rows: readonly Row[] | undefined,
+    resultId: (list: ConversionEntityKind, id: number) => number | undefined): Row[] | undefined {
     const retained = rows?.flatMap(row => {
         if (row.connected === undefined) return [row];
         const { list, id } = row.connected;

@@ -1,9 +1,10 @@
-import type { GroundInserter, ImportBuild, ImportEntity, ImportNote, ImportProblem, ImportQuestion, ImportSpeed, NoteCode, ResearchBonuses } from 'clock-generator/browser';
+import type { ImportBuild, ImportEntity, ImportNote, ImportProblem, ImportQuestion, ImportSpeed, NoteCode, ResearchBonuses } from 'clock-generator/browser';
 import { entityLabel } from './entityLabel';
 import { formatNumberText } from './numberText';
 import { inserterHand, laneStack } from './researchProfiles';
 import type { PastePrompt } from './wayIn';
 import type { PasteCategory } from './pastePreview';
+import type { GroundInserterNote } from './configForm/formData';
 import type { PastedBlueprint } from '../worker/types';
 
 /**
@@ -12,22 +13,26 @@ import type { PastedBlueprint } from '../worker/types';
  * row in the build and its icon, never by where it stands.
  */
 
-export const GROUND_INSERTERS_HEADING = 'Inserters using the ground were left out:';
+export function groundInsertersHeading(rows: readonly GroundInserterNote[]): string {
+    if (rows.every(row => row.end === 'drop')) return 'Inserters dropping onto the ground were left out';
+    if (rows.every(row => row.end === 'pickup')) return 'Inserters picking up from the ground were left out';
+    return 'Inserters dropping onto and picking up from the ground were left out';
+}
 
-export function groundInserterLine(row: GroundInserter, itemLabel: (id: string) => string): string {
+export function groundInserterLine(row: GroundInserterNote, itemLabel: (id: string) => string): string {
     const action = {
         drop: 'drops onto the ground',
-        pickup: 'takes from the ground',
-        both: 'takes from and drops onto the ground',
+        pickup: 'picks up from the ground',
+        both: 'picks up from and drops onto the ground',
     }[row.end];
     const via = row.connected === undefined ? '' : ` (${row.end === 'drop' ? 'from' : 'into'} ${entityLabel(LIST_KINDS[row.connected.list], row.connected.id)})`;
     return `${itemLabel(row.name)} ${row.entity_number}${via}: ${action}.`;
 }
 
-export function groundInsertersGuidance(rows: readonly GroundInserter[]): string {
+export function groundInsertersGuidance(rows: readonly GroundInserterNote[]): string {
     return rows.some(row => row.chained)
         ? 'Dropping items onto the ground between inserters is not supported. Put a chest, belt or machine between them in Factorio, then paste again. You can import the remaining build.'
-        : 'Dropping onto the ground or taking from the ground is not supported. Put a chest, belt or machine on that tile in Factorio, then paste again. You can import the remaining build.';
+        : 'Dropping onto the ground or picking up from the ground is not supported. Put a chest, belt or machine on that tile in Factorio, then paste again. You can import the remaining build.';
 }
 
 /** A text whose first character that is not a space opens JSON: an export of the Sidecar mod or a build file. Anything else is read as a blueprint. */
@@ -304,8 +309,8 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'inserter-left-out:pickup': 'left out: it takes from nothing the site reads.',
     'inserter-left-out:drop': 'left out: it drops into nothing the site reads.',
     'inserter-left-out:ground-drop': 'left out: it drops onto the ground. Dropping onto the ground is not supported.',
-    'inserter-left-out:ground-pickup': 'left out: it takes from the ground. Taking from the ground is not supported.',
-    'inserter-left-out:ground-both': 'left out: it takes from and drops onto the ground. Items on the ground are not supported.',
+    'inserter-left-out:ground-pickup': 'left out: it picks up from the ground. Picking up from the ground is not supported.',
+    'inserter-left-out:ground-both': 'left out: it picks up from and drops onto the ground. Items on the ground are not supported.',
     'inserter-left-out:throttle': 'left out: it takes from a belt into an infinity chest that removes every item. The site asks how many items a second leave that lane, and makes the lane an export at that rate.',
     'drill-left-out:no-ore': 'left out: its ore is not known.',
     'drill-left-out:target-has-no-id': 'left out: what it drops into is left out.',

@@ -1,4 +1,6 @@
-import type { GroundInserter, MachinePrototypeIssue, UncalibratedBeltPickup } from 'clock-generator/browser';
+import type { MachinePrototypeIssue, UncalibratedBeltPickup } from 'clock-generator/browser';
+import { groundInsertersHeading } from './blueprintPaste';
+import type { GroundInserterNote } from './configForm/formData';
 import { entityLabel, nameInSentence } from './entityLabel';
 
 /**
@@ -27,7 +29,7 @@ declare module '../worker/types' {
 }
 
 export type Advisory =
-    | { kind: 'ground-inserters'; inserters: readonly GroundInserter[] }
+    | { kind: 'ground-inserters'; inserters: readonly GroundInserterNote[] }
     | { kind: 'side-loaded-drop'; drops: readonly SideLoadedDropFact[] }
     | { kind: 'output-line-fallback'; inserters: readonly number[]; text: string }
     | { kind: 'pickup-not-tested'; pickups: readonly UncalibratedBeltPickup[] }
@@ -44,7 +46,6 @@ export const ADVISORY_COPY = {
     /** What the mark before a line says to a screen reader, by the issue's severity */
     marks: { warning: 'Advisory, does not block generation', info: 'Note, does not block generation' },
     lines: {
-        'ground-inserters': 'Inserters using the ground were left out',
         'side-loaded-drop': 'Drops onto a belt that side-loads',
         'output-line-fallback': 'Drop outside the output lines',
         'pickup-not-tested': 'Belt pickup not tested',
@@ -94,6 +95,7 @@ const inOrder = (ids: readonly number[]) => [...new Set(ids)].sort((a, b) => a -
 
 /** The line of an advisory: what it is, at a glance */
 export function advisoryLine(advisory: Advisory): string {
+    if (advisory.kind === 'ground-inserters') return groundInsertersHeading(advisory.inserters);
     return ADVISORY_COPY.lines[advisory.kind === 'machine-prototype' ? advisory.problem : advisory.kind];
 }
 

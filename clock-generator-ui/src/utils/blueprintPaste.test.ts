@@ -149,8 +149,8 @@ it('describes why a folded belt pickup needs checking', () => {
 
 it.each([
     ['inserter-left-out:ground-drop', 'left out: it drops onto the ground. Dropping onto the ground is not supported.'],
-    ['inserter-left-out:ground-pickup', 'left out: it takes from the ground. Taking from the ground is not supported.'],
-    ['inserter-left-out:ground-both', 'left out: it takes from and drops onto the ground. Items on the ground are not supported.'],
+    ['inserter-left-out:ground-pickup', 'left out: it picks up from the ground. Picking up from the ground is not supported.'],
+    ['inserter-left-out:ground-both', 'left out: it picks up from and drops onto the ground. Items on the ground are not supported.'],
 ] as const)('has paste note words for %s', (code, words) => {
     expect(NOTE_CODES).toContain(code);
     expect(noteText({ code })).toBe(words);

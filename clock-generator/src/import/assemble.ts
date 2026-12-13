@@ -1215,11 +1215,12 @@ function assemble(
     for (const c of keptChests) rowOf.set(c.entity_number, { list: "chests", id: c.id });
     for (const b of ids.belts) for (const n of b.lines) for (const piece of lineOf.get(n)?.pieces ?? []) if (!rowOf.has(piece)) rowOf.set(piece, { list: "belts", id: b.id });
     const groundInserters: GroundInserter[] = [...groundEnds].sort(([a], [b]) => a - b).map(([entity_number, ground]) => {
-        const { name, quality } = entityOf.get(entity_number)!;
+        const { name, quality, position } = entityOf.get(entity_number)!;
+        const { pickup, drop } = endsOf.get(entity_number)!;
         const connected = ground.connectedNumber === undefined ? undefined : rowOf.get(ground.connectedNumber);
         const chained = (ground.drop !== undefined && groundPickups.has(ground.drop))
             || (ground.pickup !== undefined && groundDrops.has(ground.pickup));
-        return { entity_number, name, quality, end: ground.end, chained, ...(connected && { connected }) };
+        return { entity_number, name, quality, position, pickup, drop, end: ground.end, chained, ...(connected && { connected }) };
     });
     const importEntities: ImportEntity[] = [...entities].sort((a, b) => a.entity_number - b.entity_number).map((e) => {
         const row = rowOf.get(e.entity_number);

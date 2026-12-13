@@ -84,10 +84,37 @@ function boxBadge(box: { x: number; y: number; width: number; height: number; fr
 }
 
 /** Everything the picture writes over the build: the badges, the belt labels and the tags, as boxes */
-interface LayoutMarks {
-    badges: Box[];
+export interface LayoutMarks {
+    groundBadges: Box[];
     beltLabels: Box[];
     tags: Map<string, Box>;
+}
+
+/** Keep the omitted inserters' numbers near their bodies and clear of the existing numbers. */
+function groundBadgesOf(layout: Layout, obstacles: readonly Box[]): Box[] {
+    if (layout.groundInserters.length === 0) return [];
+    const taken = [...obstacles, ...layout.groundInserters.map(({ position }) => ({
+        x: px(position.x) - 11, y: px(position.y) - 11, width: 22, height: 22,
+    }))];
+    return layout.groundInserters.map(({ position, entity_number }) => {
+        const x = px(position.x), y = px(position.y);
+        const width = 8 + String(entity_number).length * 7, height = MARK_HEIGHT, gap = 2;
+        const candidates = [
+            { x: x - width / 2, y: y - 11 - height - gap },
+            { x: x - width / 2, y: y + 11 + gap },
+            { x: x + 11 + gap, y: y - height / 2 },
+            { x: x - 11 - gap - width, y: y - height / 2 },
+        ].map(corner => ({ ...corner, width, height }));
+        const badge = candidates.find(candidate => taken.every(other => overlap(candidate, other) === 0)) ?? candidates[0];
+        // When all four sides are crowded, move up only past the marks that cover this badge.
+        let covering = taken.filter(other => overlap(badge, other) > 0);
+        while (covering.length > 0) {
+            badge.y = Math.min(...covering.map(other => other.y)) - height - gap;
+            covering = taken.filter(other => overlap(badge, other) > 0);
+        }
+        taken.push(badge);
+        return badge;
+    });
 }
 
 /**
@@ -96,10 +123,12 @@ interface LayoutMarks {
  */
 export function layoutMarks(layout: Layout, twins: ReadonlyMap<number, number[]> | undefined, lettered: ReadonlyMap<string, string> | null): LayoutMarks {
     const badges = layout.inserters.map(inserter => badgeBox(inserter, lettered === null ? twins?.get(inserter.id) : undefined));
-    const beltLabels = layout.beltTiles.map(tile => beltLabelBox(beltLabelAt(tile, badges)));
+    const boxBadges = lettered !== null || layout.groundInserters.length > 0 ? layout.boxes.map(box => boxBadge(box, box.id)) : [];
+    const groundBadges = groundBadgesOf(layout, [...badges, ...boxBadges]);
+    const allInserterBadges = [...badges, ...groundBadges];
+    const beltLabels = layout.beltTiles.map(tile => beltLabelBox(beltLabelAt(tile, allInserterBadges)));
     const tags = new Map<string, Box>();
     if (lettered !== null) {
-        const boxBadges = layout.boxes.map(box => boxBadge(box, box.id));
         const inserterWishes = layout.inserters.flatMap((inserter, index) => {
             const key = `inserter:${inserter.number}`, letter = lettered.get(key);
             return letter === undefined ? [] : [{ key, number: inserter.number, letter, badge: badges[index] }];
@@ -111,7 +140,7 @@ export function layoutMarks(layout: Layout, twins: ReadonlyMap<number, number[]>
         // by number, the inserters and then the drills, so that the same build always gives the same places
         const byNumber = (a: { number: number }, b: { number: number }) => a.number - b.number;
         const wishes: TagWish[] = [...inserterWishes.sort(byNumber), ...drillWishes.sort(byNumber)];
-        for (const [key, box] of placeTags(wishes, [...badges, ...boxBadges, ...beltLabels])) tags.set(key, box);
+        for (const [key, box] of placeTags(wishes, [...allInserterBadges, ...boxBadges, ...beltLabels])) tags.set(key, box);
     }
-    return { badges, beltLabels, tags };
+    return { groundBadges, beltLabels, tags };
 }

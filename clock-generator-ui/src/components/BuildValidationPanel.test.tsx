@@ -151,7 +151,7 @@ describe('an advisory as one line with a detail window', () => {
             { entity_number: 8, name: 'stack-inserter', quality: 'legendary', end: 'drop', chained: true, connected: { list: 'machines', id: 3 } },
             { entity_number: 9, name: 'stack-inserter', end: 'pickup', chained: true, connected: { list: 'machines', id: 1 } },
         ] });
-        const title = 'Inserters using the ground were left out';
+        const title = 'Inserters dropping onto and picking up from the ground were left out';
         const line = within(panel).getByRole('group', { name: title });
         const machines = within(line).getByRole('list', { name: 'Machines' });
         expect(within(machines).getAllByRole('listitem').map(item => item.textContent)).toEqual(['1', '3']);
@@ -160,9 +160,18 @@ describe('an advisory as one line with a detail window', () => {
         await user.click(within(line).getByRole('button', { name: 'Details' }));
         const details = within(screen.getByRole('dialog', { name: title }));
         expect(details.getByText(/8 \(from Machine 3\): drops onto the ground/)).toBeDefined();
-        expect(details.getByText(/9 \(into Machine 1\): takes from the ground/)).toBeDefined();
+        expect(details.getByText(/9 \(into Machine 1\): picks up from the ground/)).toBeDefined();
         expect(details.getAllByRole('term').map(term => term.textContent)).toEqual(['Why', 'What it can cost', 'What to do']);
         expect(details.getByText(/^Put a chest, belt or machine between the inserters/)).toBeDefined();
+    });
+
+    it.each([
+        ['drop', 'Inserters dropping onto the ground were left out'],
+        ['pickup', 'Inserters picking up from the ground were left out'],
+        ['both', 'Inserters dropping onto and picking up from the ground were left out'],
+    ] as const)('names the ground actions in Build check when the end is %s', (end, title) => {
+        const { panel } = advisories({ groundInserters: [{ entity_number: 8, name: 'stack-inserter', end, chained: false }] });
+        expect(within(panel).getByRole('group', { name: title })).toBeDefined();
     });
 
     it('shows a side-loaded drop as one line: the kind, a chip for each inserter, Details; the count counts the line', async () => {

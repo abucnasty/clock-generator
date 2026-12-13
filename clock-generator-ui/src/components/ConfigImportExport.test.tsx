@@ -154,19 +154,21 @@ describe('a pasted blueprint', () => {
         Render();
         await pasteText(pasted);
         const dialog = within(await dialogOpen());
-        const warning = within(dialog.getByRole('region', { name: 'Inserters using the ground were left out:' }));
+        const warning = within(dialog.getByRole('region', { name: 'Inserters dropping onto and picking up from the ground were left out:' }));
+        const drawing = dialog.getByRole('group', { name: 'The layout of the build' });
+        expect([...drawing.querySelectorAll('[data-ground-inserter] text')].map(text => text.textContent)).toEqual(['8', '9']);
         expect(warning.getAllByRole('listitem')).toHaveLength(2);
         expect(warning.getByText(/^Dropping items onto the ground between inserters is not supported/)).toBeDefined();
         expect(apply().disabled).toBe(!clockable);
         if (!clockable) return;
         expect(warning.getByText(/8 \(from Machine 1\): drops onto the ground/)).toBeDefined();
-        expect(warning.getByText(/9 \(into Machine 2\): takes from the ground/)).toBeDefined();
+        expect(warning.getByText(/9 \(into Machine 2\): picks up from the ground/)).toBeDefined();
         expect(dialog.queryByText(/Dropping onto the ground is not supported/)).toBeNull();
         expect(dialog.getByText(/^2 of the 3 read are not imported:/).textContent).toContain('1 left out: it drops onto the ground');
         tryApply();
         expect(vi.mocked(props.onApplyPaste).mock.calls[0]?.[0]._ground_inserters).toMatchObject([
-            { entity_number: 8, chained: true, connected: { list: 'machines', id: 1 } },
-            { entity_number: 9, chained: true, connected: { list: 'machines', id: 2 } },
+            { entity_number: 8, position: { x: 2.5, y: -0.5 }, chained: true, connected: { list: 'machines', id: 1 } },
+            { entity_number: 9, position: { x: 3.5, y: 0.5 }, chained: true, connected: { list: 'machines', id: 2 } },
         ]);
     });
 

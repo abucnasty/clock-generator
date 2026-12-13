@@ -51,7 +51,7 @@ import { remapGroundInserters } from '../utils/configForm/repeatedUnitConversion
 import { GroundInserterList } from './AdvisoryLine';
 import { PickupGeometrySummary } from './PickupGeometrySummary';
 import { BlueprintImportPanel, BlueprintMachineValues, BlueprintNotes, BlueprintSetpointRow, type MachineOverrides } from './BlueprintImportPanel';
-import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, CLOCK_CAUSES_HEADING, GROUND_INSERTERS_HEADING, groundInsertersGuidance, IMPORT_CAUSES_HEADING, isJsonText, leftOutLine, noteText } from '../utils/blueprintPaste';
+import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, CLOCK_CAUSES_HEADING, groundInsertersHeading, groundInsertersGuidance, IMPORT_CAUSES_HEADING, isJsonText, leftOutLine, noteText } from '../utils/blueprintPaste';
 import { pasteBlockers, selectedPasteCauses, type PasteState } from '../utils/pasteBlockers';
 import { openProfileStore, STARTING_TEMPLATE_ID } from '../utils/researchProfiles';
 import { pageStorage, researchChoiceOf } from '../utils/researchLine';
@@ -1200,7 +1200,7 @@ export function ConfigImportExport({
                     </Box>
                 </Alert>}
                 {groundInserters.length > 0 && <Alert severity="warning" sx={{ mb: 2 }} role="region" aria-labelledby={GROUND_INSERTERS_ID}>
-                    <Typography id={GROUND_INSERTERS_ID} variant="subtitle2">{GROUND_INSERTERS_HEADING}</Typography>
+                    <Typography id={GROUND_INSERTERS_ID} variant="subtitle2">{groundInsertersHeading(groundInserters)}:</Typography>
                     <GroundInserterList inserters={groundInserters} />
                     <Typography variant="body2">{groundInsertersGuidance(groundInserters)}</Typography>
                 </Alert>}
@@ -1254,7 +1254,7 @@ export function ConfigImportExport({
                         setImportSelections(current => ({ ...current, target: true }));
                     }} />}
                 {pendingImport?.blueprint && !pendingImport.reduction && (
-                    <BlueprintImportPanel pasted={pendingImport.blueprint.pasted}
+                    <BlueprintImportPanel pasted={pendingImport.blueprint.pasted} groundInserters={groundInserters}
                         profiles={profileStore.entries()} profileId={pendingImport.blueprint.profileId}
                         onProfileChange={id => { profileStore.select(id); changeBlueprint({ profileId: id }); }}
                         answers={pendingImport.blueprint.answers}

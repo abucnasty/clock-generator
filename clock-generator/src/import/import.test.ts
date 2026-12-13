@@ -2089,7 +2089,7 @@ describe("what the import leaves out", () => {
         expect(build.ground_inserters).toBeUndefined();
     });
 
-    describe("inserters using the ground", () => {
+    describe("inserters that drop onto or pick up from the ground", () => {
         const machines: Raw[] = [
             { entity_number: 1, name: "assembling-machine-2", position: { x: 0.5, y: 0.5 }, recipe: "copper-cable" },
             { entity_number: 2, name: "assembling-machine-2", position: { x: 4.5, y: 2.5 }, recipe: "electronic-circuit" },
@@ -2098,8 +2098,10 @@ describe("what the import leaves out", () => {
         // The route goes around the corner via the tile at (3.5, -0.5).
         const drop: Raw = { entity_number: 8, name: "stack-inserter", quality: "legendary", position: { x: 2.5, y: -0.5 }, direction: 12 };
         const pickup: Raw = { entity_number: 9, name: "stack-inserter", quality: "legendary", position: { x: 3.5, y: 0.5 }, direction: 0 };
-        const dropRow = { entity_number: 8, name: "stack-inserter", quality: "legendary", end: "drop", chained: true, connected: { list: "machines", id: 1 } };
-        const pickupRow = { entity_number: 9, name: "stack-inserter", quality: "legendary", end: "pickup", chained: true, connected: { list: "machines", id: 2 } };
+        const dropGeometry = { position: { x: 2.5, y: -0.5 }, pickup: { x: 1.5, y: -0.5 }, drop: { x: 3.69921875, y: -0.5 } };
+        const pickupGeometry = { position: { x: 3.5, y: 0.5 }, pickup: { x: 3.5, y: -0.5 }, drop: { x: 3.5, y: 1.69921875 } };
+        const dropRow = { ...dropGeometry, entity_number: 8, name: "stack-inserter", quality: "legendary", end: "drop", chained: true, connected: { list: "machines", id: 1 } };
+        const pickupRow = { ...pickupGeometry, entity_number: 9, name: "stack-inserter", quality: "legendary", end: "pickup", chained: true, connected: { list: "machines", id: 2 } };
         const groundCodes = (build: ImportBuild) => build.notes.filter(note => note.code.startsWith("inserter-left-out:ground-"));
 
         it("leaves out a ground chain and keeps the direct inserter", () => {
@@ -2127,7 +2129,7 @@ describe("what the import leaves out", () => {
             const build = imported(blueprint(drop));
             expect(codesOf(build, 8, "inserter-left-out:")).toEqual(["inserter-left-out:ground-both"]);
             expect(build.ground_inserters).toEqual([
-                { entity_number: 8, name: "stack-inserter", quality: "legendary", end: "both", chained: false },
+                { ...dropGeometry, entity_number: 8, name: "stack-inserter", quality: "legendary", end: "both", chained: false },
             ]);
         });
 
@@ -2156,8 +2158,8 @@ describe("what the import leaves out", () => {
             expect(build.machines).toEqual([]);
             expect(build.inserters).toEqual([]);
             expect(build.ground_inserters).toEqual([
-                { entity_number: 8, name: "stack-inserter", quality: "legendary", end: "both", chained: true },
-                { entity_number: 9, name: "stack-inserter", quality: "legendary", end: "both", chained: true },
+                { ...dropGeometry, entity_number: 8, name: "stack-inserter", quality: "legendary", end: "both", chained: true },
+                { ...pickupGeometry, entity_number: 9, name: "stack-inserter", quality: "legendary", end: "both", chained: true },
             ]);
         });
 

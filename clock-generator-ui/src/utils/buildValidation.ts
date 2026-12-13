@@ -1,8 +1,8 @@
-import type { GroundInserter, InserterCoverageIssue, MachinePrototypeIssue, UncalibratedBeltPickup } from 'clock-generator/browser';
+import type { InserterCoverageIssue, MachinePrototypeIssue, UncalibratedBeltPickup } from 'clock-generator/browser';
 import type { SetpointReason } from 'clock-generator/light';
 import { setpointRefusalWords } from './setpointRefusalText';
 import { advisoryLine, type Advisory, type OutputLineFallbackFact, type SideLoadedDropFact } from './advisory';
-import type { ChestFormData, InserterFormData } from './configForm/formData';
+import type { ChestFormData, GroundInserterNote, InserterFormData } from './configForm/formData';
 import { entityLabel, entityLabelIn } from './entityLabel';
 import { coverageIssueElementId, focusIdOf, type FocusTarget, type Problem } from './firstProblem';
 import { coverageHandledByChestIssue, outputChestIssueTitle, type OutputChestIssue } from './outputChestIssues';
@@ -137,7 +137,7 @@ interface Input {
     /** The live drops marked as side-loading onto another belt: a known limit, never blocking */
     sideLoadedDrops?: readonly SideLoadedDropFact[];
     outputLineFallbacks?: readonly OutputLineFallbackFact[];
-    groundInserters?: readonly GroundInserter[];
+    groundInserters?: readonly GroundInserterNote[];
     /** The live note for drops that fill the lanes of a belt exactly: a note, never blocking */
     lanesExactlyFull?: string | null;
     /** The inserters whose drops fill those lanes */

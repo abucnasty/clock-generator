@@ -4,7 +4,7 @@ import type { ResearchBlock } from "../config/research-block";
 import type { OutputLines } from "../config/output-lines";
 import type { SuggestedTarget } from "../config/suggested-target";
 import type { DecodeOutcome } from "./decode";
-import type { WorldEntityIdentity } from "./world";
+import type { Point, WorldEntityIdentity } from "./world";
 
 /**
  * Why a pasted text gives no build: a problem of the decode (decode.ts), or one the import finds in the whole paste:
@@ -340,6 +340,10 @@ export interface GroundInserter {
     entity_number: number;
     name: string;
     quality?: string;
+    /** Blueprint centre and hand endpoints, in tiles. */
+    position: Point;
+    pickup: Point;
+    drop: Point;
     end: "drop" | "pickup" | "both";
     /** Another inserter uses the same tile at its opposite end. */
     chained: boolean;

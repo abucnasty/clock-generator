@@ -483,8 +483,11 @@ describe('the note on a target at the maximum', () => {
 });
 
 describe('applying ground inserter notes', () => {
-    const row = { entity_number: 8, name: 'stack-inserter', end: 'drop', chained: true, connected: { list: 'machines', id: 1 } } as const;
-    const unconnected = { entity_number: 8, name: 'stack-inserter', end: 'drop', chained: true };
+    const unconnected = {
+        entity_number: 8, name: 'stack-inserter', end: 'drop', chained: true,
+        position: { x: 2.5, y: -0.5 }, pickup: { x: 1.5, y: -0.5 }, drop: { x: 3.7, y: -0.5 },
+    } as const;
+    const row = { ...unconnected, connected: { list: 'machines', id: 1 } } as const;
 
     it('attaches them with either imported inserters or an empty selected inserter list', () => {
         for (const inserters of [[inserter(1, 'machine')], []]) {

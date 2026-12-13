@@ -684,7 +684,10 @@ describe('recycler output and destroyed-item targets', () => {
 });
 
 it('keeps ground inserter notes out of exported configs and ignores them when opening a config', () => {
-    const ground = [{ entity_number: 8, name: 'stack-inserter', end: 'drop', chained: true }] as const;
+    const ground = [{
+        entity_number: 8, name: 'stack-inserter', end: 'drop', chained: true,
+        position: { x: 2.5, y: -0.5 }, pickup: { x: 1.5, y: -0.5 }, drop: { x: 3.7, y: -0.5 },
+    }] as const;
     const form = { ...createDefaultConfig(), _ground_inserters: [...ground] };
     const exported = formDataToConfig(form);
     expect(exported).not.toHaveProperty('_ground_inserters');

@@ -1,6 +1,6 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Checkbox, Chip, FormControl, IconButton, FormControlLabel, FormLabel, Radio, RadioGroup, Typography } from '@mui/material';
-import type { ImportEntity, ImportInputs, ImportNote, ImportQuestion, ImportSpeed } from 'clock-generator/browser';
+import type { GroundInserter, ImportEntity, ImportInputs, ImportNote, ImportQuestion, ImportSpeed } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
 import {
     ANOTHER_ITEM, ANSWERED, duplicateNoteText, entitiesByNumber, entityName, FOUND_IN_BLUEPRINT, GROUPED_NOTE, leftOutRows, noteText, NOTES_HEADING, notReadText, numbersUsedText, outsideFeedText, PICK_AN_ITEM, PLEASE_CHECK, productivityText, questionText,
@@ -45,6 +45,7 @@ interface BlueprintImportPanelProps {
     itemNames: readonly string[];
     unitOutline?: UnitOutline | null;
     showLayout?: boolean;
+    groundInserters?: readonly GroundInserter[];
     /** Asks the import for a selection of unit keys (none: the whole paste); the picker is offered only where this is given */
     onSelectUnits?: (units: readonly number[]) => void;
     onSelectProduct?: (item: string | null) => void;
@@ -69,7 +70,7 @@ const isLaneQuestion = (question: ImportQuestion) => question.kind === 'lane-ite
  * question. A lane question that is answered keeps its row, marked, while the panel is shown. The rows under it (the
  * setpoint, each category with its machine values, and the notes) are the dialog's own, in the order of the dialog.
  */
-export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileChange, answers, onAnswer, filterEdits, onFilterEdit, itemNames, unitOutline = null, showLayout = false,
+export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileChange, answers, onAnswer, filterEdits, onFilterEdit, itemNames, unitOutline = null, showLayout = false, groundInserters,
     onSelectUnits, onSelectProduct, requestedProduct, productScope }: BlueprintImportPanelProps) {
     const { itemLabel } = useGameNames();
     const entityOf = entitiesOf(pasted);
@@ -170,7 +171,7 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
             {notReadNames.size > 0 && ` The site has no data for ${[...notReadNames].map(name => itemLabel(name)).join(', ')}.`}
         </Typography>
 
-        {(shown.size > 0 || showLayout || picking || choosingProduct || feed.notClocked.length > 0) && <LayoutView unitOutline={outline} partTints={partTints} box={box} taken={taken} machines={feed.machines} inserters={feed.inserters} belts={feed.belts} chests={feed.chests} drills={feed.drills} notClocked={feed.notClocked} orbits={null}
+        {(shown.size > 0 || showLayout || picking || choosingProduct || feed.notClocked.length > 0 || (groundInserters?.length ?? 0) > 0) && <LayoutView unitOutline={outline} partTints={partTints} box={box} taken={taken} machines={feed.machines} inserters={feed.inserters} belts={feed.belts} chests={feed.chests} drills={feed.drills} notClocked={feed.notClocked} groundInserters={groundInserters} orbits={null}
             selection={selection} onSelectionChange={next => {
                 if ((picking || choosingProduct) && next !== null && next.kind !== 'belt') pickPartOf(next.kind, next.id);
                 setSelection(next === null ? null : next.kind === 'belt' || next.kind === 'drill' ? { kind: next.kind, id: next.id } : null); setLane(null);

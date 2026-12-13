@@ -1,4 +1,4 @@
-import type { GroundInserter } from 'clock-generator/browser';
+import type { GroundInserterNote } from '../utils/configForm/formData';
 import { alpha, Box, Typography, useTheme } from '@mui/material';
 import { useId, type ReactNode } from 'react';
 import type { InserterFormData, MachineFormData } from '../hooks/useConfigForm';
@@ -40,7 +40,7 @@ export function AdvisoryLine({ advisory, severity, inserters, machines, onReview
     </NoteLine>;
 }
 
-export function GroundInserterList({ inserters }: { inserters: readonly GroundInserter[] }) {
+export function GroundInserterList({ inserters }: { inserters: readonly GroundInserterNote[] }) {
     const { itemLabel } = useGameNames();
     return <Box component="ul" sx={{ my: 0, pl: 2.5 }}>
         {inserters.map(row => <Typography component="li" variant="body2" key={row.entity_number}>

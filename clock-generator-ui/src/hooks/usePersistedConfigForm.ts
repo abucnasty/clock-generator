@@ -1,6 +1,5 @@
 import { canonicalRate, configFormatProblem, isRatePair, withConfigFormat, type ConfigFormatProblem } from 'clock-generator/light';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import type { GroundInserter } from 'clock-generator/browser';
 import { ChestType } from 'clock-generator/light';
 import { askEngine } from '../worker/engineClient';
 import {
@@ -40,6 +39,7 @@ import {
     type ConfigFormData,
     type ContainerChestFormData,
     type DrillFormData,
+    type GroundInserterNote,
     type InfinityChestFormData,
     type InfinityFilterFormData,
     type InserterFormData,
@@ -109,10 +109,9 @@ export function savedFormatProblem(stored: string): ConfigFormatProblem | null {
     return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? configFormatProblem(parsed) : null;
 }
 
-/** The saved form state, each row with its `_uuid`; null if it is not JSON or lacks the required fields */
-function isSavedGroundInserter(value: unknown): value is GroundInserter {
+function isSavedGroundInserter(value: unknown): value is GroundInserterNote {
     if (value === null || typeof value !== 'object') return false;
-    const { entity_number, name, quality, end, chained, connected } = value as Partial<GroundInserter>;
+    const { entity_number, name, quality, end, chained, connected } = value as Partial<GroundInserterNote>;
     if (!Number.isInteger(entity_number) || typeof name !== 'string' || name.length === 0
         || (quality !== undefined && typeof quality !== 'string')
         || (end !== 'drop' && end !== 'pickup' && end !== 'both') || typeof chained !== 'boolean') return false;
@@ -120,6 +119,12 @@ function isSavedGroundInserter(value: unknown): value is GroundInserter {
         && ['machines', 'drills', 'inserters', 'belts', 'chests'].includes(connected.list) && Number.isInteger(connected.id));
 }
 
+function isSavedPoint(value: unknown): boolean {
+    return value !== null && typeof value === 'object' && 'x' in value && 'y' in value
+        && Number.isFinite(value.x) && Number.isFinite(value.y);
+}
+
+/** The saved form state, each row with its UUID, or null if the required fields are missing */
 export function readSavedConfig(stored: string): ConfigFormData | null {
     try {
         // a saved form is read by the shape it has, before any check
@@ -130,6 +135,9 @@ export function readSavedConfig(stored: string): ConfigFormData | null {
             parsed.chests = chestRows(parsed.chests);
             if (!Array.isArray(parsed._ground_inserters) || !parsed._ground_inserters.every(isSavedGroundInserter)) {
                 delete parsed._ground_inserters;
+            } else {
+                parsed._ground_inserters = parsed._ground_inserters.map(({ position, pickup, drop, ...note }: GroundInserterNote) =>
+                    isSavedPoint(position) && isSavedPoint(pickup) && isSavedPoint(drop) ? { ...note, position, pickup, drop } : note);
             }
             if (Array.isArray(parsed.inserters)) {
                 parsed.inserters = inserterRows(parsed.inserters);

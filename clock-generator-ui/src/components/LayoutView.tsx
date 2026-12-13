@@ -5,11 +5,12 @@ import { Add, CenterFocusStrong, HighlightAlt, Remove } from '@mui/icons-materia
 import type { FoundOrbit } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
-import { machineIconName, chestTypeIcon } from '../utils/configForm/formData';
+import { machineIconName, chestTypeIcon, type GroundInserterNote } from '../utils/configForm/formData';
 import { chestLabel, entityLabel, nameInSentence, type LabelKind } from '../utils/entityLabel';
 import { boundsOf, LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import { beltColour, LAYOUT_GROUND, regionColour } from '../utils/layoutColours';
 import { layoutOf, type EntityRef, type Layout, type NotClockedRow } from '../utils/layoutOf';
+import { layoutMarks } from '../utils/layoutMarks';
 import { regionTintsOf, type UnitOutline } from '../utils/layoutRegions';
 import type { PartTints } from '../utils/partTints';
 import { isBoxDrag, machineIdsInBox, pixelRectIn, tileRectOf, type PixelRect } from '../utils/layoutBoxHits';
@@ -39,6 +40,7 @@ interface LayoutViewProps {
     drills: DrillFormData[];
     /** The machines of a pasted blueprint that are not clocked: each is drawn as a marked box that nothing selects */
     notClocked?: readonly NotClockedRow[];
+    groundInserters?: readonly GroundInserterNote[];
     /** What the engine found of the copied regions: null while it loads, where there is none and where it could not tell */
     orbits: FoundOrbit[] | null;
     selection: { kind: EntityClickType; id: number } | null;
@@ -185,16 +187,20 @@ function Legend({ unitOutline, partTints = null, layout, regions, belts, combina
  * numbers of its inserters and the belts they reach. A click selects, as in the diagram; where `edit` is given it also opens
  * the diagram's edit dialog, and the view itself changes nothing.
  */
-export function LayoutView({ machines, inserters, belts, chests, drills, notClocked, orbits, selection, onSelectionChange, install = null, height = 640, zoomSlot, laneEditor = null, unitOutline = null, partTints = null, box, taken = null, edit, playback = null }: LayoutViewProps) {
+export function LayoutView({ machines, inserters, belts, chests, drills, notClocked, groundInserters, orbits, selection, onSelectionChange, install = null, height = 640, zoomSlot, laneEditor = null, unitOutline = null, partTints = null, box, taken = null, edit, playback = null }: LayoutViewProps) {
     const { recipeLabel, itemLabel } = useGameNames();
-    const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests, notClocked }, tileSizeOf), [machines, drills, inserters, belts, chests, notClocked]);
+    const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests, notClocked, groundInserters }, tileSizeOf), [machines, drills, inserters, belts, chests, notClocked, groundInserters]);
     const tints = useMemo(() => unitOutline ?? regionTintsOf(orbits), [orbits, unitOutline]);
     // the fill is the part's where parts are given, else the tints' own
     const fill = partTints ?? tints;
-    const bounds = useMemo(() => boundsOf(layout), [layout]);
     const combinatorList = useMemo(() => layoutCombinatorsOf(install), [install]);
     // null with no clock: the view is then exactly the view of the build alone
     const combinators = useMemo(() => combinatorList.length === 0 ? null : combinatorOfEntity(combinatorList), [combinatorList]);
+    const marks = useMemo(
+        () => layoutMarks(layout, fill?.twins, combinators === null ? null : new Map([...combinators].map(([key, combinator]) => [key, combinator.letter.letter]))),
+        [layout, fill, combinators],
+    );
+    const bounds = useMemo(() => boundsOf(layout, undefined, marks.groundBadges), [layout, marks.groundBadges]);
     const selectedCombinator = selection === null || combinators === null ? undefined : combinators.get(`${selection.kind}:${selection.id}`);
     const names = useMemo(() => new Map<string, BoxName>([
         // a machine is its recipe's picture, a drill its ore's, a chest its type's; the words stay as the name and the hover text
@@ -365,7 +371,7 @@ export function LayoutView({ machines, inserters, belts, chests, drills, notCloc
                     onClickCapture={event => { if (drag.current?.moved || swallowClick.current) event.stopPropagation(); }}>
                     <LayoutGround x={transform.x} y={transform.y} zoom={transform.zoom} />
                     <g transform={`translate(${transform.x} ${transform.y}) scale(${transform.zoom})`}>
-                        <LayoutPicture docked={Boolean(zoomSlot)} layout={layout} names={names} tints={fill} outline={unitOutline} taken={taken} selection={selection} onSelect={onSelect} description={edit ? ENTER_TO_EDIT : undefined} combinators={combinators} lanes={lanes} playback={playback} />
+                        <LayoutPicture docked={Boolean(zoomSlot)} layout={layout} marks={marks} names={names} tints={fill} outline={unitOutline} taken={taken} selection={selection} onSelect={onSelect} description={edit ? ENTER_TO_EDIT : undefined} combinators={combinators} lanes={lanes} playback={playback} />
                     </g>
                     {drawn && <rect data-layout-box="" x={drawn.x0} y={drawn.y0} width={drawn.x1 - drawn.x0} height={drawn.y1 - drawn.y0} fill="#4fc3f7" fillOpacity={0.15}
                         stroke="#4fc3f7" strokeWidth={2} strokeDasharray="6 4" pointerEvents="none" />}

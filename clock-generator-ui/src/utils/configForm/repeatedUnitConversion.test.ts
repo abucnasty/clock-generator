@@ -18,8 +18,11 @@ it('remaps ground inserter notes from the retained copy and removes notes from c
             { source: { type: 'machine', id }, sink: { type: 'belt', id: 2 } },
         ]),
     };
-    const drop = { entity_number: 8, name: 'stack-inserter', end: 'drop', chained: false } as const;
-    const unconnected = { ...drop, entity_number: 10 };
+    const drop = {
+        entity_number: 8, name: 'stack-inserter', end: 'drop', chained: false,
+        position: { x: 2.5, y: -0.5 }, pickup: { x: 1.5, y: -0.5 }, drop: { x: 3.7, y: -0.5 },
+    } as const;
+    const unconnected = { entity_number: 10, name: 'stack-inserter', end: 'drop', chained: false } as const;
     const form = { ...configToFormData(config), _ground_inserters: [
         { ...drop, connected: { list: 'machines', id: 4 } as const },
         { ...drop, entity_number: 9, connected: { list: 'machines', id: 5 } as const },

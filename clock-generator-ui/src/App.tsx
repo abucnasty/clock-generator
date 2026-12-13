@@ -1479,6 +1479,7 @@ function App() {
                                         belts={config.belts}
                                         chests={config.chests}
                                         drills={drillConfigs}
+                                        groundInserters={config._ground_inserters}
                                         orbits={regionOrbits}
                                         selection={flowDiagramProps.selection}
                                         onSelectionChange={flowDiagramProps.onSelectionChange}
@@ -1575,6 +1576,7 @@ function App() {
                                         belts={config.belts}
                                         chests={config.chests}
                                         drills={drillConfigs}
+                                        groundInserters={config._ground_inserters}
                                         orbits={regionOrbits}
                                         selection={flowDiagramProps.selection}
                                         onSelectionChange={flowDiagramProps.onSelectionChange}
