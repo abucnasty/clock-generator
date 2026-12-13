@@ -7,9 +7,9 @@ import { canonicalKey, RunMemo } from "./plan/run-memo";
 import { observeFills } from "./fill-report";
 import { watchNativeTicks } from "../../tests/core/core-backend";
 
-// A 216-tick derived clock whose quick trial and strict check ask for the same orbit-judged start.
+// A 144-tick derived clock whose quick trial and strict check ask for the same orbit-judged start.
 // The key includes the sample config, its installed windows and the run options.
-const shared_start_key = "a895bc84b48369866f0a8e042c091039644b5ab1dd72394ec063debdea31d780";
+const shared_start_key = "72f51c6f9b9d9022330ba549531d314534d6fde3cb85968ccf467e9b0b712671";
 
 it("reuses the measured start when a strict confirmation sees the quick trial's offset", async () => {
     const configuration = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
@@ -19,7 +19,7 @@ it("reuses the measured start when a strict confirmation sees the quick trial's 
         const watch = watchNativeTicks();
         RunMemo.prototype.run = function (configuration, options, simulate) {
             const { logger, fractional_swings, ...read } = options;
-            if (read.orbit_judging !== true || read.window_cycle_ticks !== 216 || read.factorio_states !== false) {
+            if (read.orbit_judging !== true || read.window_cycle_ticks !== 144 || read.factorio_states !== false) {
                 return run.call(this, configuration, options, simulate);
             }
             const key = canonicalKey([configuration, read, fractional_swings === true]);
@@ -53,8 +53,8 @@ it("reuses the measured start when a strict confirmation sees the quick trial's 
     const unobserved = generate();
     expect(fills).toBeGreaterThan(0);
     expect(unobserved.result).toEqual(observed.result);
-    expect(observed.shared.map(run => run.requested)).toEqual([2376, 2376]);
-    expect(unobserved.shared.map(run => run.requested)).toEqual([2376]);
+    expect(observed.shared.map(run => run.requested)).toEqual([1584, 1584]);
+    expect(unobserved.shared.map(run => run.requested)).toEqual([1584]);
     for (const run of [...observed.shared, ...unobserved.shared]) expect(run.executed).toBeGreaterThan(0);
     expect(unobserved.executed).toBeLessThan(observed.executed);
 });

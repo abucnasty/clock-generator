@@ -53,9 +53,9 @@ async function pageAndEngine(file: string) {
 }
 
 describe('the page\'s generation of a build with repeated groups of machines', () => {
-    it('utility science 320: keeps the per-branch clock after trying the region step, as the engine does', async () => {
+    it('utility science 320: lists one group\'s clock on both groups and recommends it, as the engine\'s own generation does', async () => {
         const { page, engine } = await pageAndEngine(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
-        expect([page.maker, page.verdict]).toEqual(['per-branch', 'stable']);
+        expect([page.maker, page.verdict]).toEqual(['region-layer', 'stable']);
         expect([page.id, page.assessment.wake_ups_per_minute, page.deciders]).toEqual([engine.id, engine.assessment.wake_ups_per_minute, engine.deciders]);
         expect(page.result.clock_windows).toEqual(engine.result.clock_windows);
     }, 600_000);

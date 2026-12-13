@@ -53,7 +53,8 @@ describe("one group's clock on every repeated group of machines", () => {
     });
 
     it("lists a clock of the group that holds on the whole build and costs more, and recommends the build's own", async () => {
-        const generated = generate(await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS));
+        vi.stubEnv("CLOCK_ORBIT_JUDGING", "0");
+        const generated = generate(await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT));
         const selected = selectedOf(generated);
         expect(selected.maker).not.toBe("region-layer");
         const dearer = lifted(generated).filter(it => it.verdict === "stable");

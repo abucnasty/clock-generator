@@ -1,5 +1,5 @@
 {
-  "meaning": "The lithium plate build, a rocket silo taken as a chest between two cryogenic plants and six furnaces (lithium-plate-80-silo-chest-clock-fixtures.ts); the disturbances are the holmium plates cut (both supply chests emptied), the output blocked, the plates cut again. The clock with 7 output swings is the known limit of drops that side-load downstream: it never makes its target over a minute. `native` is the run under the game tests' protocol, timed in game ticks (tests/game/helpers/lua/steady.lua), recorded in Factorio 2.1.24: steady state (the machines making the target have made it over the trailing 3,600 ticks, no less than a window of whole clock cycles earlier), a baseline judged by net output over its whole clock cycles (the final machines' products less the output stock they gained; 3,600 ticks unless the fixture names a longer one), then each disturbance until the output falls below the baseline's lowest minute, released and recovered; `stock` is the output stock guard (the run fails when the final machines' output stock at its end is below the lowest of the baseline's whole cycles; null for a build judged by a count). The probe records the run, the verdicts are computed host-side (tests/game/helpers/run-judgement.js). `generation` is the selection the family's generation test pins, with the sha256 of its exported clock's identity (`clockIdentity`); `recorded` is the recording that is current. The 7-swing clock is historical. It is no longer offered with whole-bin judgement. Its capture showed the side-load limit described above.",
+  "meaning": "The lithium plate build, a rocket silo taken as a chest between two cryogenic plants and six furnaces (lithium-plate-80-silo-chest-clock-fixtures.ts); the disturbances are the holmium plates cut (both supply chests emptied), the output blocked, the plates cut again. The clock with 7 output swings is the known limit of drops that side-load downstream: it never makes its target over a minute. `native` is the run under the game tests' protocol, timed in game ticks (tests/game/helpers/lua/steady.lua), recorded in Factorio 2.1.24: steady state (the machines making the target have made it over the trailing 3,600 ticks, no less than a window of whole clock cycles earlier), a baseline judged by net output over its whole clock cycles (the final machines' products less the output stock they gained; 3,600 ticks unless the fixture names a longer one), then each disturbance until the output falls below the baseline's lowest minute, released and recovered; `stock` is the output stock guard (the run fails when the final machines' output stock at its end is below the lowest of the baseline's whole cycles; null for a build judged by a count). The probe records the run, the verdicts are computed host-side (tests/game/helpers/run-judgement.js). `generation` is the selection the family's generation test pins, with the sha256 of its exported clock's identity (`clockIdentity`); `recorded` is the recording that is current.",
   "cases": {
     "lithium-silo-swings-3": {
       "recorded": {
@@ -233,6 +233,42 @@
           "supply": null
         },
         "clock_sha256": "3d8551f9e68d8dd8cef1bc629eb2c74286893b5a5a30c7578002b1edb04277a2"
+      }
+    },
+    "lithium-silo-swings-7": {
+      "recorded": {
+        "pr": 837,
+        "commit": "05d7dc86",
+        "frozen_head": "05d7dc86",
+        "note": "recorded again under the protocol in game ticks (Factorio 2.1.24) when the output belt came into the run of one copy and the generation moved this clock from 61effe33; the game reaches no steady state with it, as with 61effe33",
+        "clock_sha256": "343b7a92f307168f7dd52c3147c328193c1641e09d67fdaa8b4255b198531fdb",
+        "clock_basis": "capture"
+      },
+      "native": {
+        "protocol": "trailing-minute",
+        "generationVerdict": "unstable",
+        "target": 80,
+        "period": 7560,
+        "window": 3600,
+        "expected": 4800,
+        "steady": null,
+        "baseline": null,
+        "disturbances": [],
+        "stock": null,
+        "result": "no steady state within 36000 ticks",
+        "ended": 36000
+      },
+      "generation": {
+        "period": 7560,
+        "expected": 10080,
+        "verdict": "unstable",
+        "selection": {
+          "id": "takt_batches_observed_swings_7",
+          "holds": false,
+          "rate": 76.19047619047619,
+          "supply": null
+        },
+        "clock_sha256": "343b7a92f307168f7dd52c3147c328193c1641e09d67fdaa8b4255b198531fdb"
       }
     },
     "lithium-silo-selected-staged": {

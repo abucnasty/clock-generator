@@ -81,11 +81,10 @@ function expectStoppedExactly(built: Config, window_cycle_ticks: number, warmup:
     }
 }
 
-function planning(config: Config, warmup_window_cycles?: number) {
+function planning(config: Config) {
     const warmups: number[] = [];
-    const run = askingMembers({}, answer => { warmups.push(answer.loops.warm_up); }, () => warmup_window_cycles === undefined
-        ? unclockedRun(config, {logger: quiet}).run
-        : runBuild(config, {logger: quiet, warmup_window_cycles}));
+    const run = askingMembers({}, answer => { warmups.push(answer.loops.warm_up); },
+        () => unclockedRun(config, {logger: quiet}).run);
     const transfers = [...run.final_history.getAllTransfers().entries()].map(([id, list]) =>
         [id.id, list.map(row => ({...row, tick_range: {...row.tick_range}}))]);
     const {repeat_window_cycles: _cycles, repeat_output_items: _items, ...check} = run.stability_check;
@@ -120,7 +119,7 @@ describe("the warm-up's stop on a repeated state", () => {
         expect(() => run(config, window_cycle_ticks, warmup)).toThrow(/inserter:\d+: an explicit CONDITIONAL rule_set is unsupported/);
     });
 
-    it.each([[undefined, 720], ["0", 1008]] as const)("keeps the full warm-up plan with orbit setting %s", async (orbit, ran) => {
+    it.each([undefined, "0"])("keeps the full warm-up plan with orbit setting %s", async orbit => {
         vi.stubEnv("CLOCK_ORBIT_JUDGING", orbit);
         const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
         const stopped = planning(config);
@@ -128,10 +127,8 @@ describe("the warm-up's stop on a repeated state", () => {
         expect(historical.projections.planning.config).toEqual(config);
         const full = historical.projections.planning.full;
         expect(full.ran).toBe(1440);
-        expect(stopped.ran).toBe(ran);
-        const reference = orbit === undefined ? planning(config, 5) : full;
-        if (orbit === undefined) expect(reference.ran).toBe(ran);
-        expect(stopped.plan).toEqual(reference.plan);
+        expect(stopped.ran).toBe(1008);
+        expect(stopped.plan).toEqual(full.plan);
     });
 
     it("runs all 1440 warm-up ticks when the planning controls' count grows at every keyed boundary", async () => {

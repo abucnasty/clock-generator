@@ -8,48 +8,44 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
-## feature: enable whole-bin orbit judging by default
+## feature: enable whole-bin orbit judging by default (#1103)
 
 - config-ADVANCED_CIRCUIT_230 — The same stable clock proves a repeat. Counting over whole bins lowers wake-ups from 59.993 to 59.659 per minute.
 - config-AGRICULTURAL_SCIENCE_250 — Whole-bin observation shifts the pentapod-egg windows. The 960-tick clock holds at 250/s in Factorio 2.1.24 and wake-ups fall from 1,890.975 to 1,869.6 per minute.
-- config-AUTOMATION_SCIENCE_240 — The planning warm-up changes the clocks available to compose. The 216-tick Pitch Pickups clock raises wake-ups from 70 to 116.667 per minute and holds at 240/s with recovery in Factorio 2.1.24.
 - config-ELECTRONIC_CIRCUIT_2_BELT_CHEST — A proven 960-tick Takt Batches repeat measures 75 wake-ups per minute instead of the old composition's sampled 74.457. It holds at 2/s and recovers in Factorio 2.1.24.
-- config-ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END — Stopping warm-up at the repeated state changes the measured output of the composition's inputs. The stable 480-tick Time-Study Windows clock takes over at 67.5 wake-ups per minute, up from 63.75 on the narrowed composition. The 480-tick selection holds at 2/s and recovers in Factorio 2.1.24.
 - config-IRON_BACTERIA_380_CULTIVATION — The same stable clock is measured across 34 whole bins in the loop check. The change in the observation span raises the reported wake-ups from 358.193 to 358.456 per minute.
 - config-PROCESSING_UNIT_80_CIRCUIT_EXPORT, variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP — The longer recovery hold rules out the 24-tick clock after plastic-bar cuts. The 48-tick region clock lowers wake-ups from 3,067.5 to 2,248.125 per minute. Both belt setups hold at 80/s and recover in Factorio 2.1.24.
 - config-STEEL_PLATE_26_WAGON_CHEST, variants-STEEL_HUB_26_CONTAINER_OUTPUT — Six whole bins of the same stable clock lower measured wake-ups from 47.56 to 45.625 per minute.
 - config-STONE_BRICK_HALF_DRILL_BELT — The 96,960-tick composition holds at 0.5/s over one complete sampled bin and measures zero wake-ups. The previous 2,880-tick clock measured 1.154 per minute. The new clock is above the 54,000-tick recording budget.
-- config-UTILITY_SCIENCE_320_METERED_TAKERS — The longer recovery hold rules out the lifted clock. The 324-tick per-branch clock raises wake-ups from 500 to 966.667 per minute and recovers on the one-copy Factorio 2.1.24 scaffold at 106⅔/s.
 - containers-container-car-mixed, containers-container-tank-mixed, containers-container-wagon-legendary-mixed — The same stable clocks measure 18.75 wake-ups per minute over 62 whole bins, up from 18.7 over an interval that included a partial final bin.
 - fluid-iron-sweep-208-calcite — The same stable clock now has a proven one-bin observation and reports 45 wake-ups per minute. The native and as-built fluid verdicts stay Steady.
-- variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING — The longer recovery hold removes the old stable composition. Euclidean Swings has no recovery on shared lanes at 240/s and zero wake-ups. Factorio 2.1.24 also reaches 240/s in steady running and fails recovery after the gear-wheel cut.
+- variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING — The longer recovery hold removes the old stable composition. Euclidean Swings has no recovery on shared lanes at 240/s and zero wake-ups. The selected clock also reaches 240/s in steady running and fails recovery after the gear-wheel cut in Factorio 2.1.24.
 - variants-STEEL_PLATE_26_WAGON_CHEST_IRON_ORE_OUT_OF_PERIOD — The same stable clock measures 206.302 wake-ups per minute over 18 aligned bins, up from 201.54 over the shorter observation.
 
-The other 49 record changes keep the same selected clock outcomes.
+The other 45 record changes keep the same selected clock outcomes.
 
 Whole-bin output and recovery checks change the offered clock list.
 
-- config-ACCUMULATOR_320, config-ADVANCED_CIRCUIT_240, config-ELECTROMAGNETIC_SCIENCE_330, config-FLYING_ROBOT_FRAME_80, config-LITHIUM_PLATE_80_SILO_CHEST
-- config-METALLURGIC_SCIENCE_45, config-MILITARY_SCIENCE_240, config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT, config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN, front-front-entrance-turbo-mirrored-backed-same-item
-- front-front-entrance-turbo-mirrored-moving-different-items, front-front-entrance-turbo-mirrored-moving-same-item, front-front-entrance-turbo-unmirrored-backed-different-items, front-front-entrance-turbo-unmirrored-backed-same-item, front-front-entrance-turbo-unmirrored-moving-different-items
-- front-front-entrance-turbo-unmirrored-moving-same-item, front-front-exit-turbo-mirrored-backed-different-items, front-front-exit-turbo-mirrored-moving-config-different-items, front-front-exit-turbo-unmirrored-backed-different-items, front-front-exit-turbo-unmirrored-moving-config-different-items
-- overhood-over-hood-turbo-mirrored-backed-same-item, overhood-over-hood-turbo-mirrored-moving-different-items, overhood-over-hood-turbo-mirrored-moving-same-item, overhood-over-hood-turbo-unmirrored-backed-different-items, overhood-over-hood-turbo-unmirrored-backed-same-item
-- overhood-over-hood-turbo-unmirrored-moving-different-items, overhood-over-hood-turbo-unmirrored-moving-same-item, pickup-electromagnetic-turbo-straight-belt-backed, pickup-electromagnetic-turbo-straight-belt-moving, pickup-electromagnetic-turbo-underground-entrance-backed
-- pickup-electromagnetic-turbo-underground-entrance-moving, pickup-electromagnetic-turbo-underground-exit-backed, pickup-electromagnetic-turbo-underground-exit-moving, variants-ADVANCED_CIRCUIT_240_BACKED_UP
+- config-ACCUMULATOR_320, config-MILITARY_SCIENCE_240, front-front-exit-turbo-mirrored-moving-config-different-items, front-front-exit-turbo-unmirrored-moving-config-different-items, pickup-electromagnetic-turbo-underground-entrance-moving
+- pickup-electromagnetic-turbo-underground-exit-moving
 
-The offered alternatives include changed exported clocks after the warm-up and recovery checks.
+The offered alternatives include changed exported clocks.
 
-- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED, config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN
+- config-AUTOMATION_SCIENCE_240, config-ELECTROMAGNETIC_SCIENCE_330, front-front-entrance-turbo-mirrored-moving-different-items, front-front-entrance-turbo-unmirrored-moving-different-items, front-front-exit-turbo-mirrored-backed-different-items
+- front-front-exit-turbo-unmirrored-backed-different-items, overhood-over-hood-turbo-mirrored-moving-different-items, overhood-over-hood-turbo-unmirrored-moving-different-items, pickup-electromagnetic-turbo-straight-belt-backed, pickup-electromagnetic-turbo-straight-belt-moving
+- pickup-electromagnetic-turbo-underground-entrance-backed, pickup-electromagnetic-turbo-underground-exit-backed
 
-Whole-bin judgement changes the reported measures or verdicts of offered alternatives.
+Whole-bin judging changes the measured rates, wake-ups, or verdicts of offered alternatives.
 
-- blocked-blocked-output-turbo-stack-3, config-PRODUCTION_SCIENCE_120_TWO_BELTS, config-ROCKET_FUEL_60, variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP
+- blocked-blocked-output-turbo-stack-3, config-ADVANCED_CIRCUIT_240, config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED, config-LITHIUM_PLATE_80_SILO_CHEST, config-METALLURGIC_SCIENCE_45
+- config-PRODUCTION_SCIENCE_120_TWO_BELTS, config-ROCKET_FUEL_60, config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT, config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN, front-front-entrance-turbo-mirrored-backed-same-item
+- front-front-entrance-turbo-mirrored-moving-same-item, front-front-entrance-turbo-unmirrored-backed-same-item, front-front-entrance-turbo-unmirrored-moving-same-item, overhood-over-hood-turbo-mirrored-backed-same-item, overhood-over-hood-turbo-mirrored-moving-same-item
+- overhood-over-hood-turbo-unmirrored-backed-same-item, overhood-over-hood-turbo-unmirrored-moving-same-item, variants-ADVANCED_CIRCUIT_240_BACKED_UP, variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP
 
 The recorded generation details reflect the new simulation runs.
 
-- config-AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER, config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY, config-COPPER_CABLE_FAST, config-LDS_240, config-LOGISTIC_SCIENCE_240_DIRECT_INSERT
-- config-PROCESSING_UNIT_15_CHEST_FED, config-UTILITY_SCIENCE_120, fluid-iron-sweep-110-standard-plate-arm, variants-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP
-
+- config-AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER, config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY, config-LDS_240, config-LOGISTIC_SCIENCE_240_DIRECT_INSERT, config-PROCESSING_UNIT_15_CHEST_FED
+- config-UTILITY_SCIENCE_120, config-UTILITY_SCIENCE_320_METERED_TAKERS, variants-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP
 
 ## feature: tighten enable windows on the selected clock
 

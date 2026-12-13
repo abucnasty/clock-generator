@@ -854,9 +854,9 @@ function withTheStartOf(config: Config, options: RunOptions): RunOptions {
 /** Apply run policy before memoization, including for callers that prefetch at the seam. */
 export function seamOptionsOf(config: Config, asked: RunOptions): RunOptions {
     const options = withTheStartOf(config, asked);
-    if (!(options.orbit_judging ?? orbitJudgingOn())) return options;
-    return { ...options, orbit_judging: true,
-        ...(runsThatMakeWindows(true) && options.warmup_window_cycles !== 0 && { warmup_window_cycles: DEFAULT_WARMUP_WINDOW_CYCLES }) };
+    if (!(options.orbit_judging ?? orbitJudgingOn())
+        || (asked.orbit_judging === undefined && runsThatMakeWindows(true))) return options;
+    return { ...options, orbit_judging: true };
 }
 
 export const DEFAULT_WARMUP_WINDOW_CYCLES = 10;

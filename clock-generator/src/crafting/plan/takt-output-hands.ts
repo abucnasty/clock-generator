@@ -8,7 +8,7 @@ import type { InserterClock } from "../sequence/unplanned-inserter-clock";
 import { withTickPurpose } from "../tick-ledger";
 import { AS_BUILT_START_PHASES, runClockOnBuild, startShiftsOf } from "../trial";
 import { counterOverLimitOf } from "./clock-window-cycle-limit";
-import { checkedClock, clockWindowsForExport, runBuild } from "./unclocked-run";
+import { checkedClock, clockWindowsForExport, runBuild, seamOptionsOf } from "./unclocked-run";
 import type { BuildRun, GenerateClockOptions, PlannedClock, TrialRun, UnclockedRun } from "./unclocked-run";
 
 type Stage = "planning" | "replay";
@@ -96,7 +96,7 @@ export function checkTaktRecordedAllowance(span: RecordedAllowance) {
     return recordedTaktAllowance(span).items;
 }
 
-function recordedTaktAllowance(span: RecordedAllowance) {
+function recordedTaktAllowance(span: Omit<RecordedAllowance, "actualOutput"> & { actualOutput?: number }) {
     const { period, firstCycle, cycles, recording: { machine_stock: stock }, roster, target } = span;
     const begin = firstCycle * period, end = begin + period * cycles;
     const traceError = (message: string) => new TaktOutputHandsError(span, message);
@@ -137,7 +137,7 @@ function recordedTaktAllowance(span: RecordedAllowance) {
     }
     const totals = Array.from(byItem.values());
     const dropped = totals.reduce((sum, total) => sum + total.dropped, 0);
-    if (dropped !== span.actualOutput) throw traceError(`recorded drops ${dropped} differ from simulator output ${span.actualOutput}`);
+    if (span.actualOutput !== undefined && dropped !== span.actualOutput) throw traceError(`recorded drops ${dropped} differ from simulator output ${span.actualOutput}`);
     for (const total of totals) {
         if (total.opening + total.picked !== total.dropped + total.closing) {
             throw traceError(`the carry of ${total.item} does not reconcile with pickups and drops`);
@@ -307,7 +307,32 @@ export function checkTaktReplayHands(plan: UnclockedRun, windows: Map<string, Op
     const purpose = options.main_clock_shift === undefined ? "first_span" : "start_phase";
     const replay = withTickPurpose(purpose, () => runClockOnBuild(plan.config, windows, ticks, plan.logger,
         { ...replayOptions, simulate_window_cycles: 1 }, inserter_clocks));
-    const actualOutput = replay.stability_check.actual_output_items;
+    const { actual_output_items: actualOutput, repeat_window_cycles: repeatCycles, repeat_output_items: repeatOutput } = replay.stability_check;
+    if (typeof repeatCycles === "number" && Number.isInteger(repeatCycles) && repeatCycles > 1
+        && repeatOutput !== undefined && seamOptionsOf(plan.config, options).orbit_judging === true) {
+        // The one-bin answer is the orbit mean. Reconcile physical drops against the simulator over the whole orbit.
+        const orbitReplay = withTickPurpose(purpose, () => runClockOnBuild(plan.config, windows, ticks, plan.logger,
+            { ...replayOptions, simulate_window_cycles: repeatCycles }, inserter_clocks));
+        const orbitOutput = orbitReplay.stability_check.actual_output_items;
+        if (orbitOutput !== repeatOutput) {
+            throw new TaktOutputHandsError(span, `replay output ${orbitOutput} differs from repeat output ${repeatOutput}`);
+        }
+        const target = Object.fromEntries(Object.entries(span.target).map(([item, limit]) => [item, limit * repeatCycles]));
+        const { items } = recordedTaktAllowance({ ...span, cycles: repeatCycles, target, recording: orbitReplay, actualOutput: orbitOutput });
+
+        let firstBinDrops = 0;
+        for (let cycle = 0; cycle < repeatCycles; cycle++) {
+            const bin = recordedTaktAllowance({ ...span, firstCycle: cycle, recording: orbitReplay });
+            if (cycle === 0) firstBinDrops = bin.items.reduce((sum, item) => sum + item.dropped, 0);
+        }
+        for (const item of items) {
+            if (item.needsCarryCheck || item.closing > item.opening) {
+                throw new TaktOutputHandsError(span, `${item.item} carry is unresolved over the ${repeatCycles}-bin repeat `
+                    + `(${item.opening} in, ${item.picked} picked, ${item.dropped} dropped, ${item.closing} out).`);
+            }
+        }
+        return firstBinDrops;
+    }
     const first = checkTaktRecordedAllowance({ ...span, recording: replay, actualOutput });
     if (!first.some(item => item.needsCarryCheck || (item.opening > 0 && item.closing > item.opening))) return actualOutput;
 

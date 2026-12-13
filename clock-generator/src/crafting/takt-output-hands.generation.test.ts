@@ -1,11 +1,13 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { clockHash } from "../../tests/game/builds/clock-controls";
 import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile, parseConfig } from "../config/loader";
 import { OpenRange } from "../data-types";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives";
 import * as exportWindows from "./chest-drill-windows";
+import { generateClockAlternatives } from "./generate-blueprint";
 import { generateClockForConfig } from "./generate-clock";
 import { withMakerLog, type MakerLogEvent } from "./maker-log";
 import type { NotMadeClock } from "./why-not-stable";
@@ -213,7 +215,7 @@ describe("the Takt allowance of a stocked output arm", () => {
     }
 
     function checkCarry(opening: number, firstBin: readonly number[], secondBin: readonly number[],
-        continuedFirstBin = firstBin) {
+        continuedFirstBin = firstBin, orbit?: { bins: readonly (readonly number[])[]; reported: number }) {
         const windows = emitted(single, [short]);
         const run = trial.runClockOnBuild;
         const spy = vi.spyOn(trial, "runClockOnBuild").mockImplementation((config, ranges, cycle, logger, options, clocks) => {
@@ -225,7 +227,9 @@ describe("the Takt allowance of a stocked output arm", () => {
             signals.find(signal => signal.id === "hand-item")!.values[0] = opening > 0 ? item : "";
 
             // The values are successive hand amounts. Hold the last amount through the end of each bin.
-            const bins = options?.simulate_window_cycles === 2 ? [continuedFirstBin, secondBin] : [firstBin];
+            const bins = orbit !== undefined
+                ? (options?.simulate_window_cycles === 1 ? [firstBin] : orbit.bins)
+                : (options?.simulate_window_cycles === 2 ? [continuedFirstBin, secondBin] : [firstBin]);
             let held = opening;
             let dropped = 0;
             for (const [bin, amounts] of bins.entries()) {
@@ -237,11 +241,19 @@ describe("the Takt allowance of a stocked output arm", () => {
                     arm.held_item![bin * ticks + index] = held > 0 ? item : "";
                 }
             }
-            recording.stability_check.actual_output_items = dropped;
+            if (orbit === undefined) {
+                recording.stability_check.actual_output_items = dropped;
+            } else {
+                Object.assign(recording.stability_check, {
+                    repeat_window_cycles: orbit.bins.length,
+                    repeat_output_items: orbit.reported,
+                    actual_output_items: bins.length === 1 ? orbit.reported / orbit.bins.length : orbit.reported,
+                });
+            }
             return recording;
         });
         try {
-            checkTaktReplayHands(single, windows, undefined, stock(0));
+            checkTaktReplayHands(single, windows, undefined, { ...stock(0), ...(orbit && { orbit_judging: true }) });
         } finally {
             spy.mockRestore();
         }
@@ -349,5 +361,75 @@ describe("the Takt allowance of a stocked output arm", () => {
 
     it("refuses an excess carried drop when the continued replay only drains", () => {
         expect(() => checkCarry(0, [2, 0, 1], [0])).toThrow("output dropped 3 against 2 items");
+    });
+
+    it("refuses excess drops across the recurring bins", () => {
+        const excess = [3, 0];
+        expect(() => checkCarry(0, excess, excess, excess, { bins: [excess, excess], reported: 6 }))
+            .toThrow(expect.objectContaining({ reason: expect.objectContaining({ code: "takt_output_hands" }) }));
+    });
+
+    it("refuses a single excess bin even when the whole orbit is within budget", () => {
+        const target = [2, 0], excess = [3, 0], short = [1, 0];
+        expect(() => checkCarry(0, target, excess, target, { bins: [target, excess, short], reported: 6 }))
+            .toThrow(expect.objectContaining({ reason: expect.objectContaining({ code: "takt_output_hands", cycle: 1 }) }));
+    });
+
+    it("refuses a traced orbit whose physical drops disagree with the reported total", () => {
+        const short = [1, 0], target = [2, 0];
+        expect(() => checkCarry(0, short, target, short, { bins: [short, target], reported: 4 }))
+            .toThrow(expect.objectContaining({ reason: expect.objectContaining({ code: "takt_output_trace" }) }));
+    });
+});
+
+describe("Takt replays on recurring output", () => {
+    it.each([
+        {
+            key: "ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END", swings: undefined, output: "electronic-circuit", drops: [16, 16, 0, 16],
+            // Keep the replay witness fixed when the planner's warm-up phase changes.
+            witness: new Map([
+                ["inserter:3", [OpenRange.from(2, 23), OpenRange.from(115, 128), OpenRange.from(211, 224)]],
+                ["inserter:1", [OpenRange.from(10, 22)]],
+                ["inserter:4", [OpenRange.from(1, 218)]],
+            ]),
+        },
+        { key: "LITHIUM_PLATE_80_SILO_CHEST", swings: 7, output: "lithium-plate", drops: [9568, 9600, 9632], witness: undefined },
+    ] as const)("returns the first bin's physical drops on $key", async ({ key, swings, output, drops, witness }) => {
+        const sample = await loadConfigFromFile(ConfigPaths[key]);
+        const config = swings === undefined ? sample : { ...sample, overrides: { ...sample.overrides, terminal_swing_count: swings } };
+        const plan = unclockedRun(config, { logger: quiet });
+        const windows = witness ?? clockOfPlan(plan, {}).windows;
+        const ticks = plan.run.duration.ticks;
+        const total = drops.reduce<number>((sum, count) => sum + count, 0);
+        const replayOptions: trial.ClockTrialOptions = {
+            orbit_judging: true, machine_stock: true, stock_detail: "loop-windows", factorio_states: false,
+            timeline_recording: { window_cycle_ticks: ticks, max_ticks: 0 },
+        };
+        const firstBin = trial.runClockOnBuild(config, windows, ticks, quiet, { ...replayOptions, simulate_window_cycles: 1 });
+        expect(firstBin.stability_check).toMatchObject({
+            actual_output_items: total / drops.length, repeat_output_items: total, repeat_window_cycles: drops.length,
+        });
+        const orbit = trial.runClockOnBuild(config, windows, ticks, quiet, { ...replayOptions, simulate_window_cycles: drops.length });
+        expect(orbit.stability_check.actual_output_items).toBe(total);
+        const span = {
+            stage: "replay", period: ticks, cycles: 1, recording: orbit,
+            roster: Array.from(plan.run.output_inserter_ids, inserter => ({ inserter, item: output })),
+            target: { [output]: firstBin.stability_check.expected_output_items },
+        } as const;
+        for (const [firstCycle, actualOutput] of drops.entries()) {
+            expect(checkTaktRecordedAllowance({ ...span, firstCycle, actualOutput })[0].dropped).toBe(actualOutput);
+        }
+        expect(checkTaktReplayHands(plan, windows, undefined, { orbit_judging: true })).toBe(drops[0]);
+    });
+
+    it("keeps all seven export clocks for the front straight end", async () => {
+        const config = await loadConfigFromFile(ConfigPaths.ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END);
+        const generated = generateClockAlternatives(config, { logger: quiet });
+        const selected = generated.alternatives[generated.selected_index];
+        expect.soft([selected.id, selected.verdict, selected.result.simulation_duration.ticks]).toEqual(["coordinated_sources", "stable", 960]);
+        expect.soft(selected.ranking.wake_ups_per_minute).toBeCloseTo(63.75, 3);
+        expect.soft(clockHash(selected.result)).toMatch(/^047b7907/);
+        expect(generated.alternatives.map(clock => clockHash(clock.result.subtick ?? clock.result).slice(0, 8)).sort())
+            .toEqual(["66b2e784", "9c26522d", "7ea33da8", "30b4800c", "b94389fc", "dc0ff6d9", "047b7907"].sort());
     });
 });

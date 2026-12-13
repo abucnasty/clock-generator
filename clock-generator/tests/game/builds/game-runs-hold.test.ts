@@ -66,9 +66,11 @@ describe("the game's run of the recorded clock holds the target and recovers", (
 
     describe("lithium silo", () => {
         const controls = readControls<RunControls>("lithium-plate-80-silo-chest-clock-controls.json");
-        test.each(lithiumSiloCases().map(variant => variant.name))("%s", name => {
+        test.each(lithiumSiloCases().map(variant => [variant.name, variant.known_limit === undefined]))("%s", (name, holdsTarget) => {
             const {native} = controls.cases[name];
-            expect(runHolds(native), native.result).toBe(true);
+            // the game holds the target over the baseline and is back at it after each disturbance, but for the known limit, which never makes the target over a minute
+            expect(runHolds(native), native.result).toBe(holdsTarget);
+            if (!holdsTarget) expect(native.baseline?.meets ?? false, "the known limit misses the target").toBe(false);
         });
     });
 

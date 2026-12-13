@@ -574,6 +574,16 @@ fn recovery_bins_of(window_cycles_per_bin: f64, hold_cycles: f64) -> (usize, usi
     (libm::fmaximum(recovery, hold_bins + 1.0) as usize, hold_bins as usize)
 }
 
+fn proof_recovery_bins_of(window_cycles_per_bin: f64, hold_cycles: f64) -> usize {
+    let proof_cycles = MAX_RECOVERY_WINDOW_CYCLES + (hold_cycles - RECOVERY_HOLD_WINDOW_CYCLES).max(0.0);
+    let proof_bins = libm::fmaximum(1.0, (proof_cycles / window_cycles_per_bin).ceil()) as usize;
+    if window_cycles_per_bin <= 1.0 {
+        return proof_bins;
+    }
+    let (_, hold_bins) = recovery_bins_of(window_cycles_per_bin, hold_cycles);
+    proof_bins.max(hold_bins + 1)
+}
+
 #[cfg(test)]
 #[test]
 fn orbit_loss_hold_scales_with_proof_stride_and_leaves_eight_cycles() {
@@ -583,6 +593,9 @@ fn orbit_loss_hold_scales_with_proof_stride_and_leaves_eight_cycles() {
     let (recovery, hold) = recovery_bins_of(1.0, orbit_hold_cycles(21, 2, 1.0));
     assert_eq!((recovery, hold), (40, 32));
     assert_eq!(recovery - hold, 8);
+    assert_eq!(proof_recovery_bins_of(2.0, 24.0), 28);
+    assert_eq!(proof_recovery_bins_of(1.0, 32.0), 64);
+    assert_eq!(proof_recovery_bins_of(1.0, 8.0), 40);
 }
 
 fn orbit_hold_cycles(cycle_bins: i64, proof_stride: u64, window_cycles_per_bin: f64) -> f64 {
@@ -816,6 +829,7 @@ pub fn loss_trials(
         (RECOVERY_HOLD_WINDOW_CYCLES, 0)
     };
     let (max_recovery_bins, hold_bins) = recovery_bins_of(wc, hold_cycles);
+    let max_proof_bins = proof_recovery_bins_of(wc, hold_cycles);
     let max_run_on_bins = (MAX_RUN_ON_WINDOW_CYCLES / wc).floor() as usize;
     let run_on_bins = libm::fmaximum(1.0, (RUN_ON_EXACT_WINDOW_CYCLES / wc).ceil()) as usize;
     let late_after_bins = ((MAX_RECOVERY_WINDOW_CYCLES - hold_cycles) / wc).floor() as usize;
@@ -1074,7 +1088,6 @@ pub fn loss_trials(
             }
             (each, judged) = judged_run(world, &r, judged_hold_bins);
         }
-        let ran_on_bins = r.output_per_bin.len() - window_bins;
         // Use adjacent observed counter boundaries only after the ordinary observation and judgment have finished.
         if !judged.proven && !judged.recovers && !r.counter_order.is_empty() {
             for (g, (copy, result)) in r.copies.iter().zip(&mut each).enumerate() {
@@ -1087,6 +1100,22 @@ pub fn loss_trials(
             }
             judged = judged_together(&each, &r.output_per_bin, r.repeats_from, judged_hold_bins);
         }
+        let sampled_bins = r.output_per_bin.len();
+        // Only an exact repeat can change the judgment after the sampled window ends.
+        if orbit_judging
+            && !judged.recovers
+            && r.repeats_from.is_none()
+            && args.proof_stride.is_some()
+            && sampled_bins < max_proof_bins
+        {
+            while r.output_per_bin.len() < max_proof_bins && r.repeats_from.is_none() {
+                run_bin(world, &mut series, tell, &mut r)?;
+            }
+            if r.repeats_from.is_some() {
+                (each, judged) = judged_run(world, &r, hold_bins);
+            }
+        }
+        let ran_on_bins = r.output_per_bin.len() - window_bins;
         // an excess has to cost the build nothing: at its expected output from the first window cycle on
         if matches!(opts.loss, Loss::Excess { .. }) && judged.recovers && judged.recovered_after_bins != Some(0.0) {
             judged = Judged { recovers: false, recovered_after_bins: None, ..judged };
@@ -1099,7 +1128,7 @@ pub fn loss_trials(
             .filter_map(|(w, bins)| {
                 let judged_bins = match r.repeats_from {
                     Some(from) => tail(bins, from),
-                    None => &bins[bins.len().saturating_sub(judged_hold_bins)..],
+                    None => &bins[sampled_bins.saturating_sub(judged_hold_bins)..sampled_bins],
                 };
                 if judged_bins.is_empty() {
                     return None;

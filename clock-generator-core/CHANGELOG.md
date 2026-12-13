@@ -2,6 +2,12 @@
 
 This log covers the Rust simulator, its Node and WebAssembly bindings, and the request and response contracts they share.
 
+## [Unreleased]
+
+### Fixed
+
+- execution: single-copy loss trials can prove recovery beyond the sampled window when an exact state repeats
+
 ## [0.3.0]
 
 ### Added

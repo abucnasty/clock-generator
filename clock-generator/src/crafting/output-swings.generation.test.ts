@@ -393,8 +393,8 @@ describe("generateClockForConfig", () => {
                 });
             });
 
-            it("reports the mean output of the repeating state", () => {
-                expect(result.stability_check).toMatchObject({ actual_output_items: 16, expected_output_items: 32 });
+            it("reports the output of the simulated planning period", () => {
+                expect(result.stability_check).toMatchObject({ actual_output_items: 32, expected_output_items: 32 });
             });
 
             it("is unstable because the two periods it repeats over move half of it", () => {

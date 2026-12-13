@@ -86,7 +86,7 @@ it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, 
 it.each([
     {file: ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, expected: 0, orbit: "1"},
     {file: ConfigPaths.AUTOMATION_SCIENCE_240, expected: 70, orbit: "0"},
-    {file: ConfigPaths.AUTOMATION_SCIENCE_240, expected: 350 / 3, orbit: "1"},
+    {file: ConfigPaths.AUTOMATION_SCIENCE_240, expected: 70, orbit: "1"},
 ])("holds the belt closing-edge gate on $file with Orbit Judging set to $orbit", async ({file, expected, orbit}) => {
     const config = await loadConfigFromFile(file);
     vi.stubEnv("CLOCK_ORBIT_JUDGING", orbit);

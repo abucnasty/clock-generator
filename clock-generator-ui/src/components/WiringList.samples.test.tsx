@@ -66,17 +66,17 @@ describe('the wiring list of every sample', () => {
     }, 120_000);
 });
 
-// The processing unit build's two groups share deciders between corresponding arms.
+// The utility science build at 320 a second: its two halves about the cryogenic plant are copies of one another, and each arm
+// of one half shares its decider with its turn partner in the other
 describe('the controls a player wires for copied regions', () => {
-    it('processing unit 80: one wiring row per decider and both partners on their shared row', async () => {
-        const generated = generateClockAlternatives(await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT), { logger: quiet });
+    it('utility science 320: 11 deciders, one wiring row each, a turn pair on one row', async () => {
+        const generated = generateClockAlternatives(await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS), { logger: quiet });
         const selected = generated.alternatives[generated.selected_index];
         const install = installFactsOf(selected.result);
-        expect(selected.maker).toBe('region-layer');
-        expect(selected.deciders).toBe(7);
-        expect(install.wiring).toHaveLength(7);
+        expect(selected.deciders).toBe(11);
+        expect(install.wiring).toHaveLength(11);
         expect(install.drills).toEqual([]);
-        const PARTNERS: [number, number][] = [[1, 10], [2, 9], [3, 7], [4, 8], [11, 22], [12, 21], [16, 23], [17, 24]];
+        const PARTNERS: [number, number][] = [[1, 11], [2, 12], [3, 20], [4, 18], [5, 14], [6, 16], [9, 17], [10, 21], [13, 19]];
         for (const [a, b] of PARTNERS) {
             expect(install.wiring.filter(ids => ids.includes(a) && ids.includes(b)), `inserters ${a} and ${b}`).toHaveLength(1);
         }
@@ -90,6 +90,6 @@ describe('the controls a player wires for copied regions', () => {
             expect(named.sort((x, y) => x - y), description).toEqual([...combinator.inserter_ids].sort((x, y) => x - y));
         }
         const html = render(install);
-        expect(html.match(/data-wiring-line/g) ?? []).toHaveLength(7);
+        expect(html.match(/data-wiring-line/g) ?? []).toHaveLength(11);
     }, 300_000);
 });

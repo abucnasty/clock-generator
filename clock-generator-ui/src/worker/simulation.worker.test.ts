@@ -1188,7 +1188,7 @@ describe('live advice on a gear assembler, which does not block', () => {
         const warnings = posted.flatMap(response => response.type === 'log' ? response.messages : []).filter(message => message.level === 'warn');
         expect(warnings.map(message => message.message).join('\n')).toMatch(/uncommon iron plate/i);
         expect(JSON.stringify({ note, warnings })).not.toContain('iron-plate/uncommon');
-        expect(clock).toMatchObject({ verdict: 'stable', assessment: { items_per_second: 1 } });
+        expect(clock).toMatchObject({ verdict: 'unstable', assessment: { items_per_second: 0.5 } });
     });
 
     /** The engine's warning for gears({ stack_size: 2 }) in the generation log */

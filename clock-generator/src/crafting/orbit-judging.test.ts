@@ -49,20 +49,25 @@ it("judges an unproved wagon's output and counters over the same whole bins endi
 });
 
 it.each(["planning", "margin_check", "window_derivation", "pitch_pickups", "fuel_view"] as const)(
-    "pins the %s warm-up without overwriting explicit zero warm-ups or spans",
+    "honors the requested %s warm-up and enables orbit judging only on request",
+    purpose => {
+        vi.stubEnv("CLOCK_ORBIT_JUDGING", undefined);
+        const config = wagon();
+        for (const warmup_window_cycles of [3, 4, undefined, 0]) {
+            const asked = { warmup_window_cycles, simulate_window_cycles: 7 };
+            expect.soft(withTickPurpose(purpose, () => seamOptionsOf(config, asked))).toEqual(asked);
+            const explicit = { ...asked, orbit_judging: true };
+            expect.soft(withTickPurpose(purpose, () => seamOptionsOf(config, explicit))).toEqual(explicit);
+        }
+    },
+);
+
+it.each(["first_span", "long_run", "start_phase", "quick_trial", "trial_one_copy", "trial_copies", "shared_lane_check"] as const)(
+    "uses orbit judging by default for %s",
     purpose => {
         vi.stubEnv("CLOCK_ORBIT_JUDGING", undefined);
         const asked = { warmup_window_cycles: 3, simulate_window_cycles: 7 };
-        expect(withTickPurpose(purpose, () => seamOptionsOf(wagon(), asked))).toMatchObject({
-            orbit_judging: true, warmup_window_cycles: 10, simulate_window_cycles: 7,
-        });
-        const zero = { warmup_window_cycles: 0, simulate_window_cycles: 7 };
-        expect(withTickPurpose(purpose, () => seamOptionsOf(wagon(), zero))).toMatchObject({
-            orbit_judging: true, warmup_window_cycles: 0, simulate_window_cycles: 7,
-        });
-        expect(withTickPurpose("long_run", () => seamOptionsOf(wagon(), asked))).toMatchObject({
-            orbit_judging: true, ...asked,
-        });
+        expect(withTickPurpose(purpose, () => seamOptionsOf(wagon(), asked))).toEqual({ ...asked, orbit_judging: true });
     },
 );
 

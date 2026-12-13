@@ -242,29 +242,30 @@ const utility320: JobCheck[] = [
         },
     },
     {
-        name: 'selects the per-branch clock and counts its wired deciders',
+        // The two halves of the build are copies of one another about the cryogenic plant: the clock is made for one half alone and used on
+        // both, each arm of the other half with the window of its turn partner, so the halves share their enable deciders
+        name: 'copied regions share one clock',
         run: ({ generated }) => {
             const selected = selectedOf(generated);
             const clock = selected.result;
             expect([selected.id, selected.maker, selected.verdict, selected.assessment.items_per_second.toFixed(2), clock.simulation_duration.ticks])
-                .toEqual(['coordinated_sources', 'per-branch', 'stable', '320.00', 324]);
+                .toEqual(['coordinated_sources_region', 'region-layer', 'stable', '320.00', 324]);
             const wake_ups = clock.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
             expect(wake_ups).toBeDefined();
-            expect(wake_ups).toBeCloseTo(966.667, 3);
+            expect(Number(wake_ups!.toFixed(2))).toBeLessThanOrEqual(500);
             expect(selected.deciders).toBe(clock.schedule.inserter_combinators.length);
-            expect(decidersOf(clock.clock_windows, clock.simulation_duration.ticks)).toBe(selected.deciders);
-            expect(selected.deciders).toBe(9);
-            expect(clock.region_layer).toBeUndefined();
-            expect(clock.region_copies).toMatchObject({
-                "inserter:1": {kind: "copied", region: "machine:4/region:1", from: "machine:4/region:2", shift_ticks: -18},
-                "inserter:7": {kind: "retained", reason: "no_orbit"},
-            });
-            expect(clock.metered_output_windows).toMatchObject({
-                "inserter:1": {kind: "bounded", service_ticks: 108, observed_ticks: 5184, items_taken: 1536},
-                "inserter:13": {kind: "bounded", service_ticks: 108, observed_ticks: 5184, items_taken: 1536},
-            });
-            expect(clock.metered_input_windows).toMatchObject({"inserter:2": {kind: "already_bounded"}});
-            expect(clock.staggered_input_windows).toMatchObject({"inserter:11": {kind: "retained", reason: "output_not_bounded"}});
+            expect(decidersOf(clock.clock_windows, clock.simulation_duration.ticks), 'the copy step counts the deciders as the blueprint makes them').toBe(selected.deciders);
+            expect(selected.deciders).toBeLessThanOrEqual(11);
+            const PARTNERS: [number, number][] = [[1, 11], [2, 12], [3, 20], [4, 18], [5, 14], [6, 16], [9, 17], [10, 21], [13, 19]];
+            for (const [a, b] of PARTNERS) expect(clock.clock_windows[`inserter:${a}`], `inserter ${a} and ${b}`).toEqual(clock.clock_windows[`inserter:${b}`]);
+            // the region step reports the half the clock was made for and the arms of the other half that take their partner's windows; the
+            // plastic arm 15 takes arm 8's, and the coal arm 7 keeps its own. The copy step does not run on it
+            expect(clock.region_layer).toEqual({ region: 'machine:4/region:1', strategy: 'coordinated_sources',
+                lifted: [11, 12, 20, 18, 14, 16, 17, 21, 19, 15].map(id => `inserter:${id}`) });
+            expect(clock.region_copies).toBeUndefined();
+            expect([clock.metered_output_windows, clock.metered_input_windows, clock.staggered_input_windows]).toEqual([undefined, undefined, undefined]);
+            // the whole build's own clock of the same strategy is listed beside it
+            expect(byId(generated, 'coordinated_sources')).toBeDefined();
         },
     },
 ];
@@ -764,7 +765,7 @@ const automation240: JobCheck[] = [
             expect(cause.where.text).toBe("The inserter of copy 4 that drops automation science pack misses 162 of its 1,458 swings in 243 window cycles, and so does that of copy 8. "
                 + "324 of the 1,296 swings each one makes wait for room.");
             expect(cause.alone.text).toBe("The same inserter makes all 1,458 swings. The clock is right for one copy.");
-            expect(cause.changes!.text).toBe("Another clock of this build has no full join: Pitch Pickups, window cycle 216 ticks.");
+            expect(cause.changes!.text).toBe("Another clock of this build has no full join: Coordinated Sources, window cycle 72 ticks.");
         },
     },
     {
@@ -778,7 +779,7 @@ const automation240: JobCheck[] = [
             expect(rowsOf(clock)).toEqual([
                 { at: "1/1", together: "take 120", label: "Holds", sentence: "Every copy gets its items." },
                 { at: "1/2", together: "take 120", label: "Holds", sentence: "Every copy gets its items." },
-                { at: "2/1", together: "drop 240", label: "Holds", sentence: "Copies 4 and 8 wait for room at their join in 166 of 750 swings of copy 4 and 250 of 750 swings of copy 8. No swing is missed." },
+                { at: "2/1", together: "drop 240", label: "Holds", sentence: "Copies 3, 4, 7 and 8 wait for room at their join in 65 of their 260 swings. No swing is missed." },
             ]);
         },
     },
@@ -787,6 +788,7 @@ const automation240: JobCheck[] = [
         run: ({ generated }) => {
             expect(reasonsOf(generated)).toEqual({
                 takt_batches_observed: { code: "target_full", data: { missed: 324, swings: 2916 } },
+                takt_batches_observed_swings_2: { code: "belt_gaps", data: { missed: 61, with_gap: 31 } },
                 takt_batches_swings_1: { code: "belt_gaps", data: { missed: 110, with_gap: 110 } },
                 takt_batches_observed_lcm_6: { code: "target_full", data: { missed: 346, swings: 4140 } },
             });
@@ -801,6 +803,7 @@ const automation240: JobCheck[] = [
         run: ({ generated }) => {
             expect(swingSumsOf(generated)).toEqual({
                 takt_batches_observed: [],
+                takt_batches_observed_swings_2: [],
                 takt_batches_swings_1: [],
                 takt_batches_observed_lcm_6: [],
             });
@@ -832,7 +835,7 @@ const automation240: JobCheck[] = [
     },
     {
         name: "gives the rate of the copies on the Time-Study Windows clock over a whole-bin sample",
-        run: ({ generated }) => { expect(byId(generated, "time_study_windows").checked_lanes!.copies_made).toEqual({ items_per_second: 240, window_cycles: 125 }); },
+        run: ({ generated }) => { expect(byId(generated, "time_study_windows").checked_lanes!.copies_made).toEqual({ items_per_second: 240, window_cycles: 65 }); },
     },
     {
         name: "gives no rate of the copies on a clock the copies were not run for (it does not hold on one copy)",

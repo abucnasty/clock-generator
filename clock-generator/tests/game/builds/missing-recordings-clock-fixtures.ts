@@ -221,12 +221,6 @@ export const MISSING_RECORDING_CASES: MissingRecordingCase[] = [
         losses: [{kind: "block"}, {kind: "cut", item: "copper-cable"}],
     },
     {
-        name: "utility-science-320-metered-takers", job: "config-UTILITY_SCIENCE_320_METERED_TAKERS",
-        config: "UTILITY_SCIENCE_320_METERED_TAKERS", copies: 1, start: "backpressure",
-        limit: "the scaffold holds one of the three configured copies",
-        losses: [{kind: "cut", item: "processing-unit"}, {kind: "block"}, {kind: "cut", item: "flying-robot-frame"}],
-    },
-    {
         name: "logistic-science-240", job: "config-LOGISTIC_SCIENCE_240", config: "LOGISTIC_SCIENCE_240", copies: 22,
         losses: [{kind: "cut", item: "transport-belt"}, {kind: "block"}, {kind: "cut", item: "inserter"}],
         start: "backpressure",
