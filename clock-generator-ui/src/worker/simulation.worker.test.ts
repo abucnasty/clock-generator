@@ -6,7 +6,7 @@ import automationSample from '../../../clock-generator/resources/config-samples/
 import grenadeSample from '../../../clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly.json?raw';
 import advancedCircuitSample from '../../../clock-generator/resources/config-samples/intermediates/advanced-circuit/advanced-circuit-240.json?raw';
 import accumulatorSample from '../../../clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.json?raw';
-import processingUnitSample from '../../../clock-generator/resources/config-samples/intermediates/processing-unit/processing-unit-80-circuit-export.json?raw';
+import utilityMeteredSample from '../../../clock-generator/resources/config-samples/science/utility/utility-320-metered-takers.json?raw';
 import electricFurnaceSample from '../../../clock-generator/resources/config-samples/intermediates/electric-furnace/electric-furnace-20.json?raw';
 import militarySample from '../../../clock-generator/resources/config-samples/science/military/military-240.json?raw';
 import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
@@ -273,10 +273,11 @@ async function primaryOf(config: Config, streamLogs = false, request = send) {
     return completed as PrimaryCompletedResponse;
 }
 
+// Advanced Circuit and the metered Utility Science build keep their earlier clocks to preserve shared-copy recovery time.
 const selectedClockSamples = [
     ['accumulator', () => ConfigSchema.parse(JSON.parse(accumulatorSample)), 'coordinated_sources', true],
     ['Coordinated Sources', () => ConfigSchema.parse(JSON.parse(advancedCircuitSample)), 'coordinated_sources', false],
-    ['Region Layer', () => ConfigSchema.parse(JSON.parse(processingUnitSample)), 'coordinated_sources_region', false],
+    ['Region Layer', () => ConfigSchema.parse(JSON.parse(utilityMeteredSample)), 'coordinated_sources_region', false],
     ['planned whole tick', () => ConfigSchema.parse(JSON.parse(electricFurnaceSample)), 'takt_batches_observed', true],
     ['phase-shifted batch', () => ConfigSchema.parse({
         setpoint: { item: 'iron-gear-wheel', items_per_second: 5, copies: 1 },

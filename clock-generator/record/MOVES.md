@@ -22,7 +22,7 @@ request adds to this file.
 - variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING — The longer recovery hold removes the old stable composition. Euclidean Swings has no recovery on shared lanes at 240/s and zero wake-ups. The selected clock also reaches 240/s in steady running and fails recovery after the gear-wheel cut in Factorio 2.1.24.
 - variants-STEEL_PLATE_26_WAGON_CHEST_IRON_ORE_OUT_OF_PERIOD — The same stable clock measures 206.302 wake-ups per minute over 18 aligned bins, up from 201.54 over the shorter observation.
 
-The other 45 record changes keep the same selected clock outcomes.
+The other 46 record changes keep the same selected clock outcomes.
 
 Whole-bin output and recovery checks change the offered clock list.
 
@@ -34,6 +34,7 @@ The offered alternatives include changed exported clocks.
 - config-AUTOMATION_SCIENCE_240, config-ELECTROMAGNETIC_SCIENCE_330, front-front-entrance-turbo-mirrored-moving-different-items, front-front-entrance-turbo-unmirrored-moving-different-items, front-front-exit-turbo-mirrored-backed-different-items
 - front-front-exit-turbo-unmirrored-backed-different-items, overhood-over-hood-turbo-mirrored-moving-different-items, overhood-over-hood-turbo-unmirrored-moving-different-items, pickup-electromagnetic-turbo-straight-belt-backed, pickup-electromagnetic-turbo-straight-belt-moving
 - pickup-electromagnetic-turbo-underground-entrance-backed, pickup-electromagnetic-turbo-underground-exit-backed
+- config-ELECTROMAGNETIC_SCIENCE_480 — The observed three-swing clock changes from `7372e575` to `11de86da` and remains unstable. The selected 352-tick clock still holds 480 items/s.
 
 Whole-bin judging changes the measured rates, wake-ups, or verdicts of offered alternatives.
 

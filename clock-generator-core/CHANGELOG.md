@@ -2,12 +2,6 @@
 
 This log covers the Rust simulator, its Node and WebAssembly bindings, and the request and response contracts they share.
 
-## [Unreleased]
-
-### Fixed
-
-- execution: single-copy loss trials can prove recovery beyond the sampled window when an exact state repeats
-
 ## [0.3.0]
 
 ### Added
@@ -56,6 +50,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- execution: single-copy loss trials can prove recovery beyond the sampled window when an exact state repeats
 - recording: accept exact and mismatched window cycles and list entities and simultaneous events by copy
 - planning: give single-swing fractional machine-to-machine inputs a two-tick enable window
 - build: name blacklisted steel chest feeds that deliver no items

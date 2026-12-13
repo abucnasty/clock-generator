@@ -20,7 +20,7 @@ const blocked = blockedOutputClockCases().find(it => it.name === "blocked-output
 const cases = [
     ["accumulator", () => loadConfigFromFile(ConfigPaths.ACCUMULATOR_320)],
     ["Coordinated Sources", () => loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240)],
-    ["Region Layer", () => loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT)],
+    ["Region Layer", () => loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS)],
     ["planned whole tick", () => loadConfigFromFile(ConfigPaths.ELECTRIC_FURNACE_20)],
     ["phase-shifted batch", async () => blockedOutputClockConfig(blocked)],
 ] as const;
