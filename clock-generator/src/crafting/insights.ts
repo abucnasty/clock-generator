@@ -28,6 +28,8 @@ import { carriedItemsOf } from "../entities/traits/build-traits";
 import type { OutputLinesEvidence, OutputLinesJoin } from "./plan/core-result";
 import { outputLineDropKey } from "../entities/belt/join/output-line";
 
+export { outputSwingLimitInsights } from "./output-swing-pass";
+
 /** Facts of one machine of the build, for explaining what its limits allow */
 export interface MachineFactsEntry {
     entity_id: string;

@@ -90,6 +90,7 @@ describe("the light entry", () => {
             "crafting/machine-name.ts",
             "crafting/maker-log.ts",
             "crafting/other-clocks.ts",
+            "crafting/output-swing-pass.ts",
             "crafting/rank.ts",
             "crafting/sequence/compact-history.ts",
             "crafting/strategy-catalog.ts",

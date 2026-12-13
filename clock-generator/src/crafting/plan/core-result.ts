@@ -933,6 +933,7 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
         fractional_swings_enabled: plan_member.fractional_swings_enabled,
         ...(swing_distribution !== undefined && { swing_distribution, cycle_multiplier: plan_member.cycle_multiplier }),
         terminal_swing_count_overridden: plan_member.terminal_swing_count_overridden,
+        ...(marks.output_swing_pruning !== undefined && { output_swing_pruning: marks.output_swing_pruning }),
     };
     if (marks.fractional_start !== undefined) derive.setFractionalStart(output_cycle_plan, pairOf(marks.fractional_start));
     if (marks.planned_terminal_swing_count !== undefined) setPlannedTerminalSwingCount(output_cycle_plan, marks.planned_terminal_swing_count);

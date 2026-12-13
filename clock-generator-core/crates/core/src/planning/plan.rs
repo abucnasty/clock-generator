@@ -181,6 +181,7 @@ pub struct Plan {
     pub fractional_start: Option<Fraction>,
     pub swings: Fraction,
     pub(crate) has_output_shares: bool,
+    pub(crate) output_swing_pruning: Option<(u64, Vec<u64>)>,
     pub swings_overridden: bool,
     /// The sub-cycles of fractional swings (`OutputCyclePlan.cycle_multiplier`): set only where they are asked and above 1
     pub cycle_multiplier: Option<f64>,
@@ -339,6 +340,8 @@ pub struct PlanOverrides {
     pub lcm: Option<f64>,
     pub ignored_lcm_ingredients: Vec<String>,
     pub(crate) equal_output_shares: bool,
+    pub(crate) internal_terminal_swing_count: bool,
+    pub(crate) output_swing_limit: Option<(crate::build::output_belt::swing_limit::OutputSwingLimit, u64)>,
     /// The config's switch of the lane ends, where it states it
     pub backed_up_belts: Option<bool>,
 }
@@ -369,6 +372,8 @@ pub fn targets_of(setpoint: &Value, overrides: Option<&Value>) -> Res<(Setpoint,
             lcm: number("lcm"),
             ignored_lcm_ingredients: ignored.map(|l| l.iter().filter_map(|i| i.as_str().map(String::from)).collect()).unwrap_or_default(),
             equal_output_shares: false,
+            internal_terminal_swing_count: false,
+            output_swing_limit: None,
             backed_up_belts: overrides.and_then(|o| o.get("backed_up_belts")).and_then(Value::as_bool),
         },
     ))
@@ -1141,8 +1146,9 @@ pub fn plan_of(
     // craftsWithBackpressure: where belts feed the build, the lanes are not all dead ends, no count is forced and the
     // swings are whole, a second prepare on every lane a dead end gives the crafts (the caller makes it)
     let belt_fed = b.inserters.iter().any(|a| a.source.starts_with("belt:"));
-    let backpressure = belt_fed && !fractional_swings && o.terminal_swing_count.is_none() && !every_input_lane_is_dead_end(b, o.backed_up_belts);
-    let max_swings = match o.terminal_swing_count {
+    let forced = o.terminal_swing_count.filter(|_| !o.internal_terminal_swing_count);
+    let backpressure = belt_fed && !fractional_swings && forced.is_none() && !every_input_lane_is_dead_end(b, o.backed_up_belts);
+    let max_swings = match forced {
         Some(n) => parse(n)?,
         None if backpressure => swings_made(&crafts_with_backpressure()?)?,
         None => fractional_start,
@@ -1157,6 +1163,7 @@ pub fn plan_of(
         return Err("All output inserters must have the same stack size.".into());
     }
     // the swings a cycle: with fractional swings the fraction itself (the override, else what the machines made)
+    let mut output_swing_pruning = None;
     let swings = if fractional_swings {
         match o.terminal_swing_count {
             Some(n) => parse(n)?,
@@ -1169,6 +1176,19 @@ pub fn plan_of(
         }
         if whole.fract() != 0.0 || !whole.is_finite() {
             return Err(format!("Swings per single output cycle must be an integer but got {whole}"));
+        }
+        if let Some((limit, wait)) = &o.output_swing_limit {
+            let allowed = |count| limit.known_wait(count).is_none_or(|bound| bound <= *wait);
+            let requested = whole as u64;
+            let skipped = (1..=limit.through_count.min(requested)).filter(|&count| !allowed(count)).collect();
+            if !allowed(requested) {
+                if o.terminal_swing_count.is_some() {
+                    return Err("NO_ALLOWED_OUTPUT_SWING_COUNT".into());
+                }
+                whole = (1..requested).rev().find(|&count| allowed(count))
+                    .ok_or("NO_ALLOWED_OUTPUT_SWING_COUNT")? as f64;
+            }
+            output_swing_pruning = Some((*wait, skipped));
         }
         parse(whole)?
     };
@@ -1258,7 +1278,8 @@ pub fn plan_of(
         fractional_start: Some(fractional_start),
         swings,
         has_output_shares: !groups.is_empty(),
-        swings_overridden: o.terminal_swing_count.is_some(),
+        swings_overridden: forced.is_some(),
+        output_swing_pruning,
         cycle_multiplier,
         swing_distribution,
         computed_lcm,
@@ -1344,6 +1365,7 @@ fn fluid_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides, targets: &[&Pla
         swings: parse(0.0)?,
         has_output_shares: false,
         swings_overridden: false,
+        output_swing_pruning: None,
         cycle_multiplier: None,
         swing_distribution: vec![],
         computed_lcm,
@@ -1640,6 +1662,7 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
         swings: parse(whole_hands)?,
         has_output_shares: false,
         swings_overridden: forced.is_some(),
+        output_swing_pruning: None,
         cycle_multiplier: None,
         swing_distribution: Vec::new(),
         computed_lcm,

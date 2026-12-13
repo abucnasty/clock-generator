@@ -111,6 +111,9 @@ pub struct RunOptions {
     /// none, a warm-up of its settle window cycles where more, or of its settle ticks; recorded where the member
     /// `timeline_recording` is asked too
     pub timeline_recording: Option<OrderedJsonValue>,
+    /// Pruning is enabled only in a pass that supplies a wait tolerance.
+    pub output_swing_wait: Option<u64>,
+    pub internal_terminal_swing_count: Option<bool>,
 }
 
 /// `go_on_at` on the wire: the window cycles at whose ends the run is asked (`window_cycles`, as TypeScript's), and

@@ -166,6 +166,7 @@ function toRunView(run: ClockAlternativeRun | null, config: Config): ClockAltern
         const tightenInput = clockGenerator.tightenSelectedInputOf({ ...alternative, result });
         return {
             id: alternative.id,
+            ...(alternative.judged_output_wait !== undefined && { judged_output_wait: alternative.judged_output_wait }),
             ...(tightenInput !== undefined && { tightenInput }),
             label: screenText(alternative.label),
             description: screenText(alternative.description),
@@ -746,18 +747,20 @@ function withCore<T>(runId: number, work: () => T, report = true): T {
     }
 }
 
-function handlePlan(runId: number, asked: Config, streamLogs: boolean): void {
+function handlePlan({ runId, config: asked, streamLogs, outputSwingWait, outputSwingListing }: Extract<WorkerRequest, { type: 'plan' }>): void {
     runStreaming(runId, streamLogs, (options) => withCore(runId, () => {
         const given = requireValidConfig(engineBuildOf(asked));
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
         const config = clockGenerator.withoutOutsideSupply(given);
         const notMade: NotMadeClock[] = [];
+        const limit = outputSwingWait === null ? undefined : clockGenerator.outputSwingLimitOf(config);
+        const pass = limit === undefined ? undefined : { limit, wait: outputSwingWait ?? 0, listing: outputSwingListing };
         // the tasks go out as soon as the primary clock is made: the pool runs them while this worker assesses it
         // where the build has repeated groups of machines, the region step is the last task
         const plan = clockGenerator.planClockAlternatives(config, { ...options, on_not_made: clock => notMade.push(clock) }, (context, tasks, primarySignature) => postResponse({
             type: 'planned', runId, context, tasks: [...tasks, ...[clockGenerator.regionLayerTaskOf(context) ?? []].flat()], primarySignature,
             assumptions: { startDependenceRequested: config.overrides?.check_start_dependence === true },
-        }));
+        }), pass);
         return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config), notMade: notMade.map(notMadeView),
             ...(plan.composition_parts !== undefined && { compositionParts: plan.composition_parts }) };
     }));
@@ -855,7 +858,7 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
             handleValidate(request.requestId, request.config);
             break;
         case 'plan':
-            handlePlan(request.runId, request.config, request.streamLogs);
+            handlePlan(request);
             break;
         case 'task':
             handleTask(request.runId, request.config, request.streamLogs, request.context, request.taskId, request.assessedSignatures, request.coordinatedSources, request.regionLayer,

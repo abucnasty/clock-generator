@@ -80,6 +80,9 @@ impl PlanMarks {
         let mut o = serde_json::Map::new();
         o.insert("fractional_start".into(), self.fractional_start.as_ref().map_or_else(unset, pair));
         o.insert("planned_terminal_swing_count".into(), self.planned_terminal_swing_count.map_or_else(unset, codec_number));
+        if let Some((wait, skipped)) = &self.output_swing_pruning {
+            o.insert("output_swing_pruning".into(), json!({"wait": wait, "skipped": skipped}));
+        }
         o.insert("planned_with_fractional_swings".into(), json!(self.planned_with_fractional_swings));
         if self.has_output_shares {
             o.insert("has_output_shares".into(), json!(true));

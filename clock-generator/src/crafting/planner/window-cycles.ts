@@ -1,3 +1,4 @@
+import { activeOutputSwingPass, NoAllowedOutputSwingCount, swingCountAllowed, withOutputSwingPass, type OutputSwingPass } from "../output-swing-pass";
 import { composedPeriod, periodAtLimit } from "../../config/setpoint-rate";
 /**
  * The main-period choices of a build: the output swing counts today's alternatives are listed for (the planned count,
@@ -52,13 +53,13 @@ const LISTED_SWINGS_ABOVE_MAIN = 3;
  * holds the planned count when a cycle's swings start: the farthest count is only tried as a multiple of it (the planned
  * cycle repeated). A forced count is the only one.
  */
-export function swingCountsListed(swings: number, planned: number, forced: boolean, window_cycle_ticks: number): { lower: number[]; higher: number[] } {
+export function swingCountsListed(swings: number, planned: number, forced: boolean, window_cycle_ticks: number, pass?: OutputSwingPass): { lower: number[]; higher: number[] } {
     const lower = forced ? [] : Array.from({ length: Math.max(0, swings - 1) }, (_, i) => swings - 1 - i);
     const higher = forced || window_cycle_ticks > MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS ? []
         : Array.from({ length: planned + EXTENDED_SWING_COUNTS - swings }, (_, i) => swings + 1 + i)
             .filter(count => count < planned + EXTENDED_SWING_COUNTS || (planned > 1 && count % planned === 0))
             .filter(count => count <= swings + LISTED_SWINGS_ABOVE_MAIN);
-    return { lower, higher };
+    return { lower: lower.filter(count => swingCountAllowed(pass, count)), higher: higher.filter(count => swingCountAllowed(pass, count)) };
 }
 
 /** What the window cycles of a build are planned from: today's cycle arithmetic */
@@ -170,6 +171,20 @@ export function plannedWindowCyclesOf(
     group_of: ReadonlyMap<string, number>,
     exhaust: ExhaustDecision | null,
 ): PlannedWindowCycles {
+    const pass = activeOutputSwingPass(input.config);
+    if (pass === undefined) return listWindowCycles(input, groups, group_of, exhaust);
+    const listed = withOutputSwingPass(input.config, undefined, () => listWindowCycles(input, groups, group_of, exhaust, pass));
+    if (!swingCountAllowed(pass, listed.main.swings)) throw new NoAllowedOutputSwingCount();
+    return listed;
+}
+
+function listWindowCycles(
+    input: CycleArithmetic,
+    groups: readonly GroupShape[],
+    group_of: ReadonlyMap<string, number>,
+    exhaust: ExhaustDecision | null,
+    pass?: OutputSwingPass,
+): PlannedWindowCycles {
     const { config, registry } = input;
     const overrides = config.overrides ?? {};
     const target = TargetProductionRate.fromConfig(config.setpoint);
@@ -241,7 +256,7 @@ export function plannedWindowCyclesOf(
     const item = { item: target.machine_production_rate.item, counts: target.counts };
     const listed_from = main_plan === first ? outputSwingsOf(main.cycle, registry, item) : main.swings;
     const planned_from = main_plan === first ? listed_from : first.swings;
-    const { lower, higher } = swingCountsListed(listed_from, planned_from, forced, main.measure.main_window_cycle.toDecimal());
+    const { lower, higher } = swingCountsListed(listed_from, planned_from, forced, main.measure.main_window_cycle.toDecimal(), pass);
     const fractionalAt = (swings: Fraction, count_overrides: typeof overrides) => OutputCyclePlan.create(target, registry, config, swings,
         count_overrides, undefined, true);
     const toggled = alternative(null, "fractional", true, () => {

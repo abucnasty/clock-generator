@@ -16,6 +16,7 @@ impl Request {
         match &self.operation {
             Operation::Run { members, copies } => session.run(&self.config, &self.options, copies.as_deref(), *members),
             Operation::Prepare => session.prepare_only(&self.config, &self.options),
+            Operation::OutputSwingLimit => session.output_swing_limit(&self.config),
             Operation::Part(steps) => session.part(&self.config, &self.options, steps),
         }
     }
@@ -39,13 +40,15 @@ pub fn world_key(config: &Value) -> String {
 /// (`prepared_with`), so an "entry" run never takes a "take" run's build
 pub fn prepared_key(world_key: &str, opts: &RunOptions) -> String {
     format!(
-        "{}|fractional_swings={:?}|equal_output_shares={:?}|competing_takers_order={:?}|moving_pickup_phases={:?}|pickup_leads={:?}",
+        "{}|fractional_swings={:?}|equal_output_shares={:?}|competing_takers_order={:?}|moving_pickup_phases={:?}|pickup_leads={:?}|output_swing_wait={:?}|internal_terminal_swing_count={:?}",
         world_key,
         opts.fractional_swings,
         opts.equal_output_shares,
         opts.competing_takers_order,
         opts.moving_pickup_phases,
-        opts.pickup_leads().ok()
+        opts.pickup_leads().ok(),
+        opts.output_swing_wait,
+        opts.internal_terminal_swing_count
     )
 }
 
@@ -188,6 +191,18 @@ impl Answers {
 }
 
 impl Session {
+    fn output_swing_limit(&self, config_text: &str) -> Result<String, String> {
+        let config = config::parse_config(config_text)?;
+        let (setpoint, overrides) = crate::plan::targets_of(&config.setpoint, config.overrides.as_ref())?;
+        let bound = if config.output_lines.is_some() && overrides.terminal_swing_count.is_none() {
+            let build = config::build_for_run(&config, &self.data)?.plan_build();
+            crate::build::output_belt::swing_limit::output_swing_limit(&config, &build, &setpoint)
+        } else {
+            None
+        };
+        Ok(json!({"ok": true, "kind": "output_swing_limit", "bound": bound}).to_string())
+    }
+
     pub fn new(data: config::FactorioGameData, radius: RadiusTable) -> Session {
         Session { data, radius, configs: HashMap::new(), prepared: HashMap::new(), answers: Answers::default() }
     }
@@ -249,6 +264,10 @@ impl Session {
         let (cfg, world) = parsed.as_ref().map_err(|why| why.clone())?;
         let opts = RunOptions::parse(options_text)?;
         let mut key = prepared_key(world, &opts);
+        if opts.output_swing_wait.is_some() {
+            // The certificate also depends on which controls stay always enabled.
+            key.push_str(config_text);
+        }
         if run::tracks_prepare_states(&opts, &members) {
             key.push_str("|prepare_game_states");
         }

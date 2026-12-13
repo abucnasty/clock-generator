@@ -15,6 +15,7 @@ import { returnedTargetRefusal } from "./target-ends";
 import type { ExhaustPlan } from "../../exhaust";
 import type { ExhaustDecision } from "../../../data-types/build-plan";
 import { destroyedTargetBasisOf, exhaustDecisionOf } from "../../planner/exhaust";
+import { activeOutputSwingPass, internalTerminalSwingCount, NoAllowedOutputSwingCount, swingCountAllowed } from "../../output-swing-pass";
 import { allocateOutputTransfers, checkEqualOutputTransfers, rateSharesOf, recipeSharesOf } from "./output-shares";
 
 export interface OutputCyclePlan {
@@ -54,6 +55,7 @@ export interface OutputCyclePlan {
      * AlwaysEnabledControl is used instead of the normal latched control.
      */
     readonly terminal_swing_count_overridden: boolean;
+    readonly output_swing_pruning?: { wait: number; skipped: number[] };
     /**
      * A target that counts an item destroyed whose results come too rarely for their takers' hands to come out whole in
      * a window cycle the container they are placed into holds: the windows of those takers by arithmetic, one plan a machine
@@ -305,6 +307,13 @@ function createMadePlan(
             swings_per_single_cycle = config_overrides.terminal_swing_count;
         }
 
+        const pass = for_rates ? undefined : activeOutputSwingPass(config);
+        if (config_overrides.terminal_swing_count === undefined) {
+            while (swings_per_single_cycle >= 1 && !swingCountAllowed(pass, swings_per_single_cycle)) swings_per_single_cycle--;
+        }
+        if (pass !== undefined && (swings_per_single_cycle < 1 || !swingCountAllowed(pass, swings_per_single_cycle))) {
+            throw new NoAllowedOutputSwingCount();
+        }
         assert(Number.isInteger(swings_per_single_cycle), `Swings per single output cycle must be an integer but got ${swings_per_single_cycle}`);
         swings_per_cycle = fraction(swings_per_single_cycle);
     }
@@ -378,6 +387,7 @@ function createMadePlan(
         production_rate: target_production_rate,
         fractional_swings_enabled: false,
         terminal_swing_count_overridden: config_overrides.terminal_swing_count !== undefined
+            && (for_rates || activeOutputSwingPass(config) === undefined || !internalTerminalSwingCount(config_overrides))
     });
 }
 

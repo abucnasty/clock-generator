@@ -1,6 +1,7 @@
 import { composedPeriod, periodAtLimit } from '../config/setpoint-rate';
 import assert from '../common/assert';
 import type { Config } from '../config/schema';
+import { swingCountAllowed, withInternalTerminalSwingCount, type OutputSwingPass } from './output-swing-pass';
 import { fraction } from '../data-types/fraction';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { OutputCyclePlan } from './sequence/cycle/output-cycle';
@@ -17,6 +18,7 @@ import type { SwingWindowCycleRejection, WholeSwingArithmeticSnapshot } from './
 export function* wholeSwingWindowCyclesBelow(
     snapshot: WholeSwingArithmeticSnapshot,
     limit_ticks: number,
+    pass?: OutputSwingPass,
 ): Generator<SwingWindowCycleRejection & { at_limit?: boolean }> {
     const config = JSON.parse(snapshot.config_json) as Config;
     assert(config.setpoint.counts !== 'destroyed', 'Whole-swing window cycle time arithmetic needs an item-made target with integer output swings.');
@@ -25,9 +27,10 @@ export function* wholeSwingWindowCyclesBelow(
     const registry = createEntityRegistryFromConfig(config);
     const target = TargetProductionRate.fromConfig(config.setpoint);
     for (let count = snapshot.terminal_swing_count - 1; count >= 1; count--) {
+        if (!swingCountAllowed(pass, count)) continue;
         let plan: OutputCyclePlan;
         try {
-            plan = OutputCyclePlan.create(target, registry, config, fraction(count), { ...config.overrides, terminal_swing_count: count });
+            plan = OutputCyclePlan.create(target, registry, config, fraction(count), withInternalTerminalSwingCount(config, count).overrides);
         } catch (error) {
             if (config.overrides?.lcm === undefined && error instanceof OutputShareAllocationError) continue;
             throw error;
