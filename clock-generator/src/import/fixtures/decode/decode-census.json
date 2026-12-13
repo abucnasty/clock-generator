@@ -1533,6 +1533,68 @@
    "patch": 24
   }
  },
+ "resources/config-samples/science/electromagnetic/electromagnetic-480.scaffold": {
+  "entities": 441,
+  "prototypes": {
+   "beacon": {
+    "entities": 111,
+    "quality": 111,
+    "request_rows": 222,
+    "requests": 111
+   },
+   "electromagnetic-plant": {
+    "direction": 16,
+    "entities": 16,
+    "mirror": 8,
+    "quality": 16,
+    "recipe": 16,
+    "recipe_quality": 16,
+    "request_rows": 80,
+    "requests": 16
+   },
+   "infinity-chest": {
+    "entities": 8,
+    "infinity": 8,
+    "infinity_rows": 6
+   },
+   "infinity-pipe": {
+    "entities": 2
+   },
+   "pipe": {
+    "entities": 40
+   },
+   "pipe-to-ground": {
+    "direction": 74,
+    "entities": 82
+   },
+   "stack-inserter": {
+    "direction": 20,
+    "entities": 40,
+    "mirror": 20,
+    "quality": 40
+   },
+   "turbo-loader": {
+    "direction": 2,
+    "entities": 2,
+    "type": 2
+   },
+   "turbo-transport-belt": {
+    "direction": 64,
+    "entities": 74
+   },
+   "turbo-underground-belt": {
+    "direction": 66,
+    "entities": 66,
+    "type": 66
+   }
+  },
+  "version": {
+   "build": 1,
+   "major": 2,
+   "minor": 1,
+   "patch": 24
+  }
+ },
  "resources/config-samples/science/logistic/logistic-240-direct-insert.scaffold": {
   "entities": 66,
   "prototypes": {

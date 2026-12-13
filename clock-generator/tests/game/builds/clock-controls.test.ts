@@ -23,7 +23,7 @@ import {SEARCH_FAMILY_CASES, searchPicks} from "./filled-start-search-clock-fixt
  * fail where a pin was moved to follow a selection and its recording was not made again: the record (the Rec summary
  * check of a pull request) finds the selection that moved, this finds the pin that was edited to follow it.
  */
-const FAMILIES = ["blocked-output", "container", "front", "grenade", "inserter-crafting-240-shared-signal", "iron-ore-voider-400", "iron-plate-80-car-chest", "electromagnetic-science-330-drained-end", "lithium-plate-80-silo-chest", "logistic-science-240-direct-insert", "missing-recordings", "over-hood", "pickup", "processing-unit-80-circuit-export", "productivity-module-80-chest-chain", "steel-plate-26-wagon-chest", "utility-science-480-lds-foundry-chain"]
+const FAMILIES = ["blocked-output", "container", "front", "grenade", "inserter-crafting-240-shared-signal", "iron-ore-voider-400", "iron-plate-80-car-chest", "electromagnetic-science-330-drained-end", "electromagnetic-science-480", "lithium-plate-80-silo-chest", "logistic-science-240-direct-insert", "missing-recordings", "over-hood", "pickup", "processing-unit-80-circuit-export", "productivity-module-80-chest-chain", "steel-plate-26-wagon-chest", "utility-science-480-lds-foundry-chain"]
     .map(family => `${family}-clock-controls.json`);
 /**
  * The controls of the picks the search from every stable clock makes (CLOCK_SEARCH_FROM_EVERY_START=1, off by default): the record is made with
@@ -202,6 +202,7 @@ const RECORD_LINKS: Record<string, RecordLink & {runs?: boolean}> = {
     "over-hood-clock-controls.json": {jobOf: fixture("overhood"), runs: true, runSupply: backed},
     "pickup-clock-controls.json": {jobOf: fixture("pickup"), runs: true, runSupply: backed},
     "electromagnetic-science-330-drained-end-clock-controls.json": {jobOf: config("ELECTROMAGNETIC_SCIENCE_330")},
+    "electromagnetic-science-480-clock-controls.json": {jobOf: config("ELECTROMAGNETIC_SCIENCE_480"), runs: true},
     "grenade-clock-controls.json": {jobOf: config("GRENADE_240_FILLS_BELT_EXACTLY"), offered: ["generated-one-copy", "generated-full-build"]},
     // the game tests of these four families record the clock each fixture names, selected until the per-branch clock (#699), which
     // is recommended over it since and was recorded on the sample's scaffold with record-clock.js; the inserter build's three

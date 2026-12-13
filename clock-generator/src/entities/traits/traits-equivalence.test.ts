@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { parseConfig } from "../../config/loader";
 import { Config } from "../../config/schema";
 import { lossLimitOf } from "../../crafting/disturbance-trial";
+import { configForSimulator } from "../../crafting/plan/core-config";
 import { laneItemsPerSecond, laneStackFor } from "../belt/belt-speed";
 import { Chest } from "../chest/chest";
 import { directMachineInsertionLimit, miningDrillMaxInsertion } from "../drill/mining-drill-ext";
@@ -180,7 +181,7 @@ function checkDrills(config: Config, registry: ReadableEntityRegistry, traits: C
 
 /** Check the static traits against the decisions on each native inserter. */
 function checkInserters(config: Config, registry: ReadableEntityRegistry, traits: ConfigTraits): void {
-    const built = askCorePart(config, []).build;
+    const built = askCorePart(configForSimulator(config), []).build;
     const decided = new Map(built.inserters.map(ins => [ins.id, {swings_part_hands: ins.swings_part_hands,
         belt_arm: ins.belt_pickup === null ? null : ins.belt_pickup.radius.length > 0}]));
     for (const inserter of registry.getAll().filter(Entity.isInserter)) {

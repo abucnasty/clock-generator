@@ -1,0 +1,163 @@
+{
+ "meaning": "Factorio 2.1.24 recording of electromagnetic science 480. The native trailing-minute protocol judges the baseline over whole window cycles. The separate terminal counts span 11 window cycles after the baseline. The staged run starts with empty output belts.",
+ "cases": {
+  "generated-one-copy": {
+   "recorded": {
+    "pr": 0,
+    "commit": "ea7079ea",
+    "frozen_head": "ea7079eabb9be5600d27bc254b92721c94e8d570",
+    "note": "Local capture in Factorio 2.1.24 on the frozen head.",
+    "clock_sha256": "154bd348f9844d84c4788ed4da36f25568e9e71d2b3c5b2485cb39068160d7b5",
+    "clock_basis": "capture"
+   },
+   "native": {
+    "protocol": "trailing-minute",
+    "generationVerdict": "stable",
+    "target": 480,
+    "period": 352,
+    "window": 3600,
+    "expected": 28800,
+    "steady": 7120,
+    "baseline": {
+     "ticks": 3600,
+     "total": 28784,
+     "expected": 28800,
+     "min": 28768,
+     "max": 28816,
+     "held": false,
+     "meets": true,
+     "measured": {
+      "ticks": 3520,
+      "items": 28160,
+      "expected": 28160,
+      "stock_start": 128,
+      "stock_end": 128,
+      "net": 28160
+     }
+    },
+    "disturbances": [],
+    "stock": {
+     "lowest": 8,
+     "end": 108,
+     "holds": true
+    },
+    "result": "holds",
+    "ended": 10720
+   },
+   "generation": {
+    "period": 352,
+    "expected": 2816,
+    "verdict": "stable",
+    "selection": {
+     "id": "takt_batches",
+     "holds": true,
+     "rate": 480,
+     "supply": "backed_up"
+    },
+    "clock_sha256": "154bd348f9844d84c4788ed4da36f25568e9e71d2b3c5b2485cb39068160d7b5"
+   },
+   "output_belts": {
+    "items_per_second": 480,
+    "terminal_lanes": [
+     {
+      "line": "438/1",
+      "items_per_second": 120
+     },
+     {
+      "line": "438/2",
+      "items_per_second": 120
+     },
+     {
+      "line": "439/1",
+      "items_per_second": 120
+     },
+     {
+      "line": "439/2",
+      "items_per_second": 120
+     }
+    ],
+    "items_per_window_cycle": [
+     [
+      704,
+      704,
+      704,
+      704
+     ],
+     [
+      704,
+      704,
+      704,
+      704
+     ],
+     [
+      704,
+      704,
+      704,
+      704
+     ],
+     [
+      704,
+      704,
+      704,
+      704
+     ],
+     [
+      704,
+      704,
+      704,
+      704
+     ],
+     [
+      704,
+      704,
+      704,
+      704
+     ],
+     [
+      704,
+      704,
+      704,
+      704
+     ],
+     [
+      704,
+      704,
+      704,
+      704
+     ],
+     [
+      704,
+      704,
+      704,
+      704
+     ],
+     [
+      704,
+      704,
+      704,
+      704
+     ],
+     [
+      704,
+      704,
+      704,
+      704
+     ]
+    ],
+    "lost_swings": 0,
+    "warm": {
+     "hands": 1936,
+     "blocked_wait_hands": 0,
+     "wait_ticks": 0
+    },
+    "staged": {
+     "hands": 816,
+     "blocked_wait_hands": 0,
+     "wait_ticks": 0
+    },
+    "chest_nonempty_ticks": 0,
+    "full_output_ticks": 0
+   }
+  }
+ }
+}

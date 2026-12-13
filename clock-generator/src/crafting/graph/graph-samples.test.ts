@@ -64,6 +64,7 @@ const TERMINAL: Readonly<Record<string, number>> = {
     COPPER_CABLE_FAST: 1,
     ELECTRONIC_CIRCUIT_LONG_HANDED: 1,
     ELECTROMAGNETIC_SCIENCE_330: 2,
+    ELECTROMAGNETIC_SCIENCE_480: 16,
     FLYING_ROBOT_FRAME_80: 1,
     ROCKET_FUEL_60: 3,
     IRON_BACTERIA_380_CULTIVATION: 4,
@@ -101,7 +102,7 @@ describe("the planner graph", () => {
             const json = graphSnapshotOf(graph, key);
             // deterministic: built again from the config read again, byte for byte the same
             expect(graphSnapshotOf((await graphOf(file)).graph, key)).toBe(json);
-            // small: a few hundred nodes and edges at most (P3 1.6 item 9); the largest, the utility science 480 build, is 24 kB
+            // small: a few hundred nodes and edges at most (P3 1.6 item 9)
             expect(json.length).toBeLessThan(64 * 1024);
             await expect(json).toMatchFileSnapshot(path.join(SNAPSHOTS, `${key}.graph.json`));
         });
