@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { tightenSelectedInputOf, type ClockAlternative } from "./alternatives";
+import { acceptsTightenedClock, tightenSelectedInputOf, type ClockAlternative } from "./alternatives";
 import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
@@ -10,8 +10,8 @@ import { FactorioInserterState as State } from "../state/factorio-state-names";
 import * as trials from "./trial";
 import * as wakeLedger from "./wake-ledger";
 import type { InserterHandSeries } from "./machine-stock";
-import { clockWindowsOf, rangesOfWindowPart } from "./timetable";
-import { canCloseWindow, proposeTightenedWindows, screenTightening, tightenVerifiedClock, MAX_TIGHTEN_SCREENS } from "./tighten-verified-clock";
+import { clockWindowsOf, rangesOfWindowPart, windowRangesOf } from "./timetable";
+import { canCloseWindow, proposeTightenedWindows, editedGroupsHoldMargin, marginOf, screenTightening, tightenVerifiedClock } from "./tighten-verified-clock";
 import { replaceAlternativeInRuns, type TightenSelectedInput } from "./tighten-selected-task";
 
 const trace = (held: number[]): InserterHandSeries => ({
@@ -55,10 +55,10 @@ describe("closing-edge proposals", () => {
 
 describe("zero-wake tightening", () => {
     it.each([
-        { source: "machine", held_at_close: 1, screens: 1, reason: "a hand still holding an item at the second edited close" },
-        { source: "machine", held_at_close: 0, screens: 2, reason: "a failed one-tick margin" },
-        { source: "belt", held_at_close: 0, screens: 2, reason: "a failed one-tick margin" },
-    ])("rejects a $source input with $reason", async ({ source, held_at_close, screens }) => {
+        { source: "machine", held_at_close: 1, margin: false, reason: "a hand still holding an item at the second edited close" },
+        { source: "machine", held_at_close: 0, margin: true, reason: "a failed one-tick margin" },
+        { source: "belt", held_at_close: 0, margin: true, reason: "a failed one-tick margin" },
+    ])("rejects a $source input with $reason", async ({ source, held_at_close, margin }) => {
         const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
         const index = config.inserters.findIndex(it => it.source.type === source);
         const inserter_id = config.inserters[index].id ?? index + 1;
@@ -84,9 +84,13 @@ describe("zero-wake tightening", () => {
             wake_ups: { ticks: period, wake_ups_per_minute: 0, uncounted_per_minute: { "arm away": 0 }, inserters: [], true_starts_unknown: [] },
         };
         const trial_result = {} as trials.AsBuiltRun["result"];
-        const replay = vi.spyOn(trials, "runAsBuiltCheck")
-            .mockReturnValueOnce({ result: trial_result, check: zero, stock: stockAt(1, held_at_close) })
-            .mockReturnValue({ result: trial_result, check: { ...zero, holds: false }, stock: stockAt(2, 0) });
+        const closing = (trim: number) => windows.map(it => ({ start: it.start, end: it.end - trim }));
+        const matches = (ranges: ReturnType<typeof windowRangesOf>, trim: number) =>
+            JSON.stringify(ranges[id]) === JSON.stringify(closing(trim));
+        const replay = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation((_, ranges, ...rest) => {
+            const holds = matches(windowRangesOf(ranges), 1) && typeof rest.at(-1) === "function";
+            return { result: trial_result, check: { ...zero, holds }, stock: stockAt(holds ? 1 : 2, holds ? held_at_close : 0) };
+        });
         const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
             from_tick: period, to_tick: stock.ticks, ticks: period, wake_ups: 1, wake_ups_per_minute: 150,
             rows: [{
@@ -105,13 +109,11 @@ describe("zero-wake tightening", () => {
                     settings: { output_count: { kind: "output_swings", count: 1 }, window_cycle: [], belt_pickups: [] },
                 },
             }, options: {}, logger: quiet, recorded: { stock, check } })).toBeNull();
-            expect(replay.mock.calls.map(([, ranges, , , phases]) => ({
-                phases,
-                windows: ranges.get(id)?.map(it => [it.start_inclusive, it.end_inclusive]),
-            }))).toEqual(Array.from({ length: screens }, (_, index) => ({
-                phases: trials.AS_BUILT_START_PHASES,
-                windows: windows.map(it => [it.start, it.end - index - 1]),
-            })));
+            expect(replay.mock.calls.some(([, ranges]) => matches(windowRangesOf(ranges), 1))).toBe(true);
+            const proofs = replay.mock.calls.filter(args =>
+                typeof args.at(-1) !== "function" && matches(windowRangesOf(args[1]), 2));
+            expect(proofs).toHaveLength(margin ? 1 : 0);
+            expect(replay.mock.calls.every(([, , , , phases]) => phases === trials.AS_BUILT_START_PHASES)).toBe(true);
         } finally {
             ledger.mockRestore();
             replay.mockRestore();
@@ -119,16 +121,56 @@ describe("zero-wake tightening", () => {
     });
 });
 
-it("screens together first, then breadth first, with at most eight screens", () => {
+it("screens all whole-group proposals breadth first, then fallback", () => {
     const groups = Array.from({ length: 10 }, (_, index) => ({
         ids: [`inserter:${index}`, `inserter:${index + 20}`], cands: [[{ start: 0, end: 1 }], [{ start: 1, end: 2 }]],
+        fallback: [{ ids: [`inserter:${index}`], cands: [[{ start: 0, end: 1 }]] }],
     }));
     const screen = vi.fn((_windows: Record<string, unknown>) => null);
-    expect(screenTightening({}, groups, 10, screen)).toBeNull();
-    expect(screen).toHaveBeenCalledTimes(MAX_TIGHTEN_SCREENS);
+    expect(screenTightening({}, groups, 10, screen)).toEqual([]);
+    expect(screen).toHaveBeenCalledTimes(31);
     expect(Object.keys(screen.mock.calls[0][0])).toHaveLength(20);
     expect(screen.mock.calls[1][0]).toEqual({ "inserter:0": groups[0].cands[0], "inserter:20": groups[0].cands[0] });
     expect(Object.keys(screen.mock.calls[2][0])).toEqual(groups[1].ids);
+    expect(Object.keys(screen.mock.calls[21][0])).toEqual(["inserter:0"]);
+});
+
+it("returns distinct confirmation checkpoints newest first with a first single-group fallback", () => {
+    const groups = Array.from({ length: 4 }, (_, index) => ({
+        ids: [`inserter:${index}`], cands: [[{ start: 0, end: 1 }]],
+    }));
+    const checkpoints = screenTightening({}, groups, 10, windows => {
+        const changed = Object.keys(windows).length;
+        return changed === groups.length ? null : 10 - changed;
+    });
+    expect(checkpoints.map(windows => Object.keys(windows).length)).toEqual([3, 2, 1]);
+});
+
+it("tightens only the edges that moved when proving the zero-wake margin", () => {
+    const baseline = { "inserter:1": [{ start: 2, end: 9 }, { start: 12, end: 19 }, { start: 22, end: 30 }] };
+    const edited = { "inserter:1": [{ start: 4, end: 9 }, { start: 12, end: 18 }, { start: 23, end: 29 }] };
+    expect(marginOf(baseline, edited, 32)).toEqual({
+        "inserter:1": [{ start: 5, end: 9 }, { start: 12, end: 17 }, { start: 24, end: 28 }],
+    });
+    expect(marginOf({ "inserter:1": [{ start: 0, end: 1 }, { start: 5, end: 7 }] },
+        { "inserter:1": [{ start: 0, end: 0 }, { start: 5, end: 7 }] }, 8)).toBeNull();
+});
+
+it.each([-1, 1, 0])("requires both edited-group shifts to hold (failed shift %s)", async failed => {
+    const config = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
+    const unchanged = [{ start: 11, end: 14 }];
+    const windows = { "inserter:1": [{ start: 4, end: 8 }], "inserter:2": unchanged };
+    const run = vi.spyOn(trials, "runClockOnBuild").mockImplementation((_, moved) => {
+        const ranges = windowRangesOf(moved);
+        const shift = ranges["inserter:1"][0].start - 4;
+        return { stability_check: { holds: shift !== failed && JSON.stringify(ranges["inserter:2"]) === JSON.stringify(unchanged) } } as ReturnType<typeof trials.runClockOnBuild>;
+    });
+    try {
+        expect(editedGroupsHoldMargin(config, windows, [["inserter:1"]], 24, quiet, {})).toBe(failed === 0);
+        expect(run).toHaveBeenCalledTimes(failed === -1 ? 1 : 2);
+    } finally {
+        run.mockRestore();
+    }
 });
 
 it("replaces a child run and its signature in place", () => {
@@ -147,6 +189,12 @@ it("groups symmetric carryover edits, ranks by wakes, and excludes fixed or uncl
         if (carry) held.fill(16, 29, 31);
         const factorio_state: string[] = held.map((_, tick) => tick >= 24 && tick < 30 || tick >= 34 && tick <= 36 ? State.WORKING : State.DISABLED_BY_CONTROL_BEHAVIOR);
         if (carry) factorio_state[28] = State.WAITING_FOR_MORE_ITEMS;
+        if (id === "inserter:5") {
+            factorio_state.fill(State.DISABLED_BY_CONTROL_BEHAVIOR);
+            factorio_state[38] = State.WAITING_FOR_SOURCE_ITEMS;
+            factorio_state.fill(State.WORKING, 39, 41);
+            held[39] = 1;
+        }
         return { ...trace(held), inserter_id: id, factorio_state };
     };
     const ids = ["inserter:6", "inserter:8", "inserter:5", "inserter:2", "inserter:3", "drill:1", "inserter:4"];
@@ -165,10 +213,9 @@ it("groups symmetric carryover edits, ranks by wakes, and excludes fixed or uncl
         } as unknown as TightenSelectedInput,
         stock: { ticks: 42, machines: [], inserters: ids.map((id, i) => sleepless(id, i !== 2)) },
         check: { holds: true, actual_output_items: 16, start_phases_checked: 1 } });
-        expect(result).toEqual([
-            { ids: ["inserter:6", "inserter:8"], cands: [[{ start: 0, end: 4 }, { start: 10, end: 11 }]] },
-            { ids: ["inserter:5"], cands: [[{ start: 15, end: 16 }]] },
-        ]);
+        expect(result.map(group => group.ids)).toEqual([["inserter:6", "inserter:8"], ["inserter:5"]]);
+        expect(result[0].cands).toContainEqual([{ start: 0, end: 4 }, { start: 10, end: 11 }]);
+        expect(result[1].cands).toContainEqual([{ start: 15, end: 16 }]);
         const burner = await loadConfigFromFile(TestConfigPaths.AGRICULTURAL_SCIENCE_50_FUEL_ON_NEAR_LANE);
         const protected_ids = [...fuelRoomTicks(createEntityRegistryFromConfig(burner)).keys()];
         expect(protected_ids.length).toBeGreaterThan(0);
@@ -188,13 +235,134 @@ it("groups symmetric carryover edits, ranks by wakes, and excludes fixed or uncl
     }
 });
 
+describe("stock-guided proposals", () => {
+    const period = 32;
+    const ids = ["inserter:6", "inserter:8"];
+    const windows = [{ start: 1, end: 13 }, { start: 17, end: 29 }];
+    const seriesOf = (id: string, delay: number, ranges = windows): InserterHandSeries => {
+        const series = { ...trace(Array<number>(period * 3).fill(0)), inserter_id: id };
+        series.factorio_state.fill(State.DISABLED_BY_CONTROL_BEHAVIOR);
+        for (const window of clockWindowsOf(ranges, period)) {
+            for (let open = period + window.start; open + window.ticks < series.held.length; open += period) {
+                series.factorio_state.fill(State.WAITING_FOR_SOURCE_ITEMS, open, open + delay);
+                series.factorio_state.fill(State.WORKING, open + delay, open + window.ticks);
+                series.held.fill(1, open + delay, open + delay + 2);
+            }
+        }
+        return series;
+    };
+    const proposals = async (opts: { lifted?: boolean; cycles?: number; drill?: boolean; wrapped?: boolean } = {}) => {
+        const base = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
+        const chest_id = 1;
+        const config = opts.drill ? { ...base,
+            chests: [{ id: chest_id, type: "infinity-chest" as const, item_filter: [{ item_name: "battery", request_count: 16 }] }],
+            inserters: base.inserters.map(inserter =>
+            ids.includes(`inserter:${inserter.id}`) ? { ...inserter, source: { type: "chest" as const, id: chest_id } } : inserter) } : base;
+        const ranges = opts.wrapped ? [{ start: 0, end: 5 }, { start: 26, end: 31 }] : windows;
+        const stock = { ticks: period * 3, machines: [], inserters: ids.map((id, index) => seriesOf(id, index === 0 ? 8 : 6, ranges)) };
+        const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
+            from_tick: period, to_tick: stock.ticks, ticks: 2 * period, wake_ups: 2, wake_ups_per_minute: 2,
+            rows: ids.map(inserter_id => ({ inserter_id, input: { machine: 1, inserter: 0 }, output: { machine: 0, inserter: 0 },
+                ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 } })),
+        });
+        try {
+            return proposeTightenedWindows({ config, stock, selected: {
+                period, clock_windows: { ...Object.fromEntries(ids.map(id => [id, ranges])), "drill:1": ranges },
+                fuel_hand_room_ticks: {},
+                ...(opts.lifted && { region_layer: { lifted: [ids[0]] } }),
+                ...(opts.drill && { chest_drills: [{ planned: true, enabled_ticks: 1, chest_id }] }),
+            } as unknown as TightenSelectedInput, check: {
+                holds: true, actual_output_items: 16, start_phases_checked: 1, first_judged_tick: period,
+                long_run_cycle_window_cycles: opts.cycles,
+            } });
+        } finally {
+            ledger.mockRestore();
+        }
+    };
+
+    it("splits asymmetric machine-woken twins and uses opening, swing-tail and leave-one cuts in order", async () => {
+        const groups = await proposals();
+        expect(groups.map(group => group.ids)).toEqual(ids.map(id => [id]));
+        const [{ cands, fallback }] = groups;
+        expect(cands).toContainEqual([{ start: 9, end: 9 }, { start: 25, end: 25 }]);
+        expect(cands).toContainEqual([{ start: 9, end: 13 }, { start: 25, end: 29 }]);
+        expect(cands).toContainEqual([{ start: 1, end: 9 }, { start: 17, end: 25 }]);
+        expect(cands).toContainEqual([{ start: 9, end: 13 }, windows[1]]);
+        const ticks = cands.map(ranges => ranges.reduce((sum, range) => sum + range.end - range.start + 1, 0));
+        expect(ticks).toEqual([...ticks].sort((a, b) => a - b));
+        expect(fallback?.every(group => group.ids.length === 1)).toBe(true);
+        expect(fallback?.length).toBeGreaterThan(0);
+    });
+
+    it("keeps lifted twins together even in per-window fallback", async () => {
+        const groups = await proposals({ lifted: true });
+        expect(groups.map(group => group.ids)).toEqual([ids]);
+        expect(groups[0].fallback?.every(group => group.ids.length === 2)).toBe(true);
+    });
+
+    it("uses only whole-group proposals on multi-cycle orbits", async () => {
+        const groups = await proposals({ cycles: 2 });
+        expect(groups.map(group => group.ids)).toEqual([ids]);
+        expect(groups[0].fallback ?? []).toEqual([]);
+        expect(groups).toEqual(await proposals({ cycles: 2 }));
+    });
+
+    it("only closes planned drill takers and never proposes changes to drill windows", async () => {
+        const groups = await proposals({ drill: true });
+        expect(groups.flatMap(group => group.ids)).toEqual(ids);
+        expect(groups[0].cands.length).toBeGreaterThan(0);
+        expect(groups.every(group => group.cands.every(ranges => ranges.every((range, i) => range.start === windows[i].start)))).toBe(true);
+    });
+
+    it("rejoins wrapped windows and keeps every edited wrap attached", async () => {
+        const groups = await proposals({ wrapped: true });
+        expect(groups[0].cands.length).toBeGreaterThan(0);
+        for (const { cands } of groups) for (const ranges of cands) {
+            const logical = clockWindowsOf(ranges, period);
+            expect(logical).toHaveLength(1);
+            expect(logical[0].start + logical[0].ticks).toBeGreaterThan(period);
+        }
+    });
+});
+
+it.each(["one-copy recovery", "copies recovery", "one-copy survival", "copies survival", "one-copy not tried",
+    "copies not tried", "shared lanes", "long-run proof", "sampled starts", "equal cost", "verdict", "holds",
+])("rejects a tightened clock with degraded %s", failure => {
+    const loss = { survives: true, recovered_after_window_cycles: 2,
+        on_copies: { survives: true, recovered_after_window_cycles: 3 } };
+    const selected = { verdict: "stable", wake_ups: 10, disturbance_trial: loss,
+        long_run_proven: true, has_wake_ups_from_starts: true } as TightenSelectedInput;
+    const replacement = {
+        verdict: "stable", ranking: { wake_ups_per_minute: 5 },
+        result: { stability_check: { as_built: { long_run_proven: true } } },
+        assessment: { holds: true, disturbance_trial: structuredClone(loss), wake_ups_from_starts: { mean: 5 } },
+    };
+    const accepts = () => acceptsTightenedClock(selected, replacement as unknown as ClockAlternative, true);
+    expect(accepts()).toBe(true);
+    switch (failure) {
+        case "one-copy recovery": replacement.assessment.disturbance_trial.recovered_after_window_cycles++; break;
+        case "copies recovery": replacement.assessment.disturbance_trial.on_copies.recovered_after_window_cycles++; break;
+        case "one-copy survival": replacement.assessment.disturbance_trial.survives = false; break;
+        case "copies survival": replacement.assessment.disturbance_trial.on_copies.survives = false; break;
+        case "one-copy not tried": Object.assign(replacement.assessment.disturbance_trial, { not_tried: ["loss"] }); break;
+        case "copies not tried": Object.assign(replacement.assessment.disturbance_trial.on_copies, { not_tried: "limit" }); break;
+        case "shared lanes": Object.assign(replacement.assessment, { shared_lane_losses: [{}] }); break;
+        case "long-run proof": replacement.result.stability_check.as_built.long_run_proven = false; break;
+        case "sampled starts": Reflect.deleteProperty(replacement.assessment, "wake_ups_from_starts"); break;
+        case "equal cost": replacement.ranking.wake_ups_per_minute = 10; break;
+        case "verdict": replacement.verdict = "fragile"; break;
+        case "holds": replacement.assessment.holds = false; break;
+    }
+    expect(accepts()).toBe(false);
+});
+
 it("skips zero wakes, fractional periods, fluids and specialized clock protocols before recording", () => {
     const clock = {
         strategy: { routing: { router: "single" } }, assessment: { wake_ups_per_minute: 100 },
         result: { simulation_duration: { ticks: 72 }, output_cycle_plan: {}, schedule: { inserter_combinators: [] },
-            stability_check: { as_built: { holds: true } } },
+            stability_check: { as_built: { holds: true, long_run_proven: true } } },
     } as unknown as ClockAlternative;
-    expect(tightenSelectedInputOf(clock)).toBeDefined();
+    expect(tightenSelectedInputOf(clock)).toMatchObject({ long_run_proven: true, has_wake_ups_from_starts: false });
     for (const overrides of [{ loop_windows: {} }, { output_witness: {} }, { secondary_planning: {} },
         { primitive_round_robin_polling: {} }, { output_cycle_plan: { exhaust: {} } },
         { simulation_duration: { ticks: 72.5 } }, { stability_check: { as_built: { holds: false } } }]) {

@@ -65,7 +65,7 @@ import { clockCost, ClockRanking, combineClockAlternativeRuns, costKey, rankingO
 import { TargetProductionRate } from "./target-production-rate";
 import { loopStockBoundOf } from "./candidates/loop-stock-bound";
 import { AsBuiltStabilityCheck, DisturbanceTrialAssessment, disturbanceTrialOf, disturbanceTrialVerdictOf, ClockAssessment, ClockVerdict, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, fractionalSwingsChangeChecksOf, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withSettledOutput } from "./trial";
-import { WakeUpsFromStarts } from "./wake-ups-from-starts";
+import { hasStockTheClockDoesNotSet, type WakeUpsFromStarts } from "./wake-ups-from-starts";
 import { alternativeIdOf, ChestDrillFallbackKind, ClockStrategy, DefinitionSettings, DefinitionStrategyId, ListingSettings, StrategyId, StrategyRef, strategyListedAs, strategyOf } from "./clock-strategy";
 import { catalogRowOf, fixedTuningMethodOf, routerRowOf, settingChipsOf, strategyRowOf } from "./strategy-catalog";
 import { type ExploredClocks, exploredClocksOf, isExplored } from "./explore";
@@ -2288,6 +2288,8 @@ export function tightenSelectedInputOf(alternative: ClockAlternative, output_swi
     return { id, maker, label, description, verdict, strategy, belt, period, wake_ups, clock_windows, used_terminal_swing_count,
         used_lcm, always_on_reasons, coordinated_sources, region_layer, search, fuel_hand_room_ticks, chest_drills, unplanned_inserter_clocks,
         derived_clock_windows, metered_takers, round_robin_polling, window_maker, pickups_from_entry, as_built_holds: true,
+        long_run_proven: result.stability_check.as_built?.long_run_proven,
+        has_wake_ups_from_starts: assessment.wake_ups_from_starts !== undefined,
         ...fractionalSwingsOf(result.output_cycle_plan, exact_ticks),
         disturbance_trial: assessment.disturbance_trial, shared_lane_losses: assessment.shared_lane_losses,
         beside_sources: alternative.beside_sources,
@@ -2295,36 +2297,48 @@ export function tightenSelectedInputOf(alternative: ClockAlternative, output_swi
         wired_inserters: result.schedule.inserter_combinators.flatMap(decider => decider.inserter_ids) };
 }
 
+export function acceptsTightenedClock(selected: TightenSelectedInput, clock: ClockAlternative, needs_sampled_starts: boolean): boolean {
+    const { assessment } = clock;
+    const loss = assessment.disturbance_trial;
+    const baseline = selected.disturbance_trial;
+    const copies = loss?.on_copies;
+    const baseline_copies = baseline?.on_copies;
+    const recoversAsBefore = (before: number | null | undefined, after: number | null | undefined) =>
+        before == null || (after != null && after <= before);
+    return clock.verdict === selected.verdict && assessment.holds
+        && (selected.output_swing_wait === undefined || qualifiesAtOutputWait(clock, selected.output_swing_wait))
+        && (selected.long_run_proven !== true || clock.result.stability_check.as_built?.long_run_proven === true)
+        && (!(selected.has_wake_ups_from_starts || needs_sampled_starts) || assessment.wake_ups_from_starts !== undefined)
+        && costKey(clock.ranking) < costKey({ wake_ups_per_minute: selected.wake_ups })
+        && (baseline?.survives !== true || loss?.survives === true)
+        && (loss?.not_tried ?? []).every(trial => baseline?.not_tried?.includes(trial))
+        && recoversAsBefore(baseline?.recovered_after_window_cycles, loss?.recovered_after_window_cycles)
+        && (baseline_copies?.survives !== true || copies?.survives === true)
+        && (copies?.not_tried === undefined || copies.not_tried === baseline_copies?.not_tried)
+        && recoversAsBefore(baseline_copies?.recovered_after_window_cycles, copies?.recovered_after_window_cycles)
+        && (assessment.shared_lane_losses?.length ?? 0) <= (selected.shared_lane_losses?.length ?? 0);
+}
+
 function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, options: GenerateClockOptions): ClockAlternativeRun | null {
     return timedMaker(TIGHTEN_SELECTED_MAKER, () => {
         const logger = options.logger ?? defaultLogger;
+        const needs_sampled_starts = hasStockTheClockDoesNotSet(createEntityRegistryFromConfig(config));
+        let accepted: ClockAlternativeRun | null = null;
         try {
-            const result = tightenVerifiedClock({ config, selected, options, logger });
-            if (result === null) return null;
-            const run = runAlternativeOf({
-                id: selected.maker, label: selected.label, description: selected.description,
-                strategy: selected.strategy.id ?? "coordinated_sources", beside_sources: selected.beside_sources,
-                tightened_listing: selected, run: () => result,
-            }, config, logger, options.on_progress_detail, undefined, undefined, undefined, false);
-            const clock = run?.alternatives[0];
-            const loss = clock?.assessment.disturbance_trial;
-            const baseline = selected.disturbance_trial;
-            const copies = loss?.on_copies;
-            const baseline_copies = baseline?.on_copies;
-            if (clock === undefined || clock.verdict !== selected.verdict || !clock.assessment.holds
-                || (selected.output_swing_wait !== undefined && !qualifiesAtOutputWait(clock, selected.output_swing_wait))
-                || costKey(clock.ranking) >= costKey({ wake_ups_per_minute: selected.wake_ups })
-                || (baseline?.survives === true && (loss?.survives !== true
-                    || (loss.not_tried?.length ?? 0) > (baseline.not_tried?.length ?? 0)))
-                || (baseline_copies?.survives === true && (copies?.survives !== true
-                    || (baseline_copies.not_tried === undefined && copies.not_tried !== undefined)
-                    || (baseline_copies.recovered_after_window_cycles !== null
-                        && (copies.recovered_after_window_cycles === null
-                            || copies.recovered_after_window_cycles > baseline_copies.recovered_after_window_cycles))))
-                || (clock.assessment.shared_lane_losses?.length ?? 0) > (selected.shared_lane_losses?.length ?? 0)) return null;
-            const takt_step = taktStepOf(selected.clock_windows);
-            if (takt_step !== undefined) noteTaktStep(clock.result.clock_windows, takt_step);
-            return run;
+            tightenVerifiedClock({ config, selected, options, logger, accept: result => {
+                const run = runAlternativeOf({
+                    id: selected.maker, label: selected.label, description: selected.description,
+                    strategy: selected.strategy.id ?? "coordinated_sources", beside_sources: selected.beside_sources,
+                    tightened_listing: selected, run: () => result,
+                }, config, logger, options.on_progress_detail, undefined, undefined, undefined, false);
+                const clock = run?.alternatives[0];
+                if (clock === undefined || !acceptsTightenedClock(selected, clock, needs_sampled_starts)) return false;
+                const takt_step = taktStepOf(selected.clock_windows);
+                if (takt_step !== undefined) noteTaktStep(clock.result.clock_windows, takt_step);
+                accepted = run;
+                return true;
+            } });
+            return accepted;
         } catch (error) {
             if (error instanceof EntityRouteError) return null;
             throw error;

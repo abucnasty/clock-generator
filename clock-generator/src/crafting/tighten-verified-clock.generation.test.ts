@@ -6,7 +6,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { generateClockAlternatives, runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { tightenSelectedTaskOf } from "./tighten-selected-task";
-import { MAX_TIGHTEN_CONFIRMS, MAX_TIGHTEN_SCREENS } from "./tighten-verified-clock";
+import { MAX_TIGHTEN_CONFIRMS } from "./tighten-verified-clock";
 import type { AsBuiltRun } from "./trial";
 
 // The built engine calls these modules through the CommonJS exports that Node caches.
@@ -34,10 +34,8 @@ it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, 
     const task = tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(selected) })!;
     const checks = vi.spyOn(trials, "runAsBuiltCheck");
     const replacement = runTightenSelectedTask(config, JSON.parse(JSON.stringify(task.input)), options);
-    const screened = checks.mock.calls.filter(it => it[4] === trials.AS_BUILT_START_PHASES);
     const confirmed = checks.mock.calls.filter(it => it[4] === trials.FULL_CHECK_START_PHASES);
     checks.mockRestore();
-    expect(screened.length).toBeLessThanOrEqual(MAX_TIGHTEN_SCREENS);
     expect(confirmed.length).toBeLessThanOrEqual(MAX_TIGHTEN_CONFIRMS);
     const worker = replacement?.alternatives[0] ?? selected;
     const after = generateClockAlternatives(config, options);
@@ -59,7 +57,9 @@ it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, 
         });
         try {
             expect(runTightenSelectedTask(config, task.input, options)).toBeNull();
-            expect(reject.mock.calls.filter(args => args[4] === trials.FULL_CHECK_START_PHASES)).toHaveLength(1);
+            const refused = reject.mock.calls.filter(args => args[4] === trials.FULL_CHECK_START_PHASES);
+            expect(refused.length).toBeGreaterThan(0);
+            expect(refused.length).toBeLessThanOrEqual(MAX_TIGHTEN_CONFIRMS);
         } finally {
             reject.mockRestore();
         }
