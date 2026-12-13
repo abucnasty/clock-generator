@@ -110,11 +110,13 @@ export interface NativeStockGuard {
      * Only in a run that asked for a tail (helpers/lua/steady.lua `tail`, #587): the output stock after the last recovery, at
      * each whole clock cycle (`t` the tick, `stock` the total, `low` the lowest tick since the cycle before). `holds` is then
      * judged on what it settles to (`settled`, read in the last half of the tail: never below the baseline's lowest, not
-     * falling), and not on the tick the run ended; null `settled`: the run ended before that half. The summaries recorded
-     * before the tail have none of this and keep the rule of the end of the run
+     * falling), and not on the tick the run ended; null `settled`: the run ended before that half. Where the change of the
+     * stock from cycle to cycle repeats every r > 1 cycles (`repeat_cycles`), falling is judged at the same place of that repeat:
+     * the last whole cycle against the one r cycles before it. The summaries recorded before the tail have none of this and keep
+     * the rule of the end of the run
      */
     after?: {from: number; t: number[]; stock: number[]; low: number[];
-        settled: {from: number; lowest: number; last: number; falling: boolean; holds: boolean} | null};
+        settled: {from: number; lowest: number; last: number; falling: boolean; holds: boolean; repeat_cycles?: number} | null};
 }
 
 /** A disturbance: what it was, when it started, when the output fell below the baseline's lowest window and it was released, when the steady-state test was met again */
