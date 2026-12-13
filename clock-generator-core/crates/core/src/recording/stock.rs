@@ -83,28 +83,32 @@ impl Stock {
             Some("loop-windows") => "loop-windows",
             Some("wake-ups") => "wake-ups",
             Some("hands") => "hands",
+            Some("hand-items") => "hand-items",
+            Some("hand-inputs") => "hand-inputs",
             Some(d) => return Err(format!("the stock detail {d}")),
         };
         let hands = detail == "hands";
         let full = detail == "full";
+        let input_only = detail == "hand-inputs";
+        let hands_only = hands || matches!(detail, "hand-items" | "hand-inputs");
         let machines = world
             .machines
             .iter()
             .enumerate()
-            .filter(|(_, m)| !hands || m.places_results || m.fluid_produced().is_some())
+            .filter(|(_, m)| detail != "hand-items" && (!hands || m.places_results || m.fluid_produced().is_some()))
             .map(|(k, m)| MachineSeries {
                 machine: k,
-                inputs: if full { m.inputs.iter().map(|input| (input.item, input.self_kept, Vec::new())).collect() } else { Vec::new() },
+                inputs: if full || input_only { m.inputs.iter().map(|input| (input.item, input.self_kept, Vec::new())).collect() } else { Vec::new() },
                 // `places_results || items_seen`, or "full": every machine but in "hands", where only placers are kept
-                outputs: m.results.iter().map(|&(item, _)| (item, Vec::new())).collect(),
+                outputs: if input_only { Vec::new() } else { m.results.iter().map(|&(item, _)| (item, Vec::new())).collect() },
                 // `state.machine.fuel_slot`: a burner's
                 fuel_items: m.burner.as_ref().filter(|_| full).map(|b| (b.fuel_item, Vec::new())),
                 status: Vec::new(),
                 products_finished: Vec::new(),
                 crafts_started: Vec::new(),
-                fluid_produced: m.fluid_produced().map(|_| Vec::new()),
-                results_placed: m.places_results.then(Vec::new),
-                fuel: (!hands && m.burner.is_some()).then(|| (Vec::new(), Vec::new())),
+                fluid_produced: (!input_only && m.fluid_produced().is_some()).then(Vec::new),
+                results_placed: (!input_only && m.places_results).then(Vec::new),
+                fuel: (!hands_only && m.burner.is_some()).then(|| (Vec::new(), Vec::new())),
                 crafting_progress: Vec::new(),
                 bonus_progress: Vec::new(),
             })
@@ -118,7 +122,7 @@ impl Stock {
                 status: Vec::new(),
                 factorio_state: Vec::new(),
                 at_pickup: Vec::new(),
-                drop_room: (!hands && matches!(a.drop, Drop::Belt { .. })).then(Vec::new),
+                drop_room: (!hands_only && matches!(a.drop, Drop::Belt { .. })).then(Vec::new),
             })
             .collect();
         Ok(Stock { ticks: 0, detail, machines, inserters, machine_names: Vec::new(), inserter_ids: Vec::new(), items: Vec::new() })
@@ -135,12 +139,14 @@ impl Stock {
         let first = self.ticks == 0;
         self.ticks += 1;
         let full = self.full();
+        let input_only = self.detail == "hand-inputs";
         for s in &mut self.machines {
             let m = &world.machines[s.machine];
+            for (item, self_kept, series) in &mut s.inputs {
+                series.push(if *self_kept { m.self_inventory.get(*item) } else { m.inventory.get(*item) });
+            }
+            if input_only { continue; }
             if full {
-                for (item, self_kept, series) in &mut s.inputs {
-                    series.push(if *self_kept { m.self_inventory.get(*item) } else { m.inventory.get(*item) });
-                }
                 if let Some((item, series)) = &mut s.fuel_items {
                     series.push(m.fuel_inventory.get(*item));
                 }
@@ -163,6 +169,7 @@ impl Stock {
             }
         }
         let hands = self.detail == "hands";
+        let record_states = !matches!(self.detail, "hands" | "hand-items" | "hand-inputs");
         for (k, s) in self.inserters.iter_mut().enumerate() {
             let held = world.inserters[k].held.map_or(0.0, |(_, q)| q);
             let rose = !first && held > *s.held.last().expect("a tick before");
@@ -173,10 +180,12 @@ impl Stock {
             if full {
                 s.status.push(world.inserters[k].status as u8);
             }
-            if !hands {
-                let a = &world.inserters[k];
+            let a = &world.inserters[k];
+            if record_states {
                 s.factorio_state.push(shown_state(a, &world.machines, &world.containers, Some(world.sched.listing_of(k))));
                 s.at_pickup.push(a.status == InserterPhase::Pickup);
+            }
+            if !hands {
                 s.held_item.push(a.held.map(|(item, _)| item));
             }
         }

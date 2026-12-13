@@ -79,7 +79,7 @@ it("switches all feed and output arms with the independently witnessed masks", (
         expect(result).not.toHaveProperty("subtick");
         const wakes = 28066 * 3600 / (2 * period);
         expect(result.output_witness).toMatchObject({
-            settled_bins: 40, start_shifts: Array.from({ length: 12 }, (_, i) => i * Math.floor(oracle.period / 12)),
+            settled_bins: 12, start_shifts: Array.from({ length: 12 }, (_, i) => i * Math.floor(oracle.period / 12)),
             feed_gates: { wake_ups_per_minute: wakes, reference_wake_ups_per_minute: 50374 * 3600 / (2 * period) },
         });
         expect(result.output_witness?.terminal.map(row => [row.inserter, row.items]).sort()).toEqual([
@@ -276,14 +276,11 @@ it("widens peer groups after producer and mixed-belt shortages", () => {
     const replay = vi.spyOn(trial, "runClockOnBuild").mockImplementation((build, windows, cycle, logger, options, clocks) => {
         // Keep the candidate windows without retaining the full recordings in the spy.
         replay.mockClear();
-        if (windows.size > terminal.size && options?.stock_detail === "full") {
-            if (options.simulate_window_cycles === 14) {
-                candidates.push(windows);
-                if (candidates.length === 1) return run(build, withNarrowProducers(windows), cycle, logger, options, clocks);
-            }
-            if (options.simulate_window_cycles === 15 && windows === candidates[1]) {
-                return run(build, withNarrowMixed(windows), cycle, logger, options, clocks);
-            }
+        if (windows.size > terminal.size && options?.stock_detail === "hand-inputs"
+            && options.simulate_window_cycles === 4 && options.start_stock !== undefined) {
+            candidates.push(windows);
+            if (candidates.length === 1) return run(build, withNarrowProducers(windows), cycle, logger, options, clocks);
+            if (candidates.length === 2) return run(build, withNarrowMixed(windows), cycle, logger, options, clocks);
         }
         return run(build, windows, cycle, logger, options, clocks);
     });
@@ -300,7 +297,7 @@ it("widens peer groups after producer and mixed-belt shortages", () => {
         expect(widenedProducers).toHaveLength(2);
         expect(widenedMixed).toEqual(["inserter:10", "inserter:19"]);
         expect(result?.output_witness?.feed_gates).toBeDefined();
-        console.log(JSON.stringify({ physicalCandidates: candidates.length, widenedProducers, widenedMixed }));
+        console.log(JSON.stringify({ drainedCandidates: candidates.length, widenedProducers, widenedMixed }));
     } finally {
         replay.mockRestore();
     }

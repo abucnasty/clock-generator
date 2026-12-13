@@ -132,7 +132,9 @@ struct Answer<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     planning_key_counts: Option<&'a Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    timetable: Option<&'a [crate::timetable::Record]>,
+    timetable: Option<crate::timetable::Recording<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    first_cycle_stability: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     reader_ticks: Option<ReaderTicks>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -177,7 +179,8 @@ pub fn outcome_text(o: &run::RunOutcome, members: run::Members) -> String {
         final_hand_drops: o.final_hand_drops,
         growing_control_key: o.growing_control_key,
         planning_key_counts: o.planning_key_counts.as_ref(),
-        timetable: o.timetable.as_deref(),
+        timetable: o.timetable.as_deref().map(|records| crate::timetable::Recording(records, members.timetable_runs)),
+        first_cycle_stability: o.first_cycle_stability.as_ref().map(stability_as_codec),
         reader_ticks: o.reader_ticks.map(|(count, last)| ReaderTicks { count, last }),
         output_block_rows: o.output_block_rows.as_deref(),
         drops: o.drops.as_ref(),
@@ -205,17 +208,8 @@ pub fn fill_as_report(f: &FillReport) -> Value {
     report
 }
 
-/// The twelve fields as the corpus codec has them (serializeInserterClocks for the clocks), in `CORPUS_FIELDS`' order
-pub fn fields_as_codec(f: &Fields) -> Value {
-    let s = &f.stability_check;
+fn stability_as_codec(s: &run::Stability) -> Value {
     let opt = |x: Option<f64>| x.map(number).unwrap_or_else(undefined);
-    let mut clocks = serde_json::Map::new();
-    for c in &f.inserter_clocks {
-        clocks.insert(
-            c.inserter.clone(),
-            json!({"kind": c.kind, "modulus": number(c.modulus), "own_clock": c.own_clock, "window": {"start": number(c.start), "end": number(c.end)}}),
-        );
-    }
     let mut stability = json!({"holds": s.holds, "actual_output_items": number(s.actual_output_items), "expected_output_items": number(s.expected_output_items),
         "used_lcm": number(s.used_lcm), "repeat_window_cycles": opt(s.repeat_window_cycles), "repeat_output_items": opt(s.repeat_output_items)});
     if let Some(balance) = &s.fluid_balance {
@@ -230,8 +224,20 @@ pub fn fields_as_codec(f: &Fields) -> Value {
     if !s.export_shortfalls.is_empty() {
         stability["export_shortfalls"] = json!(s.export_shortfalls);
     }
+    stability
+}
+
+/// The twelve fields as the corpus codec has them (serializeInserterClocks for the clocks), in `CORPUS_FIELDS`' order
+pub fn fields_as_codec(f: &Fields) -> Value {
+    let mut clocks = serde_json::Map::new();
+    for c in &f.inserter_clocks {
+        clocks.insert(
+            c.inserter.clone(),
+            json!({"kind": c.kind, "modulus": number(c.modulus), "own_clock": c.own_clock, "window": {"start": number(c.start), "end": number(c.end)}}),
+        );
+    }
     json!({
-        "stability_check": stability,
+        "stability_check": stability_as_codec(&f.stability_check),
         "state_repeat": f.state_repeat.as_ref().map_or_else(undefined, |r| {
             json!({"bin_ticks": number(r.bin_ticks), "window_cycles_per_bin": number(r.window_cycles_per_bin),
                 "from_bin": number(r.from_bin), "cycle_bins": number(r.cycle_bins)})

@@ -2176,6 +2176,15 @@ function runTaktWitnessOnBuild(config: Config, options: GenerateClockOptions, as
             emitMakerLog(() => notMadeEvent(TAKT_WITNESS_MAKER, error.reason));
             return null;
         };
+        const refuseRunError = (error: unknown) => {
+            if (error instanceof CodedError) return refuse(error);
+            if (error instanceof EntityRouteError || error instanceof ClockWindowCycleLimitError || error instanceof LaneCapacityError
+                || error instanceof FeasibilityError || error instanceof InserterCoverageError) {
+                const cause = error.message;
+                return refuse(new CodedError(cause, reasonOf("takt_witness_unproved", { cause })));
+            }
+            throw error;
+        };
         let witness: ReturnType<typeof outputWitnessClock>;
         try {
             if (config.inserters.some(arm => arm.overrides?.enable_control?.mode === "CLOCKED"
@@ -2185,16 +2194,16 @@ function runTaktWitnessOnBuild(config: Config, options: GenerateClockOptions, as
             }
             witness = outputWitnessClock(unclockedRun(config, options), options);
         } catch (error) {
-            if (error instanceof CodedError) return refuse(error);
-            if (error instanceof EntityRouteError || error instanceof ClockWindowCycleLimitError || error instanceof LaneCapacityError
-                || error instanceof FeasibilityError || error instanceof InserterCoverageError) {
-                const cause = error.message;
-                return refuse(new CodedError(cause, reasonOf("takt_witness_unproved", { cause })));
-            }
-            throw error;
+            return refuseRunError(error);
         }
         const sharedRecoveryNeeded = modelLanesOf(config).some(lane => lane.shared);
-        for (const result of [witness.compiled, witness.result]) {
+        for (const make of [() => witness.compiled, witness.qualifyOutputOnly]) {
+            let result: BlueprintGenerationResult | undefined;
+            try {
+                result = make();
+            } catch (error) {
+                return refuseRunError(error);
+            }
             if (result === undefined) continue;
             const run = runAlternativeOf({
                 id: TAKT_WITNESS_MAKER, label, strategy: "batched_swings",
@@ -2204,7 +2213,7 @@ function runTaktWitnessOnBuild(config: Config, options: GenerateClockOptions, as
                 run: () => result,
             }, config, logger, options.on_progress_detail, new Set(assessed_signatures));
             if (run === null) {
-                if (result === witness.result) return null;
+                if (result !== witness.compiled) return null;
                 continue;
             }
             const alternatives = run.alternatives.filter(clock => {
