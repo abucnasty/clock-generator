@@ -427,3 +427,6 @@ export { installRunBackend, runBackendCounts } from "./crafting/plan/run-backend
 export { registerOutputLinesPreflight, plannedOutputLinesOf, outputLinesEligibilityOf } from "./config/output-lines-plan";
 export type { DropEligibility, OutputLinesPreflight, PlannedOutputLines } from "./config/output-lines-plan";
 export type { CoreCall, RunBackend, RunCounts } from "./crafting/plan/run-backend";
+
+export { outputSwingLimitOf } from "./crafting/plan/output-swing-limit";
+export type { JudgedOutputWait, OutputSwingListing, OutputSwingPass, OutputSwingReport } from "./crafting/output-swing-pass";

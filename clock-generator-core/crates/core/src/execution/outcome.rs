@@ -339,6 +339,7 @@ pub struct PlanMarks {
     pub fractional_start: Option<(f64, f64)>,
     /// `plannedTerminalSwingCount`: the swings a cycle as a double; none for a destroyed target
     pub planned_terminal_swing_count: Option<f64>,
+    pub output_swing_pruning: Option<(u64, Vec<u64>)>,
     /// `plannedWithFractionalSwings`: a made target's plan asked with fractional swings
     pub planned_with_fractional_swings: bool,
     pub has_output_shares: bool,
@@ -353,6 +354,7 @@ impl PlanMarks {
         PlanMarks {
             fractional_start: plan.fractional_start.as_ref().map(pair),
             planned_terminal_swing_count: made.then(|| plan.swings.to_decimal()),
+            output_swing_pruning: plan.output_swing_pruning.clone(),
             planned_with_fractional_swings: made && fractional_swings,
             has_output_shares: plan.has_output_shares,
             transfer_counts: plan.transfers.iter().map(|t| (t.entity.clone(), pair(&t.total), t.needed.as_ref().map(pair))).collect(),

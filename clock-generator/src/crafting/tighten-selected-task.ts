@@ -11,6 +11,7 @@ export interface TightenSelectedInput extends Pick<ClockAlternative, "id" | "mak
         | "metered_takers" | "round_robin_polling" | "window_maker" | "pickups_from_entry">, FractionalSwings {
     period: number;
     wake_ups: number;
+    output_swing_wait?: number;
     disturbance_trial: ClockAlternative["assessment"]["disturbance_trial"];
     shared_lane_losses: ClockAlternative["assessment"]["shared_lane_losses"];
     as_built_holds: boolean;

@@ -6,6 +6,7 @@ import type { Config } from "../../config";
 import type { BuildRun, RunOptions } from "./unclocked-run";
 import type { LossOutcome } from "../disturbance-trial";
 import { encodeCorpus } from "./run-corpus";
+import { activeOutputSwingPass, internalTerminalSwingCount, NoAllowedOutputSwingCount } from "../output-swing-pass";
 import { tickLedgerOn } from "../tick-ledger";
 import { aloneReadOf, answerRefusalOf, budgetInputsOf, builtRunOf, copiesTakesOf, feedTheFills, feedTheLoops, feedTheShadow, lossOutcomeOf,
     madeAtEndsOf, membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, outputBeltOf, type BudgetInputs, type RunDerivations } from "./core-result";
@@ -124,7 +125,9 @@ export function requestOf(config: Config, options: RunOptions, members?: Record<
     // the raw transfer records and the transitions left out are members asked for or not (`membersAsked`), not options of the run
     const { logger: _logger, raw_transfers: _raw_transfers, without_transitions: _without_transitions, ...entered } = options;
     const config_made = encodeCorpus(configForSimulator(config));
-    const options_made = encodeCorpus(entered);
+    const output_swings = options.cold_start || options.fractional_swings === true ? undefined : activeOutputSwingPass(config);
+    const options_made = encodeCorpus(output_swings === undefined ? entered : { ...entered,
+        output_swing_wait: output_swings.wait, internal_terminal_swing_count: internalTerminalSwingCount(config.overrides) });
     return {
         text: JSON.stringify({ config: config_made.text, options: options_made.text, ...(members !== undefined && { members }) }),
         config_text: config_made.text,
@@ -204,6 +207,7 @@ function session() {
 function requireAnswer(answer: any, inputs: () => BudgetInputs): void {
     if (answer.ok === true) return;
     if (typeof answer.refused !== "string") throw new SimulatorExecutionError("Malformed simulator refusal.");
+    if (answer.refused === "NO_ALLOWED_OUTPUT_SWING_COUNT") throw new NoAllowedOutputSwingCount();
     throw SimulatorExecutionError.fromRefusal(answer.refused, answer.panic) ?? mirroredErrorOf(answer.refused)
         ?? mirroredBudgetErrorOf(answer.refused, inputs) ?? new Error(answer.refused);
 }

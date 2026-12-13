@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import { maximumOutputWait, nextOutputSwingPass, qualifiesAtOutputWait, swingCountAllowed, type OutputSwingPass } from "./output-swing-pass";
+import { swingCountsListed } from "./planner/window-cycles";
+import type { OutputLinesEvidence } from "./plan/core-result";
+
+const pass: OutputSwingPass = {
+    wait: 0,
+    limit: { through_count: 2, wait: 6, swing_ticks: 12,
+        placement: { belt: 1, tiles: 1, sender: "buffer", receiver: "main", copy: 2, upstream_copy: 1 } },
+};
+
+describe("the output swing passes", () => {
+    it("keeps above-plan counts from the frozen listing when others are skipped", () => {
+        expect(swingCountsListed(3, 3, false, 120)).toEqual({ lower: [2, 1], higher: [4, 5, 6] });
+        expect(swingCountsListed(3, 3, false, 120, pass)).toEqual({ lower: [], higher: [4, 5, 6] });
+        expect(swingCountAllowed(pass, 2)).toBe(false);
+        expect(swingCountAllowed(pass, 3)).toBe(true);
+        expect(swingCountAllowed({ ...pass, wait: 6 }, 2)).toBe(true);
+    });
+
+    it("uses newly observed waits to select the smallest next tolerance", () => {
+        const seen = new Set<number>();
+        expect(nextOutputSwingPass(pass, [{ verdict: "stable", judged_output_wait: 4 }], seen)).toBe(4);
+        expect(nextOutputSwingPass({ ...pass, wait: 4 }, [], seen)).toBe(6);
+        expect(nextOutputSwingPass({ ...pass, wait: 6 }, [{ verdict: "stable", judged_output_wait: 9 }], seen)).toBe(9);
+        expect(nextOutputSwingPass({ ...pass, wait: 9 }, [{ verdict: "stable", judged_output_wait: 15 }], seen)).toBeNull();
+    });
+
+    it("requires a holding copy verdict and a finite wait at or below tolerance", () => {
+        expect(qualifiesAtOutputWait({ verdict: "stable", judged_output_wait: 0 }, 0)).toBe(true);
+        expect(qualifiesAtOutputWait({ verdict: "stable", judged_output_wait: 2 }, 0)).toBe(false);
+        expect(qualifiesAtOutputWait({ verdict: "no recovery", judged_output_wait: 2 }, 2)).toBe(true);
+        expect(qualifiesAtOutputWait({ verdict: "unstable", judged_output_wait: 0 }, 2)).toBe(false);
+        expect(qualifiesAtOutputWait({ verdict: "stable", judged_output_wait: "open" }, 12)).toBe(false);
+        expect(qualifiesAtOutputWait({ verdict: "stable" }, 12)).toBe(false);
+    });
+
+    it("keeps a wait cut off at the end of the judged run open", () => {
+        const evidence: OutputLinesEvidence = { statuses: [{ copy: 2, inserter: 2, status: "graph" }], window: [100, 200],
+            deliveries: [], misses: [], waits: [{ copy: 2, inserter: 2, line: "buffer", start: 197, recovery: "open", join: null }] };
+        expect(maximumOutputWait(evidence)).toBe("open");
+        expect(maximumOutputWait({ ...evidence, waits: [] })).toBe(0);
+    });
+});

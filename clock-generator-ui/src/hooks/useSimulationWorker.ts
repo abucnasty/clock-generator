@@ -3,8 +3,9 @@ import type { ValidationDiagnostic } from '../utils/buildValidation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, GenerationProgress } from 'clock-generator/browser';
 import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, replaceAlternativeInRuns } from 'clock-generator/light';
-import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, RegionLayerInput, StableClockOnOffer } from 'clock-generator/browser';
+import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, StableClockOnOffer } from 'clock-generator/browser';
 import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FactorioLookups, FuelViewData, RecipeLookup, ShiftOptionsView, TaskRequest, WorkerRequest, WorkerResponse } from '../worker/types';
+import { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, outputSwingRanking, preferOutputSwingClock, qualifiesAtOutputWait } from 'clock-generator/light';
 import { askEngine, createSimulationWorker, loadFactorioData } from '../worker/engineClient';
 import { generationCore } from '../worker/coreClient';
 import { addCoreCounts, CORE_LOG_PREFIX, coreSummaryOf, newCoreTally, type CoreTally } from '../worker/coreTally';
@@ -178,6 +179,9 @@ interface Generation {
     config: Config;
     streamLogs: boolean;
     context: ClockAlternativeContext | null;
+    outputSwingWaits: Set<number>;
+    outputSwingSkipped: Set<number>;
+    outputSwingReport?: OutputSwingReport;
     tasks: ClockAlternativeTask[];
     queue: ClockAlternativeTask[];
     /**
@@ -248,9 +252,14 @@ const emptyResults = (): ResultsView => ({
  * What the region step is given (the engine's `regionLayerInputOf`): the repeated groups of machines, and the clock every run so far
  * recommends, read as the step reads a listed clock; null where no clock was made to start from
  */
+function rankedGeneration(generation: Generation) {
+    const pass = generation.context?.output_swing_pass;
+    return preferOutputSwingClock(combineClockAlternativeRuns(generation.runs, clock => outputSwingRanking(clock, pass)), pass);
+}
+
 function regionInputOf(generation: Generation): RegionLayerInput | null {
     const regions = generation.context?.regions;
-    const so_far = combineClockAlternativeRuns(generation.runs, it => it.ranking);
+    const so_far = rankedGeneration(generation);
     const clock = so_far.alternatives[so_far.selected_index];
     if (regions === undefined || clock === undefined) return null;
     return { regions, recommended: { id: clock.id, wake_ups: clock.assessment.wake_ups_per_minute, window_cycle_ticks: clock.simulationDurationTicks,
@@ -411,13 +420,20 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
     }, [progressStore]);
 
     const publishAlternatives = useCallback((generation: Generation) => {
-        const combined = combineClockAlternativeRuns(generation.runs, it => it.ranking);
+        const combined = rankedGeneration(generation);
         const user_index = combined.alternatives.findIndex(it => it.id === userSelectionRef.current?.id);
+        const insight = generation.outputSwingReport === undefined ? [] : outputSwingLimitInsights(generation.outputSwingReport);
+        const wait = generation.outputSwingReport?.wait;
+        const alternatives = combined.alternatives.map((clock, index) => ({
+            ...clock,
+            ...(typeof wait === "number" && { outputSwingQualified: qualifiesAtOutputWait(clock, wait) }),
+            ...(index === combined.selected_index && insight.length > 0 && { insights: [...clock.insights, ...insight] }),
+        }));
         const not_started = [...generation.waiting, ...generation.skipped];
         updateResults({
             generationAssumptions: generation.assumptions,
             // a cause's "what changes it" names another clock of the generation, as the engine's result does
-            alternatives: withOtherClocksOf(combined.alternatives, combined.selected_index),
+            alternatives: withOtherClocksOf(alternatives, combined.selected_index),
             selectedAlternativeIndex: user_index >= 0 ? user_index : combined.selected_index,
             pendingAlternatives: generation.tasks.filter(task => !generation.done.has(task.id) && !not_started.includes(task)).map(pendingClockName),
             skippedSearches: skippedSearchesOf(generation),
@@ -520,6 +536,8 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
     }, [busyWorkersFor, progressStore, replace, setShown, updateResults]);
 
     const dispatchTasks = useCallback((generation: Generation) => {
+        const pass = generation.context?.output_swing_pass;
+        const ranking = (clock: ClockAlternativeView) => outputSwingRanking(clock, pass);
         while (generation.waiting.length > 0 && generation.queue.length === 0 && generation.running.size === 0 && !generation.primaryPending) {
             // every clock made before them is in: the searches run when none of them can be selected as stable, or
             // those that can still improve on the stable one (searchesToRun), and after them the fallbacks (a clock for
@@ -528,10 +546,10 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             const stage = searches.length > 0 ? searches : generation.waiting;
             generation.waiting = generation.waiting.filter(task => !stage.includes(task));
             const run = searches.length > 0
-                ? searchesToRun(generation.runs, it => it.ranking, stage, generation.context!.window_cycle_ticks)
-                : searchesAreNeeded(generation.runs, it => it.ranking) ? stage : [];
+                ? searchesToRun(generation.runs, ranking, stage, generation.context!.window_cycle_ticks)
+                : searchesAreNeeded(generation.runs, ranking) ? stage : [];
             // the searches are cut against the stable clock on offer now, whatever order they finish in (none for the fallbacks)
-            generation.incumbent = searches.length > 0 ? stableClockOnOffer(generation.runs, it => it.ranking) : undefined;
+            generation.incumbent = searches.length > 0 ? stableClockOnOffer(generation.runs, ranking) : undefined;
             generation.queue = orderAlternativeTasks(run);
             generation.skipped = [...generation.skipped, ...stage.filter(task => !run.includes(task))];
             publishAlternatives(generation);
@@ -540,7 +558,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         // clock to start from it is not made
         if (generation.last.length > 0 && generation.waiting.length === 0 && generation.queue.length === 0 && generation.running.size === 0
             && !generation.primaryPending) {
-            const combined = combineClockAlternativeRuns(generation.runs, it => it.ranking);
+            const combined = rankedGeneration(generation);
             const last = generation.last;
             generation.last = [];
             if (combined.alternatives.length > 0) generation.queue = last;
@@ -557,7 +575,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         if (generationRef.current === generation && generation.context !== null && !generation.primaryPending
             && generation.running.size === 0 && generation.queue.length === 0 && generation.waiting.length === 0
             && generation.last.length === 0 && generation.regionLast.length === 0 && !generation.done.has(TIGHTEN_SELECTED_MAKER)) {
-            const shipped = combineClockAlternativeRuns(generation.runs, it => it.ranking);
+            const shipped = rankedGeneration(generation);
             const witness = generation.done.has(TAKT_WITNESS_MAKER) ? null : taktWitnessTaskOf(generation.config, shipped.alternatives);
             if (witness !== null) {
                 generation.tasks = [...generation.tasks, witness];
@@ -566,14 +584,39 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 generation.queue.push(witness);
                 publishAlternatives(generation);
             } else {
-                generation.done.add(TAKT_WITNESS_MAKER);
+                if (pass !== undefined) {
+                    for (const count of generation.context.output_swing_skipped ?? []) generation.outputSwingSkipped.add(count);
+                    if (!shipped.alternatives.some(clock => qualifiesAtOutputWait(clock, pass.wait))) {
+                        const next = nextOutputSwingPass(pass, shipped.alternatives, generation.outputSwingWaits);
+                        const worker = generation.idle.pop();
+                        if (worker !== undefined) {
+                            if (next === null) generation.outputSwingReport = { wait: null, skipped: [], placement: pass.limit.placement };
+                            const listing = pass.listing ?? outputSwingListingOf(generation.context);
+                            generation.primaryPending = true;
+                            generation.context = null;
+                            generation.completed = 0;
+                            generation.done.clear();
+                            generation.compositionParts = [];
+                            generation.skipped = [];
+                            generation.incumbent = undefined;
+                            worker.postMessage({ type: 'plan', runId: generation.runId, config: generation.config,
+                                streamLogs: generation.streamLogs, outputSwingWait: next, outputSwingListing: listing } satisfies WorkerRequest);
+                            reportProgress(generation);
+                            return;
+                        }
+                    } else {
+                        generation.outputSwingReport = { wait: pass.wait, skipped: [...generation.outputSwingSkipped].sort((a, b) => a - b),
+                            placement: pass.limit.placement };
+                    }
+                }
+                generation.done.add(TIGHTEN_SELECTED_MAKER);
                 const task = tightenSelectedTaskOf(shipped.alternatives[shipped.selected_index]);
                 const worker = task === null ? undefined : generation.idle.pop();
                 if (task !== null && worker !== undefined) {
                     generation.tasks = [...generation.tasks, task];
                     generation.running.set(worker, task);
                     worker.postMessage({ type: 'tighten-selected', runId: generation.runId, config: generation.config,
-                        streamLogs: generation.streamLogs, input: task.input } satisfies WorkerRequest);
+                        streamLogs: generation.streamLogs, input: { ...task.input, output_swing_wait: pass?.wait } } satisfies WorkerRequest);
                 }
             }
         }
@@ -601,7 +644,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                     ...before.flatMap(run => task.coordinated_sources === true || task.region_layer === true ? (run === null ? [] : signaturesOf(run)) : run?.alternatives.length ? [run.signature] : [])])],
                 ...confirmationCutFor(generation, task, before),
                 ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(generation.runs.map(withStrategies),
-                    (({ alternatives, order }) => order.map(index => alternatives[index].id))(combineClockAlternativeRuns(generation.runs, it => it.ranking)), generation.compositionParts) }),
+                    (({ alternatives, order }) => order.map(index => alternatives[index].id))(rankedGeneration(generation)), generation.compositionParts) }),
                 ...(task.region_layer === true && { regionLayer: regionInputOf(generation)! }),
             } satisfies WorkerRequest);
         }
@@ -618,9 +661,10 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             updateResults({ generationAssumptions: generation.assumptions });
         }
         // A completed generation always opens its new recommendation, including after inspecting a clock mid-run.
+        if (generation.outputSwingReport !== undefined) publishAlternatives(generation);
         const made = resultsViewRef.current.alternatives;
         userSelectionRef.current = null;
-        updateResults({ pickGone: null, selectedAlternativeIndex: recommendedIndexOf(made) ?? 0 });
+        updateResults({ pickGone: null, selectedAlternativeIndex: pass === undefined ? recommendedIndexOf(made) ?? 0 : rankedGeneration(generation).selected_index });
         keepShown({ results: keptResultsOf(generation, false), pick: null });
     }, [keepShown, keptResultsOf, progressStore, publishAlternatives, reportProgress, updateResults]);
 
@@ -698,7 +742,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             case 'task-completed': {
                 if (response.taskId === TIGHTEN_SELECTED_MAKER) {
                     if (response.run !== null) {
-                        const combined = combineClockAlternativeRuns(generation.runs, it => it.ranking);
+                        const combined = rankedGeneration(generation);
                         generation.runs = replaceAlternativeInRuns(generation.runs, response.run, combined.alternatives[combined.selected_index]);
                     }
                 } else {
@@ -872,7 +916,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         setLogs([]);
         const runId = ++runIdRef.current;
         generationRef.current = {
-            runId, config: engineConfig, streamLogs, context: null, tasks: [], queue: [], waiting: [], skipped: [], last: [], regionLast: [], runs: [], compositionParts: [], notMade: [], assumptions: null,
+            runId, config: engineConfig, streamLogs, context: null, outputSwingWaits: new Set(), outputSwingSkipped: new Set(), tasks: [], queue: [], waiting: [], skipped: [], last: [], regionLast: [], runs: [], compositionParts: [], notMade: [], assumptions: null,
             running: new Map(), done: new Set(), idle: [], completed: 0, primaryPending: false, assessedSignatures: [],
             previous: shownRef.current, generatedFor: run.generatedFor, pickRule: rule, searchedDeeper: run.searchedDeeper,
             core: newCoreTally(performance.now()),

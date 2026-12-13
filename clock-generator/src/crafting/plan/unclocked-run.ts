@@ -187,6 +187,7 @@ export interface SwingAttemptResult {
 
 
 export interface SwingBackoffReport {
+    output_swing_pruning?: { wait: number; skipped: number[] };
     /** An early derived strategy's real checks, separate from ordinary swing simulations. */
     primitive_grouped_attempt?: import("../round-robin-polling-primitive-policy").PrimitiveRoundRobinPollingAttemptReport;
     /** Counts refused by window cycle arithmetic, never simulated output/hold attempts. */

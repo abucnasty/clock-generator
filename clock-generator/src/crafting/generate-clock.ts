@@ -1,3 +1,4 @@
+import { activeOutputSwingPass, NoAllowedOutputSwingCount, swingCountAllowed, userForcedTerminalSwingCount, withInternalTerminalSwingCount } from "./output-swing-pass";
 import { ClockWindowCycleLimitError, type SwingWindowCycleRejection } from "./plan/clock-window-cycle-limit";
 import { wholeSwingWindowCyclesBelow } from "./whole-swing-window-cycles";
 import { Config } from "../config";
@@ -546,7 +547,14 @@ export function generateClockWithSwingBackoff(
     const logger = options.logger ?? defaultLogger;
 
     if (isFluidSetpoint(config)) return generate(config, options);
-    const swing_count_forced = config.overrides?.terminal_swing_count !== undefined;
+    const pass = options.fractional_swings === true ? undefined : activeOutputSwingPass(config);
+    const swing_count_forced = pass === undefined ? config.overrides?.terminal_swing_count !== undefined : userForcedTerminalSwingCount(config);
+    const skipped = new Set<number>();
+    const allowed = (count: number) => {
+        if (swingCountAllowed(pass, count)) return true;
+        skipped.add(count);
+        return false;
+    };
     const can_prune_window_cycles = !swing_count_forced && options.fractional_swings !== true
         && config.setpoint.counts !== "destroyed";
     const can_lower_output_shares = can_prune_window_cycles && config.overrides?.lcm === undefined;
@@ -560,7 +568,7 @@ export function generateClockWithSwingBackoff(
     let primitive_attempt: PrimitiveRoundRobinPollingAttemptReport | undefined;
     const can_lower_refused_fractions = !swing_count_forced && options.fractional_swings === true;
     let first_fractional_refusal: FractionalSwingsRefusedError | undefined;
-    const withCount = (count: number): Config => ({ ...config, overrides: { ...config.overrides, terminal_swing_count: count } });
+    const withCount = (count: number): Config => withInternalTerminalSwingCount(config, count);
     // the counts tried after the first are told so where the clock is the planned one (GenerateClockOptions.backoff_count):
     // its checks stop where its verdict is false whatever they find. The first count, a forced one, and every other way of
     // making the clock are given the options as they are
@@ -568,13 +576,20 @@ export function generateClockWithSwingBackoff(
     const generateWithinBudget = (first: Config, in_loop: boolean = false): BlueprintGenerationResult | null => {
         let candidate = first;
         for (;;) {
+            const requested = candidate.overrides?.terminal_swing_count;
+            if (requested !== undefined && !allowed(requested)) {
+                let count = requested - 1;
+                while (count > 0 && !allowed(count)) count--;
+                if (count <= 0) return null;
+                candidate = withCount(count);
+            }
             let attempted = candidate;
             if (window_cycle_frontier !== undefined) {
                 const ceiling = candidate.overrides?.terminal_swing_count ?? Infinity;
                 let eligible: number | undefined;
                 for (let next = window_cycle_frontier.next(); !next.done; next = window_cycle_frontier.next()) {
                     const { at_limit, ...window_cycle } = next.value;
-                    if (window_cycle.terminal_swing_count > ceiling) continue;
+                    if (window_cycle.terminal_swing_count > ceiling || !allowed(window_cycle.terminal_swing_count)) continue;
                     if (at_limit ?? (window_cycle.window_cycle_ticks >= window_cycle.limit_ticks)) window_cycle_rejections.push(window_cycle);
                     else { eligible = window_cycle.terminal_swing_count; break; }
                 }
@@ -583,9 +598,13 @@ export function generateClockWithSwingBackoff(
             }
             try {
                 const generated = generate(attempted, in_loop ? loop_options : options);
+                if (pass !== undefined) {
+                    for (const count of generated.output_cycle_plan.output_swing_pruning?.skipped ?? []) skipped.add(count);
+                }
                 generated_count = attempted.overrides?.terminal_swing_count;
                 return generated;
             } catch (error) {
+                if (error instanceof NoAllowedOutputSwingCount) return null;
                 if (can_prune_window_cycles && error instanceof TaktOutputHandsError) {
                     first_takt_refusal ??= error;
                     requested_initial_count ??= error.terminal_swing_count;
@@ -617,11 +636,11 @@ export function generateClockWithSwingBackoff(
                 requested_initial_count ??= error.rejection.terminal_swing_count;
                 window_cycle_rejections.push({ ...error.rejection });
                 const below = Math.min(error.arithmetic.terminal_swing_count, attempted.overrides?.terminal_swing_count ?? Infinity);
-                window_cycle_frontier = wholeSwingWindowCyclesBelow({ ...error.arithmetic, terminal_swing_count: below }, error.rejection.limit_ticks);
+                window_cycle_frontier = wholeSwingWindowCyclesBelow({ ...error.arithmetic, terminal_swing_count: below }, error.rejection.limit_ticks, pass);
                 if (initial_refusal && generate === generateClockForConfig && primitiveRoundRobinPollingOptionsSupported(config, options)) {
                     const primitive = verifiedPrimitiveRoundRobinPollingClock(config, options, error.rejection.terminal_swing_count);
                     primitive_attempt = primitive.report;
-                    if (primitive.clock !== null) {
+                    if (primitive.clock !== null && allowed(primitive.clock.primitive_round_robin_polling!.terminal_swing_count)) {
                         generated_count = primitive.clock.primitive_round_robin_polling!.terminal_swing_count;
                         return primitive.clock;
                     }
@@ -630,12 +649,12 @@ export function generateClockWithSwingBackoff(
             }
         }
     };
-    const pruningReport = () => ({ ...(primitive_attempt === undefined ? {} : { primitive_grouped_attempt: primitive_attempt }),
+    const pruningReport = () => ({ ...(pass === undefined ? {} : { output_swing_pruning: { wait: pass.wait, skipped: [...skipped].sort((a, b) => a - b) } }), ...(primitive_attempt === undefined ? {} : { primitive_grouped_attempt: primitive_attempt }),
         ...(window_cycle_rejections.length === 0 ? {} : { window_cycle_limit_pruning: {
         requested_terminal_swing_count: requested_initial_count!, rejections: window_cycle_rejections,
     } }) });
     const initial_result = generateWithinBudget(config);
-    if (initial_result === null) throw first_takt_refusal ?? first_window_cycle_refusal ?? first_output_share_refusal ?? first_fractional_refusal!;
+    if (initial_result === null) throw first_takt_refusal ?? first_window_cycle_refusal ?? first_output_share_refusal ?? first_fractional_refusal ?? new NoAllowedOutputSwingCount();
     if (first_fractional_refusal !== undefined && !initial_result.output_cycle_plan.fractional_swings_enabled) {
         throw fractionalSwingsWholeAt(first_fractional_refusal, initial_result.used_terminal_swing_count);
     }
@@ -694,6 +713,7 @@ export function generateClockWithSwingBackoff(
     };
 
     for (let swings = initial_swing_count - 1; swings >= 1; swings--) {
+        if (!allowed(swings)) continue;
         logger.log(`Attempting terminal_swing_count=${swings}...`);
         const attempt_result = generateWithinBudget(withCount(swings), true);
         if (attempt_result === null) break;

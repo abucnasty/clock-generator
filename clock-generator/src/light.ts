@@ -135,3 +135,5 @@ export { outputLinesAtSetpoint, refusedOutputLines } from "./config/output-lines
 export { TAKT_WITNESS_MAKER, taktWitnessTaskOf } from "./crafting/takt-witness-task";
 
 export { TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, replaceAlternativeInRuns, type TightenSelectedInput } from "./crafting/tighten-selected-task";
+
+export { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, outputSwingRanking, preferOutputSwingClock, qualifiesAtOutputWait } from "./crafting/output-swing-pass";

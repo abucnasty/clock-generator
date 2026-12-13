@@ -29,6 +29,7 @@ pub struct Request {
 pub enum Operation {
     Run { members: Members, copies: Option<String> },
     Prepare,
+    OutputSwingLimit,
     Part(Vec<OrderedJsonValue>),
 }
 
@@ -60,6 +61,7 @@ impl Request {
                 Operation::Run { members, copies }
             }
             Some(kind) => match kind.scalar().as_str() {
+                Some("output_swing_limit") if members.is_none() && copies.is_none() && steps.is_none() => Operation::OutputSwingLimit,
                 Some(name @ ("prepare_only" | "part")) => {
                     if members.is_some() || copies.is_some() {
                         return Err(format!("request: a {name} request with members or copies"));

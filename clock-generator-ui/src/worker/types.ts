@@ -171,6 +171,8 @@ export interface ClockAlternativeView {
     counts?: TargetCounts;
     /** The one word for the clock: stable, no recovery, or unstable */
     verdict: ClockVerdict;
+    judged_output_wait?: import("clock-generator/browser").JudgedOutputWait;
+    outputSwingQualified?: boolean;
     /** How the clock ranks against the others; the selection compares these, in order */
     ranking: ClockRanking;
     /**
@@ -322,6 +324,9 @@ export interface PlanRequest {
     type: 'plan';
     runId: number;
     config: Config;
+    /** Null requests the ordinary unpruned fallback. */
+    outputSwingWait?: number | null;
+    outputSwingListing?: import("clock-generator/browser").OutputSwingListing;
     /** Post generator log messages back; off unless the user turns on the log */
     streamLogs: boolean;
 }

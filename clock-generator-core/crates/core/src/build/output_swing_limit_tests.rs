@@ -530,3 +530,57 @@ fn shared_buffer_schedule_matches_the_recorded_rows_without_using_its_arm_puts()
         }
     }
 }
+
+#[test]
+fn isolated_straight_buffers_still_need_a_bound_on_actual_hand_phases() {
+    let graph: crate::config::OutputLines = serde_json::from_value(serde_json::json!({
+        "copies": 2,
+        "lines": [
+            {"id": "upstream buffer", "length": 256},
+            {"id": "downstream buffer", "length": 256},
+            {"id": "upstream main", "length": 256, "feeds": "downstream main"},
+            {"id": "downstream main", "length": 1280, "feeds": "loader"},
+            {"id": "loader", "length": 128, "end": "loader"}
+        ],
+        "side_loads": [
+            {"sender": "upstream buffer", "receiver": "upstream main", "side": "downstream", "onto": "belt"},
+            {"sender": "downstream buffer", "receiver": "downstream main", "side": "downstream", "onto": "belt"}
+        ],
+        "splitters": [],
+        "drops": [
+            {"copy": 1, "inserter": 2, "line": "upstream buffer", "spot": 128},
+            {"copy": 2, "inserter": 2, "line": "downstream buffer", "spot": 128}
+        ],
+        "terminal_lanes": [{"belt": 1, "lane": 1, "physical": 1, "line": "loader"}],
+        "fallbacks": []
+    })).unwrap();
+    let graph = graph.decoded().unwrap();
+
+    // The same period and geometry, with either simultaneous first
+    // attempts or one copy's full hands ready eight ticks later.
+    let replay = |offset: i64| {
+        let (mut belt, _) = replay_output_lines(&graph).unwrap();
+        belt.hands.add_drop(0, 1);
+        belt.hands.add_drop(1, 2);
+        belt.record_evidence(&[(0, 2, 1), (1, 2, 2)]);
+        let mut held = [0.0; 2];
+        for tick in 0..200 {
+            for (arm, hand) in held.iter_mut().enumerate() {
+                let first = 12 + if arm == 0 { 0 } else { offset };
+                if tick >= first && (tick - first) % 40 == 0 {
+                    assert_eq!(*hand, 0.0);
+                    *hand = 16.0;
+                }
+                if *hand > 0.0 && belt.try_place_held(arm, (arm + 1) as i64, tick, *hand, 4.0) {
+                    *hand -= 4.0;
+                }
+            }
+        }
+        belt.hand_records(200)
+    };
+
+    let aligned = replay(0);
+    assert!(aligned.iter().any(|hand| hand.copy == 2 && hand.held.is_some()));
+    let offset = replay(8);
+    assert!(offset.iter().all(|hand| hand.queued.is_none() && hand.held.is_none()), "{offset:?}");
+}

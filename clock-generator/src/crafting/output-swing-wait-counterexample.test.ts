@@ -3,6 +3,7 @@ import { parseConfig } from "../config/loader";
 import { verdictWithCopies } from "./copies-verdict";
 import { clockFromWindows } from "./generate-blueprint";
 import { quiet } from "./generate-blueprint-test-helpers";
+import { outputSwingLimitOf } from "./plan/output-swing-limit";
 import { copiesSpanOf, ladderInputsOf } from "./shared-lane-verdict";
 
 it("can judge zero wait on shared buffers whose downstream inserters miss free-cadence puts", async () => {
@@ -43,6 +44,7 @@ it("can judge zero wait on shared buffers whose downstream inserters miss free-c
             fallbacks: [],
         },
     }));
+    expect(outputSwingLimitOf(config)).toBeUndefined();
     const repeated = (start: number, end: number) => [0, 64, 128, 192].map(offset => ({ start: start + offset, end: end + offset }));
     const windows = {
         "inserter:1": repeated(1, 63),

@@ -13,7 +13,7 @@ export interface PickRule {
 }
 
 /** The fields of a clock the recommendation is worked out from, so the tests need not build a whole view */
-type PickableClock = Pick<ClockAlternativeView, 'id' | 'verdict' | 'ranking' | 'beltLabel' | 'deadlockRisk' | 'inserterWindowCount'> & Partial<Pick<ClockAlternativeView, 'checkedLanes'>> & {
+type PickableClock = Pick<ClockAlternativeView, 'id' | 'verdict' | 'ranking' | 'beltLabel' | 'deadlockRisk' | 'inserterWindowCount'> & Partial<Pick<ClockAlternativeView, 'checkedLanes' | 'outputSwingQualified'>> & {
     assessment: Pick<ClockAlternativeView['assessment'], 'items_per_second'> & Partial<Pick<ClockAlternativeView['assessment'], 'start_dependence' | 'disturbance_trial' | 'shared_lane_losses'>>;
     /** What the rate counts, which the sentences say in their words: none is the item made */
     counts?: TargetCounts;
@@ -123,11 +123,12 @@ export function pickRuleOf(config: Config): PickRule {
  * Index of the clock the selection rule picks from `alternatives`: what the engine selects for the same clocks, worked
  * out with its own function over one run. Null when there are none.
  */
-export function recommendedIndexOf(alternatives: Pick<PickableClock, 'ranking'>[]): number | null {
+export function recommendedIndexOf(alternatives: Pick<PickableClock, 'ranking' | 'outputSwingQualified'>[]): number | null {
     if (alternatives.length === 0) {
         return null;
     }
-    return combineClockAlternativeRuns([{ signature: 'recommended', alternatives }], it => it.ranking).selected_index;
+    const ranked = combineClockAlternativeRuns([{ signature: 'recommended', alternatives }], it => it.ranking);
+    return ranked.order.find(index => alternatives[index].outputSwingQualified === true) ?? ranked.selected_index;
 }
 
 /**
@@ -146,7 +147,8 @@ export function recommendationReason(
     if (!pick) {
         return '';
     }
-    const reason = reasonOf(alternatives, pick, start);
+    const contenders = pick.outputSwingQualified === true ? alternatives.filter(clock => clock.outputSwingQualified === true) : alternatives;
+    const reason = reasonOf(contenders, pick, start);
     if (final) {
         return reason;
     }

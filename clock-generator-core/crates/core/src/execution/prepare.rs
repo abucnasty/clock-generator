@@ -83,7 +83,16 @@ pub(super) fn prepared_with(build: &config::Build, input: &RunInput, tell: &mut 
         backpressure_ticks = Some(ticks);
         Ok(crafts)
     };
-    let plan = plan::plan_of(&build.plan_build(), &setpoint, &overrides, &crafts, fractional_swings, &mut backpressure)?;
+    let plan_build = build.plan_build();
+    if !fractional_swings && (overrides.terminal_swing_count.is_none() || input.options.internal_terminal_swing_count == Some(true)) {
+        if let Some(wait) = input.options.output_swing_wait {
+            overrides.output_swing_limit = crate::build::output_belt::swing_limit::output_swing_limit(input.config, &plan_build, &setpoint)
+                .map(|limit| (limit, wait));
+            overrides.internal_terminal_swing_count = overrides.output_swing_limit.is_some()
+                && input.options.internal_terminal_swing_count == Some(true);
+        }
+    }
+    let plan = plan::plan_of(&plan_build, &setpoint, &overrides, &crafts, fractional_swings, &mut backpressure)?;
     Ok(Prepared { ticks: Some(ticks), backpressure_ticks, plan, planned: Some((planned, labels)) })
 }
 
