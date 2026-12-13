@@ -13,8 +13,22 @@ import { transitionsOf } from "../sequence/compact-history";
  * `withWindowsLengthened` in clock.ts.
  */
 
+/** Whole-tick windows with the two pieces of a wrap treated as one window starting before tick zero. */
+export function wholeTickWindowsOf(ranges: readonly OpenRange[], period: number): { start: number; ticks: number }[] {
+    const sorted = [...ranges].sort((a, b) => a.start_inclusive - b.start_inclusive);
+    const last = sorted[sorted.length - 1];
+    const wraps = sorted.length > 1 && sorted[0].start_inclusive === 0 && last.end_inclusive === period - 1;
+    const windows = (wraps ? sorted.slice(1, -1) : sorted)
+        .map(range => ({ start: range.start_inclusive, ticks: range.end_inclusive - range.start_inclusive + 1 }));
+    if (wraps) {
+        windows.push({ start: last.start_inclusive, ticks: period - last.start_inclusive + sorted[0].end_inclusive + 1 });
+    }
+    return windows;
+}
+
 /**
- * Every window of the inserters named lengthened at its end by `padding` ticks, up to the end of the window cycle. On a
+ * Every window of the inserters named lengthened at its end by `padding` ticks, up to the end of the window cycle. Negative
+ * padding shortens a whole-tick window at its closing edge, dropping windows that cover no ticks. On a
  * p/q-tick window cycle a padded window covers its ticks and the padding in every window cycle (`withWindowsLengthened`),
  * unless `in_positions` is false: then its end moves by the padding, as on a whole-tick window cycle.
  */
@@ -31,6 +45,14 @@ export function paddedWindows(
     for (const key of padded_ids) {
         const ranges = windows.get(key);
         if (ranges === undefined) {
+            continue;
+        }
+        if (padding < 0 && Number.isInteger(window_cycle_ticks)) {
+            const trimmed = wholeTickWindowsOf(ranges, window_cycle_ticks).flatMap(({ start, ticks }) => {
+                const remaining_ticks = ticks + padding;
+                return remaining_ticks > 0 ? OpenRange.wrappedFromStartAndDuration(start, remaining_ticks, window_cycle_ticks) : [];
+            });
+            result.set(key, OpenRange.reduceRanges(trimmed));
             continue;
         }
         if (step !== null && step !== 1) {

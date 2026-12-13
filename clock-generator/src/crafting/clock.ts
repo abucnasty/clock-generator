@@ -276,6 +276,9 @@ function withWindowTicks(
     const most = Math.floor(window_cycle_ticks + 1e-9);
     const made = windowsOf(ranges, window_cycle, step).flatMap(window => {
         const ticks = Math.min(ticksOf(window.ticks), most);
+        if (ticks <= 0) {
+            return [];
+        }
         const range = windowOfTicks(0, ticks, window_cycle);
         if (carry_over || window.wraps) {
             return rotateRanges([range], window.start, window_cycle_ticks);

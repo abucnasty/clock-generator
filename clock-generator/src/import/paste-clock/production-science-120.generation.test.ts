@@ -48,9 +48,8 @@ describe("a pasted blueprint of the production science 120 sample", () => {
         expect(run.summary).not.toBeNull();
     });
 
-    it("selects a clock that is not the record's, in the way moves.json says", () => {
-        expect(MOVES[BUILD], "moves.json has no entry for this build").toBeDefined();
-        expect(run.comparison?.state, run.comparison?.differences.join("; ")).toBe("moved");
-        expect(run.direction).toBe(MOVES[BUILD].direction);
+    it("selects the record's clock under the entity id map", () => {
+        expect(MOVES[BUILD], "moves.json has an entry for a build that is not moved").toBeUndefined();
+        expect(run.comparison?.state, run.comparison?.differences.join("; ")).toBe("equal under the id map");
     });
 });

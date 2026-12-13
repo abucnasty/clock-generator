@@ -41,7 +41,7 @@ import { primitiveRoundRobinPollingConfigSupported } from "./candidates/round-ro
 import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS, swingCountsListed } from "./planner/window-cycles";
 import { secondaryPlanningCountOf, verificationPlanningConfigOf, withSecondaryPlanningProvenance, type SecondaryPlanningCount } from "./round-robin-polling-primitive-policy";
 import { isFluidSetpoint } from "../config/setpoint-check";
-import { collectingParts, coordinatedSourcesInputOf, type CheckedGroupedPart, type CoordinatedSourcesInput, type CoordinatedSourcesPart } from "./candidates/coordinated-sources-parts";
+import { collectingParts, coordinatedSourcesInputOf, type CheckedGroupedPart, type CoordinatedSourcesInput, type CoordinatedSourcesPart, type WiderCompositionRun } from "./candidates/coordinated-sources-parts";
 import { coordinatedSourcesClock, onWindowCycles, withNotAdmitted, type NotAdmittedPart } from "./candidates/coordinated-sources";
 import { BlueprintGenerationResult, clockedByConfig, GenerateClockOptions, SimulationStabilityCheck, fractionalStartOf, fractionalSwingsOf, unclockedRun } from "./plan/unclocked-run";
 import { plannedTerminalSwingCount, plannedWithFractionalSwings } from "./sequence/cycle/output-cycle";
@@ -53,7 +53,7 @@ import { outputWitnessClock, witnessRefusal } from "./plan/takt-output-witness";
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible, taktWitnessTaskOf } from "./takt-witness-task";
 import { TaktOutputHandsError } from "./plan/takt-output-hands";
 import { madeCompositionEvent, notMadeEvent, resultEvents } from "./maker-log-events";
-import { clockCost, ClockRanking, combineClockAlternativeRuns, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, searchesToRun, searchesAreNeeded, stableClockOnOffer, type StableClockOnOffer } from "./rank";
+import { clockCost, ClockRanking, combineClockAlternativeRuns, costKey, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, searchesToRun, searchesAreNeeded, stableClockOnOffer, type StableClockOnOffer } from "./rank";
 import { TargetProductionRate } from "./target-production-rate";
 import { loopStockBoundOf } from "./candidates/loop-stock-bound";
 import { AsBuiltStabilityCheck, DisturbanceTrialAssessment, disturbanceTrialOf, disturbanceTrialVerdictOf, ClockAssessment, ClockVerdict, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, fractionalSwingsChangeChecksOf, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withSettledOutput } from "./trial";
@@ -179,6 +179,8 @@ export interface ClockAlternativeRun<T = ClockAlternative> {
      * ways of the constructions it ran. Absent on a run that made none.
      */
     parts?: CoordinatedSourcesPart[];
+    /** The full-room clock kept for checking whether a composition lost a better clock. */
+    wider_composition?: WiderCompositionRun;
     /**
      * Set on a run that made a clock another run assesses, and so lists nothing (`assessed` of `runAlternativeOf`): whether
      * that clock's own check held. The confirmation cut's redo reads it (`madeUnderConfirmationCut`).
@@ -275,6 +277,7 @@ export interface AlternativeDefinition {
     /** The effective LCM a longer repeat was planned at. */
     repeat_lcm?: number;
     run: () => BlueprintGenerationResult;
+    run_wider?: () => BlueprintGenerationResult;
     /** The config its clock is planned on, where that is not the one the alternatives are made for */
     planned_on?: Config;
     /** One of the four searches: it makes its clock by trying many, which takes most of the time of a generation */
@@ -736,6 +739,17 @@ function alternativeDefinitionsFor(
         }];
     }
     const observed_windows_over_limit = observedWindowCycleExceedsLimit(context.window_cycle_ticks);
+    const observedWindows = (options: GenerateClockOptions) =>
+        generateClockWithSwingBackoff(base_config, options, (swings_config, trial_options) => timeStudyWindowsClock(swings_config, trial_options, "always"));
+    const movedSwing = (options: GenerateClockOptions) => {
+        // One search at the planned swing count. Swing backoff would repeat it at every lower count.
+        const result = timeStudyWindowsClock(base_config, options, "moved_output_swing");
+        if (result.search?.kind !== "moved output swing" || result.search.picked === null) {
+            throw new CodedError("no moved output swing passes the clock-only check", reasonOf("no_search_pick", { search: "moved_output_swing" }));
+        }
+        return result;
+    };
+    const wider = { ...quiet, time_study_hand_room_outside: true };
     return [
         ...(context.fractional_is_primary === true ? [] : [{
             id: "fractional",
@@ -766,7 +780,8 @@ function alternativeDefinitionsFor(
                 + `one per craft, so its inserters usually have more enable windows than in ${TAKT_BATCHES}, which groups several swings into one enable window. An inserter between two machines that waits at `
                 + "its source for a full hand gets short, evenly spaced enable windows instead when they stay stable, so it grabs a hand "
                 + "that is already there rather than staying enabled while the machine crafts.",
-            run: () => generateClockWithSwingBackoff(base_config, quiet, (swings_config, options) => timeStudyWindowsClock(swings_config, options, "always")),
+            run: () => observedWindows(quiet),
+            run_wider: () => observedWindows(wider),
             search: true,
         }]),
         ...(observed_windows_over_limit ? [] : [{
@@ -777,14 +792,8 @@ function alternativeDefinitionsFor(
                 + "tried at positions a craft apart and every other inserter's enable windows are observed again for each; a position "
                 + "whose neighbours work too is used, the smallest move of those. Only offered when the window cycle has more than one "
                 + "output swing and a moved swing passes the clock-only check.",
-            run: () => {
-                // one search at the planned swing count; backing off would repeat it for every lower count
-                const result = timeStudyWindowsClock(base_config, quiet, "moved_output_swing");
-                if (!(result.search?.kind === "moved output swing" && result.search.picked !== null)) {
-                    throw new CodedError("no moved output swing passes the clock-only check", reasonOf("no_search_pick", { search: "moved_output_swing" }));
-                }
-                return result;
-            },
+            run: () => movedSwing(quiet),
+            run_wider: () => movedSwing(wider),
             search: true,
         }]),
         {
@@ -942,6 +951,12 @@ type VerificationAssessment = DisturbanceTrialAssessment & Pick<ClockAssessment,
     wake_ups_from_starts?: WakeUpsFromStarts | null;
 };
 
+/** A clock already assessed by another task can still be needed for the hand room comparison. */
+interface HandRoomComparison {
+    assess_merged: (result: BlueprintGenerationResult) => boolean;
+    alternative?: ClockAlternative;
+}
+
 /**
  * A sentence for an alternative's description about its wake-ups from more than one start, on a build with a loop, whose
  * wake-ups depend on the start: the mean it is ranked by, the cold start's figure and the range.
@@ -976,8 +991,70 @@ function runAlternative(
     on_not_made?: (clock: NotMadeClock) => void,
     settle_unstable?: boolean,
 ): ClockAlternativeTaskResult {
+    const run_wider = definition.run_wider;
+    if (run_wider === undefined) {
+        return runWithParts(definition, config, logger, report, assessed, verification_cache, on_not_made, settle_unstable);
+    }
+    const check = (trial: AlternativeDefinition, assess_merged: HandRoomComparison["assess_merged"]) => {
+        const comparison: HandRoomComparison = { assess_merged };
+        const not_made: NotMadeClock[] = [];
+        const { value, events } = heldMakerLog(() => runWithParts(trial, config, logger, report, assessed, verification_cache,
+            on_not_made && (clock => not_made.push(clock)), settle_unstable, comparison));
+        return { value, compared: comparison.alternative, keep: () => {
+            events.forEach(event => emitMakerLog(() => event));
+            not_made.forEach(clock => on_not_made?.(clock));
+        } };
+    };
+    const roomInside = (result: BlueprintGenerationResult) => result.derived_clock_windows?.hand_room_inside === true;
+    const tight = check(definition, roomInside);
+    const narrowed_run = tight.value.run;
+    const narrowed = narrowed_run?.alternatives[0] ?? tight.compared;
+    if (!narrowed_run || !narrowed || !roomInside(narrowed.result)) {
+        tight.keep();
+        return tight.value;
+    }
+    const wide = check({ ...definition, run: run_wider }, () => true);
+    const baseline = wide.value.run;
+    const original = baseline?.alternatives[0] ?? wide.compared;
+    if (original && regressesAgainst(narrowed, original)) {
+        wide.keep();
+        return wide.value;
+    }
+    tight.keep();
+    if (narrowed_run.merged_away || !baseline || baseline.signature === narrowed_run.signature || !original) return tight.value;
+    // The wider clock's windows are still a fallback for composition even when another task lists that clock.
+    const planned_on = definition.repeat_lcm === undefined ? config : definition.planned_on ?? config;
+    const { signature, parts, alternatives } = wide.compared === undefined ? baseline
+        : withParts({ ...baseline, alternatives: [original] }, planned_on, []);
+    return { ...tight.value, run: { ...narrowed_run, wider_composition: {
+        signature, parts, alternatives: alternatives.map(({ id, strategy, ranking }) => ({ id, strategy, ranking })),
+    } } };
+}
+
+function regressesAgainst(narrowed: ClockAlternative, wider: ClockAlternative): boolean {
+    const { assessment: before } = wider;
+    const { assessment: after } = narrowed;
+    return (before.holds && !after.holds)
+        || (wider.verdict === "stable" && narrowed.verdict !== "stable")
+        || (wider.verdict === "no recovery" && narrowed.verdict === "unstable")
+        || (before.disturbance_trial?.survives === true && after.disturbance_trial?.survives !== true)
+        || ((before.shared_lane_losses?.length ?? 0) === 0 && (after.shared_lane_losses?.length ?? 0) > 0)
+        || costKey(narrowed.ranking) > costKey(wider.ranking);
+}
+
+function runWithParts(
+    definition: AlternativeDefinition,
+    config: Config,
+    logger: Logger,
+    report?: (detail: string) => void,
+    assessed?: ReadonlySet<string>,
+    verification_cache?: Map<string, VerificationAssessment>,
+    on_not_made?: (clock: NotMadeClock) => void,
+    settle_unstable?: boolean,
+    comparison?: HandRoomComparison,
+): ClockAlternativeTaskResult {
     const { value: made, parts, checked_grouped_parts } = collectingParts(() => {
-        const run = runAlternativeOf(definition, config, logger, report, assessed, verification_cache, on_not_made, settle_unstable);
+        const run = runAlternativeOf(definition, config, logger, report, assessed, verification_cache, on_not_made, settle_unstable, comparison);
         if (run === null) return run;
         const per_hand = perHandRun(definition, run, config, logger, report, assessed, verification_cache, settle_unstable);
         const with_per_hand = per_hand === null ? run : { ...run, also: [...(run.also ?? []), per_hand] };
@@ -1202,6 +1279,7 @@ export function runAlternativeOf(
      * clock does not hold (the primary's own run: where it does not hold itself).
      */
     settle_unstable?: boolean,
+    comparison?: HandRoomComparison,
 ): ClockAlternativeRun | null {
     const copies = config.setpoint.copies ?? 1;
     let result: BlueprintGenerationResult;
@@ -1229,10 +1307,14 @@ export function runAlternativeOf(
     const merged = assessed?.has(signature) === true;
     const originally_held = holds(result);
     // A site search still needs recovery evidence for a shortened confirmation, even if it merges away the clock.
-    const list = (alternative: ClockAlternative): ClockAlternativeRun => merged
-        ? { signature, alternatives: [], merged_away: mergedClockCheck(originally_held, alternative) }
-        : { signature, alternatives: [alternative] };
-    if (merged && (!originally_held || result.stability_check.as_built?.confirmation_cut === undefined)) {
+    const check_merged = originally_held && result.stability_check.as_built?.confirmation_cut !== undefined;
+    const compare_merged = merged && comparison?.assess_merged(result) === true;
+    const list = (alternative: ClockAlternative): ClockAlternativeRun => {
+        if (!merged) return { signature, alternatives: [alternative] };
+        if (compare_merged && comparison) comparison.alternative = alternative;
+        return { signature, alternatives: [], merged_away: mergedClockCheck(originally_held, check_merged ? alternative : undefined) };
+    };
+    if (merged && !check_merged && !compare_merged) {
         return { signature, alternatives: [], merged_away: { holds: originally_held } };
     }
     const entity_registry = createEntityRegistryFromConfig(config);
@@ -1869,8 +1951,29 @@ export function runCoordinatedSourcesTask(
 ): ClockAlternativeRun | null {
     return withRunMemo(() => withBuildFeeders(given, () => {
         const config = withoutOutsideSupply(given);
-        return withBuildRegions(regions ?? currentBuildRegions() ?? buildRegionsOf(config), () => coordinatedSourcesOnWindowCycles(config, input, options, assessed_signatures));
+        return withBuildRegions(regions ?? currentBuildRegions() ?? buildRegionsOf(config), () => composeWithHandRoomFallback(config, input, options, assessed_signatures));
     }));
+}
+
+function composeWithHandRoomFallback(config: Config, input: CoordinatedSourcesInput, options: GenerateClockOptions,
+    assessed_signatures: readonly string[]): ClockAlternativeRun | null {
+    if (input.wider === undefined) return coordinatedSourcesOnWindowCycles(config, input, options, assessed_signatures);
+    const compose = (trial: CoordinatedSourcesInput) => {
+        const not_made: NotMadeClock[] = [];
+        const { value, events } = heldMakerLog(() => coordinatedSourcesOnWindowCycles(config, trial, {
+            ...options, on_not_made: options.on_not_made && (clock => not_made.push(clock)),
+        }, assessed_signatures));
+        return { value, keep: () => {
+            events.forEach(event => emitMakerLog(() => event));
+            not_made.forEach(clock => options.on_not_made?.(clock));
+            return value;
+        } };
+    };
+    const tight = compose(input);
+    const wide = compose(input.wider);
+    const narrowed = tight.value?.alternatives[0];
+    const original = wide.value?.alternatives[0];
+    return original && (!narrowed || regressesAgainst(narrowed, original)) ? wide.keep() : tight.keep();
 }
 
 function coordinatedSourcesOnWindowCycles(

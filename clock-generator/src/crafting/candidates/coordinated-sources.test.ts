@@ -4,6 +4,7 @@ import { CoordinatedSourcesNotApplicable, localChoiceFromStarts, localChoiceStar
 import { EntityRouteError } from "../enable-control-router";
 import { collectingParts, offerPart, partKey, partsWanted, coordinatedSourcesInputOf, type CoordinatedSourcesPart } from "./coordinated-sources-parts";
 import type { ClockStrategy } from "../clock-strategy";
+import { withMakerLog, type MakerLogEvent } from "../maker-log";
 
 const window = (start: number, end: number) => ({ start, end });
 
@@ -233,6 +234,19 @@ describe("the input of the per-branch clock", () => {
 
     it("keeps the recommended clock though it is not stable", () => {
         expect(coordinatedSourcesInputOf([{ parts: [stable, unstable] }], ["swings-2"]).parts.map(it => it.name)).toEqual(["planned-belt-slack", "swings-2"]);
+    });
+
+    it("logs an excluded part once when it also builds the wider input", () => {
+        const wider = { ...stable, windows: { "inserter:1": [window(0, 5)] } };
+        const events: MakerLogEvent[] = [];
+        const input = withMakerLog(event => events.push(event), () => coordinatedSourcesInputOf([
+            { parts: [unstable] },
+            { parts: [stable], wider_composition: { signature: "wider", parts: [wider], alternatives: [] } },
+        ], ["planned-belt-slack"]));
+        expect(input.wider?.parts).toEqual([wider]);
+        expect(events.filter(event => event.event === "part")).toEqual([
+            expect.objectContaining({ part: "swings-2", outcome: "excluded" }),
+        ]);
     });
 
     it("composes on the window cycles of the recommended clock and the next best-ranked stable clock, one a window cycle, none longer, at most two", () => {

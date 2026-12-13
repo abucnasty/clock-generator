@@ -6,7 +6,8 @@ import {loadConfigFromFile, parseConfig} from "../config/loader";
 import {withUnstatedLaneEnds} from "../entities/traits/lane-ends";
 import {EnableControlMode, type Config} from "../config/schema";
 import {Duration} from "../data-types";
-import {planClockAlternatives, runClockAlternativeTask, runTaktWitnessTask} from "./alternatives";
+import {generateClockAlternatives, planClockAlternatives, runClockAlternativeTask, runClockAlternativeTaskWithParts, runTaktWitnessTask} from "./alternatives";
+import * as timeStudy from "./candidates/time-study-windows";
 import {combineClockAlternativeRuns} from "./rank";
 import {TAKT_WITNESS_MAKER, taktWitnessTaskOf} from "./takt-witness-task";
 import {quiet} from "./generate-blueprint-test-helpers";
@@ -191,6 +192,93 @@ describe("the primary window cycle limit for observed windows", () => {
     });
 });
 
+
+describe("merging observed clocks after the hand room comparison", () => {
+    const task = "derived";
+    const search_options = { ...options, confirmation_cut: false as const };
+
+    async function observedPair(cost_change: number) {
+        const sample = await loadConfigFromFile(ConfigPaths.ELECTRIC_FURNACE_20);
+        const config = { ...sample, overrides: { ...sample.overrides, search_for_fewer_wake_ups: true } };
+        const { context } = planClockAlternatives(config, search_options);
+        const wide_result = runClockAlternativeTask(config, context, task,
+            { ...search_options, time_study_hand_room_outside: true })!.alternatives[0].result;
+        const as_built = wide_result.stability_check.as_built!;
+        const tight_result = {
+            ...wide_result,
+            derived_clock_windows: { ...wide_result.derived_clock_windows!, hand_room_inside: true as const },
+            stability_check: { ...wide_result.stability_check, as_built: {
+                ...as_built, wake_ups: { ...as_built.wake_ups!,
+                    wake_ups_per_minute: as_built.wake_ups!.wake_ups_per_minute + cost_change },
+            } },
+        };
+        const make = timeStudy.timeStudyWindowsClock;
+        const spy = vi.spyOn(timeStudy, "timeStudyWindowsClock").mockImplementation((given, opts, mode) =>
+            mode !== "always" ? make(given, opts, mode) : opts?.time_study_hand_room_outside ? wide_result : tight_result);
+        const run = (assessed_signatures: string[] = []) =>
+            runClockAlternativeTaskWithParts(config, context, task, search_options, assessed_signatures).run!;
+        const wide = () => runClockAlternativeTask(config, context, task,
+            { ...search_options, time_study_hand_room_outside: true })!;
+        return { config, run, wide, spy };
+    }
+
+    it("merges the wider clock it keeps when it costs fewer wake-ups and was assessed already", async () => {
+        const { run, wide, spy } = await observedPair(1);
+        try {
+            const baseline = wide();
+            expect(run().signature).toBe(baseline.signature);
+            expect(run([baseline.signature])).toEqual({
+                signature: baseline.signature, alternatives: [], merged_away: { holds: baseline.alternatives[0].assessment.holds },
+            });
+        } finally {
+            spy.mockRestore();
+        }
+    });
+
+    it("uses the wider clock's parts when it was assessed already and the tighter clock improves on it", async () => {
+        const { run, wide, spy } = await observedPair(-1);
+        try {
+            const baseline = wide();
+            const unmerged = run();
+            expect(unmerged.signature).not.toBe(baseline.signature);
+            const worker = run([baseline.signature]);
+            expect(worker.signature).toBe(unmerged.signature);
+            expect(worker.wider_composition).toEqual({
+                signature: baseline.signature, parts: baseline.parts,
+                alternatives: baseline.alternatives.map(({ id, strategy, ranking }) => ({ id, strategy, ranking })),
+            });
+        } finally {
+            spy.mockRestore();
+        }
+    });
+
+    it("lists a better wider clock even when the tighter clock was assessed already", async () => {
+        const { config, run, wide, spy } = await observedPair(1);
+        try {
+            const baseline = wide();
+            const make = spy.getMockImplementation()!;
+            // Read the tighter signature before enabling the comparison against the wider clock.
+            spy.mockImplementation((given, opts, mode) => {
+                if (mode === "always" && opts?.time_study_hand_room_outside) throw new Error("no wider clock");
+                return make(given, opts, mode);
+            });
+            const tight = run();
+            spy.mockImplementation(make);
+            expect(tight.signature).not.toBe(baseline.signature);
+            const worker = run([tight.signature]);
+            expect(worker.signature).toBe(baseline.signature);
+            expect(worker.merged_away).toBeUndefined();
+            const node = generateClockAlternatives(config, search_options).alternatives.find(clock => clock.maker === task);
+            expect(node).toBeDefined();
+            expect(worker.alternatives[0]).toMatchObject({
+                id: node!.id, verdict: node!.verdict, ranking: node!.ranking,
+                result: { clock_windows: node!.result.clock_windows, derived_clock_windows: node!.result.derived_clock_windows },
+            });
+        } finally {
+            spy.mockRestore();
+        }
+    });
+});
 
 describe("the final timed-output task", () => {
     it("is absent from the plan and considers every shipped listing, including a later listing from the same run", async () => {

@@ -125,7 +125,8 @@ export async function generate(config: Config, given?: CoreAssets, generations =
                 ...(incumbent !== undefined && { confirmationCut: { incumbent,
                     stableSignatures: [...new Set(before.flatMap(it => it !== null && it.alternatives.length > 0 && listsOnlyStable(it) ? [it.signature] : []))] } }),
                 ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(runs.map(it => it === null ? null : {
-                    parts: it.parts, alternatives: it.alternatives.flatMap(({ id, strategy }) => strategy === undefined ? [] : [{ id, strategy }]) }),
+                    signature: it.signature, parts: it.parts, wider_composition: it.wider_composition,
+                    alternatives: it.alternatives.flatMap(({ id, strategy, ranking }) => strategy === undefined ? [] : [{ id, strategy, ranking }]) }),
                 ranked.order.map(at => ranked.alternatives[at].id), compositionParts) }),
                 ...(task.region_layer === true && { regionLayer: { regions: planned.context.regions!, recommended: { id: so_far.id, wake_ups: so_far.assessment.wake_ups_per_minute,
                     window_cycle_ticks: so_far.simulationDurationTicks, windows: so_far.clockWindows } } }),

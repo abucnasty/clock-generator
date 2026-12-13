@@ -274,8 +274,10 @@ function confirmationCutFor(generation: Generation, task: ClockAlternativeTask, 
 function withStrategies(run: ClockAlternativeRunView | null): Parameters<typeof coordinatedSourcesInputOf>[0][number] {
     if (run === null) return null;
     return {
+        signature: run.signature,
         parts: run.parts,
-        alternatives: run.alternatives.flatMap(({ id, strategy }) => strategy === undefined ? [] : [{ id, strategy }]),
+        wider_composition: run.wider_composition,
+        alternatives: run.alternatives.flatMap(({ id, strategy, ranking }) => strategy === undefined ? [] : [{ id, strategy, ranking }]),
         also: run.also?.map(withStrategies).filter(also => also !== null),
     };
 }

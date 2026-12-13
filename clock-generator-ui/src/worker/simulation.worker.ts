@@ -229,7 +229,8 @@ function toRunView(run: ClockAlternativeRun | null, config: Config): ClockAltern
     // the same clock made with shared windows, listed after it
     const also = run.also?.flatMap(it => toRunView(it, config) ?? []);
     // the clocks the run made, for the per-branch clock that is made from them
-    return { signature: run.signature, alternatives, ...(also?.length ? { also } : {}), ...(run.parts !== undefined && { parts: run.parts }) };
+    return { signature: run.signature, alternatives, ...(also?.length ? { also } : {}), ...(run.parts !== undefined && { parts: run.parts }),
+        ...(run.wider_composition !== undefined && { wider_composition: run.wider_composition }) };
 }
 
 /** Runs one plan or task with streamed logs and progress; errors are posted instead of thrown */

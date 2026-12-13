@@ -113,20 +113,20 @@ describe("generateClockForConfig", () => {
             expect(entityRouteProblems(config, result, "planned")).toEqual([]);
         });
 
-        // From the staged start (empty machines, the clock at its tick 0) every padding tried passes, so the search
-        // picks the first one that has a passing neighbour: 1 tick. The state that needed 0 ticks existed only from the
-        // prepared build.
-        it("derives windows with 1 tick of padding: from the staged start every padding tried passes", () => {
+        // From the staged start the planned output windows fail the padding search. The evenly spaced output
+        // windows hold with zero padding, including both neighbours of that setting.
+        it("derives windows with zero padding after evenly spacing the output swings", () => {
             const result = generateClockForConfig({
                 ...config,
                 overrides: { ...config.overrides, derive_clock_windows: true },
             }, { logger: quiet });
-            expect(result.derived_clock_windows).toMatchObject({ succeeded: true, kept_planned_windows: false, end_padding_ticks: 1 });
+            expect(result.derived_clock_windows).toMatchObject({ succeeded: true, kept_planned_windows: false, end_padding_ticks: 0 });
             expect(result.stability_check.holds).toBe(true);
-            expect(result.search).toMatchObject({ kind: "padding", picked: { row: 1, setting: 1 } });
+            expect(result.search).toMatchObject({
+                kind: "padding", picked: { row: 1, setting: 0 },
+                candidates: [-1, 0, 1].map(setting => ({ row: 1, setting, holds: true })),
+            });
             expect(entityRouteProblems(config, result, "derived")).toEqual([]);
-            expect(result.search!.candidates.find(candidate => candidate.setting === 0)!.holds).toBe(true);
-            expect(result.search!.candidates.find(candidate => candidate.setting === 2)!.holds).toBe(true);
         });
     });
 });

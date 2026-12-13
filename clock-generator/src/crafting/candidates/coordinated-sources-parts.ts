@@ -1,7 +1,8 @@
 import type { AlwaysOnReasons } from "../enable-control-router";
 import type { SerializableClockWindows } from "../clock";
 import type { ClockStrategy, StrategyRef } from "../clock-strategy";
-import { emitMakerLog, makerLogOn, reasonOf, type MakerReason } from "../maker-log";
+import { emitMakerLog, heldMakerLog, makerLogOn, reasonOf, type MakerReason } from "../maker-log";
+import { combineClockAlternativeRuns, type ClockRanking } from "../rank";
 
 /**
  * The parts the per-branch clock is composed from (coordinated-sources.ts): every clock the other makers built for the build, with
@@ -60,6 +61,8 @@ export interface CoordinatedSourcesInput {
      */
     window_cycle_ids?: string[];
     parts: CoordinatedSourcesPart[];
+    /** The same composition with full hand room on its time-study alternatives. */
+    wider?: CoordinatedSourcesInput;
 }
 
 /** The most window cycles the per-branch clock is composed on: the recommended clock's and the others' (`windowCycleClocksOf`) */
@@ -140,10 +143,24 @@ export function partKey(part: Pick<CoordinatedSourcesPart, "window_cycle_ticks" 
 const WAY_STRATEGY: StrategyRef = { id: "round_robin_polling", tuning_method: "calculated" };
 
 /** What `coordinatedSourcesInputOf` reads of a run: its parts, the alternatives it lists (for their strategies), and the runs listed after it */
-interface RunWithParts {
+interface CompositionAlternative {
+    id: string;
+    strategy: ClockStrategy;
+    ranking?: ClockRanking;
+}
+
+export interface WiderCompositionRun {
+    signature: string;
     parts?: CoordinatedSourcesPart[];
-    alternatives?: readonly { id: string; strategy: ClockStrategy }[];
+    alternatives: (CompositionAlternative & { ranking: ClockRanking })[];
+}
+
+interface RunWithParts {
+    signature?: string;
+    parts?: CoordinatedSourcesPart[];
+    alternatives?: readonly CompositionAlternative[];
     also?: RunWithParts[];
+    wider_composition?: WiderCompositionRun;
 }
 
 /**
@@ -159,6 +176,24 @@ interface RunWithParts {
 export function coordinatedSourcesInputOf(runs: readonly (RunWithParts | null)[], ranked_ids: readonly string[],
     // The same slots as runs, so checked ways from a refused task take their place in task order.
     refused_parts: readonly (readonly CheckedGroupedPart[] | undefined)[] = []): CoordinatedSourcesInput {
+    const input = compositionInputOf(runs, ranked_ids, refused_parts);
+    if (!runs.some(run => run?.wider_composition !== undefined)) return input;
+    const wider = runs.map(run => run?.wider_composition ?? run);
+    function rankedRun(run: RunWithParts, position: string): WiderCompositionRun & { also?: WiderCompositionRun[] } {
+        return {
+            signature: run.signature ?? position, parts: run.parts,
+            alternatives: (run.alternatives ?? []).flatMap(it => it.ranking === undefined ? [] : [{ ...it, ranking: it.ranking }]),
+            also: run.also?.map((it, index) => rankedRun(it, `${position}:${index}`)),
+        };
+    }
+    const ranked = combineClockAlternativeRuns(wider.map((run, index) => run && rankedRun(run, String(index))), it => it.ranking);
+    const wider_ids = ranked.order.map(index => ranked.alternatives[index].id);
+    const { value } = heldMakerLog(() => compositionInputOf(wider, wider_ids, refused_parts));
+    return { ...input, wider: value };
+}
+
+function compositionInputOf(runs: readonly (RunWithParts | null)[], ranked_ids: readonly string[],
+    refused_parts: readonly (readonly CheckedGroupedPart[] | undefined)[]): CoordinatedSourcesInput {
     const recommended_id = ranked_ids[0];
     const all: CoordinatedSourcesPart[] = [];
     const strategies = new Map<string, StrategyRef>();
