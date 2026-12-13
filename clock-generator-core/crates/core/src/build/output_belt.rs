@@ -1427,6 +1427,16 @@ fn join_of_graph(graph: &OutputLinesGraph, components: &[usize], keep: &[usize],
     Ok(Join { lines, side_loads, splitters, drops, infinite_end_lines })
 }
 
+/// Replay includes every observed line, including components that carry only a scripted stream.
+#[cfg(test)]
+pub(crate) fn replay_output_lines(graph: &OutputLinesGraph) -> Res<(OutputBelt, Vec<String>)> {
+    let components = components_of(graph);
+    let all: Vec<_> = (0..components.iter().copied().max().map_or(0, |last| last + 1)).collect();
+    let join = join_of_graph(graph, &components, &all, &|_, _, at| at as i64 + 1)?;
+    let (belt, _, ids) = model_of(&join, 0)?;
+    Ok((belt, ids))
+}
+
 #[cfg(test)]
 #[path = "output_belt_form_tests.rs"]
 mod form_tests;

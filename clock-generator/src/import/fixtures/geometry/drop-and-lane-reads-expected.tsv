@@ -249,7 +249,7 @@ R085	lane-ends	loader-into-void	0	False	inserter	517	near_lane	1	sidecar	agree
 R085	lane-ends	loader-into-void	0	False	inserter	517	pickup_length	1	sidecar	agree
 R085	lane-ends	loader-into-void	0	False	inserter	517	pickup_layout	side-straight	sidecar	agree
 R085	lane-ends	loader-into-void	0	False	inserter	517	pickup_problem	nil	sidecar	agree
-R085	lane-ends	loader-into-void	0	False	inserter	517	lane_ends	[infinite,infinite]	sidecar	agree
+R085	lane-ends	loader-into-void	0	False	inserter	517	lane_ends	[infinite,infinite]	game	agree
 R086	lane-ends	splitter	0	False	inserter	523	pickup_target	519	game	agree
 R086	lane-ends	splitter	0	False	inserter	523	piece_shape	straight	game	agree
 R086	lane-ends	splitter	0	False	inserter	523	line_length_1	1	game	agree

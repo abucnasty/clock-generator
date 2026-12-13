@@ -8,6 +8,7 @@
 //! the movement; an inserter's drop goes into `put` after it, as a drop of tick t does, and is on its line from the start
 //! of t + 1 before anything moves. The row of tick t is every stack on the lines and in `put`.
 use super::*;
+use crate::contracts::output_lines::OutputLines;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::io::Read;
@@ -54,6 +55,9 @@ struct Fixture {
     ends: Vec<(i64, String, String)>,
     /// For each tick, the stacks as line index and position, flat, sorted by line and position
     rows: Vec<Vec<i64>>,
+    /// The probe's last tick, present on the variable-length Piece 6 recordings.
+    ticks: Option<usize>,
+    output_lines: Option<OutputLines>,
 }
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/tests/game/mechanics/belt-join/core-fixtures");
@@ -171,9 +175,8 @@ fn named(f: &Fixture, row: &[(usize, i64)]) -> Vec<String> {
 
 /// The first tick where the model's row is not the game's: the tick, the game's row and the model's, and the stacks only
 /// the game has and only the model has
-fn first_difference(f: &Fixture) -> Option<String> {
+fn first_difference(f: &Fixture, mut belt: OutputBelt) -> Option<String> {
     let index: HashMap<&str, usize> = f.lines.iter().enumerate().map(|(k, l)| (l.id.as_str(), k)).collect();
-    let mut belt = belt_of(f);
     for (t, game) in f.rows.iter().enumerate() {
         let t = t as i64;
         belt.ends.cuts = f.ends.iter().filter(|e| e.0 == t).map(|e| (index[e.1.as_str()], end_of(&e.2))).collect();
@@ -212,28 +215,89 @@ fn first_difference(f: &Fixture) -> Option<String> {
     None
 }
 
-/// Every kept copy, every tick: the model's stacks are the game's, line and position
+fn graph_difference(f: &Fixture) -> Option<String> {
+    let graph = f.output_lines.as_ref().expect("the fixture has output_lines").decoded().expect("the full graph");
+    let (belt, ids) = crate::build::output_belt::replay_output_lines(&graph).unwrap_or_else(|e| panic!("{}: {e}", f.name));
+    assert_eq!(ids.iter().map(String::as_str).collect::<Vec<_>>(), f.lines.iter().map(|l| l.id.as_str()).collect::<Vec<_>>());
+    first_difference(f, belt)
+}
+
+/// Every kept copy, every tick: the model's stacks are the game's, line and position.
 #[test]
 fn the_model_gives_the_game_rows_of_every_kept_belt_join_copy() {
+    const GRAPH_COPIES: [&str; 6] = [
+        "pck-lane-change-120-north",
+        "pck-lane-change-120-south",
+        "pck-lone-exit-curved",
+        "pck-lone-exit-empty",
+        "pck-r085-loader-void-full",
+        "pck-shared-buffer-14-9-3-busy",
+    ];
     let mut files: Vec<_> = std::fs::read_dir(DIR).expect("the core fixtures").map(|e| e.unwrap().path()).collect();
     files.sort();
-    assert_eq!(files.len(), 34, "the kept copies' fixtures in {DIR}");
+    assert_eq!(files.len(), 56, "all turbo fixtures in {DIR}");
+    let mut legacy = 0;
+    let mut graph_copies = vec![];
     let mut differences = vec![];
-    for file in files {
+    for file in &files {
         assert!(file.to_string_lossy().ends_with(".json.zst"), "{} is not a .json.zst fixture", file.display());
         let mut text = String::new();
-        ruzstd::decoding::StreamingDecoder::new(std::fs::File::open(&file).unwrap())
+        ruzstd::decoding::StreamingDecoder::new(std::fs::File::open(file).unwrap())
             .unwrap_or_else(|e| panic!("{}: {e}", file.display()))
             .read_to_string(&mut text)
             .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
         let f: Fixture = serde_json::from_str(&text).unwrap();
-        assert_eq!(f.rows.len(), 721, "{}: ticks 0 to 720", f.name);
+        assert_eq!(file.file_name().unwrap().to_str().unwrap(), format!("{}.json.zst", f.name));
+        let ticks = if f.name.starts_with("pck-") { f.ticks.expect("the fixture's last tick") } else {
+            legacy += 1;
+            720
+        };
+        assert_eq!(f.rows.len(), ticks + 1, "{}: ticks 0 to {ticks}", f.name);
         assert!(!f.put_ons.is_empty(), "{}: no put-ons", f.name);
-        if let Some(difference) = first_difference(&f) {
+        if let Some(difference) = first_difference(&f, belt_of(&f)) {
             differences.push(difference);
         }
+        if f.output_lines.is_some() {
+            graph_copies.push(f.name.clone());
+            if let Some(difference) = graph_difference(&f) {
+                differences.push(format!("output_lines: {difference}"));
+            }
+        }
     }
-    assert!(differences.is_empty(), "{} of 34 copies differ from the game:\n{}", differences.len(), differences.join("\n"));
+    assert_eq!(legacy, 34, "the original kept copies' fixtures in {DIR}");
+    assert_eq!(graph_copies, GRAPH_COPIES, "fixtures replayed through output_lines");
+    assert!(differences.is_empty(), "{} divergences across {} copies:\n{}", differences.len(), files.len(), differences.join("\n"));
+}
+
+#[test]
+fn output_lines_replays_an_inner_curve_upstream_lane_change() {
+    use serde_json::json;
+
+    let mut fixture: Fixture = serde_json::from_value(json!({
+        "name": "synthetic-lane-change",
+        "lines": [
+            {"id": "send", "length": 106},
+            {"id": "receive", "length": 256, "feeds": "loader"},
+            {"id": "loader", "length": 128, "end": "loader"}
+        ],
+        "side_loads": [{"sender": "send", "receiver": "receive", "point": 188}],
+        "splitters": [],
+        "put_ons": [[0, "send", 7, "after-movement"]],
+        "ends": [],
+        "rows": [[0, 7], [1, 163], [1, 131]],
+        "output_lines": {
+            "copies": 1, "fallbacks": [], "splitters": [], "drops": [], "terminal_lanes": [],
+            "lines": [
+                {"id": "send", "length": 106},
+                {"id": "receive", "length": 256, "feeds": "loader"},
+                {"id": "loader", "length": 128, "end": "loader"}
+            ],
+            "side_loads": [{"sender": "send", "receiver": "receive", "side": "upstream", "onto": "belt"}]
+        }
+    })).unwrap();
+    assert_eq!(graph_difference(&fixture), None);
+    fixture.output_lines.as_mut().unwrap().side_loads.as_mut().unwrap()[0].side = crate::contracts::output_lines::SideLoadSide::Downstream;
+    assert!(graph_difference(&fixture).unwrap().starts_with("synthetic-lane-change tick 1"));
 }
 
 /// The staged build starts with empty output belts, followed by five 352-tick cycles.

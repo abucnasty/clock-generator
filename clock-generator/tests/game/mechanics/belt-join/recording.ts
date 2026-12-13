@@ -3,6 +3,7 @@ import path from "path";
 import zlib from "zlib";
 import { JoinModel, PutOn, TickInput } from "../../../../src/entities/belt/join/join-model";
 import { endLinesOf, JoinCopy, layoutOf, Stream } from "./cases";
+import type { PckCopy } from "./pck-cases";
 
 /** What probe.lua writes of the copies besides their rows (info.json) */
 export interface JoinInfo {
@@ -18,6 +19,26 @@ export interface JoinInfo {
         pieces: { key: string; name: string; lines: number[] }[];
         splitter?: [string, string];
         hand?: number;
+        built?: number;
+        inserters?: {
+            name: string;
+            hand: number;
+            quality: string;
+            override: number;
+            pickup_target: string | false;
+            drop_target: string | false;
+            unpowered_ticks: number[];
+            refills: { t: number; requested: number; inserted: number }[];
+        }[];
+        r085?: {
+            loader_type: string;
+            loader_filters: unknown[];
+            loader_container: string | false;
+            chest_filters: unknown[];
+            remove_unfiltered_items: boolean;
+            loader_line_lengths: number[];
+            chest_item_counts: number[];
+        };
         streams: { line: string; done: number[]; failed: number[] }[];
         actions: { t: number; action: "block" | "release" | "hand"; chest?: [number, number] }[];
     }[];
@@ -36,6 +57,8 @@ export interface KeptCopy {
     name: string;
     factorio: string;
     belt_stack_size: number;
+    belt_tier?: PckCopy["tier"];
+    drop_lines?: string[];
     /** Every line of the copy's pieces and its length */
     lines: [string, number][];
     put_ons: [number, string, number, 0 | 1][];
@@ -50,9 +73,18 @@ const list = <T>(value: T[] | Record<string, never>): T[] => (Array.isArray(valu
 
 export function parseInfo(text: string): JoinInfo {
     const info = JSON.parse(text) as JoinInfo;
-    for (const copy of info.copies) {
+    for (const copy of info.copies = list(info.copies ?? [])) {
         copy.actions = list(copy.actions ?? []);
         for (const s of copy.streams = list(copy.streams ?? [])) { s.done = list(s.done); s.failed = list(s.failed); }
+        if (copy.inserters) for (const arm of copy.inserters = list(copy.inserters)) {
+            arm.refills = list(arm.refills);
+            arm.unpowered_ticks = list(arm.unpowered_ticks);
+        }
+        if (copy.r085) {
+            copy.r085.loader_filters = list(copy.r085.loader_filters);
+            copy.r085.chest_filters = list(copy.r085.chest_filters);
+            copy.r085.chest_item_counts = list(copy.r085.chest_item_counts);
+        }
     }
     info.problems = list(info.problems as never);
     return info;
@@ -79,18 +111,25 @@ export function parseLog(text: string, info: JoinInfo): Map<string, CopyRows> {
 const byLineAndPosition = (a: [string, number], b: [string, number]) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1]);
 
 /** The put-on events of a copy: its script inserts that were done, and on the turned shape the inserter's drops (the first row of each stack on the drop belt) */
-export function putOnsOf(copy: JoinCopy, info: JoinInfo["copies"][number], rows: CopyRows): KeptCopy["put_ons"] {
+/** The explicit drop lanes of Piece 6 and the original turned copy's two candidate lanes. */
+export function dropLinesOf(copy: JoinCopy | PckCopy): string[] {
+    return "inserters" in copy ? copy.inserters.map(arm => arm.dropLine) : copy.hands ? ["8,2/1", "8,2/2"] : [];
+}
+
+export function putOnsOf(copy: JoinCopy | PckCopy, info: JoinInfo["copies"][number], rows: CopyRows): KeptCopy["put_ons"] {
     const spots = new Map<string, Stream>(copy.streams.map(s => [s.line, s]));
     const lengths = new Map(info.pieces.flatMap(p => p.lines.map((length, i): [string, number] => [`${p.key}/${i + 1}`, length])));
     const put_ons: KeptCopy["put_ons"] = [];
     for (const s of info.streams) for (const t of s.done) put_ons.push([t, s.line, spots.get(s.line)!.spot ?? lengths.get(s.line)! - 1, 0]);
-    if (copy.hands) {
+    const dropLines = new Set(dropLinesOf(copy));
+    if (dropLines.size) {
+        const scripted = new Set(put_ons.map(([t, line]) => `${t}:${line}`));
         const seen = new Set<number>();
         rows.forEach((stacks, t) => {
             for (const [line, id, position] of stacks) {
                 if (seen.has(id)) continue;
                 seen.add(id);
-                if (line.startsWith("8,2/") && !put_ons.some(p => p[0] === t && p[1] === line && p[3] === 0)) put_ons.push([t, line, position, 1]);
+                if (dropLines.has(line) && !scripted.has(`${t}:${line}`)) put_ons.push([t, line, position, 1]);
             }
         });
     }
@@ -98,12 +137,13 @@ export function putOnsOf(copy: JoinCopy, info: JoinInfo["copies"][number], rows:
 }
 
 /** What recordings/ keeps of one copy of a run */
-export function keptCopy(copy: JoinCopy, info: JoinInfo, rows: CopyRows): KeptCopy {
+export function keptCopy(copy: JoinCopy | PckCopy, info: JoinInfo, rows: CopyRows): KeptCopy {
     const own = info.copies.find(c => c.name === copy.name)!;
     const lines = own.pieces.flatMap(p => p.lines.map((length, i): [string, number] => [`${p.key}/${i + 1}`, length]));
     const index = new Map(lines.map(([line], i) => [line, i]));
     return {
         name: copy.name, factorio: info.factorio, belt_stack_size: info.belt_stack_size_bonus + 1, lines,
+        ...("tier" in copy && { belt_tier: copy.tier, drop_lines: dropLinesOf(copy) }),
         put_ons: putOnsOf(copy, own, rows),
         ends: own.actions.filter(a => a.action !== "hand").flatMap(a => endLinesOf(a.chest!).map((line): [number, string, "shut" | "loader"] =>
             [a.t, line, a.action === "block" ? "shut" : "loader"])),
@@ -138,12 +178,18 @@ export function inputsOf(put_ons: KeptCopy["put_ons"], ends: KeptCopy["ends"]): 
  * The model fed with a copy's put-ons and end changes, tick by tick, set against its rows: the first tick where a
  * stack's line or position differs, with the stacks only the game has and only the model has; null when every tick agrees.
  */
-export function replay(copy: JoinCopy, kept: KeptCopy): { t: number; game: string[]; model: string[] } | null {
+export function replay(copy: JoinCopy | PckCopy, kept: KeptCopy) {
     const model = new JoinModel(layoutOf(copy));
+    return compareRows(kept, input => {
+        model.tick(input);
+        return model.stacks().map(s => [s.line, s.position]);
+    });
+}
+
+export function compareRows(kept: KeptCopy, tick: (input: TickInput) => [string, number][]): { t: number; game: string[]; model: string[] } | null {
     const inputs = inputsOf(kept.put_ons, kept.ends);
     for (let t = 0; t < kept.rows.length; t++) {
-        model.tick(inputs.get(t) ?? {});
-        const mine = model.stacks().map((s): [string, number] => [s.line, s.position]).sort(byLineAndPosition).map(([l, p]) => `${l}@${p}`);
+        const mine = tick(inputs.get(t) ?? {}).sort(byLineAndPosition).map(([l, p]) => `${l}@${p}`);
         const game = kept.rows[t].map(([line, position]) => `${kept.lines[line][0]}@${position}`);
         if (mine.join() !== game.join()) {
             const m = new Set(mine), g = new Set(game);
