@@ -46,10 +46,15 @@ describe("a whole build of nine identical assemblers, clocked as given", () => {
         expect(() => validateConfig(automationRow({ machines: 9, pitch: 6 }))).not.toThrow();
     });
 
+    // The clock the game fails at 9 tiles is the one the two-swing search makes, before the selected clock's windows are tightened.
     it("at 9 tiles: the 72-tick clock of 6 tiles leaves the second input short", () => {
-        const windows = clockOf(six, TWO_SWINGS).result.clock_windows;
-        expect(clockOf(six, TWO_SWINGS).result.simulation_duration.ticks).toBe(72);
-        expect(judgeSharedLanes(nineOnLine(), windows, 72, quiet).losses
+        const config = automationRow({ machines: 9, pitch: 6 });
+        const plan = planClockAlternatives(config, { logger: quiet });
+        const made = runClockAlternativeTask(config, plan.context, "swings-2", { logger: quiet })!.alternatives
+            .find(alternative => alternative.id === TWO_SWINGS)!;
+        expect(made.result.simulation_duration.ticks).toBe(72);
+        expect(made.assessment.wake_ups_per_minute).toBe(450);
+        expect(judgeSharedLanes(nineOnLine(), made.result.clock_windows, 72, quiet).losses
             .map(loss => `${loss.inserter_id} ${loss.item} ${loss.swings}/${loss.alone_swings}`))
             .toEqual(["3 copper-plate 214/245", "3 iron-gear-wheel 215/245"]);
     });
@@ -73,6 +78,8 @@ describe("a whole build of nine identical assemblers, clocked as given", () => {
     it("at 6 tiles: the 72-tick clock holds and is recommended", () => {
         expect(clockOf(six, TWO_SWINGS).verdict).toBe("stable");
         expect(six.alternatives[six.selected_index].id).toBe(TWO_SWINGS);
+        // Its tightened windows wake no inserter in vain.
+        expect(clockOf(six, TWO_SWINGS).assessment.wake_ups_per_minute).toBe(0);
     });
 });
 

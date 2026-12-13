@@ -45,9 +45,9 @@ const deciderDescriptions = (alternative: ClockAlternative) => alternative.resul
 const productivityChain: JobCheck[] = [
     { name: 'runs no search: some are skipped', run: ({ generated }) => { expect(generated.skipped_searches.length).toBeGreaterThan(0); } },
     {
-        name: 'the selected clock has 12 deciders, and a decider of inserters that carry different items outputs them all',
+        name: 'the selected clock has 11 deciders, and a decider of inserters that carry different items outputs them all',
         run: ({ generated }) => {
-            expect(selectedOf(generated).deciders).toBe(12);
+            expect(selectedOf(generated).deciders).toBe(11);
             const outputs = selectedOf(generated).result.blueprint.entities.flatMap(entity => {
                 const conditions = (entity as { control_behavior?: { decider_conditions?: { outputs?: unknown[] } } }).control_behavior?.decider_conditions;
                 return entity.name === 'decider-combinator' && conditions?.outputs && conditions.outputs.length > 1 ? [conditions.outputs.length] : [];

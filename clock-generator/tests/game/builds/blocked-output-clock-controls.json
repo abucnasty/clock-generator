@@ -13,9 +13,9 @@
       "previous": {"id":"time_division_windows","clock_sha256":"91bb71053272144582c3c949f9acee0c6527f2a78a610c16ea1f2248d5d7beeb"}
     },
     "blocked-output-turbo-stack-3": {
-      "recorded": {"pr":0,"commit":"3c26c00f","frozen_head":"3c26c00f","note":"recorded under the protocol in game ticks from the harness's backpressure start, in Factorio 2.1.24; pr is set when the PR is opened","clock_sha256":"c1337466c2f5e60e2dbd5de77f4df854b1cd5ac1040fea78b587981379228903","clock_basis":"capture"},
+      "recorded": {"pr":0,"commit":"bd4cd91c182de9e0719e9fc1be34c9e2ed9f6d5f","frozen_head":"bd4cd91c182de9e0719e9fc1be34c9e2ed9f6d5f","note":"Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.","clock_sha256":"b92f4ebe507f97cbea19160a9b911b565e405efc1732b78c9e91125434917df2","clock_basis":"capture"},
       "native": {"protocol":"trailing-minute","generationVerdict":"stable","target":5,"period":1440,"window":3600,"expected":300,"steady":8242,"baseline":{"ticks":3600,"total":300,"expected":300,"min":293,"max":307,"held":false,"meets":true,"measured":{"ticks":2880,"items":240,"expected":240,"stock_start":17,"stock_end":17,"net":240}},"disturbances":[{"kind":"block output","start":11842,"drop":13385,"release":13385,"recovered":28402}],"stock":{"lowest":0,"end":17,"holds":true},"result":"holds","ended":28402},
-      "generation": {"period":1440,"expected":120,"verdict":"stable","selection":{"id":"phase_shifted_batch","holds":true,"rate":5,"supply":null},"clock_sha256":"c1337466c2f5e60e2dbd5de77f4df854b1cd5ac1040fea78b587981379228903"}
+      "generation": {"period":1440,"expected":120,"verdict":"stable","selection":{"id":"phase_shifted_batch","holds":true,"rate":5,"supply":null},"clock_sha256":"b92f4ebe507f97cbea19160a9b911b565e405efc1732b78c9e91125434917df2"}
     },
     "blocked-output-turbo-stack-4": {
       "recorded": {"pr":858,"commit":"8e0cd17e","frozen_head":"8e0cd17e","note":"recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24","clock_sha256":"d6f9260c0e18ea03551cddb4bfd80d30e13e610bc7c5565c11354834c0ed4def","clock_basis":"capture"},

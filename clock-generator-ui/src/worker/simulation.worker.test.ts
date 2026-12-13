@@ -273,11 +273,11 @@ async function primaryOf(config: Config, streamLogs = false, request = send) {
     return completed as PrimaryCompletedResponse;
 }
 
-// Advanced Circuit and the metered Utility Science build keep their earlier clocks to preserve shared-copy recovery time.
+// Advanced Circuit keeps its earlier clock to preserve shared-copy recovery time.
 const selectedClockSamples = [
     ['accumulator', () => ConfigSchema.parse(JSON.parse(accumulatorSample)), 'coordinated_sources', true],
     ['Coordinated Sources', () => ConfigSchema.parse(JSON.parse(advancedCircuitSample)), 'coordinated_sources', false],
-    ['Region Layer', () => ConfigSchema.parse(JSON.parse(utilityMeteredSample)), 'coordinated_sources_region', false],
+    ['Region Layer', () => ConfigSchema.parse(JSON.parse(utilityMeteredSample)), 'coordinated_sources_region', true],
     ['planned whole tick', () => ConfigSchema.parse(JSON.parse(electricFurnaceSample)), 'takt_batches_observed', true],
     ['phase-shifted batch', () => ConfigSchema.parse({
         setpoint: { item: 'iron-gear-wheel', items_per_second: 5, copies: 1 },

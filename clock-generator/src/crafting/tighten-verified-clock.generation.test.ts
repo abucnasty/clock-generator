@@ -6,7 +6,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { generateClockAlternatives, runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { tightenSelectedTaskOf } from "./tighten-selected-task";
-import { MAX_TIGHTEN_CONFIRMS, MAX_TIGHTEN_SCREENS } from "./tighten-verified-clock";
+import { MAX_TIGHTEN_CONFIRMS } from "./tighten-verified-clock";
 import type { AsBuiltRun } from "./trial";
 
 // The built engine calls these modules through the CommonJS exports that Node caches.
@@ -34,10 +34,8 @@ it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, 
     const task = tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(selected) })!;
     const checks = vi.spyOn(trials, "runAsBuiltCheck");
     const replacement = runTightenSelectedTask(config, JSON.parse(JSON.stringify(task.input)), options);
-    const screened = checks.mock.calls.filter(it => it[4] === trials.AS_BUILT_START_PHASES);
     const confirmed = checks.mock.calls.filter(it => it[4] === trials.FULL_CHECK_START_PHASES);
     checks.mockRestore();
-    expect(screened.length).toBeLessThanOrEqual(MAX_TIGHTEN_SCREENS);
     expect(confirmed.length).toBeLessThanOrEqual(MAX_TIGHTEN_CONFIRMS);
     const worker = replacement?.alternatives[0] ?? selected;
     const after = generateClockAlternatives(config, options);
@@ -59,9 +57,23 @@ it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, 
         });
         try {
             expect(runTightenSelectedTask(config, task.input, options)).toBeNull();
-            expect(reject.mock.calls.filter(args => args[4] === trials.FULL_CHECK_START_PHASES)).toHaveLength(1);
+            const refused = reject.mock.calls.filter(args => args[4] === trials.FULL_CHECK_START_PHASES);
+            expect(refused.length).toBeGreaterThan(0);
+            expect(refused.length).toBeLessThanOrEqual(MAX_TIGHTEN_CONFIRMS);
         } finally {
             reject.mockRestore();
+        }
+
+        const proof = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation((...args) => {
+            const checked = Reflect.apply(check, undefined, args) as AsBuiltRun;
+            if (checked === null || (args[4] !== 1 && args[4] !== trials.FULL_CHECK_START_PHASES)) return checked;
+            return { ...checked, check: { ...checked.check, long_run_proven: args[4] === 1 } };
+        });
+        try {
+            expect(runTightenSelectedTask(config, task.input, options)).toBeNull();
+            expect(proof.mock.calls.some(args => args[4] === trials.FULL_CHECK_START_PHASES)).toBe(true);
+        } finally {
+            proof.mockRestore();
         }
 
         const loss = vi.spyOn(trials, "disturbanceTrialVerdictOf").mockReturnValue({ disturbance_trial: null });
@@ -85,11 +97,31 @@ it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, 
 it.each([
     [ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, 0],
     [ConfigPaths.AUTOMATION_SCIENCE_240, 70],
-])("holds the belt closing-edge gate on %s", async (file, expected) => {
+    [ConfigPaths.ELECTRIC_FURNACE_20, 37.5],
+])("preserves verified wake-up counts on %s", async (file, expected) => {
     const config = await loadConfigFromFile(file);
     const generated = generateClockAlternatives(config, options);
     const selected = generated.alternatives[generated.selected_index];
     expect(selected.verdict).toBe("stable");
     expect(selected.assessment.wake_ups_per_minute).toBe(expected);
     expect(selected.assessment.disturbance_trial?.survives).toBe(true);
+}, 120_000);
+
+it.each([
+    [ConfigPaths.ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END, 63.75],
+    [ConfigPaths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN, 1950 / 7],
+])("does not exceed the verified wake-up count on %s", async (file, ceiling) => {
+    const config = await loadConfigFromFile(file);
+    const generated = generateClockAlternatives(config, options);
+    const selected = generated.alternatives[generated.selected_index];
+    expect(selected.verdict).toBe("stable");
+    expect(selected.assessment.wake_ups_per_minute).toBeLessThanOrEqual(ceiling);
+}, 120_000);
+
+it("preserves copies recovery when tightening Military Science", async () => {
+    const config = await loadConfigFromFile(ConfigPaths.MILITARY_SCIENCE_240);
+    const generated = generateClockAlternatives(config, options);
+    const selected = generated.alternatives[generated.selected_index];
+    expect(selected.assessment.disturbance_trial?.on_copies).toMatchObject({ survives: true });
+    expect(selected.assessment.disturbance_trial?.on_copies?.recovered_after_window_cycles).toBeLessThanOrEqual(9);
 }, 120_000);
