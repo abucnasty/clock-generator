@@ -8,6 +8,35 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## feature: tighten more verified enable windows
+
+- blocked-blocked-output-turbo-stack-3 — The selected clock `phase_shifted_batch` uses narrower enable windows on `inserter:1`. Wake-ups stay at 2.500 per minute per copy.
+- config-ACCUMULATOR_320 — The selected clock `coordinated_sources` adjusts enable windows on `inserter:3`, `inserter:4`. Wake-ups stay at 29.630 per minute per copy.
+- config-ELECTRIC_FURNACE_20 — The selected clock `takt_batches_observed` adjusts enable windows on `inserter:2`. Wake-ups stay at 37.500 per minute per copy.
+- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED — The selected clock `coordinated_sources` uses narrower enable windows on `inserter:3`, `inserter:4`, `inserter:6`, `inserter:7`. Wake-ups fall from 2004.750 to 1705.500 per minute per copy.
+- config-ELECTROMAGNETIC_SCIENCE_330 — The selected clock `takt_batches_observed` uses narrower enable windows on `inserter:1`, `inserter:2`, `inserter:3`. Wake-ups fall from 177.273 to 146.591 per minute per copy.
+- config-ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END — The selected clock `coordinated_sources` uses narrower enable windows on `inserter:4`. Wake-ups stay at 63.750 per minute per copy.
+- config-IRON_PLATE_80_CAR_CHEST — The selected clock `coordinated_sources` uses narrower enable windows on `inserter:1`, `inserter:2`. Wake-ups fall from 137.500 to 59.375 per minute per copy.
+- config-LDS_240 — The selected clock `takt_batches_observed_swings_6` uses narrower enable windows on `inserter:1`, `inserter:10`, `inserter:11`, `inserter:2`, `inserter:5`, `inserter:9`. Wake-ups fall from 178.125 to 125.000 per minute per copy.
+- config-MILITARY_SCIENCE_240 — The selected clock `coordinated_sources` uses narrower enable windows on `inserter:1`, `inserter:2`, `inserter:3`, `inserter:4`, `inserter:5`, `inserter:6`, `inserter:7`, `inserter:8`. Wake-ups fall from 450.000 to 360.000 per minute per copy.
+- config-PROCESSING_UNIT_80_CIRCUIT_EXPORT — The selected clock `coordinated_sources` uses narrower enable windows on `inserter:11`, `inserter:12`, `inserter:2`, `inserter:21`, `inserter:22`, `inserter:9`. Wake-ups fall from 3067.500 to 2730.000 per minute per copy.
+- config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN — The selected clock `coordinated_sources` uses narrower enable windows on `inserter:11`, `inserter:5`, `inserter:6`, `inserter:7`, `inserter:9`. Wake-ups fall from 487.500 to 308.750 per minute per copy.
+- config-ROCKET_FUEL_60 — The selected clock `takt_batches_observed` uses narrower enable windows on `inserter:3`. Wake-ups fall from 786.445 to 730.195 per minute per copy.
+- config-UTILITY_SCIENCE_120 — The selected clock `takt_batches_observed` uses narrower enable windows on `inserter:2`. Wake-ups fall from 21.429 to 5.357 per minute per copy.
+- config-UTILITY_SCIENCE_320_METERED_TAKERS — The selected clock `coordinated_sources_region` uses narrower enable windows on `inserter:12`, `inserter:2`, `inserter:7`. Wake-ups fall from 500.000 to 402.083 per minute per copy.
+- front-front-exit-turbo-mirrored-backed-different-items — The selected clock `takt_batches_swings_1` uses narrower enable windows on `inserter:1`. Wake-ups fall from 112.500 to 81.818 per minute per copy.
+- front-front-exit-turbo-mirrored-moving-config-different-items — The selected clock `takt_batches_swings_1` uses narrower enable windows on `inserter:1`. Wake-ups fall from 112.500 to 81.818 per minute per copy.
+- front-front-exit-turbo-unmirrored-backed-different-items — The selected clock `takt_batches_swings_1` uses narrower enable windows on `inserter:1`. Wake-ups fall from 112.500 to 81.818 per minute per copy.
+- front-front-exit-turbo-unmirrored-moving-config-different-items — The selected clock `takt_batches_swings_1` uses narrower enable windows on `inserter:1`. Wake-ups fall from 112.500 to 81.818 per minute per copy.
+- pickup-electromagnetic-turbo-straight-belt-backed — The selected clock `takt_batches_swings_1` uses narrower enable windows on `inserter:1`. Wake-ups fall from 112.500 to 81.818 per minute per copy.
+- pickup-electromagnetic-turbo-straight-belt-moving — The selected clock `takt_batches_swings_1` uses narrower enable windows on `inserter:1`. Wake-ups fall from 112.500 to 81.818 per minute per copy.
+- pickup-electromagnetic-turbo-underground-entrance-backed — The selected clock `takt_batches_swings_1` uses narrower enable windows on `inserter:1`. Wake-ups fall from 112.500 to 81.818 per minute per copy.
+- pickup-electromagnetic-turbo-underground-entrance-moving — The selected clock `takt_batches_swings_1` uses narrower enable windows on `inserter:1`. Wake-ups fall from 112.500 to 81.818 per minute per copy.
+- pickup-electromagnetic-turbo-underground-exit-backed — The selected clock `takt_batches_swings_1` uses narrower enable windows on `inserter:1`. Wake-ups fall from 112.500 to 81.818 per minute per copy.
+- pickup-electromagnetic-turbo-underground-exit-moving — The selected clock `takt_batches_swings_1` uses narrower enable windows on `inserter:1`. Wake-ups fall from 112.500 to 81.818 per minute per copy.
+- variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP — The selected clock `coordinated_sources` uses narrower enable windows on `inserter:11`, `inserter:12`, `inserter:2`, `inserter:21`, `inserter:22`, `inserter:9`. Wake-ups fall from 3067.500 to 2730.000 per minute per copy.
+- variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP — The selected clock `euclidean_swings` uses narrower enable windows on `inserter:2`, `inserter:4`. Wake-ups fall from 769.219 to 599.766 per minute per copy.
+
 ## feature: tighten enable windows on the selected clock
 
 - blocked-blocked-output-turbo-stack-3 — The selected clock `phase_shifted_batch` uses narrower enable windows on `inserter:1`, `inserter:2`. Wake-ups fall from 25.000 to 2.500 per minute per copy.
