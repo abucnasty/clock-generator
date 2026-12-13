@@ -57,7 +57,7 @@ export function worldDataOf(data: FactorioData): WorldData {
     return rows;
 }
 
-/** The geometry's rows: each entity's game type and box, an inserter's two vectors, a belt piece's speed */
+/** The geometry's rows: an entity's type and box, inserter vectors, belt speed and beacon reach */
 export function geometryDataOf(data: FactorioData): GeometryData {
     const rows: Record<string, GeometryRow> = {};
     for (const [name, footprint] of Object.entries(data.entity_footprint ?? {})) {
@@ -67,6 +67,11 @@ export function geometryDataOf(data: FactorioData): GeometryData {
         if (inserter) {
             row.pickup_position = inserter.pickup_position;
             row.insert_position = inserter.insert_position;
+        }
+        const beacon = own(data.beacon, name);
+        if (beacon) {
+            row.supply_area_distance = beacon.supply_area_distance;
+            row.quality_affects_supply_area_distance = beacon.quality_affects_supply_area_distance;
         }
         for (const section of [data.transport_belt, data.underground_belt, data.splitter, data.loader] as Readonly<Record<string, { speed?: number }>>[]) {
             const speed = own(section, name)?.speed;
