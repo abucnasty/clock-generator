@@ -1,3 +1,4 @@
+import type { PckCopy } from "./pck-cases";
 import { JoinLayout, JoinLine, SideLoad, SplitterSide } from "../../../../src/entities/belt/join/join-model";
 import {
     CURVE_INNER_LINE_LENGTH, CURVE_OUTER_LINE_LENGTH, LOADER_LINE_LENGTH, SPLITTER_INPUT_LINE_LENGTH, SPLITTER_OUTPUT_LINE_LENGTH,
@@ -24,6 +25,7 @@ export interface ShapeEntity {
     type?: "input" | "output";
     /** An end chest takes what its loader brings; the inserter's chest holds a hand */
     chest?: "end" | "inserter";
+    quality?: "legendary";
 }
 
 export type ShapeName = "belt" | "exit" | "entrance" | "curve" | "splitter" | "loop" | "loop-mirrored";
@@ -316,7 +318,8 @@ function splitterLines(x: number, y: number): { inputs: Record<SplitterSide, [st
  * The model's layout of a copy's shape. Of the three straight shapes, the north side belt goes onto lane 1 of row 4 and
  * the south one onto lane 2 of row 9; a side belt's lane 1 is the downstream lane from the north and lane 2 from the south.
  */
-export function layoutOf(copy: JoinCopy): JoinLayout {
+export function layoutOf(copy: JoinCopy | PckCopy): JoinLayout {
+    if ("layout" in copy) return copy.layout;
     const lines: JoinLine[] = [];
     const loads: SideLoad[] = [];
     const halves = [{ y: 4, tiles: range(0, 3).map(t => [5, t] as [number, number]), receiver: 1, downstream: 1 as const },

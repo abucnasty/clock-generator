@@ -6,51 +6,84 @@ import { FactorioBlueprintFile } from "../../../../src/blueprints/blueprint";
 import { encodeBlueprintFile } from "../../../../src/blueprints/serde";
 import { recordInFactorio } from "../../../../src/harness/factorio-harness";
 import { composeProbeSource } from "../../helpers/probe-source";
-import { COPIES, SHAPES, streamTicks, TICKS } from "./cases";
-import { keptCopy, parseInfo, parseLog, replay, writeKept } from "./recording";
+import { checkPckSetup, InserterTrace } from "./pck-audit";
+import { compressed, keptCopy, parseInfo, parseLog, replay, writeKept } from "./recording";
+import { joinRun } from "./run-config";
 
 /**
- * The belt join family in the game: every copy of cases.ts built by probe.lua and logged every tick, then every kept copy
- * set against the join model fed with its put-on events. Run again when the Factorio version changes (README.md).
- * JOIN_CAPTURE_DIR (an empty directory) keeps the full log and writes every copy's kept form there; JOIN_COPIES names
- * the copies to build (comma separated; default all).
+ * The legacy belt-join suite can record and immediately replay its kept cases. The two Piece 6 suites record evidence for
+ * offline replay and require a retained directory. JOIN_COPIES filters within the selected suite.
  */
-const wanted = process.env.JOIN_COPIES?.split(",");
-const copies = COPIES.filter(copy => !wanted || wanted.includes(copy.name));
-
-test("belt join: the game gives the join model's rows on every kept copy", async context => {
+test("belt join: the game builds and records every selected copy", async context => {
+    const run = joinRun(process.env);
     const factorio = process.env.FACTORIO_PATH, save = process.env.FACTORIO_HARNESS_SAVE;
-    context.skip(!factorio || !save || !fs.existsSync(save), "Factorio harness is not configured");
+    const configured = Boolean(factorio && save && fs.existsSync(save));
+    if (run.pck && !configured) throw new Error("The Piece 6 Factorio harness must be configured");
+    context.skip(!configured, "Factorio harness is not configured");
+
     const retained = process.env.JOIN_CAPTURE_DIR;
+    if (run.pck && !retained) throw new Error("Piece 6 requires a retained JOIN_CAPTURE_DIR");
     const scratch = retained ? path.resolve(retained) : fs.mkdtempSync(path.join(os.tmpdir(), "belt-join-"));
     if (retained && fs.existsSync(scratch) && fs.readdirSync(scratch).length) throw new Error("Choose a new empty JOIN_CAPTURE_DIR");
     fs.mkdirSync(scratch, { recursive: true });
+    const output = path.join(scratch, "game/script-output/belt-join");
+    const infoFile = path.join(output, "info.json");
+    const traceFile = path.join(output, "inserters.jsonl");
     try {
-        // the recorder starts only with a machine or an inserter in the build: an idle assembler away from the copies
+        // The recorder starts only with a machine or an inserter in the build. Place an idle assembler away from the copies.
         const blueprint = encodeBlueprintFile({ blueprint: { item: "blueprint", label: "Belt join", version: 562949955649536,
             entities: [{ entity_number: 1, name: "assembling-machine-1", position: { x: 0.5, y: 0.5 }, recipe: "rail" }] } } as unknown as FactorioBlueprintFile);
-        const lua = composeProbeSource(path.join(__dirname, "probe.lua"), { ticks: TICKS, copies: copies.map(copy => ({
-            name: copy.name, entities: SHAPES[copy.shape], priority: copy.priority, hands: copy.hands, ends: copy.ends,
-            streams: copy.streams.map(s => ({ line: s.line, spot: s.spot, ticks: streamTicks(s) })),
-        })) });
-        await recordInFactorio({ factorio: factorio!, save: save!, blueprint, lua, out: path.join(scratch, "recording.json"),
-            work_dir: path.join(scratch, "game"), ticks: TICKS + 30, warmup_ticks: 1, settle_ticks: 0, seed: [], unclocked: true,
-            game_speed: 1000, watch: false, timeout_seconds: 900, log() {} });
-        const output = path.join(scratch, "game/script-output/belt-join");
-        expect(fs.existsSync(path.join(output, "info.json")), "the probe wrote its log").toBe(true);
-        const info = parseInfo(fs.readFileSync(path.join(output, "info.json"), "utf8"));
-        expect(info.problems).toEqual([]);
-        expect(info.research_unchanged && info.research_unchanged_at_end).toBe(true);
-        expect(info.belt_stack_size_bonus, "stacks of 4").toBe(3);
-        const rows = parseLog(fs.readFileSync(path.join(output, "log.txt"), "utf8"), info);
-        const differ: string[] = [];
-        for (const copy of copies) {
-            expect(rows.get(copy.name)!.length, copy.name).toBe(TICKS + 1);
-            const kept = keptCopy(copy, info, rows.get(copy.name)!);
-            if (retained) writeKept(scratch, kept);
-            const first = copy.kept ? replay(copy, kept) : null;
-            if (first) differ.push(`${copy.name} t${first.t}: game ${first.game.join(" ")}; model ${first.model.join(" ")}`);
+        const lua = composeProbeSource(path.join(__dirname, "probe.lua"), run.probe);
+        try {
+            await recordInFactorio({ factorio: factorio!, save: save!, blueprint, lua, out: path.join(scratch, "recording.json"),
+                work_dir: path.join(scratch, "game"), ticks: run.pck ? run.ticks : run.ticks + 30, warmup_ticks: 1, settle_ticks: 0,
+                seed: [], unclocked: true, game_speed: 1000, watch: false, timeout_seconds: 900, log() {},
+                ...(run.pck && { cache: false }) });
+        } catch (error) {
+            if (!run.pck) throw error;
+            // Startup errors can contain installation and save paths. The detailed server log stays in the retained game directory.
+            throw new Error("Piece 6 recording failed. See the retained game directory and server log.");
+        } finally {
+            if (run.pck && fs.existsSync(infoFile)) fs.copyFileSync(infoFile, path.join(scratch, "info.json"));
+            if (run.pck && fs.existsSync(traceFile)) {
+                fs.writeFileSync(path.join(scratch, "inserters.jsonl.zst"), compressed(fs.readFileSync(traceFile, "utf8")));
+            }
         }
-        expect(differ, "kept copies where the game and the join model differ").toEqual([]);
-    } finally { if (!retained) fs.rmSync(scratch, { recursive: true, force: true }); }
+        expect(fs.existsSync(infoFile), "the probe wrote its log").toBe(true);
+        const info = parseInfo(fs.readFileSync(infoFile, "utf8"));
+        expect.soft(info.problems).toEqual([]);
+        expect.soft(info.research_unchanged && info.research_unchanged_at_end).toBe(true);
+        expect.soft(info.belt_stack_size_bonus).toBe(run.beltStackSizeBonus);
+        if (run.pck) {
+            expect.soft(info.factorio).toBe("2.1.24");
+            expect.soft(info.ticks).toBe(run.ticks);
+        }
+        const rows = parseLog(fs.readFileSync(path.join(output, "log.txt"), "utf8"), info);
+        const traces = new Map<string, InserterTrace[]>();
+        if (run.auditOnly) for (const row of fs.readFileSync(traceFile, "utf8").trim().split("\n").filter(Boolean)) {
+            const sample = JSON.parse(row) as InserterTrace;
+            if (!traces.has(sample.copy)) traces.set(sample.copy, []);
+            traces.get(sample.copy)!.push(sample);
+        }
+        const differ: string[] = [];
+        for (const copy of run.copies) {
+            const copyRows = rows.get(copy.name) ?? [];
+            const lastTick = "ticks" in copy ? Math.min(run.ticks, copy.ticks) : run.ticks;
+            const complete = copyRows.length === lastTick + 1 && copyRows.filter(Boolean).length === lastTick + 1;
+            expect.soft(complete, `${copy.name}: complete rows from tick 0 to ${lastTick}`).toBe(true);
+            if (!complete) continue;
+            const kept = keptCopy(copy, info, copyRows);
+            if (retained && !run.auditOnly) writeKept(scratch, kept);
+            if ("entities" in copy && run.auditOnly) {
+                const own = info.copies.find(c => c.name === copy.name)!;
+                differ.push(...checkPckSetup(copy, own, kept, traces.get(copy.name) ?? [], lastTick));
+            } else if ("kept" in copy && copy.kept) {
+                const first = replay(copy, kept);
+                if (first) differ.push(`${copy.name} t${first.t}: game ${first.game.join(" ")}; model ${first.model.join(" ")}`);
+            }
+        }
+        expect(differ, "setup or legacy replay discrepancies").toEqual([]);
+    } finally {
+        if (!retained) fs.rmSync(scratch, { recursive: true, force: true });
+    }
 }, 1_000_000);
