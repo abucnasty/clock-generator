@@ -1374,6 +1374,12 @@ mod tests {
         let master = staged_judgment(&full, &never);
         assert!(!master.2.recovers);
         assert_eq!(staged_judgment(&staged, &never), master);
+        // back, then short late in the first horizon: not back there, so the full horizon and its late check judge it
+        let late_drop = [[0.0, 0.0, 10.0, 10.0, 10.0].as_slice(), &[9.0; 35]].concat();
+        let master = staged_judgment(&full, &late_drop);
+        assert!(!master.2.recovers);
+        assert_eq!(staged_judgment(&staged, &late_drop), master);
+        assert_eq!((master.0, master.1), (40, None));
         // back after 4 bins: done in the first horizon's 8 bins, held to its 3
         let quick: Vec<f64> = (0..40).map(|bin| if bin < 4 { 0.0 } else { 10.0 }).collect();
         let (bins, first, judged) = staged_judgment(&staged, &quick);
