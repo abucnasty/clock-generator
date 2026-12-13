@@ -619,6 +619,7 @@ function App() {
         coverage: checkedCoverage?.issues ?? [], scopeRefusal: checkedCoverage?.refusal, scopeRefusalInserters: checkedCoverage?.refusal_inserters, pickupsNotTested: checkedCoverage?.pickupsNotTested,
         laneSharedByCopies: checkedCoverage?.laneSharedByCopies, laneSharedByCopiesInserters: checkedCoverage?.laneSharedByCopiesInserters, sideLoadedDrops: checkedCoverage?.sideLoadedDrops,
         outputLineFallbacks: checkedCoverage?.outputLineFallbacks,
+        groundInserters: config._ground_inserters,
         lanesExactlyFull: checkedCoverage?.lanesExactlyFull, lanesExactlyFullInserters: checkedCoverage?.lanesExactlyFullInserters, copyGapNeeded: checkedCoverage?.copyGapNeeded,
         machinePrototypes: checkedCoverage?.machinePrototypes?.map(issue => ({ ...issue, message: nameIdsInText(gameNames, issue.message) })), repeatedCopies: repeatedCopiesText, chests: config.chests, inserters: config.inserters, machines: config.machines, belts: config.belts, chestIssues,
         coverageText: issue => (issue.kind === 'missing_input_inserter' ? PROBLEM_TEXT.missingInput : PROBLEM_TEXT.missingOutput)(
@@ -630,7 +631,7 @@ function App() {
         ...issue,
         text: nameQualifiedItemsInText(gameNames, issue.text),
         lead: issue.lead === undefined ? undefined : nameQualifiedItemsInText(gameNames, issue.lead),
-    })), [config.setpoint, config.machines, config.chests, config.inserters, config.belts, checkedCoverage, chestIssues, machinesMax, fluidSetpoint, gameNames, validation, checkStatus, error, errorRecovery, configKey, outputGenerationIssues, repeatedCopiesText]);
+    })), [config.setpoint, config.machines, config.chests, config.inserters, config.belts, config._ground_inserters, checkedCoverage, chestIssues, machinesMax, fluidSetpoint, gameNames, validation, checkStatus, error, errorRecovery, configKey, outputGenerationIssues, repeatedCopiesText]);
     const problems = useMemo(() => validationIssues.filter(issue => issue.blocksGeneration), [validationIssues]);
     const invalid_rate = problems.some(problem => problem.fieldTarget?.kind === 'target-rate');
     // the inserters the engine's refusal names, live or from the last check: their rows are outlined while it stands
@@ -1478,6 +1479,7 @@ function App() {
                                         belts={config.belts}
                                         chests={config.chests}
                                         drills={drillConfigs}
+                                        groundInserters={config._ground_inserters}
                                         orbits={regionOrbits}
                                         selection={flowDiagramProps.selection}
                                         onSelectionChange={flowDiagramProps.onSelectionChange}
@@ -1574,6 +1576,7 @@ function App() {
                                         belts={config.belts}
                                         chests={config.chests}
                                         drills={drillConfigs}
+                                        groundInserters={config._ground_inserters}
                                         orbits={regionOrbits}
                                         selection={flowDiagramProps.selection}
                                         onSelectionChange={flowDiagramProps.onSelectionChange}

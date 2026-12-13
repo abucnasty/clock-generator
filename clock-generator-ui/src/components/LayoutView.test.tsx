@@ -97,6 +97,32 @@ describe('the Layout view of utility 320', () => {
     });
 });
 
+it('draws non-selectable ground inserters at their real centres with their numbers beside imported inserters', () => {
+    const { container } = draw(build({ inserters: [inserter(1, { position: { x: 3.5, y: 0 }, direction: 12 })] }), {
+        groundInserters: [
+            { entity_number: 8, name: 'stack-inserter', end: 'drop', chained: true,
+                position: { x: 2.5, y: -0.5 }, pickup: { x: 1.5, y: -0.5 }, drop: { x: 3.7, y: -0.5 } },
+            { entity_number: 9, name: 'stack-inserter', end: 'pickup', chained: true,
+                position: { x: 3.5, y: 0.5 }, pickup: { x: 3.5, y: -0.5 }, drop: { x: 3.5, y: 1.7 } },
+        ],
+    });
+    const drawn = [...container.querySelectorAll('[data-ground-inserter]')];
+    expect(drawn.map(mark => [
+        mark.getAttribute('data-ground-inserter'), mark.querySelector('text')?.textContent,
+        mark.querySelector('g[transform]')?.getAttribute('transform'), rotation(mark.querySelector('polygon')!),
+    ])).toEqual([['8', '8', 'translate(60 -12)', 90], ['9', '9', 'translate(84 12)', 180]]);
+    expect(drawn.every(mark => mark.getAttribute('role') === 'img')).toBe(true);
+    expect(drawn[1].querySelector('title')?.textContent).toContain('9: picks up from the ground.');
+    const badgeBox = (rect: Element) => ({
+        x: Number(rect.getAttribute('x')), y: Number(rect.getAttribute('y')),
+        width: Number(rect.getAttribute('width')), height: Number(rect.getAttribute('height')),
+    });
+    const active = badgeBox(container.querySelector('[data-inserter-badge]')!);
+    const ground = badgeBox(drawn[1].querySelector(':scope > rect')!);
+    expect(overlap(active, ground)).toBe(0);
+    expect(buttons(container, /^Inserter \d+$/).map(button => button.getAttribute('aria-label'))).toEqual(['Inserter 1']);
+});
+
 describe('the pictures of the Layout view', () => {
     it('draws a machine as native SVG images inside its box with its number and zero foreignObject elements', () => {
         const { container } = draw(utility);

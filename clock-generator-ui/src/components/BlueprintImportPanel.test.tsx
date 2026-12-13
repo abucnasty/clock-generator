@@ -94,6 +94,18 @@ const row = (container: HTMLElement, key: string) => container.querySelector<HTM
 const view = (container: HTMLElement) => container.querySelector('svg[aria-label="The layout of the build"]');
 
 describe('the layout view of the import dialog', () => {
+    it('opens a drawing for ground inserters even without questions or an explicit request', () => {
+        const groundInserters = [
+            { entity_number: 8, name: 'stack-inserter', end: 'drop', chained: true,
+                position: { x: 5.5, y: -0.5 }, pickup: { x: 4.5, y: -0.5 }, drop: { x: 6.7, y: -0.5 } },
+            { entity_number: 9, name: 'stack-inserter', end: 'pickup', chained: true,
+                position: { x: 6.5, y: 0.5 }, pickup: { x: 6.5, y: -0.5 }, drop: { x: 6.5, y: 1.7 } },
+        ] as const;
+        const { container } = show(<BlueprintImportPanel pasted={pastedOf()} groundInserters={groundInserters}
+            profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS} />);
+        expect([...view(container)!.querySelectorAll('[data-ground-inserter] text')].map(text => text.textContent)).toEqual(['8', '9']);
+    });
+
     it('draws each belt that the questions name with the number of its label: the tile label, its accessible name and its legend row', () => {
         const { container } = draw(pastedOf({ questions: LANES() }));
         expect(view(container)).not.toBeNull();

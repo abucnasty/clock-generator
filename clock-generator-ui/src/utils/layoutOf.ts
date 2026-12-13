@@ -1,3 +1,5 @@
+import type { GroundInserter } from 'clock-generator/browser';
+import type { GroundInserterNote } from './configForm/formData';
 import { reachOf, facesFreely, type TileSize } from './layoutSizes';
 
 /** A place in the game, in tiles; x grows to the east and y to the south */
@@ -25,6 +27,7 @@ export interface LayoutLists {
     chests: readonly { id: number; type: string; position?: Point }[];
     /** The machines of a pasted blueprint that are not clocked: drawn with a mark, and in no list */
     notClocked?: readonly NotClockedRow[];
+    groundInserters?: readonly GroundInserterNote[];
 }
 
 /** A machine of a pasted blueprint that gets no row: as the blueprint places it, with the words of its reason */
@@ -132,6 +135,7 @@ export interface Layout {
     belts: { id: number; tiles: number }[];
     leftOut: LayoutLeftOut[];
     notClocked: LayoutNotClocked[];
+    groundInserters: GroundInserter[];
 }
 
 const VECTOR: Record<number, Point> = { 0: { x: 0, y: -1 }, 4: { x: 1, y: 0 }, 8: { x: 0, y: 1 }, 12: { x: -1, y: 0 } };
@@ -227,8 +231,10 @@ export function layoutOf(lists: LayoutLists, sizeOf: SizeOf): Layout {
         const [width, height] = size === null ? [1, 1] : turned ? [size[1], size[0]] : [size[0], size[1]];
         return { entity_number: row.entity_number, name: row.name, x: row.position.x, y: row.position.y, width, height, unsized: size === null, words: row.words };
     });
+    const groundInserters = (lists.groundInserters ?? []).filter((row): row is GroundInserter =>
+        row.position !== undefined && row.pickup !== undefined && row.drop !== undefined);
     return {
-        boxes, inserters, beltTiles, leftOut, notClocked,
+        boxes, inserters, beltTiles, leftOut, notClocked, groundInserters,
         belts: lists.belts.map(belt => ({ id: belt.id, tiles: beltTiles.filter(tile => tile.beltId === belt.id).length })),
     };
 }

@@ -14,6 +14,31 @@ afterEach(() => {
 });
 
 describe('readSavedConfig', () => {
+    const row = { entity_number: 8, name: 'stack-inserter', quality: 'legendary', end: 'drop', chained: true, connected: { list: 'machines', id: 1 } } as const;
+    const geometry = { position: { x: -25.5, y: -0.5 }, pickup: { x: -25.5, y: 0.5 }, drop: { x: -25.5, y: -1.7 } };
+
+    it('round-trips ground inserter geometry and older notes in the saved form', () => {
+        const rows = [row, { ...row, entity_number: 9, ...geometry }];
+        const form = { ...createDefaultConfig(), _ground_inserters: rows };
+        expect(readSavedConfig(serializeConfig(form))?._ground_inserters).toEqual(rows);
+    });
+
+    it('keeps the warning from a saved ground inserter whose geometry cannot be drawn', () => {
+        const stored = JSON.stringify({ ...createDefaultConfig(), _ground_inserters: [
+            { ...row, ...geometry, drop: { x: 'bad', y: 0 } },
+            { ...row, position: geometry.position },
+        ] });
+        expect(readSavedConfig(stored)?._ground_inserters).toEqual([row, row]);
+    });
+
+    it.each([{}, [null], [{ entity_number: 8, name: 'fast-inserter', end: 'side', chained: false }]])(
+        'opens a saved form with malformed ground inserter notes (%j)', bad => {
+            const form = readSavedConfig(JSON.stringify({ ...createDefaultConfig(), _ground_inserters: bad }));
+            expect(form).not.toBeNull();
+            expect(form).not.toHaveProperty('_ground_inserters');
+        },
+    );
+
     it('reads the saved form state, each row with its UUID', () => {
         const saved = JSON.stringify({
             setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },

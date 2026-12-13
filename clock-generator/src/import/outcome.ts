@@ -4,7 +4,7 @@ import type { ResearchBlock } from "../config/research-block";
 import type { OutputLines } from "../config/output-lines";
 import type { SuggestedTarget } from "../config/suggested-target";
 import type { DecodeOutcome } from "./decode";
-import type { WorldEntityIdentity } from "./world";
+import type { Point, WorldEntityIdentity } from "./world";
 
 /**
  * Why a pasted text gives no build: a problem of the decode (decode.ts), or one the import finds in the whole paste:
@@ -95,6 +95,7 @@ export const NOTE_CODES = [
     "speeds-problem:not-placed", "speeds-problem:no-data", "speeds-problem:beacon-not-square", "speeds-problem:unknown-quality",
     // the ids: where the import differs from the Sidecar's export, what is left out, and its problems
     "ids:crusher", "ids:splitter-drop", "ids:splitter-or-loader-lane",
+    "inserter-left-out:ground-drop", "inserter-left-out:ground-pickup", "inserter-left-out:ground-both",
     "inserter-left-out:pickup", "inserter-left-out:drop", "inserter-left-out:throttle", "drill-left-out:no-ore", "drill-left-out:target-has-no-id",
     "ids-problem:bad-input", "ids-problem:bad-entry", "ids-problem:no-machine-data",
     // the belt pickups the generator refuses, and the drops whose items side-load onto another belt
@@ -334,6 +335,22 @@ export type MixedLaneCause = {
 
 type PasteCause = QualityModuleCause | PasteFilterCause | MixedLaneCause;
 
+/** An inserter left out because its pickup or drop reaches empty ground. */
+export interface GroundInserter {
+    entity_number: number;
+    name: string;
+    quality?: string;
+    /** Blueprint centre and hand endpoints, in tiles. */
+    position: Point;
+    pickup: Point;
+    drop: Point;
+    end: "drop" | "pickup" | "both";
+    /** Another inserter uses the same tile at its opposite end. */
+    chained: boolean;
+    /** The imported row at the non-ground end in this view of the paste. */
+    connected?: { list: ImportList; id: number };
+}
+
 /** The lists and layout of the whole paste, kept where a selection is cut */
 export interface ImportWhole {
     machines: MachineConfiguration[];
@@ -341,6 +358,7 @@ export interface ImportWhole {
     inserters: InserterConfig[];
     belts: BeltConfig[];
     chests: ChestConfig[];
+    ground_inserters?: GroundInserter[];
     layout: ImportLayout;
     entities: ImportEntity[];
     paste_causes: PasteCause[];
@@ -369,6 +387,7 @@ export interface ImportBuild {
     inserters: InserterConfig[];
     belts: BeltConfig[];
     chests: ChestConfig[];
+    ground_inserters?: GroundInserter[];
     /** The setpoint the machines suggest; null while a product choice is needed or no final product is suggested. */
     suggested_target: SuggestedTarget | null;
     /**

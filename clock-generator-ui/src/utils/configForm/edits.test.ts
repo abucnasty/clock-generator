@@ -594,3 +594,11 @@ describe('inserter filter edits', () => {
         expect(filtersLabel({ filters: [], filter_mode: 'blacklist' }, 'Auto', 'Explicit')).toBe('Auto');
     });
 });
+
+it('follows the machine linked to a ground inserter as that machine moves or is removed', () => {
+    const connected = { list: 'machines', id: 2 } as const;
+    const row = { entity_number: 8, name: 'stack-inserter', end: 'drop', chained: true } as const;
+    const before = { ...form(), _ground_inserters: [{ ...row, connected }] };
+    expect(edits.reorderMachines(before, 1, 0)._ground_inserters).toEqual([{ ...row, connected: { ...connected, id: 1 } }]);
+    expect(edits.removeMachine(before, 1)._ground_inserters).toEqual([row]);
+});
