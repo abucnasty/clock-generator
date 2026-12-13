@@ -784,7 +784,7 @@ describe("the lane ends and flow of the Sidecar's own lane-end game test, writte
     };
     it("has the 13 cases that a blueprint can hold (a line that runs past the selection has no blueprint form)", () => {
         expect(Object.keys(CASES)).toHaveLength(13);
-        note("fixture-b.tsv", "lane-end game test", "runs-past-the-selection ends", null, ["unknown", "unknown"], "registered: no blueprint form (the selection is the blueprint; such a lane reads dead_end with basis default)");
+        note("fixture-b.tsv", "lane-end game test", "runs-past-the-selection ends", null, ["unknown", "unknown"], "registered: no blueprint form");
     });
     for (const [name, c] of Object.entries(CASES)) {
         it(name, () => {
@@ -797,12 +797,42 @@ describe("the lane ends and flow of the Sidecar's own lane-end game test, writte
             note("fixture-b.tsv", "lane-end game test", `${name} ends`, ends, c.ends, verdictOf(ends, c.ends));
             note("fixture-c.tsv", "lane-end game test", `${name} flow_direction`, flow, c.flow, verdictOf(flow, c.flow));
             expect({ ends, flow }).toEqual({ ends: c.ends, flow: c.flow });
-            // a lane that stops at the blueprint's edge is a dead end the blueprint cannot see past
+            // R081 and R082 read both lanes as dead ends in the game.
             if (["dead-end", "entrance-without-exit", "pickups-either-side-of-a-curve"].includes(name)) {
-                for (const p of line.pickups) expect(p.lane_ends.map((e) => e.basis)).toEqual(["default", "default"]);
+                for (const p of line.pickups) expect(p.lane_ends.map((e) => e.basis)).toEqual(["game", "game"]);
+            }
+            if (name === "runs-on-into-a-loader-that-takes-everything") {
+                for (const p of line.pickups) expect(p.lane_ends.map((e) => e.basis)).toEqual(["unread", "unread"]);
             }
         });
     }
+});
+
+describe("input lanes through underground pairs at the blueprint edge", () => {
+    it("reads the edge after an underground exit as a dead end", () => {
+        const s = new Sketch();
+        const entrance = s.put("turbo-underground-belt", 0.5, 0.5, E, { type: "input" });
+        s.put("turbo-underground-belt", 3.5, 0.5, E, { type: "output" });
+        s.picker(entrance, 0, 1);
+        const { geometry } = s.build();
+        expect(lineOf(geometry, entrance)!.pickups.map(p => p.lane_ends)).toEqual([[
+            { value: "dead_end", basis: "game" }, { value: "dead_end", basis: "game" },
+        ]]);
+    });
+
+    it("reads a straight edge after a curve and an underground pair as a dead end", () => {
+        const s = new Sketch();
+        const [first] = s.line(0, 0, E, 1);
+        const [curve] = s.line(1, 0, S, 1);
+        s.put("turbo-underground-belt", 1.5, 1.5, S, { type: "input" });
+        s.put("turbo-underground-belt", 1.5, 4.5, S, { type: "output" });
+        s.line(1, 5, S, 1);
+        s.picker(curve, 1, 0);
+        const { geometry } = s.build();
+        expect(lineOf(geometry, first)!.pickups.map(p => p.lane_ends)).toEqual([[
+            { value: "dead_end", basis: "game" }, { value: "dead_end", basis: "game" },
+        ]]);
+    });
 });
 
 describe("the physical lines at a splitter and an underground pair", () => {
@@ -1248,7 +1278,7 @@ const BASIS: Record<string, { bases: Basis[]; rule: string; witness: string }> =
     "drops.belt_direction": { bases: ["game"], rule: "game: the piece's direction", witness: "drops against the Sidecar reads of the sample builds (belt_direction)" },
     "drops.side_load_tiles": { bases: ["game"], rule: "game: no side load, or a side load, every case read in all four facings", witness: "the side loads of drop-and-lane-reads (R001 to R006) and side-load-facings (F001 to F024); the pickup rules' side-loaded tile row; drops against the Sidecar reads (drop_capture.tiles)" },
     "lines.belt_type": { bases: ["game"], rule: "game: the line's belt name", witness: "the belt type of 13 read belts of the samples and the utility sample's express and turbo belts" },
-    "lines.pickups.lane_ends": { bases: ["game", "unread", "default"], rule: "default: a lane that stops at the blueprint's edge (a last piece, an entrance with no exit); game: a loop, a merge, a side load, the hood or a splitter (the game check's cases); unread: a loader, a fork, another case", witness: "the lane-end game test as entities; the 88 cells' lane-end rows; the sample lane ends" },
+    "lines.pickups.lane_ends": { bases: ["game", "unread"], rule: "game: the blueprint edge or unpaired entrance (R081/R082), a loop, a merge, a side load, the hood or a splitter; unread: a loader, a fork, another case", witness: "the lane-end game test as entities; the 88 cells' lane-end rows; the sample lane ends" },
     "lines.pickups.pickup_way": { bases: ["game"], rule: "game: the piece's direction where the line does not turn after it", witness: "the copy-spacing and sample-flow game tests as entities" },
     "lines.flow_direction": { bases: ["game", "unread", "default"], rule: "game: the common way of the takers; unread: the copy spacing's way where it differs; default: none", witness: "the 88 cells' flow rows; the copy-spacing and lane-end game tests; the 6 hand values" },
     "lines.sharing": { bases: ["unread", "default"], rule: "unread: copies found and their arms touch the lane; default: no copies found, no arm on the lane, or runs that disagree", witness: "copies, flow and sharing of sample builds, with its one-copy and two-stacked-copies cases" },
