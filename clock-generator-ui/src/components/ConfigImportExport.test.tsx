@@ -139,6 +139,37 @@ describe('a pasted blueprint', () => {
     const dialogOpen = () => screen.findByRole('dialog', { name: 'Confirm Import from Factorio' });
     const pastePrompt = () => screen.findByRole('dialog', { name: 'Paste from Factorio' });
 
+    it.each([true, false])('explains the ground chain when clockable rows remain: %s', async clockable => {
+        const ground = [
+            { entity_number: 8, name: 'stack-inserter', quality: 'legendary', position: { x: 2.5, y: -0.5 }, direction: 12 },
+            { entity_number: 9, name: 'stack-inserter', position: { x: 3.5, y: 0.5 }, direction: 0 },
+        ];
+        const machinesAndRoute = [
+            { entity_number: 1, name: 'assembling-machine-2', position: { x: 0.5, y: 0.5 }, recipe: 'copper-cable' },
+            { entity_number: 2, name: 'assembling-machine-2', position: { x: 4.5, y: 2.5 }, recipe: 'electronic-circuit' },
+            { entity_number: 3, name: 'fast-inserter', position: { x: 2.5, y: 1.5 }, direction: 12 },
+        ];
+        const entities = clockable ? [...machinesAndRoute, ...ground] : ground;
+        const pasted = encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities } } as never);
+        Render();
+        await pasteText(pasted);
+        const dialog = within(await dialogOpen());
+        const warning = within(dialog.getByRole('region', { name: 'Inserters using the ground were left out:' }));
+        expect(warning.getAllByRole('listitem')).toHaveLength(2);
+        expect(warning.getByText(/^Dropping items onto the ground between inserters is not supported/)).toBeDefined();
+        expect(apply().disabled).toBe(!clockable);
+        if (!clockable) return;
+        expect(warning.getByText(/8 \(from Machine 1\): drops onto the ground/)).toBeDefined();
+        expect(warning.getByText(/9 \(into Machine 2\): takes from the ground/)).toBeDefined();
+        expect(dialog.queryByText(/Dropping onto the ground is not supported/)).toBeNull();
+        expect(dialog.getByText(/^2 of the 3 read are not imported:/).textContent).toContain('1 left out: it drops onto the ground');
+        tryApply();
+        expect(vi.mocked(props.onApplyPaste).mock.calls[0]?.[0]._ground_inserters).toMatchObject([
+            { entity_number: 8, chained: true, connected: { list: 'machines', id: 1 } },
+            { entity_number: 9, chained: true, connected: { list: 'machines', id: 2 } },
+        ]);
+    });
+
     it('shows the unknown setpoint note for a blueprint without a suggested setpoint or product choice', async () => {
         validate.mockImplementation(async (query: EngineQuery) => {
             if (query.kind !== 'pasted-blueprint') return incoming;
@@ -2883,7 +2914,7 @@ describe('a pasted blueprint', () => {
                 const inserters = within(row(dialog, 'inserters'));
                 expect(inserters.queryByText(/^4 of the 4 read are not imported: 1 wait for an answer, /)).not.toBeNull();
                 const line = inserters.getByText(/read are not imported/).textContent!;
-                expect(line).toContain('1 left out: it drops into nothing the site reads');
+                expect(line).toContain('1 left out: it drops onto the ground');
                 expect(line).toContain('1 left out: it takes from nothing the site reads');
                 // the inserter of direction 1 is counted once, under its geometry note
                 const counts = [...line.matchAll(/(?:: |, )(\d+) /g)].map(match => Number(match[1]));

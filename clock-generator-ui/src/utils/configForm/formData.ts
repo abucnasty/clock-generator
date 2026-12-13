@@ -4,6 +4,7 @@ import type {
     Condition,
     EnableControlOverrideConfig,
     EnableControlRange,
+    GroundInserter,
     RuleSet,
     ValueReference,
 } from 'clock-generator/browser';
@@ -341,6 +342,8 @@ export interface ConfigFormData {
     /** The output lines the import read from the blueprint, as the config states them: the site keeps them and has no editor for them */
     output_lines?: Config['output_lines'];
     fluid_topology?: Config['fluid_topology'];
+    /** Inserters using the ground that the paste left out, shown in Build check. */
+    _ground_inserters?: GroundInserter[];
     /** The research the values were made with, as the config states it: the site keeps it and has no editor for it */
     research?: Config['research'];
 }

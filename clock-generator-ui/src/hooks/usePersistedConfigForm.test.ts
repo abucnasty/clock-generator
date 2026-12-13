@@ -14,6 +14,20 @@ afterEach(() => {
 });
 
 describe('readSavedConfig', () => {
+    it('round-trips ground inserter notes in the saved form', () => {
+        const row = { entity_number: 8, name: 'stack-inserter', quality: 'legendary', end: 'drop', chained: true, connected: { list: 'machines', id: 1 } } as const;
+        const form = { ...createDefaultConfig(), _ground_inserters: [row] };
+        expect(readSavedConfig(serializeConfig(form))?._ground_inserters).toEqual([row]);
+    });
+
+    it.each([{}, [null], [{ entity_number: 8, name: 'fast-inserter', end: 'side', chained: false }]])(
+        'opens a saved form with malformed ground inserter notes (%j)', bad => {
+            const form = readSavedConfig(JSON.stringify({ ...createDefaultConfig(), _ground_inserters: bad }));
+            expect(form).not.toBeNull();
+            expect(form).not.toHaveProperty('_ground_inserters');
+        },
+    );
+
     it('reads the saved form state, each row with its UUID', () => {
         const saved = JSON.stringify({
             setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },

@@ -1,8 +1,12 @@
+import type { GroundInserter } from 'clock-generator/browser';
 import { alpha, Box, Typography, useTheme } from '@mui/material';
 import { useId, type ReactNode } from 'react';
 import type { InserterFormData, MachineFormData } from '../hooks/useConfigForm';
 import { useGameNames } from '../hooks/useGameNames';
 import { ADVISORY_COPY, advisoryInserters, advisoryLine, advisoryMachines, dropsByTiles, idLines, pickupFact, pickupNotTestedWhy, type Advisory } from '../utils/advisory';
+import { groundInserterLine } from '../utils/blueprintPaste';
+import { FactorioIcon } from './FactorioIcon';
+import { WithQuality } from './QualityBadge';
 import { MachineIcon } from './MachineIcon';
 import { InserterChipIcon, NoteChips, NoteLine, NoteFacts as Facts } from './NoteLine';
 import { ScrollX } from './ScrollX';
@@ -36,10 +40,34 @@ export function AdvisoryLine({ advisory, severity, inserters, machines, onReview
     </NoteLine>;
 }
 
+export function GroundInserterList({ inserters }: { inserters: readonly GroundInserter[] }) {
+    const { itemLabel } = useGameNames();
+    return <Box component="ul" sx={{ my: 0, pl: 2.5 }}>
+        {inserters.map(row => <Typography component="li" variant="body2" key={row.entity_number}>
+            <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, verticalAlign: 'middle' }}>
+                <WithQuality quality={row.quality} size={18}><FactorioIcon name={row.name} size={18} alt="" /></WithQuality>
+                {groundInserterLine(row, itemLabel)}
+            </Box>
+        </Typography>)}
+    </Box>;
+}
+
 /** The window of an advisory: a picture or a list where there is one, then why, what it can cost and what to do where its words say them */
 function AdvisoryDetail({ advisory, inserters }: { advisory: Advisory; inserters: readonly InserterFormData[] }) {
     const { itemLabel } = useGameNames();
     switch (advisory.kind) {
+        case 'ground-inserters': {
+            const words = ADVISORY_COPY.groundInserters;
+            const chained = advisory.inserters.some(row => row.chained);
+            return <Box sx={{ display: 'grid', gap: 2 }}>
+                <GroundInserterList inserters={advisory.inserters} />
+                <Facts rows={[
+                    [ADVISORY_COPY.labels.why, chained ? words.whyChained : words.whyStandalone],
+                    [ADVISORY_COPY.labels.cost, words.cost],
+                    [ADVISORY_COPY.labels.fix, chained ? words.fixChained : words.fixStandalone],
+                ]} />
+            </Box>;
+        }
         case 'side-loaded-drop': {
             const words = ADVISORY_COPY.sideLoadedDrop;
             return <Box sx={{ display: 'grid', gap: 2 }}>

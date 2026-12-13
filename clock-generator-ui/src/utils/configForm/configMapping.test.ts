@@ -4,7 +4,7 @@ import { ChestType, Option } from 'clock-generator/light';
 import { build, inserter } from '../../test/fixtures';
 import { parseFormConfig } from '../../worker/formConfig';
 import { configToFormData, formDataToConfig } from './configMapping';
-import { laneFieldUpdate, machineIconName, type ConfigFormData, type BeltLaneFormData } from './formData';
+import { createDefaultConfig, laneFieldUpdate, machineIconName, type ConfigFormData, type BeltLaneFormData } from './formData';
 import { applyRepeatedUnitConversion } from './repeatedUnitConversion';
 import { readSavedConfig, readConfigFile, serializeConfig } from '../../hooks/usePersistedConfigForm';
 import { decodeShareLink, encodeShareLink, readShareHash } from '../shareLink';
@@ -681,4 +681,13 @@ describe('recycler output and destroyed-item targets', () => {
             expect(removeMachine(form, 1).machines[0].result_target).toEqual({type: 'machine', id: 0});
         });
     });
+});
+
+it('keeps ground inserter notes out of exported configs and ignores them when opening a config', () => {
+    const ground = [{ entity_number: 8, name: 'stack-inserter', end: 'drop', chained: true }] as const;
+    const form = { ...createDefaultConfig(), _ground_inserters: [...ground] };
+    const exported = formDataToConfig(form);
+    expect(exported).not.toHaveProperty('_ground_inserters');
+    const withNotes = { ...exported, _ground_inserters: ground };
+    expect(configToFormData(withNotes)).not.toHaveProperty('_ground_inserters');
 });

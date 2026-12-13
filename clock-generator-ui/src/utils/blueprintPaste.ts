@@ -1,4 +1,4 @@
-import type { ImportBuild, ImportEntity, ImportNote, ImportProblem, ImportQuestion, ImportSpeed, NoteCode, ResearchBonuses } from 'clock-generator/browser';
+import type { GroundInserter, ImportBuild, ImportEntity, ImportNote, ImportProblem, ImportQuestion, ImportSpeed, NoteCode, ResearchBonuses } from 'clock-generator/browser';
 import { entityLabel } from './entityLabel';
 import { formatNumberText } from './numberText';
 import { inserterHand, laneStack } from './researchProfiles';
@@ -11,6 +11,24 @@ import type { PastedBlueprint } from '../worker/types';
  * and the steps that copy a blueprint in the game. In one place, so the copy changes together. An entity is named by its
  * row in the build and its icon, never by where it stands.
  */
+
+export const GROUND_INSERTERS_HEADING = 'Inserters using the ground were left out:';
+
+export function groundInserterLine(row: GroundInserter, itemLabel: (id: string) => string): string {
+    const action = {
+        drop: 'drops onto the ground',
+        pickup: 'takes from the ground',
+        both: 'takes from and drops onto the ground',
+    }[row.end];
+    const via = row.connected === undefined ? '' : ` (${row.end === 'drop' ? 'from' : 'into'} ${entityLabel(LIST_KINDS[row.connected.list], row.connected.id)})`;
+    return `${itemLabel(row.name)} ${row.entity_number}${via}: ${action}.`;
+}
+
+export function groundInsertersGuidance(rows: readonly GroundInserter[]): string {
+    return rows.some(row => row.chained)
+        ? 'Dropping items onto the ground between inserters is not supported. Put a chest, belt or machine between them in Factorio, then paste again. You can import the remaining build.'
+        : 'Dropping onto the ground or taking from the ground is not supported. Put a chest, belt or machine on that tile in Factorio, then paste again. You can import the remaining build.';
+}
 
 /** A text whose first character that is not a space opens JSON: an export of the Sidecar mod or a build file. Anything else is read as a blueprint. */
 export function isJsonText(text: string): boolean {
@@ -285,6 +303,9 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'ids:splitter-or-loader-lane': 'a lane through a splitter or a loader: the site reads it as one belt lane.',
     'inserter-left-out:pickup': 'left out: it takes from nothing the site reads.',
     'inserter-left-out:drop': 'left out: it drops into nothing the site reads.',
+    'inserter-left-out:ground-drop': 'left out: it drops onto the ground. Dropping onto the ground is not supported.',
+    'inserter-left-out:ground-pickup': 'left out: it takes from the ground. Taking from the ground is not supported.',
+    'inserter-left-out:ground-both': 'left out: it takes from and drops onto the ground. Items on the ground are not supported.',
     'inserter-left-out:throttle': 'left out: it takes from a belt into an infinity chest that removes every item. The site asks how many items a second leave that lane, and makes the lane an export at that rate.',
     'drill-left-out:no-ore': 'left out: its ore is not known.',
     'drill-left-out:target-has-no-id': 'left out: what it drops into is left out.',
@@ -314,6 +335,7 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
 
 /** The category row of the dialog whose read parts a note leaves out of the lists: each read part it leaves out has one such note */
 const LEFT_OUT_CATEGORY: Partial<Record<NoteCode, PasteCategory>> = {
+    'inserter-left-out:ground-drop': 'inserters', 'inserter-left-out:ground-pickup': 'inserters', 'inserter-left-out:ground-both': 'inserters',
     'inserter-left-out:pickup': 'inserters', 'inserter-left-out:drop': 'inserters', 'inserter-left-out:throttle': 'inserters',
     // an inserter the geometry cannot place has no ends: its note is why it is left out
     'geometry:no-vectors': 'inserters', 'geometry:bad-direction': 'inserters',

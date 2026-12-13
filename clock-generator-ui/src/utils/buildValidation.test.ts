@@ -204,3 +204,12 @@ it('words a refused setpoint in the site\'s sentence, at the setpoint\'s recipe 
         reason: { code: 'no-countable-output', recipe: 'sulfuric-acid' } }] });
     expect(none[0].text).toBe('Recipe: sulfuric-acid has no output a setpoint can count; choose another recipe');
 });
+
+it('reports ground inserters without blocking generation, below any blocking coverage error', () => {
+    const row = { entity_number: 8, name: 'fast-inserter', end: 'drop', chained: false } as const;
+    const issues = buildValidationIssues({ ...none, coverage: [output], groundInserters: [row] });
+    expect(issues.map(issue => issue.blocksGeneration)).toEqual([true, false]);
+    expect(issues[1]).toMatchObject({
+        id: 'ground-inserters', severity: 'warning', advisory: { kind: 'ground-inserters', inserters: [row] },
+    });
+});

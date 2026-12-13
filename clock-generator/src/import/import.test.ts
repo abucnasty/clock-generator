@@ -968,7 +968,7 @@ describe("an inserter set to take spoiled or fresh items first", () => {
             { entity_number: 2, name: "inserter", position: { x: 0.5, y: 1.5 }, direction: 0, spoil_priority: "spoiled-first" },
         ] } });
         const build = buildOf(importBlueprint(text, NO_RESEARCH, DATA), "left out");
-        expect(notesOf(build, "inserter-left-out:drop")).toEqual([2]);
+        expect(notesOf(build, "inserter-left-out:ground-drop")).toEqual([2]);
         expect(build.notes).not.toContainEqual(expect.objectContaining({ code: "inserter:spoiled-first" }));
     });
 });
@@ -2086,6 +2086,101 @@ describe("what the import leaves out", () => {
         // the mock: the chest has a row and no slot, and the inserter's drop reaches nothing
         expect(build.notes).toContainEqual(expect.objectContaining({ code: "chest:no-slots", entity_number: 1 }));
         expect(codesOf(build, 2, "inserter-left-out:")).toEqual(["inserter-left-out:pickup"]);
+        expect(build.ground_inserters).toBeUndefined();
+    });
+
+    describe("inserters using the ground", () => {
+        const machines: Raw[] = [
+            { entity_number: 1, name: "assembling-machine-2", position: { x: 0.5, y: 0.5 }, recipe: "copper-cable" },
+            { entity_number: 2, name: "assembling-machine-2", position: { x: 4.5, y: 2.5 }, recipe: "electronic-circuit" },
+        ];
+        const direct: Raw = { entity_number: 3, name: "fast-inserter", position: { x: 2.5, y: 1.5 }, direction: 12 };
+        // The route goes around the corner via the tile at (3.5, -0.5).
+        const drop: Raw = { entity_number: 8, name: "stack-inserter", quality: "legendary", position: { x: 2.5, y: -0.5 }, direction: 12 };
+        const pickup: Raw = { entity_number: 9, name: "stack-inserter", quality: "legendary", position: { x: 3.5, y: 0.5 }, direction: 0 };
+        const dropRow = { entity_number: 8, name: "stack-inserter", quality: "legendary", end: "drop", chained: true, connected: { list: "machines", id: 1 } };
+        const pickupRow = { entity_number: 9, name: "stack-inserter", quality: "legendary", end: "pickup", chained: true, connected: { list: "machines", id: 2 } };
+        const groundCodes = (build: ImportBuild) => build.notes.filter(note => note.code.startsWith("inserter-left-out:ground-"));
+
+        it("leaves out a ground chain and keeps the direct inserter", () => {
+            const build = imported(blueprint(...machines, direct, pickup, drop));
+            expect(build.inserters).toHaveLength(1);
+            expect(build.entities.find(entity => entity.entity_number === 3)?.row).toEqual({ list: "inserters", id: 1 });
+            expect(build.ground_inserters).toEqual([dropRow, pickupRow]);
+            expect(groundCodes(build)).toEqual([
+                expect.objectContaining({ code: "inserter-left-out:ground-drop", entity_number: 8, please_check: false }),
+                expect.objectContaining({ code: "inserter-left-out:ground-pickup", entity_number: 9, please_check: false }),
+            ]);
+            const left = new Set(build.notes.filter(note => /^(inserter-left-out:|geometry:)/.test(note.code)).map(note => note.entity_number));
+            expect(readOf(build, "inserter")).toBe(build.inserters.length + build.layout.held_back.inserters.length + left.size);
+        });
+
+        it.each([[drop, dropRow, "drop"], [pickup, pickupRow, "pickup"]] as const)(
+            "reports a standalone ground inserter (%j)", (inserter, row, end) => {
+                const build = imported(blueprint(...machines, inserter));
+                expect(codesOf(build, row.entity_number, "inserter-left-out:")).toEqual([`inserter-left-out:ground-${end}`]);
+                expect(build.ground_inserters).toEqual([{ ...row, chained: false }]);
+            },
+        );
+
+        it("reports an isolated inserter with both ends on empty ground", () => {
+            const build = imported(blueprint(drop));
+            expect(codesOf(build, 8, "inserter-left-out:")).toEqual(["inserter-left-out:ground-both"]);
+            expect(build.ground_inserters).toEqual([
+                { entity_number: 8, name: "stack-inserter", quality: "legendary", end: "both", chained: false },
+            ]);
+        });
+
+        it("reports a ground drop while the inserter's belt line has an open lane question", () => {
+            const build = imported(blueprint(
+                southBelt(1, 0.5), southBelt(2, 1.5), southBelt(3, 2.5),
+                { entity_number: 4, name: "stack-inserter", position: { x: 1.5, y: 0.5 }, direction: 12 },
+                { entity_number: 5, name: "stack-inserter", position: { x: -0.5, y: 1.5 }, direction: 4 },
+                { entity_number: 6, name: "assembling-machine-3", position: { x: -2.5, y: 1.5 }, recipe: "logistic-science-pack" },
+            ));
+            expect(build.questions.some(question => question.kind === "lane-item")).toBe(true);
+            expect(codesOf(build, 4, "inserter-left-out:")).toEqual(["inserter-left-out:ground-drop"]);
+            expect(build.ground_inserters).toEqual([
+                expect.objectContaining({ entity_number: 4, end: "drop", chained: false }),
+            ]);
+        });
+
+        it("reports the ground chain when the machines have no remaining inserters", () => {
+            const build = imported(blueprint(...machines, drop, pickup));
+            expect(build.inserters).toEqual([]);
+            expect(build.ground_inserters).toEqual([dropRow, pickupRow]);
+        });
+
+        it("reports a ground-only chain without any machine", () => {
+            const build = imported(blueprint(drop, pickup));
+            expect(build.machines).toEqual([]);
+            expect(build.inserters).toEqual([]);
+            expect(build.ground_inserters).toEqual([
+                { entity_number: 8, name: "stack-inserter", quality: "legendary", end: "both", chained: true },
+                { entity_number: 9, name: "stack-inserter", quality: "legendary", end: "both", chained: true },
+            ]);
+        });
+
+        const between = (name: string): Raw => ({ entity_number: 10, name, position: { x: 3.5, y: -0.5 } });
+
+        it.each(["steel-chest", "buffer-chest"])("imports both inserters with a %s on the shared tile", name => {
+            const build = imported(blueprint(...machines, direct, drop, pickup, between(name)));
+            expect(build.inserters).toHaveLength(3);
+            expect(build.ground_inserters).toBeUndefined();
+            expect(groundCodes(build)).toEqual([]);
+        });
+
+        it.each(["linked-chest", "small-electric-pole", "unknown-name"])("keeps the generic drop note with a %s on the tile", name => {
+            const build = imported(blueprint(...machines, drop, between(name)));
+            expect(codesOf(build, 8, "inserter-left-out:")).toEqual(["inserter-left-out:drop"]);
+            expect(build.ground_inserters).toBeUndefined();
+        });
+
+        it("keeps the generic pickup note for a chest with no known item", () => {
+            const build = imported(blueprint(...chestIntoRecipe("electronic-circuit")));
+            expect(codesOf(build, 2, "inserter-left-out:")).toEqual(["inserter-left-out:pickup"]);
+            expect(build.ground_inserters).toBeUndefined();
+        });
     });
 
     describe("while a lane question is open", () => {
@@ -2104,7 +2199,7 @@ describe("what the import leaves out", () => {
             expect(build.questions.length).toBeGreaterThan(0);
             expect(build.layout.held_back.inserters.map((i) => i.id)).toEqual([1]);
             expect(codesOf(build, 7, "inserter-left-out:")).toEqual([]);
-            expect(codesOf(build, 1, "inserter-left-out:")).toEqual(["inserter-left-out:drop"]);
+            expect(codesOf(build, 1, "inserter-left-out:")).toEqual(["inserter-left-out:ground-drop"]);
         });
 
         /** heldAndLeft, with a belt line no lane flow reaches, an inserter of direction 1, a touched steel chest of no item, and an untouched chest */
@@ -2122,7 +2217,7 @@ describe("what the import leaves out", () => {
         it("notes each part it leaves out now, so read = imported + held back + left out with one note", () => {
             const build = imported(blueprint(...fault2()));
             expect(build.questions.length).toBeGreaterThan(0);
-            expect(build.notes).toContainEqual(expect.objectContaining({ code: "inserter-left-out:drop", entity_number: 1 }));
+            expect(build.notes).toContainEqual(expect.objectContaining({ code: "inserter-left-out:ground-drop", entity_number: 1 }));
             expect(build.notes).toContainEqual(expect.objectContaining({ code: "inserter-left-out:pickup", entity_number: 13 }));
             expect(build.notes).toContainEqual(expect.objectContaining({ code: "belt-left-out:no-value", entity_number: 9 }));
             expect(build.notes).toContainEqual(expect.objectContaining({ code: "chest:item-unknown", entity_number: 12 }));

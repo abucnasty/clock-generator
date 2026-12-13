@@ -47,9 +47,11 @@ import { PlanAs } from './PlanAs';
 import { planUnitOutline, usePlanAs, usePlanStructure } from './planAsState';
 import { importReduction, researchForPlan, type ImportReduction } from '../utils/importReduction';
 import { formDataToConfig } from '../utils/configForm/configMapping';
+import { remapGroundInserters } from '../utils/configForm/repeatedUnitConversion';
+import { GroundInserterList } from './AdvisoryLine';
 import { PickupGeometrySummary } from './PickupGeometrySummary';
 import { BlueprintImportPanel, BlueprintMachineValues, BlueprintNotes, BlueprintSetpointRow, type MachineOverrides } from './BlueprintImportPanel';
-import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, CLOCK_CAUSES_HEADING, IMPORT_CAUSES_HEADING, isJsonText, leftOutLine, noteText } from '../utils/blueprintPaste';
+import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, CLOCK_CAUSES_HEADING, GROUND_INSERTERS_HEADING, groundInsertersGuidance, IMPORT_CAUSES_HEADING, isJsonText, leftOutLine, noteText } from '../utils/blueprintPaste';
 import { pasteBlockers, selectedPasteCauses, type PasteState } from '../utils/pasteBlockers';
 import { openProfileStore, STARTING_TEMPLATE_ID } from '../utils/researchProfiles';
 import { pageStorage, researchChoiceOf } from '../utils/researchLine';
@@ -61,6 +63,7 @@ const TARGET_CAPTION_ID = 'paste-target-caption';
 const TARGET_MAXIMUM_ID = 'paste-target-maximum';
 const IMPORT_CAUSES_ID = 'paste-import-causes';
 const CLOCK_CAUSES_ID = 'paste-clock-causes';
+const GROUND_INSERTERS_ID = 'paste-ground-inserters';
 const IMPORT_LINE_ID = 'paste-import-line';
 const IMPORT_PROGRESS_ID = 'paste-import-progress';
 const PASTE_CATEGORIES: readonly PasteCategory[] = ['machines', 'drills', 'inserters', 'belts', 'chests'];
@@ -364,9 +367,11 @@ export function ConfigImportExport({
     const candidate = selectedPlan && pendingImport?.blueprint ? withUnitOverrides(selectedPlan.candidate, keptOf!, machineNumbersOf(pendingImport.blueprint.pasted), planned!.overrides)
         : selectedPlan?.candidate;
     // what Import applies: a repeated-unit candidate replaces the original rows, with its own output lines, never the original paste's
-    const selectedIncoming = candidate && pendingImport ? { ...pendingImport, machines: candidate.machines, inserters: candidate.inserters,
+    const selectedIncoming = selectedPlan && candidate && pendingImport ? { ...pendingImport, machines: candidate.machines, inserters: candidate.inserters,
         belts: candidate.belts, chests: candidate.chests ?? [], drills: candidate.drills?.configs ?? [],
         fluid_topology: candidate.fluid_topology,
+        ground_inserters: remapGroundInserters(pendingImport.ground_inserters, (list, id) =>
+            selectedPlan.retained[list].find(row => (row.sourceId ?? row.sourceIndex + 1) === id)?.resultId),
         output_lines: candidate.output_lines ?? null, output_lines_item: candidate.output_lines === undefined ? null : candidate.setpoint.item,
         fill: { ...pendingImport.fill!, values: candidate.setpoint } } : pendingImport;
     const selectedSelections = candidate || currentProduct ? { ...importSelections, target: true } : importSelections;
@@ -410,6 +415,12 @@ export function ConfigImportExport({
     const pastedInserters = pendingImport?.blueprint && !candidate && selectedPreview?.counts.find(row => row.category === 'inserters')?.replacing === true
         ? pendingImport.blueprint.pasted : null;
     const notesShownAsCauses = new Set<ImportNote>();
+    const groundInserters = selectedIncoming?.ground_inserters ?? [];
+    if (groundInserters.length > 0) {
+        for (const note of pastedBlueprint?.pasted.notes ?? []) {
+            if (note.code.startsWith('inserter-left-out:ground-')) notesShownAsCauses.add(note);
+        }
+    }
     const requesterNotes = pendingImport?.blueprint?.pasted.notes.filter(note => note.code === 'chest:requester-stock') ?? [];
     for (const note of requesterNotes) notesShownAsCauses.add(note);
     const clockCauses = refusals.map(refusal => {
@@ -1187,6 +1198,11 @@ export function ConfigImportExport({
                     <Box component="ul" sx={{ pl: 2.5, my: 0 }}>
                         {clockCauses.map((text, index) => <li key={index}>{text}</li>)}
                     </Box>
+                </Alert>}
+                {groundInserters.length > 0 && <Alert severity="warning" sx={{ mb: 2 }} role="region" aria-labelledby={GROUND_INSERTERS_ID}>
+                    <Typography id={GROUND_INSERTERS_ID} variant="subtitle2">{GROUND_INSERTERS_HEADING}</Typography>
+                    <GroundInserterList inserters={groundInserters} />
+                    <Typography variant="body2">{groundInsertersGuidance(groundInserters)}</Typography>
                 </Alert>}
                 <Typography variant="body2" sx={{ mb: 2 }}>
                     Choose what to import. Selected parts replace those in your current build; unselected parts stay as they are.

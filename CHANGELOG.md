@@ -40,6 +40,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: choose molten metal or stone as the setpoint for a lava foundry
 
 ### Changed
+- ui: pasted blueprints show when inserters drop on or take from the ground
 - ui: report waits, missed swings and lane limits on pasted output belts
 - ui: omit the copy spacing check when the pasted blueprint proves the spacing
 - ui: pasted blueprints ask for fewer checks when belt lane sharing is clear

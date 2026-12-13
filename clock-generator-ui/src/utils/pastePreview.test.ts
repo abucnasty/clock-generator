@@ -481,3 +481,32 @@ describe('the note on a target at the maximum', () => {
         expect(maximumTargetNote('inferred')).toBeNull();
     });
 });
+
+describe('applying ground inserter notes', () => {
+    const row = { entity_number: 8, name: 'stack-inserter', end: 'drop', chained: true, connected: { list: 'machines', id: 1 } } as const;
+    const unconnected = { entity_number: 8, name: 'stack-inserter', end: 'drop', chained: true };
+
+    it('attaches them with either imported inserters or an empty selected inserter list', () => {
+        for (const inserters of [[inserter(1, 'machine')], []]) {
+            const incoming = { ...empty(), machines: [machine(1)], inserters, ground_inserters: [row] };
+            expect(applyPaste(current(), incoming, { ...none, machines: true, inserters: true })._ground_inserters).toEqual([row]);
+        }
+    });
+
+    it('drops connections to retained lists on newly applied notes', () => {
+        const incoming = { ...empty(), ground_inserters: [row], inserters: [inserter(1, 'machine')] };
+        expect(applyPaste(current(), incoming, { ...none, inserters: true })._ground_inserters).toEqual([unconnected]);
+    });
+
+    it('keeps existing notes but drops connections to lists replaced in a partial import', () => {
+        const before = { ...current(), _ground_inserters: [row] };
+        const incoming = { ...empty(), machines: [machine(1)] };
+        expect(applyPaste(before, incoming, none)._ground_inserters).toEqual([row]);
+        expect(applyPaste(before, incoming, { ...none, machines: true })._ground_inserters).toEqual([unconnected]);
+    });
+
+    it('clears older notes when clean inserters replace the list', () => {
+        const before = { ...current(), _ground_inserters: [row] };
+        expect(applyPaste(before, { ...empty(), inserters: [inserter(1, 'machine')] }, all)).not.toHaveProperty('_ground_inserters');
+    });
+});

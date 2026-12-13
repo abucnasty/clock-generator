@@ -1,4 +1,4 @@
-import type { Config, ConversionEntityKind, RepeatedUnitConversionPlan } from 'clock-generator/browser';
+import type { Config, ConversionEntityKind, GroundInserter, RepeatedUnitConversionPlan } from 'clock-generator/browser';
 import { sanitizePickupPathPositions, type ConfigFormData } from './formData';
 import { formDataToConfig } from './configMapping';
 import { configKeyOf } from '../resultsStaleness';
@@ -16,6 +16,18 @@ function sameRecords(a: unknown, b: unknown): boolean {
     return keys.length === Object.keys(b).length && keys.every(key => Object.prototype.hasOwnProperty.call(b, key)
         && sameRecords((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
 }
+/** Keep notes for the entities retained by the plan, with their resulting row numbers. */
+export function remapGroundInserters(rows: readonly GroundInserter[] | undefined,
+    resultId: (list: ConversionEntityKind, id: number) => number | undefined): GroundInserter[] | undefined {
+    const retained = rows?.flatMap(row => {
+        if (row.connected === undefined) return [row];
+        const { list, id } = row.connected;
+        const next = resultId(list, id);
+        return next === undefined ? [] : [{ ...row, connected: { list, id: next } }];
+    });
+    return retained?.length ? retained : undefined;
+}
+
 /** Apply only the canonical source-index map, retaining actual form rows and UI identity. */
 export function applyRepeatedUnitConversion(form: ConfigFormData, plan: RepeatedUnitConversionPlan): ConfigFormData | null {
     const source = formDataToConfig(form);
@@ -50,6 +62,7 @@ export function applyRepeatedUnitConversion(form: ConfigFormData, plan: Repeated
     try {
         const next = sanitizePickupPathPositions({
             ...form,
+            ...(form._ground_inserters && { _ground_inserters: remapGroundInserters(form._ground_inserters, (list, id) => maps[list].get(id)) }),
             setpoint: withCopyOffset({ ...form.setpoint, copies: plan.copies }, plan.candidate.setpoint.copy_offset),
             machines: plan.retained.machines.map(it => ({ ...form.machines[it.sourceIndex], id: it.resultId })),
             inserters: plan.retained.inserters.map(it => {

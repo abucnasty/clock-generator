@@ -1,4 +1,4 @@
-import type { InserterCoverageIssue, MachinePrototypeIssue, UncalibratedBeltPickup } from 'clock-generator/browser';
+import type { GroundInserter, InserterCoverageIssue, MachinePrototypeIssue, UncalibratedBeltPickup } from 'clock-generator/browser';
 import type { SetpointReason } from 'clock-generator/light';
 import { setpointRefusalWords } from './setpointRefusalText';
 import { advisoryLine, type Advisory, type OutputLineFallbackFact, type SideLoadedDropFact } from './advisory';
@@ -26,9 +26,10 @@ export interface BuildValidationIssue extends Problem {
      * summed would ask a lane for more than it carries; 'machine': its warning that a machine's prototype disagrees with its
      * type or cannot make its recipe; 'drop': its note that a drop side-loads onto another belt. Each shown as an advisory line.
      * 'refusal': one problem of the refusal of a build no clock can hold, which is a refusal of the build as a whole.
+     * 'import': an advisory about entities the paste left out.
      * 'copies': the note that the build holds several identical copies, which it is clocked as.
      */
-    source: 'field' | 'coverage' | 'chest' | 'engine' | 'calibration' | 'lanes' | 'drop' | 'machine' | 'refusal' | 'copies';
+    source: 'field' | 'coverage' | 'chest' | 'engine' | 'calibration' | 'lanes' | 'drop' | 'machine' | 'refusal' | 'copies' | 'import';
     fieldTarget?: FocusTarget;
     /** The sentence that opens the problems of one refusal, shown once above them */
     lead?: string;
@@ -136,6 +137,7 @@ interface Input {
     /** The live drops marked as side-loading onto another belt: a known limit, never blocking */
     sideLoadedDrops?: readonly SideLoadedDropFact[];
     outputLineFallbacks?: readonly OutputLineFallbackFact[];
+    groundInserters?: readonly GroundInserter[];
     /** The live note for drops that fill the lanes of a belt exactly: a note, never blocking */
     lanesExactlyFull?: string | null;
     /** The inserters whose drops fill those lanes */
@@ -229,6 +231,9 @@ export function buildValidationIssues(input: Input): BuildValidationIssue[] {
         advise(`output-line-fallback-${row.inserter}-${row.copy}`, 'info', 'drop', {
             kind: 'output-line-fallback', inserters: [row.inserter], text: row.copy > 1 ? `Copy ${row.copy}. ${row.reason}` : row.reason,
         });
+    }
+    if (input.groundInserters?.length) {
+        advise('ground-inserters', 'warning', 'import', { kind: 'ground-inserters', inserters: input.groundInserters });
     }
     if (input.lanesExactlyFull) {
         advise('lanes-exactly-full', 'info', 'lanes',
