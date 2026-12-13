@@ -1073,9 +1073,58 @@ describe("the copy spacing and flow of the Sidecar's copy-spacing game test, wri
             note("fixture-c.tsv", "copy-spacing game test", `${name} copy_offset`, geometry.copy_offset.value, c.copy_offset, verdictOf(geometry.copy_offset.value, c.copy_offset));
             note("fixture-c.tsv", "copy-spacing game test", `${name} flow_direction`, flows, c.flows, verdictOf(flows, c.flows));
             expect({ copy_offset: geometry.copy_offset.value, flows }).toEqual({ copy_offset: c.copy_offset, flows: c.flows });
-            expect(geometry.copy_offset.basis).toBe(c.copy_offset === null ? "default" : "unread");
+            expect(geometry.copy_offset.basis).toBe(c.copy_offset === null ? "default" : "blueprint");
         });
     }
+});
+
+describe("copy spacing with unread world entities", () => {
+    const offset = { x: 9, y: 0 };
+    function repeated() {
+        const s = new Sketch();
+        const line = s.line(0, 0, E, 27);
+        const copies = [3, 12, 21].map((i) => {
+            const { machine } = s.copy(line[i], 0, 1);
+            const { x, y } = s.at(machine);
+            const output = s.put("stack-inserter", x, y + 2);
+            const drop = s.put("turbo-transport-belt", x, y + 3, E);
+            return { machine, output, drop };
+        });
+        return { s, copies };
+    }
+
+    it("proves the spacing when the world and blueprint agree", () => {
+        expect(repeated().s.build().geometry.copy_offset).toEqual({ value: offset, basis: "blueprint" });
+    });
+
+    it("keeps the spacing unread when an output loader has no belt piece", () => {
+        const { s, copies } = repeated();
+        s.specs[copies[1].drop - 1].name = "one-tile-loader";
+        const read = blueprintOf(s.specs);
+        const data = { ...DATA, "one-tile-loader": { type: "loader-1x1", tile_width: 1, tile_height: 1 } };
+        const world = worldOf(read, data);
+        expect(world.piece(copies[1].drop)).toBeUndefined();
+        const geometry = geometryOf(world, read, data);
+        expect(geometry.ends.find((end) => end.sink?.entity_number === copies[1].drop)?.sink?.target).toBe("belt");
+        expect(geometry.copy_offset).toEqual({ value: offset, basis: "unread" });
+    });
+
+    it("keeps the spacing unread when a unit machine holds a tile found in an overlap", () => {
+        const { s, copies } = repeated();
+        const machine = copies[1].machine;
+        const { x, y } = s.at(machine);
+        s.put("turbo-transport-belt", x, y, E);
+        const { geometry, world } = s.build();
+        expect(world.problems.some((p) => p.code === "overlap" && p.other === machine)).toBe(true);
+        expect(geometry.copy_offset).toEqual({ value: offset, basis: "unread" });
+    });
+
+    it("keeps the spacing unread when a world entity has no blueprint row", () => {
+        const { s, copies } = repeated();
+        const { world, entities } = s.build();
+        const read = entities.filter((e) => e.entity_number !== copies[1].output);
+        expect(geometryOf(world, read, DATA).copy_offset).toEqual({ value: offset, basis: "unread" });
+    });
 });
 
 /** The samples whose blueprint shows copies at a spacing the rule cannot find, with the cause */
@@ -1118,6 +1167,7 @@ describe("copies, flow and sharing of sample builds", () => {
             note("fixture-c.tsv", `${c.name} copy_offset`, "setpoint", geometry.copy_offset.value, c.copy_offset,
                 noSpacing ? `hand value (differs: ${why})` : verdictOf(geometry.copy_offset.value, c.copy_offset));
             expect(geometry.copy_offset.value).toEqual(want);
+            if (c.name === "military-240") expect(geometry.copy_offset).toEqual({ value: { x: 9, y: 0 }, basis: "unread" });
         });
         it(`${c.name}: every lane's sharing against the config's hand values (an unstated one reads shared)`, () => {
             const byBelt = linesOfBelts(geometry, c.inserters);
@@ -1294,7 +1344,7 @@ const BASIS: Record<string, { bases: Basis[]; rule: string; witness: string }> =
     "lines.pickups.pickup_way": { bases: ["game"], rule: "game: the piece's direction where the line does not turn after it", witness: "the copy-spacing and sample-flow game tests as entities" },
     "lines.flow_direction": { bases: ["game", "unread", "default"], rule: "game: the common way of the takers; unread: the copy spacing's way where it differs; default: none", witness: "the 88 cells' flow rows; the copy-spacing and lane-end game tests; the 6 hand values" },
     "lines.sharing": { bases: ["blueprint", "unread", "default"], rule: "blueprint: copies touch agreeing linear runs with read drop lanes; unread: agreeing runs with unproven paths or drops; default: no copies found, no arm on the lane, or runs that disagree", witness: "copies, flow and sharing of sample builds, with its one-copy and two-stacked-copies cases" },
-    "copy_offset": { bases: ["unread", "default"], rule: "unread: a spacing found; default: none found", witness: "the copy-spacing game test as entities; military-240 and grenade's full build" },
+    "copy_offset": { bases: ["blueprint", "unread", "default"], rule: "blueprint: a spacing proved by the repeating entities and reaching beacons; unread: a spacing found without that proof; default: none found", witness: "the copy-spacing game test as entities; repeated entities with unread world rows; military-240 and grenade's full build" },
 };
 
 describe("the basis of every value the geometry gives (derived)", () => {

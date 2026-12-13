@@ -1,3 +1,4 @@
+import { outputLinesOfRun } from "./plan/core-result";
 import { rateDecimal, rateText } from "../config/setpoint-rate";
 import assert from "../common/assert";
 import { judgedStartOf, type TargetCounts } from "../config/schema";
@@ -24,7 +25,7 @@ import {
     reportOf, verdictOf, withEveryTrialCounted, withSampledCounterRecovery, type LossOutcome, type SkippedTrial,
 } from "./disturbance-trial";
 import { SharedItemDeadlockRisk, sharedItemDeadlockRisks } from "./deadlock-risk";
-import { disturbanceTrialInsight, regionsJoinedInsights, beltPickupNotTestedInsights, chestDrillInsights, ClockInsight, clockInsights, deadlockRiskInsight, dropSpacingInsights, lanesExactlyFullInsights, onePerCopyFeedInsights, assumedCopySpacingInsights, droppedOntoSharedLaneInsights, outputLineNotJudgedInsights, sideLoadedDropInsights, startDependenceInsight, withWakeUpsFromStarts } from "./insights";
+import { disturbanceTrialInsight, regionsJoinedInsights, beltPickupNotTestedInsights, chestDrillInsights, ClockInsight, clockInsights, deadlockRiskInsight, dropSpacingInsights, lanesExactlyFullInsights, onePerCopyFeedInsights, assumedCopySpacingInsights, droppedOntoSharedLaneInsights, outputLineNotJudgedInsights, outputLinesInsights, sideLoadedDropInsights, startDependenceInsight, withWakeUpsFromStarts } from "./insights";
 import { chestDrillFallbackConfig, ChestDrillClock, hasPlannedChestDrill } from "./chest-drill-windows";
 import { chestDrillReasons, entityRoutesOf, planningRunMovedNothing, switchesNothing } from "./enable-control-router";
 import { ClockBelt, clockBeltLabel, delayedHandRoomTicks, fuelRoomTicks, type SerializableClockWindows } from "./clock";
@@ -1529,7 +1530,11 @@ export function runAlternativeOf(
         /** What this listing of the clock adds to the settings of its strategy: a subtick clock, a clock rounded down */
         listing?: ListingSettings }): ClockAlternative => {
         const tried_as = trial;
-        const shared_lane_losses = sharedLaneLosses(trial);
+        const judged_listing = row.rounded?.tried_on_its_window_cycle !== false;
+        const output_lines = judged_listing ? sharedLaneCheck(trial)?.judgement?.output_lines
+            ?? (trial.result.clock_only_run === undefined ? undefined : outputLinesOfRun(trial.result.clock_only_run)) : undefined;
+        const shared_lane_losses = sharedLaneLosses(trial).filter(loss =>
+            judged_listing || isNotChecked(loss) || loss.output_line === undefined);
         const copies_trial = copiesTrial(trial);
         // a clock that fails its first check is listed by the mean of its long run, not the one window cycle measured
         const settled_check = (settle_unstable ?? !held) ? settledStability(trial) : trial.result.stability_check;
@@ -1548,7 +1553,7 @@ export function runAlternativeOf(
             + disturbanceTrialNote(disturbance_trial, disturbance_trial_not_tried) + loss_note
             + (start_dependence_note === null ? "" : ` ${start_dependence_note[0].toUpperCase()}${start_dependence_note.slice(1)}`) + row.description_suffix);
         // whether the run of the copies was made for this clock, and ran its output belt: what the drop note says the simulator counts
-        const lanes_run = checkedLanes(tried_as, copies_trial);
+        const lanes_run = judged_listing || config.output_lines === undefined ? checkedLanes(tried_as, copies_trial) : null;
         // what a clock that holds says about the build is read from it, whether it gets back from a loss or not
         const insights = [
             ...clockInsights(trial.result, trial.held, config.machines, config.overrides?.kick_start_items ?? DEFAULT_KICK_START_ITEMS, build_names),
@@ -1556,11 +1561,12 @@ export function runAlternativeOf(
             ...(deadlock_risks.length > 0 ? [deadlockRiskInsight(deadlock_risks, build_names)] : []),
             ...beltPickupNotTestedInsights(config),
             ...sideLoadedDropInsights(config),
-            ...lanesExactlyFullInsights(config),
+            ...lanesExactlyFullInsights(config, output_lines),
+            ...outputLinesInsights(config, output_lines, judged_listing, trial.held),
             ...onePerCopyFeedInsights(config),
             ...assumedCopySpacingInsights(config),
             ...droppedOntoSharedLaneInsights(config),
-            ...outputLineNotJudgedInsights(config),
+            ...outputLineNotJudgedInsights(config, output_lines),
             ...regionsJoinedInsights(config, currentBuildRegions()),
             ...dropSpacingInsights(trial.result, config, lanes_run?.line.run_with_copies === true && lanes_run.line.output_belt !== null),
             ...(start_dependence_note !== null && trial.start_dependence !== null ? [startDependenceInsight(start_dependence_note, trial.start_dependence)] : []),
@@ -1577,7 +1583,7 @@ export function runAlternativeOf(
             start_dependence: trial.start_dependence, ...(shared_lane_losses.length > 0 && { shared_lane_losses: [...shared_lane_losses] }),
             ...loopStockBoundOf(config, row.result, trial.clock_window_cycle) };
         const listed_strategy = definition.tightened_listing?.strategy ?? strategyListedAs(strategy, row.listing ?? {});
-        const checked_lanes = checkedLanes(tried_as, copies_trial);
+        const checked_lanes = lanes_run;
         const clock = { id: definition.tightened_listing?.id ?? alternativeIdOf(listed_strategy, definition), maker: row.id, label: row.label, description, result: row.result, ...(row.rounded && { rounded: row.rounded }),
             ...(checked_lanes !== null && { checked_lanes }), ...(loss_note !== "" && { shared_lane_loss_note: loss_note.trimStart() }),
             inserter_window_count, deciders: windowDeciderCount(row.result.blueprint), ranking_window_count, assessment, verdict: clockVerdictOf(assessment), deadlock_risks, belt, insights,

@@ -14,7 +14,7 @@ import { parseConfig } from '../../src/config/loader';
 import type { Config } from '../../src/config/schema';
 import { quiet } from '../../src/crafting/generate-blueprint-test-helpers';
 import { outputLinesOfRun } from '../../src/crafting/plan/core-result';
-import { runBuild } from '../../src/crafting/plan/unclocked-run';
+import { clockOnlyRunOf, runBuild, trialRunOf } from '../../src/crafting/plan/unclocked-run';
 import { copiesRequestOf } from '../../src/crafting/plan/run-backend';
 import { ladderInputsOf } from '../../src/crafting/shared-lane-verdict';
 import { copiesSpanSeamInput } from '../../src/crafting/shared-lane-model';
@@ -166,6 +166,9 @@ test.skipIf(coreMissing() !== undefined)('the ordinary run of one copy carries t
     expect(lines!.window[1] - lines!.window[0]).toBe(720);
     expect(lines!.deliveries.map(delivery => [delivery.line, delivery.expected])).toEqual([[LEFT_LOADER, 30], [RIGHT_LOADER, 30]]);
     expect(lines!.misses).toBeNull();
+    // Building the trial and the clock-only result keeps the one-copy evidence.
+    expect(outputLinesOfRun(trialRunOf(run))).toEqual(lines);
+    expect(outputLinesOfRun(clockOnlyRunOf(trialRunOf(run)))).toEqual(lines);
     // a run of the hand section has none
     expect(outputLinesOfRun(runBuild(await parseConfig(text), { logger: quiet, output_belt: true }))).toBeUndefined();
 });

@@ -1,3 +1,4 @@
+import { outputLinesOfRun, withOutputLinesOfRun } from "./core-result";
 import type { WitnessSummary } from "./takt-output-witness";
 import type { InserterTimetableRecord } from "../timetable";
 import type { TaktStepAttempt } from "../maker-log";
@@ -928,7 +929,7 @@ function machineFactsOfRegistry(registry: EntityRegistry): MachineFactsEntry[] {
 
 export function trialRunOf(run: BuildRun): TrialRun {
     let serialized: SerializableTransferHistory | undefined;
-    return {
+    return withOutputLinesOfRun({
         ...(run.clock_tick_at_start !== undefined && { clock_tick_at_start: run.clock_tick_at_start }),
         ...(run.every_clock_runs_through !== undefined && { every_clock_runs_through: run.every_clock_runs_through }),
         ...(run.first_cycle_stability !== undefined && { first_cycle_stability: run.first_cycle_stability }),
@@ -946,7 +947,7 @@ export function trialRunOf(run: BuildRun): TrialRun {
         machine_stock: run.machine_stock,
         ...(run.timetable && { timetable: run.timetable }),
         disturbance_trial: run.disturbance_trial,
-    };
+    }, outputLinesOfRun(run));
 }
 
 /** The options of GenerateClockOptions the planning run itself reads, and where its led pickups count from (see `RunOptions`) */
@@ -1465,11 +1466,11 @@ function settledFuelClocks(
 /** The clock-only run of a trial, as the result carries it */
 export function clockOnlyRunOf(run: TrialRun): ClockOnlyRun {
     const observation_span = run.stability_check.observation_span;
-    return {
+    return withOutputLinesOfRun({
         ...(observation_span !== undefined && { observation_span }),
         transfer_history: run.serializable_transfer_history,
         state_transition_history: run.serializable_state_transition_history,
-    };
+    }, outputLinesOfRun(run));
 }
 
 /**

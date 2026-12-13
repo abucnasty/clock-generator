@@ -4,9 +4,10 @@ import * as O from "fp-ts/Option";
 import { RecipeMetadata } from "../entities/machine/recipe/recipe-metadata";
 import { computeMachineFacts } from "../entities/traits/machine-facts-of";
 import { targetRateMaxOf } from "../crafting/feasibility/max-rate";
-import { dropLanesOf, lanesCapacityOf, outputLinesLoads } from "./lane-capacity-validator";
+import { dropLanesOf, lanesCapacityOf, outputLinesLimitOf, outputLinesLoads } from "./lane-capacity-validator";
 import { plannedOutputLinesOf, type PlannedOutputLines } from "./output-lines-plan";
 import type { OutputLines } from "./output-lines";
+import { fraction } from "../data-types/fraction";
 import { terminalFluidProducts } from "./setpoint-check";
 import { setpointOutputOf } from "../data/setpoint-output";
 import { fluidSetpointProductOf } from "./setpoint-refusal";
@@ -29,7 +30,7 @@ export interface SuggestedTarget {
      * Set where the belt the product is put on carries less than the machines make, and is what decides the rate: that
      * belt, and what the machines make. The target's rate is then what the belt carries.
      */
-    belt_limit?: { belt_id: number; machines_per_second: number };
+    belt_limit?: { belt_id: number; machines_per_second: number; lanes?: { belt: number; lane: number; capacity: number }[] };
     /**
      * Set where the engine's most for the pasted build (`targetRateMaxOf`) is below both what the machines make and what
      * the output belt carries: what the machines make, and the engine's words for the limit at that rate (its `limit`,
@@ -261,21 +262,21 @@ function plannedOf(suggestion: SuggestedTarget, machines: readonly MachineConfig
  */
 function heldToOutputLines(suggestion: SuggestedTarget, planned: Planned | null): SuggestedTarget {
     if (planned === null) return suggestion;
-    let loads;
+    let limit;
     try {
-        loads = outputLinesLoads(planned.config, planned.lines).filter(load => load.items_per_second.getNumerator > 0);
+        limit = outputLinesLimitOf(planned.config, outputLinesLoads(planned.config, planned.lines));
     } catch {
         // a paste the planner cannot plan
         return suggestion;
     }
-    if (loads.length === 0) return suggestion;
+    if (limit === null) return suggestion;
     const made = planned.config.setpoint.items_per_second as number;
-    const fullest = loads.reduce((most, load) => load.capacity_per_second.multiply(most.items_per_second).subtract(most.capacity_per_second.multiply(load.items_per_second)).getNumerator < 0 ? load : most);
-    const carried = fullest.capacity_per_second.divide(fullest.items_per_second).toDecimal() * made;
-    if (!(carried < suggestion.target.items_per_second)) return suggestion;
+    const carried = limit.ratio.multiply(fraction(made)).toDecimal();
+    if (carried > suggestion.target.items_per_second || (carried === suggestion.target.items_per_second && made <= carried)) return suggestion;
     const { build_limit: _build, ...rest_of } = suggestion;
     return { ...rest_of, target: { ...suggestion.target, items_per_second: carried },
-        belt_limit: { belt_id: fullest.belt_id, machines_per_second: suggestion.belt_limit?.machines_per_second ?? made } };
+        belt_limit: { belt_id: limit.belt_id, machines_per_second: suggestion.belt_limit?.machines_per_second ?? made,
+            ...(limit.lanes.length > 0 && { lanes: limit.lanes }) } };
 }
 
 /** What the pasted machines whose main product it is make of a product together at their maximum (rule 6 above) */
@@ -301,7 +302,7 @@ function heldToBuild(suggestion: SuggestedTarget, machines: readonly MachineConf
     const made = suggestion.belt_limit?.machines_per_second ?? Math.max(suggestion.target.items_per_second, machinesRateOf(product, machines, outputs));
     const parsed = ConfigSchema.safeParse({
         setpoint: { item: product, items_per_second: made, copies: suggestion.target.copies }, overrides: {},
-        machines, inserters: outputs.inserters, belts: outputs.belts, chests: rest.chests,
+        machines, inserters: outputs.inserters, belts: outputs.belts, chests: rest.chests, output_lines: outputs.output_lines,
         ...(rest.drills.length > 0 && { drills: { configs: rest.drills } }),
     });
     if (!parsed.success) return suggestion;

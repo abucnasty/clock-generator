@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ConfigSchema } from "./schema";
 import { Config } from "./index";
+import { lanesExactlyFullInsights, outputLinesInsights, sideLoadedDropInsights } from "../crafting/insights";
 import { generateClockAlternatives } from "../crafting/generate-blueprint";
 import { describeSideLoadedDrop, sideLoadedDropNote, sideLoadedDrops, sideLoadedDropWarning } from "./side-loaded-drop";
 
@@ -80,5 +81,55 @@ describe("a drop marked as side-loading onto a belt downstream", () => {
         const { alternatives } = generateClockAlternatives(gears(), { logger });
         expect(alternatives.flatMap(it => it.insights).filter(it => it.id === "side-loaded-drop")).toEqual([]);
         expect(warned).toEqual([]);
+    });
+});
+
+describe("advisories when output lines are stated", () => {
+    const config = (output_lines?: Config["output_lines"]): Config => {
+        const marked = gears(MARK);
+        return { ...marked, output_lines, setpoint: { ...marked.setpoint, items_per_second: 240 } };
+    };
+    const fallbacks = { fallbacks: [{ inserter: 2, copy: 1, entity: null, rule: "drop-no-rule" as const,
+        reason: "The marked drop carries iron plate. The target is iron gear wheel." }] };
+
+    it("keeps both legacy advisories on a marked build with an exactly full belt", () => {
+        const without = config();
+        expect(sideLoadedDropInsights(without)).toHaveLength(1);
+        expect(lanesExactlyFullInsights(without)).toHaveLength(1);
+    });
+
+    it("uses the imported fallback reason in place of the warning, including in the generation log", () => {
+        const build = { ...gears(MARK), output_lines: fallbacks };
+        const { warned, logger } = warnings();
+        const { alternatives } = generateClockAlternatives(build, { logger });
+        expect(sideLoadedDrops(build)).toEqual([]);
+        expect(alternatives.length).toBeGreaterThan(0);
+        for (const alternative of alternatives) {
+            expect(alternative.insights.find(it => it.id === "side-loaded-drop")).toBeUndefined();
+            expect(alternative.insights.find(it => it.what.includes(fallbacks.fallbacks[0].reason))).toBeDefined();
+        }
+        expect(warned).not.toContain(sideLoadedDropWarning(gears(MARK)));
+    });
+
+    it("reports installer refusals, held hands and missed swings from the judged run", () => {
+        const reason = "Inserter 2 of copy 1 has a local drop position.";
+        const run = { statuses: [{ inserter: 2, copy: 1, status: "fallback" as const, rule: "runtime-refused", reason }], window: [10, 90] as [number, number],
+            deliveries: [], waits: [{ inserter: 3, copy: 2, line: "buffer", start: 16, recovery: "open" as const,
+                join: { kind: "side_load" as const, sender: "buffer", receiver: "main" } }],
+            misses: [{ inserter: 4, copy: 1, join: null, tick: 22 }] };
+        const insights = outputLinesInsights(config(fallbacks), run, true);
+        expect(insights.map(it => it.what).join(" ")).toContain(reason);
+        expect(insights).toContainEqual(expect.objectContaining({
+            title: "Held hand on the output lines", what: expect.stringMatching(/inserter 3.*copy 2.*buffer.*main.*16.*open/i),
+        }));
+        expect(insights).toContainEqual(expect.objectContaining({
+            title: "Missed swings on the output lines", what: "Inserter 4 misses swings. The join is the output lines at tick 22.",
+        }));
+    });
+
+    it("omits wait and reused-run notes for an untried listing and leaves its exactly-full advisory", () => {
+        const build = config(fallbacks);
+        expect(outputLinesInsights(build, undefined, false).map(it => it.id)).toEqual(["output-line-fallback-2-1"]);
+        expect(lanesExactlyFullInsights(build)).toHaveLength(1);
     });
 });

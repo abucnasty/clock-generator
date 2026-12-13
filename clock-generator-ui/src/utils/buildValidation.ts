@@ -1,7 +1,7 @@
 import type { InserterCoverageIssue, MachinePrototypeIssue, UncalibratedBeltPickup } from 'clock-generator/browser';
 import type { SetpointReason } from 'clock-generator/light';
 import { setpointRefusalWords } from './setpointRefusalText';
-import { advisoryLine, type Advisory, type SideLoadedDropFact } from './advisory';
+import { advisoryLine, type Advisory, type OutputLineFallbackFact, type SideLoadedDropFact } from './advisory';
 import type { ChestFormData, InserterFormData } from './configForm/formData';
 import { entityLabel, entityLabelIn } from './entityLabel';
 import { coverageIssueElementId, focusIdOf, type FocusTarget, type Problem } from './firstProblem';
@@ -135,6 +135,7 @@ interface Input {
     laneSharedByCopiesInserters?: readonly number[];
     /** The live drops marked as side-loading onto another belt: a known limit, never blocking */
     sideLoadedDrops?: readonly SideLoadedDropFact[];
+    outputLineFallbacks?: readonly OutputLineFallbackFact[];
     /** The live note for drops that fill the lanes of a belt exactly: a note, never blocking */
     lanesExactlyFull?: string | null;
     /** The inserters whose drops fill those lanes */
@@ -223,6 +224,11 @@ export function buildValidationIssues(input: Input): BuildValidationIssue[] {
     }
     if (input.sideLoadedDrops?.length) {
         advise('side-loaded-drop', 'warning', 'drop', { kind: 'side-loaded-drop', drops: [...input.sideLoadedDrops] });
+    }
+    for (const row of input.outputLineFallbacks ?? []) {
+        advise(`output-line-fallback-${row.inserter}-${row.copy}`, 'info', 'drop', {
+            kind: 'output-line-fallback', inserters: [row.inserter], text: row.copy > 1 ? `Copy ${row.copy}. ${row.reason}` : row.reason,
+        });
     }
     if (input.lanesExactlyFull) {
         advise('lanes-exactly-full', 'info', 'lanes',

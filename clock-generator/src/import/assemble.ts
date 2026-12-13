@@ -35,6 +35,9 @@ import { speedsOf, type SpeedData, type SpeedResult } from "./speeds";
 import { throttlesOf } from "./throttles";
 import { admitWorldEntities, prototypeVectorOf, tileOf, turnedVector, worldOf, type BeltPiece, type BuildWorld, type PrototypeRow, type WorldData, type WorldProblemCode } from "./world";
 import { outputLinesProblems } from "../config/output-lines";
+import { lanesCapacityOf } from "../config/lane-capacity-validator";
+import { endsOfDrops } from "../config/output-lines-plan";
+import { outputLineDropKey, outputLineOf } from "../entities/belt/join/output-line";
 import { deadEndEdges, walkOutputLines, wayOnEdges, type OutputWalk } from "./output-walk";
 
 // ---------------------------------------------------------------- the data each step takes, from the game data
@@ -57,7 +60,7 @@ export function worldDataOf(data: FactorioData): WorldData {
     return rows;
 }
 
-/** The geometry's rows: each entity's game type and box, an inserter's two vectors, a belt piece's speed */
+/** The geometry's rows: an entity's type and box, inserter vectors, belt speed and beacon reach */
 export function geometryDataOf(data: FactorioData): GeometryData {
     const rows: Record<string, GeometryRow> = {};
     for (const [name, footprint] of Object.entries(data.entity_footprint ?? {})) {
@@ -67,6 +70,11 @@ export function geometryDataOf(data: FactorioData): GeometryData {
         if (inserter) {
             row.pickup_position = inserter.pickup_position;
             row.insert_position = inserter.insert_position;
+        }
+        const beacon = own(data.beacon, name);
+        if (beacon) {
+            row.supply_area_distance = beacon.supply_area_distance;
+            row.quality_affects_supply_area_distance = beacon.quality_affects_supply_area_distance;
         }
         for (const section of [data.transport_belt, data.underground_belt, data.splitter, data.loader] as Readonly<Record<string, { speed?: number }>>[]) {
             const speed = own(section, name)?.speed;
@@ -1209,6 +1217,33 @@ function assemble(
 
     const fluidMachineLayout = new Map(fluidTopology?.machines.map(({ machine_id, direction, mirror }) =>
         [machine_id, { direction, mirror }]));
+    const terminalsAtCut = new Map<string, Map<string, { place: number; lane: number; capacity: number }>>();
+    if (cut !== undefined && lines.section !== null && "drops" in lines.section) {
+        const line = outputLineOf({ setpoint: { item: walkTarget, copies: lines.section.copies }, inserters: listed.inserters,
+            belts: listed.belts, output_lines: lines.section })!;
+        const drops = [...line.drops.values()];
+        const reaches = endsOfDrops({ line, drops });
+        const landings = new Map(geometry.drops.map(drop => [drop.inserter, drop]));
+        for (const drop of drops) {
+            const landing = drop.entity === null ? undefined : landings.get(drop.entity);
+            if (landing === undefined || landing.line.value === null) continue;
+            const first = lineOfPiece.get(landing.piece);
+            if (first === undefined) continue;
+            const key = `${first}/${landing.line.value}`;
+            const ends = reaches.get(outputLineDropKey(drop.inserter, drop.copy)) ?? [];
+            const atCut = terminalsAtCut.get(key) ?? new Map();
+            for (const terminal of line.terminal_lanes) {
+                if (!ends.includes(terminal.line)) continue;
+                const belt = listed.belts.find(row => row.id === terminal.belt);
+                const first = beltIds.get(terminal.belt)?.first_line;
+                const place = first === undefined ? undefined : beltPlaces.get(first);
+                if (belt !== undefined && place !== undefined) {
+                    atCut.set(`${place}/${terminal.physical}`, { place, lane: terminal.physical, capacity: lanesCapacityOf(belt, [terminal.lane]).toDecimal() });
+                }
+            }
+            if (atCut.size > 0) terminalsAtCut.set(key, atCut);
+        }
+    }
     const build: ImportBuild = {
         kind: "build",
         paste_causes: cut === undefined ? [
@@ -1251,6 +1286,9 @@ function assemble(
                 ...(l.item === "" && laneSettledEmpty(flows, l.line, l.lane) && { empty: true as const }),
                 ...(l.item === "" && flows.lanes.some(f => f.line === l.line && f.lane === l.lane && f.awaits_drill_ore) && { awaits_drill_ore: true as const }),
                 target: l.role === "drops" && l.item !== "" && l.item === walkTarget,
+                ...(l.role === "drops" && terminalsAtCut.has(`${l.line}/${l.lane}`) && {
+                    terminal_lanes: [...terminalsAtCut.get(`${l.line}/${l.lane}`)!.values()].sort((a, b) => a.place - b.place || a.lane - b.lane),
+                }),
             })),
         },
         whole: null,

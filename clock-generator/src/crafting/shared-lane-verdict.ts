@@ -230,6 +230,8 @@ export interface SharedLaneLoss {
      * those their target needs.
      */
     on_output_belt?: true;
+    /** The judged miss of this inserter on a terminal output lane. */
+    output_line?: NonNullable<OutputLinesEvidence["misses"]>[number];
     /** The hands the copy's side belt held where the output belt is not the cause: a fact beside the lane's shortfall */
     side_belt_waits?: JoinFull;
     /** The sentence the result shows */
@@ -633,6 +635,14 @@ function missedSwings(loss: Omit<SharedLaneLoss, "text">, item: string): string 
  * `build`, the config's). One fact a sentence; the game's names of items have no plural.
  */
 export function describeSharedLaneLoss(loss: Omit<SharedLaneLoss, "text">, build: BuildToName = NO_BUILD): string {
+    if (loss.output_line !== undefined && loss.join_full !== undefined) {
+        const { held_hands, hands, target_swings } = loss.join_full;
+        const copy = loss.copy > 1 ? ` of copy ${loss.copy}` : "";
+        const place = loss.output_line.belt === undefined ? "the output lines" : `lane ${loss.lane} of belt ${loss.belt_id}`;
+        const missed = Math.max(0, (target_swings ?? hands) - hands);
+        return `Inserter ${loss.inserter_id}${copy} misses ${missed} ${missed === 1 ? "swing" : "swings"} on ${place}. `
+            + `${held_hands} ${held_hands === 1 ? "hand waits" : "hands wait"} for room.`;
+    }
     if (loss.join_full !== undefined && loss.on_output_belt === true) {
         // the output inserters of a copy together, in line on the output belt or on side belts: no taker, no entry
         const { held_hands, hands, target_swings } = loss.join_full;
@@ -1074,13 +1084,12 @@ function judgedOnOutputBelt(config: Config, clock_windows: SerializableClockWind
     }
     let reference: RunOfCopies | undefined;
     const referenceOf = () => reference ??= copiesRunOf(withoutOutputBelt(config), layout, windows, window_cycle, window_cycles, logger, ends);
-    const delivered = deliveredRunOf(run);
-    const found = joinCausedBehind(delivered, referenceOf, rates, () => false).map(behind => {
-        const { loss, facts } = outputBeltLossOf(config, delivered, referenceOf(), rates, ends.item, behind, window_cycle_ticks);
-        return { loss: { ...loss, text: describeSharedLaneLoss(loss, build) }, facts };
-    });
+    const { losses, lines: output_lines } = config.output_belt === undefined
+        ? judgedWithLines(config, run, [], referenceOf, rates, ends.item, window_cycle_ticks)
+        : { lines: undefined, losses: handJoinCausedBehind(run, referenceOf, rates).map(behind =>
+            outputBeltLossOf(config, run, referenceOf(), rates, ends.item, behind, window_cycle_ticks)) };
+    const found = losses.map(({ loss, facts }) => ({ loss: { ...loss, text: describeSharedLaneLoss(loss, build) }, facts }));
     const copies_made = judgedCopiesMade([{ made: copiesMadeIn(run), losses: found.length }]);
-    const output_lines = linesJudgedIn(config, run, referenceOf, rates);
     return { losses: found.map(it => it.loss), loss_facts: found.map(it => it.facts), fast_check_passes: true, simulated: true, longer_run: false, lanes: [],
         ...(run.join_waits !== undefined && run.join_waits.size > 0 && { join_waits: [...run.join_waits].sort(([a], [b]) => a - b).map(([copy, waits]) => ({ copy, ...waits })) }),
         ...(copies_made !== undefined && { copies_made }), ...(output_lines !== undefined && { output_lines }) };
@@ -1091,26 +1100,30 @@ function judgedOnOutputBelt(config: Config, clock_windows: SerializableClockWind
  * (`behind`), against the run with each output inserter on a tile of its own (`reference`)
  */
 function outputBeltLossOf(config: Config, run: RunOfCopies, reference: RunOfCopies, rates: TargetRates, item: string, behind: BehindTarget,
-    window_cycle_ticks: number): { loss: Omit<SharedLaneLoss, "text">; facts: SharedLaneLossFacts } {
+    window_cycle_ticks: number, miss?: NonNullable<OutputLinesEvidence["misses"]>[number]): { loss: Omit<SharedLaneLoss, "text">; facts: SharedLaneLossFacts } {
     const index = config.inserters.findIndex((inserter, at) => (inserter.id ?? at + 1) === behind.id);
     const sink = config.inserters[index].sink;
     const belt = config.belts.find(it => sink.type === "belt" && it.id === sink.id) ?? config.belts.find(it => it.lanes.some(lane => lane.ingredient === item))!;
-    const lane = (belt.lanes.findIndex(it => it.ingredient === item) + 1 || 1) as 1 | 2;
+    const lane = (miss?.lane ?? (belt.lanes.findIndex(it => it.ingredient === item) + 1 || 1)) as 1 | 2;
     const hand = rates.output_inserters.get(behind.id)!.hand;
     // the two runs can end at other ticks, so their judged spans differ: the run on tiles of their own over the span of
     // the run on the output belt, at its rate
     const span = (it: RunOfCopies) => it.to - it.from;
-    const items = outputItemsOf(run, behind.copy);
-    const alone_items = span(reference) > 0 ? Math.round(outputItemsOf(reference, behind.copy) / span(reference) * span(run)) : 0;
+    const items = miss === undefined ? outputItemsOf(run, behind.copy) : behind.made;
+    const reference_items = miss === undefined ? outputItemsOf(reference, behind.copy) : (howFarBehind(reference, rates)
+        .find(it => it.copy === behind.copy && it.kind === "output_inserter" && it.id === behind.id)?.made ?? 0);
+    const alone_items = span(reference) > 0 ? Math.round(reference_items / span(reference) * span(run)) : 0;
     const swings = Math.round(items / hand);
-    const target_swings = targetSwingsOf(run, rates, behind.copy);
-    const made = run.output_swings?.get(behind.copy);
+    const target_swings = miss === undefined ? targetSwingsOf(run, rates, behind.copy) : Math.round(behind.target / hand);
+    const made = miss === undefined ? run.output_swings?.get(behind.copy) : undefined;
     const gives = targetSwingsInCycleOf(run, rates, behind.copy, window_cycle_ticks);
-    const loss: Omit<SharedLaneLoss, "text"> = { belt_id: belt.id, lane, lane_end: "infinite", run_as: "infinite", item, copies: config.setpoint.copies, copy: behind.copy,
+    const loss: Omit<SharedLaneLoss, "text"> = { belt_id: miss?.belt ?? belt.id, lane, lane_end: "infinite", run_as: "infinite", item, copies: config.setpoint.copies, copy: behind.copy,
         inserter_id: behind.id, items, alone_items, swings, alone_swings: Math.round(alone_items / hand), short_swings: 0,
         window_cycles: run.window_cycles, flow: { x: 0, y: 0 }, behind, on_output_belt: true,
+        ...(miss !== undefined && { output_line: miss }),
         // the swings of all the copy's output inserters, of which those its side belts or drop tiles held
-        join_full: { held_hands: run.join_waits?.get(behind.copy)?.held_hands ?? 0, hands: swings, ...(target_swings !== undefined && { target_swings }) } };
+        join_full: { held_hands: miss === undefined ? (run.join_waits?.get(behind.copy)?.held_hands ?? 0)
+            : (run.output_lines?.waits.filter(it => it.inserter === miss.inserter && it.copy === miss.copy).length ?? 0), hands: swings, ...(target_swings !== undefined && { target_swings }) } };
     const facts: SharedLaneLossFacts = { hand, step_tiles: 0, travel_ticks: 0, alone_output_swings: Math.round(alone_items / hand),
         ...(made !== undefined && gives !== undefined && { output_swings: { made, gives } }) };
     return { loss, facts };
@@ -1126,7 +1139,8 @@ export function linesJudgedIn(config: Config, run: RunOfCopies, reference: (() =
     if (run.output_lines === undefined || run.lines_member === undefined) return run.output_lines;
     const section = routingOf(config);
     const judged = reference !== undefined && rates !== null && linesInstalled(run);
-    const behind = judged ? behindTargetIn(deliveredRunOf(run), rates).filter(it => it.kind === "output_inserter") : [];
+    const graph = new Set(run.output_lines.statuses.filter(it => it.status === "graph").map(it => `${it.inserter}/${it.copy}`));
+    const behind = judged ? behindTargetIn(deliveredRunOf(run), rates).filter(it => it.kind === "output_inserter" && graph.has(`${it.id}/${it.copy}`)) : [];
     const missed = !judged ? undefined : behind.length === 0 ? [] : behind.filter(it => joinIsTheCause(it, reference(), rates)).map(it => ({ inserter: it.id, copy: it.copy }));
     return outputLinesEvidenceOf(run.lines_member, [run.from, run.to], {
         ...(section !== undefined && { section }), ...(rates !== null && { rateOf: (id: number) => rates.output_inserters.get(id) }), ...(missed !== undefined && { missed }),
@@ -1353,14 +1367,14 @@ function targetSwingsInCycleOf(run: RunOfCopies, rates: TargetRates, copy: numbe
 }
 
 /**
- * The output inserter that names each copy's loss on its output belt or output lines: of the copy's output inserters behind
+ * The output inserter that names each copy's loss on its hand-stated output belt: of the copy's output inserters behind
  * their target in `run` (`behindTargetIn`, the furthest first), the first whose shortfall the belt or the lines make
- * (`joinIsTheCause` against `reference`, asked only where one is behind). None for a copy `named` already has a loss for.
+ * (`joinIsTheCause` against `reference`, asked only where one is behind).
  */
-function joinCausedBehind(run: RunOfCopies, reference: () => RunOfCopies, rates: TargetRates, named: (copy: number) => boolean): BehindTarget[] {
+function handJoinCausedBehind(run: RunOfCopies, reference: () => RunOfCopies, rates: TargetRates): BehindTarget[] {
     const chosen = new Map<number, BehindTarget>();
     for (const behind of behindTargetIn(run, rates)) {
-        if (behind.kind !== "output_inserter" || chosen.has(behind.copy) || named(behind.copy)) continue;
+        if (behind.kind !== "output_inserter" || chosen.has(behind.copy)) continue;
         if (joinIsTheCause(behind, reference(), rates)) chosen.set(behind.copy, behind);
     }
     return [...chosen.values()];
@@ -1398,23 +1412,18 @@ export function sharedLaneRunsOf(config: Config, copies_on_lanes?: number, feede
 /** A loss the lanes judge found, before its words */
 export interface JudgedLoss { loss: Omit<SharedLaneLoss, "text">; facts: SharedLaneLossFacts }
 
-/**
- * The losses of a judged run, with those of its output lines where they installed, and the lines' evidence: each copy's
- * output inserter furthest behind its target as the lines deliver (`deliveredRunOf`) whose shortfall is the lines'
- * (`joinIsTheCause` against `reference`, the run without them) is a loss on the output belt, as `judgedOnOutputBelt` names
- * it, unless `found` already has a loss of that copy (the hand section's join loss names it so). Every judged run
- * attributes the misses in its evidence, by inserter and copy (`linesJudgedIn`); `line_losses` false (the rate judge's
- * exits where nothing grew) adds no loss, as with the hand section.
- */
+/** Add each graph miss to the input-lane losses of this run, even when the rate judge finds no growing loss. */
 export function judgedWithLines(config: Config, run: RunOfCopies, found: JudgedLoss[], reference: (() => RunOfCopies) | undefined, rates: TargetRates | null,
-    item: string | null, window_cycle_ticks: number, line_losses: boolean): { losses: JudgedLoss[]; lines?: OutputLinesEvidence } {
-    let losses = found;
-    if (line_losses && reference !== undefined && rates !== null && item !== null && linesInstalled(run)) {
-        const delivered = deliveredRunOf(run);
-        losses = [...found, ...joinCausedBehind(delivered, reference, rates, copy => found.some(it => it.loss.copy === copy))
-            .map(behind => outputBeltLossOf(config, delivered, reference(), rates, item, behind, window_cycle_ticks))];
-    }
+    item: string | null, window_cycle_ticks: number): { losses: JudgedLoss[]; lines?: OutputLinesEvidence } {
     const lines = linesJudgedIn(config, run, reference, rates);
+    let losses = found;
+    if (lines?.misses?.length && reference !== undefined && rates !== null && item !== null) {
+        const delivered = deliveredRunOf(run);
+        const behind = new Map(behindTargetIn(delivered, rates).filter(it => it.kind === "output_inserter").map(it => [`${it.id}/${it.copy}`, it]));
+        const alone = reference();
+        losses = [...found, ...lines.misses.map(miss => outputBeltLossOf(config, delivered, alone, rates,
+            item, behind.get(`${miss.inserter}/${miss.copy}`)!, window_cycle_ticks, miss))];
+    }
     return { losses, ...(lines !== undefined && { lines }) };
 }
 
@@ -1563,9 +1572,9 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
     // the copies are on the lanes
     const judged_runs: { run: RunOfCopies; losses: number; lines?: OutputLinesEvidence }[] = [];
     /** The losses of a judged run with those of its output lines, kept with its evidence (`judgedWithLines`) */
-    const judgedIn = (run: RunOfCopies, found: Judged[], reference?: () => RunOfCopies, line_losses = true): Judged[] => {
+    const judgedIn = (run: RunOfCopies, found: Judged[], reference?: () => RunOfCopies): Judged[] => {
         if (run.output_lines !== undefined && rates === undefined) rates = ends === null ? null : targetRatesOf(config, ends);
-        const { losses, lines } = judgedWithLines(config, run, found, reference, rates ?? null, ends?.item ?? null, window_cycle_ticks, line_losses);
+        const { losses, lines } = judgedWithLines(config, run, found, reference, rates ?? null, ends?.item ?? null, window_cycle_ticks);
         judged_runs.push({ run, losses: losses.length, ...(lines !== undefined && { lines }) });
         return losses;
     };
@@ -1626,18 +1635,17 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
                     () => aloneOf(reading, under, taker_ids, 4 * window_cycles));
                 const [once, twice] = ladder.spans.map(it => it.run);
                 // the run of the copies without the output lines over as many window cycles: the reference of a graph miss. Where
-                // nothing grew at each doubling the rate judge names no loss (as with the hand section); the lines' misses are
-                // still attributed in the evidence
+                // nothing grew at each doubling the rate judge names no input loss. The graph's misses still count.
                 const referenceAt = (multiple: number) => madeOnce(() => copiesRunOf(withoutOutputBelt(under), layout, windows, window_cycle, multiple * window_cycles, logger, ends));
                 if (twice === undefined) {
                     waitsOf(once);
-                    found.push(...judgedIn(once, [], referenceAt(1), false));
+                    found.push(...judgedIn(once, [], referenceAt(1)));
                     continue;
                 }
                 most = Math.max(most, 2);
                 if (ladder.four === undefined) {
                     waitsOf(twice);
-                    found.push(...judgedIn(twice, [], referenceAt(2), false));
+                    found.push(...judgedIn(twice, [], referenceAt(2)));
                     continue;
                 }
                 most = 4;
@@ -1646,7 +1654,7 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
                 const reference = madeOnce(() => shortfallsOf(withoutOutputBelt(under), lanes, layout, alone, windows, window_cycle, 4 * window_cycles, logger, ends));
                 const grew_again = growing(at_twice, rateBehind(deliveredRunOf(four), rates!)).filter(it => grew.has(behindKey(it))).sort((a, b) => b.behind - a.behind);
                 if (grew_again.length === 0) {
-                    found.push(...judgedIn(four, [], reference, false));
+                    found.push(...judgedIn(four, [], reference));
                     continue;
                 }
                 const named = standing(four, four.shortfalls.filter(it => it.short > it.hand), alone, reference);

@@ -16,8 +16,9 @@ export const SIDE_LOADED_DROP_ADVICE = "The clock may make less in the game than
     + "switched on at the same time as others that drop onto the belt. Give each of these drops a belt of its own, or check the clock "
     + "in the game.";
 
-/** The marked drops of a config, in inserter order. Nothing but the mark decides: a config without marks has none. */
+/** The marked drops that still use the legacy side-load advisory, in inserter order. */
 export function sideLoadedDrops(config: Config): SideLoadedDrop[] {
+    if (config.output_lines !== undefined) return [];
     return config.inserters.flatMap((inserter, index) =>
         inserter.sink.type === "belt" && inserter.sink.drop_capture !== undefined
             ? [{ inserter_id: inserter.id ?? index + 1, tiles: inserter.sink.drop_capture.tiles }] : []);

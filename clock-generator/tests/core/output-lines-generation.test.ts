@@ -1,11 +1,5 @@
-// The whole generation of a sample with its hand section written as `output_lines`: the same clocks, verdicts, assessments
-// and insights as with `output_belt`, every value compared but the `output_lines` members a config with output lines gets
-// (output-lines-parity.test.ts asserts them). Iron plate runs the lines in its runs of one copy; military science runs
-// them in its runs of the copies and their loss trials. Planning reads the lines as it reads the hand section where the
-// core's preflight finds their drops eligible (config/output-lines-plan.ts): the region cut is refused, and the drop
-// spacing and the line-not-judged insights leave the drops on the lines to the run. One insight more where the lines show
-// it: military science's side belts all join one lane of each output belt, which the lines' end lanes carry exactly at the
-// target (`lanes-exactly-full`); the hand section's planning weighs the sum of the drops onto the belt.
+// Re-encoding the hand layout as output lines preserves the selected clock, windows, verdicts and checks.
+// Advisories for output lines and checked output rows have their own reporting tests.
 import fs from 'fs';
 import path from 'path';
 import { expect, test } from 'vitest';
@@ -20,8 +14,8 @@ const ROOT = path.resolve(__dirname, '../..');
 const CONVERTED = path.join(ROOT, 'src/entities/belt/join/fixtures/converted-output-lines');
 
 const SAMPLES = [
-    { name: 'iron plate', section: 'iron-plate-80-car-chest.json', config: 'smelting/iron-plate/iron-plate-80-car-chest.json', full: false },
-    { name: 'military science', section: 'military-240.json', config: 'science/military/military-240.json', full: true },
+    { name: 'iron plate', section: 'iron-plate-80-car-chest.json', config: 'smelting/iron-plate/iron-plate-80-car-chest.json' },
+    { name: 'military science', section: 'military-240.json', config: 'science/military/military-240.json' },
 ];
 
 /** A value with every member named `output_lines` left out, at any depth */
@@ -43,10 +37,21 @@ test.skipIf(coreMissing() !== undefined).each(SAMPLES)('$name: the generation gi
     const ids = (it: typeof by_hand) => it.alternatives.map(alternative => alternative.id);
     expect(ids(by_lines)).toEqual(ids(by_hand));
     by_hand.alternatives.forEach((hand, at) => {
-        const { insights, ...rest } = withoutLines(by_lines.alternatives[at]) as typeof hand;
-        const { insights: hand_insights, ...hand_rest } = withoutLines(hand) as typeof hand;
-        expect(firstDifference(hand_rest, rest)).toBeUndefined();
-        expect(firstDifference(hand_insights, insights?.filter(insight => insight.id !== 'lanes-exactly-full'))).toBeUndefined();
-        expect(insights?.some(insight => insight.id === 'lanes-exactly-full')).toBe(sample.full);
+        const { insights, checked_lanes, description, shared_lane_loss_note, ...rest } = withoutLines(by_lines.alternatives[at]) as typeof hand;
+        const { insights: hand_insights, checked_lanes: hand_checked, description: hand_description, shared_lane_loss_note: hand_loss_note,
+            ...hand_rest } = withoutLines(hand) as typeof hand;
+        const outputNote = ({ id }: { id: string }) => id === 'side-loaded-drop' || id === 'lanes-exactly-full'
+            || id.startsWith('output-line-') || id.startsWith('output-lines-');
+        expect(description.replace(shared_lane_loss_note === undefined ? "" : ` ${shared_lane_loss_note}`, ""))
+            .toBe(hand_description.replace(hand_loss_note === undefined ? "" : ` ${hand_loss_note}`, ""));
+        const assessment = (clock: typeof hand_rest) => {
+            const { shared_lane_losses, ...same } = clock.assessment;
+            const input_losses = shared_lane_losses?.filter(loss => !("output_line" in loss) || loss.output_line === undefined);
+            return { ...same, ...(input_losses?.length && { shared_lane_losses: input_losses }) };
+        };
+        expect(firstDifference({ ...hand_rest, assessment: assessment(hand_rest) }, { ...rest, assessment: assessment(rest) }), hand.id).toBeUndefined();
+        expect(firstDifference(hand_insights.filter(it => !outputNote(it)), insights.filter(it => !outputNote(it)))).toBeUndefined();
+        expect(checked_lanes?.copies_made).toEqual(hand_checked?.copies_made);
+        expect(insights.some(it => it.id === 'side-loaded-drop')).toBe(false);
     });
 }, 600_000);

@@ -3,8 +3,8 @@
  * it: the same cuts and the same lanes, asked for the largest target none of them is above. One source of truth for the
  * page's "At most N/s" and the engine's refusals.
  */
-import { describeFeasibilityIssue, SharedLaneSupplyError } from "../../config/errors";
-import { sharedLaneSupplyIssues, sharedLaneSupplyOf, laneLoads } from "../../config/lane-capacity-validator";
+import { describeFeasibilityIssue, SharedLaneSupplyError, terminalLaneLimitsText } from "../../config/errors";
+import { sharedLaneSupplyIssues, sharedLaneSupplyOf, laneLoads, outputLinesLimitOf } from "../../config/lane-capacity-validator";
 import type { Config } from "../../config/schema";
 import Fraction, { fraction } from "../../data-types/fraction";
 import type { PlannerFacts } from "../../data-types/planner-facts";
@@ -64,11 +64,18 @@ export function targetRateMaxOf(config: Config): TargetRateMax | null {
         if (tightest === null || tightest.ratio.subtract(1).getNumerator !== 0) return null;
         // the maximum is the target at which no cut is refused: it holds, and a hair above it does not
         if (cutsAt(facts, per_copy).some(refuses)) return null;
-        const shared = sharedLaneMaxOf(config, fractionOf(facts.target.per_copy));
-        if (shared !== null && above(per_copy, shared)) {
+        const original = fractionOf(facts.target.per_copy);
+        const lines = config.output_lines === undefined || !(original.getNumerator > 0) ? null : outputLinesLimitOf(config);
+        const output_lines = lines === null ? null : original.multiply(lines.ratio);
+        const shared = sharedLaneMaxOf(config, original);
+        if (shared !== null && above(per_copy, shared) && (output_lines === null || above(output_lines, shared))) {
             const issues = sharedLaneSupplyIssues(config);
             return { per_copy: ratioOf(shared), per_copy_per_second: shared.toDecimal(), cut: "shared lane",
                 limit: issues.length > 0 ? new SharedLaneSupplyError(issues).message : null };
+        }
+        if (output_lines !== null && !above(output_lines, per_copy)) {
+            return { per_copy: ratioOf(output_lines), per_copy_per_second: output_lines.toDecimal(), cut: "output lines",
+                limit: above(original, output_lines) && lines!.lanes.length > 0 ? terminalLaneLimitsText(lines!.lanes) : null };
         }
         const configured = cutsAt(facts, fractionOf(facts.target.per_copy)).find(cut => cut.name === tightest!.cut.name);
         const limit = configured !== undefined && refuses(configured) ? configured.issues().map(describeFeasibilityIssue).join(" ") : null;
