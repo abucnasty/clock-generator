@@ -4,7 +4,7 @@ import { OpenRange } from "../data-types";
 import type { Logger } from "../common/logger";
 import { FactorioInserterState as State } from "../state/factorio-state-names";
 import { fuelRoomTicks, laneHandRoomTicks, rotateRanges, type SerializableClockWindows } from "./clock";
-import { inserterEnds } from "./inserter-counters";
+import { inserterEnds, type InserterCounters } from "./inserter-counters";
 import type { InserterHandSeries, StockRecording } from "./machine-stock";
 import { clockOfPlan, exportClock, unclockedRun, type BlueprintGenerationResult, type FractionalSwings, type GenerateClockOptions } from "./plan/unclocked-run";
 import { windowsWithoutGhostWakeUps } from "./plan/ghost-windows";
@@ -400,7 +400,38 @@ interface TightenVerifiedClockInput {
     recorded?: RecordedCapture;
     /** The windows the first pass started from: every edge moved since is proven against them (default: the selected windows) */
     original?: SerializableClockWindows;
-    accept?: (result: BlueprintGenerationResult, confirmed?: RecordedCapture) => boolean;
+    /** Takes or refuses a confirmed clock; `counted_before` are the counters of the clock the pass started from */
+    accept?: (result: BlueprintGenerationResult, confirmed?: RecordedCapture, counted_before?: InserterCounters) => boolean;
+}
+
+/**
+ * The window deciders of a clock's planned inserters: inserters with the same windows share one (`deduplicateEntityTransfers`).
+ * Inserters with a fuel clock have deciders of their own and are left out, as are inserters with no windows.
+ */
+export function deciderGroupsOf(windows: SerializableClockWindows, wired: readonly number[],
+    unplanned?: Readonly<Record<string, unknown>>): string[][] {
+    const groups = new Map<string, string[]>();
+    for (const number of wired) {
+        const id = `inserter:${number}`;
+        const ranges = windows[id];
+        if (ranges === undefined || unplanned?.[id] !== undefined) continue;
+        const key = JSON.stringify([...ranges].sort((x, y) => x.start - y.start));
+        groups.set(key, [...(groups.get(key) ?? []), id]);
+    }
+    return [...groups.values()];
+}
+
+/** Inserters that shared a decider still share one, and there are no more deciders; inserters may join a decider */
+export function keepsDeciderGroups(before: readonly (readonly string[])[], after: readonly (readonly string[])[]): boolean {
+    const decider = new Map<string, number>();
+    after.forEach((ids, index) => ids.forEach(id => decider.set(id, index)));
+    return after.length <= before.length && before.every(ids => new Set(ids.map(id => decider.get(id) ?? -1)).size === 1);
+}
+
+/** The signals a minute the deciders of these inserters send (the inserter part of `signalsPerMinuteOf`) */
+export function inserterSignalsOf(groups: readonly (readonly string[])[], counters: InserterCounters): number {
+    const switched_on = new Map(counters.inserters.map(it => [it.inserter_id, it.switch_ons_per_minute]));
+    return groups.reduce((sum, ids) => sum + Math.max(0, ...ids.map(id => switched_on.get(id) ?? 0)), 0);
 }
 
 /** The stock and check of a run of the clock as built, which a later pass reads instead of capturing its own */
@@ -478,6 +509,8 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
         [build, toMap(windows), period, logger, phases, undefined, FREE_RUNNING_CHECK_TICKS, undefined, observed, "wake-ups", swings] as const;
     const capture = recorded ?? runAsBuiltCheck(...input(clock_windows, 1), "long-run");
     if (capture.stock === undefined || !capture.check.holds) return null;
+    // a narrower clock keeps the deciders of the clock it starts from: two inserters that share one get the same windows
+    const deciders = deciderGroupsOf(clock_windows, selected.wired_inserters, selected.unplanned_inserter_clocks);
     const groups = proposeTightenedWindows({ config: planned, selected, stock: capture.stock, check: capture.check });
     const baseline_cost = costKey(capture.check.wake_ups ?? { wake_ups_per_minute: selected.wake_ups });
     const belt = beltInputs(config);
@@ -495,6 +528,7 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
         });
     };
     const checkpoints = screenTightening(clock_windows, groups, baseline_cost, (candidate, below) => {
+        if (!keepsDeciderGroups(deciders, deciderGroupsOf(candidate, selected.wired_inserters, selected.unplanned_inserter_clocks))) return null;
         const run = runAsBuiltCheck(...input(candidate, screen_phases), wakeups => costKey({ wake_ups_per_minute: wakeups }) >= below);
         if (!run?.check.holds || run.check.wake_ups === undefined) return null;
         const cost = costKey(run.check.wake_ups);
@@ -550,7 +584,7 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
                 window_maker: selected.window_maker, pickups_from_entry: selected.pickups_from_entry,
                 chest_drills: selected.chest_drills, always_on_reasons: selected.always_on_reasons };
             const confirmed = confirmation.stock === undefined ? undefined : { stock: confirmation.stock, check };
-            if (accept?.(result, confirmed) !== false) return result;
+            if (accept?.(result, confirmed, capture.check.counters) !== false) return result;
         } catch (error) {
             if (!(error instanceof EntityRouteError)) throw error;
         }
@@ -564,7 +598,7 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
  * input of the next pass from an accepted clock (undefined: none). A pass that finds nothing keeps the clock before it.
  */
 export function tightenInPasses<T>(input: Omit<TightenVerifiedClockInput, "recorded" | "original" | "accept">,
-    acceptOf: (result: BlueprintGenerationResult, selected: TightenSelectedInput) => T | null,
+    acceptOf: (result: BlueprintGenerationResult, selected: TightenSelectedInput, counted_before?: InserterCounters) => T | null,
     nextOf: (accepted: T) => TightenSelectedInput | undefined): T | null {
     const original = input.selected.clock_windows;
     let selected = input.selected;
@@ -574,8 +608,8 @@ export function tightenInPasses<T>(input: Omit<TightenVerifiedClockInput, "recor
         let found: { value: T; confirmed?: RecordedCapture } | undefined;
         const from = selected;
         try {
-            tightenVerifiedClock({ ...input, selected: from, recorded, original, accept: (result, confirmed) => {
-                const value = acceptOf(result, from);
+            tightenVerifiedClock({ ...input, selected: from, recorded, original, accept: (result, confirmed, counted_before) => {
+                const value = acceptOf(result, from, counted_before);
                 if (value === null) return false;
                 found = { value, confirmed };
                 return true;

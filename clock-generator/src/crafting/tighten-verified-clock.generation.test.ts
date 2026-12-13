@@ -130,3 +130,13 @@ it("preserves copies recovery when tightening Military Science", async () => {
     expect(selected.assessment.disturbance_trial?.on_copies).toMatchObject({ survives: true });
     expect(selected.assessment.disturbance_trial?.on_copies?.recovered_after_window_cycles).toBeLessThanOrEqual(9);
 }, 120_000);
+
+it("keeps the selected clock's decider grouping on productivity module 80", async () => {
+    // narrowing one of two inserters that share a decider would split it: one more decider and more signals
+    const config = await loadConfigFromFile(ConfigPaths.PRODUCTIVITY_MODULE_80_CHEST_CHAIN);
+    const generated = generateClockAlternatives(config, options);
+    const selected = generated.alternatives[generated.selected_index];
+    expect(selected.assessment.wake_ups_per_minute).toBe(308.75);
+    expect(selected.deciders).toBe(11);
+    expect(selected.assessment.signals_per_minute).toBe(700);
+}, 300_000);

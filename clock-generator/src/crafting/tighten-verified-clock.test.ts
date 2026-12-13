@@ -10,6 +10,7 @@ import { FactorioInserterState as State } from "../state/factorio-state-names";
 import * as trials from "./trial";
 import * as wakeLedger from "./wake-ledger";
 import type { InserterHandSeries, StockRecording } from "./machine-stock";
+import type { InserterCounters } from "./inserter-counters";
 import { clockWindowsOf, rangesOfWindowPart, windowRangesOf } from "./timetable";
 import * as unclocked from "./plan/unclocked-run";
 import { canCloseWindow, proposeTightenedWindows, editedGroupsHoldMargin, marginOf, screenTightening, tightenInPasses, tightenVerifiedClock,
@@ -426,12 +427,14 @@ it.each(["copies recovery", "one-copy survival", "copies survival", "one-copy no
     const loss = { survives: true, recovered_after_window_cycles: 2,
         on_copies: { survives: true, recovered_after_window_cycles: 3 } };
     const selected = { verdict: "stable", wake_ups: 10, disturbance_trial: loss,
-        as_built_holds: true } as TightenSelectedInput;
+        as_built_holds: true, clock_windows: {}, wired_inserters: [] } as unknown as TightenSelectedInput;
+    const counted = { inserters: [] } as unknown as InserterCounters;
     const replacement = {
         verdict: "stable", ranking: { wake_ups_per_minute: 5 },
         assessment: { holds: true, disturbance_trial: structuredClone(loss), wake_ups_from_starts: { mean: 5 } },
+        result: { schedule: { inserter_combinators: [] }, stability_check: { as_built: { counters: counted } } },
     };
-    const accepts = () => acceptsTightenedClock(selected, replacement as unknown as ClockAlternative, true);
+    const accepts = () => acceptsTightenedClock(selected, replacement as unknown as ClockAlternative, true, counted);
     expect(accepts()).toBe(true);
     switch (failure) {
         case "copies recovery": replacement.assessment.disturbance_trial.on_copies.recovered_after_window_cycles++; break;
@@ -452,16 +455,17 @@ it("accepts slower one-copy settling with survival and faster copies settling", 
     const selected = { verdict: "stable", wake_ups: 300, disturbance_trial: {
         survives: true, recovered_after_window_cycles: 2,
         on_copies: { survives: true, recovered_after_window_cycles: 43 },
-    } } as TightenSelectedInput;
+    }, clock_windows: {}, wired_inserters: [] } as unknown as TightenSelectedInput;
+    const counted = { inserters: [] } as unknown as InserterCounters;
     const replacement = {
         verdict: "stable", ranking: { wake_ups_per_minute: 0 },
-        result: { stability_check: { as_built: {} } },
+        result: { schedule: { inserter_combinators: [] }, stability_check: { as_built: { counters: counted } } },
         assessment: { holds: true, disturbance_trial: {
             survives: true, recovered_after_window_cycles: 3,
             on_copies: { survives: true, recovered_after_window_cycles: 6 },
         } },
     } as unknown as ClockAlternative;
-    expect(acceptsTightenedClock(selected, replacement, false)).toBe(true);
+    expect(acceptsTightenedClock(selected, replacement, false, counted)).toBe(true);
 });
 
 it("skips zero wakes, fractional periods, fluids and specialized clock protocols before recording", () => {
@@ -702,4 +706,101 @@ it("proves a zero-wake second pass against the windows the first pass started fr
         replay.mockRestore();
         ledger.mockRestore();
     }
+});
+
+describe("decider grouping", () => {
+    const period = 32;
+    // two chest-fed inserters that share one decider, and a machine-fed one on a decider of its own
+    const [a, b, c] = [3, 4, 2];
+    const id = (number: number) => `inserter:${number}`;
+    const shared = [{ start: 1, end: 12 }, { start: 17, end: 28 }];
+    const lone = [{ start: 3, end: 10 }, { start: 19, end: 26 }];
+    const seriesOf = (inserter_id: string, ranges: readonly { start: number; end: number }[]): InserterHandSeries => {
+        const series = { ...trace(Array<number>(3 * period).fill(0)), inserter_id };
+        for (let tick = 0; tick < series.held.length; tick++) {
+            const phase = tick % period;
+            const window = ranges.find(it => it.start <= phase && phase <= it.end);
+            series.factorio_state[tick] = window === undefined ? State.DISABLED_BY_CONTROL_BEHAVIOR
+                : phase < window.start + 2 || phase === window.end ? State.WAITING_FOR_SOURCE_ITEMS : State.WORKING;
+            if (window !== undefined && (phase === window.start + 2 || phase === window.start + 3)) series.held[tick] = 1;
+        }
+        return series;
+    };
+    const stockOf = (windows: SerializableClockWindows): StockRecording => ({ ticks: 3 * period, machines: [],
+        inserters: [a, b, c].map(number => seriesOf(id(number), windows[id(number)])) });
+    const enabled = (windows: SerializableClockWindows) => [a, b, c].reduce((sum, number) => sum + enabledOf(windows[id(number)]), 0);
+    const screened = async (waking: readonly number[]) => {
+        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const windows = { [id(a)]: shared, [id(b)]: shared, [id(c)]: lone };
+        const checkOf = (per_minute: number, holds = true) => ({ holds, actual_output_items: 16, start_phases_checked: 1,
+            first_judged_tick: period, wake_ups: { ticks: period, wake_ups_per_minute: per_minute,
+                uncounted_per_minute: { "arm away": 0 }, inserters: [], true_starts_unknown: [] } });
+        const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
+            from_tick: period, to_tick: 3 * period, ticks: 2 * period, wake_ups: 1, wake_ups_per_minute: 150,
+            rows: [a, b, c].map(number => ({
+                inserter_id: id(number), input: { machine: waking.includes(number) ? 1 : 0, inserter: 0 }, output: { machine: 0, inserter: 0 },
+                ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 },
+            })),
+        });
+        // every narrower clock screens cheaper; none passes confirmation
+        const replay = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation((_config, candidate, ...rest) => {
+            const ranges = windowRangesOf(candidate);
+            return { result: {} as trials.AsBuiltRun["result"], stock: stockOf(ranges),
+                check: checkOf(enabled(ranges), rest[2] !== trials.FULL_CHECK_START_PHASES) };
+        });
+        const margin = vi.spyOn(trials, "runClockOnBuild").mockImplementation(() =>
+            ({ stability_check: { holds: true } }) as ReturnType<typeof trials.runClockOnBuild>);
+        try {
+            const selected = { id: "coordinated_sources", maker: "coordinated-sources", label: "", description: "", verdict: "stable",
+                belt: null, period, clock_windows: windows, wake_ups: enabled(windows), as_built_holds: true,
+                used_lcm: 1, used_terminal_swing_count: 1, fuel_hand_room_ticks: {}, wired_inserters: [a, b, c],
+                disturbance_trial: null, shared_lane_losses: undefined,
+                strategy: { id: null, tuning_method: null, output_swings: 1, routing: { router: "coordinated_sources" },
+                    settings: { output_count: { kind: "output_swings", count: 1 }, window_cycle: [], belt_pickups: [] } },
+            } as unknown as TightenSelectedInput;
+            expect(tightenVerifiedClock({ config, selected, options: {}, logger: quiet,
+                recorded: { stock: stockOf(windows), check: checkOf(enabled(windows)) } })).toBeNull();
+            return replay.mock.calls.filter(args => args[4] !== trials.FULL_CHECK_START_PHASES)
+                .map(([, candidate]) => windowRangesOf(candidate));
+        } finally {
+            for (const spy of [replay, margin, ledger]) spy.mockRestore();
+        }
+    };
+    const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
+
+    it("rejects narrowing one of two inserters that share a decider before running it, and still narrows a lone one", async () => {
+        const candidates = await screened([a, c]);
+        expect(candidates.some(windows => !same(windows[id(c)], lone))).toBe(true);
+        expect(candidates.filter(windows => !same(windows[id(a)], windows[id(b)]))).toEqual([]);
+    });
+
+    it("narrows two inserters that share a decider alike", async () => {
+        const candidates = await screened([a, b, c]);
+        expect(candidates.some(windows => !same(windows[id(a)], shared) && same(windows[id(a)], windows[id(b)]))).toBe(true);
+        expect(candidates.filter(windows => !same(windows[id(a)], windows[id(b)]))).toEqual([]);
+    });
+
+    const countsOf = (switch_ons: Record<string, number>) => ({ ticks: period, wired_inserters: 3, unwired_inserters: 0, copies: 1,
+        deciders: null, inserters: Object.entries(switch_ons).map(([inserter_id, switch_ons_per_minute]) =>
+            ({ inserter_id, switch_ons_per_minute })) }) as unknown as InserterCounters;
+    const accepts = (deciders: number[][], after: Record<string, number>, before: Record<string, number> = { [id(a)]: 100, [id(b)]: 100, [id(c)]: 100 }) => {
+        const selected = { verdict: "stable", wake_ups: 300, disturbance_trial: null, as_built_holds: true,
+            clock_windows: { [id(a)]: shared, [id(b)]: shared, [id(c)]: lone }, wired_inserters: [a, b, c] } as unknown as TightenSelectedInput;
+        const clock = { verdict: "stable", ranking: { wake_ups_per_minute: 200 }, assessment: { holds: true, disturbance_trial: null },
+            result: { schedule: { inserter_combinators: deciders.map((inserter_ids, index) => ({ entity_number: index + 4, inserter_ids })) },
+                stability_check: { as_built: { counters: countsOf(after) } } } } as unknown as ClockAlternative;
+        return acceptsTightenedClock(selected, clock, false, countsOf(before));
+    };
+
+    it("accepts a tightened clock that keeps or joins the selected clock's deciders without more signals", () => {
+        expect(accepts([[a, b], [c]], { [id(a)]: 100, [id(b)]: 100, [id(c)]: 100 })).toBe(true);
+        expect(accepts([[a, b, c]], { [id(a)]: 100, [id(b)]: 100, [id(c)]: 100 })).toBe(true);
+    });
+
+    it.each([
+        ["splits a shared decider", [[a], [b], [c]], { [id(a)]: 100, [id(b)]: 100, [id(c)]: 100 }],
+        ["sends more signals", [[a, b], [c]], { [id(a)]: 100, [id(b)]: 125, [id(c)]: 100 }],
+    ])("rejects a tightened clock that %s", (_name, deciders, after) => {
+        expect(accepts(deciders, after)).toBe(false);
+    });
 });
