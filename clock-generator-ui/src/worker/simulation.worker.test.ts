@@ -20,7 +20,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { applyResearch, BeltConfigSchema, decodeBlueprintFileBrowser, encodeBlueprintFileBrowser, ChestConfigSchema, ConfigSchema, importBlueprint, InserterConfigSchema, MachineConfigurationSchema, MiningDrillConfigSchema, researchDifferences,
     type Config, type FactorioData, type ImportInputs } from 'clock-generator/browser';
 import { REFUSED_CONFIG_ERRORS, refusedConfigOf, type EngineAnswers, type EngineQuery, type LiveCoverage, type PrimaryCompletedResponse, type ValidationFailedResponse, type WorkerRequest, type WorkerResponse } from './types';
-import { readConfigFile, readSavedBuild, readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
+import { readConfigFile, readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
+import { readSavedBuild } from '../test/savedBuild';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import { createDefaultConfig, laneFieldUpdate, type ConfigFormData } from '../utils/configForm/formData';
 import { removeInserter, updateInserter, updateSetpoint } from '../utils/configForm/edits';

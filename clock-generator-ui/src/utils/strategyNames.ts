@@ -1,9 +1,7 @@
-import { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf, theName } from 'clock-generator/light';
+import { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf } from 'clock-generator/light';
 import type {
-    AlwaysOnReason, ClockAssessment, ClockStrategy, EnableControl, Selection, SettingChip, StrategyCatalogRow, StrategyRef, TuningMethod,
+    ClockAssessment, ClockStrategy, Selection, SettingChip, StrategyCatalogRow, StrategyRef, TuningMethod,
 } from 'clock-generator/browser';
-import { entityLabel, sentenceStart, type LabelKind } from './entityLabel';
-import { modeText } from './wakeWindowCopy';
 
 /**
  * The names of the ways to make a clock (the strategies), as the user reads them: each takes its name from a real
@@ -135,48 +133,4 @@ export function pendingClockName(task: { id: string; label: string }): string {
     if (known) return catalogRowOf(known).name;
     const swings = /^swings-(\d+)$/.exec(task.id);
     return swings ? `${plural(Number(swings[1]), 'output swing', 'output swings')} each output cycle` : task.label;
-}
-
-/** The router of a clock that follows one strategy, Direct, with its definition; null for any other clock */
-export function directRouterOf(clock: NamedClock): { name: string; definition: string } | null {
-    return clock.strategy?.routing?.router === 'direct' ? routerRowOf('direct') : null;
-}
-
-/** The lines of the (i) of a Coordinated Sources clock: each source and what the router gave its entities; none for any other clock */
-export function sourceLinesOf(clock: NamedClock): string[] {
-    const sources = clock.strategy?.routing?.sources ?? [];
-    const idLabel = (id: string) => entityNamed(id, clock.assumptions?.entityNames);
-    return sources.map(({ source, entities }) => {
-        const gave = Object.entries(entities).map(([entity, control]) => ({ entity, text: controlText(control) }));
-        const texts = new Set(gave.map(({ text }) => text));
-        // one text for every entity of the source is said once; else each entity says its own
-        const what = texts.size === 1 ? [...texts][0] : gave.map(({ entity, text }) => `${idLabel(entity)}: ${text}`).join('; ');
-        return `${idLabel(source)} \u2192 ${what}`;
-    });
-}
-
-/** A belt, inserter, chest or drill by its items, "The coal belt" (the engine's names); anything else as idLabel */
-function entityNamed(id: string, entityNames: Readonly<Record<string, string>> | undefined): string {
-    const name = entityNames?.[id];
-    return name === undefined ? idLabel(id) : sentenceStart(theName(name));
-}
-
-/** "machine:2" as the views name it, "Machine 2" */
-function idLabel(id: string): string {
-    const [kind, number] = id.split(':');
-    return kind in ENTITY_KINDS && /^\d+$/.test(number ?? '') ? entityLabel(kind as LabelKind, Number(number)) : id;
-}
-
-const ENTITY_KINDS: Record<LabelKind, true> = { machine: true, inserter: true, belt: true, chest: true, drill: true };
-
-/** What the router gave one entity: the name of its strategy and its tuning method, or "always enabled: <reason>" */
-function controlText(control: EnableControl): string {
-    if (control.kind === 'always_on') return alwaysEnabledText(control.reason);
-    const row = catalogRowOf({ id: control.id, tuning_method: control.tuning_method });
-    return `${row.name}${CHIP_SEPARATOR}${control.tuning_method}`;
-}
-
-/** The reason in the words the Enable windows view uses, with its "Always on:" said "always enabled:" */
-function alwaysEnabledText(reason: AlwaysOnReason): string {
-    return (modeText({ mode: 'always-on', ownClock: undefined, alwaysOnReason: reason }) ?? '').replace(/^Always on: /, 'always enabled: ');
 }

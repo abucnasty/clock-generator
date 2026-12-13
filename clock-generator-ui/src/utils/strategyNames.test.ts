@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { settingChipsOf } from 'clock-generator/light';
 import type { ClockRouting, ClockSettings, ClockStrategy, StrategyId, TuningMethod } from 'clock-generator/browser';
-import { CHIP_SEPARATOR, clockChipsOf, directRouterOf, familyCopyOf, fullClockName, pendingClockName, sourceLinesOf, strategyNameOf, type NamedClock } from './strategyNames';
+import { CHIP_SEPARATOR, clockChipsOf, familyCopyOf, fullClockName, pendingClockName, strategyNameOf, type NamedClock } from './strategyNames';
 
 const STRATEGIES: StrategyId[] = ['takt_batches', 'round_robin_polling', 'euclidean_swings', 'time_division_windows', 'time_study_windows', 'moved_output_swing',
     'phase_shifted_batch', 'pitch_pickups', 'exhaust'];
@@ -31,10 +31,7 @@ describe('strategyNameOf and familyCopyOf', () => {
         expect(familyCopyOf(coordinated)?.line).toContain('own enable windows');
     });
 
-    it('says Direct in the (i) of a clock that follows one strategy, and not for Coordinated Sources', () => {
-        expect(directRouterOf(clock())?.name).toBe('Direct');
-        expect(directRouterOf(clock({ strategy: coordinatedSources() }))).toBeNull();
-        expect(directRouterOf({ label: 'kept' })).toBeNull();
+    it('shows no Direct chip on a clock that follows one strategy', () => {
         expect(labels(clock())).not.toContain('Direct');
     });
 
@@ -72,31 +69,6 @@ describe('the tuning method and selection chips', () => {
 
         expect(labels(clock({ strategy: strategy('round_robin_polling') }))).toEqual(['calculated', 'best of several versions', swingsChip()]);
         expect(labels(clock({ strategy: coordinatedSources() }))).toEqual(['best of several versions', swingsChip()]);
-    });
-});
-
-describe('sourceLinesOf', () => {
-    it('is empty for a clock with no routing, a direct one, and a Coordinated Sources one with no sources', () => {
-        expect(sourceLinesOf(clock())).toEqual([]);
-        expect(sourceLinesOf(clock({ strategy: strategy('takt_batches') }))).toEqual([]);
-        expect(sourceLinesOf(clock({ strategy: coordinatedSources() }))).toEqual([]);
-        expect(sourceLinesOf({ label: 'kept' })).toEqual([]);
-    });
-
-    it('says what each source was given: a strategy name and tuning method, or "always enabled" and its reason', () => {
-        const observed = { kind: 'strategy', id: 'takt_batches', tuning_method: 'observed' } as const;
-        const polling = { kind: 'strategy', id: 'round_robin_polling', tuning_method: 'calculated' } as const;
-        const coordinated = clock({
-            strategy: coordinatedSources([
-                { source: 'machine:2', entities: { 'inserter:3': observed, 'inserter:4': observed } },
-                { source: 'chest:1', entities: { 'inserter:5': { kind: 'always_on', reason: { kind: 'loop' } } } },
-                { source: 'belt:1', entities: { 'inserter:6': polling, 'drill:1': { kind: 'always_on', reason: { kind: 'no-swing' } } } },
-            ]),
-        });
-        const lines = sourceLinesOf(coordinated);
-        expect(lines[0]).toBe('Machine 2 → Takt Batches · observed');
-        expect(lines[1]).toMatch(/^Chest 1 → always enabled: it moves items between machines/);
-        expect(lines[2]).toMatch(/^Belt 1 → Inserter 6: Round-Robin Polling · calculated; Drill 1: always enabled: /);
     });
 });
 

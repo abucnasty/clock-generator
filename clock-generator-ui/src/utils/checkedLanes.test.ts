@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CheckedLaneRow, CheckedLanes, ClockInsight, LaneNotCheckedReason } from 'clock-generator/browser';
 import { AUTOMATION_240, checkedOf, ELECTROMAGNETIC_330, ELECTROMAGNETIC_330_TWO_SWINGS, MILITARY_240, STATES, viewOf, viewsOf } from '../test/checkedLanesFixtures';
-import { CHECKED_LANES_COPY, descriptionShown, endText, givesLanes, insightsShown, laneOf, madeForLead, lanesCountText, laneText, roleText, rowSentenceShown, stateLabelOf, stateSentence, stateTone, supplyText, togetherText, withOtherClocksOf } from './checkedLanes';
+import { CHECKED_LANES_COPY, endText, givesLanes, insightsShown, laneOf, lanesCountText, laneText, roleText, rowSentenceShown, stateLabelOf, stateSentence, stateTone, supplyText, togetherText, withOtherClocksOf } from './checkedLanes';
 
 const lanes = AUTOMATION_240.lanes;
 
@@ -81,18 +81,6 @@ it('tells a clock of an engine that gives the lanes from one kept before', () =>
 });
 
 describe('what is said once', () => {
-    it('leaves the engine\'s loss note out of the description of a clock whose cause the page shows, word for word, and nothing else', () => {
-        const short = viewOf(AUTOMATION_240, 'euclidean_swings');
-        const note = short.sharedLaneLossNote!;
-        expect(short.description).toContain(note);
-        expect(descriptionShown(short)).toBe(short.description.replace(` ${note}`, ''));
-        expect(descriptionShown(short)).not.toContain('It is not stable on a lane its copies share.');
-        // a clock with no cause, or kept before the note was carried, keeps its description
-        const stable = viewOf(AUTOMATION_240, 'time_study_windows');
-        expect(descriptionShown(stable)).toBe(stable.description);
-        expect(descriptionShown({ ...short, sharedLaneLossNote: undefined })).toBe(short.description);
-    });
-
     it('leaves out the insight on a lane the build drops onto where a row of that lane is not checked', () => {
         const { row, insights } = STATES.not_checked;
         const clock = { insights: insights!, checkedLanes: { rows: [row] } as CheckedLanes };
@@ -100,15 +88,6 @@ describe('what is said once', () => {
         expect(insightsShown({ ...clock, checkedLanes: undefined })).toBe(insights);
     });
 
-});
-
-it('says what a clock kept before the engine gave the lanes was made for, without the belts; nothing for one that gives them (Makes says the copies)', () => {
-    const view = viewOf(AUTOMATION_240, 'time_study_windows');
-    const kept = { ...view, assumptions: { ...view.assumptions, lanes: undefined } };
-    const saved = { setpoint: { item: 'automation-science-pack', items_per_second: 240, copies: 9 } };
-    expect(madeForLead(saved, kept)).toBe('Made for 9 copies of your build.');
-    expect(madeForLead(saved, view)).toBe('');
-    expect(madeForLead(null, kept)).toBe('These results are for a saved build whose metadata is unavailable.');
 });
 
 describe('the words of a lane not checked or not run with the copies', () => {

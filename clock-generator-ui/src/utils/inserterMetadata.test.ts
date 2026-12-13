@@ -1,7 +1,7 @@
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { describe, expect, it } from 'vitest';
 import { FactorioDataService } from 'clock-generator/browser';
-import { effectiveInserterStackSize, inserterMetadataText, inserterStackSizeHelp } from './inserterMetadata';
+import { effectiveInserterStackSize, inserterTimingLabels } from './inserterMetadata';
 
 FactorioDataService.initialize(JSON.parse(factorioData));
 
@@ -23,9 +23,8 @@ describe('inserter metadata and Automatic stack size', () => {
         expect(effectiveInserterStackSize({ prototype: 'unrecognized' })).toBeNaN();
         expect(effectiveInserterStackSize({ prototype: 'burner-inserter' })).toBeNaN();
     });
-    it('shows read-only imported details and explains Automatic research', () => {
-        expect(inserterMetadataText({ prototype: 'bulk-inserter', quality: 'normal' })).toBe('Bulk inserter · Normal quality');
-        expect(inserterMetadataText({})).toBe('Stack inserter · Legendary quality');
-        expect(inserterStackSizeHelp({ prototype: 'bulk-inserter' })).toBe('Automatic: 12 items, with all capacity research.');
+    it('shows read-only imported details with the engine defaults when they are missing', () => {
+        expect(inserterTimingLabels({ prototype: 'bulk-inserter', quality: 'normal' })).toEqual({ type: 'Bulk inserter', quality: 'Normal quality' });
+        expect(inserterTimingLabels({})).toEqual({ type: 'Stack inserter', quality: 'Legendary quality' });
     });
 });

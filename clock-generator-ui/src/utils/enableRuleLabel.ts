@@ -2,9 +2,6 @@ import { EnableControlMode } from 'clock-generator/light';
 import { isCondition } from '../components/ruleSetUtils';
 import type { EnableControlOverride, RuleSet } from '../hooks/useConfigForm';
 
-/** The entities that have an enable rule */
-type EnableRuleEntityType = 'inserter' | 'drill';
-
 /** The longest text the chip shows; the tooltip and the accessible name always have the whole rule */
 export const ENABLE_CHIP_MAX_CHARS = 32;
 
@@ -36,10 +33,6 @@ const CONDITION_COUNT = (count: number) => (count === 0 ? 'no conditions' : `${c
 const LATCHED = ', latched';
 const FORCED_ALWAYS_NOTE = ' (set by Exclude from LCM)';
 const ELLIPSIS = '…';
-// The accessible name starts with the visible text (WCAG 2.5.3), then says which entity and what the click does
-const ARIA_LABEL = (chip: string, entityLabel: string) => `${chip}, ${entityLabel}. Edit rule`;
-const AUTO_TOOLTIP = (entityType: EnableRuleEntityType) =>
-    `Auto: the generator decides when this ${entityType} runs. You don't need to change it. Click to set your own rule.`;
 
 interface EnableRuleDescription {
     /** AUTO when there is no override */
@@ -116,14 +109,4 @@ export function describeEnableRule(
         default:
             return named(MODE_AUTO);
     }
-}
-
-/** "Clocked 0–7, Inserter 3. Edit rule": starts with the chip's text so the visible label is part of the name */
-export function enableChipAriaLabel(entityLabel: string, description: EnableRuleDescription): string {
-    return ARIA_LABEL(description.chip, entityLabel);
-}
-
-/** The whole rule in ticks ("Clocked 0–7 ticks"), or what Auto means for AUTO; the chip's accessible description */
-export function enableChipTooltip(entityType: EnableRuleEntityType, description: EnableRuleDescription): string {
-    return description.quiet ? AUTO_TOOLTIP(entityType) : description.summary;
 }

@@ -4,17 +4,10 @@ import type { FuelViewData } from '../worker/types';
 import { modeText } from './wakeWindowCopy';
 import type { EntityOption } from './inserterOptions';
 import {
-    axisTicks,
-    barsToDraw,
     buildWakeWindowRows,
     coverage,
     lastTickOf,
-    mostWokenRowId,
-    nearestWindowIndex,
     normalizeWindows,
-    stepWindow,
-    sumWakeUps,
-    tickAtFraction,
     wakeUpsCounted,
     windowLengthTicks,
     type TickSpan,
@@ -144,21 +137,6 @@ describe('coverage', () => {
     });
 });
 
-describe('barsToDraw', () => {
-    it('draws each segment of a window as a bar', () => {
-        const windows = normalize(100, [0, 1], [10, 19], [96, 99]);
-        expect(barsToDraw(windows, 0, null).map(bar => [bar.windowIndex, bar.start, bar.end])).toEqual([[1, 0, 1], [0, 10, 19], [1, 96, 99]]);
-    });
-
-    it('merges windows under a pixel wide that lie within a pixel of each other, but never the selected one', () => {
-        const windows = normalize(1000, [0, 0], [2, 2], [4, 4], [50, 50]);
-        const bars = barsToDraw(windows, 5, null);
-        expect(bars.map(bar => [bar.windowIndex, bar.merged, bar.start, bar.end])).toEqual([[0, true, 0, 4], [3, false, 50, 50]]);
-        expect(barsToDraw(windows, 5, 1).map(bar => [bar.windowIndex, bar.merged])).toEqual([[0, false], [1, false], [2, false], [3, false]]);
-        expect(barsToDraw(windows, 1, null)).toHaveLength(4);
-    });
-});
-
 describe('buildWakeWindowRows', () => {
     it('orders inserters then drills, by number', () => {
         const rows = rowsOf({ entities: ['drill:1', 'inserter:10', 'machine:1', 'inserter:2'] });
@@ -267,72 +245,13 @@ describe('buildWakeWindowRows', () => {
     });
 });
 
-describe('sumWakeUps and wakeUpsCounted', () => {
-    it('adds the rows up to the clock figure', () => {
-        const check = asBuilt({ 'inserter:1': 12.25, 'inserter:2': 3.5, 'inserter:3': 0 });
-        const rows = rowsOf({ clockWindows: { 'inserter:1': spans([0, 9]), 'drill:1': spans([0, 9]) }, asBuilt: check });
-        expect(sumWakeUps(rows)).toBeCloseTo(check.wake_ups!.wake_ups_per_minute);
-        expect(wakeUpsCounted({ asBuilt: check })).toBe(true);
+describe('wakeUpsCounted', () => {
+    it('is true where the engine counted the wake-ups', () => {
+        expect(wakeUpsCounted({ asBuilt: asBuilt({ 'inserter:1': 12.25, 'inserter:2': 3.5, 'inserter:3': 0 }) })).toBe(true);
     });
 
-    it('is null when an inserter has no figure', () => {
-        const rows = rowsOf({ clockWindows: { 'inserter:1': spans([0, 9]), 'inserter:2': spans([0, 9]) }, asBuilt: asBuilt({ 'inserter:1': 4 }) });
-        expect(sumWakeUps(rows)).toBeNull();
+    it('is false where it did not count them', () => {
         expect(wakeUpsCounted({ asBuilt: asBuilt(null) })).toBe(false);
         expect(wakeUpsCounted({ asBuilt: null })).toBe(false);
-    });
-
-    it('finds the inserter woken most', () => {
-        expect(mostWokenRowId(rowsOf({ asBuilt: asBuilt({ 'inserter:1': 2, 'inserter:2': 7, 'inserter:3': 7 }) }))).toBe('inserter:2');
-        expect(mostWokenRowId(rowsOf({ asBuilt: asBuilt({ 'inserter:1': 0 }) }))).toBeNull();
-    });
-});
-
-describe('axisTicks', () => {
-    it('chooses the finest tick spacing that stays within the mark limit', () => {
-        const cases = [
-            [60, 4, [0, 20, 40]],
-            [168, 4, [0, 50, 100, 150]],
-            [2240, 6, [0, 500, 1000, 1500, 2000]],
-            [550.957, 6, [0, 100, 200, 300, 400, 500]],
-            [600, 6, [0, 100, 200, 300, 400, 500]],
-            [600, 10, [0, 100, 200, 300, 400, 500]],
-            [60, 10, [0, 10, 20, 30, 40, 50]],
-            [1, 6, [0]],
-        ] satisfies [unknown, unknown, unknown, ...unknown[]][];
-        for (const [window_cycle_ticks, maxMarks, marks] of cases) {
-            expect(axisTicks(window_cycle_ticks, maxMarks)).toEqual(marks);
-        }
-    });
-});
-
-describe('pointer and keys', () => {
-    const windows = normalize(100, [10, 19], [50, 52]);
-
-    it('clamps the tick under a point to the period', () => {
-        expect(tickAtFraction(-0.5, 100)).toBe(0);
-        expect(tickAtFraction(0.25, 100)).toBe(25);
-        expect(tickAtFraction(1.5, 100)).toBe(100);
-    });
-
-    it('picks the nearer window within the tolerance', () => {
-        expect(nearestWindowIndex(windows, 15, 0)).toBe(0);
-        expect(nearestWindowIndex(windows, 45, 10)).toBe(1);
-        expect(nearestWindowIndex(windows, 25, 10)).toBe(0);
-        expect(nearestWindowIndex(windows, 35, 10)).toBeNull();
-        expect(nearestWindowIndex([], 10, 100)).toBeNull();
-    });
-
-    it('steps through the windows without wrapping', () => {
-        expect(stepWindow(null, 3, 'next')).toBe(0);
-        expect(stepWindow(0, 3, 'next')).toBe(1);
-        expect(stepWindow(2, 3, 'next')).toBe(2);
-        expect(stepWindow(1, 3, 'previous')).toBe(0);
-        expect(stepWindow(0, 3, 'previous')).toBe(0);
-        expect(stepWindow(null, 3, 'previous')).toBe(2);
-        expect(stepWindow(1, 3, 'first')).toBe(0);
-        expect(stepWindow(null, 3, 'last')).toBe(2);
-        expect(stepWindow(null, 0, 'next')).toBeNull();
-        expect(stepWindow(1, 0, 'first')).toBeNull();
     });
 });
