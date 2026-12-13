@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { automationRow } from "../../tests/configs/automation-row";
-import { generateClockAlternatives, type ClockAlternativesResult } from "./alternatives";
+import { generateClockAlternatives, planClockAlternatives, runClockAlternativeTask, type ClockAlternativesResult } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 /** The 72-tick clock of two output swings each output cycle: outputs open 2-14 and inputs 29-52, a clock the game fails at 9 tiles */
@@ -35,9 +35,15 @@ describe("the input-lane check from the positions of one copy's inserters", () =
         expect(nine.alternatives[nine.selected_index].id).not.toBe(TWO_SWINGS);
     });
 
+    // The selected clock's windows are tightened after the search; the two-swing search at 6 tiles makes the 9-tile clock.
     it("holds at 6 tiles on the same clock, which is recommended", () => {
+        const config = automationRow({ machines: 9, pitch: 6, distinct: true });
+        const plan = planClockAlternatives(config, { logger: quiet });
+        const made = runClockAlternativeTask(config, plan.context, "swings-2", { logger: quiet })!.alternatives
+            .find(alternative => alternative.id === TWO_SWINGS)!;
+        expect(made.result.clock_windows).toEqual(clockOf(nine, TWO_SWINGS).result.clock_windows);
+        expect(made.verdict).toBe("stable");
         const clock = clockOf(six, TWO_SWINGS);
-        expect(clock.result.clock_windows).toEqual(clockOf(nine, TWO_SWINGS).result.clock_windows);
         expect(clock.verdict).toBe("stable");
         expect(clock.checked_lanes?.rows.map(row => `${row.belt_id}/${row.lane} ${row.state.kind}`)).toEqual(["1/1 holds", "1/2 holds", "2/1 rate_fits"]);
         expect(six.alternatives[six.selected_index].id).toBe(TWO_SWINGS);

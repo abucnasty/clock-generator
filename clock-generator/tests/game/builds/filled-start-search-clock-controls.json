@@ -400,11 +400,11 @@
   },
   "processing-unit-80-backed-up-from-every-start": {
    "recorded": {
-    "pr": 934,
-    "commit": "d6d25688",
-    "frozen_head": "d6d25688",
-    "note": "recorded from ruling 60's start (staged_start.backpressure) on the pick of CLOCK_SEARCH_FROM_EVERY_START=1, under the protocol in game ticks, in Factorio 2.1.24",
-    "clock_sha256": "5409a6f594d7510d25a9b04cee8dc0e7d34fc9cdc86434103c1becf7a7be8eb9",
+    "pr": 0,
+    "commit": "6485293c",
+    "frozen_head": "6485293c",
+    "note": "recorded under the protocol in game ticks from the harness's backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+    "clock_sha256": "0ef392d2807a1cec583f7305ad46b86b54b5a5c2554cca6e699a8c42820420af",
     "clock_basis": "capture"
    },
    "native": {
@@ -414,10 +414,10 @@
     "period": 24,
     "window": 3600,
     "expected": 4800,
-    "steady": 7207,
+    "steady": 7200,
     "baseline": {
      "ticks": 3600,
-     "total": 4800,
+     "total": 4792,
      "expected": 4800,
      "min": 4790,
      "max": 4810,
@@ -425,27 +425,27 @@
      "meets": true,
      "measured": {
       "ticks": 3600,
-      "items": 4800,
+      "items": 4792,
       "expected": 4800,
-      "stock_start": 8,
-      "stock_end": 8,
+      "stock_start": 34,
+      "stock_end": 26,
       "net": 4800
      }
     },
     "disturbances": [
      {
       "kind": "cut plastic-bar",
-      "start": 10807,
-      "drop": 11078,
-      "release": 11078,
-      "recovered": 15103
+      "start": 10800,
+      "drop": 11052,
+      "release": 11052,
+      "recovered": 15274
      },
      {
       "kind": "block output and export",
-      "start": 15103,
-      "drop": 15145,
-      "release": 15145,
-      "recovered": 18799
+      "start": 15274,
+      "drop": 15307,
+      "release": 15307,
+      "recovered": 18919
      }
     ],
     "stock": {
@@ -454,7 +454,7 @@
      "holds": true
     },
     "result": "holds",
-    "ended": 18799
+    "ended": 18919
    },
    "generation": {
     "period": 24,
@@ -466,16 +466,16 @@
      "rate": 80,
      "supply": "backed_up"
     },
-    "clock_sha256": "5409a6f594d7510d25a9b04cee8dc0e7d34fc9cdc86434103c1becf7a7be8eb9"
+    "clock_sha256": "0ef392d2807a1cec583f7305ad46b86b54b5a5c2554cca6e699a8c42820420af"
    }
   },
   "processing-unit-80-from-every-start": {
    "recorded": {
-    "pr": 934,
-    "commit": "d6d25688",
-    "frozen_head": "d6d25688",
-    "note": "recorded from ruling 60's start (staged_start.backpressure) on the pick of CLOCK_SEARCH_FROM_EVERY_START=1, under the protocol in game ticks, in Factorio 2.1.24",
-    "clock_sha256": "5409a6f594d7510d25a9b04cee8dc0e7d34fc9cdc86434103c1becf7a7be8eb9",
+    "pr": 0,
+    "commit": "6485293c",
+    "frozen_head": "6485293c",
+    "note": "recorded under the protocol in game ticks from the harness's backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+    "clock_sha256": "0ef392d2807a1cec583f7305ad46b86b54b5a5c2554cca6e699a8c42820420af",
     "clock_basis": "capture"
    },
    "native": {
@@ -485,10 +485,10 @@
     "period": 24,
     "window": 3600,
     "expected": 4800,
-    "steady": 7207,
+    "steady": 7200,
     "baseline": {
      "ticks": 3600,
-     "total": 4800,
+     "total": 4792,
      "expected": 4800,
      "min": 4790,
      "max": 4810,
@@ -496,27 +496,27 @@
      "meets": true,
      "measured": {
       "ticks": 3600,
-      "items": 4800,
+      "items": 4792,
       "expected": 4800,
-      "stock_start": 8,
-      "stock_end": 8,
+      "stock_start": 34,
+      "stock_end": 26,
       "net": 4800
      }
     },
     "disturbances": [
      {
       "kind": "cut plastic-bar",
-      "start": 10807,
-      "drop": 11078,
-      "release": 11078,
-      "recovered": 15103
+      "start": 10800,
+      "drop": 11052,
+      "release": 11052,
+      "recovered": 15274
      },
      {
       "kind": "block output and export",
-      "start": 15103,
-      "drop": 15145,
-      "release": 15145,
-      "recovered": 18799
+      "start": 15274,
+      "drop": 15307,
+      "release": 15307,
+      "recovered": 18919
      }
     ],
     "stock": {
@@ -525,7 +525,7 @@
      "holds": true
     },
     "result": "holds",
-    "ended": 18799
+    "ended": 18919
    },
    "generation": {
     "period": 24,
@@ -537,7 +537,7 @@
      "rate": 80,
      "supply": "backed_up"
     },
-    "clock_sha256": "5409a6f594d7510d25a9b04cee8dc0e7d34fc9cdc86434103c1becf7a7be8eb9"
+    "clock_sha256": "0ef392d2807a1cec583f7305ad46b86b54b5a5c2554cca6e699a8c42820420af"
    }
   }
  }

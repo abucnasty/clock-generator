@@ -93,12 +93,16 @@ it("runs every public retry on the caller's current recipe data, including after
         euclidean_swings: 864,
     });
     expectedAtFive.alternatives.push(repeats["5"]);
-    // In the selected Takt clock, inserter 2 opens one tick later on every swing.
+    // In the selected Takt clock, inserter 2 closes one tick earlier on six of its nine swings.
     const selectedAtFive = expectedAtFive.alternatives[expectedAtFive.selected_index];
     selectedAtFive.assessment.wake_ups_per_minute = 37.5;
     selectedAtFive.windows = {
         ...selectedAtFive.windows,
-        "inserter:2": selectedAtFive.windows["inserter:2"].map(({ start, end }) => ({ start: start + 1, end })),
+        "inserter:2": [
+            { start: 16, end: 95 }, { start: 112, end: 191 }, { start: 208, end: 287 }, { start: 304, end: 383 },
+            { start: 400, end: 479 }, { start: 496, end: 575 }, { start: 592, end: 671 }, { start: 688, end: 767 },
+            { start: 784, end: 863 },
+        ],
     };
     expect(projection(atFive)).toEqual(expectedAtFive);
     expect(runBackendCounts()?.answered.seam).toBeGreaterThan(0);
@@ -113,15 +117,16 @@ it("runs every public retry on the caller's current recipe data, including after
     // At four seconds the repeat is listed before Coordinated Sources, which still wins.
     expectedAtFour.alternatives.splice(5, 0, repeats["4"]);
     expectedAtFour.selected_index = 6;
-    // The selected Coordinated Sources clock closes inserter 2 earlier, keeping the wrapped closing tick.
+    // The selected Coordinated Sources clock closes inserter 2 at the end of the window cycle, without the wrapped closing tick,
+    // and wakes no inserter in vain.
     const selectedAtFour = expectedAtFour.alternatives[expectedAtFour.selected_index];
-    selectedAtFour.assessment.wake_ups_per_minute = 25 / 6;
+    selectedAtFour.assessment.wake_ups_per_minute = 0;
     selectedAtFour.windows = {
         ...selectedAtFour.windows,
         "inserter:2": [
-            { start: 0, end: 0 }, { start: 16, end: 92 }, { start: 112, end: 188 }, { start: 208, end: 284 },
-            { start: 304, end: 381 }, { start: 400, end: 476 }, { start: 496, end: 572 }, { start: 592, end: 668 },
-            { start: 688, end: 764 }, { start: 784, end: 863 },
+            { start: 16, end: 95 }, { start: 112, end: 191 }, { start: 208, end: 287 }, { start: 304, end: 381 },
+            { start: 400, end: 479 }, { start: 496, end: 575 }, { start: 592, end: 671 }, { start: 688, end: 767 },
+            { start: 784, end: 863 },
         ],
     };
     expect(projection(generateClockAlternatives(config))).toEqual(expectedAtFour);
