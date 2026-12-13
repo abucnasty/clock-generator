@@ -12,6 +12,7 @@ import {blueprintAtSpeed, CLOCK_TEST_SPEEDS, configAtSpeed, FixtureBeltSpeed} fr
 import {flipFrontUndergroundInput} from "../mechanics/belt-pickup/belt-pickup-fixtures";
 import {compactFrontEntranceAtSpeed, compactFrontUndergroundRouting} from "../mechanics/belt-pickup/front-speed-fixtures";
 import {PickupClockScenario} from "./pickup-clock-capture";
+import {assertPickupClockHardware} from "./pickup-clock-speed-hardware";
 
 type Family = "different-items" | "same-item";
 /**
@@ -113,6 +114,11 @@ export function frontClockScenario(variant: FrontClockCase): PickupClockScenario
             ? {family: "compact", machine_name: "assembling-machine-3", output_to_belt: true, ingredients}
             : {family: "electromagnetic"},
         controls: path.join(__dirname, "front-clock-controls.json"),
+        // Sidecar exports the exit's lanes as dead ends, as they stand in the game: a moving config's run is audited against that
+        ...(variant.endpoint === "exit" && !variant.backed && {
+            assertHardware: (recording, config, blueprint) =>
+                assertPickupClockHardware(recording, withEveryLaneEnd(config, "dead_end"), blueprint),
+        }),
         validateRecording(recording) {
             const input = recording.inserters.find(inserter => inserter.source.type === "belt" && inserter.sink.type === "machine")!;
             expect(input.source).toMatchObject({near_lane: variant.mirrored ? 2 : 1, pickup_layout: `front-${variant.endpoint}`,
