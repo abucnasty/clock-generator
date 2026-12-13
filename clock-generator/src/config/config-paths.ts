@@ -23,8 +23,9 @@ export const ConfigPaths = {
     /** One block of four chemical science assemblers, four engine assemblers and one foundry casting the pipes for all four engines; 5.5 copies make 240 a second */
     CHEMICAL_SCIENCE_240_SHARED_FOUNDRY: path.join(CONFIG_SAMPLES_DIR, 'science', 'chemical', 'chemical-240-shared-foundry.json'),
     /** One electromagnetic plant making electromagnetic science packs from accumulators and supercapacitors on one belt; 11 copies make 330 a second */
-    ELECTROMAGNETIC_SCIENCE_480: path.join(CONFIG_SAMPLES_DIR, 'science', 'electromagnetic', 'electromagnetic-480.json'),
     ELECTROMAGNETIC_SCIENCE_330: path.join(CONFIG_SAMPLES_DIR, 'science', 'electromagnetic', 'electromagnetic-330.json'),
+    /** Sixteen electromagnetic plants in two mirrored rows of eight making 480 electromagnetic science packs a second across four terminal output lanes */
+    ELECTROMAGNETIC_SCIENCE_480: path.join(CONFIG_SAMPLES_DIR, 'science', 'electromagnetic', 'electromagnetic-480.json'),
     ELECTRIC_FURNACE_20: path.join(CONFIG_SAMPLES_DIR, 'intermediates', 'electric-furnace', 'electric-furnace-20.json'),
     /** One logistic science assembler: one inserter takes both ingredients from a turbo belt, one packs onto a second belt; 11 copies make 240 a second */
     LOGISTIC_SCIENCE_240: path.join(CONFIG_SAMPLES_DIR, 'science', 'logistic', 'logistic-240.json'),

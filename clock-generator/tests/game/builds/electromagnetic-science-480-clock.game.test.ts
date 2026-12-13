@@ -59,7 +59,7 @@ test("electromagnetic science 480 scaffold and output belts", async context => {
         const {build, start, recording} = await recordInFactorio({
             factorio: factorio!, save: save!, config, blueprint: scaffold, clock,
             out: path.join(directory, "recording.json"), work_dir: work,
-            ticks, warmup_ticks: mode === "audit" ? 300 : staged ? 0 : 3600,
+            ticks, warmup_ticks: mode === "audit" ? 800 : staged ? 0 : 3600,
             ...(staged ? {staged_start: {trial_build_ticks: 600, saturation_cap_ticks: 2400}} : {record_at_once: true}),
             ...(mode === "warm" && {settle_ticks: 18001}),
             lua: composeProbeSource(probe, {mode, ticks, mapping, item: EM480.item, rate: EM480.rate, cycle: EM480.cycle}),

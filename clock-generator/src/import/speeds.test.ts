@@ -156,7 +156,7 @@ describe("the rows that rounding down misses", () => {
 describe("the repository's scaffolds as a whole", () => {
     const scaffolds = allScaffolds();
 
-    it("are 39", () => {
+    it("are 40", () => {
         expect(scaffolds.length).toBe(40);
     });
 

@@ -124,7 +124,10 @@ info.wait_ticks, info.chest_nonempty_ticks, info.full_output_ticks = 0, 0, 0
 info.put_ons, info.terminal_arrivals = {}, {}
 check(#outputs == 16 and #pieces == 90 and #terminals == 4, "incomplete output map")
 write_info()
-if #info.problems ~= 0 then return end
+if #info.problems ~= 0 then
+    if settle then settle.finish() end
+    return
+end
 
 local status_name = {}
 for name, status in pairs(defines.entity_status) do status_name[status] = name end
@@ -162,7 +165,7 @@ local function observe()
             dropped[arm.line] = drop
             if t > 0 then
                 cycle.dropped[i] = cycle.dropped[i] + drop
-                if count > previous then cycle.hands[i] = cycle.hands[i] + 1 end
+                if previous > 0 and count == 0 then cycle.hands[i] = cycle.hands[i] + 1 end
                 if status == defines.entity_status.waiting_for_space_in_destination then info.wait_ticks = info.wait_ticks + 1 end
             end
             local stack = arm.entity.held_stack
