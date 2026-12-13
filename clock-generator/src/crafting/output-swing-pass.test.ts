@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { maximumOutputWait, nextOutputSwingPass, outputSwingLimitInsights, qualifiesAtOutputWait, swingCountAllowed, type OutputSwingPass } from "./output-swing-pass";
+import { isPlainData } from "../common/plain-data";
+import type { Config } from "../config";
+import { internalTerminalSwingCount, maximumOutputWait, nextOutputSwingPass, outputSwingLimitInsights, qualifiesAtOutputWait, swingCountAllowed,
+    withInternalTerminalSwingCount, withoutInternalTerminalSwingCount, type OutputSwingPass } from "./output-swing-pass";
 import { swingCountsListed } from "./planner/window-cycles";
 import type { OutputLinesEvidence } from "./plan/core-result";
 
@@ -50,5 +53,17 @@ describe("the output swing passes", () => {
             .toBe("This clock holds with up to 12 ticks of wait. Swing counts skipped during the search were 1, 2.");
         expect(outputSwingLimitInsights({ wait: null, skipped: [], placement })[0]?.what)
             .toBe("No clock held with a wait within one swing. The search tried all swing counts.");
+    });
+
+    it("keeps internal terminal swing overrides plain data when output lines are absent or stripped", () => {
+        const without_lines = withInternalTerminalSwingCount({ overrides: { derive_clock_windows: false } } as Config, 2);
+        expect(isPlainData(without_lines.overrides)).toBe(true);
+        expect(internalTerminalSwingCount(without_lines.overrides)).toBe(false);
+
+        const with_lines = withInternalTerminalSwingCount({ output_lines: {}, overrides: { derive_clock_windows: false } } as Config, 2);
+        expect(internalTerminalSwingCount(with_lines.overrides)).toBe(true);
+        const stripped = withoutInternalTerminalSwingCount(with_lines.overrides);
+        expect(isPlainData(stripped)).toBe(true);
+        expect(internalTerminalSwingCount(stripped)).toBe(false);
     });
 });

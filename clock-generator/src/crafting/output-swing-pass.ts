@@ -127,8 +127,16 @@ export function userForcedTerminalSwingCount(config: Config): boolean {
 }
 
 export function withInternalTerminalSwingCount(config: Config, count: number): Config {
-    const overrides: InternalCountOverrides = { ...config.overrides, terminal_swing_count: count, [internalCount]: true };
+    const overrides: InternalCountOverrides = config.output_lines === undefined
+        ? { ...config.overrides, terminal_swing_count: count }
+        : { ...config.overrides, terminal_swing_count: count, [internalCount]: true };
     return { ...config, overrides };
+}
+
+export function withoutInternalTerminalSwingCount(overrides: ConfigOverrides | undefined): ConfigOverrides | undefined {
+    if (!internalTerminalSwingCount(overrides)) return overrides;
+    const { [internalCount]: _dropped, ...plain } = overrides as InternalCountOverrides;
+    return plain;
 }
 
 export function activeOutputSwingPass(config: Config): OutputSwingPass | undefined {

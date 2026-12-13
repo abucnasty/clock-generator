@@ -17,6 +17,7 @@ import { InserterCounters, inserterEnds, wakeUpsAndCountersOfStock } from "./ins
 import { judgeCounterSpan, judgeLongRun, judgeProvenCycle, LONG_RUN_MAX_TICKS, LONG_RUN_SETTLE_SHARE, longRunWindowCycles, OutputReason, outputReasonOf, wholeOutputRepeats } from "./long-run";
 import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, DisturbanceTrialVerdict, disturbanceTrialsOf, ExcessLoss, LATE_AFTER_WINDOW_CYCLES, LossOutcome, lossLimitOf, MAX_RECOVERY_WINDOW_CYCLES, reportOf, type SkippedTrial, verdictOf, withEveryTrialCounted } from "./disturbance-trial";
 import { SerializableClockWindows, positionStep, rotateRanges, shiftRangesForCircuitLatency, subtickClockForWindowCycle, withWindowsLengthened } from "./clock";
+import { withoutInternalTerminalSwingCount } from "./output-swing-pass";
 import { canonicalKey, currentRunMemo, withOwnStabilityCheck } from "./plan/run-memo";
 import { ConfirmationCut, confirmationCutOf } from "./confirmation-cut";
 import { beginPrefetchedRuns, historiesAskedAtOnce, orbitJudgingOn, withMembersUnread } from "./plan/run-backend";
@@ -2138,8 +2139,10 @@ export function buildAsBuiltConfig(
         return { mode: "ALWAYS" };
     };
 
+    const overrides = withoutInternalTerminalSwingCount(config.overrides);
     return {
         ...config,
+        ...(overrides === config.overrides ? {} : { overrides }),
         inserters: config.inserters.map((inserter, index) => ({
             ...inserter,
             overrides: {
