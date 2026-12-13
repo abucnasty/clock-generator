@@ -1,0 +1,69 @@
+import type { ClockAlternative, ClockAlternativeRun } from "./alternatives";
+import type { BlueprintGenerationResult, FractionalSwings } from "./plan/unclocked-run";
+import type { StrategyRef } from "./clock-strategy";
+
+export const TIGHTEN_SELECTED_MAKER = "tighten-selected";
+const LABEL = "Tighten enable windows";
+
+export interface TightenSelectedInput extends Pick<ClockAlternative, "id" | "maker" | "label" | "description" | "verdict" | "strategy" | "belt">,
+    Pick<BlueprintGenerationResult, "clock_windows" | "used_terminal_swing_count" | "used_lcm" | "always_on_reasons" | "coordinated_sources"
+        | "region_layer" | "search" | "fuel_hand_room_ticks" | "chest_drills" | "unplanned_inserter_clocks" | "derived_clock_windows"
+        | "metered_takers" | "round_robin_polling" | "window_maker" | "pickups_from_entry">, FractionalSwings {
+    period: number;
+    wake_ups: number;
+    disturbance_trial: ClockAlternative["assessment"]["disturbance_trial"];
+    shared_lane_losses: ClockAlternative["assessment"]["shared_lane_losses"];
+    as_built_holds: boolean;
+    beside_sources?: StrategyRef;
+    wired_inserters: number[];
+}
+
+/** Protocols with their own clock controls keep the windows their maker checked. */
+export function canTightenSelected({ result, assessment, rounded }: Pick<ClockAlternative, "result" | "assessment" | "rounded">): boolean {
+    const { ticks, exact_ticks } = result.simulation_duration;
+    return (assessment.wake_ups_per_minute ?? 0) > 0 && Number.isInteger(ticks) && (exact_ticks?.denominator ?? 1) === 1
+        && assessment.product_kind !== "fluid" && result.subtick === undefined && rounded === undefined
+        && result.loop_windows === undefined && result.output_witness === undefined && result.output_cycle_plan.exhaust === undefined
+        && result.secondary_planning === undefined && result.primitive_round_robin_polling === undefined
+        && result.stability_check.as_built?.holds === true;
+}
+
+/** The worker view carries this only for clocks that can be tightened. */
+export function tightenSelectedTaskOf(clock: { tightenInput?: TightenSelectedInput } | undefined) {
+    const input = clock?.tightenInput;
+    return input === undefined || !input.as_built_holds || !(input.wake_ups > 0) || !Number.isInteger(input.period) ? null : { id: TIGHTEN_SELECTED_MAKER, label: LABEL, only_when_needed: false as const, input };
+}
+
+/** Replace the listed winner in its original run, including when it was listed by a child run. */
+export function replaceAlternativeInRuns<T extends { id: string }>(
+    runs: (ClockAlternativeRun<T> | null)[], replacement: ClockAlternativeRun<T>, selected?: T,
+): (ClockAlternativeRun<T> | null)[] {
+    const [clock] = replacement.alternatives;
+    if (clock === undefined || (selected !== undefined && selected.id !== clock.id)) return runs;
+    let replaced_signature: string | undefined;
+    const seen = new Set<string>();
+    const replace = (run: ClockAlternativeRun<T>): ClockAlternativeRun<T> => {
+        if (seen.has(run.signature)) return run;
+        seen.add(run.signature);
+        const index = replaced_signature === undefined
+            ? run.alternatives.findIndex(it => selected === undefined ? it.id === clock.id : it === selected) : -1;
+        if (index >= 0) {
+            replaced_signature = run.signature;
+            return { ...run, signature: replacement.signature,
+                alternatives: run.alternatives.map((it, i) => i === index ? clock : it) };
+        }
+        if (run.also === undefined) return run;
+        const also = run.also.map(replace);
+        return also.some((it, i) => it !== run.also![i]) ? { ...run, also } : run;
+    };
+    const updated = runs.map(run => run === null ? null : replace(run));
+    if (replaced_signature === undefined) return runs;
+    // A duplicate of the original run was hidden by the old signature. Keep it hidden after the replacement.
+    const discard = (run: ClockAlternativeRun<T>): ClockAlternativeRun<T> | null => {
+        if (run.signature === replaced_signature && run.signature !== replacement.signature) return null;
+        if (run.also === undefined) return run;
+        const also = run.also.flatMap(child => discard(child) ?? []);
+        return also.length !== run.also.length || also.some((it, i) => it !== run.also![i]) ? { ...run, also } : run;
+    };
+    return updated.map(run => run === null ? null : discard(run));
+}

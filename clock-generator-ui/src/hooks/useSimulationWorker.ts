@@ -2,7 +2,7 @@ import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, GenerationProgress } from 'clock-generator/browser';
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf } from 'clock-generator/light';
+import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, replaceAlternativeInRuns } from 'clock-generator/light';
 import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, RegionLayerInput, StableClockOnOffer } from 'clock-generator/browser';
 import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FactorioLookups, FuelViewData, RecipeLookup, ShiftOptionsView, TaskRequest, WorkerRequest, WorkerResponse } from '../worker/types';
 import { askEngine, createSimulationWorker, loadFactorioData } from '../worker/engineClient';
@@ -556,15 +556,25 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         }
         if (generationRef.current === generation && generation.context !== null && !generation.primaryPending
             && generation.running.size === 0 && generation.queue.length === 0 && generation.waiting.length === 0
-            && generation.last.length === 0 && generation.regionLast.length === 0 && !generation.done.has(TAKT_WITNESS_MAKER)) {
+            && generation.last.length === 0 && generation.regionLast.length === 0 && !generation.done.has(TIGHTEN_SELECTED_MAKER)) {
             const shipped = combineClockAlternativeRuns(generation.runs, it => it.ranking);
-            const witness = taktWitnessTaskOf(generation.config, shipped.alternatives);
+            const witness = generation.done.has(TAKT_WITNESS_MAKER) ? null : taktWitnessTaskOf(generation.config, shipped.alternatives);
             if (witness !== null) {
                 generation.tasks = [...generation.tasks, witness];
                 generation.runs.push(null);
                 generation.notMade.push([]);
                 generation.queue.push(witness);
                 publishAlternatives(generation);
+            } else {
+                generation.done.add(TAKT_WITNESS_MAKER);
+                const task = tightenSelectedTaskOf(shipped.alternatives[shipped.selected_index]);
+                const worker = task === null ? undefined : generation.idle.pop();
+                if (task !== null && worker !== undefined) {
+                    generation.tasks = [...generation.tasks, task];
+                    generation.running.set(worker, task);
+                    worker.postMessage({ type: 'tighten-selected', runId: generation.runId, config: generation.config,
+                        streamLogs: generation.streamLogs, input: task.input } satisfies WorkerRequest);
+                }
             }
         }
         while (generation.idle.length > 0 && generation.queue.length > 0) {
@@ -686,10 +696,17 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 dispatchTasks(generation);
                 break;
             case 'task-completed': {
-                const index = 1 + generation.tasks.findIndex(task => task.id === response.taskId);
-                generation.runs[index] = response.run;
-                generation.compositionParts[index] = response.compositionParts;
-                generation.notMade[index] = response.notMade ?? [];
+                if (response.taskId === TIGHTEN_SELECTED_MAKER) {
+                    if (response.run !== null) {
+                        const combined = combineClockAlternativeRuns(generation.runs, it => it.ranking);
+                        generation.runs = replaceAlternativeInRuns(generation.runs, response.run, combined.alternatives[combined.selected_index]);
+                    }
+                } else {
+                    const index = 1 + generation.tasks.findIndex(task => task.id === response.taskId);
+                    generation.runs[index] = response.run;
+                    generation.compositionParts[index] = response.compositionParts;
+                    generation.notMade[index] = response.notMade ?? [];
+                }
                 generation.running.delete(worker);
                 generation.idle.push(worker);
                 generation.completed++;

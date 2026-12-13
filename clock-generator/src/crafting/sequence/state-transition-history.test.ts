@@ -6,6 +6,7 @@ import { generateClockAlternatives } from "../alternatives";
 import * as generation from "../generate-clock";
 import { quiet } from "../generate-blueprint-test-helpers";
 import * as makers from "../maker-log";
+import { TIGHTEN_SELECTED_MAKER } from "../tighten-selected-task";
 import { runBuild } from "../plan/unclocked-run";
 import * as regionLayer from "../region-layer";
 import { expandStateTransitionHistory, toPortable } from "./compact-history";
@@ -73,18 +74,18 @@ function readHistory(sealed: CompactStateTransitionHistory, expected: unknown, n
     read_back.drill ||= expanded.entities.some(it => it.entity_type === "drill" && it.transitions.length > 0);
 }
 
-/** Run the repeat search as usual, while identifying the calls it added after the archive was recorded. */
-function trackLcmRepeatRequests() {
-    let inRepeat = false;
-    function repeat<T>(work: () => T): T {
-        const previous = inRepeat;
-        inRepeat = true;
-        try { return work(); } finally { inRepeat = previous; }
+/** Identify simulator calls from stages added after the archive was recorded. */
+function trackUnarchivedRequests() {
+    let unarchived = false;
+    function outsideArchive<T>(work: () => T): T {
+        const previous = unarchived;
+        unarchived = true;
+        try { return work(); } finally { unarchived = previous; }
     }
 
     const timedMaker = makers.timedMaker;
     const task = vi.spyOn(makers, "timedMaker").mockImplementation(<T>(id: string, work: () => T) =>
-        /^lcm-\d+$/.test(id) ? repeat(() => timedMaker(id, work)) : timedMaker(id, work));
+        (/^lcm-\d+$/.test(id) || id === TIGHTEN_SELECTED_MAKER) ? outsideArchive(() => timedMaker(id, work)) : timedMaker(id, work));
 
     const generate = generation.generateClockForConfig;
     const precheck = vi.spyOn(generation, "generateClockForConfig").mockImplementation((config, options) => {
@@ -93,14 +94,14 @@ function trackLcmRepeatRequests() {
         const tiling = overrides?.lcm !== undefined && overrides.terminal_swing_count !== undefined
             && overrides.derive_clock_windows === false && options?.verify_as_built === false
             && options.lane_hand_room === "always" && options.fuel_consumption_view === false && options.modulo_blueprint === false;
-        return tiling ? repeat(() => generate(config, options)) : generate(config, options);
+        return tiling ? outsideArchive(() => generate(config, options)) : generate(config, options);
     });
 
     const liftedClockOf = regionLayer.liftedClockOf;
     const lift = vi.spyOn(regionLayer, "liftedClockOf").mockImplementation((...args) =>
-        /_lcm_\d+$/.test(args[3].id) ? repeat(() => liftedClockOf(...args)) : liftedClockOf(...args));
+        /_lcm_\d+$/.test(args[3].id) ? outsideArchive(() => liftedClockOf(...args)) : liftedClockOf(...args));
     return {
-        active: () => inRepeat,
+        active: () => unarchived,
         restore() {
             lift.mockRestore();
             precheck.mockRestore();
@@ -135,11 +136,11 @@ describe("a run's sealed state transition history, read back", () => {
             }
         };
         const registries = new Map<string, ReturnType<typeof createEntityRegistryFromConfig>>();
-        const repeats = trackLcmRepeatRequests();
+        const archive = trackUnarchivedRequests();
         const feed = coreResult.feedTheLoops;
         const ledger = vi.spyOn(coreResult, "feedTheLoops").mockImplementation(loops => {
             feed(loops);
-            if (repeats.active()) return;
+            if (archive.active()) return;
             if (pending) compare(pending);
             pending = undefined;
         });
@@ -163,14 +164,14 @@ describe("a run's sealed state transition history, read back", () => {
                 else compare(sealed);
             // Replay the archived schedule with full hand room outside observed windows and every start confirmed.
             }, () => generateClockAlternatives(built, {logger: quiet, confirmation_cut: false, time_study_hand_room_outside: true}), request => {
-                if (repeats.active()) return false;
+                if (archive.active()) return false;
                 // The rate-only replay goes to a fixed tick with repeat detection off.
                 const { detect_repeat, observation_ticks } = JSON.parse(request.options);
                 return detect_repeat !== false || observation_ticks === undefined;
             });
         } finally {
             ledger.mockRestore();
-            repeats.restore();
+            archive.restore();
         }
         if (failure) throw failure;
         expect(pending).toBeUndefined();

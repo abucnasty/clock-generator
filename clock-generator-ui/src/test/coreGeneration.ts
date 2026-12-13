@@ -1,7 +1,7 @@
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { expect, vi } from 'vitest';
 import type { CheckedGroupedPart, Config } from 'clock-generator/browser';
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun, stableClockOnOffer } from 'clock-generator/light';
+import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun, stableClockOnOffer, replaceAlternativeInRuns, taktWitnessTaskOf, tightenSelectedTaskOf } from 'clock-generator/light';
 import { orderAlternativeTasks } from '../worker/alternativeQueue';
 import type { CoreTaskCounts } from '../worker/coreTally';
 import type { ClockAlternativeRunView, CoreAssets, PlannedResponse, WorkerRequest, WorkerResponse } from '../worker/types';
@@ -111,7 +111,7 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         const planned = planning.find(it => it.type === 'planned') as PlannedResponse;
         const primary = planning.find(it => it.type === 'primary-completed');
         const tasks = planned.tasks;
-        const runs: (ClockAlternativeRunView | null)[] = [primary?.type === 'primary-completed' ? primary.primary : null, ...tasks.map(() => null)];
+        let runs: (ClockAlternativeRunView | null)[] = [primary?.type === 'primary-completed' ? primary.primary : null, ...tasks.map(() => null)];
         const compositionParts: (CheckedGroupedPart[] | undefined)[] = [primary?.compositionParts];
         // a search is sent the stable clock on offer when the stage of searches starts, as the page does
         const run = async (task: typeof tasks[number], incumbent?: ReturnType<typeof stableClockOnOffer>) => {
@@ -150,7 +150,27 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         if (planned.context.regions !== undefined && combineClockAlternativeRuns(runs, it => it.ranking).alternatives.length > 0) {
             for (const task of tasks.filter(it => it.region_layer)) await run(task);
         }
-        const ranked = combineClockAlternativeRuns(runs, it => it.ranking);
+        const combined = () => combineClockAlternativeRuns(runs, it => it.ranking);
+        let ranked = combined();
+        if (taktWitnessTaskOf(config, ranked.alternatives) !== null) {
+            const answer = await send({ type: 'takt-witness', runId, config, streamLogs: false,
+                assessedSignatures: [...new Set(runs.flatMap(it => it === null ? [] : signaturesOf(it)))] });
+            take(answer);
+            const completed = answer.find(it => it.type === 'task-completed');
+            runs.push(completed?.run ?? null);
+            ranked = combined();
+        }
+        const selected = ranked.alternatives[ranked.selected_index];
+        const tighten = tightenSelectedTaskOf(selected);
+        if (tighten !== null) {
+            const answer = await send({ type: 'tighten-selected', runId, config, streamLogs: false, input: tighten.input });
+            take(answer);
+            const completed = answer.find(it => it.type === 'task-completed');
+            if (completed?.run) {
+                runs = replaceAlternativeInRuns(runs, completed.run, selected);
+                ranked = combined();
+            }
+        }
         // and the clock the page recommends, with the order it lists them in
         made.push({ selected: ranked.alternatives[ranked.selected_index]?.id ?? null, order: ranked.order.map(at => ranked.alternatives[at].id) });
         results.push(made);

@@ -50,6 +50,8 @@ import { currentRunMemo, withQuietSampledStarts, withRunMemo } from "./plan/run-
 import { CodedError, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, noteClockLanes, noteClockRun, reasonOf, reasonOfError, timedCheck, timedMaker, withMakerLog, type MakerLogEvent } from "./maker-log";
 import { ClockWindowCycleLimitError } from "./plan/clock-window-cycle-limit";
 import { outputWitnessClock, witnessRefusal } from "./plan/takt-output-witness";
+import { canTightenSelected, replaceAlternativeInRuns, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, type TightenSelectedInput } from "./tighten-selected-task";
+import { tightenVerifiedClock } from "./tighten-verified-clock";
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible, taktWitnessTaskOf } from "./takt-witness-task";
 import { TaktOutputHandsError } from "./plan/takt-output-hands";
 import { madeCompositionEvent, notMadeEvent, resultEvents } from "./maker-log-events";
@@ -115,6 +117,8 @@ export interface ClockAlternative {
     insights: ClockInsight[];
     /** Which Enable Control Strategy the clock follows, its tuning method and settings, and its router, as ids (see clock-strategy.ts) */
     strategy: ClockStrategy;
+    /** Strategy of the windows kept alongside a Coordinated Sources clock. */
+    beside_sources?: StrategyRef;
     /** For a clock of a window cycle that is not whole, exported rounded down to whole ticks: how it runs against the target */
     rounded?: RoundedClock;
     /**
@@ -276,6 +280,8 @@ export interface AlternativeDefinition {
     offers_output_count?: true;
     /** The effective LCM a longer repeat was planned at. */
     repeat_lcm?: number;
+    /** An existing listing being rechecked with tighter windows. */
+    tightened_listing?: Pick<TightenSelectedInput, "id" | "label" | "description" | "strategy">;
     run: () => BlueprintGenerationResult;
     run_wider?: () => BlueprintGenerationResult;
     /** The config its clock is planned on, where that is not the one the alternatives are made for */
@@ -1398,12 +1404,12 @@ export function runAlternativeOf(
         result = { ...result, chest_drills, always_on_reasons: { ...result.always_on_reasons, ...chestDrillReasons(chest_drills) } };
     }
     const { disturbance_trial } = loss;
-    const strategy = strategyOf(definition.strategy, result, { chest_drill_fallback, destroyed_target: config.setpoint.counts === "destroyed",
+    const strategy = definition.tightened_listing?.strategy ?? strategyOf(definition.strategy, result, { chest_drill_fallback, destroyed_target: config.setpoint.counts === "destroyed",
         ...(definition.settings !== undefined && { definition_settings: definition.settings }) });
     // phase 2 of the router: every inserter and drill has exactly one route, its windowed ones named by the strategy; the routes stay
     // inside the engine (enable-control-router.ts), so nothing listed below reads them
     entityRoutesOf(entity_registry, result, clockedByConfig(used.planned_on ?? config), strategy, definition.beside_sources);
-    const label = withOutputSwings(definition, strategy, result.used_terminal_swing_count, config.setpoint.counts);
+    const label = definition.tightened_listing?.label ?? withOutputSwings(definition, strategy, result.used_terminal_swing_count, config.setpoint.counts);
     const inserter_window_count = entity_registry.getAll().filter(Entity.isInserter)
         .reduce((sum, inserter) => sum + (result.clock_windows[inserter.entity_id.id]?.length ?? 0), 0);
     const ranking_window_count = rankingWindowCount(inserter_window_count, result.clock_windows, result.loop_windows);
@@ -1538,9 +1544,9 @@ export function runAlternativeOf(
         const start_dependence_note = trial.start_dependence === null ? null
             : startDependenceNote(trial.start_dependence, items => itemsPerSecondOverCopies(items, trial.clock_window_cycle, copies));
         const loss_note = sharedLaneLossNote(shared_lane_losses);
-        const description = withResolvedName(definition, definition.description, strategy) + moved_note + shifted_note + belt_note + planning_note + asBuiltNotes(as_built, expected_output_items)
+        const description = definition.tightened_listing?.description ?? (withResolvedName(definition, definition.description, strategy) + moved_note + shifted_note + belt_note + planning_note + asBuiltNotes(as_built, expected_output_items)
             + disturbanceTrialNote(disturbance_trial, disturbance_trial_not_tried) + loss_note
-            + (start_dependence_note === null ? "" : ` ${start_dependence_note[0].toUpperCase()}${start_dependence_note.slice(1)}`) + row.description_suffix;
+            + (start_dependence_note === null ? "" : ` ${start_dependence_note[0].toUpperCase()}${start_dependence_note.slice(1)}`) + row.description_suffix);
         // whether the run of the copies was made for this clock, and ran its output belt: what the drop note says the simulator counts
         const lanes_run = checkedLanes(tried_as, copies_trial);
         // what a clock that holds says about the build is read from it, whether it gets back from a loss or not
@@ -1570,12 +1576,12 @@ export function runAlternativeOf(
             signals_per_minute: as_built?.wake_ups === undefined ? null : signalsPerMinuteOf(as_built.counters, row.result.blueprint, row.result.chest_drills, trial.clock_window_cycle),
             start_dependence: trial.start_dependence, ...(shared_lane_losses.length > 0 && { shared_lane_losses: [...shared_lane_losses] }),
             ...loopStockBoundOf(config, row.result, trial.clock_window_cycle) };
-        const listed_strategy = strategyListedAs(strategy, row.listing ?? {});
+        const listed_strategy = definition.tightened_listing?.strategy ?? strategyListedAs(strategy, row.listing ?? {});
         const checked_lanes = checkedLanes(tried_as, copies_trial);
-        const clock = { id: alternativeIdOf(listed_strategy, definition), maker: row.id, label: row.label, description, result: row.result, ...(row.rounded && { rounded: row.rounded }),
+        const clock = { id: definition.tightened_listing?.id ?? alternativeIdOf(listed_strategy, definition), maker: row.id, label: row.label, description, result: row.result, ...(row.rounded && { rounded: row.rounded }),
             ...(checked_lanes !== null && { checked_lanes }), ...(loss_note !== "" && { shared_lane_loss_note: loss_note.trimStart() }),
             inserter_window_count, deciders: windowDeciderCount(row.result.blueprint), ranking_window_count, assessment, verdict: clockVerdictOf(assessment), deadlock_risks, belt, insights,
-            strategy: listed_strategy };
+            strategy: listed_strategy, ...(definition.beside_sources !== undefined && { beside_sources: definition.beside_sources }) };
         // for the maker log only: what the check of the shared lanes kept of this clock, by its result
         if (makerLogOn()) {
             noteClockLanes(clock.result, { held: tried_as.held, not_checked: shared_lane_losses.some(isNotChecked),
@@ -1599,7 +1605,7 @@ export function runAlternativeOf(
         if (from_starts === null) {
             return { ...clock, ranking };
         }
-        const with_mean = { ...clock, description: clock.description + wakeUpsFromStartsNote(from_starts, assessment.wake_ups_per_minute),
+        const with_mean = { ...clock, description: definition.tightened_listing?.description ?? clock.description + wakeUpsFromStartsNote(from_starts, assessment.wake_ups_per_minute),
             assessment: { ...assessment, wake_ups_per_minute: from_starts.mean, wake_ups_from_starts: from_starts },
             insights: withWakeUpsFromStarts(clock.insights, from_starts) };
         return { ...with_mean, ranking: rankingOf(with_mean, config, no_enable_windows) };
@@ -2224,6 +2230,62 @@ function runTaktWitnessOnBuild(config: Config, options: GenerateClockOptions, as
 }
 
 /** The signatures of every run and the runs listed after it, for a run that must not make one of their clocks again */
+/** Build the same small task input for an in-process run or a worker listing. */
+export function tightenSelectedInputOf(alternative: ClockAlternative): TightenSelectedInput | undefined {
+    if (!canTightenSelected(alternative)) return undefined;
+    const { result, assessment, id, maker, label, description, verdict, strategy, belt } = alternative;
+    const wake_ups = assessment.wake_ups_per_minute!;
+    const { ticks: period, exact_ticks } = result.simulation_duration;
+    const { clock_windows, used_terminal_swing_count, used_lcm, always_on_reasons, coordinated_sources, region_layer,
+        search, fuel_hand_room_ticks, chest_drills, unplanned_inserter_clocks, derived_clock_windows, metered_takers,
+        round_robin_polling, window_maker, pickups_from_entry } = result;
+    return { id, maker, label, description, verdict, strategy, belt, period, wake_ups, clock_windows, used_terminal_swing_count,
+        used_lcm, always_on_reasons, coordinated_sources, region_layer, search, fuel_hand_room_ticks, chest_drills, unplanned_inserter_clocks,
+        derived_clock_windows, metered_takers, round_robin_polling, window_maker, pickups_from_entry, as_built_holds: true,
+        ...fractionalSwingsOf(result.output_cycle_plan, exact_ticks),
+        disturbance_trial: assessment.disturbance_trial, shared_lane_losses: assessment.shared_lane_losses,
+        beside_sources: alternative.beside_sources,
+        wired_inserters: result.schedule.inserter_combinators.flatMap(decider => decider.inserter_ids) };
+}
+
+function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, options: GenerateClockOptions): ClockAlternativeRun | null {
+    return timedMaker(TIGHTEN_SELECTED_MAKER, () => {
+        const logger = options.logger ?? defaultLogger;
+        try {
+            const result = tightenVerifiedClock({ config, selected, options, logger });
+            if (result === null) return null;
+            const run = runAlternativeOf({
+                id: selected.maker, label: selected.label, description: selected.description,
+                strategy: selected.strategy.id ?? "coordinated_sources", beside_sources: selected.beside_sources,
+                tightened_listing: selected, run: () => result,
+            }, config, logger, options.on_progress_detail, undefined, undefined, undefined, false);
+            const clock = run?.alternatives[0];
+            const loss = clock?.assessment.disturbance_trial;
+            const baseline = selected.disturbance_trial;
+            if (clock === undefined || clock.verdict !== selected.verdict || !clock.assessment.holds
+                || costKey(clock.ranking) >= costKey({ wake_ups_per_minute: selected.wake_ups })
+                || (baseline?.survives === true && (loss?.survives !== true
+                    || (loss.not_tried?.length ?? 0) > (baseline.not_tried?.length ?? 0)))
+                || (baseline?.on_copies?.survives === true && (loss?.on_copies?.survives !== true
+                    || (baseline.on_copies.not_tried === undefined && loss.on_copies.not_tried !== undefined)))
+                || (clock.assessment.shared_lane_losses?.length ?? 0) > (selected.shared_lane_losses?.length ?? 0)) return null;
+            return run;
+        } catch (error) {
+            if (error instanceof EntityRouteError) return null;
+            throw error;
+        }
+    });
+}
+
+/** A stateless worker runs just the selected whole-build clock. */
+export function runTightenSelectedTask(configuration: Config, selected: TightenSelectedInput, options: GenerateClockOptions = {}): ClockAlternativeRun | null {
+    if (currentRegionScope() !== undefined) return null;
+    return withRunMemo(() => withBuildFeeders(configuration, () => {
+        const config = withoutOutsideSupply(configuration);
+        return withBuildRegions(buildRegionsOf(config), () => tightenSelectedOnBuild(config, selected, options));
+    }));
+}
+
 function signaturesOf(runs: readonly (ClockAlternativeRun | null)[]): string[] {
     const out: string[] = [];
     const walk = (run: ClockAlternativeRun) => { out.push(run.signature); run.also?.forEach(walk); };
@@ -2325,7 +2387,7 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
     // the explored ones are made after every shipped one and take no part in choosing what is made or selected (see exploredRuns)
     const definitions = all_definitions.filter(definition => !isExplored(definition.strategy));
     // listed in the order of the definitions, whichever are made first
-    const runs: (ClockAlternativeRun | null)[] = [plan.primary, ...definitions.map(() => null)];
+    let runs: (ClockAlternativeRun | null)[] = [plan.primary, ...definitions.map(() => null)];
     const refused_parts: (CheckedGroupedPart[] | undefined)[] = [plan.composition_parts];
     // the confirmation cut (confirmation-cut.ts), where the options ask for it: a search's checks compared with the stable clock on
     // offer when the stage of searches started, never one a search of the same stage made, as the site's coordinator sends it
@@ -2415,6 +2477,16 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
         report();
         runs.push(runTaktWitnessOnBuild(config, { ...options, on_progress_detail: report, on_not_made }, signaturesOf(runs)));
         completed++;
+    }
+
+    if (currentRegionScope() === undefined) {
+        const combined = witness === null ? shipped : combineClockAlternativeRuns(runs, it => it.ranking);
+        const selected = combined.alternatives[combined.selected_index];
+        const task = selected === undefined ? null : tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(selected) });
+        if (task !== null) {
+            const tightened = tightenSelectedOnBuild(config, task.input, { ...options, on_progress_detail: undefined });
+            if (tightened !== null) runs = replaceAlternativeInRuns(runs, tightened, selected);
+        }
     }
 
     // the explored strategies last, from the same runs: the selection below is of the shipped runs only

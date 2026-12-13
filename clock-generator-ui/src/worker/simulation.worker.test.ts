@@ -1,8 +1,13 @@
 import { coreAssets } from '../test/coreWasm';
+import { openCoreJob } from './coreSession';
 import { applyRepeatedUnitConversion } from '../utils/configForm/repeatedUnitConversion';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import automationSample from '../../../clock-generator/resources/config-samples/science/automation/automation-240.json?raw';
 import grenadeSample from '../../../clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly.json?raw';
+import advancedCircuitSample from '../../../clock-generator/resources/config-samples/intermediates/advanced-circuit/advanced-circuit-240.json?raw';
+import accumulatorSample from '../../../clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.json?raw';
+import utilityMeteredSample from '../../../clock-generator/resources/config-samples/science/utility/utility-320-metered-takers.json?raw';
+import electricFurnaceSample from '../../../clock-generator/resources/config-samples/intermediates/electric-furnace/electric-furnace-20.json?raw';
 import militarySample from '../../../clock-generator/resources/config-samples/science/military/military-240.json?raw';
 import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
 import ironSample from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.json?raw';
@@ -148,7 +153,7 @@ async function startWorker(responses: WorkerResponse[]) {
     const request = async (data: WorkerRequest) => {
         const previousCount = responses.length;
         await port.onmessage!({ data });
-        if (responses.length === previousCount) throw new Error(`No worker response for ${data.type}`);
+        if (data.type !== 'core-end' && responses.length === previousCount) throw new Error(`No worker response for ${data.type}`);
         return responses.at(-1)!;
     };
     expect(await request({ type: 'initialize', factorioData, core: coreAssets })).toEqual({ type: 'initialized' });
@@ -267,6 +272,62 @@ async function primaryOf(config: Config, streamLogs = false, request = send) {
     expect(completed, completed.type === 'error' ? completed.message : undefined).toMatchObject({ type: 'primary-completed', runId: 1 });
     return completed as PrimaryCompletedResponse;
 }
+
+const selectedClockSamples = [
+    ['accumulator', () => ConfigSchema.parse(JSON.parse(accumulatorSample)), 'coordinated_sources'],
+    ['Coordinated Sources', () => ConfigSchema.parse(JSON.parse(advancedCircuitSample)), 'coordinated_sources'],
+    ['Region Layer', () => ConfigSchema.parse(JSON.parse(utilityMeteredSample)), 'coordinated_sources_region'],
+    ['planned whole tick', () => ConfigSchema.parse(JSON.parse(electricFurnaceSample)), 'takt_batches_observed'],
+    ['phase-shifted batch', () => ConfigSchema.parse({
+        setpoint: { item: 'iron-gear-wheel', items_per_second: 5, copies: 1 },
+        machines: [{ id: 1, prototype: 'assembling-machine-3', recipe: 'iron-gear-wheel', crafting_speed: 3.125, productivity: 0 }],
+        inserters: [
+            { id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1 }, stack_size: 16 },
+            { id: 2, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 16 },
+        ],
+        belts: [{ id: 1, type: 'turbo-transport-belt',
+            lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 3 }, { ingredient: '', stack_size: 3 }] }],
+        chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: 'iron-plate', request_count: 100 }] }],
+    }), 'phase_shifted_batch'],
+] as const;
+
+it.each(selectedClockSamples)('rebuilds the CLI selection in a fresh worker for %s', async (_name, configOf, selectedId) => {
+    const config = configOf();
+    const { results: [generation] } = await generate(config, coreAssets);
+    const { selected } = generation.at(-1) as { selected: string };
+    expect(selected).toBe(selectedId);
+    const alternatives = (run: ClockAlternativeRunView | null): ClockAlternativeView[] =>
+        run === null ? [] : [...run.alternatives, ...(run.also ?? []).flatMap(alternatives)];
+    const before = (generation.slice(0, -1) as (PlannedResponse | PrimaryCompletedResponse | TaskCompletedResponse)[])
+        .flatMap(response => response.type === 'primary-completed' ? alternatives(response.primary)
+            : response.type === 'task-completed' && response.taskId !== 'tighten-selected' ? alternatives(response.run) : [])
+        .find(clock => clock.id === selected)!;
+    expect(before.tightenInput).toBeDefined();
+    const fresh = await startWorker([]);
+    const response = await fresh({ type: 'tighten-selected', runId: 27, config, streamLogs: false,
+        input: structuredClone(before.tightenInput!) });
+    expect(response).toMatchObject({ type: 'task-completed', runId: 27, taskId: 'tighten-selected' });
+    const tightened = (response as TaskCompletedResponse).run;
+    expect(generation.find(message => (message as TaskCompletedResponse).taskId === 'tighten-selected'))
+        .toMatchObject({ run: tightened });
+    const rebuilt = tightened?.alternatives[0] ?? before;
+    const engine = await import('clock-generator/browser');
+    const job = openCoreJob(coreAssets.module, factorioData);
+    engine.installRunBackend({ core: job, periodicStock: true });
+    const expected = (() => {
+        try {
+            const cli = engine.generateClockAlternatives(config, { logger: { log() {}, warn() {}, error() {}, debug() {} } });
+            return cli.alternatives[cli.selected_index];
+        } finally {
+            engine.installRunBackend(undefined);
+            job.close();
+        }
+    })();
+    expect(rebuilt).toMatchObject({ id: expected.id, clockWindows: expected.result.clock_windows,
+        assessment: { wake_ups_per_minute: expected.assessment.wake_ups_per_minute } });
+    expect(rebuilt.assessment.wake_ups_per_minute!).toBeLessThan(before.assessment.wake_ups_per_minute!);
+    await fresh({ type: 'core-end' });
+}, 240_000);
 
 const mixedQualityGears = (targetQuality: 'normal' | 'uncommon') => ConfigSchema.parse({
     setpoint: { item: targetQuality === 'normal' ? 'iron-gear-wheel' : 'iron-gear-wheel/uncommon', items_per_second: 1, copies: 1 },
@@ -871,7 +932,7 @@ describe('a belt pickup into a chest moves one item', () => {
             const alternatives = responses.flatMap(response => response.type === 'primary-completed'
                 ? alternativesOf(response.primary)
                 : response.type === 'task-completed' ? alternativesOf(response.run) : []);
-            const clock = alternatives.find(alternative => alternative.id === selection?.selected);
+            const clock = alternatives.reverse().find(alternative => alternative.id === selection?.selected);
             if (clock === undefined) throw new Error('No selected clock');
             return clock;
         }
