@@ -614,11 +614,7 @@ export function outputLinesInsights(config: Config, evidence: OutputLinesEvidenc
         insights.push({ id: `output-line-fallback-${row.inserter}-${row.copy}`, scope: in_run ? "clock" : "build",
             title: "Drop outside the output lines", what: `${inserterOnLines(row.inserter, row.copy)}. ${row.reason}`, why: "", explanation: "" });
     }
-    if (!judged) {
-        insights.push({ id: "output-lines-reused-run", scope: "clock", title: "Exact clock run reused",
-            what: "This listing reuses the exact clock's run.", why: "", explanation: "" });
-        return insights;
-    }
+    if (!judged) return insights;
     if (holds) {
         for (const [index, wait] of (evidence?.waits ?? []).entries()) {
             insights.push({ id: `output-line-wait-${index + 1}`, scope: "clock", title: "Held hand on the output lines",

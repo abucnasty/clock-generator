@@ -127,9 +127,9 @@ describe("advisories when output lines are stated", () => {
         }));
     });
 
-    it("notes the reused exact run for an untried listing and leaves its exactly-full advisory", () => {
+    it("omits wait and reused-run notes for an untried listing and leaves its exactly-full advisory", () => {
         const build = config(fallbacks);
-        expect(outputLinesInsights(build, undefined, false).map(it => it.what).join(" ")).toMatch(/reuses the exact clock/i);
+        expect(outputLinesInsights(build, undefined, false).map(it => it.id)).toEqual(["output-line-fallback-2-1"]);
         expect(lanesExactlyFullInsights(build)).toHaveLength(1);
     });
 });
