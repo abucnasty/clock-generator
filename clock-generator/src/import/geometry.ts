@@ -545,7 +545,7 @@ function laneEnds(world: BuildWorld, read: ReadonlyMap<number, BlueprintEntityRe
         if (outputs.length === 0) return both("dead_end", "game");
         if (outputs.length > 1) return both("unknown", "unread");
         const next: BeltPiece = outputs[0];
-        if (next.kind === "loader") return loaderVoids(world, read, data, next, piece) ? both("infinite", "unread") : both("unknown", "unread");
+        if (next.kind === "loader") return loaderVoids(world, read, data, next, piece) ? both("infinite", "game") : both("unknown", "unread");
         if (next.kind === "belt") {
             // a stream that does not come in the way the next piece takes its items in side-loads onto it; or a merge
             if (piece.direction !== incomingOf(next) || hasOtherInput(world, next, piece)) return both("unknown", "game");

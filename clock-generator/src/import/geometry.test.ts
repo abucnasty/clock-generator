@@ -624,14 +624,14 @@ describe("drop lanes, side loads, lane ends and flow against the game's reads of
         }
         expect(differ).toEqual([]);
     });
-    it("marks every drop of the drop-lane cells game, and a loader into a voiding chest unread (its game read was not taken)", () => {
+    it("marks every measured drop lane and both lanes feeding a voiding loader game", () => {
         const dropRows = reportingRows.filter((r) => r.field === "drop_line_index");
         expect(dropRows).toHaveLength(72);
         for (const r of dropRows) expect(geometry.drops.find((d) => d.inserter === Number(r.entity))!.line.basis, `${r.cell} ${r.layout}`).toBe("game");
         const r085 = reportingRows.find((r) => r.cell === "R085" && r.field === "lane_ends")!;
-        expect(r085.read).toBe("sidecar");
         const target = end(Number(r085.entity))!.source!.entity_number;
-        expect(lineOf(geometry, target)!.pickups.find((p) => p.piece === target)!.lane_ends.map((e) => e.basis)).toEqual(["unread", "unread"]);
+        expect(lineOf(geometry, target)!.pickups.find((p) => p.piece === target)!.lane_ends.map((e) => e.basis)).toEqual(["game", "game"]);
+        expect(r085.read).toBe("game");
     });
 });
 
@@ -859,11 +859,10 @@ describe("the lane ends and flow of the Sidecar's own lane-end game test, writte
             note("fixture-b.tsv", "lane-end game test", `${name} ends`, ends, c.ends, verdictOf(ends, c.ends));
             note("fixture-c.tsv", "lane-end game test", `${name} flow_direction`, flow, c.flow, verdictOf(flow, c.flow));
             expect({ ends, flow }).toEqual({ ends: c.ends, flow: c.flow });
-            // R081 and R082 read both lanes as dead ends in the game.
-            if (["dead-end", "entrance-without-exit", "pickups-either-side-of-a-curve"].includes(name)) {
+            if (["dead-end", "entrance-without-exit", "pickups-either-side-of-a-curve", "runs-on-into-a-loader-that-takes-everything"].includes(name)) {
                 for (const p of line.pickups) expect(p.lane_ends.map((e) => e.basis)).toEqual(["game", "game"]);
             }
-            if (name === "runs-on-into-a-loader-that-takes-everything") {
+            if (name === "runs-on-into-a-loader-that-fills-a-chest") {
                 for (const p of line.pickups) expect(p.lane_ends.map((e) => e.basis)).toEqual(["unread", "unread"]);
             }
         });
@@ -1340,7 +1339,7 @@ const BASIS: Record<string, { bases: Basis[]; rule: string; witness: string }> =
     "drops.belt_direction": { bases: ["game"], rule: "game: the piece's direction", witness: "drops against the Sidecar reads of the sample builds (belt_direction)" },
     "drops.side_load_tiles": { bases: ["game"], rule: "game: no side load, or a side load, every case read in all four facings", witness: "the side loads of drop-and-lane-reads (R001 to R006) and side-load-facings (F001 to F024); the pickup rules' side-loaded tile row; drops against the Sidecar reads (drop_capture.tiles)" },
     "lines.belt_type": { bases: ["game"], rule: "game: the line's belt name", witness: "the belt type of 13 read belts of the samples and the utility sample's express and turbo belts" },
-    "lines.pickups.lane_ends": { bases: ["game", "unread"], rule: "game: the blueprint edge or unpaired entrance (R081/R082), a loop, a merge, a side load, the hood or a splitter; unread: a loader, a fork, another case", witness: "the lane-end game test as entities; the 88 cells' lane-end rows; the sample lane ends" },
+    "lines.pickups.lane_ends": { bases: ["game", "unread"], rule: "game: the blueprint edge or unpaired entrance (R081/R082), a loop, a merge, a side load, the hood, a splitter or a voiding loader (R085); unread: other loaders, forks and remaining cases", witness: "the lane-end game test as entities; the 88 cells' lane-end rows; the sample lane ends" },
     "lines.pickups.pickup_way": { bases: ["game"], rule: "game: the piece's direction where the line does not turn after it", witness: "the copy-spacing and sample-flow game tests as entities" },
     "lines.flow_direction": { bases: ["game", "unread", "default"], rule: "game: the common way of the takers; unread: the copy spacing's way where it differs; default: none", witness: "the 88 cells' flow rows; the copy-spacing and lane-end game tests; the 6 hand values" },
     "lines.sharing": { bases: ["blueprint", "unread", "default"], rule: "blueprint: copies touch agreeing linear runs with read drop lanes; unread: agreeing runs with unproven paths or drops; default: no copies found, no arm on the lane, or runs that disagree", witness: "copies, flow and sharing of sample builds, with its one-copy and two-stacked-copies cases" },
