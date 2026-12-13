@@ -649,6 +649,43 @@ describe('the final timed-output task', () => {
     });
 });
 
+describe('the selected clock tightening task', () => {
+    const winner = { ...selectionClock('winner', 10), tightenInput: { id: 'winner', period: 72, wake_ups: 10,
+        as_built_holds: true } as NonNullable<ClockAlternativeView['tightenInput']> };
+    const ownerOf = (runId: number) => workers.find(worker => worker.requests('tighten-selected').some(request => request.runId === runId));
+
+    it('replaces the winner in an also run and completes after one tightening task', async () => {
+        await initialize();
+        generate();
+        const runId = answerPlan([remaining], { signature: 'primary', alternatives: [selectionClock('primary', 20)] });
+        expect(ownerOf(runId)).toBeUndefined();
+        finishTask(runId, remaining.id, { signature: 'other', alternatives: [selectionClock('other', 40)],
+            also: [{ signature: 'winner-before', alternatives: [winner] }] });
+        const owner = ownerOf(runId)!;
+        expect(owner.requests('tighten-selected')).toMatchObject([{ runId, input: { id: winner.id } }]);
+        owner.send({ type: 'task-completed', runId, taskId: 'tighten-selected',
+            run: { signature: 'winner-after', alternatives: [selectionClock(winner.id, 4)] } });
+        expect(latest().alternatives.map(it => it.id)).toEqual(['primary', 'other', 'winner']);
+        expect(latest().alternatives[latest().selectedAlternativeIndex].assessment.wake_ups_per_minute).toBe(4);
+        expect(latest().isRunning).toBe(false);
+        expect(owner.requests('tighten-selected')).toHaveLength(1);
+    });
+
+    it('discards a tightening result received after cancellation', async () => {
+        await initialize();
+        generate();
+        const runId = answerPlan([], { signature: 'primary', alternatives: [winner] });
+        const owner = ownerOf(runId)!;
+        expect(owner).toBeDefined();
+        call(hook => hook.cancel());
+        expect(owner.terminate).toHaveBeenCalled();
+        owner.send({ type: 'task-completed', runId, taskId: 'tighten-selected',
+            run: { signature: 'late', alternatives: [selectionClock(winner.id, 1)] } });
+        expect(latest().alternatives).toEqual([winner]);
+        expect(latest().isRunning).toBe(false);
+    });
+});
+
 describe('the blueprint of the selected clock', () => {
     const withBlueprint = (id: string, noWindows: boolean) => {
         const view = selectionClock(id, 1);

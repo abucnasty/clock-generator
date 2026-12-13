@@ -8,16 +8,16 @@
   "selected": "coordinated_sources",
   "selected_windows": {
     "inserter:9": "0-71,0-0",
-    "inserter:8": "62-71,0-57",
+    "inserter:8": "0-55,62-71",
     "inserter:6": "58-71,0-3",
     "inserter:7": "58-71,0-3",
     "inserter:5": "25-35,0-6,61-71,36-42",
-    "inserter:1": "59-71,0-10",
-    "inserter:2": "59-71,0-10",
+    "inserter:1": "0-5,59-71",
+    "inserter:2": "0-5,59-71",
     "inserter:10": "59-71,0-4",
     "inserter:11": "59-71,0-4",
-    "inserter:3": "60-71,0-11",
-    "inserter:4": "60-71,0-11"
+    "inserter:3": "0-6,60-71",
+    "inserter:4": "0-6,60-71"
   },
   "alternatives": [
     {"id": "round_robin_polling", "verdict": "stable", "holds": true, "rate": 240, "supply": "backed_up", "window_cycle_ticks": 36, "wake_ups": 1362.5, "descriptions_cut": 0, "clock_sha256": "0d4d473374829dbb88313793b4b9c6c10287de7a11ebfe5804b7f788f5d57443", "windows_sha256": "af3ffd89a6fc31c5f870284d7cd66577e0b7d2ff2975ceec3d60a6dce7f37b46", "results_sha256": "29093ddc71cf50aab92ce34d15dea00869f5e2296821ffb3257fc78ce0911d9f"},
@@ -33,6 +33,6 @@
     {"id": "round_robin_polling_swings_6", "verdict": "stable", "holds": true, "rate": 240, "supply": "backed_up", "window_cycle_ticks": 72, "wake_ups": 450, "descriptions_cut": 0, "clock_sha256": "c3709dc06e8c411a8e7aa067785cd6fc0e676b37a06554f25e91fd63b5f561b3", "windows_sha256": "81baec1a586f1b805ffc0429b97291be2f5b8e08c5a46dbbfb8d8798410f65e9", "results_sha256": "e54dbbea0d836f9b150e2f1eecefa00cd9af8bf82684c382c90bfde9b7d21934"},
     {"id": "round_robin_polling_swings_6_per_hand", "verdict": "stable", "holds": true, "rate": 240, "supply": "backed_up", "window_cycle_ticks": 72, "wake_ups": 450, "descriptions_cut": 0, "clock_sha256": "ebfeb17a9984e484ea5363ac26bfb258a6f453e62bd64845daf4517b809557e9", "windows_sha256": "d56091304661f323ae3b7d299a4ac4c149dbd9f6604262ee8e4b611ac0c208fd", "results_sha256": "b4fc274c505d5a3115d147e2745495933bfbaba7d92a7118c6db0546742bc1d0"},
     {"id": "takt_batches_observed_swings_1", "verdict": "unstable", "holds": false, "rate": 160, "supply": "backed_up", "window_cycle_ticks": 72, "wake_ups": null, "descriptions_cut": 0, "clock_sha256": "2728cf8151749b6013a992fe636a809e086454d2b68cbac2c2a7f0461691237e", "windows_sha256": "34d58332ab29227155d5a81afd7f27c18a50a3d0be6572852794bd2de23b85ef", "results_sha256": "0a1328fb50510d7443ca0c0dc8810a5f2d207e758cd112a82b3bfc76cd6d72ff"},
-    {"id": "coordinated_sources", "verdict": "stable", "holds": true, "rate": 240, "supply": "backed_up", "window_cycle_ticks": 72, "wake_ups": 300, "descriptions_cut": 0, "clock_sha256": "ba4e269d004a2525eabe45b0e06bab818c593af5d55c9a789e966f07bd7ec7ee", "windows_sha256": "69d572154b0931deccd4400951b550697e0b2255246b5dd7c890c32b273ea9fd", "results_sha256": "071913c324687a484b58aa1870de3a33ec123abbe1c1f334f918e6e81d52330d"}
+    {"id": "coordinated_sources", "verdict": "stable", "holds": true, "rate": 240, "supply": "backed_up", "window_cycle_ticks": 72, "wake_ups": 0, "descriptions_cut": 0, "clock_sha256": "ad2da0880a69d9cf34935f4841d8a096be6ab7b6e3ff2db2863cc6e8ca8ca4f1", "windows_sha256": "508fd112cb92b4a0e49b1f6f5ad40e8e0267b4d0bec0a445723c8f7955a15188", "results_sha256": "8ecec7b992a30c81db79c1d6c6f579ff95f38482636c847beb90c19f469f8845"}
   ]
 }

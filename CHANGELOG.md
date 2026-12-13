@@ -40,6 +40,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: choose molten metal or stone as the setpoint for a lava foundry
 
 ### Changed
+- generation: shorter enable windows reduce inserter wake-ups on selected clocks
 - ui: remove the beta label from the Diagram view toggle
 - generation: clocks derived from inserter activity can use fewer wake-ups while holding their rate
 - ui: compare two clocks on shared timelines and see which inserters are enabled at each tick

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-    generateClockAlternatives, planClockAlternatives, regionLayerTaskOf, runClockAlternativeTask, runCoordinatedSourcesTask, runRegionLayerTask, withoutOutsideSupply,
+    generateClockAlternatives, planClockAlternatives, regionLayerTaskOf, runClockAlternativeTask, runCoordinatedSourcesTask, runRegionLayerTask, runTightenSelectedTask, tightenSelectedInputOf, withoutOutsideSupply,
     type ClockAlternative, type ClockAlternativeRun,
 } from 'clock-generator';
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun } from 'clock-generator/light';
+import { combineClockAlternativeRuns, coordinatedSourcesInputOf, replaceAlternativeInRuns, searchesAreNeeded, searchesToRun, tightenSelectedTaskOf } from 'clock-generator/light';
 import { ConfigPaths } from '../../../clock-generator/dist/config/config-paths.js';
 import { loadConfigFromFile } from '../../../clock-generator/dist/config/loader.js';
 
@@ -16,7 +16,7 @@ const signaturesOf = (run: ClockAlternativeRun): string[] => [run.signature, ...
 const signaturesOfAll = (runs: (ClockAlternativeRun | null)[]) => runs.flatMap(run => run === null ? [] : signaturesOf(run));
 
 /** The generation of a build as the page runs it: the plan, each task in a worker of its own, the searches that wait and the per-branch
- * clock after them, then the region step, ranked as the page ranks them (useSimulationWorker.ts). Gives the page's ranking and the engine's own */
+ * clock after them, then the region step and the selected clock tightening (useSimulationWorker.ts). Gives the page's ranking and the engine's own */
 async function pageAndEngine(file: string) {
     const config = withoutOutsideSupply(await loadConfigFromFile(file));
     let context: Parameters<typeof runClockAlternativeTask>[1] | undefined;
@@ -43,7 +43,11 @@ async function pageAndEngine(file: string) {
     const input = { regions: context!.regions!, recommended: { id: clock.id, wake_ups: clock.assessment.wake_ups_per_minute,
         window_cycle_ticks: clock.result.simulation_duration.ticks, windows: clock.result.clock_windows } };
     runs.push(runRegionLayerTask(config, posted(input), { logger: quiet }, signaturesOfAll(runs)));
-    const page = combineClockAlternativeRuns(runs, rank);
+    const shipped = combineClockAlternativeRuns(runs, rank);
+    const selected = shipped.alternatives[shipped.selected_index];
+    const tighten = tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(selected) });
+    const tightened = tighten === null ? null : runTightenSelectedTask(config, posted(tighten.input), { logger: quiet });
+    const page = tightened === null ? shipped : combineClockAlternativeRuns(replaceAlternativeInRuns(runs, tightened, selected), rank);
     const engine = generateClockAlternatives(config, { logger: quiet });
     return { page: page.alternatives[page.selected_index], engine: engine.alternatives[engine.selected_index] };
 }

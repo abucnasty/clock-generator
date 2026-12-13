@@ -277,8 +277,8 @@ replay, and `takt_output_trace` when the ledger, observation or rollover carry c
 
 ### `takt_listed`: one for each listed Takt Batches clock
 
-What the window room step kept of the listed clock, found by the listed clock's windows. `note` is `null` with `cause`
-`not_noted` where the listed clock is not one the step kept.
+The note from the window room step that made the listed clock. Verified tightening carries the note to the replacement
+clock. A clock with no note has `note: null` and `cause: "not_noted"`.
 
 | Field | Meaning |
 | --- | --- |

@@ -112,9 +112,10 @@ describe("generateClockForConfig", () => {
 
                 // The settled run from the staged start gives inserter 1 one window and inserter 3 two windows.
                 // The busy windows of inserter 3 already hold room for one more hand.
+                // Tightening closes inserter 2's selected windows after its last transfer and confirms the result.
                 it("observed windows follow each inserter's activity", () => {
                     expect(windowsOf("derived")).toEqual({
-                        "inserter:2": [{ start: 1, end: 49 }, { start: 169, end: 209 }],
+                        "inserter:2": [{ start: 1, end: 36 }, { start: 169, end: 204 }],
                         "inserter:1": [{ start: 194, end: 204 }],
                         "inserter:3": [{ start: 26, end: 58 }, { start: 194, end: 215 }],
                     });

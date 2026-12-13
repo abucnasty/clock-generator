@@ -20,3 +20,5 @@ export type { AlwaysOnReason, AlwaysOnReasons } from "./enable-control-router";
 export { runTaktWitnessTask } from "./alternatives";
 export { TAKT_WITNESS_MAKER, taktWitnessTaskOf } from "./takt-witness-task";
 export type { WitnessSummary } from "./plan/takt-output-witness";
+export { runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives";
+export { TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, replaceAlternativeInRuns, type TightenSelectedInput } from "./tighten-selected-task";

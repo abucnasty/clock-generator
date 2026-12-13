@@ -235,8 +235,8 @@ export function noteRunOfOneCopy(wake_ups: object, run: OneCopyForLog): void {
 }
 
 /**
- * Keeps what the Takt window room step kept a clock with, by the clock's exported windows (`clock_windows`), the part of its result
- * that reaches the listing unchanged; nothing where no log is on
+ * Keeps the Takt window room step's note by the clock's exported windows (`clock_windows`), including when
+ * verified tightening carries it to a replacement. Does nothing when the log is off.
  */
 export function noteTaktStep(clock_windows: object, note: TaktStepNote): void {
     scope?.takt.set(clock_windows, note);

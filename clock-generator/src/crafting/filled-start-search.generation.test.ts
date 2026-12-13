@@ -1,16 +1,16 @@
 import {expect, test} from "vitest";
 import {ConfigPaths} from "../config/config-paths";
 import {loadConfigFromFile} from "../config/loader";
-import {clockHash, readControls} from "../../tests/game/builds/clock-controls";
+import {clockHash, readControls, readRecordJob} from "../../tests/game/builds/clock-controls";
 import {searchPicks} from "../../tests/game/builds/filled-start-search-clock-fixtures";
 import {SEARCH_CONTROLS_FILE} from "../../tests/game/builds/missing-recordings-clock-fixtures";
 import {withSearchFromEveryStart} from "../../tests/game/helpers/search-switch";
 import {generateClockAlternatives} from "./generate-blueprint";
 
 // docs/clock-candidates.md, "Coordinated Sources": CLOCK_SEARCH_FROM_EVERY_START=1 starts the local choice of Coordinated Sources from every
-// stable clock, not only from those that tie the recommended clock. Processing unit 80 (circuit export) is the build it was found on: the record's
-// pick (2194b533, 3,195 wakeups a minute) is reached from the recommended clock alone, and the pick from every stable clock is 5409a6f5 (2,934.375),
-// the region layer's lift of Coordinated Sources (the build's two groups drop onto one shared output lane).
+// stable clock, alongside the ordinary search. The Processing Unit 80 circuit export record holds the ordinary pick.
+// Starting from every stable clock picks 5409a6f5 (2,934.375 wake-ups a minute), the region layer's lift of Coordinated
+// Sources. The build's two groups drop onto one shared output lane.
 // The picks the switch moves are recorded in the game (tests/game/builds/filled-start-search-clock-controls.json); each pin is the clock the
 // switch makes.
 const quiet = {log() {}, info() {}, warn() {}, error() {}, debug() {}};
@@ -23,7 +23,11 @@ async function selectedOfProcessingUnit80(on: boolean) {
 }
 
 test("processing unit 80: the switch off keeps the record's pick", async () => {
-    expect(await selectedOfProcessingUnit80(false)).toEqual({id: "coordinated_sources", hash: "2194b533", verdict: "stable"});
+    const record = readRecordJob("config-PROCESSING_UNIT_80_CIRCUIT_EXPORT")!;
+    const expected = record.alternatives.find(alternative => alternative.id === record.selected)!;
+    expect(await selectedOfProcessingUnit80(false)).toEqual({
+        id: expected.id, hash: expected.clock_sha256.slice(0, 8), verdict: expected.verdict,
+    });
 });
 
 test("processing unit 80: the switch on picks the clock that starting from every stable clock finds", async () => {

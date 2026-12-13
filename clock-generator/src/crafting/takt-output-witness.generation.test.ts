@@ -130,9 +130,10 @@ it("keeps the holding 80/s clock and the forced one-swing refusal without attemp
     try {
         const generated = generateClockAlternatives(normal, { logger: quiet });
         const selected = generated.alternatives[generated.selected_index];
-        expect(selected.assessment.wake_ups_per_minute).toBeCloseTo(1109.5428719008264, 9);
+        // The ordinary 80/s clock passes tightening before export.
+        expect(selected.assessment.wake_ups_per_minute).toBeCloseTo(1066.5418388429753, 9);
         expect(createHash("sha256").update(JSON.stringify(clockIdentity(selected.result.subtick ?? selected.result))).digest("hex"))
-            .toBe("77f60e79e2f88e39577335fd5a313599e3def2604b982be512270d999f60dd06");
+            .toBe("35cd6dac23a896bc368bd9e1ffc8c4e0580c57ffe4c118b7950bd58c04365036");
         const forced = generateClockAlternatives({ ...normal, overrides: { ...normal.overrides, terminal_swing_count: 1 } }, { logger: quiet });
         expect(forced.alternatives.map(clock => [clock.id, clock.verdict])).toEqual([["euclidean_swings", "unstable"]]);
         expect(forced.not_made).toContainEqual(expect.objectContaining({

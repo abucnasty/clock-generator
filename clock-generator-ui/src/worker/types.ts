@@ -2,7 +2,7 @@ import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import type { CoreTaskCounts } from './coreTally';
 import type { z } from 'zod';
-import type { ConfigFormatProblem, SetpointOutput } from 'clock-generator/light';
+import type { ConfigFormatProblem, SetpointOutput, TightenSelectedInput } from 'clock-generator/light';
 import type {
     CheckedGroupedPart,
     CoordinatedSourcesInput,
@@ -151,6 +151,7 @@ export interface ShiftOptionsView {
  * A generated clock alternative, flattened to plain data so it can be posted from the worker.
  */
 export interface ClockAlternativeView {
+    tightenInput?: TightenSelectedInput;
     outputWitness?: import('clock-generator/browser').WitnessSummary;
     id: string;
     label: string;
@@ -287,6 +288,7 @@ export type WorkerRequest =
     | ValidateRequest
     | PlanRequest
     | TaskRequest
+    | TightenSelectedRequest
     | TaktWitnessRequest
     | QueryRequest
     | CoreEndRequest;
@@ -325,6 +327,14 @@ export interface PlanRequest {
 }
 
 /** The final whole-build task, sent after the ordinary tasks have settled without a hold. */
+export interface TightenSelectedRequest {
+    type: 'tighten-selected';
+    runId: number;
+    config: TaktWitnessRequest['config'];
+    streamLogs: TaktWitnessRequest['streamLogs'];
+    input: TightenSelectedInput;
+}
+
 export interface TaktWitnessRequest {
     type: 'takt-witness';
     runId: number;

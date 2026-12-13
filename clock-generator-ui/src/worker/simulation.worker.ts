@@ -162,70 +162,74 @@ function toRunView(run: ClockAlternativeRun | null, config: Config): ClockAltern
     const entityNames = clockGenerator.entityNamesInSentence(config);
     // every lane of the build once, which the rows of a clock's checked lanes are read with
     const lanes = clockGenerator.buildLanesOf(config);
-    const alternatives: ClockAlternativeView[] = run.alternatives.map(({ result, ...alternative }) => ({
-        id: alternative.id,
-        label: screenText(alternative.label),
-        description: screenText(alternative.description),
-        inserterWindowCount: alternative.inserter_window_count,
-        deciders: alternative.deciders,
-        rankingWindowCount: alternative.ranking_window_count,
-        assessment: alternative.assessment,
-        assumptions: {
-            machines: machinesToName(config),
-            entityNames,
-            beltBufferChests: clockGenerator.beltBufferChestIdsOf(config),
-            lanes,
-            laneTakers: laneTakersOf(config),
-            machineOfInserter: Object.fromEntries(config.inserters.flatMap((inserter, index) =>
-                inserter.sink.type === 'machine' ? [[inserter.id ?? index + 1, inserter.sink.id]] : [])),
-            kickStarts: result.machine_facts.flatMap(({ entity_id, facts }) => {
-                const outputs = new Set(facts.outputs?.map(output => output.item_name)
-                    ?? clockGenerator.FactorioDataService.findRecipeOrThrow(facts.recipe).results.map(output => output.name));
-                return facts.inputs.filter(input => outputs.has(input.item_name))
-                    .map(input => ({ machineId: entity_id, item: input.item_name,
-                        items: config.overrides?.kick_start_items ?? clockGenerator.DEFAULT_KICK_START_ITEMS }));
-            }),
-            outputDrops: [...new Set(config.inserters.filter(ins => ins.sink.type === 'belt').map(ins => ins.sink.id))]
-                .map(beltId => {
-                    const inserters = config.inserters.filter(ins => ins.sink.type === 'belt' && ins.sink.id === beltId);
-                    return { beltId, inserterIds: inserters.map(ins => ins.id ?? config.inserters.indexOf(ins) + 1),
-                        mode: inserters.every(ins => ins.sink.type === 'belt' && ins.sink.drop !== undefined) ? 'shared-lanes' as const : 'free-lane' as const };
+    const alternatives: ClockAlternativeView[] = run.alternatives.map(({ result, ...alternative }) => {
+        const tightenInput = clockGenerator.tightenSelectedInputOf({ ...alternative, result });
+        return {
+            id: alternative.id,
+            ...(tightenInput !== undefined && { tightenInput }),
+            label: screenText(alternative.label),
+            description: screenText(alternative.description),
+            inserterWindowCount: alternative.inserter_window_count,
+            deciders: alternative.deciders,
+            rankingWindowCount: alternative.ranking_window_count,
+            assessment: alternative.assessment,
+            assumptions: {
+                machines: machinesToName(config),
+                entityNames,
+                beltBufferChests: clockGenerator.beltBufferChestIdsOf(config),
+                lanes,
+                laneTakers: laneTakersOf(config),
+                machineOfInserter: Object.fromEntries(config.inserters.flatMap((inserter, index) =>
+                    inserter.sink.type === 'machine' ? [[inserter.id ?? index + 1, inserter.sink.id]] : [])),
+                kickStarts: result.machine_facts.flatMap(({ entity_id, facts }) => {
+                    const outputs = new Set(facts.outputs?.map(output => output.item_name)
+                        ?? clockGenerator.FactorioDataService.findRecipeOrThrow(facts.recipe).results.map(output => output.name));
+                    return facts.inputs.filter(input => outputs.has(input.item_name))
+                        .map(input => ({ machineId: entity_id, item: input.item_name,
+                            items: config.overrides?.kick_start_items ?? clockGenerator.DEFAULT_KICK_START_ITEMS }));
                 }),
-            overrides: config.overrides,
-            machineFuel: config.machines.flatMap(machine => machine.fuel === undefined ? [] : [{ machineId: machine.id, fuel: machine.fuel }]),
-        },
-        copies: result.output_cycle_plan.production_rate.copies,
-        ...(config.setpoint.counts === 'destroyed' && { counts: 'destroyed' as const }),
-        verdict: alternative.verdict,
-        ranking: alternative.ranking,
-        deadlockRisk: clockGenerator.deadlockRiskNote(alternative.deadlock_risks, names),
-        ...(alternative.checked_lanes !== undefined && { checkedLanes: alternative.checked_lanes }),
-        ...(alternative.shared_lane_loss_note !== undefined && { sharedLaneLossNote: screenText(alternative.shared_lane_loss_note) }),
-        beltLabel: clockGenerator.clockBeltLabel(alternative.belt),
-        belt: alternative.belt,
-        asBuilt: result.stability_check.as_built ?? null,
-        expectedOutputItems: result.stability_check.expected_output_items,
-        terminalSwingCount: result.used_terminal_swing_count,
-        cycleTicks: result.output_cycle_plan.total_duration.ticks,
-        blueprintString: clockGenerator.encodeBlueprintFileBrowser(clockGenerator.blueprintFileFor(result)),
-        install: installFactsOf(result),
-        transferHistory: result.serializable_transfer_history,
-        // the columns go as they are, copied by the structured clone (never transferred: alternatives share them)
-        stateTransitionHistory: clockGenerator.toPortable(result.serializable_state_transition_history),
-        fuelView: fuelViewOf(result, config),
-        clockWindows: result.clock_windows,
-        alwaysOnReasons: result.always_on_reasons ?? {},
-        insights: alternative.insights.map(insightView),
-        shiftOptions: shiftOptionsOf(result),
-        simulationDurationTicks: result.simulation_duration.ticks,
-        ...(alternative.rounded && { roundedWindowCycleTicks: alternative.rounded.window_cycle_ticks, roundedRunsFast: alternative.rounded.runs_fast }),
-        strategy: alternative.strategy,
-        swingBackoffReport: result.swing_backoff_report ?? null,
-        inserterClocks: result.unplanned_inserter_clocks ?? {},
-        backedUpBelts: alternative.belt?.kind === 'backed_up',
-        replayReadsConfig: true,
-        ...(result.output_witness !== undefined && { outputWitness: result.output_witness }),
-    }));
+                outputDrops: [...new Set(config.inserters.filter(ins => ins.sink.type === 'belt').map(ins => ins.sink.id))]
+                    .map(beltId => {
+                        const inserters = config.inserters.filter(ins => ins.sink.type === 'belt' && ins.sink.id === beltId);
+                        return { beltId, inserterIds: inserters.map(ins => ins.id ?? config.inserters.indexOf(ins) + 1),
+                            mode: inserters.every(ins => ins.sink.type === 'belt' && ins.sink.drop !== undefined) ? 'shared-lanes' as const : 'free-lane' as const };
+                    }),
+                overrides: config.overrides,
+                machineFuel: config.machines.flatMap(machine => machine.fuel === undefined ? [] : [{ machineId: machine.id, fuel: machine.fuel }]),
+            },
+            copies: result.output_cycle_plan.production_rate.copies,
+            ...(config.setpoint.counts === 'destroyed' && { counts: 'destroyed' as const }),
+            verdict: alternative.verdict,
+            ranking: alternative.ranking,
+            deadlockRisk: clockGenerator.deadlockRiskNote(alternative.deadlock_risks, names),
+            ...(alternative.checked_lanes !== undefined && { checkedLanes: alternative.checked_lanes }),
+            ...(alternative.shared_lane_loss_note !== undefined && { sharedLaneLossNote: screenText(alternative.shared_lane_loss_note) }),
+            beltLabel: clockGenerator.clockBeltLabel(alternative.belt),
+            belt: alternative.belt,
+            asBuilt: result.stability_check.as_built ?? null,
+            expectedOutputItems: result.stability_check.expected_output_items,
+            terminalSwingCount: result.used_terminal_swing_count,
+            cycleTicks: result.output_cycle_plan.total_duration.ticks,
+            blueprintString: clockGenerator.encodeBlueprintFileBrowser(clockGenerator.blueprintFileFor(result)),
+            install: installFactsOf(result),
+            transferHistory: result.serializable_transfer_history,
+            // the columns go as they are, copied by the structured clone (never transferred: alternatives share them)
+            stateTransitionHistory: clockGenerator.toPortable(result.serializable_state_transition_history),
+            fuelView: fuelViewOf(result, config),
+            clockWindows: result.clock_windows,
+            alwaysOnReasons: result.always_on_reasons ?? {},
+            insights: alternative.insights.map(insightView),
+            shiftOptions: shiftOptionsOf(result),
+            simulationDurationTicks: result.simulation_duration.ticks,
+            ...(alternative.rounded && { roundedWindowCycleTicks: alternative.rounded.window_cycle_ticks, roundedRunsFast: alternative.rounded.runs_fast }),
+            strategy: alternative.strategy,
+            swingBackoffReport: result.swing_backoff_report ?? null,
+            inserterClocks: result.unplanned_inserter_clocks ?? {},
+            backedUpBelts: alternative.belt?.kind === 'backed_up',
+            replayReadsConfig: true,
+            ...(result.output_witness !== undefined && { outputWitness: result.output_witness }),
+        };
+    });
     // the same clock made with shared windows, listed after it
     const also = run.also?.flatMap(it => toRunView(it, config) ?? []);
     // the clocks the run made, for the per-branch clock that is made from them
@@ -793,6 +797,16 @@ function handleTaktWitness(request: Extract<WorkerRequest, { type: 'takt-witness
     }));
 }
 
+function handleTightenSelected(request: Extract<WorkerRequest, { type: 'tighten-selected' }>): void {
+    const { runId, streamLogs, input } = request;
+    runStreaming(runId, streamLogs, options => withCore(runId, () => {
+        const config = requireValidConfig(engineBuildOf(request.config));
+        const run = clockGenerator.runTightenSelectedTask(config, input, options);
+        return { type: 'task-completed', runId, taskId: clockGenerator.TIGHTEN_SELECTED_MAKER,
+            run: toRunView(run, clockGenerator.withoutOutsideSupply(config)) };
+    }));
+}
+
 /** The answer to a request that could not run because the worker never loaded the data */
 function failedRequest(request: Exclude<WorkerRequest, { type: 'initialize' } | { type: 'core-end' }>, message: string): WorkerResponse {
     switch (request.type) {
@@ -802,6 +816,7 @@ function failedRequest(request: Exclude<WorkerRequest, { type: 'initialize' } | 
             return { type: 'query-failed', requestId: request.requestId, message };
         case 'plan':
         case 'task':
+        case 'tighten-selected':
         case 'takt-witness':
             return { type: 'error', runId: request.runId, message };
     }
@@ -834,6 +849,9 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         case 'task':
             handleTask(request.runId, request.config, request.streamLogs, request.context, request.taskId, request.assessedSignatures, request.coordinatedSources, request.regionLayer,
                 request.confirmationCut, request.reportCuts);
+            break;
+        case 'tighten-selected':
+            handleTightenSelected(request);
             break;
         case 'takt-witness':
             handleTaktWitness(request);

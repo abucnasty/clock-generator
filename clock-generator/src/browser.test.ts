@@ -95,6 +95,7 @@ describe("the light entry", () => {
             "crafting/strategy-catalog.ts",
             "crafting/takt-witness-task.ts",
             "crafting/tick-ledger.ts",
+            "crafting/tighten-selected-task.ts",
             "crafting/why-not-stable.ts",
             "data-types/constants.ts",
             "data-types/fraction.ts",

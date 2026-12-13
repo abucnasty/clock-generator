@@ -133,3 +133,5 @@ export { canonicalRate, compareRateToCapacity, exactRateUnits, isPositiveRate, i
 
 export { outputLinesAtSetpoint, refusedOutputLines } from "./config/output-lines-at-setpoint";
 export { TAKT_WITNESS_MAKER, taktWitnessTaskOf } from "./crafting/takt-witness-task";
+
+export { TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, replaceAlternativeInRuns, type TightenSelectedInput } from "./crafting/tighten-selected-task";

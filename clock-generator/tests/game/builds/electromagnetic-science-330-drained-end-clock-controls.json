@@ -4,10 +4,10 @@
     "generated-moving-one-copy": {
       "recorded": {
         "pr": 0,
-        "commit": "f70418bc",
-        "frozen_head": "f70418bc",
-        "note": "recorded under the protocol in game ticks on the engine of this head, with the config's copy spacing and dead-ended lanes stated (the scaffold's input line still drains into a loader); pr is set when it is",
-        "clock_sha256": "c3b310dfca640fc0e4b8fa39dffacaf22f061eb094908129e29e66b5c4895d72",
+        "commit": "3c26c00f",
+        "frozen_head": "3c26c00f",
+        "note": "recorded under the protocol in game ticks on the scaffold whose input line drains into a loader, in Factorio 2.1.24; pr is set when the PR is opened",
+        "clock_sha256": "f92e2aec1823fd07a60b8f5093cc0ecafd50b41c906779148068acd53afff1c7",
         "clock_basis": "capture"
       },
       "native": {
@@ -30,8 +30,8 @@
             "ticks": 2112,
             "items": 1056,
             "expected": 1056,
-            "stock_start": 12,
-            "stock_end": 12,
+            "stock_start": 13,
+            "stock_end": 13,
             "net": 1056
           }
         },
@@ -54,7 +54,7 @@
           "rate": 330,
           "supply": "backed_up"
         },
-        "clock_sha256": "c3b310dfca640fc0e4b8fa39dffacaf22f061eb094908129e29e66b5c4895d72"
+        "clock_sha256": "f92e2aec1823fd07a60b8f5093cc0ecafd50b41c906779148068acd53afff1c7"
       }
     }
   }
