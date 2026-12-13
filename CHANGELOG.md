@@ -41,6 +41,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Changed
 - ui: omit the copy spacing check when the pasted blueprint proves the spacing
+- ui: pasted blueprints ask for fewer checks when belt lane sharing is clear
 - ui: pasted input belts ending at the blueprint edge no longer show a please-check note
 - generation: shorter enable windows reduce inserter wake-ups on selected clocks
 - ui: remove the beta label from the Diagram view toggle
@@ -76,6 +77,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting a blueprint with labs says that labs are not supported
 
 ### Fixed
+- ui: builds with imported output belts now explain why they cannot be split into copies
 - generation: restore stable clocks for exact fractional rates
 - simulation: record timelines for exact clock periods, multiple copies, and separate replay periods
 - generation: timed mixed-belt inserters keep wide enough enable windows to deliver every ingredient

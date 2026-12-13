@@ -3,7 +3,7 @@ import path from "path";
 import { afterAll, describe, expect, it } from "vitest";
 import { BlueprintEntityRead } from "./blueprint-entities";
 import { decodeBlueprint } from "./decode";
-import { Basis, BuildGeometry, DataVector, GeometryData, GeometryRow, geometryOf, lineLengthOf } from "./geometry";
+import { Basis, BuildGeometry, DataVector, GeometryData, GeometryRow, geometryOf, lineLengthOf, pathSharingOf } from "./geometry";
 import { ConfigSchema } from "../config/schema";
 import { BuildWorld, Point, PrototypeRow, WorldData, worldOf } from "./world";
 
@@ -294,6 +294,68 @@ class Sketch {
         return buildOf(blueprintOf(this.specs));
     }
 }
+
+describe("lane sharing proof without a copy offset", () => {
+    const shared = { value: "shared", basis: "blueprint" };
+    const perCopy = { value: "per_copy", basis: "blueprint" };
+
+    it("proves three unevenly spaced takers share both lanes on one belt", () => {
+        const s = new Sketch();
+        const belt = s.line(0, 0, E, 14);
+        for (const i of [1, 6, 12]) s.copy(belt[i], 0, 1);
+        const { world, geometry } = s.build();
+        expect(geometry.copy_offset.value).toBeNull();
+        expect(pathSharingOf(world, geometry, lineOf(geometry, belt[0])!)).toEqual([shared, shared]);
+    });
+
+    it("proves both lanes per copy on each of three belts with one taker apiece", () => {
+        const s = new Sketch();
+        const starts = [0, 6, 12].map(x => {
+            const belt = s.line(x, 0, E, 3);
+            s.copy(belt[1], 0, 1);
+            return belt[0];
+        });
+        const { world, geometry } = s.build();
+        expect(geometry.copy_offset.value).toBeNull();
+        for (const first of starts) {
+            expect(pathSharingOf(world, geometry, lineOf(geometry, first)!)).toEqual([perCopy, perCopy]);
+        }
+    });
+
+    it("excludes two infinity-chest feeders from the count on a lane with one taker", () => {
+        const s = new Sketch();
+        const belt = s.line(0, 0, E, 10);
+        s.copy(belt[8], 0, 1);
+        const feeders = [2, 5].map(i => {
+            const { x, y } = s.at(belt[i]);
+            s.put("infinity-chest", x, y - 2);
+            return s.put("stack-inserter", x, y - 1, N);
+        });
+        const { world, geometry } = s.build();
+        expect(geometry.copy_offset.value).toBeNull();
+        expect(geometry.drops.map(d => d.inserter)).toEqual(feeders);
+        expect(geometry.drops[0].line.value).not.toBeNull();
+        expect(geometry.drops[1].line).toEqual(geometry.drops[0].line);
+        expect(pathSharingOf(world, geometry, lineOf(geometry, belt[0])!)).toEqual([perCopy, perCopy]);
+    });
+
+    it("excludes two identified throttle inserters from the count on both lanes", () => {
+        const s = new Sketch();
+        const belt = s.line(0, 0, E, 10);
+        s.copy(belt[8], 0, 1);
+        const throttles = [2, 5].map(i => {
+            const { x, y } = s.at(belt[i]);
+            s.put("infinity-chest", x, y - 2, N, { remove_unfiltered: true });
+            return s.taker(belt[i], 0, -1);
+        });
+        const { world, geometry } = s.build();
+        const line = lineOf(geometry, belt[0])!;
+        expect(geometry.copy_offset.value).toBeNull();
+        expect(geometry.pickups).toHaveLength(3);
+        expect(pathSharingOf(world, geometry, line)).toEqual([shared, shared]);
+        expect(pathSharingOf(world, geometry, line, new Set(throttles))).toEqual([perCopy, perCopy]);
+    });
+});
 
 describe("the placement and splitter controls for a bend pickup", () => {
     it("refuses an inserter on the inlet tile occupied by its feeder", () => {
@@ -1175,7 +1237,7 @@ describe("copies, flow and sharing of sample builds", () => {
         });
     });
 
-    it("two copies stacked along a shared input belt, each dropping onto a belt of its own: the input lanes shared, the output lanes per copy (unread)", () => {
+    it("two copies stacked along a shared input belt, each dropping onto a belt of its own: the input lanes shared, the output lanes per copy", () => {
         const s = new Sketch();
         const input = s.line(0, 0, S, 14);
         for (const k of [2, 8]) {
@@ -1195,10 +1257,10 @@ describe("copies, flow and sharing of sample builds", () => {
         // the lane each arm drops onto is per copy; the other lane no arm touches, so the blueprint does not show it
         const dropped = geometry.drops.map((d) => ((d.line.value! - 1) % 2));
         outputs.forEach((line, i) => {
-            expect(line.sharing[dropped[i]]).toEqual({ value: "per_copy", basis: "unread" });
+            expect(line.sharing[dropped[i]]).toEqual({ value: "per_copy", basis: "blueprint" });
             expect(line.sharing[1 - dropped[i]]).toEqual({ value: "shared", basis: "default" });
         });
-        for (const x of inputLine.sharing) expect(x.basis).toBe("unread");
+        for (const x of inputLine.sharing) expect(x.basis).toBe("blueprint");
         note("fixture-c.tsv", "sharing table", "copies found: the input line", inputLine.sharing.map((x) => x.value), ["shared", "shared"], "agree");
         note("fixture-c.tsv", "sharing table", "copies found: each output line's dropped lane", outputs.map((l, i) => l.sharing[dropped[i]].value), ["per_copy", "per_copy"], "agree");
         note("fixture-c.tsv", "sharing table", "copies found: a lane no arm touches", outputs.map((l, i) => l.sharing[1 - dropped[i]]), outputs.map(() => ({ value: "shared", basis: "default" })), "agree");
@@ -1281,7 +1343,7 @@ const BASIS: Record<string, { bases: Basis[]; rule: string; witness: string }> =
     "lines.pickups.lane_ends": { bases: ["game", "unread"], rule: "game: the blueprint edge or unpaired entrance (R081/R082), a loop, a merge, a side load, the hood or a splitter; unread: a loader, a fork, another case", witness: "the lane-end game test as entities; the 88 cells' lane-end rows; the sample lane ends" },
     "lines.pickups.pickup_way": { bases: ["game"], rule: "game: the piece's direction where the line does not turn after it", witness: "the copy-spacing and sample-flow game tests as entities" },
     "lines.flow_direction": { bases: ["game", "unread", "default"], rule: "game: the common way of the takers; unread: the copy spacing's way where it differs; default: none", witness: "the 88 cells' flow rows; the copy-spacing and lane-end game tests; the 6 hand values" },
-    "lines.sharing": { bases: ["unread", "default"], rule: "unread: copies found and their arms touch the lane; default: no copies found, no arm on the lane, or runs that disagree", witness: "copies, flow and sharing of sample builds, with its one-copy and two-stacked-copies cases" },
+    "lines.sharing": { bases: ["blueprint", "unread", "default"], rule: "blueprint: copies touch agreeing linear runs with read drop lanes; unread: agreeing runs with unproven paths or drops; default: no copies found, no arm on the lane, or runs that disagree", witness: "copies, flow and sharing of sample builds, with its one-copy and two-stacked-copies cases" },
     "copy_offset": { bases: ["blueprint", "unread", "default"], rule: "blueprint: a spacing proved by the repeating entities and reaching beacons; unread: a spacing found without that proof; default: none found", witness: "the copy-spacing game test as entities; repeated entities with unread world rows; military-240 and grenade's full build" },
 };
 
