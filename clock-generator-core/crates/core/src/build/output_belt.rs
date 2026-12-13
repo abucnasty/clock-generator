@@ -1448,3 +1448,11 @@ mod preflight_tests;
 #[cfg(test)]
 #[path = "output_lines_model_tests.rs"]
 mod model_tests;
+
+#[cfg(test)]
+#[path = "output_swing_limit.rs"]
+mod swing_limit;
+
+#[cfg(test)]
+#[path = "output_swing_limit_tests.rs"]
+mod output_swing_limit_tests;
