@@ -235,3 +235,29 @@ fn the_model_gives_the_game_rows_of_every_kept_belt_join_copy() {
     }
     assert!(differences.is_empty(), "{} of 34 copies differ from the game:\n{}", differences.len(), differences.join("\n"));
 }
+
+/// The staged build starts with empty output belts, followed by five 352-tick cycles.
+#[test]
+fn electromagnetic_science_480_staged_output_belt() {
+    let path = std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../clock-generator/tests/game/builds/electromagnetic-science-480-output-belt.json.zst"
+    ));
+    let file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        // The fixture is added when the Factorio recording is promoted.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) => panic!("{}: {error}", path.display()),
+    };
+    let decoder = ruzstd::decoding::StreamingDecoder::new(file).expect("compressed EM 480 recording");
+    let fixture: Fixture = serde_json::from_reader(decoder).expect("EM 480 replay fixture");
+    assert_eq!(fixture.lines.len(), 212);
+    assert_eq!(fixture.side_loads.len(), 36);
+    assert_eq!(fixture.rows.len(), 1 + 5 * 352);
+    assert!(fixture.rows[0].is_empty(), "tick 0 must show empty output belts");
+    assert!(!fixture.put_ons.is_empty(), "recorded inserter drops");
+    assert!(fixture.ends.is_empty(), "terminal loaders stay open for the whole capture");
+    if let Some(difference) = first_difference(&fixture) {
+        panic!("{difference}");
+    }
+}

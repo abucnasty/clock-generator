@@ -1,0 +1,246 @@
+{
+  "schema": 1,
+  "sample": "ELECTROMAGNETIC_SCIENCE_480",
+  "target": {
+    "item": "electromagnetic-science-pack",
+    "counts": "made",
+    "per_copy": {
+      "numerator": 480,
+      "denominator": 1
+    }
+  },
+  "unbounded_sources": [
+    {
+      "vertex": "chest:1#supercapacitor",
+      "kind": "infinity-supply"
+    },
+    {
+      "vertex": "chest:2#accumulator",
+      "kind": "infinity-supply"
+    },
+    {
+      "vertex": "chest:3#supercapacitor",
+      "kind": "infinity-supply"
+    },
+    {
+      "vertex": "chest:4#supercapacitor",
+      "kind": "infinity-supply"
+    },
+    {
+      "vertex": "chest:5#accumulator",
+      "kind": "infinity-supply"
+    },
+    {
+      "vertex": "chest:6#supercapacitor",
+      "kind": "infinity-supply"
+    }
+  ],
+  "groups": [
+    {
+      "key": "group:1",
+      "members": [
+        "belt:1/lane:2#supercapacitor",
+        "belt:1/lane:1#accumulator",
+        "machine:1",
+        "machine:3",
+        "machine:5",
+        "machine:7",
+        "machine:9",
+        "machine:11",
+        "machine:13",
+        "machine:15",
+        "belt:3/lane:1#electromagnetic-science-pack"
+      ],
+      "edges": [
+        "inserter:1/supercapacitor",
+        "inserter:2/accumulator",
+        "inserter:5/supercapacitor",
+        "inserter:6/accumulator",
+        "inserter:9/accumulator",
+        "inserter:9/supercapacitor",
+        "inserter:11/electromagnetic-science-pack",
+        "inserter:13/accumulator",
+        "inserter:13/supercapacitor",
+        "inserter:15/electromagnetic-science-pack",
+        "inserter:17/accumulator",
+        "inserter:17/supercapacitor",
+        "inserter:19/electromagnetic-science-pack",
+        "inserter:21/accumulator",
+        "inserter:21/supercapacitor",
+        "inserter:23/electromagnetic-science-pack",
+        "inserter:25/accumulator",
+        "inserter:25/supercapacitor",
+        "inserter:27/electromagnetic-science-pack",
+        "inserter:29/accumulator",
+        "inserter:29/supercapacitor",
+        "inserter:31/electromagnetic-science-pack",
+        "inserter:33/accumulator",
+        "inserter:33/supercapacitor",
+        "inserter:35/electromagnetic-science-pack",
+        "inserter:37/accumulator",
+        "inserter:37/supercapacitor",
+        "inserter:39/electromagnetic-science-pack"
+      ],
+      "window_cycles": [
+        {"swings":5,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":160,"denominator":1},"cycles":11,"window_cycle_ticks":1760,"kept":true},
+        {"swings":6,"fractional":false,"listed_as":"higher","cycle_ticks":{"numerator":192,"denominator":1},"cycles":11,"window_cycle_ticks":2112,"kept":true},
+        {"swings":7,"fractional":false,"listed_as":"higher","cycle_ticks":{"numerator":224,"denominator":1},"cycles":11,"window_cycle_ticks":2464,"kept":true},
+        {"swings":4,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":128,"denominator":1},"cycles":11,"window_cycle_ticks":1408,"kept":true},
+        {"swings":3,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":96,"denominator":1},"cycles":11,"window_cycle_ticks":1056,"kept":true},
+        {"swings":2,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":64,"denominator":1},"cycles":11,"window_cycle_ticks":704,"kept":true},
+        {"swings":1,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":32,"denominator":1},"cycles":11,"window_cycle_ticks":352,"kept":true},
+        {"swings":2,"fractional":true,"listed_as":"fractional","cycle_ticks":{"numerator":64,"denominator":1},"cycles":11,"window_cycle_ticks":704,"kept":true}
+      ],
+      "utilization": [
+        {
+          "producer": "machine:electromagnetic-science-pack",
+          "members": [
+            "machine:1",
+            "machine:3",
+            "machine:5",
+            "machine:7",
+            "machine:9",
+            "machine:11",
+            "machine:13",
+            "machine:15"
+          ],
+          "crafts_needed": {
+            "numerator": 1920,
+            "denominator": 11
+          },
+          "crafts_capacity": {
+            "numerator": 4379,
+            "denominator": 25
+          },
+          "utilization": {
+            "numerator": 48000,
+            "denominator": 48169
+          }
+        }
+      ]
+    },
+    {
+      "key": "group:2",
+      "members": [
+        "belt:2/lane:2#accumulator",
+        "belt:2/lane:1#supercapacitor",
+        "machine:2",
+        "machine:4",
+        "machine:6",
+        "machine:8",
+        "machine:10",
+        "machine:12",
+        "machine:14",
+        "machine:16",
+        "belt:4/lane:1#electromagnetic-science-pack"
+      ],
+      "edges": [
+        "inserter:3/accumulator",
+        "inserter:4/supercapacitor",
+        "inserter:7/accumulator",
+        "inserter:8/supercapacitor",
+        "inserter:10/accumulator",
+        "inserter:10/supercapacitor",
+        "inserter:12/electromagnetic-science-pack",
+        "inserter:14/accumulator",
+        "inserter:14/supercapacitor",
+        "inserter:16/electromagnetic-science-pack",
+        "inserter:18/accumulator",
+        "inserter:18/supercapacitor",
+        "inserter:20/electromagnetic-science-pack",
+        "inserter:22/accumulator",
+        "inserter:22/supercapacitor",
+        "inserter:24/electromagnetic-science-pack",
+        "inserter:26/accumulator",
+        "inserter:26/supercapacitor",
+        "inserter:28/electromagnetic-science-pack",
+        "inserter:30/accumulator",
+        "inserter:30/supercapacitor",
+        "inserter:32/electromagnetic-science-pack",
+        "inserter:34/accumulator",
+        "inserter:34/supercapacitor",
+        "inserter:36/electromagnetic-science-pack",
+        "inserter:38/accumulator",
+        "inserter:38/supercapacitor",
+        "inserter:40/electromagnetic-science-pack"
+      ],
+      "window_cycles": [
+        {"swings":5,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":160,"denominator":1},"cycles":11,"window_cycle_ticks":1760,"kept":true},
+        {"swings":6,"fractional":false,"listed_as":"higher","cycle_ticks":{"numerator":192,"denominator":1},"cycles":11,"window_cycle_ticks":2112,"kept":true},
+        {"swings":7,"fractional":false,"listed_as":"higher","cycle_ticks":{"numerator":224,"denominator":1},"cycles":11,"window_cycle_ticks":2464,"kept":true},
+        {"swings":4,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":128,"denominator":1},"cycles":11,"window_cycle_ticks":1408,"kept":true},
+        {"swings":3,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":96,"denominator":1},"cycles":11,"window_cycle_ticks":1056,"kept":true},
+        {"swings":2,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":64,"denominator":1},"cycles":11,"window_cycle_ticks":704,"kept":true},
+        {"swings":1,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":32,"denominator":1},"cycles":11,"window_cycle_ticks":352,"kept":true},
+        {"swings":2,"fractional":true,"listed_as":"fractional","cycle_ticks":{"numerator":64,"denominator":1},"cycles":11,"window_cycle_ticks":704,"kept":true}
+      ],
+      "utilization": [
+        {
+          "producer": "machine:electromagnetic-science-pack",
+          "members": [
+            "machine:2",
+            "machine:4",
+            "machine:6",
+            "machine:8",
+            "machine:10",
+            "machine:12",
+            "machine:14",
+            "machine:16"
+          ],
+          "crafts_needed": {
+            "numerator": 1920,
+            "denominator": 11
+          },
+          "crafts_capacity": {
+            "numerator": 4379,
+            "denominator": 25
+          },
+          "utilization": {
+            "numerator": 48000,
+            "denominator": 48169
+          }
+        }
+      ]
+    }
+  ],
+  "composition": {
+    "swings": 5,
+    "fractional": false,
+    "listed_from": {
+      "swings": 5,
+      "planned": 5,
+      "higher_up_to_ticks": 2400
+    },
+    "main_window_cycle": {
+      "ticks": 1760,
+      "exact": {
+        "numerator": 1760,
+        "denominator": 1
+      }
+    },
+    "lcm_terms": {
+      "cycle_ticks": {
+        "numerator": 160,
+        "denominator": 1
+      },
+      "group_cycles": [
+        {
+          "group": "group:1",
+          "cycles": 11
+        },
+        {
+          "group": "group:2",
+          "cycles": 11
+        }
+      ],
+      "ignored_items": [],
+      "computed_lcm": 11,
+      "override_lcm": null,
+      "effective_lcm": 11
+    },
+    "over_limit_action": {
+      "action": "none"
+    }
+  },
+  "exhaust": null
+}

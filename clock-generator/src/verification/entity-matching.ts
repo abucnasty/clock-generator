@@ -59,7 +59,7 @@ function cartesian<T>(groups: T[][]): T[][] {
  * Matches recorded entities to config entities by structure rather than id, because in-game
  * selection order rarely matches the order ids were assigned in the config.
  * Machines are matched by recipe; identical-recipe machines are disambiguated by whichever
- * assignment lets the most inserters (source, sink, items) line up.
+ * assignment lets the most inserters (source, sink, items) line up. Large groups use their layout.
  */
 export function matchRecordingToConfig(recording: Recording, config: Config): EntityMatch {
     const config_inserters = config.inserters.map((ins, index) => ({ ...ins, id: ins.id ?? index + 1 }));
@@ -77,25 +77,47 @@ export function matchRecordingToConfig(recording: Recording, config: Config): En
         }
     });
 
+    const places = (machines: { id: number; position?: { x: number; y: number } }[] | undefined) =>
+        new Map((machines ?? []).flatMap(machine => machine.position === undefined ? [] : [[machine.id, machine.position] as const]));
+    const recorded_places = places(recording.config.machines as { id: number; position?: { x: number; y: number } }[]);
+    const configured_places = places(config.machines);
     const recipes = Array.from(new Set(recording.machines.map(m => m.recipe)));
     const groups = recipes.map(recipe => {
         const recorded = recording.machines.filter(m => m.recipe === recipe).map(m => m.id);
         const configured = config.machines.filter(m => m.recipe === recipe).map(m => m.id);
-        const size = Math.min(recorded.length, configured.length);
-        return { recorded: recorded.slice(0, size), options: permutations(configured, size) };
+        return { recorded, configured, size: Math.min(recorded.length, configured.length) };
     });
 
-    const mapping_count = groups.reduce((n, g) => n * g.options.length, 1);
-    const candidate_mappings: Map<number, number>[] = (mapping_count <= MAX_MACHINE_MAPPINGS
-        ? cartesian(groups.map(g => g.options))
-        : [groups.map(g => g.options[0])]
-    ).map(choice => {
+    // Count P(n, k) for each group without building any of its permutations.
+    let mapping_count = 1;
+    for (const { configured, size } of groups) {
+        for (let i = 0; i < size && mapping_count <= MAX_MACHINE_MAPPINGS; i++) {
+            mapping_count *= configured.length - i;
+        }
+    }
+
+    const candidate_mappings: Map<number, number>[] = [];
+    if (mapping_count <= MAX_MACHINE_MAPPINGS) {
+        for (const choice of cartesian(groups.map(g => permutations(g.configured, g.size)))) {
+            candidate_mappings.push(new Map(choice.flatMap((assigned, group_index) =>
+                assigned.map((id, i) => [groups[group_index].recorded[i], id] as const))));
+        }
+    } else {
+        const byPosition = (ids: number[], positions: typeof recorded_places) => {
+            const placed = ids.map(id => ({ id, position: positions.get(id) }));
+            return placed.every(machine => machine.position !== undefined)
+                ? placed.sort((a, b) => a.position!.x - b.position!.x || a.position!.y - b.position!.y).map(machine => machine.id)
+                : undefined;
+        };
         const mapping = new Map<number, number>();
-        choice.forEach((assigned, group_index) => {
-            groups[group_index].recorded.forEach((recorded_id, i) => mapping.set(recorded_id, assigned[i]));
-        });
-        return mapping;
-    });
+        for (const { recorded, configured, size } of groups) {
+            const from = recorded.length === configured.length ? byPosition(recorded, recorded_places) : undefined;
+            const to = from && byPosition(configured, configured_places);
+            // A common translation keeps both sort orders. Partial layouts use the original index order.
+            for (let i = 0; i < size; i++) mapping.set((to ? from! : recorded)[i], (to ?? configured)[i]);
+        }
+        candidate_mappings.push(mapping);
+    }
 
     // a chest end is told by its type where both sides name it (a car from an infinity chest, which a recycler's inserters
     // both take from), else it is any chest
@@ -193,9 +215,6 @@ export function matchRecordingToConfig(recording: Recording, config: Config): En
     // Machines of a recipe that stand alike in the structure (the four assemblers of a unit fed by one foundry) match in every
     // order. Where the build and the config both give the machines' places, the order that keeps the same layout is the one
     // taken: the places differ by one shift (the build stands somewhere else), and the order with the least left over after it wins.
-    const places = (machines: { id: number; position?: { x: number; y: number } }[] | undefined) =>
-        new Map((machines ?? []).flatMap(machine => machine.position === undefined ? [] : [[machine.id, machine.position] as const]));
-    const recorded_places = places(recording.config.machines as { id: number; position?: { x: number; y: number } }[]), configured_places = places(config.machines);
     const layoutError = (mapping: Map<number, number>): number => {
         const pairs = Array.from(mapping, ([recorded, configured]) => [recorded_places.get(recorded), configured_places.get(configured)] as const)
             .filter((pair): pair is readonly [{ x: number; y: number }, { x: number; y: number }] => pair[0] !== undefined && pair[1] !== undefined);
