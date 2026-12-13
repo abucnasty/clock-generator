@@ -1506,6 +1506,26 @@ mod tests {
         }).unwrap();
     }
 
+    #[test]
+    fn exact_guard_accepts_measured_orbit_drift_and_rejects_a_nanounit_difference() {
+        gear_loss(|_| {}, &mut |name, world| {
+            if name != "loss_start" {
+                return;
+            }
+            let mut world = world.clone();
+            // Measured on 960/11: an undisturbed 55-bin repeat moved bonus progress by 3.908e-12.
+            world.machines[0].bonus_progress = 0.9926800000007849;
+            let guard = ExactGuard::read(&world);
+            world.machines[0].bonus_progress = 0.9926800000046929;
+            assert!(guard.matches(&world), "floating-point drift around one orbit is the same state");
+            // Far from the payout threshold, so only the tolerance can reject it.
+            world.machines[0].bonus_progress = 0.99268;
+            let guard = ExactGuard::read(&world);
+            world.machines[0].bonus_progress = 0.99268 + 1e-9;
+            assert!(!guard.matches(&world), "a difference of 1e-9 is a different state");
+        }).unwrap();
+    }
+
     fn restore_judgment(bins: &[f64], hold: usize) -> Judged {
         judge_recovery(bins, None, hold, &[EXACT], &[bins.to_vec()])
     }

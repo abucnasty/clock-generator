@@ -138,6 +138,10 @@ pub struct StateKey {
     pub(crate) probe: Option<u64>,
 }
 
+/// How far an unrounded field may move and still be the same state. Floating-point
+/// drift around a long orbit reaches about 4e-12; the key itself rounds to 1e-9.
+const EXACT_GUARD_TOLERANCE: f64 = 1e-10;
+
 /// The fields that the loss key rounds. A matching key can still lie on the
 /// other side of a crafting threshold.
 pub(crate) struct ExactGuard {
@@ -185,7 +189,7 @@ impl ExactGuard {
 
     pub(crate) fn matches(&self, world: &World) -> bool {
         fn near(a: f64, b: f64) -> bool {
-            (a - b).abs() <= 1e-12
+            (a - b).abs() <= EXACT_GUARD_TOLERANCE
         }
         self.machines.len() == world.machines.len()
             && self.machines.iter().zip(&world.machines).all(|(before, machine)| {
