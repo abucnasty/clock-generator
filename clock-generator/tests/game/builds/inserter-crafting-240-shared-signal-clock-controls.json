@@ -69,11 +69,11 @@
     },
     "generated-three-copies": {
       "recorded": {
-        "pr": 852,
-        "commit": "214bd7ad",
-        "frozen_head": "214bd7ad",
-        "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24",
-        "clock_sha256": "ba4e269d004a2525eabe45b0e06bab818c593af5d55c9a789e966f07bd7ec7ee",
+        "pr": 0,
+        "commit": "3c26c00f",
+        "frozen_head": "3c26c00f",
+        "note": "recorded under the protocol in game ticks from the harness's backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+        "clock_sha256": "ad2da0880a69d9cf34935f4841d8a096be6ab7b6e3ff2db2863cc6e8ca8ca4f1",
         "clock_basis": "capture"
       },
       "native": {
@@ -105,23 +105,23 @@
           {
             "kind": "cut iron-ore",
             "start": 10800,
-            "drop": 11014,
-            "release": 11014,
-            "recovered": 15772
+            "drop": 10922,
+            "release": 10922,
+            "recovered": 15384
           },
           {
             "kind": "block output",
-            "start": 15772,
-            "drop": 15875,
-            "release": 15875,
-            "recovered": 15909
+            "start": 15384,
+            "drop": 15487,
+            "release": 15487,
+            "recovered": 15509
           },
           {
             "kind": "cut electronic-circuit",
-            "start": 15909,
-            "drop": 15911,
-            "release": 15911,
-            "recovered": 15945
+            "start": 15509,
+            "drop": 15515,
+            "release": 15515,
+            "recovered": 15521
           }
         ],
         "stock": {
@@ -130,7 +130,7 @@
           "holds": true
         },
         "result": "holds",
-        "ended": 15945
+        "ended": 15521
       },
       "generation": {
         "period": 72,
@@ -142,7 +142,7 @@
           "rate": 240,
           "supply": "backed_up"
         },
-        "clock_sha256": "ba4e269d004a2525eabe45b0e06bab818c593af5d55c9a789e966f07bd7ec7ee"
+        "clock_sha256": "ad2da0880a69d9cf34935f4841d8a096be6ab7b6e3ff2db2863cc6e8ca8ca4f1"
       }
     },
     "generated-backed-up-one-copy": {

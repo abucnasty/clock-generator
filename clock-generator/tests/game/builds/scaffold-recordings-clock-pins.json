@@ -19,7 +19,7 @@
     },
     "electromagnetic science": {
       "config": "ELECTROMAGNETIC_SCIENCE_330",
-      "clock_sha256": "c3b310dfca640fc0e4b8fa39dffacaf22f061eb094908129e29e66b5c4895d72"
+      "clock_sha256": "f92e2aec1823fd07a60b8f5093cc0ecafd50b41c906779148068acd53afff1c7"
     },
     "iron bacteria cultivation": {
       "config": "IRON_BACTERIA_380_CULTIVATION",
@@ -27,7 +27,7 @@
     },
     "military science with grenades (five mirrored pairs)": {
       "config": "MILITARY_SCIENCE_240",
-      "clock_sha256": "4c0ccc46218a3e48c6950439233703e31316535ec7b607e2f7e4725d54bbb665"
+      "clock_sha256": "8eb87637a1caba3aff7d51aa46764528f653c6223573b7144873dfcd1d085ce8"
     },
     "production science with a drill into the rail assembler": {
       "config": "PRODUCTION_SCIENCE_120_TWO_BELTS",
@@ -35,11 +35,11 @@
     },
     "utility science": {
       "config": "UTILITY_SCIENCE_120",
-      "clock_sha256": "8c6d44c1bf947b06ff0a6348abfa9543c3b3c8c358b68bc84db4338deec2977c"
+      "clock_sha256": "aef4ca2378f293d9043a9993175b8bfbdbb041883e95773a7ca4d985332180e3"
     },
     "utility science with processing units and low density structures on one belt": {
       "config": "UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT",
-      "clock_sha256": "52fc1b333e73a275452adb2321ceff950666dca0569dabdfa5da64f430523a33"
+      "clock_sha256": "d77ec0d8832e7f801ce3c08c728177618ff3c004cedd4ca9c633149fd7828475"
     }
   }
 }
