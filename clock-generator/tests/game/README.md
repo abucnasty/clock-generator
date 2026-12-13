@@ -75,6 +75,8 @@ one build), and the window cycle time must not decide how long a check runs. One
   it takes in (the recyclers, the ore voider) has no output stock to watch and no guard. A run may ask to go on after its last
   recovery (the `tail` of `helpers/lua/steady.lua`, the iron plate car build does): what a disturbance leaves in the output stock is
   then read once it has settled, in the last half of the tail, and has to be no lower than the baseline's lowest and not falling.
+  A stock that goes up and down in a repeat of whole clock cycles (a sawtooth) is compared at the same place of its repeat: the
+  last cycle against the one a repeat before it, so a sawtooth that has recovered holds and one that drains fails.
 - **Disturbances** follow the baseline: each ingredient cut and the output block, one after the other. A disturbance lasts until the
   last minute's output falls below the lowest it had in the baseline (so the loss is real and not a burst missing from the window),
   and is then released. **Recovery** is steady state met again; it has to happen within ten minutes of the release. Ten minutes

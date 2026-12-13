@@ -136,6 +136,92 @@ describe("judgeBaseline: the stock after the last recovery (#587)", () => {
     });
 });
 
+// a tail of 100 whole cycles (6,000 ticks) after the baseline's end: the stock at cycle k of the tail (1 to 100) is stock(k), and the
+// level is read in its last half, from cycle 50 on (cycle 0 is the baseline's last row)
+function hundred(stock: (cycle: number) => number, low = stock, cycles = 100) {
+    const rows = Array.from({length: cycles}, (_, i) => ({stock: stock(i + 1), low: low(i + 1)}));
+    return judgeBaseline(tailed(rows, {from: 7200, ticks: 6000}), 10).stock;
+}
+const saw = (pattern: number[], shift = 0) => (cycle: number) => pattern[(cycle + shift) % pattern.length];
+
+describe("judgeBaseline: a periodic output stock after the tail", () => {
+    it("holds a 4-cycle sawtooth that has recovered, though its last cycle is lower than the first one read", () => {
+        // 24, 26, 22, 24 again and again: 24 at cycle 50 and 22 at cycle 100 (50 is not a whole number of repeats)
+        const stock = hundred(saw([24, 26, 22, 24], 2));
+        expect(stock?.after?.stock[50]).toBe(24);
+        expect(stock?.after?.stock[100]).toBe(22);
+        expect(stock).toMatchObject({holds: true, after: {settled: {from: 10200, lowest: 22, last: 22, falling: false, holds: true, repeat_cycles: 4}}});
+    });
+
+    it("holds a 28-cycle sawtooth that has recovered, though it repeats less than twice in the last half of the tail", () => {
+        // 12, 12, 13, 13, ..., 25, 25 and back to 12: 23 at cycle 50 and 20 at cycle 100
+        const pattern = Array.from({length: 28}, (_, j) => 12 + Math.floor(j / 2));
+        const stock = hundred(saw(pattern));
+        expect(stock?.after?.stock[50]).toBe(23);
+        expect(stock?.after?.stock[100]).toBe(20);
+        expect(stock).toMatchObject({holds: true, after: {settled: {lowest: 12, last: 20, falling: false, holds: true, repeat_cycles: 28}}});
+    });
+
+    it("fails a draining sawtooth, though the first cycle read is a trough and the last a peak", () => {
+        // 150, 130, 110, 130, 1 less after each repeat: 98 at cycle 50 and 125 at cycle 100
+        const fourCycles = hundred(cycle => [150, 130, 110, 130][cycle % 4] - Math.floor(cycle / 4));
+        expect(fourCycles?.after?.stock[50]).toBe(98);
+        expect(fourCycles?.after?.stock[100]).toBe(125);
+        expect(fourCycles).toMatchObject({holds: false, after: {settled: {falling: true, holds: false, repeat_cycles: 4}}});
+        // the same sawtooth 1 less after every second repeat: 104 at cycle 50 and 138 at cycle 100
+        const eightCycles = hundred(cycle => [150, 130, 110, 130][cycle % 4] - Math.floor(cycle / 8));
+        expect(eightCycles?.after?.stock[50]).toBe(104);
+        expect(eightCycles?.after?.stock[100]).toBe(138);
+        expect(eightCycles).toMatchObject({holds: false, after: {settled: {falling: true, holds: false, repeat_cycles: 8}}});
+    });
+
+    it("holds a climbing sawtooth, though the first cycle read is a peak and the last a trough", () => {
+        // 10, 30, 50, 30, 1 more after each repeat: 62 at cycle 50 and 35 at cycle 100
+        const stock = hundred(cycle => [10, 30, 50, 30][cycle % 4] + Math.floor(cycle / 4));
+        expect(stock?.after?.stock[50]).toBe(62);
+        expect(stock?.after?.stock[100]).toBe(35);
+        expect(stock).toMatchObject({holds: true, after: {settled: {lowest: 23, falling: false, holds: true, repeat_cycles: 4}}});
+    });
+
+    it("fails a draining sawtooth whose first cycle read is a peak and last a trough", () => {
+        const stock = hundred(cycle => [110, 130, 150, 130][cycle % 4] - Math.floor(cycle / 4));
+        expect(stock?.after?.stock[50]).toBe(138);
+        expect(stock?.after?.stock[100]).toBe(85);
+        expect(stock).toMatchObject({holds: false, after: {settled: {falling: true, holds: false}}});
+    });
+
+    it("fails a step down in the last half of the tail and a drop in its last cycle", () => {
+        const step = hundred(cycle => cycle < 75 ? 20 : 18);
+        expect(step).toMatchObject({holds: false, after: {settled: {last: 18, falling: true, holds: false}}});
+        expect(step?.after?.settled?.repeat_cycles).toBeUndefined();
+        const drop = hundred(cycle => cycle < 100 ? 20 : 19);
+        expect(drop).toMatchObject({holds: false, after: {settled: {last: 19, falling: true, holds: false}}});
+        expect(drop?.after?.settled?.repeat_cycles).toBeUndefined();
+    });
+
+    it("fails a sawtooth that has recovered but drops below the baseline's lowest at a tick of a cycle", () => {
+        // 22 at cycle 50 and 24 at cycle 100; in each cycle that ends at 22 the stock was 4 at a tick (the baseline's lowest is 5)
+        const stock = hundred(saw([24, 26, 22, 24]), cycle => saw([24, 26, 4, 24])(cycle));
+        expect(stock).toMatchObject({holds: false, after: {settled: {lowest: 4, falling: false, holds: false, repeat_cycles: 4}}});
+    });
+
+    it("compares the first and the last cycle read where no repeat is seen twice in the tail", () => {
+        // a 60-cycle sawtooth: 70 at cycle 50, 60 at cycle 100
+        const stock = hundred(cycle => 20 + cycle % 60);
+        expect(stock).toMatchObject({holds: false, after: {settled: {last: 60, falling: true, holds: false}}});
+        expect(stock?.after?.settled?.repeat_cycles).toBeUndefined();
+    });
+
+    it("writes no repeat for a constant stock, a climb to a level, or a single cycle read", () => {
+        const constant = hundred(() => 20);
+        expect(constant?.after?.settled).toEqual({from: 10200, lowest: 20, last: 20, falling: false, holds: true});
+        const climb = hundred(cycle => Math.min(cycle + 5, 60));
+        expect(climb?.after?.settled).toEqual({from: 10200, lowest: 55, last: 60, falling: false, holds: true});
+        const single = hundred(saw([24, 26, 22, 24]), undefined, 50);
+        expect(single?.after?.settled).toEqual({from: 10200, lowest: 22, last: 22, falling: false, holds: true});
+    });
+});
+
 describe("judgeBaselineOfFinals", () => {
     // two final machines of two copies, 10 products a 60-tick cycle wanted of each: the first makes them, the second makes 9 and
     // keeps one more in its output stock in the last cycle

@@ -178,12 +178,15 @@ function judgeBaseline(run, target) {
  * takes a while to settle (a dip, then a climb back to a level), so the level is read in the last half of the tail only (which can start
  * before the stock has stopped climbing; a climb is no fall). It holds
  * when, there, the stock is never below the baseline's lowest at any tick (the same measure the baseline's lowest is) and is not
- * falling (no lower at the last whole cycle than at the first of those): a slow drain never settles and fails. No cycle there (the
- * run ended before the tail did): no settled level, and the guard fails.
+ * falling: a slow drain never settles and fails. Falling is judged at the same place of the stock's repeat (stockDiffRepeat): where the
+ * change of the stock from cycle to cycle repeats every r cycles over the cycles read, the stock at the last whole cycle is compared
+ * with the stock r cycles before it, so a sawtooth that has recovered holds and one that drains a little in each repeat fails, at
+ * whatever place of the sawtooth the cycles read start and end. No repeat seen: no lower at the last whole cycle than at the first
+ * of those. No cycle there (the run ended before the tail did): no settled level, and the guard fails.
  * @param {RunRecord} run
  * @param {{from: number, ticks: number}} tail
  * @param {number} lowest the lowest output stock at any tick of the baseline's whole cycles
- * @returns {{from: number, t: number[], stock: number[], low: number[], settled: null | {from: number, lowest: number, last: number, falling: boolean, holds: boolean}}}
+ * @returns {{from: number, t: number[], stock: number[], low: number[], settled: null | {from: number, lowest: number, last: number, falling: boolean, holds: boolean, repeat_cycles?: number}}}
  */
 function judgeStockAfterTail(run, tail, lowest) {
     const rows = list(run.series?.cycles).filter(row => row.t >= tail.from && row.s !== undefined);
@@ -194,8 +197,40 @@ function judgeStockAfterTail(run, tail, lowest) {
     const kept = {from: tail.from, t: rows.map(row => row.t), stock: totals, low: lows};
     if (first < 0) return {...kept, settled: null};
     const read = lows.slice(first), level = Math.min(...read);
-    const falling = totals[totals.length - 1] < totals[first];
-    return {...kept, settled: {from: rows[first].t, lowest: level, last: totals[totals.length - 1], falling, holds: level >= lowest && !falling}};
+    const last = totals.length - 1;
+    const repeat = stockDiffRepeat(totals, first);
+    const falling = repeat !== null ? totals[last] < totals[last - repeat] : totals[last] < totals[first];
+    return {...kept, settled: {from: rows[first].t, lowest: level, last: totals[last], falling, holds: level >= lowest && !falling,
+        ...(repeat !== null && repeat > 1 && {repeat_cycles: repeat})}};
+}
+
+/**
+ * The smallest number r of whole clock cycles after which the change of the output stock from one cycle to the next
+ * (`totals[i + 1] - totals[i]`) is the same again, seen at least twice in the tail (2 x r changes or fewer) and over every cycle
+ * read (`first` to the last). Then the change over one repeat (`totals[k + r] - totals[k]`) is the same at every place k of it:
+ * none for a stock that repeats exactly, more for a sawtooth that climbs, less for one that drains, wherever the cycles read start
+ * and end. A repeat longer than half the cycles read is checked over the last 2 x r changes of the tail (which hold all the cycles
+ * read), so a long sawtooth is seen twice. Null where the cycles read are fewer than two, or where no repeat is seen twice.
+ * @param {number[]} totals the total output stock at each whole cycle of the tail, the oldest first
+ * @param {number} first the place in `totals` of the first cycle read
+ * @returns {number | null}
+ */
+function stockDiffRepeat(totals, first) {
+    if (totals.length - first < 2) return null;
+    const diffs = totals.slice(1).map((value, i) => value - totals[i]);
+    const m = diffs.length;
+    for (let r = 1; 2 * r <= m; r++) {
+        const start = Math.min(first, m - 2 * r);
+        let same = true;
+        for (let i = start; i + r < m; i++) {
+            if (Math.abs(diffs[i] - diffs[i + r]) >= 1e-9) {
+                same = false;
+                break;
+            }
+        }
+        if (same) return r;
+    }
+    return null;
 }
 
 /**
