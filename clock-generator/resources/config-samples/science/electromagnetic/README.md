@@ -66,7 +66,7 @@ The config comes from the scaffold by blueprint import. Eight inserters feed the
 The clock controls the 32 inserters that serve the plants. Each of the four terminal lanes ends at a loader and an infinity chest.
 
 The scaffold uses the Factorio 2.1.24 blueprint version. The scaffold omits the source blueprint's old circuit conditions and wires.
-The simulator selects Takt Batches with a 352-tick window cycle and 1,800 wakeups a minute for 480 packs a second.
+The generator recommends Takt Batches with a 352-tick window cycle and 1,800 wakeups a minute for 480 packs a second.
 
 Factorio 2.1.24 recorded 704 packs on each terminal lane in all 11 window cycles.
 The game recorded no lost swings or blocked hands. The trailing-minute protocol measured 28,160 of 28,160 packs over ten whole window cycles.
