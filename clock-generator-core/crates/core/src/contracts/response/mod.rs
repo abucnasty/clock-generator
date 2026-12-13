@@ -357,7 +357,3 @@ pub fn refused(reason: impl Into<String>, panic: bool) -> String {
 pub(crate) fn phase_crossings_text(rows: Value) -> String {
     serde_json::json!({"ok": true, "phase_crossings": rows}).to_string()
 }
-
-pub(crate) fn phase_merger_text(outcome: crate::phase_crossings::MergerOutcome) -> String {
-    serde_json::json!({"ok": true, "phase_merger": outcome}).to_string()
-}

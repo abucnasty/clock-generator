@@ -277,7 +277,6 @@ pub(super) fn full_output_chests(world: &World, outputs: &[usize], labels: &Labe
 pub enum ClockResult {
     Run(RunOutcome),
     PhaseCrossings(Value),
-    PhaseMerger(crate::phase_crossings::MergerOutcome),
 }
 
 /// The output cycle plan of a run as a caller reads it

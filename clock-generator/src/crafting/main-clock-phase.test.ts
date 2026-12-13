@@ -85,23 +85,6 @@ describe("shared main-clock phase composition", () => {
         }
     });
 
-    it("keeps the phase-zero position when a fractional proof window ends on the counter wrap", () => {
-        const ranges = new Map(windows).set("inserter:10", [OpenRange.from(133, 144)]);
-        // With two ticks of latency, the upper bound lands at (144 + 494 + 2) * 3 = 3 * 640.
-        const shifted = buildAsBuiltConfig(auto, ranges, 640 / 3, undefined, "built", 494, {
-            window_cycle_ticks: 640, scale: 3,
-        });
-        expect(clocked(shifted, 10).ranges).toContainEqual({ start: 0, end: 0 });
-    });
-
-    it("keeps a fractional clock installed when its window contains no physical counter position", () => {
-        const ranges = new Map(windows).set("inserter:10", [OpenRange.from(133.1, 133.2)]);
-        const shifted = buildAsBuiltConfig(auto, ranges, 640 / 3, undefined, "built", 494, {
-            window_cycle_ticks: 640, scale: 3,
-        });
-        expect(clocked(shifted, 10).ranges).toEqual([{ start: 640 / 3, end: 640 / 3 }]);
-    });
-
     it("keeps a relative single-group margin shift local and leaves canonical red unchanged", () => {
         const moved = new Map(windows);
         const key = (ranges: OpenRange[]) => JSON.stringify(ranges.map(range => [range.start_inclusive, range.end_inclusive]));
@@ -216,27 +199,27 @@ describe("shared main-clock phase composition", () => {
     });
 
     it.each([
-        ["empty", []],
-        ["truncated", { holds: true, proven: true, phases_checked: 1, unresolved_phases: 0, merged_phases: 0, ticks: 40, simulated_ticks: 40 }],
-    ] as const)("reports simulator failure for %s phase-proof data", (_name, answer) => {
-        const spy = vi.spyOn(backend, "runObservation").mockReturnValue(answer);
+        ["empty", [], "Malformed simulator start-phase proof crossings."],
+        ["truncated", [{ tick: 0, key: "first", dropped: 0, exports: [] }], "The simulator stopped before a phase crossing was resolved."],
+    ] as const)("reports simulator failure for %s phase-crossing data", (_name, rows, message) => {
+        const spy = vi.spyOn(backend, "runObservation").mockReturnValue(rows);
         try {
-            expect(() => exhaustiveStartPhases(derived, windows, 40, quiet)).toThrow(expect.objectContaining({
-                constructor: SimulatorExecutionError, message: "Malformed simulator start-phase proof outcome.",
-            }));
+            expect(() => exhaustiveStartPhases(derived, windows, 40, quiet)).toThrow(expect.objectContaining({ constructor: SimulatorExecutionError, message }));
             expect(spy).toHaveBeenCalled();
         } finally { spy.mockRestore(); }
     });
 
-    it("checks offsets from one canonical cold build with all composed main predicates", () => {
-        const spy = vi.spyOn(crossing, "mergeStartPhases");
+    it("uses the same composed phase in exhaustive cold builds and retains the complete future-control alignment", () => {
+        const original = crossing.phaseCrossings, observed: Config[] = [];
+        const spy = vi.spyOn(crossing, "phaseCrossings").mockImplementation((config, ...args) => {
+            observed.push(config); return original(config, ...args);
+        });
         try {
             const result = exhaustiveStartPhases(derived, windows, 40, quiet);
             expect(result).not.toBeNull();
-            expect(spy).toHaveBeenCalledTimes(1);
+            expect(observed.length).toBeGreaterThan(1);
             const canonical = buildAsBuiltConfig(derived, windows, 40);
-            const main = controlsOf(canonical).filter(row => row.control?.mode === "CLOCKED").map(row => `inserter:${row.id}`);
-            expect(spy).toHaveBeenCalledWith(canonical, {}, expect.objectContaining({ counter_ticks: 40, rotated_ids: main }), false);
+            observed.forEach((config, offset) => assertTranslated(canonical, config, 40, offset));
         } finally { spy.mockRestore(); }
     });
 });

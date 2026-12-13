@@ -160,45 +160,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_start_phase_merger_is_a_run_job_request() {
-        let fixture: serde_json::Value = serde_json::from_str(include_str!(
-            "../../core/tests/fixtures/fractional-loss.json"
-        )).unwrap();
-        let data = serde_json::from_str(include_str!(
-            "../../../../clock-generator/resources/data-filtered.json"
-        )).unwrap();
-        let mut options = serde_json::json!({
-            "cold_start": true,
-            "exact_window_cycle": {"numerator": 105, "denominator": 4},
-            "phase_merger": {
-                "counter_ticks": 105, "bin_ticks": 105, "max_crossings": 1, "circuit_latency": 2,
-                "output_ids": ["inserter:2"], "rotated_ids": ["inserter:1", "inserter:2"],
-                "can_merge": false, "expected_per_bin": 0, "tolerance": 1000, "stride_window_cycles": 4
-            }
-        });
-        let encode = |options: &serde_json::Value| serde_json::json!({
-            "config": fixture["config"].to_string(), "options": options.to_string(), "members": {}
-        }).to_string();
-        let request = encode(&options);
-        let mut session = Session::new(data, engine::config::RadiusTable::builtin());
-        let single = run_one(&mut session, &request);
-        let answer: serde_json::Value = serde_json::from_str(&single).unwrap();
-        assert_eq!(answer["ok"], true, "{single}");
-        assert_eq!(answer["phase_merger"]["phases_checked"], 105);
-        assert_eq!(answer["phase_merger"]["merged_phases"], 0);
-        assert!(engine::codec::same_answer(
-            &run_batch(&mut session, &[request], 2).answers[0], &single
-        ));
-        options["phase_merger"]["counter_ticks"] = serde_json::json!(0);
-        let malformed = encode(&options);
-        let refusal = run_one(&mut session, &malformed);
-        assert!(refusal.contains("invalid batch crossing or production range"), "{refusal}");
-        assert!(engine::codec::same_answer(
-            &run_batch(&mut session, &[malformed], 2).answers[0], &refusal
-        ));
-    }
-
-    #[test]
     fn each_on_threads_keeps_the_order_at_every_count() {
         let items: Vec<u64> = (0..37).collect();
         for threads in [1, 2, 3, 8, 64] {
