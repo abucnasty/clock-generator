@@ -273,11 +273,12 @@ async function primaryOf(config: Config, streamLogs = false, request = send) {
     return completed as PrimaryCompletedResponse;
 }
 
+// Advanced Circuit and the metered Utility Science build keep their earlier clocks to preserve shared-copy recovery time.
 const selectedClockSamples = [
-    ['accumulator', () => ConfigSchema.parse(JSON.parse(accumulatorSample)), 'coordinated_sources'],
-    ['Coordinated Sources', () => ConfigSchema.parse(JSON.parse(advancedCircuitSample)), 'coordinated_sources'],
-    ['Region Layer', () => ConfigSchema.parse(JSON.parse(utilityMeteredSample)), 'coordinated_sources_region'],
-    ['planned whole tick', () => ConfigSchema.parse(JSON.parse(electricFurnaceSample)), 'takt_batches_observed'],
+    ['accumulator', () => ConfigSchema.parse(JSON.parse(accumulatorSample)), 'coordinated_sources', true],
+    ['Coordinated Sources', () => ConfigSchema.parse(JSON.parse(advancedCircuitSample)), 'coordinated_sources', false],
+    ['Region Layer', () => ConfigSchema.parse(JSON.parse(utilityMeteredSample)), 'coordinated_sources_region', false],
+    ['planned whole tick', () => ConfigSchema.parse(JSON.parse(electricFurnaceSample)), 'takt_batches_observed', true],
     ['phase-shifted batch', () => ConfigSchema.parse({
         setpoint: { item: 'iron-gear-wheel', items_per_second: 5, copies: 1 },
         machines: [{ id: 1, prototype: 'assembling-machine-3', recipe: 'iron-gear-wheel', crafting_speed: 3.125, productivity: 0 }],
@@ -288,10 +289,10 @@ const selectedClockSamples = [
         belts: [{ id: 1, type: 'turbo-transport-belt',
             lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 3 }, { ingredient: '', stack_size: 3 }] }],
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: 'iron-plate', request_count: 100 }] }],
-    }), 'phase_shifted_batch'],
+    }), 'phase_shifted_batch', true],
 ] as const;
 
-it.each(selectedClockSamples)('rebuilds the CLI selection in a fresh worker for %s', async (_name, configOf, selectedId) => {
+it.each(selectedClockSamples)('rebuilds the CLI selection in a fresh worker for %s', async (_name, configOf, selectedId, tightens) => {
     const config = configOf();
     const { results: [generation] } = await generate(config, coreAssets);
     const { selected } = generation.at(-1) as { selected: string };
@@ -325,7 +326,11 @@ it.each(selectedClockSamples)('rebuilds the CLI selection in a fresh worker for 
     })();
     expect(rebuilt).toMatchObject({ id: expected.id, clockWindows: expected.result.clock_windows,
         assessment: { wake_ups_per_minute: expected.assessment.wake_ups_per_minute } });
-    expect(rebuilt.assessment.wake_ups_per_minute!).toBeLessThan(before.assessment.wake_ups_per_minute!);
+    if (tightens) {
+        expect(rebuilt.assessment.wake_ups_per_minute!).toBeLessThan(before.assessment.wake_ups_per_minute!);
+    } else {
+        expect(tightened).toBeNull();
+    }
     await fresh({ type: 'core-end' });
 }, 240_000);
 
