@@ -196,12 +196,6 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
         return Err("copies trace: request the copies member".into());
     }
     let o = input.options;
-    if let Some(request) = &o.phase_merger {
-        request.validate()?;
-        if o.cold_start != Some(true) || o.phase_crossings.is_some() || input.copies.is_some() {
-            return Err("start phase proof: the batch requires one configured build".into());
-        }
-    }
     let planning = o.cold_start != Some(true);
     // `keep_output_buffers` acts on the planned build only (unclocked-run.ts 823, 1112), which a cold run leaves: no run
     // asks it there, so it stays unproven and refused
@@ -788,15 +782,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     // state is keyed; a repeat stops it where the full warm-up's state stands
     reset_clocks(&mut world, true, counter_runs_through, &latencies);
     if let Some(request) = &o.phase_crossings {
-        #[cfg(test)]
-        tell("phase_start", &world);
         return crate::phase_crossings::record(world, &labels, request).map(ClockResult::PhaseCrossings);
-    }
-    if let Some(request) = &o.phase_merger {
-        let exported = crate::export::exported_items(&build.plan_build(), &request.output_ids);
-        let watched = crate::export::watched(input.data, exported, &labels);
-        return crate::phase_crossings::merge(world, &labels, request, &watched)
-            .map(ClockResult::PhaseMerger);
     }
     let settled = if judge_settled_fluid {
         let mut cold = match before_fill {
@@ -1585,114 +1571,6 @@ mod tests {
         assert_eq!(recording["ticks_before_recording"].as_f64(), Some(720.0));
         assert_eq!(recording["requested_ticks"].as_f64(), Some(240.0));
         assert_eq!(recording["end_tick"].as_f64(), Some(240.0));
-    }
-
-    #[test]
-    fn phase_crossings_measure_local_ticks_after_fill() {
-        let mut world = crate::world::tests::belt_machine("iron-gear-wheel", 16);
-        let labels = config::Labels {
-            inserters: vec![("inserter:1".into(), 1), ("inserter:2".into(), 2)],
-            ..Default::default()
-        };
-        fill(&mut world, &labels, &[true, false], 1).unwrap();
-        assert!(world.tick > 0);
-        // A prior export is already in the cumulative counter at the start of the proof.
-        world.inserters[1].items_dropped = 16.0;
-        let request = crate::phase_crossings::Request {
-            offset: 0,
-            bin_ticks: 1,
-            max_crossings: 2,
-            circuit_latency: 2,
-            output_ids: vec!["inserter:2".into()],
-            exports: vec![vec!["inserter:2".into()]],
-            known: Default::default(),
-        };
-        let rows = crate::phase_crossings::record(world, &labels, &request).unwrap();
-        assert_eq!(rows.as_array().unwrap().len(), 3);
-        for (tick, row) in rows.as_array().unwrap().iter().enumerate() {
-            assert_eq!(row["tick"], tick);
-            assert!(row["key"].as_str().unwrap().starts_with(&format!("{}:", 2 - tick)));
-        }
-        assert_eq!(rows[0]["dropped"], 0.0);
-        assert_eq!(rows[0]["exports"][0], 0.0);
-    }
-
-    #[test]
-    fn phase_snapshot_matches_independently_built_rotations() {
-        use crate::phase_crossings::{MergerRequest, Request, Rotations};
-        use serde::Deserialize;
-
-        #[derive(Deserialize)]
-        struct Fixture {
-            name: String,
-            fill_start: bool,
-            configs: Vec<String>,
-            rotated_ids: Vec<String>,
-            output_ids: Vec<String>,
-        }
-
-        // A guarded witness passes the requests built by buildAsBuiltConfig for each configured sample.
-        let Some(path) = std::env::var_os("CLOCK_PHASE_SNAPSHOT_FIXTURES") else { return };
-        let fixtures: Vec<Fixture> = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-        assert!(!fixtures.is_empty());
-        let radius = RadiusTable::builtin();
-        let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
-        for fixture in fixtures {
-            let config = config::parse_config(&fixture.configs[0]).unwrap();
-            let build = config::build_of(&config, &data).unwrap();
-            let (_, labels) = config::world_of(&build, &data, &radius, false).unwrap();
-            let period = fixture.configs.len() as i64;
-            let make_options = |offset| RunOptions {
-                cold_start: Some(true),
-                fill_start: Some(fixture.fill_start),
-                factorio_states: Some(false),
-                phase_crossings: Some(Request {
-                    offset, bin_ticks: period, max_crossings: 3, circuit_latency: 2,
-                    output_ids: fixture.output_ids.clone(), exports: vec![], known: Default::default(),
-                }),
-                ..Default::default()
-            };
-            let options = make_options(0);
-            let input = RunInput { config: &config, options: &options, data: &data, radius: &radius,
-                prepared: None, loss_series: false, members: Members::default(), copies: None };
-            let prepared = super::super::prepare::prepared(&input).unwrap();
-            let input = RunInput { prepared: Some(&prepared), ..input };
-            let mut snapshot = None;
-            clock_run(&input, Some(&mut |stage, world| {
-                if stage == "phase_start" {
-                    snapshot = Some(world.clone());
-                }
-            })).unwrap();
-            let snapshot = snapshot.unwrap();
-            assert_eq!(snapshot.tick > 0, fixture.fill_start);
-            let rotations = Rotations::new(&snapshot, &labels, &MergerRequest {
-                counter_ticks: period, bin_ticks: period, max_crossings: 3, circuit_latency: 2,
-                output_ids: fixture.output_ids.clone(), rotated_ids: fixture.rotated_ids,
-                can_merge: false, expected_per_bin: 0.0, tolerance: 0.0, stride_window_cycles: 1.0,
-            }).unwrap();
-            for (offset, config) in fixture.configs.iter().enumerate() {
-                let config = config::parse_config(config).unwrap();
-                let options = make_options(offset as i64);
-                let input = RunInput { config: &config, options: &options, ..input };
-                let shifted = rotations.phase(&snapshot, offset as i64);
-                let ClockResult::PhaseCrossings(expected) = clock_run(&input, Some(&mut |stage, world| {
-                    if stage == "phase_start" {
-                        assert_eq!(world.tick, snapshot.tick, "prepared tick at offset {offset}");
-                        for (actual, independent) in installed(&shifted).zip(installed(world)) {
-                            assert_eq!(actual.decider_build_order, independent.decider_build_order);
-                            for tick in snapshot.tick..snapshot.tick + period + 2 {
-                                assert_eq!(actual.enabled_in(tick, 0), independent.enabled_in(tick, 0),
-                                    "{}: offset {offset}, tick {tick}", fixture.name);
-                            }
-                        }
-                    }
-                })).unwrap() else { panic!("expected independently built crossings") };
-                let actual = crate::phase_crossings::record(shifted, &labels, options.phase_crossings.as_ref().unwrap()).unwrap();
-                assert!(actual == expected, "{} offset {offset}: crossing rows differ at {:?}",
-                    fixture.name, actual.as_array().unwrap().iter().zip(expected.as_array().unwrap()).position(|(a, b)| a != b));
-            }
-            eprintln!("{}: {period} offsets, exact control answers, crossing keys, ticks and drops from snapshot tick {}", fixture.name, snapshot.tick);
-        }
     }
 
     #[test]

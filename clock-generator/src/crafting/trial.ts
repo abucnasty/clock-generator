@@ -1,6 +1,6 @@
 import type { InserterTimetableRecord } from "./timetable";
-import { mergeStartPhases } from "./plan/phase-crossings";
-import { wholeBounds, windowCycleTicks, type SubtickWindowCycle, type WindowCycle } from "../common/subtick-window-cycle";
+import { phaseCrossings } from "./plan/phase-crossings";
+import { windowCycleTicks, type SubtickWindowCycle, type WindowCycle } from "../common/subtick-window-cycle";
 import type { Ratio } from "../entities/traits/ratio";
 import assert from "../common/assert";
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from "./sequence/cycle/target-ends";
@@ -21,6 +21,7 @@ import { canonicalKey, currentRunMemo, withOwnStabilityCheck } from "./plan/run-
 import { ConfirmationCut, confirmationCutOf } from "./confirmation-cut";
 import { beginPrefetchedRuns, historiesAskedAtOnce, orbitJudgingOn, withMembersUnread } from "./plan/run-backend";
 import { wholeCounterOf } from "./plan/clock-window-cycle-limit";
+import { SimulatorExecutionError } from "./plan/core-check";
 import { assessTargetProduction, TargetProduction } from "./target-production";
 import { TARGET_RATE_TOLERANCE } from "./rank";
 import { BlueprintGenerationResult, BuildRun, FractionalSwings, LCM_STABILITY_TOLERANCE, SIMULATION_BUDGET_TICKS, RunOptions, fractionalSwingsOf, SimulationStabilityCheck, TrialRun, alwaysEnabledByConfig, checkedClock, clockOfPlan, measureSampledStart, unclockedRun, provenRepeatBin, runBuild, seamOptionsOf, trialRunOf, withInserterClocks } from "./plan/unclocked-run";
@@ -33,7 +34,7 @@ import { canonicalVerificationJson } from "./verification-signature";
 import { DeciderOrder, deciderBuildOrder, reversedDeciderOrder } from "./decider-order";
 import { withChestDrillWindows } from "./chest-drill-windows";
 import type { FullOutputChest } from "./full-output-chests";
-import { ExportedItem, ExportShortfall, exportShortfallsOfRun, exportedItemsOf } from "./export-delivery";
+import { ExportedItem, ExportShortfall, exportShortfallOfBins, exportShortfallsOfRun, exportedItemsOf } from "./export-delivery";
 import { ResultsTaken, resultsTakenOf } from "./results-taken";
 import { ExhaustPlan, resultLossTrialOf } from "./exhaust";
 import { excessLossOf } from "./random-margins";
@@ -44,7 +45,7 @@ import { WakeUpsFromStarts, hasStockTheClockDoesNotSet, wakeUpsFromStarts } from
 import type { ClockSharedLaneLoss } from "./shared-lane-verdict";
 import { makerLogOn, timedCheck } from "./maker-log";
 import { runOfOneCopyForLog } from "./one-copy-log";
-import { withTickPurpose } from "./tick-ledger";
+import { beginTickLoop, withTickPurpose } from "./tick-ledger";
 
 /**
  * Number of clock start offsets the as-built check tries. Depending on how the clock lines up with the
@@ -1070,11 +1071,9 @@ export function exhaustiveStartPhases(
     report?: (checked: number, total: number) => void,
     /** How the clock's runs plan, as the clock was planned (`fractionalSwingsOf`) */
     swings: FractionalSwings = {},
-    fill_start = false,
 ): ExhaustiveStartPhasesOutcome | null {
-    // A p/q-tick window cycle has p distinct starts on its physical counter.
-    const counter = wholeCounterOf(window_cycle_ticks, swings.exact_window_cycle);
-    const counter_ticks = counter?.window_cycle_ticks ?? window_cycle_ticks;
+    // under whole-counter checks a p/q-tick window cycle's phases are those of its counter's p ticks
+    const counter_ticks = wholeCounterOf(window_cycle_ticks, swings.exact_window_cycle)?.window_cycle_ticks ?? window_cycle_ticks;
     if (!Number.isInteger(counter_ticks)) {
         return null;
     }
@@ -1090,30 +1089,118 @@ export function exhaustiveStartPhases(
     if (base.stability_check.fluid_balance !== undefined) {
         return exhaustiveFluidStartPhases(config, decider_windows, window_cycle_ticks, counter_ticks, quiet, report, swings);
     }
-    const snapshot_config = counter === null ? as_built
-        : buildAsBuiltConfig(config, decider_windows, window_cycle_ticks, undefined, "built", 0, counter);
     const stride_window_cycles = proof_bin.ticks / window_cycle_ticks;
+    // the belts with a consumption rate are held to what their consumers take, in the bins the output is
     const registry = base.entity_registry, target = targetItemOf(config.setpoint);
-    const output_ids = targetMachinesOf(target, registry)
-        .flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id));
-    // Main counter controls are installed with circuit latency. Own fuel clocks are installed without it,
-    // even when their modulus equals the main clock's.
-    const mainClock = (control: EnableControlOverrideConfig | undefined) =>
-        control?.mode === "CLOCKED" && control.latency_ticks === CIRCUIT_LATENCY_TICKS;
-    const rotated_ids = [
-        ...snapshot_config.inserters.flatMap((inserter, index) => mainClock(inserter.overrides?.enable_control) ?
-            [EntityId.forInserter(inserter.id ?? index + 1).id] : []),
-        ...(snapshot_config.drills?.configs ?? []).flatMap(drill => mainClock(drill.overrides?.enable_control) ?
-            [EntityId.forDrill(drill.id).id] : []),
-    ];
-    // A crossing only aligns the future controls of two starts when they share the whole-tick main counter.
+    const output_ids = new Set(targetMachinesOf(target, registry)
+        .flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
+    const exported = exportedItemsOf(registry, output_ids);
+    // at a crossing of one phase's run a fuel clock of its own modulus stands elsewhere than at another's, so only
+    // a build whose clocks all share the window cycle merges phases into one another's orbits
     const can_merge = stride_window_cycles === 1 && !Array.from(base.inserter_clocks.values()).some(clock => clock.own_clock);
-    const outcome = mergeStartPhases(snapshot_config, swings, {
-        counter_ticks, bin_ticks: proof_bin.ticks, max_crossings: PHASE_PROOF_CAP_CROSSINGS, output_ids: [...new Set(output_ids)], rotated_ids,
-        can_merge, expected_per_bin: base.total_expected_output * stride_window_cycles,
-        tolerance: LCM_STABILITY_TOLERANCE * stride_window_cycles, stride_window_cycles,
-    }, fill_start);
-    report?.(outcome.phases_checked, counter_ticks);
+    const expected_per_bin = base.total_expected_output * stride_window_cycles;
+    const tolerance = LCM_STABILITY_TOLERANCE * stride_window_cycles;
+
+    const orbit_of = new Map<string, number>();
+    const orbit_holds: boolean[] = [];
+    const outcome: ExhaustiveStartPhasesOutcome = {
+        holds: true, phases_checked: 0, proven: true, unresolved_phases: 0, merged_phases: 0, ticks: 0,
+    };
+
+    for (let offset = 0; offset < counter_ticks && outcome.holds; offset++) {
+        const rotated_config = offset === 0 ? as_built : buildAsBuiltConfig(config, decider_windows, window_cycle_ticks, undefined, "built", offset);
+        const rows = phaseCrossings(rotated_config, swings, offset, proof_bin.ticks, PHASE_PROOF_CAP_CROSSINGS,
+            output_ids, exported, can_merge ? orbit_of.keys() : []);
+        let current = rows[0];
+        const now = () => current.tick;
+        const dropped = () => current.dropped;
+        const exported_drops = () => current.exports;
+        const exports_at: number[][] = [];
+        // the exports that fell short in the bins `from` on (a cumulative count at each crossing, ending with `last`)
+        const exports_short = (from: number, last: number[], proven: boolean) => exported.some((it, at) => {
+            const counts = exports_at.slice(from).map(counted => counted[at]).concat(last[at]);
+            const delivered = counts.slice(1).map((count, index) => count - counts[index]);
+            return delivered.length > 0 && exportShortfallOfBins(it, delivered, proof_bin.ticks, proven) !== null;
+        });
+        // the phase's run, from the cold build's tick 0
+        const ledger = beginTickLoop("phase_proof", now);
+
+        // the rotated windows enable at tick t what the unrotated enable at t - offset, so the unrotated clock's
+        // phase 0 falls on the local ticks offset, offset + bin, ...: the crossings every phase's states compare at
+        const own_crossing = new Map<string, number>();
+        const keys_of_run: string[] = [];
+        const drops_at: number[] = [];
+        let run_holds: boolean | null = null;
+        let run_output: number | null = null;
+        let run_target: TargetProduction | undefined;
+        let run_proven = true;
+        for (let crossing = 0; run_holds === null; crossing++) {
+            current = rows[crossing];
+            if (!current) throw new SimulatorExecutionError("The simulator stopped before a phase crossing was resolved.");
+            const key = current.key;
+            const earlier = own_crossing.get(key);
+            if (earlier !== undefined) {
+                // the run's own cycle: the bins from `earlier` repeat forever
+                const cycle = drops_at.slice(earlier + 1).concat(dropped()).map((drops, index, all) =>
+                    drops - (index === 0 ? drops_at[earlier] : all[index - 1]));
+                // under the strict amount the cycle's total must not fall short either, and its mean is not rounded
+                const total = dropped() - drops_at[earlier];
+                const mean = total / (cycle.length * stride_window_cycles);
+                run_target = assessTargetProduction({ total, expected_total: expected_per_bin * cycle.length,
+                    output_items_per_window_cycle: mean }, true);
+                run_holds = cycle.every(items => Math.abs(items - expected_per_bin) <= tolerance)
+                    && run_target.valid
+                    && !exports_short(earlier, exported_drops(), true);
+                run_output = mean;
+                break;
+            }
+            const orbit = can_merge ? orbit_of.get(key) : undefined;
+            if (orbit !== undefined) {
+                run_holds = orbit_holds[orbit];
+                outcome.merged_phases++;
+                break;
+            }
+            if (crossing >= PHASE_PROOF_CAP_CROSSINGS) {
+                // unresolved: judged on its last bin, a sample as the shifted runs of the sampled check are
+                const last_bin = dropped() - drops_at[drops_at.length - 1];
+                run_target = assessTargetProduction({ total: last_bin, expected_total: expected_per_bin,
+                    output_items_per_window_cycle: last_bin / stride_window_cycles }, false);
+                run_holds = run_target.valid && Math.abs(last_bin - expected_per_bin) <= tolerance
+                    && !exports_short(exports_at.length - 1, exported_drops(), false);
+                run_output = last_bin / stride_window_cycles;
+                run_proven = false;
+                outcome.unresolved_phases++;
+                break;
+            }
+            own_crossing.set(key, crossing);
+            keys_of_run.push(key);
+            drops_at.push(dropped());
+            exports_at.push(exported_drops());
+        }
+        // only an orbit that held is one a later phase may inherit (a failed one ends the check in any case)
+        if (can_merge && run_proven && run_holds) {
+            const orbit_id = orbit_holds.push(run_holds!) - 1;
+            for (const key of keys_of_run) {
+                orbit_of.set(key, orbit_id);
+            }
+        }
+        outcome.ticks += now();
+        ledger?.close();
+        outcome.phases_checked++;
+        outcome.proven &&= run_proven;
+        report?.(outcome.phases_checked, counter_ticks);
+        if (run_holds === false) {
+            outcome.holds = false;
+            outcome.failed_start_offset = offset;
+            if (run_output !== null) {
+                outcome.failed_output_items = run_output;
+            }
+            if (run_target !== undefined) {
+                outcome.failed_target_production = run_target;
+                outcome.failed_output_basis = run_proven || stride_window_cycles > 1 ? "long-run mean" : "one period";
+            }
+        }
+    }
     logger.log(`Exhaustive start phases: ${outcome.phases_checked} of ${counter_ticks} checked, ${outcome.merged_phases} merged into earlier orbits, `
         + `${outcome.unresolved_phases} unresolved, ${outcome.ticks} ticks${outcome.holds ? "" : `, failed at offset ${outcome.failed_start_offset}`}`);
     return outcome;
@@ -2007,8 +2094,6 @@ export function buildAsBuiltConfig(
     decider_order: DeciderOrder = "built",
     /** Applied after composing non-own predicates, before circuit latency; installation order stays canonical. */
     main_clock_shift: number = 0,
-    /** A proof's physical counter, when the shift is a whole tick on a fractional window cycle. */
-    exact_counter?: SubtickWindowCycle,
 ): Config {
     const windows = new Map<string, EnableControlRange[]>();
     const entity_registry = createEntityRegistryFromConfig(config);
@@ -2017,29 +2102,12 @@ export function buildAsBuiltConfig(
     const clocked = withInserterClocks(decider_windows, inserter_clocks, window_cycle_ticks);
     const wired = wiring?.resolve(clocked, inserter_clocks);
     assert(Number.isFinite(main_clock_shift), "The main clock shift must be finite");
-    assert(exact_counter === undefined || Number.isInteger(main_clock_shift), "A physical counter start shift must be a whole tick");
     // a shift inside the window cycle is used as it is: adding and taking the window cycle again makes float noise on a fractional window cycle
     // (209 becomes 209.00000000000003), which drops the first tick of a rotated window
     const shift = main_clock_shift >= 0 && main_clock_shift < window_cycle_ticks ? main_clock_shift : ((main_clock_shift % window_cycle_ticks) + window_cycle_ticks) % window_cycle_ticks;
     for (const [key, ranges] of clocked) {
-        if (exact_counter === undefined) {
-            const shifted = shift === 0 ? ranges : rotateRanges(ranges, shift, window_cycle_ticks);
-            windows.set(key, shiftRangesForCircuitLatency(shifted, window_cycle_ticks));
-        } else {
-            const { window_cycle_ticks: modulus, scale } = exact_counter;
-            const positions = ranges.flatMap(range => {
-                const bounds = wholeBounds(Math.max(0, range.start_inclusive * scale),
-                    Math.min(modulus - 1, range.end_inclusive * scale));
-                return bounds === null ? [] : [OpenRange.from(...bounds)];
-            });
-            // A wrap exactly at the modulus opens phase zero, even where the decimal endpoint would round below it.
-            const counter_shift = ((main_clock_shift + CIRCUIT_LATENCY_TICKS) % modulus + modulus) % modulus;
-            const shifted = rotateRanges(positions, counter_shift * scale, modulus);
-            // Keep an installed clock with no enabled positions clocked, including during the fill.
-            windows.set(key, shifted.length === 0 && ranges.length > 0
-                ? [{ start: window_cycle_ticks, end: window_cycle_ticks }]
-                : shifted.map(range => ({ start: range.start_inclusive / scale, end: range.end_inclusive / scale })));
-        }
+        const shifted = shift === 0 ? ranges : rotateRanges(ranges, shift, window_cycle_ticks);
+        windows.set(key, shiftRangesForCircuitLatency(shifted, window_cycle_ticks));
     }
     // the order the blueprint builds the deciders in, which decides which of two windows that open together goes first
     const settled = new Map(Array.from(inserter_clocks, ([key, clock]) => [key, (clock.own_clock ? fuel_clocks?.get(key) : undefined) ?? clock] as const));
