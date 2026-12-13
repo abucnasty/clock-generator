@@ -12,6 +12,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ## [Unreleased]
 
 ### Added
+- samples: electromagnetic science at 480 packs a second with a Factorio 2.1.24 recording
 - ui: scrub Flow replay by tick and inspect entity details while the build fits the view
 - generation: offer clocks with timed outputs and supply inserters when other clocks fall short
 - generation: set a molten metal rate for connected melting and casting foundries

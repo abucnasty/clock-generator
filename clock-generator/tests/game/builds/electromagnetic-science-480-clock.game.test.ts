@@ -22,7 +22,7 @@ type ProbeInfo = {
     pieces: {entity: number; lines: {id: string; index: number; length: number}[]}[];
     terminals: string[];
     terminal_cycles: {tick: number; lanes: number[]; hands: number[]; dropped: number[]}[];
-    wait_ticks: number; chest_nonempty_ticks: number; full_output_ticks: number;
+    blocked_wait_hands: number; wait_ticks: number; chest_nonempty_ticks: number; full_output_ticks: number;
     put_ons?: [number, string, number, number, number][];
 };
 
@@ -131,7 +131,10 @@ test("electromagnetic science 480 scaffold and output belts", async context => {
     fs.writeFileSync(path.join(warm.directory, "summary.json"), JSON.stringify(summary, null, 2) + "\n");
     expect(items_per_second).toBe(EM480.rate);
     expect(runHolds(summary), JSON.stringify(summary)).toBe(true);
-    expect(warm.info.wait_ticks).toBe(0);
+    for (const {info} of [warm, staged]) {
+        expect(info.blocked_wait_hands, `${info.mode}: hands past free cadence`).toBe(0);
+        expect(info.wait_ticks, `${info.mode}: ticks past free cadence`).toBe(0);
+    }
     expect(warm.info.full_output_ticks).toBe(0);
     expect(warm.info.terminal_cycles).toHaveLength(11);
     for (const cycle of warm.info.terminal_cycles) {

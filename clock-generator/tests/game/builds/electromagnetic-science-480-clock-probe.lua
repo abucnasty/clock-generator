@@ -120,7 +120,8 @@ end
 
 info.terminals = {}
 for i, row in ipairs(terminals) do info.terminals[i] = row.id end
-info.wait_ticks, info.chest_nonempty_ticks, info.full_output_ticks = 0, 0, 0
+info.blocked_wait_hands, info.wait_ticks = 0, 0
+info.chest_nonempty_ticks, info.full_output_ticks = 0, 0
 info.put_ons, info.terminal_arrivals = {}, {}
 check(#outputs == 16 and #pieces == 90 and #terminals == 4, "incomplete output map")
 write_info()
@@ -147,6 +148,7 @@ local function observe()
     local last_t = -1
     local cycle = new_cycle()
     local seen, reached, held_before = {}, {}, {}
+    local first_drop_at = {}
     local next_id = 0
     local belt_log, arm_log = {}, {}
     local function flush()
@@ -165,8 +167,17 @@ local function observe()
             dropped[arm.line] = drop
             if t > 0 then
                 cycle.dropped[i] = cycle.dropped[i] + drop
-                if previous > 0 and count == 0 then cycle.hands[i] = cycle.hands[i] + 1 end
-                if status == defines.entity_status.waiting_for_space_in_destination then info.wait_ticks = info.wait_ticks + 1 end
+                -- A free hand drops at +0, +1, +2 and +4. The status can report waiting during those ticks.
+                if drop > 0 and not first_drop_at[i] then first_drop_at[i] = t end
+                if first_drop_at[i] then
+                    local elapsed = t - first_drop_at[i]
+                    if elapsed > 4 then info.wait_ticks = info.wait_ticks + 1 end
+                    if elapsed == 5 then info.blocked_wait_hands = info.blocked_wait_hands + 1 end
+                end
+                if previous > 0 and count == 0 then
+                    cycle.hands[i] = cycle.hands[i] + 1
+                    first_drop_at[i] = nil
+                end
             end
             local stack = arm.entity.held_stack
             local name = stack.valid_for_read and stack.name or ""

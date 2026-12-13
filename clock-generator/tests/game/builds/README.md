@@ -27,6 +27,13 @@ uses it. Setup, selective execution and artifact retention are in the [game veri
 - `iron-ore-voider-400-clock.game.test.ts`: the ore voider's recycler build, at exact speed and overbeaconed, 400 iron ore a second destroyed, an hour on the generated clock: what comes back is random, so the hour's mean is judged against the binomial's range, with the car never full, the target back after the ore is cut and after a backlog in the car, and the recycler's input watched while a stack of its result waits.
 - `electromagnetic-science-330-drained-end-clock.game.test.ts`: the electromagnetic science build (330 a second over 11 copies) on abucnasty's drained-end scaffold of one plant (`electromagnetic-science-330-drained-end.scaffold`, #458): the input line of accumulators and supercapacitors runs past the plant into a loader and a void chest, so it moves. The generated clock for the config as it is (Takt Batches with 3 output swings, 2,112 ticks, made for the dead-ended lanes the config states), steady state and a baseline, with no disturbance.
 
+- `electromagnetic-science-480-clock.game.test.ts` runs the generated Takt Batches clock on the sixteen-machine scaffold.
+  Factorio 2.1.24 recorded 704 packs on each of four terminal lanes in all 11 window cycles.
+  The controls pin holds the game summary and the selected clock's hash.
+  A hand counts as blocked when its drop span exceeds five ticks. A free hand drops at +0, +1, +2 and +4 ticks.
+  The capture of all 212 transport lines is held as evidence while the order of updates at lone underground exits is investigated.
+  Replay matched every stack on ticks 0–125 and 713–1,760. Four stacks first differed on tick 126.
+
 From `clock-generator/`, select a file or case:
 
 ```bash
