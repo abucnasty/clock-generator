@@ -40,6 +40,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: choose molten metal or stone as the setpoint for a lava foundry
 
 ### Changed
+- generation: drop long output swing clocks without counted wake-ups when a stable clock counts them
 - generation: shorter verified enable windows reduce inserter wake-ups on more builds
 - generation: skip output swing counts that overfill isolated turbo buffer belts
 - ui: pasted blueprints show when inserters drop onto or pick up from the ground
