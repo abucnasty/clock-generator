@@ -157,7 +157,7 @@ export function readSavedConfig(stored: string): ConfigFormData | null {
             }
             // forms saved before ids were renumbered on delete carry a UI-only `next_ids`; it is no longer used
             delete parsed.next_ids;
-            // the format is of the saved text, tested at the door (`readSavedBuild`, the worker's check); the form has none
+            // the format is of the saved text, tested at the door (`withSavedFormat`, the worker's check); the form has none
             delete parsed.format;
             if (typeof parsed.setpoint.items_per_second !== 'number' && !isRatePair(parsed.setpoint.items_per_second)) return null;
             return canonicalRate(parsed) as ConfigFormData;

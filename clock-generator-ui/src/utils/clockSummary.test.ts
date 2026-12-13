@@ -328,6 +328,7 @@ describe('statusOf: the one status the chip, the Status column and the full tabl
                 clock('a', { verdict: 'unstable', meets_target_rate: false, rate_off_target: -48 }), { kind: 'underproduces', text: 'Underproduces', detail: 'makes 192/s of 240/s' }],
             ['says that a clock whose verdict is unstable overproduces above the setpoint',
                 clock('a', { verdict: 'unstable', meets_target_rate: false, rate_off_target: 10 }), { kind: 'overproduces', text: 'Overproduces', detail: 'makes 250/s of 240/s' }],
+            ['is Stable for a rate less than half a hundredth off', clock('a', { rate_off_target: -0.004 }), { kind: 'stable', text: 'Stable' }],
             ['is Stable for a rounded clock that runs fast and meets the target, as for any clock that meets it',
                 clock('a', { rate_off_target: 0.24, runs_fast: 0.001 }), { kind: 'stable', text: 'Stable' }],
             ['says that a stable clock above the setpoint that does not meet the target overproduces',
