@@ -23,7 +23,7 @@ import { applyResearch } from "./apply-research";
 import * as assemble from "./assemble";
 import { geometryDataOf, worldDataOf } from "./assemble";
 import { decodeBlueprint } from "./decode";
-import { geometryOf } from "./geometry";
+import { beltPathOf, geometryOf, pickupPathOf } from "./geometry";
 import { importBlueprint, isPleaseCheck, NOTE_CODES, type ImportBuild, type ImportInputs, type ImportOutcome, type NoteCode } from "./index";
 import { drillsOf, pasteConfigOf, pasteSetpointOf, samePoint, settleAnswers, type Asked, type End, type Point, type Raw, type ReadFile, type ReadLane } from "./paste-clock/paste-clock-helpers";
 import { worldOf } from "./world";
@@ -2419,5 +2419,180 @@ describe("belt pickup positions along the path", () => {
         expect(build.questions).toEqual([]);
         expect(positions(build)).toEqual([undefined, undefined]);
         expect(ties(build)).toEqual([]);
+    });
+});
+
+describe("lane sharing proof on belt paths", () => {
+    const at = (entity_number: number, name: string, x: number, y: number, direction = 0, extra: Raw = {}) =>
+        ({ entity_number, name, position: { x, y }, direction, ...extra });
+    const belt = (n: number, x: number, y: number, direction = 4) => at(n, "turbo-transport-belt", x, y, direction);
+    const straight = (first: number, x: number, y: number, length: number) =>
+        Array.from({ length }, (_, i) => belt(first + i, x + i, y));
+    const gears = (n: number, x: number, y: number) => [
+        at(n, "stack-inserter", x, y + 1),
+        at(n + 1, "assembling-machine-3", x, y + 3, 0, { recipe: "iron-gear-wheel" }),
+    ];
+    const copyRow = (xs = [2.5, 8.5, 14.5]) => [
+        ...straight(1, 0.5, 0.5, 17),
+        ...xs.flatMap((x, i) => gears(30 + 10 * i, x, 0.5)),
+    ];
+    const shared = { value: "shared", basis: "blueprint" };
+    const perCopy = { value: "per_copy", basis: "blueprint" };
+    const defaultLane = { value: "shared", basis: "default" };
+    const pathOptions = { allowTailSideLoad: true, rejectSplitterOutput: true };
+    const sharingNotes = (build: ImportBuild) => build.notes.filter(n => n.code === "unread:sharing");
+    const sharingQuestions = (build: ImportBuild) => build.questions.filter(q => q.kind === "lane-sharing")
+        .map(q => q.subject.entity_number);
+    const textOf = (entities: Raw[]) => pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } });
+    const paste = (entities: Raw[], copies = 1, answers: Record<string, string> = {}) => buildOf(importBlueprint(
+        textOf(entities), { ...NO_RESEARCH, setpoint: { copies }, answers }, DATA), "lane sharing");
+    const geometryFor = (entities: Raw[]) => {
+        const decoded = decodeBlueprint(textOf(entities));
+        if (decoded.kind !== "blueprint") throw new Error("expected a blueprint");
+        const world = worldOf(decoded.entities, worldDataOf(DATA));
+        const geometry = geometryOf(world, decoded.entities, geometryDataOf(DATA));
+        const lineOf = (first: number) => geometry.lines.find(line => line.pieces.includes(first))!;
+        return { world, geometry, lineOf };
+    };
+    const sharing = (build: ImportBuild, piece: number) => {
+        const row = build.entities.find(e => e.entity_number === piece)?.row;
+        if (row?.list !== "belts") throw new Error(`missing belt row for ${piece}`);
+        return build.belts.find(b => b.id === row.id)!.lanes.map(l => l.sharing);
+    };
+
+    it("proves both lanes shared for three evenly spaced takers on one belt", () => {
+        const entities = copyRow();
+        const { geometry, lineOf } = geometryFor(entities);
+        expect(geometry.copy_offset.value).toEqual({ x: 6, y: 0 });
+        const build = paste(entities);
+        expect(sharing(build, 1)).toEqual(["shared", "shared"]);
+        expect(sharingNotes(build)).toEqual([]);
+        expect(lineOf(1).sharing).toEqual([shared, shared]);
+    });
+
+    const detached = [2.5, 8.5, 14.5].flatMap((x, i) => [
+        ...straight(60 + 10 * i, x - 1, 10.5, 3), ...gears(65 + 10 * i, x, 10.5),
+    ]);
+
+    it("proves both lanes per copy on three detached belts when a shared belt establishes the offset", () => {
+        const entities = [...copyRow(), ...detached];
+        const { geometry, lineOf } = geometryFor(entities);
+        expect(geometry.copy_offset.value).toEqual({ x: 6, y: 0 });
+        const build = paste(entities);
+        for (const first of [60, 70, 80]) {
+            expect(sharing(build, first)).toEqual(["per_copy", "per_copy"]);
+            expect(lineOf(first).sharing).toEqual([perCopy, perCopy]);
+        }
+        expect(sharingNotes(build)).toEqual([]);
+    });
+
+    it.each([
+        { name: "three unevenly spaced takers", entities: copyRow([1.5, 7.5, 14.5]), firsts: [1] },
+        { name: "three separate belts with one taker each", entities: detached, firsts: [60, 70, 80] },
+    ])("omits sharing with one copy and no offset for $name", ({ entities, firsts }) => {
+        expect(geometryFor(entities).geometry.copy_offset.value).toBeNull();
+        const build = paste(entities);
+        for (const first of firsts) expect(sharing(build, first)).toEqual([undefined, undefined]);
+        expect(sharingNotes(build)).toEqual([]);
+    });
+
+    it.each([["fed by", -0.5], ["feeding", 17.5]] as const)("keeps sharing unread on a path %s a splitter", (_, x) => {
+        const entities = [...copyRow(), at(90, "turbo-splitter", x, 1, 4)];
+        const { world, geometry, lineOf } = geometryFor(entities);
+        expect(geometry.copy_offset.value).toEqual({ x: 6, y: 0 });
+        expect(lineOf(1).sharing).toEqual(Array(2).fill({ value: "shared", basis: "unread" }));
+        expect(notesOf(paste(entities), "unread:sharing")).toEqual([1, 1]);
+        expect(beltPathOf(world, lineOf(1).pieces, pathOptions)).toBeNull();
+    });
+
+    const folded = [
+        belt(100, 0.5, 20.5), belt(101, 1.5, 20.5), belt(102, 2.5, 20.5), belt(103, 3.5, 20.5, 8),
+        belt(104, 3.5, 21.5, 12), belt(105, 2.5, 21.5, 12), belt(106, 1.5, 21.5, 12), belt(107, 0.5, 21.5, 12),
+        at(108, "stack-inserter", 1.5, 19.5, 8), at(109, "wooden-chest", 1.5, 18.5),
+        at(110, "stack-inserter", 2.5, 19.5, 8), at(111, "wooden-chest", 2.5, 18.5),
+        at(112, "stack-inserter", 2.5, 22.5), at(113, "wooden-chest", 2.5, 23.5),
+        at(114, "stack-inserter", 1.5, 22.5), at(115, "wooden-chest", 1.5, 23.5),
+    ];
+    const foldedCopies = (loop: boolean) => [
+        ...straight(1, 0.5, 0.5, 4), ...[1.5, 2.5].flatMap((x, i) => [
+            at(30 + 2 * i, "stack-inserter", x, 1.5), at(31 + 2 * i, "wooden-chest", x, 2.5),
+        ]),
+        ...folded.map(e => e.entity_number === 107 && loop ? { ...e, direction: 0 } : e),
+    ];
+
+    it.each([false, true])("proves the U-turn and keeps the closed loop unread (closed: %s)", loop => {
+        const entities = foldedCopies(loop);
+        const { world, geometry, lineOf } = geometryFor(entities);
+        const line = lineOf(100);
+        expect(geometry.copy_offset.value).toEqual({ x: 1, y: 0 });
+        expect(pickupPathOf(world, line) === null).toBe(loop);
+        const build = paste(entities, 1, {
+            "lane-item:1:1": "iron-plate", "lane-item:1:2": "iron-plate",
+            "lane-item:100:1": "iron-plate", "lane-item:100:2": "iron-plate",
+        });
+        expect(notesOf(build, "geometry:folded-lane-tie").sort((a, b) => a - b)).toEqual(loop ? [108, 110, 112, 114] : []);
+        expect(notesOf(build, "unread:sharing")).toEqual(loop ? [100, 100] : []);
+        expect(line.sharing).toEqual(Array(2).fill(loop ? { value: "shared", basis: "unread" } : shared));
+    });
+
+    const outputArms = [2.5, 8.5, 14.5].map((x, i) => at(32 + 10 * i, "stack-inserter", x, 5.5));
+    const individualBuffers = () => [
+        ...copyRow(), ...outputArms, ...[2.5, 8.5, 14.5].flatMap((x, i) => [
+            at(100 + 10 * i, "turbo-underground-belt", x - 2, 8.5, 4, { type: "input" }),
+            at(101 + 10 * i, "turbo-underground-belt", x, 8.5, 4, { type: "output" }),
+            ...straight(102 + 10 * i, x + 1, 8.5, 3),
+            belt(105 + 10 * i, x, 6.5, 8), belt(106 + 10 * i, x, 7.5, 8),
+        ]),
+    ];
+
+    it("proves three individual side-loading buffers feeding underground exits per copy", () => {
+        const entities = individualBuffers();
+        const { world, geometry, lineOf } = geometryFor(entities);
+        expect(geometry.copy_offset.value).toEqual({ x: 6, y: 0 });
+        expect([106, 116, 126].map(n => world.piece(n)?.side_loads[0]?.receiver)).toEqual([101, 111, 121]);
+        const drops = geometry.drops.filter(d => [32, 42, 52].includes(d.inserter));
+        expect(drops).toHaveLength(3);
+        expect(drops[0].line).toEqual({ value: expect.any(Number), basis: "game" });
+        const lane = (drops[0].line.value! - 1) % 2;
+        expect(drops.map(d => d.line)).toEqual(Array(3).fill(drops[0].line));
+        const build = paste(entities);
+        expect(sharing(build, 100).filter(value => value !== undefined)).toEqual(["per_copy"]);
+        expect(notesOf(build, "unread:sharing")).toEqual([]);
+        expect(lineOf(100).sharing[lane]).toEqual(perCopy);
+        expect(lineOf(100).sharing[1 - lane]).toEqual(defaultLane);
+    });
+
+    it("proves an output lane shared across three arms dropping onto one side-loading buffer", () => {
+        const entities = [
+            ...copyRow(), ...outputArms,
+            ...straight(100, 0.5, 8.5, 17), ...straight(130, 1.5, 6.5, 14),
+            belt(144, 15.5, 6.5, 8), belt(145, 15.5, 7.5, 8),
+        ];
+        const { world, geometry, lineOf } = geometryFor(entities);
+        expect(geometry.copy_offset.value).toEqual({ x: 6, y: 0 });
+        expect(world.piece(145)?.side_loads[0]?.receiver).toBe(115);
+        expect(geometry.drops).toHaveLength(3);
+        const lane = (geometry.drops[0].line.value! - 1) % 2;
+        const build = paste(entities);
+        expect(sharing(build, 100).filter(value => value !== undefined)).toEqual(["shared"]);
+        expect(notesOf(build, "unread:sharing")).toEqual([]);
+        expect(lineOf(100).sharing[lane]).toEqual(shared);
+    });
+
+    it("still asks an external copy's sharing on a single-unit paste", () => {
+        const build = paste([...straight(1, 0.5, 0.5, 5), ...gears(30, 2.5, 0.5)], 3);
+        expect(sharingQuestions(build)).toEqual([1]);
+        expect(sharingNotes(build)).toEqual([]);
+    });
+
+    it("keeps sharing chips and an untouched-lane question when a proven build is pasted twice", () => {
+        const entities = individualBuffers();
+        const build = paste(entities, 2);
+        expect(sharingQuestions(build)).toEqual([100]);
+        expect(notesOf(build, "unread:sharing")).toEqual([1, 1, 100]);
+        const answered = paste(entities, 2, { "lane-sharing:100": "per_copy" });
+        expect(sharingQuestions(answered)).toEqual([]);
+        expect(notesOf(answered, "unread:sharing")).toEqual([1, 1]);
+        expect(notesOf(paste(entities), "unread:sharing")).toEqual([]);
     });
 });
