@@ -3,7 +3,8 @@ import path from "path";
 import { expect, test } from "vitest";
 import { COPIES } from "./cases";
 import { CORE_FIXTURES_DIR, coreFixtureText } from "./core-fixtures";
-import { compressed, decompressed, loadKept } from "./recording";
+import { PCK_COPIES } from "./pck-cases";
+import { compressed, decompressed, KeptCopy, loadKept, RECORDINGS_DIR } from "./recording";
 
 /**
  * The Rust core's fixtures of the kept copies (core-fixtures.ts) are what the recordings and `layoutOf` give. Write them
@@ -15,7 +16,9 @@ import { compressed, decompressed, loadKept } from "./recording";
  * longer kept. The files are zstd-compressed (`<name>.json.zst`); the check compares their decompressed text, so another
  * zstd's bytes do not fail it.
  */
-const kept = COPIES.filter(copy => copy.kept);
+const legacy = COPIES.filter(copy => copy.kept);
+const kept = [...legacy, ...PCK_COPIES.filter(copy => copy.tier === "turbo" &&
+    fs.existsSync(path.join(RECORDINGS_DIR, `${copy.name}.json.zst`)))];
 const write = process.env.JOIN_CORE_FIXTURES_WRITE === "1";
 
 test("every kept copy has its core fixture and no other copy has one", () => {
@@ -24,13 +27,29 @@ test("every kept copy has its core fixture and no other copy has one", () => {
         fs.mkdirSync(CORE_FIXTURES_DIR, { recursive: true });
         for (const file of fs.readdirSync(CORE_FIXTURES_DIR)) if (!names.includes(file)) fs.rmSync(path.join(CORE_FIXTURES_DIR, file));
     }
-    expect(names).toHaveLength(34);
+    expect(legacy).toHaveLength(34);
     if (!write) expect(fs.readdirSync(CORE_FIXTURES_DIR).sort()).toEqual(names);
 });
 
-test.each(kept.map(copy => copy.name))("%s: its core fixture is what core-fixtures.ts writes", name => {
-    const text = coreFixtureText(COPIES.find(copy => copy.name === name)!, loadKept(name));
-    const file = path.join(CORE_FIXTURES_DIR, `${name}.json.zst`);
+test.each(kept)("$name: its core fixture is what core-fixtures.ts writes", copy => {
+    const text = coreFixtureText(copy, loadKept(copy.name));
+    const file = path.join(CORE_FIXTURES_DIR, `${copy.name}.json.zst`);
     if (write && !(fs.existsSync(file) && decompressed(file) === text)) fs.writeFileSync(file, compressed(text));
-    expect(decompressed(file) === text, `${name}: run this file with JOIN_CORE_FIXTURES_WRITE=1`).toBe(true);
+    expect(decompressed(file) === text, `${copy.name}: run this file with JOIN_CORE_FIXTURES_WRITE=1`).toBe(true);
+});
+
+test("a Piece 6 fixture exports measured row count and the output_lines graph", () => {
+    const copy = PCK_COPIES.find(c => c.name === "pck-lone-exit-curved")!;
+    const kept: KeptCopy = {
+        name: copy.name, factorio: "2.1.24", belt_stack_size: 4, belt_tier: "turbo",
+        drop_lines: ["4,3/1"], lines: [["4,3/1", 256]], put_ons: [[1, "4,3/1", 96, 1]], ends: [],
+        rows: [[], [[0, 96]]],
+    };
+    const f = JSON.parse(coreFixtureText(copy, kept));
+    expect(f.rows).toEqual([[], [f.lines.findIndex((l: { id: string }) => l.id === "4,3/1"), 96]]);
+    expect(f.drop_lines).toEqual(["4,3/1"]);
+    expect(f.output_lines.side_loads).toContainEqual({
+        sender: "5,3/1", receiver: "5,4/1", side: "downstream", onto: "underground-exit",
+    });
+    expect(f.output_lines.drops).toEqual([{ inserter: 1, copy: 1, line: "4,3/1", spot: 128 }]);
 });

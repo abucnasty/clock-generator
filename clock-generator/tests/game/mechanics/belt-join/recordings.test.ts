@@ -1,6 +1,10 @@
+import fs from "fs";
+import path from "path";
 import { describe, expect, test } from "vitest";
 import { COPIES, layoutOf } from "./cases";
-import { loadKept, replay } from "./recording";
+import { PCK_COPIES, TIER_STEP } from "./pck-cases";
+import { dropLinesOf, loadKept, RECORDINGS_DIR, replay } from "./recording";
+import { replayTier } from "./tier-replay";
 
 /**
  * The kept copies of the belt join family (join.game.test.ts, probe.lua), read without Factorio: the join model fed with
@@ -25,3 +29,21 @@ describe("the join model gives the game's rows", () => {
         expect(replay(COPIES.find(c => c.name === name)!, recording)).toBeNull();
     });
 });
+
+// Phase A has no game recordings for Piece 6. A capture becomes an offline replay when it is promoted to recordings/.
+for (const copy of PCK_COPIES) {
+    if (!fs.existsSync(path.join(RECORDINGS_DIR, `${copy.name}.json.zst`))) continue;
+    test(`${copy.name}: the recorded setup and every tick match the model of its tier`, () => {
+        const recording = loadKept(copy.name);
+        expect(recording.factorio).toBe("2.1.24");
+        expect(recording.belt_tier).toBe(copy.tier);
+        expect(recording.belt_stack_size).toBe(copy.beltStackSizeBonus + 1);
+        expect(recording.drop_lines).toEqual(dropLinesOf(copy));
+        expect(recording.rows.length).toBe(copy.ticks + 1);
+        const layout = layoutOf(copy);
+        expect(new Map(recording.lines)).toEqual(new Map(layout.lines.map(line => [line.id, line.length])));
+        const difference = copy.tier === "turbo" ? replay(copy, recording)
+            : replayTier(layout, recording, TIER_STEP[copy.tier]);
+        expect(difference).toBeNull();
+    });
+}

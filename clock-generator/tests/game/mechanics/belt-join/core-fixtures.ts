@@ -1,7 +1,8 @@
 import path from "path";
 import { SIDE_LOAD_POINT } from "../../../../src/entities/belt/join/join-rules";
 import { JoinCopy, layoutOf } from "./cases";
-import { KeptCopy } from "./recording";
+import type { PckCopy } from "./pck-cases";
+import { dropLinesOf, KeptCopy } from "./recording";
 
 /**
  * The kept copies written for the Rust core's replay (clock-generator-core, world/belts/output_belt.rs), which reads them
@@ -15,7 +16,8 @@ import { KeptCopy } from "./recording";
  */
 export const CORE_FIXTURES_DIR = path.join(__dirname, "core-fixtures");
 
-export function coreFixtureText(copy: JoinCopy, kept: KeptCopy): string {
+export function coreFixtureText(copy: JoinCopy | PckCopy, kept: KeptCopy): string {
+    if ("tier" in copy && copy.tier !== "turbo") throw new Error(`${copy.name}: use the parameterized tier replay`);
     const layout = layoutOf(copy);
     const index = new Map(layout.lines.map((line, i) => [line.id, i]));
     const at = (line: string): number => {
@@ -25,11 +27,25 @@ export function coreFixtureText(copy: JoinCopy, kept: KeptCopy): string {
     };
     const rows = kept.rows.map(stacks => stacks.map(([line, position]): [number, number] => [at(kept.lines[line][0]), position])
         .sort((a, b) => a[0] - b[0] || a[1] - b[1]).flat());
+    const lines = layout.lines.map(line => ({ id: line.id, length: line.length, feeds: line.feeds ?? null, end: line.end ?? null }));
+    const outputLines = "graphReplay" in copy && copy.graphReplay ? {
+        copies: 1, lines, splitters: [], fallbacks: [],
+        side_loads: (layout.side_loads ?? []).map(load => ({
+            sender: load.sender, receiver: load.receiver, side: load.lane, onto: load.entity,
+        })),
+        drops: copy.inserters.map((arm, i) => ({ inserter: i + 1, copy: 1, line: arm.dropLine, spot: 128 })),
+        terminal_lanes: lines.filter(line => line.end === "loader").map(line => {
+            const lane = Number(line.id.split("/")[1]);
+            return { line: line.id, belt: 1, lane, physical: lane };
+        }),
+    } : undefined;
     const head = {
         name: kept.name,
         factorio: kept.factorio,
         belt_stack_size: kept.belt_stack_size,
-        lines: layout.lines.map(line => ({ id: line.id, length: line.length, feeds: line.feeds ?? null, end: line.end ?? null })),
+        lines,
+        ...("tier" in copy && { drop_lines: dropLinesOf(copy), ticks: kept.rows.length - 1 }),
+        ...(outputLines && { output_lines: outputLines }),
         side_loads: (layout.side_loads ?? []).map(load => ({ ...load, point: SIDE_LOAD_POINT[load.entity][load.lane] })),
         splitters: layout.splitters ?? [],
         put_ons: kept.put_ons.map(([t, line, position, time]) => { at(line); return [t, line, position, time ? "after-movement" : "before-movement"]; }),
