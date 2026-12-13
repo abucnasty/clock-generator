@@ -17,6 +17,7 @@
    "type": "beacon",
    "tile_width": 3,
    "tile_height": 3,
+   "supply_area_distance": 3,
    "source": "game 2.1.24 prototype data through draftsman (derived); data-filtered.json gives the same tile size"
   },
   "big-mining-drill": {

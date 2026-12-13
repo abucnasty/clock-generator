@@ -4,6 +4,7 @@ import { findRepeatedUnits } from './copies-validator';
 import { planRepeatedUnitConversion, repeatedUnitStructure, type RepeatedUnitSource } from './repeated-unit-conversion';
 import { validateConfig } from '../crafting/plan/validate-config';
 import { FeasibilityError } from './errors';
+import type { OutputLines, OutputLinesGraph } from './output-lines';
 
 /**
  * Actual free-lane gear build: 3.5 total items/s requires the multiplied Copies after extraction. The copies take 7 plates
@@ -23,6 +24,126 @@ function eightUnits(): Config {
         ], chests: [], overrides: { check_start_dependence: false, kick_start_items: 0 },
     } as Config;
 }
+
+describe('repeated-unit conversion with whole-build output belts', () => {
+    function gearCopies(count = 2): Config {
+        const source = eightUnits();
+        source.setpoint = { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 };
+        source.machines = source.machines.slice(0, count);
+        source.inserters = source.inserters.slice(0, 2 * count);
+        return source;
+    }
+
+    function graph(source: Config): OutputLinesGraph {
+        return {
+            lines: [{ id: '10/1', length: 256, end: 'loader' }],
+            side_loads: [],
+            splitters: [],
+            drops: source.inserters.flatMap((inserter, index) => inserter.source.type === 'machine'
+                ? [{ inserter: inserter.id ?? index + 1, copy: 1, entity: null, line: '10/1', spot: 128 }]
+                : []),
+            terminal_lanes: [{ line: '10/1', belt: source.belts[1].id, lane: 1, physical: 1 }],
+            copies: 1,
+            fallbacks: [],
+        };
+    }
+
+    function fallbacks(source: Config): OutputLines {
+        return {
+            fallbacks: graph(source).drops.map(({ inserter, copy, entity }) => ({
+                inserter, copy, entity, rule: 'belt-not-modelled', reason: 'Not modelled.',
+            })),
+        };
+    }
+
+    const refusal = {
+        kind: 'unavailable',
+        reason: { code: 'output-lines-not-splittable', message: 'The output belts are read for the whole build.' },
+    };
+
+    it('refuses the default split of a build with an output graph', () => {
+        const source = gearCopies();
+        expect(planRepeatedUnitConversion({ ...source, output_lines: graph(source) })).toEqual(refusal);
+    });
+
+    it('refuses an explicit split that keeps some copies of a build with an output graph', () => {
+        const source = gearCopies(4);
+        expect(planRepeatedUnitConversion({ ...source, output_lines: graph(source) }, { split: 2 })).toEqual(refusal);
+    });
+
+    it('refuses the default split of a build with only output fallbacks', () => {
+        const source = gearCopies();
+        expect(planRepeatedUnitConversion({ ...source, output_lines: fallbacks(source) })).toMatchObject({
+            kind: 'unavailable', reason: { code: 'output-lines-not-splittable' },
+        });
+    });
+
+    it('keeps the whole build when its output graph keeps the same inserter and belt IDs', () => {
+        const source = gearCopies();
+        source.output_lines = graph(source);
+        const plan = planRepeatedUnitConversion(source, { split: 1 });
+        expect(plan).toMatchObject({ kind: 'available', split: 1 });
+        if (plan.kind === 'available') expect(plan.candidate).toEqual(source);
+    });
+
+    it.each([['an output graph', graph], ['only output fallbacks', fallbacks]])(
+        'refuses the whole build with %s when stripping a feeder shifts the retained inserter IDs', (_label, outputLines) => {
+            const source = gearCopies();
+            source.chests = [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: 'iron-plate', request_count: 100 }] }];
+            source.inserters.forEach((inserter, index) => { inserter.id = index + 2; });
+            source.inserters.unshift({ id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 1 }, filters: ['iron-plate'] });
+            expect(planRepeatedUnitConversion(source, { split: 1 })).toMatchObject({
+                kind: 'available', retained: { inserters: [
+                    { sourceId: 2, resultId: 1 }, { sourceId: 3, resultId: 2 },
+                    { sourceId: 4, resultId: 3 }, { sourceId: 5, resultId: 4 },
+                ] },
+            });
+            expect(planRepeatedUnitConversion({ ...source, output_lines: outputLines(source) }, { split: 1 })).toMatchObject({
+                kind: 'unavailable', reason: { code: 'output-lines-not-splittable' },
+            });
+        },
+    );
+
+    it('refuses the whole build with an output graph when sparse belt IDs are renumbered', () => {
+        const source = gearCopies();
+        source.belts[0].id = 2;
+        source.belts[1].id = 4;
+        source.inserters.forEach(inserter => {
+            if (inserter.source.type === 'belt') inserter.source.id = 2;
+            if (inserter.sink.type === 'belt') inserter.sink.id = 4;
+        });
+        expect(planRepeatedUnitConversion(source, { split: 1 })).toMatchObject({
+            kind: 'available', retained: { belts: [{ sourceId: 2, resultId: 1 }, { sourceId: 4, resultId: 2 }] },
+        });
+        expect(planRepeatedUnitConversion({ ...source, output_lines: graph(source) }, { split: 1 })).toEqual(refusal);
+    });
+
+    it('still splits a repeated build without output lines', () => {
+        expect(planRepeatedUnitConversion(gearCopies())).toMatchObject({ kind: 'available', multiplicity: 2, copies: 2 });
+    });
+
+    it('still detects the copies and divisors of a build with an output graph', () => {
+        const source = gearCopies();
+        expect(repeatedUnitStructure({ ...source, output_lines: graph(source) })).toEqual({ splits: [2], units: [
+            { machines: [1], inserters: [1, 2], chests: [], drills: [] },
+            { machines: [2], inserters: [3, 4], chests: [], drills: [] },
+        ] });
+    });
+
+    it('keeps the existing refusal for a build with no repetition', () => {
+        const source = gearCopies(1);
+        expect(planRepeatedUnitConversion({ ...source, output_lines: graph(source) })).toMatchObject({
+            kind: 'unavailable', reason: { code: 'not-repeated' },
+        });
+    });
+
+    it('keeps the existing refusal for a split that is not a divisor', () => {
+        const source = gearCopies();
+        expect(planRepeatedUnitConversion({ ...source, output_lines: graph(source) }, { split: 3 })).toMatchObject({
+            kind: 'unavailable', reason: { code: 'split-not-divisor' },
+        });
+    });
+});
 
 describe('complete repeated-unit conversion', () => {
     it('proves translated pairs without a target and refuses a different ordered connection', () => {

@@ -8,9 +8,10 @@
  * property names. It is pure and total: the same input gives the same geometry, every list is sorted by a stated key,
  * and an entity it cannot read is a listed problem, never a throw.
  *
- * Every value but a vehicle's box carries a basis: `game` where a kept read of the game agrees on its case, `unread`
- * where no read of the game holds the case, and `default` where the blueprint cannot show the value (a lane's sharing
- * with one copy, a lane that ends at the blueprint's edge). The box is computed from the data and the blueprint alone.
+ * Every value but a vehicle's box carries a basis: `game` where a kept read of the game agrees on its case,
+ * `blueprint` where the pasted layout proves it, `unread` where the value remains unverified, and `default` where
+ * the blueprint cannot show the value (a lane's sharing with one copy). The box is computed from the data and the
+ * blueprint alone.
  *
  * Frames, tiles, directions and lanes are as in `world.ts`.
  */
@@ -18,7 +19,7 @@ import type { BlueprintEntityRead } from "./blueprint-entities";
 import type { BeltPickupLayout } from "../common/belt-pickup-layout";
 import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, kindOfType, prototypeVectorOf, tileOf, turnedVector } from "./world";
 
-export type Basis = "game" | "unread" | "default";
+export type Basis = "game" | "blueprint" | "unread" | "default";
 
 /** A value with its basis */
 export type Based<T> = { value: T; basis: Basis };
@@ -36,6 +37,8 @@ export type GeometryRow = {
     collision_box?: readonly [DataVector, DataVector];
     /** A belt piece's speed in tiles per tick */
     speed?: number;
+    supply_area_distance?: number;
+    quality_affects_supply_area_distance?: boolean;
 };
 
 /** The prototype rows by entity name */
@@ -408,18 +411,36 @@ function nextPiece(world: BuildWorld, piece: BeltPiece): BeltPiece | null {
 
 /** Pickup midpoints by physical line, measured from the head of a single uninterrupted belt path. */
 export function pickupPathOf(world: BuildWorld, line: BeltLine): Map<number, [number, number]> | null {
-    const members = new Set(line.pieces);
+    return beltPathOf(world, line.pieces);
+}
+
+/** The lane midpoints along a single belt path, optionally allowing it to end in a side load. */
+export function beltPathOf(
+    world: BuildWorld,
+    pieceNumbers: readonly number[],
+    { allowTailSideLoad = false, rejectSplitterOutput = false }: { allowTailSideLoad?: boolean; rejectSplitterOutput?: boolean } = {},
+): Map<number, [number, number]> | null {
+    const members = new Set(pieceNumbers);
     const heads: BeltPiece[] = [];
     for (const number of members) {
-        const piece = world.piece(number)!;
+        const piece = world.piece(number);
+        if (!piece || piece.kind === "splitter") return null;
         const feeders = world.inputsOf(piece);
-        const tunnel = piece.kind === "underground" && piece.end === "output" && piece.partner !== null;
-        const inputs = feeders.length + Number(tunnel);
-        const outputs = world.lineAfter(piece).length;
-        if (inputs > 1 || outputs > 1 || piece.kind === "splitter" || piece.side_loads.length > 0
-            || (!beltPiece(piece) && inputs > 0 && outputs > 0)
+        const tunnel = piece.kind === "underground" && piece.end === "output" ? piece.partner : null;
+        const inputs = feeders.length + Number(tunnel !== null);
+        const outputs = world.lineAfter(piece);
+        if (inputs > 1 || outputs.length > 1
+            || (!beltPiece(piece) && inputs > 0 && outputs.length > 0)
+            || (tunnel !== null && !members.has(tunnel))
             || feeders.some(feeder => !members.has(feeder.entity_number) || feeder.direction !== incomingOf(piece)
-                || feeder.side_loads.some(load => load.receiver === number))) return null;
+                || feeder.side_loads.some(load => load.receiver === number))
+            || (rejectSplitterOutput && outputs.some(out => out.kind === "splitter"))) return null;
+        if (piece.side_loads.length > 0) {
+            const load = piece.side_loads[0];
+            const receiver = outputs[0];
+            if (!allowTailSideLoad || piece.side_loads.length !== 1 || load.mark !== null
+                || receiver?.entity_number !== load.receiver || receiver.kind === "splitter" || members.has(load.receiver)) return null;
+        }
         if (inputs === 0) heads.push(piece);
     }
     if (heads.length !== 1) return null;
@@ -503,7 +524,7 @@ export function loaderVoids(world: BuildWorld, read: ReadonlyMap<number, Bluepri
 
 /**
  * The end of each lane of the line a pickup piece belongs to, followed downstream over the whole blueprint. A lane that
- * stops at the blueprint's edge is a dead end with basis default; the other cases carry the basis of their game read.
+ * stops at the blueprint's edge or at an unpaired underground entrance is a dead end with basis game (R081/R082).
  */
 function laneEnds(world: BuildWorld, read: ReadonlyMap<number, BlueprintEntityRead>, data: GeometryData, pickup: BeltPiece): EndCase {
     let piece: BeltPiece | undefined = pickup;
@@ -515,13 +536,13 @@ function laneEnds(world: BuildWorld, read: ReadonlyMap<number, BlueprintEntityRe
         seen.add(piece.entity_number);
         if (piece.kind === "underground" && piece.end === "input") {
             const exit: BeltPiece | undefined = piece.partner === null ? undefined : world.piece(piece.partner);
-            if (!exit) return both("dead_end", "default");
+            if (!exit) return both("dead_end", "game");
             if (hasOtherInput(world, exit, null)) return both("unknown", "game");
             piece = exit;
             continue;
         }
         const outputs = world.lineAfter(piece);
-        if (outputs.length === 0) return both("dead_end", "default");
+        if (outputs.length === 0) return both("dead_end", "game");
         if (outputs.length > 1) return both("unknown", "unread");
         const next: BeltPiece = outputs[0];
         if (next.kind === "loader") return loaderVoids(world, read, data, next, piece) ? both("infinite", "unread") : both("unknown", "unread");
@@ -647,6 +668,174 @@ function copyOffset(world: BuildWorld, takers: readonly Taker[]): Point | null {
     return best ? { x: best.x + 0, y: best.y + 0 } : null;
 }
 
+const COPY_RECEIVERS = ["assembling-machine", "furnace", "mining-drill", "rocket-silo"];
+const COPY_CONTAINERS = ["container", "logistic-container", "linked-container", "infinity-container", ...VEHICLE_TYPES];
+const COPY_CORE = [...COPY_RECEIVERS, "lab", ...COPY_CONTAINERS.filter((type) => type !== "infinity-container")];
+
+const sortedTuples = (rows: unknown[][]): string[] => rows.map((row) => JSON.stringify(row)).sort();
+const copyRequests = (r: BlueprintEntityRead) => sortedTuples(r.requests.map((f) => [f.inventory, f.item, f.quality, f.count ?? 1]));
+
+/** Unit contents include infinity chests connected to a machine or container and exclude external belt feeders and sinks. */
+function copyUnit(world: BuildWorld, ends: readonly InserterEnds[]): PlacedEntity[] {
+    const core = world.entities.filter((e) => COPY_CORE.includes(e.prototype ?? ""));
+    const infinity = new Set(world.entities.filter((e) => e.prototype === "infinity-container").map((e) => e.entity_number));
+    const neighbors = new Map<number, number[]>();
+    for (const { source, sink } of ends) {
+        if (source === null || sink === null) continue;
+        for (const [from, to] of [[source, sink], [sink, source]]) {
+            if (!infinity.has(to.entity_number)) continue;
+            const list = neighbors.get(from.entity_number) ?? [];
+            list.push(to.entity_number);
+            neighbors.set(from.entity_number, list);
+        }
+    }
+    const attached = new Set<number>();
+    const pending = core.map((e) => e.entity_number);
+    for (const id of pending) {
+        for (const neighbor of neighbors.get(id) ?? []) {
+            if (attached.has(neighbor)) continue;
+            attached.add(neighbor);
+            pending.push(neighbor);
+        }
+    }
+    const external = (end: EndEntity | null) => end !== null && infinity.has(end.entity_number) && !attached.has(end.entity_number);
+    const feeders = new Set(ends.filter(({ basis, source, sink }) => basis === "game"
+        && ((external(source) && sink?.target === "belt") || (external(sink) && source?.target === "belt")))
+        .map((end) => end.inserter));
+    return [...core, ...world.entities.filter((e) => attached.has(e.entity_number)
+        || (e.prototype === "inserter" && !feeders.has(e.entity_number)))];
+}
+
+function copyEnd(world: BuildWorld, end: EndEntity | null, from: Point): unknown[] | null {
+    if (end === null) return ["none"];
+    const target = world.entity(end.entity_number);
+    if (!target) return null;
+    const relative = [fixed(target.position.x - from.x), fixed(target.position.y - from.y)];
+    if (end.target !== "belt") return ["entity", target.name, ...relative];
+    const piece = world.piece(end.entity_number);
+    return piece ? ["belt", piece.name, piece.direction, piece.end, piece.shape, ...relative] : null;
+}
+
+function copyContainer(r: BlueprintEntityRead): unknown[] {
+    const inventory = r.inventory && [r.inventory.bar, sortedTuples(r.inventory.filters.map((f) => [f.index, f.item ?? "", f.quality, f.comparator ?? "="]))];
+    const logistics = r.request_filters && [r.request_filters.trash_not_requested, sortedTuples(r.request_filters.sections.map((s) => [
+        s.index, s.active, s.group, s.multiplier, sortedTuples(s.filters.map((f) => [
+            f.index, f.type, f.item, f.quality, f.comparator, f.count, f.max_count, f.import_from, f.minimum_delivery_count, f.request_from,
+        ])),
+    ]))];
+    const infinity = r.infinity && [r.infinity.remove_unfiltered_items, sortedTuples(r.infinity.filters.map((f) => [f.index, f.item, f.quality, f.count, f.mode]))];
+    const setRequests = r.control_behavior?.set_requests === true;
+    return [r.bar ?? null, r.orientation === undefined ? "" : fixed(r.orientation), inventory, logistics, setRequests, setRequests && r.wired === true, infinity];
+}
+
+function copySignature(world: BuildWorld, e: PlacedEntity, r: BlueprintEntityRead, end: InserterEnds | undefined): string | null {
+    const base = [e.name, e.direction, e.mirror, r.quality, r.recipe ?? "", r.recipe === undefined ? "" : r.recipe_quality ?? "normal", copyRequests(r)];
+    if (e.prototype === "inserter") {
+        if (!end || end.basis !== "game" || (end.source === null && end.source_candidates.length > 0)
+            || (end.sink === null && end.sink_candidates.length > 0)) return null;
+        const source = copyEnd(world, end.source, e.position);
+        const sink = copyEnd(world, end.sink, e.position);
+        if (source === null || sink === null) return null;
+        const filters = sortedTuples(r.filters.map((f) => [f.item ?? "", f.quality, f.comparator ?? "="]));
+        // The generated clock replaces the inserter's enable condition.
+        return JSON.stringify([...base, r.use_filters, r.filter_mode ?? "whitelist", filters, r.override_stack_size ?? null,
+            r.spoil_priority ?? "", r.control_behavior?.circuit_set_filters === true, source, sink]);
+    }
+    if (COPY_CONTAINERS.includes(e.prototype ?? "")) return JSON.stringify([...base, ...copyContainer(r)]);
+    const setRecipe = r.control_behavior?.set_recipe === true;
+    return JSON.stringify([...base, setRecipe, setRecipe && r.wired === true]);
+}
+
+/** The relative beacons that reach each receiver, using the same tile overlap as the speed calculation. */
+function copyBeacons(
+    world: BuildWorld, read: ReadonlyMap<number, BlueprintEntityRead>, data: GeometryData, bad: ReadonlySet<number>, unit: readonly PlacedEntity[],
+): Map<number, string> | null {
+    const receivers = new Set(unit.filter((e) => COPY_RECEIVERS.includes(e.prototype ?? "")).map((e) => e.entity_number));
+    const reached = new Map<number, unknown[][]>();
+    if (receivers.size === 0) return new Map();
+    for (const b of world.entities) {
+        if (b.prototype !== "beacon") continue;
+        const r = read.get(b.entity_number);
+        const row = data[b.name];
+        const distance = row?.supply_area_distance;
+        if (!r || !b.placed || b.tiles.length === 0 || bad.has(b.entity_number)
+            || distance === undefined || !Number.isFinite(distance) || distance < 0 || row.quality_affects_supply_area_distance === true) return null;
+        const xs = new Set(b.tiles.map((t) => t.x));
+        const ys = new Set(b.tiles.map((t) => t.y));
+        if (xs.size !== ys.size) return null;
+        const left = Math.min(...xs);
+        const top = Math.min(...ys);
+        const size = xs.size;
+        const signature = [b.name, b.direction, b.mirror, r.quality, copyRequests(r)];
+        const seen = new Set<number>();
+        for (let x = left - distance; x < left + size + distance; x += 1) {
+            for (let y = top - distance; y < top + size + distance; y += 1) {
+                const m = world.entityAt({ x, y });
+                if (!m || !receivers.has(m.entity_number) || seen.has(m.entity_number)) continue;
+                seen.add(m.entity_number);
+                const list = reached.get(m.entity_number) ?? [];
+                list.push([fixed(b.position.x - m.position.x), fixed(b.position.y - m.position.y), signature]);
+                reached.set(m.entity_number, list);
+            }
+        }
+    }
+    return new Map([...reached].map(([id, list]) => [id, JSON.stringify(sortedTuples(list))]));
+}
+
+/** Every unit entity must repeat for the full taker run, with the same inserter ends and reaching beacons. */
+function proveCopyOffset(
+    world: BuildWorld, read: ReadonlyMap<number, BlueprintEntityRead>, ends: readonly InserterEnds[], takers: readonly Taker[],
+    data: GeometryData, problems: readonly GeometryProblem[], offset: Point,
+): boolean {
+    // copyOffset already checked that all taker runs have the same length.
+    const takerSpots = new Set(takers.map((t) => spot(t.x, t.y, t.like)));
+    const head = takers.find((t) => !takerSpots.has(spot(t.x - offset.x, t.y - offset.y, t.like)));
+    if (!head) return false;
+    let length = 0;
+    while (takerSpots.has(spot(head.x + length * offset.x, head.y + length * offset.y, head.like))) length += 1;
+
+    const badWorld = new Set<number>();
+    for (const p of world.problems) {
+        badWorld.add(p.entity_number);
+        if (p.code === "overlap" && p.other !== undefined) badWorld.add(p.other);
+    }
+    const badGeometry = new Set(problems.map((p) => p.entity_number));
+    const hasProblem = (id: number) => badWorld.has(id) || badGeometry.has(id);
+    if (takers.some((t) => hasProblem(t.inserter))) return false;
+    const unit = copyUnit(world, ends);
+    if (unit.length === 0) return false;
+    const endOf = new Map(ends.map((end) => [end.inserter, end]));
+    const at = new Map<string, PlacedEntity>();
+    const entries: { entity: PlacedEntity; signature: string }[] = [];
+    for (const entity of unit) {
+        const r = read.get(entity.entity_number);
+        if (!r || hasProblem(entity.entity_number) || (!entity.placed && !VEHICLE_TYPES.includes(entity.prototype ?? ""))) return false;
+        const signature = copySignature(world, entity, r, endOf.get(entity.entity_number));
+        if (signature === null) return false;
+        const key = spot(entity.position.x, entity.position.y, signature);
+        if (at.has(key)) return false;
+        at.set(key, entity);
+        entries.push({ entity, signature });
+    }
+    const beacons = copyBeacons(world, read, data, badWorld, unit);
+    if (beacons === null) return false;
+    let runs = 0;
+    for (const { entity, signature } of entries) {
+        const { x, y } = entity.position;
+        const nth = (n: number) => at.get(spot(x + n * offset.x, y + n * offset.y, signature));
+        if (nth(-1)) continue;
+        const expectedBeacons = beacons.get(entity.entity_number);
+        let count = 0;
+        for (let next = nth(count); next; next = nth(count)) {
+            if (beacons.get(next.entity_number) !== expectedBeacons) return false;
+            count += 1;
+        }
+        if (count !== length) return false;
+        runs += 1;
+    }
+    return runs * length === unit.length;
+}
+
 /** The way a copy spacing points, where it lies along one axis */
 function wayOf(step: Point): number | null {
     if (step.y === 0) return step.x > 0 ? 4 : 12;
@@ -674,6 +863,77 @@ const BELT_OF: Readonly<Record<string, string>> = {
 const beltOf = (name: string) => (Object.prototype.hasOwnProperty.call(BELT_OF, name) ? BELT_OF[name] : name);
 
 // ---------------------------------------------------------------- the geometry
+
+/** Runs meet at splits, merges and side loads. Each run can be walked separately. */
+function beltRunsOf(world: BuildWorld) {
+    const runParent = new Map<number, number>();
+    const runRoot = (n: number): number => {
+        let r = n;
+        while (runParent.get(r) !== r) r = runParent.get(r)!;
+        runParent.set(n, r);
+        return r;
+    };
+    const joinRun = (a: number, b: number) => {
+        const ra = runRoot(a), rb = runRoot(b);
+        if (ra !== rb) runParent.set(Math.max(ra, rb), Math.min(ra, rb));
+    };
+    for (const p of world.pieces) runParent.set(p.entity_number, p.entity_number);
+    for (const p of world.pieces) {
+        if (p.kind === "splitter") continue;
+        for (const q of p.outputs) {
+            const next = world.piece(q);
+            if (next && next.kind !== "splitter" && p.outputs.length === 1 && next.inputs.length === 1
+                && !p.side_loads.some(load => load.receiver === q)
+                && !(next.kind === "underground" && next.end === "output" && next.partner !== null)) joinRun(p.entity_number, q);
+        }
+        if (p.kind === "underground" && p.end === "input" && p.partner !== null) {
+            const exit = world.piece(p.partner);
+            if (exit && exit.inputs.length === 0) joinRun(p.entity_number, exit.entity_number);
+        }
+    }
+    const runPieces = new Map<number, number[]>();
+    for (const { entity_number: number } of world.pieces) {
+        const root = runRoot(number);
+        const members = runPieces.get(root);
+        if (members) members.push(number);
+        else runPieces.set(root, [number]);
+    }
+    return { runRoot, runPieces };
+}
+
+const SHARING_PATH = { allowTailSideLoad: true, rejectSplitterOutput: true };
+const dropLaneOf = (line: number): 1 | 2 => line % 2 === 1 ? 1 : 2;
+
+/** Prove sharing on default lanes by counting the arms on each uninterrupted run. */
+export function pathSharingOf(
+    world: BuildWorld,
+    geometry: BuildGeometry,
+    line: BeltLine,
+    excludedInserters?: ReadonlySet<number>,
+): [Based<Sharing> | null, Based<Sharing> | null] {
+    if (line.sharing.every(s => s.basis !== "default")) return [null, null];
+    const { runRoot, runPieces } = beltRunsOf(world);
+    const runs = new Set(line.pieces.map(runRoot));
+    const feeders = new Set(geometry.ends.filter(e => e.source && world.entity(e.source.entity_number)?.prototype === "infinity-container")
+        .map(e => e.inserter));
+    const pickups = geometry.pickups.filter(p => !excludedInserters?.has(p.inserter));
+    const drops = geometry.drops.filter(d => !excludedInserters?.has(d.inserter) && !feeders.has(d.inserter));
+
+    const sharingOf = (lane: 1 | 2): Based<Sharing> | null => {
+        if (line.sharing[lane - 1].basis !== "default") return null;
+        const values = new Set<Sharing>();
+        for (const run of runs) {
+            const takers = pickups.filter(p => runRoot(p.piece) === run);
+            const droppers = drops.filter(d => d.line.value !== null && dropLaneOf(d.line.value) === lane && runRoot(d.piece) === run);
+            const count = Math.max(takers.length, droppers.length);
+            if (count === 0) continue;
+            if (droppers.some(d => d.line.basis !== "game") || beltPathOf(world, runPieces.get(run)!, SHARING_PATH) === null) return null;
+            values.add(count >= 2 ? "shared" : "per_copy");
+        }
+        return values.size === 1 ? { value: [...values][0], basis: "blueprint" } : null;
+    };
+    return [sharingOf(1), sharingOf(2)];
+}
 
 /** The geometry of a blueprint: `entities` are the decoded entities the world was made of, `data` the prototype rows by name */
 export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntityRead[], data: GeometryData): BuildGeometry {
@@ -820,7 +1080,10 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
         takers.push({ inserter: end.inserter, x: e.position.x, y: e.position.y, like, piece: end.source.entity_number });
     }
     const offset = copyOffset(world, takers);
-    const copy_offset: Based<Point | null> = { value: offset, basis: offset ? "unread" : "default" };
+    const copy_offset: Based<Point | null> = {
+        value: offset,
+        basis: offset ? (proveCopyOffset(world, read, ends, takers, data, problems, offset) ? "blueprint" : "unread") : "default",
+    };
 
     // the copy of each inserter: how many steps back an inserter of its kind stands at each step
     const copyOf = new Map<number, number>();
@@ -869,34 +1132,11 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
     const lineOfPiece = new Map<number, number>();
     for (const [root, members] of groups) for (const m of members) lineOfPiece.set(m, root);
 
-    // runs: the stretches of a line with no merge or split, where the copies' arms are compared (no splitter, and
-    // a piece joins the next only where it feeds that one alone and that one is fed by it alone)
-    const runParent = new Map<number, number>();
-    const runRoot = (n: number): number => {
-        let r = n;
-        while (runParent.get(r) !== r) r = runParent.get(r)!;
-        runParent.set(n, r);
-        return r;
-    };
-    const joinRun = (a: number, b: number) => {
-        const ra = runRoot(a), rb = runRoot(b);
-        if (ra !== rb) runParent.set(Math.max(ra, rb), Math.min(ra, rb));
-    };
-    for (const p of world.pieces) runParent.set(p.entity_number, p.entity_number);
-    for (const p of world.pieces) {
-        if (p.kind === "splitter") continue;
-        for (const q of p.outputs) {
-            const next = world.piece(q);
-            if (next && next.kind !== "splitter" && p.outputs.length === 1 && next.inputs.length === 1) joinRun(p.entity_number, q);
-        }
-        if (p.kind === "underground" && p.end === "input" && p.partner !== null) {
-            const exit = world.piece(p.partner);
-            if (exit && exit.inputs.length === 0) joinRun(p.entity_number, exit.entity_number);
-        }
-    }
+    const { runRoot, runPieces } = beltRunsOf(world);
 
     // which copies touch each run and lane (lane 0: a pickup, which reaches both lanes)
     const touch = new Map<string, Set<number>>();
+    const unreadDrops = new Set<string>();
     const touched = (run: number, lane: 1 | 2 | 0, copy: number) => {
         const key = `${run}:${lane}`;
         touch.set(key, (touch.get(key) ?? new Set()).add(copy));
@@ -910,14 +1150,26 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
     };
     for (const p of pickups) {
         const copy = copyOf.get(p.inserter);
-        if (copy === undefined || !runParent.has(p.piece)) continue;
+        if (copy === undefined) continue;
         touched(onRun(p.piece), 0, copy);
     }
     for (const d of drops) {
         const copy = copyOf.get(d.inserter);
-        if (copy === undefined || !runParent.has(d.piece) || d.line.value === null) continue;
-        touched(onRun(d.piece), (((d.line.value - 1) % 2) + 1) as 1 | 2, copy);
+        if (copy === undefined || d.line.value === null) continue;
+        const run = onRun(d.piece);
+        const lane = dropLaneOf(d.line.value);
+        touched(run, lane, copy);
+        if (d.line.basis !== "game") unreadDrops.add(`${run}:${lane}`);
     }
+
+    const walked = new Map<number, boolean>();
+    const provesRun = (run: number) => {
+        const cached = walked.get(run);
+        if (cached !== undefined) return cached;
+        const proven = beltPathOf(world, runPieces.get(run)!, SHARING_PATH) !== null;
+        walked.set(run, proven);
+        return proven;
+    };
 
     const lines: BeltLine[] = [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([root, members]) => {
         members.sort(byNumber);
@@ -946,12 +1198,16 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
         const sharingOf = (lane: 1 | 2): Based<Sharing> => {
             if (!offset) return { value: "shared", basis: "default" };
             const values = new Set<Sharing>();
+            let proven = true;
             for (const run of runsOfLine.get(root) ?? []) {
-                const copies = new Set([...(touch.get(`${run}:${lane}`) ?? []), ...(touch.get(`${run}:0`) ?? [])]);
-                if (copies.size > 0) values.add(copies.size >= 2 ? "shared" : "per_copy");
+                const key = `${run}:${lane}`;
+                const copies = new Set([...(touch.get(key) ?? []), ...(touch.get(`${run}:0`) ?? [])]);
+                if (copies.size === 0) continue;
+                values.add(copies.size >= 2 ? "shared" : "per_copy");
+                proven = proven && !unreadDrops.has(key) && provesRun(run);
             }
             if (values.size !== 1) return { value: "shared", basis: "default" };
-            return { value: [...values][0], basis: "unread" };
+            return { value: [...values][0], basis: proven ? "blueprint" : "unread" };
         };
         return {
             first: root,

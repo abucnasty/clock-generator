@@ -33,7 +33,7 @@ import { placesOf, questionLayoutOf, type Places } from "./question-layout";
 import { cutLaneRoles, partsOf, productSections, removedEntities, selectedUnits, suppliedCutLanes, terminalProductsOf, type TerminalProduct } from "./parts";
 import { speedsOf, type SpeedData, type SpeedResult } from "./speeds";
 import { throttlesOf } from "./throttles";
-import { admitWorldEntities, prototypeVectorOf, tileOf, turnedVector, worldOf, type BuildWorld, type PrototypeRow, type WorldData, type WorldProblemCode } from "./world";
+import { admitWorldEntities, prototypeVectorOf, tileOf, turnedVector, worldOf, type BeltPiece, type BuildWorld, type PrototypeRow, type WorldData, type WorldProblemCode } from "./world";
 import { outputLinesProblems } from "../config/output-lines";
 import { deadEndEdges, walkOutputLines, wayOnEdges, type OutputWalk } from "./output-walk";
 
@@ -57,7 +57,7 @@ export function worldDataOf(data: FactorioData): WorldData {
     return rows;
 }
 
-/** The geometry's rows: each entity's game type and box, an inserter's two vectors, a belt piece's speed */
+/** The geometry's rows: an entity's type and box, inserter vectors, belt speed and beacon reach */
 export function geometryDataOf(data: FactorioData): GeometryData {
     const rows: Record<string, GeometryRow> = {};
     for (const [name, footprint] of Object.entries(data.entity_footprint ?? {})) {
@@ -67,6 +67,11 @@ export function geometryDataOf(data: FactorioData): GeometryData {
         if (inserter) {
             row.pickup_position = inserter.pickup_position;
             row.insert_position = inserter.insert_position;
+        }
+        const beacon = own(data.beacon, name);
+        if (beacon) {
+            row.supply_area_distance = beacon.supply_area_distance;
+            row.quality_affects_supply_area_distance = beacon.quality_affects_supply_area_distance;
         }
         for (const section of [data.transport_belt, data.underground_belt, data.splitter, data.loader] as Readonly<Record<string, { speed?: number }>>[]) {
             const speed = own(section, name)?.speed;
@@ -268,7 +273,7 @@ class Notes {
     remove(code: NoteCode, entity_number: number): void {
         for (const [key, note] of this.byKey) if (note.code === code && note.entity_number === entity_number) this.byKey.delete(key);
     }
-    /** A note for a value whose basis is not a read of the game */
+    /** A note for an unverified or default value */
     based(basis: Basis, field: GeometryNoteField, entity_number: number, lane?: 1 | 2): void {
         const code = basisCode(basis, field);
         if (code !== null) this.add(code, entity_number, lane === undefined ? {} : { lane });
@@ -279,12 +284,14 @@ class Notes {
     }
 }
 
+const needsBasisNote = (basis: Basis) => basis === "unread" || basis === "default";
+
 function basisCode(basis: Basis, field: GeometryNoteField): NoteCode | null {
-    return basis === "game" ? null : (`${basis}:${field}` as NoteCode);
+    return needsBasisNote(basis) ? (`${basis}:${field}` as NoteCode) : null;
 }
 
-/** The basis of a set of values: the first that is not a read of the game, else game */
-const worstOf = (...bases: Basis[]): Basis[] => [...new Set(bases.filter((basis) => basis !== "game"))];
+/** The distinct bases that need a note. */
+const worstOf = (...bases: Basis[]): Basis[] => [...new Set(bases.filter(needsBasisNote))];
 
 /** The one value all give, else `unknown` */
 const mergedOf = <T>(values: readonly T[], unknown: T): T => (values.every((v) => v === values[0]) ? values[0] : unknown);
@@ -317,7 +324,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     const inserterFilters = resolveInserterFilters(entities, inputs.inserterFilters);
     const assembled = assemble(entities, inputs, data, world, pasteNotes, inserterFilters, decoded);
     if ("kind" in assembled) return assembled;
-    const { build: whole, allUnits, products, outsideFeedKeys } = assembled;
+    const { build: whole, allUnits, products, outsideFeedKeys, geometry } = assembled;
     const scope = inputs.product === undefined ? selectedUnits(whole, inputs.selection) : [];
     if (inputs.product === undefined && scope.length === 0) return whole;
     const answers: Record<string, string> = {};
@@ -330,13 +337,19 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     }
     const assembleCut = (kept: ImportUnit[], product?: string, discoveringProducts = false) => {
         const removed = removedEntities(allUnits, kept);
+        const removedBeltPieces = new Set<number>();
+        for (const { inserter, source, sink } of geometry.ends) {
+            if (!removed.has(inserter)) continue;
+            if (source?.target === "belt") removedBeltPieces.add(source.entity_number);
+            if (sink?.target === "belt") removedBeltPieces.add(sink.entity_number);
+        }
         const cutEntities = entities.filter(e => !removed.has(e.entity_number));
         const selectedInserters = new Set(kept.flatMap(u => u.inserters));
         return assemble(cutEntities, {
             ...inputs, answers: { ...answers, ...inputs.answers }, product,
             ...(product !== undefined && { setpoint: { ...inputs.setpoint, item: product } }),
         }, data, worldOf(cutEntities, worldData), pasteNotes.filter(note => !removed.has(note.entity_number)), inserterFilters, decoded, {
-            removed, wholeFluid: whole.fluid_topology, selectedInserters, outsideFeedKeys, discoveringProducts,
+            removed, removedBeltPieces, wholeFluid: whole.fluid_topology, selectedInserters, outsideFeedKeys, discoveringProducts,
             feedConflicts: new Map(whole.questions.flatMap(q => q.feed_conflict === undefined ? [] : [[q.key, q.feed_conflict] as const])),
             supplyItems: circuitCutSupply(whole, selectedInserters, removed, answers, inputs.answers),
             requesterBlockers: new Map(whole.requester_blockers?.map(blocker => [blocker.entity_number, blocker])),
@@ -518,6 +531,7 @@ function qualityModuleCauses(owners: readonly number[], world: BuildWorld, geome
 
 type Cut = Pick<Places, "beltPlaces" | "drillPlaces"> & {
     removed: ReadonlySet<number>;
+    removedBeltPieces: ReadonlySet<number>;
     /** Read the manual scope before an item is chosen, without asking for non-target export rates. */
     discoveringProducts: boolean;
     wholeFluid: ImportBuild["fluid_topology"];
@@ -532,11 +546,47 @@ type Cut = Pick<Places, "beltPlaces" | "drillPlaces"> & {
     wholeDeadEnds: ReadonlySet<string>;
 };
 
+/** A cut leaves an edge end unproved when an arm it removed touches the in-line path to that end. */
+function hasRemovedDownstreamActorOnEdgeEnd(world: BuildWorld, pickup: BeltPiece, removedBeltPieces: ReadonlySet<number>): boolean {
+    if (removedBeltPieces.size === 0) return false;
+    // Match laneEnds: a curved belt takes items in from a different direction than it sends them.
+    const incomingOf = (piece: BeltPiece): number => {
+        if (piece.shape === "right") return (piece.direction + 12) % 16;
+        if (piece.shape === "left") return (piece.direction + 4) % 16;
+        return piece.direction;
+    };
+    const seen = new Set<number>();
+    let touched = false;
+    let piece = pickup;
+    while ((piece.kind === "belt" || piece.kind === "underground") && !seen.has(piece.entity_number)) {
+        seen.add(piece.entity_number);
+        touched ||= removedBeltPieces.has(piece.entity_number);
+        const outputs = world.lineAfter(piece);
+        if (outputs.length === 0) return touched;
+        if (outputs.length !== 1) return false;
+        const next = outputs[0];
+        if (piece.kind === "underground" && piece.end === "input") {
+            // The tunnel is absent from inputsOf: every surface input to the exit is a merge.
+            if (world.inputsOf(next).length > 0) return false;
+        } else {
+            if (next.kind === "belt") {
+                if (piece.direction !== incomingOf(next)) return false;
+            } else if (next.kind !== "underground" || next.end !== "input" || next.direction !== piece.direction) {
+                // This includes a side load into a hood, even though the hood stops one lane.
+                return false;
+            }
+            if (world.inputsOf(next).some(input => input.entity_number !== piece.entity_number)) return false;
+        }
+        piece = next;
+    }
+    return false;
+}
+
 function assemble(
     entities: readonly BlueprintEntityRead[], inputs: ImportInputs, data: FactorioData, world: BuildWorld,
     pasteNotes: readonly ImportNote[], inserterFilters: ReturnType<typeof resolveInserterFilters>,
     blueprint: Pick<Extract<DecodeOutcome, { kind: "blueprint" }>, "tiles" | "version">, cut?: Cut,
-): { build: ImportBuild; allUnits: ImportUnit[]; products: TerminalProduct[]; outsideFeedKeys: ReadonlySet<string> }
+): { build: ImportBuild; geometry: BuildGeometry; allUnits: ImportUnit[]; products: TerminalProduct[]; outsideFeedKeys: ReadonlySet<string> }
     | Extract<ImportOutcome, { kind: "problem" }> {
     // (a) each step's data, built from the game data and typed as the step takes it
     const geometryData: GeometryData = geometryDataOf(data);
@@ -710,7 +760,11 @@ function assemble(
                 out.lane_end = { kind: line === null ? "unknown" : mergedOf(pickups.map((p) => p.lane_ends[line - 1].value), "unknown") };
             }
             if (line !== null) {
-                const values = lines.map((l) => sharingAnswer.get(l.first) ?? (l.sharing[line - 1].basis === "default" ? null : l.sharing[line - 1].value));
+                const values = lines.map(l => {
+                    const sharing = l.sharing[line - 1];
+                    const inferred = (copies > 1 || geometry.copy_offset.value !== null) && sharing.basis !== "default";
+                    return sharingAnswer.get(l.first) ?? (inferred ? sharing.value : null);
+                });
                 if (values.every((v) => v !== null)) out.sharing = mergedOf(values, "shared");
             }
             return out;
@@ -932,11 +986,18 @@ function assemble(
             if (line.flow_direction) notes.based(line.flow_direction.basis, "flow-direction", n);
             for (const p of line.pickups) {
                 // a lane that a throttle empties is asked its rate, and has no end to note
-                if (!asksRate(n, 1)) notes.based(p.lane_ends[0].basis, "lane-end", n, 1);
-                if (!asksRate(n, 2)) notes.based(p.lane_ends[1].basis, "lane-end", n, 2);
+                for (const lane of [1, 2] as const) {
+                    if (asksRate(n, lane)) continue;
+                    const { basis, value } = p.lane_ends[lane - 1];
+                    const cutEnd = cut !== undefined && value === "dead_end" && basis === "game"
+                        && hasRemovedDownstreamActorOnEdgeEnd(world, world.piece(p.piece)!, cut.removedBeltPieces);
+                    notes.based(cutEnd ? "default" : basis, "lane-end", n, lane);
+                }
             }
             ([1, 2] as const).forEach((lane) => {
-                if (line.sharing[lane - 1].basis === "unread" && !sharingAnswer.has(n)) notes.based("unread", "sharing", n, lane);
+                const { basis } = line.sharing[lane - 1];
+                // A path in the paste cannot show how externally repeated copies will connect.
+                if ((basis === "unread" || (copies > 1 && basis !== "default")) && !sharingAnswer.has(n)) notes.based("unread", "sharing", n, lane);
             });
         }
     }
@@ -1199,14 +1260,14 @@ function assemble(
         },
         whole: null,
     };
-    if (cut !== undefined) return { build, allUnits: [], products, outsideFeedKeys: flows.outside_feed_keys };
+    if (cut !== undefined) return { build, geometry, allUnits: [], products, outsideFeedKeys: flows.outside_feed_keys };
     const { units, parts } = partsOf(build, world, geometry, flows);
     const offered = new Set(parts.flatMap(part => part.units));
     build.products = productSections(products, units);
     if (build.products.length > 1) for (const product of build.products) for (const unit of product.units) offered.add(unit);
     build.units = units.filter(unit => offered.has(unit.key));
     build.parts = parts;
-    return { build, allUnits: units, products, outsideFeedKeys: flows.outside_feed_keys };
+    return { build, geometry, allUnits: units, products, outsideFeedKeys: flows.outside_feed_keys };
 }
 
 // ---------------------------------------------------------------- the output lines

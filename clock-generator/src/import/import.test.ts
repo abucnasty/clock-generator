@@ -23,7 +23,7 @@ import { applyResearch } from "./apply-research";
 import * as assemble from "./assemble";
 import { geometryDataOf, worldDataOf } from "./assemble";
 import { decodeBlueprint } from "./decode";
-import { geometryOf } from "./geometry";
+import { beltPathOf, geometryOf, pickupPathOf } from "./geometry";
 import { importBlueprint, isPleaseCheck, NOTE_CODES, type ImportBuild, type ImportInputs, type ImportOutcome, type NoteCode } from "./index";
 import { drillsOf, pasteConfigOf, pasteSetpointOf, samePoint, settleAnswers, type Asked, type End, type Point, type Raw, type ReadFile, type ReadLane } from "./paste-clock/paste-clock-helpers";
 import { worldOf } from "./world";
@@ -491,6 +491,230 @@ const pack = (json: unknown): string => "0" + Buffer.from(pako.deflate(new TextE
 const unpack = (text: string): { blueprint: { entities: Raw[] } & Raw } => JSON.parse(new TextDecoder().decode(pako.inflate(Buffer.from(text.slice(1), "base64"))));
 const VERSION_2 = 2 * 2 ** 48 + 1 * 2 ** 32 + 25 * 2 ** 16 + 10;
 const NO_RESEARCH: ImportInputs = { research: { profile: "No research", template: "no-research", bonuses: { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} } }, answers: {} };
+
+describe("copy spacing proved by the pasted entities", () => {
+    type Copy = { machine: Raw; output: Raw; drop: Raw };
+    type Layout = { entities: Raw[]; copies: Copy[]; beacons: Raw[] };
+    const offset = { x: 9, y: 0 };
+    const entity = (name: string, x: number, y: number, direction = 0): Raw => ({ name, position: { x, y }, direction });
+    const modules = (names: string[], inventory: number) => names.map((name, stack) => ({
+        id: { name, quality: "normal" }, items: { in_inventory: [{ inventory, stack }] },
+    }));
+
+    function row(side: -1 | 1, count: number, withBeacons: boolean): Layout {
+        const copies: Copy[] = [];
+        const entities: Raw[] = [];
+        const input = side * 8.5;
+        const mirror = side === 1;
+        const inward = mirror ? 0 : 8;
+        const outward = mirror ? 8 : 0;
+        if (withBeacons) {
+            entities.push({ ...entity("infinity-chest", -2.5, input), infinity_settings: { filters: [{ index: 1, name: "iron-plate", count: 50, mode: "at-least" }] } });
+            entities.push(entity("inserter", -1.5, input, 12));
+        }
+        for (let x = -0.5; x <= count * 9 + 0.5; x += 1) {
+            entities.push(entity("transport-belt", x, input, 4));
+            // Two turns in the north row's output line between the last two side-load buffers.
+            const shift = side === -1 && count === 3 && x >= 20.5 && x <= 22.5;
+            if (shift) {
+                entities.push(entity("transport-belt", x, -1.5, x === 22.5 ? 8 : 4));
+                if (x !== 21.5) entities.push(entity("transport-belt", x, -0.5, x === 20.5 ? 0 : 4));
+            } else {
+                entities.push(entity("transport-belt", x, side * 0.5, 4));
+            }
+        }
+        for (let i = 0; i < count; i += 1) {
+            const x = 8.5 + i * 9;
+            const machine = { ...entity("assembling-machine-3", x, side * 5.5), recipe: "iron-gear-wheel", mirror };
+            const taker = { ...entity("inserter", x, side * 7.5, outward), mirror };
+            const output = { ...entity("inserter", x, side * 3.5, outward), mirror };
+            const drop = entity("transport-belt", x, side * 2.5, inward);
+            entities.push(machine, taker, output, drop, entity("transport-belt", x, side * 1.5, inward));
+            copies.push({ machine, output, drop });
+        }
+        // Each machine sees two beacons. An interior beacon reaches the machines on both sides.
+        const beacons = withBeacons ? [4.5, 13.5, 22.5, 31.5].map((x) => entity("beacon", x, side * 5.5)) : [];
+        entities.push(...beacons);
+        return { entities, copies, beacons };
+    }
+
+    function multiMachine(layout: Layout): Raw[] {
+        return layout.copies.map(({ machine, output }, i) => {
+            const { x, y } = machine.position as Point;
+            const next = { ...entity("assembling-machine-3", x + 4, y), recipe: "transport-belt" };
+            layout.entities.push(entity("inserter", x + 2, y, 12), next);
+            machine.items = modules(i === 1 ? ["speed-module", "productivity-module"] : ["productivity-module", "speed-module"], 4);
+            output.control_behavior = { circuit_enabled: true, circuit_condition: { constant: i, comparator: "=" } };
+            return next;
+        });
+    }
+
+    function check(entities: Raw[], value: Point | null, basis: string): void {
+        const text = pack({ blueprint: { item: "blueprint", version: VERSION_2, entities: entities.map((e, i) => ({ ...e, entity_number: i + 1 })) } });
+        const decoded = decodeBlueprint(text);
+        if (decoded.kind !== "blueprint") throw new Error("Copy spacing mock did not decode");
+        const geometry = geometryOf(worldOf(decoded.entities, worldDataOf(DATA)), decoded.entities, geometryDataOf(DATA));
+        const build = buildOf(importBlueprint(text, NO_RESEARCH, DATA), "copy spacing mock");
+        expect(geometry.copy_offset.value).toEqual(value);
+        expect(build.copy_offset).toEqual(value);
+        const copyNotes = build.notes.filter((n) => n.code === "unread:copy-offset").map((n) => ({ code: n.code, please_check: n.please_check }));
+        expect({ basis: geometry.copy_offset.basis, copyNotes }).toEqual({
+            basis, copyNotes: basis === "unread" ? [{ code: "unread:copy-offset", please_check: true }] : [],
+        });
+    }
+
+    it("proves three alike copies on a shared belt", () => check(row(-1, 3, false).entities, offset, "blueprint"));
+
+    it("proves two mirrored rows with shared beacons, west feeders and output buffers", () => {
+        check([...row(-1, 3, true).entities, ...row(1, 3, true).entities], offset, "blueprint");
+    });
+
+    it("proves three multi-machine units with exchanged module slots and different enable windows", () => {
+        const layout = row(-1, 3, false);
+        multiMachine(layout);
+        check(layout.entities, offset, "blueprint");
+    });
+
+    it("proves one retained row with the feeders and all the beacons", () => {
+        const north = row(-1, 3, true);
+        check([...north.entities, ...row(1, 3, true).beacons], offset, "blueprint");
+    });
+
+    const remove = (layout: Layout, entity: Raw) => { layout.entities = layout.entities.filter((e) => e !== entity); };
+    const changes: Record<string, (layout: Layout, second: Copy) => void> = {
+        "rotated output inserter": (_, { output }) => { output.direction = 4; },
+        "mirrored output inserter": (_, { output }) => { output.mirror = true; },
+        "machine module": (_, { machine }) => { machine.items = modules(["speed-module-2"], 4); },
+        "machine quality": (_, { machine }) => { machine.quality = "rare"; },
+        "recipe quality": (_, { machine }) => { machine.recipe_quality = "rare"; },
+        "second machine recipe": (layout) => { multiMachine(layout)[1].recipe = "fast-transport-belt"; },
+        "inserter filter": (_, { output }) => { output.use_filters = true; output.filters = [{ index: 1, name: "iron-gear-wheel" }]; },
+        "inserter stack override": (_, { output }) => { output.override_stack_size = 2; },
+        "missing output inserter": (layout, { output }) => remove(layout, output),
+        "missing output belt piece": (layout, { drop }) => remove(layout, drop),
+        "missing last flanking beacon": (layout) => remove(layout, layout.beacons[3]),
+        "beacon module": (layout) => { layout.beacons[1].items = modules(["speed-module"], 1); },
+        "beacon quality": (layout) => { layout.beacons[1].quality = "rare"; },
+    };
+    it.each(Object.entries(changes))("keeps the spacing unread with a %s difference", (name, change) => {
+        const layout = row(-1, 3, name.includes("beacon"));
+        change(layout, layout.copies[1]);
+        check(layout.entities, offset, "unread");
+    });
+
+    it("keeps the default for a single retained unit with its beacons", () => {
+        check(row(-1, 1, true).entities, null, "default");
+    });
+
+    it("keeps the default when a different recipe breaks the taker run", () => {
+        const layout = row(-1, 3, false);
+        layout.copies[1].machine.recipe = "copper-cable";
+        check(layout.entities, null, "default");
+    });
+});
+
+describe("input lane ends at the blueprint edge", () => {
+    const at = (entity_number: number, name: string, x: number, y: number, extra: Raw = {}) =>
+        ({ entity_number, name, position: { x, y }, ...extra });
+    const belt = (n: number, x: number, y: number, direction = 4) => at(n, "turbo-transport-belt", x, y, { direction });
+    const underground = (n: number, x: number, y: number, direction: number, type: "input" | "output") =>
+        at(n, "turbo-underground-belt", x, y, { direction, type });
+    const arm = (n: number, x: number, y: number, direction = 0) => at(n, "fast-inserter", x, y, { direction });
+    const gear = (n: number, x: number, y: number) => at(n, "assembling-machine-2", x, y, { recipe: "iron-gear-wheel" });
+    const independent = [
+        at(30, "steel-chest", 20.5, -2.5), arm(31, 20.5, -1.5),
+        at(32, "assembling-machine-2", 20.5, 0.5, { recipe: "copper-cable" }),
+        arm(33, 20.5, 2.5), at(34, "steel-chest", 20.5, 3.5),
+    ];
+    const deadEnd = { kind: "dead_end" };
+    const ends = (build: ImportBuild, piece: number) => {
+        const row = build.entities.find(e => e.entity_number === piece)?.row;
+        expect(row?.list).toBe("belts");
+        return build.belts.find(b => b.id === row?.id)!.lanes.map(l => l.lane_end);
+    };
+    const laneEndNotes = (build: ImportBuild) => build.notes.filter(n => n.code === "default:lane-end");
+    const run = (entities: Raw[], answers: ImportInputs["answers"] = {}, selection?: number[]) =>
+        buildOf(importBlueprint(pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } }),
+            { ...NO_RESEARCH, answers, selection }, DATA), "input lane ends");
+
+    it.each([
+        ["straight belt", belt(3, 2.5, 0.5)],
+        ["unpaired underground entrance", underground(3, 2.5, 0.5, 4, "input")],
+    ])("reads a whole paste ending at a %s", (_shape, last) => {
+        const build = run([belt(1, 0.5, 0.5), belt(2, 1.5, 0.5), last, arm(4, 1.5, 1.5), gear(5, 1.5, 3.5)]);
+        expect(ends(build, 1)).toEqual([deadEnd, deadEnd]);
+        expect(build.notes.filter(n => n.please_check).map(n => n.code)).toEqual([]);
+    });
+
+    it("reads both BioFlux input shapes and leaves an output-only belt without lane ends", () => {
+        const build = run([
+            underground(1, 0.5, 0.5, 4, "input"), underground(2, 3.5, 0.5, 4, "output"),
+            arm(3, 0.5, 1.5), gear(4, 0.5, 3.5),
+            arm(5, 0.5, 5.5), belt(6, 0.5, 6.5), belt(7, 1.5, 6.5),
+            belt(11, 0.5, 10.5), belt(12, 1.5, 10.5, 8),
+            underground(13, 1.5, 11.5, 8, "input"), underground(14, 1.5, 14.5, 8, "output"),
+            belt(15, 1.5, 15.5, 8), arm(16, 2.5, 10.5, 12), gear(17, 4.5, 10.5),
+        ]);
+        expect(ends(build, 1)).toEqual([deadEnd, deadEnd]);
+        expect(ends(build, 11)).toEqual([deadEnd, deadEnd]);
+        expect(ends(build, 6)).toEqual([undefined]);
+        expect(laneEndNotes(build)).toEqual([]);
+    });
+
+    const shared = [
+        ...Array.from({ length: 8 }, (_, i) => belt(i + 1, i + 0.5, 0.5)),
+        arm(11, 1.5, 1.5), gear(12, 1.5, 3.5),
+        arm(13, 1.5, 5.5), at(14, "steel-chest", 1.5, 6.5),
+        arm(21, 5.5, 1.5), gear(22, 5.5, 3.5),
+        arm(23, 5.5, 5.5), at(24, "steel-chest", 5.5, 6.5),
+        ...independent,
+    ];
+    it.each([
+        { scope: "the whole paste", selection: undefined, lanes: [] },
+        { scope: "a cut with a removed downstream unit", selection: [12], lanes: [1, 2] },
+        { scope: "a cut with a removed upstream unit", selection: [22], lanes: [] },
+        { scope: "a cut removing only the independent part", selection: [12, 22], lanes: [] },
+    ])("reads lane ends in $scope", ({ selection, lanes }) => {
+        const build = run(shared, {}, selection);
+        expect(build.parts.map(p => p.units)).toEqual([[12, 22], [32]]);
+        if (selection) expect(build.selection?.units).toEqual(selection);
+        expect(ends(build, 1)).toEqual([deadEnd, deadEnd]);
+        expect(laneEndNotes(build)).toEqual(lanes.map(lane => ({
+            code: "default:lane-end", entity_number: 1, lane, please_check: true,
+        })));
+    });
+
+    it("keeps the cut note when a curve and tunnel lead to a removed taker", () => {
+        const build = run([
+            belt(1, 0.5, 0.5), belt(2, 1.5, 0.5), belt(3, 2.5, 0.5, 8),
+            underground(4, 2.5, 1.5, 8, "input"), underground(5, 2.5, 4.5, 8, "output"),
+            belt(6, 2.5, 5.5, 8),
+            arm(11, 0.5, -0.5, 8), gear(12, 0.5, -2.5),
+            arm(13, 0.5, -4.5, 8), at(14, "steel-chest", 0.5, -5.5),
+            arm(21, 3.5, 5.5, 12), gear(22, 5.5, 5.5),
+            arm(23, 7.5, 5.5, 12), at(24, "steel-chest", 8.5, 5.5),
+            ...independent,
+        ], {}, [12]);
+        expect(build.selection?.units).toEqual([12]);
+        expect(ends(build, 1)).toEqual([deadEnd, deadEnd]);
+        expect(laneEndNotes(build).map(n => n.lane)).toEqual([1, 2]);
+    });
+
+    it("keeps the hood-blocked lane read when a taker before the hood is cut", () => {
+        const build = run([
+            ...Array.from({ length: 8 }, (_, i) => belt(i + 1, 0.5, i + 0.5, 8)),
+            underground(9, 0.5, 8.5, 4, "input"), underground(10, 3.5, 8.5, 4, "output"),
+            arm(11, -0.5, 1.5, 4), gear(12, -2.5, 1.5),
+            arm(13, -4.5, 1.5, 4), at(14, "steel-chest", -5.5, 1.5),
+            arm(21, -0.5, 5.5, 4), gear(22, -2.5, 5.5),
+            arm(23, -4.5, 5.5, 4), at(24, "steel-chest", -5.5, 5.5),
+            ...independent,
+        ], {}, [12]);
+        expect(build.selection?.units).toEqual([12]);
+        expect(ends(build, 1)).toEqual([deadEnd, { kind: "unknown" }]);
+        expect(laneEndNotes(build)).toEqual([]);
+    });
+});
 
 describe("installed quality modules in a paste", () => {
     const items = (inventory: number, name = "quality-module", quality = "normal") => [
@@ -967,7 +1191,6 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
         expect(build.chests).toEqual([]);
         expect(build.belts.map((b) => [b.strategy, b.lanes.map((l) => l.lane_end)])).toEqual([[undefined, [undefined, { kind: "dead_end" }]]]);
         expect(build.notes.map((n) => [n.code, n.entity_number, n.lane ?? 0, n.please_check])).toEqual([
-            ["default:lane-end", 1, 2, true],
             ["inserter-left-out:throttle", 10, 0, false],
             ["chest:throttle", 11, 0, false],
         ]);
@@ -1013,7 +1236,6 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
             "inserter 2: belt 1 lane 1 to chest 2",
             "chest 2: buffer-chest at 1.5,-1.5",
             "belt 1: iron-plate none, iron-plate dead_end",
-            "note default:lane-end 1 lane 2",
             "note inserter-left-out:throttle 10",
             "note chest:throttle 11",
             "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 30=i2 31=c2",
@@ -1029,7 +1251,7 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
             expect(build.questions).toEqual([]);
             expect(build.belts).toEqual([expect.objectContaining({ strategy: "export", lanes: [{ ingredient: "iron-plate", stack_size: 1, consumption_per_second: 40 }, { ingredient: "iron-plate", stack_size: 1, lane_end: { kind: "dead_end" } }] })]);
             // the answered lane has no note; the other lane keeps its own
-            expect(build.notes.filter((n) => n.code.endsWith("lane-end")).map((n) => [n.code, n.lane])).toEqual([["default:lane-end", 2]]);
+            expect(build.notes.filter((n) => n.code.endsWith("lane-end")).map((n) => [n.code, n.lane])).toEqual([]);
         });
 
         it("takes a decimal and an exponent, as the number the text spells", () => {
@@ -1106,8 +1328,6 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
                 "inserter 1: belt 1 lane 1 to chest 1",
                 "chest 1: infinity-chest removes true filter [{"item_name":"iron-plate","request_count":50}] at 5.5,-1.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
-                "note default:lane-end 1 lane 1",
-                "note default:lane-end 1 lane 2",
                 "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 10=i1 11=c1",
               ]
             `);
@@ -1118,8 +1338,6 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
                 "inserter 1: belt 1 lane 1 to chest 1",
                 "chest 1: infinity-chest removes false filter [] at 5.5,-1.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
-                "note default:lane-end 1 lane 1",
-                "note default:lane-end 1 lane 2",
                 "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 10=i1 11=c1",
               ]
             `);
@@ -1130,8 +1348,6 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
                 "inserter 1: belt 1 lane 1 to chest 1",
                 "chest 1: infinity-chest removes true filter [] at 5.5,-1.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
-                "note default:lane-end 1 lane 1",
-                "note default:lane-end 1 lane 2",
                 "note inserter-left-out:drop 30",
                 "note chest:item-unknown 31",
                 "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 10=i1 11=c1",
@@ -1145,8 +1361,6 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
                 "inserter 2: machine 1 to chest 1",
                 "chest 1: infinity-chest removes true filter [] at 5.5,-1.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
-                "note default:lane-end 1 lane 1",
-                "note default:lane-end 1 lane 2",
                 "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 10=i1 11=c1 30=m1 31=i2",
               ]
             `);
@@ -1157,8 +1371,6 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
                 "inserter 1: belt 1 lane 1 to chest 1 filters iron-plate",
                 "chest 1: infinity-chest removes true filter [] at 5.5,-1.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
-                "note default:lane-end 1 lane 1",
-                "note default:lane-end 1 lane 2",
                 "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 10=i1 11=c1",
               ]
             `);
@@ -1169,8 +1381,6 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
                 "inserter 1: belt 1 to chest 1",
                 "chest 1: infinity-chest removes true filter [] at 7.5,0.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
-                "note default:lane-end 1 lane 1",
-                "note default:lane-end 1 lane 2",
                 "note pickup:inline 10",
                 "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 10=i1 11=c1",
               ]
@@ -1184,8 +1394,6 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
                 "chest 1: infinity-chest removes true filter [] at 3.5,-1.5",
                 "chest 2: buffer-chest at 5.5,-1.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
-                "note default:lane-end 1 lane 1",
-                "note default:lane-end 1 lane 2",
                 "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 10=i1 11=c1 30=i2 31=c2",
               ]
             `);
@@ -1196,8 +1404,6 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
                 "inserter 1: belt 1 lane 1 to chest 1",
                 "chest 1: buffer-chest at 5.5,-1.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
-                "note default:lane-end 1 lane 1",
-                "note default:lane-end 1 lane 2",
                 "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 10=i1 11=c1",
               ]
             `);
@@ -2419,5 +2625,180 @@ describe("belt pickup positions along the path", () => {
         expect(build.questions).toEqual([]);
         expect(positions(build)).toEqual([undefined, undefined]);
         expect(ties(build)).toEqual([]);
+    });
+});
+
+describe("lane sharing proof on belt paths", () => {
+    const at = (entity_number: number, name: string, x: number, y: number, direction = 0, extra: Raw = {}) =>
+        ({ entity_number, name, position: { x, y }, direction, ...extra });
+    const belt = (n: number, x: number, y: number, direction = 4) => at(n, "turbo-transport-belt", x, y, direction);
+    const straight = (first: number, x: number, y: number, length: number) =>
+        Array.from({ length }, (_, i) => belt(first + i, x + i, y));
+    const gears = (n: number, x: number, y: number) => [
+        at(n, "stack-inserter", x, y + 1),
+        at(n + 1, "assembling-machine-3", x, y + 3, 0, { recipe: "iron-gear-wheel" }),
+    ];
+    const copyRow = (xs = [2.5, 8.5, 14.5]) => [
+        ...straight(1, 0.5, 0.5, 17),
+        ...xs.flatMap((x, i) => gears(30 + 10 * i, x, 0.5)),
+    ];
+    const shared = { value: "shared", basis: "blueprint" };
+    const perCopy = { value: "per_copy", basis: "blueprint" };
+    const defaultLane = { value: "shared", basis: "default" };
+    const pathOptions = { allowTailSideLoad: true, rejectSplitterOutput: true };
+    const sharingNotes = (build: ImportBuild) => build.notes.filter(n => n.code === "unread:sharing");
+    const sharingQuestions = (build: ImportBuild) => build.questions.filter(q => q.kind === "lane-sharing")
+        .map(q => q.subject.entity_number);
+    const textOf = (entities: Raw[]) => pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } });
+    const paste = (entities: Raw[], copies = 1, answers: Record<string, string> = {}) => buildOf(importBlueprint(
+        textOf(entities), { ...NO_RESEARCH, setpoint: { copies }, answers }, DATA), "lane sharing");
+    const geometryFor = (entities: Raw[]) => {
+        const decoded = decodeBlueprint(textOf(entities));
+        if (decoded.kind !== "blueprint") throw new Error("expected a blueprint");
+        const world = worldOf(decoded.entities, worldDataOf(DATA));
+        const geometry = geometryOf(world, decoded.entities, geometryDataOf(DATA));
+        const lineOf = (first: number) => geometry.lines.find(line => line.pieces.includes(first))!;
+        return { world, geometry, lineOf };
+    };
+    const sharing = (build: ImportBuild, piece: number) => {
+        const row = build.entities.find(e => e.entity_number === piece)?.row;
+        if (row?.list !== "belts") throw new Error(`missing belt row for ${piece}`);
+        return build.belts.find(b => b.id === row.id)!.lanes.map(l => l.sharing);
+    };
+
+    it("proves both lanes shared for three evenly spaced takers on one belt", () => {
+        const entities = copyRow();
+        const { geometry, lineOf } = geometryFor(entities);
+        expect(geometry.copy_offset.value).toEqual({ x: 6, y: 0 });
+        const build = paste(entities);
+        expect(sharing(build, 1)).toEqual(["shared", "shared"]);
+        expect(sharingNotes(build)).toEqual([]);
+        expect(lineOf(1).sharing).toEqual([shared, shared]);
+    });
+
+    const detached = [2.5, 8.5, 14.5].flatMap((x, i) => [
+        ...straight(60 + 10 * i, x - 1, 10.5, 3), ...gears(65 + 10 * i, x, 10.5),
+    ]);
+
+    it("proves both lanes per copy on three detached belts when a shared belt establishes the offset", () => {
+        const entities = [...copyRow(), ...detached];
+        const { geometry, lineOf } = geometryFor(entities);
+        expect(geometry.copy_offset.value).toEqual({ x: 6, y: 0 });
+        const build = paste(entities);
+        for (const first of [60, 70, 80]) {
+            expect(sharing(build, first)).toEqual(["per_copy", "per_copy"]);
+            expect(lineOf(first).sharing).toEqual([perCopy, perCopy]);
+        }
+        expect(sharingNotes(build)).toEqual([]);
+    });
+
+    it.each([
+        { name: "three unevenly spaced takers", entities: copyRow([1.5, 7.5, 14.5]), firsts: [1] },
+        { name: "three separate belts with one taker each", entities: detached, firsts: [60, 70, 80] },
+    ])("omits sharing with one copy and no offset for $name", ({ entities, firsts }) => {
+        expect(geometryFor(entities).geometry.copy_offset.value).toBeNull();
+        const build = paste(entities);
+        for (const first of firsts) expect(sharing(build, first)).toEqual([undefined, undefined]);
+        expect(sharingNotes(build)).toEqual([]);
+    });
+
+    it.each([["fed by", -0.5], ["feeding", 17.5]] as const)("keeps sharing unread on a path %s a splitter", (_, x) => {
+        const entities = [...copyRow(), at(90, "turbo-splitter", x, 1, 4)];
+        const { world, geometry, lineOf } = geometryFor(entities);
+        expect(geometry.copy_offset.value).toEqual({ x: 6, y: 0 });
+        expect(lineOf(1).sharing).toEqual(Array(2).fill({ value: "shared", basis: "unread" }));
+        expect(notesOf(paste(entities), "unread:sharing")).toEqual([1, 1]);
+        expect(beltPathOf(world, lineOf(1).pieces, pathOptions)).toBeNull();
+    });
+
+    const folded = [
+        belt(100, 0.5, 20.5), belt(101, 1.5, 20.5), belt(102, 2.5, 20.5), belt(103, 3.5, 20.5, 8),
+        belt(104, 3.5, 21.5, 12), belt(105, 2.5, 21.5, 12), belt(106, 1.5, 21.5, 12), belt(107, 0.5, 21.5, 12),
+        at(108, "stack-inserter", 1.5, 19.5, 8), at(109, "wooden-chest", 1.5, 18.5),
+        at(110, "stack-inserter", 2.5, 19.5, 8), at(111, "wooden-chest", 2.5, 18.5),
+        at(112, "stack-inserter", 2.5, 22.5), at(113, "wooden-chest", 2.5, 23.5),
+        at(114, "stack-inserter", 1.5, 22.5), at(115, "wooden-chest", 1.5, 23.5),
+    ];
+    const foldedCopies = (loop: boolean) => [
+        ...straight(1, 0.5, 0.5, 4), ...[1.5, 2.5].flatMap((x, i) => [
+            at(30 + 2 * i, "stack-inserter", x, 1.5), at(31 + 2 * i, "wooden-chest", x, 2.5),
+        ]),
+        ...folded.map(e => e.entity_number === 107 && loop ? { ...e, direction: 0 } : e),
+    ];
+
+    it.each([false, true])("proves the U-turn and keeps the closed loop unread (closed: %s)", loop => {
+        const entities = foldedCopies(loop);
+        const { world, geometry, lineOf } = geometryFor(entities);
+        const line = lineOf(100);
+        expect(geometry.copy_offset.value).toEqual({ x: 1, y: 0 });
+        expect(pickupPathOf(world, line) === null).toBe(loop);
+        const build = paste(entities, 1, {
+            "lane-item:1:1": "iron-plate", "lane-item:1:2": "iron-plate",
+            "lane-item:100:1": "iron-plate", "lane-item:100:2": "iron-plate",
+        });
+        expect(notesOf(build, "geometry:folded-lane-tie").sort((a, b) => a - b)).toEqual(loop ? [108, 110, 112, 114] : []);
+        expect(notesOf(build, "unread:sharing")).toEqual(loop ? [100, 100] : []);
+        expect(line.sharing).toEqual(Array(2).fill(loop ? { value: "shared", basis: "unread" } : shared));
+    });
+
+    const outputArms = [2.5, 8.5, 14.5].map((x, i) => at(32 + 10 * i, "stack-inserter", x, 5.5));
+    const individualBuffers = () => [
+        ...copyRow(), ...outputArms, ...[2.5, 8.5, 14.5].flatMap((x, i) => [
+            at(100 + 10 * i, "turbo-underground-belt", x - 2, 8.5, 4, { type: "input" }),
+            at(101 + 10 * i, "turbo-underground-belt", x, 8.5, 4, { type: "output" }),
+            ...straight(102 + 10 * i, x + 1, 8.5, 3),
+            belt(105 + 10 * i, x, 6.5, 8), belt(106 + 10 * i, x, 7.5, 8),
+        ]),
+    ];
+
+    it("proves three individual side-loading buffers feeding underground exits per copy", () => {
+        const entities = individualBuffers();
+        const { world, geometry, lineOf } = geometryFor(entities);
+        expect(geometry.copy_offset.value).toEqual({ x: 6, y: 0 });
+        expect([106, 116, 126].map(n => world.piece(n)?.side_loads[0]?.receiver)).toEqual([101, 111, 121]);
+        const drops = geometry.drops.filter(d => [32, 42, 52].includes(d.inserter));
+        expect(drops).toHaveLength(3);
+        expect(drops[0].line).toEqual({ value: expect.any(Number), basis: "game" });
+        const lane = (drops[0].line.value! - 1) % 2;
+        expect(drops.map(d => d.line)).toEqual(Array(3).fill(drops[0].line));
+        const build = paste(entities);
+        expect(sharing(build, 100).filter(value => value !== undefined)).toEqual(["per_copy"]);
+        expect(notesOf(build, "unread:sharing")).toEqual([]);
+        expect(lineOf(100).sharing[lane]).toEqual(perCopy);
+        expect(lineOf(100).sharing[1 - lane]).toEqual(defaultLane);
+    });
+
+    it("proves an output lane shared across three arms dropping onto one side-loading buffer", () => {
+        const entities = [
+            ...copyRow(), ...outputArms,
+            ...straight(100, 0.5, 8.5, 17), ...straight(130, 1.5, 6.5, 14),
+            belt(144, 15.5, 6.5, 8), belt(145, 15.5, 7.5, 8),
+        ];
+        const { world, geometry, lineOf } = geometryFor(entities);
+        expect(geometry.copy_offset.value).toEqual({ x: 6, y: 0 });
+        expect(world.piece(145)?.side_loads[0]?.receiver).toBe(115);
+        expect(geometry.drops).toHaveLength(3);
+        const lane = (geometry.drops[0].line.value! - 1) % 2;
+        const build = paste(entities);
+        expect(sharing(build, 100).filter(value => value !== undefined)).toEqual(["shared"]);
+        expect(notesOf(build, "unread:sharing")).toEqual([]);
+        expect(lineOf(100).sharing[lane]).toEqual(shared);
+    });
+
+    it("still asks an external copy's sharing on a single-unit paste", () => {
+        const build = paste([...straight(1, 0.5, 0.5, 5), ...gears(30, 2.5, 0.5)], 3);
+        expect(sharingQuestions(build)).toEqual([1]);
+        expect(sharingNotes(build)).toEqual([]);
+    });
+
+    it("keeps sharing chips and an untouched-lane question when a proven build is pasted twice", () => {
+        const entities = individualBuffers();
+        const build = paste(entities, 2);
+        expect(sharingQuestions(build)).toEqual([100]);
+        expect(notesOf(build, "unread:sharing")).toEqual([1, 1, 100]);
+        const answered = paste(entities, 2, { "lane-sharing:100": "per_copy" });
+        expect(sharingQuestions(answered)).toEqual([]);
+        expect(notesOf(answered, "unread:sharing")).toEqual([1, 1]);
+        expect(notesOf(paste(entities), "unread:sharing")).toEqual([]);
     });
 });
