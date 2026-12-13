@@ -225,9 +225,19 @@ fn graph_difference(f: &Fixture) -> Option<String> {
 /// Every kept copy, every tick: the model's stacks are the game's, line and position.
 #[test]
 fn the_model_gives_the_game_rows_of_every_kept_belt_join_copy() {
+    const GRAPH_COPIES: [&str; 6] = [
+        "pck-lane-change-120-north",
+        "pck-lane-change-120-south",
+        "pck-lone-exit-curved",
+        "pck-lone-exit-empty",
+        "pck-r085-loader-void-full",
+        "pck-shared-buffer-14-9-3-busy",
+    ];
     let mut files: Vec<_> = std::fs::read_dir(DIR).expect("the core fixtures").map(|e| e.unwrap().path()).collect();
     files.sort();
+    assert_eq!(files.len(), 56, "all turbo fixtures in {DIR}");
     let mut legacy = 0;
+    let mut graph_copies = vec![];
     let mut differences = vec![];
     for file in &files {
         assert!(file.to_string_lossy().ends_with(".json.zst"), "{} is not a .json.zst fixture", file.display());
@@ -237,7 +247,8 @@ fn the_model_gives_the_game_rows_of_every_kept_belt_join_copy() {
             .read_to_string(&mut text)
             .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
         let f: Fixture = serde_json::from_str(&text).unwrap();
-        let ticks = if f.name.starts_with("pck-") { f.ticks.expect("the Piece 6 fixture's last tick") } else {
+        assert_eq!(file.file_name().unwrap().to_str().unwrap(), format!("{}.json.zst", f.name));
+        let ticks = if f.name.starts_with("pck-") { f.ticks.expect("the fixture's last tick") } else {
             legacy += 1;
             720
         };
@@ -247,12 +258,14 @@ fn the_model_gives_the_game_rows_of_every_kept_belt_join_copy() {
             differences.push(difference);
         }
         if f.output_lines.is_some() {
+            graph_copies.push(f.name.clone());
             if let Some(difference) = graph_difference(&f) {
                 differences.push(format!("output_lines: {difference}"));
             }
         }
     }
     assert_eq!(legacy, 34, "the original kept copies' fixtures in {DIR}");
+    assert_eq!(graph_copies, GRAPH_COPIES, "fixtures replayed through output_lines");
     assert!(differences.is_empty(), "{} divergences across {} copies:\n{}", differences.len(), files.len(), differences.join("\n"));
 }
 

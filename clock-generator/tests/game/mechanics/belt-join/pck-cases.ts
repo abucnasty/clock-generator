@@ -32,6 +32,7 @@ export interface PckCopy {
     ticks: number;
     beltStackSizeBonus: 0 | 3;
     graphReplay: boolean;
+    unpromoted?: true;
     entities: ShapeEntity[];
     layout: JoinLayout;
     inserters: PeriodicInserter[];
@@ -187,7 +188,8 @@ function exitChain(full: boolean): PckCopy {
     }
     board.path("32,4", ...board.east(33, 36, 4), board.sink(37, 4));
     if (full) board.feed("0,4/2", 2, (PCK_TICKS - PCK_WARMUP) / 2);
-    return board.copy(`pck-four-exits-other-${full ? "full" : "empty"}`);
+    // Both captures are retained for the paired underground exit startup order follow-up.
+    return { ...board.copy(`pck-four-exits-other-${full ? "full" : "empty"}`), unpromoted: true };
 }
 
 function r085(): PckCopy {
@@ -257,3 +259,5 @@ export const PCK_COPIES: PckCopy[] = [
     ...(["yellow", "red", "blue"] as const).flatMap(tier => [checkSet(tier, 2, 50, 2, "free"), checkSet(tier, 2, 50, 3, "wait")]),
     checkSet("turbo", 2, 50, 1, "1", 0), checkSet("turbo", 2, 50, 2, "2", 0),
 ];
+
+export const PROMOTED_PCK_COPIES = PCK_COPIES.filter(copy => !copy.unpromoted);

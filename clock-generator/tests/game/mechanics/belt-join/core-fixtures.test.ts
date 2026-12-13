@@ -3,8 +3,8 @@ import path from "path";
 import { expect, test } from "vitest";
 import { COPIES } from "./cases";
 import { CORE_FIXTURES_DIR, coreFixtureText } from "./core-fixtures";
-import { PCK_COPIES } from "./pck-cases";
-import { compressed, decompressed, KeptCopy, loadKept, RECORDINGS_DIR } from "./recording";
+import { PROMOTED_PCK_COPIES } from "./pck-cases";
+import { compressed, decompressed, KeptCopy, loadKept } from "./recording";
 
 /**
  * The Rust core's fixtures of the kept copies (core-fixtures.ts) are what the recordings and `layoutOf` give. Write them
@@ -17,8 +17,7 @@ import { compressed, decompressed, KeptCopy, loadKept, RECORDINGS_DIR } from "./
  * zstd's bytes do not fail it.
  */
 const legacy = COPIES.filter(copy => copy.kept);
-const kept = [...legacy, ...PCK_COPIES.filter(copy => copy.tier === "turbo" &&
-    fs.existsSync(path.join(RECORDINGS_DIR, `${copy.name}.json.zst`)))];
+const kept = [...legacy, ...PROMOTED_PCK_COPIES.filter(copy => copy.tier === "turbo")];
 const write = process.env.JOIN_CORE_FIXTURES_WRITE === "1";
 
 test("every kept copy has its core fixture and no other copy has one", () => {
@@ -38,8 +37,8 @@ test.each(kept)("$name: its core fixture is what core-fixtures.ts writes", copy 
     expect(decompressed(file) === text, `${copy.name}: run this file with JOIN_CORE_FIXTURES_WRITE=1`).toBe(true);
 });
 
-test("a Piece 6 fixture exports measured row count and the output_lines graph", () => {
-    const copy = PCK_COPIES.find(c => c.name === "pck-lone-exit-curved")!;
+test("a curved lone-exit fixture includes the measured rows and the output_lines graph", () => {
+    const copy = PROMOTED_PCK_COPIES.find(c => c.name === "pck-lone-exit-curved")!;
     const kept: KeptCopy = {
         name: copy.name, factorio: "2.1.24", belt_stack_size: 4, belt_tier: "turbo",
         drop_lines: ["4,3/1"], lines: [["4,3/1", 256]], put_ons: [[1, "4,3/1", 96, 1]], ends: [],

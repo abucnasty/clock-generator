@@ -1,9 +1,8 @@
 import fs from "fs";
-import path from "path";
 import { describe, expect, test } from "vitest";
 import { COPIES, layoutOf } from "./cases";
 import { expectedRecordedLines } from "./pck-audit";
-import { PCK_COPIES, TIER_STEP } from "./pck-cases";
+import { PROMOTED_PCK_COPIES, TIER_STEP } from "./pck-cases";
 import { dropLinesOf, loadKept, RECORDINGS_DIR, replay } from "./recording";
 import { replayTier } from "./tier-replay";
 
@@ -31,10 +30,14 @@ describe("the join model gives the game's rows", () => {
     });
 });
 
-// Phase A has no game recordings for Piece 6. A capture becomes an offline replay when it is promoted to recordings/.
-for (const copy of PCK_COPIES) {
-    if (!fs.existsSync(path.join(RECORDINGS_DIR, `${copy.name}.json.zst`))) continue;
-    test(`${copy.name}: the recorded setup and every tick match the model of its tier`, () => {
+describe("the new recordings are present and agree with the model for their belt tier", () => {
+    test("the recording directory holds the original and promoted copies", () => {
+        expect(PROMOTED_PCK_COPIES).toHaveLength(28);
+        const names = [...kept, ...PROMOTED_PCK_COPIES].map(copy => `${copy.name}.json.zst`).sort();
+        expect(fs.readdirSync(RECORDINGS_DIR).sort()).toEqual(names);
+    });
+
+    test.each(PROMOTED_PCK_COPIES)("$name: the recorded setup and every tick match", copy => {
         const recording = loadKept(copy.name);
         expect(recording.factorio).toBe("2.1.24");
         expect(recording.belt_tier).toBe(copy.tier);
@@ -48,4 +51,4 @@ for (const copy of PCK_COPIES) {
             : replayTier(copy.layout, recording, TIER_STEP[copy.tier]);
         expect(difference).toBeNull();
     });
-}
+});

@@ -17,6 +17,19 @@ Nothing moves for the first 120 ticks after the build. After that the probe buil
 belt. Script inserts feed the lanes. An end is shut by its chest: the chest keeps what comes, and its slots are full.
 The end opens when the probe empties the chest.
 
+## Additional Factorio 2.1.24 recordings
+
+The 28 additional recordings cover straight and curved feeds into a lone underground exit, two mirrored lane changes
+at 120 items per second, a loader draining both lanes into a voiding infinity chest, three inserters feeding a shared
+buffer belt, and 22 buffer schedules with different belt tiers, stack sizes and loads.
+
+TypeScript replays every stack on every tick for all 28 recordings. Rust replays the 22 turbo recordings and also
+replays the six lone-exit, lane-change, voiding-loader and shared-buffer recordings through its output belt graph.
+
+Two captures of four successive underground exits, with the other lane empty or full, remain outside the replay
+fixtures. At tick 138, the first side load at an affected paired exit moved one turbo step farther in the game
+than in the model. The movement order at paired underground exits at the start of a run remains an open follow-up.
+
 ## The rules
 
 Positions are in 1/256 tile: the distance to the downstream end of the stack's line (the game's convention). A line is
@@ -189,7 +202,7 @@ from tick 262. 91 copies, 720 ticks after the build: the smoke (2 read-from queu
   (a stack ahead at 96). They also equal the stored prediction.
 - **Read-from: the 16 queue copies agree.** The 67 copies of the earlier runs give the same rows, put-ons and end
   changes; 66 agree, and `loop-shut-end` still differs at its cut.
-- **Kept now: 34 copies, 104,239 bytes** as `.json.zst`: the 33 above and `splitter-back-end-right-left-priority-input-lane-2-spot-243`
+- **Kept from this run: 34 copies, 104,239 bytes** as `.json.zst`: the 33 above and `splitter-back-end-right-left-priority-input-lane-2-spot-243`
   (an own spot 51 to the back end). The offline replay of all of them takes about a third of a second.
 
 ## Limits
@@ -206,7 +219,8 @@ from tick 262. 91 copies, 720 ticks after the build: the smoke (2 read-from queu
   (67 and below). Not measured: a line stack from 68 to 70 onto an exit, and any contest onto an entrance.
 - **The splitter** is recorded with a turbo belt or a turned belt after its outputs, and with ends shut and opened
   behind them. The model refuses a splitter with "none" for a priority.
-- Turbo belts with stacks of 4 only. The model has no loader that is removed or built while the run goes.
+- The installed output belt graph covers turbo belts with stacks of four. The model keeps each loader present for
+  the whole run.
 
 ## Run it again
 
@@ -222,7 +236,7 @@ JOIN_CAPTURE_DIR=.scratch/belt-join/run-01 npm run test:game -- tests/game/mecha
 The game test fails when a kept copy differs from the model. When the game still agrees, copy the files of the kept
 copies (`kept: true` in cases.ts) from the directory into recordings/.
 
-The Rust core replays the same kept copies (`cargo test`, `output_belt_join_replay.rs` in clock-generator-core) from
+The Rust core replays the kept turbo copies (`cargo test`, `output_belt_join_replay.rs` in clock-generator-core) from
 the fixtures in core-fixtures/: each copy's layout, put-ons, loaders shut and opened, and rows, as
 [core-fixtures.ts](core-fixtures.ts) writes them, one `.json.zst` file per copy (zstd level 19, as recordings/).
 [core-fixtures.test.ts](core-fixtures.test.ts), in `npm test`, fails when their decompressed text is not what the
