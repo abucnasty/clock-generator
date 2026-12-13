@@ -139,10 +139,11 @@ it("switches all feed and output arms with the independently witnessed masks", (
                 const copies = trial.copies ?? [trial];
                 for (const copy of copies) {
                     const counted = copy.ends_in_on_the_clock ?? (copies.length === 1 ? trial.ends_in_on_the_clock : undefined);
-                    if (copies.length > 1) expect(counted).toBeDefined();
+                    const hold = losses.recoveryBinsOf(1, undefined, undefined, outcome.bin_ticks).hold_bins;
+                    if (copies.length > 1 && !trial.proven) expect(counted).toBeDefined();
                     const bins = counted ?? copy.ends_in;
-                    const proof = trial.proven ? bins : bins.slice(-8);
-                    expect(proof.length).toBeGreaterThanOrEqual(trial.proven ? 1 : 8);
+                    const proof = trial.proven ? bins : bins.slice(-hold);
+                    expect(proof.length).toBeGreaterThanOrEqual(trial.proven ? 1 : hold);
                     expect(proof.every(items => items === outcome.expected_per_bin)).toBe(true);
                 }
                 return trial;

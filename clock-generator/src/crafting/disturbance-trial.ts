@@ -279,6 +279,11 @@ export const LATE_AFTER_WINDOW_CYCLES = MAX_RECOVERY_WINDOW_CYCLES - RECOVERY_HO
  */
 export const MULTI_CYCLE_HOLD_BINS = 2;
 
+const RECOVERY_TRANSIENT_TICKS = 48_000;
+const RECOVERY_HOLD_TICKS = 24_000;
+const MIN_TRANSIENT_BINS = 3;
+const MIN_HOLD_BINS = 2;
+
 /**
  * The bins a trial is given to be back at its expected output (`recovery_bins`) and the bins at its end it is held to where no
  * state repeated (`hold_bins`): the window cycles of each, in whole bins. A bin of one window cycle has them as they are. A bin
@@ -290,14 +295,18 @@ export function recoveryBinsOf(
     window_cycles_per_bin: number,
     max_recovery_window_cycles = MAX_RECOVERY_WINDOW_CYCLES,
     recovery_hold_window_cycles = RECOVERY_HOLD_WINDOW_CYCLES,
+    bin_ticks?: number,
 ): { recovery_bins: number; hold_bins: number } {
     const recovery = Math.max(1, Math.ceil(max_recovery_window_cycles / window_cycles_per_bin));
     const hold = Math.max(1, Math.ceil(recovery_hold_window_cycles / window_cycles_per_bin));
-    if (window_cycles_per_bin <= 1) {
-        return { recovery_bins: recovery, hold_bins: hold };
+    const base_hold = window_cycles_per_bin <= 1 ? hold : Math.max(hold, MULTI_CYCLE_HOLD_BINS);
+    const base_recovery = window_cycles_per_bin <= 1 ? recovery : Math.max(recovery, base_hold + 1);
+    if (bin_ticks === undefined || bin_ticks <= 1200 || recovery_hold_window_cycles !== RECOVERY_HOLD_WINDOW_CYCLES) {
+        return { recovery_bins: base_recovery, hold_bins: base_hold };
     }
-    const hold_bins = Math.max(hold, MULTI_CYCLE_HOLD_BINS);
-    return { recovery_bins: Math.max(recovery, hold_bins + 1), hold_bins };
+    const hold_bins = Math.min(base_hold, Math.max(MIN_HOLD_BINS, Math.ceil(RECOVERY_HOLD_TICKS / bin_ticks)));
+    const transient_bins = Math.max(MIN_TRANSIENT_BINS, Math.ceil(RECOVERY_TRANSIENT_TICKS / bin_ticks));
+    return { recovery_bins: Math.min(base_recovery, Math.max(transient_bins, hold_bins) + hold_bins), hold_bins };
 }
 
 /**

@@ -9,8 +9,9 @@ use crate::config::{Config, Labels};
 #[cfg(test)]
 use crate::config;
 use crate::copies::LaneRow;
-use crate::keys;
+use crate::keys::{self, StateKey};
 use crate::plan::{InserterClock, Plan, PlanBuild, PlanInserter};
+use crate::world::repeat_key::ExactGuard;
 use crate::world::{ContainerKind, ControlKind, Target, World};
 use serde::Deserialize;
 use serde_json::Value;
@@ -26,6 +27,14 @@ const RECOVERY_HOLD_WINDOW_CYCLES: f64 = 8.0;
 const RUN_ON_EXACT_WINDOW_CYCLES: f64 = 40.0;
 const MAX_RUN_ON_WINDOW_CYCLES: f64 = 200.0;
 const MULTI_CYCLE_HOLD_BINS: f64 = 2.0;
+const QUIET_TICKS_FLOOR: f64 = 3_600.0;
+const RECOVERY_TRANSIENT_TICKS: f64 = 48_000.0;
+const RECOVERY_HOLD_TICKS: f64 = 24_000.0;
+const MIN_TRANSIENT_BINS: usize = 3;
+const MIN_HOLD_BINS: usize = 2;
+const ORBIT_SEED_MAX_BINS: usize = 64;
+const ORBIT_SEED_MAX_TICKS: i64 = 640_000;
+pub(crate) const ORBIT_SEED_MIN_BIN_TICKS: i64 = 1_201;
 /// `LOSS_PLACES`, `LOSS_SHARES`
 const LOSS_PLACES: [f64; 4] = [0.0, 0.25, 0.5, 0.75];
 const LOSS_SHARES: [f64; 4] = [0.25, 0.5, 0.75, 1.0];
@@ -373,6 +382,31 @@ fn output_counter_zero<'a>(controls: impl Iterator<Item = &'a ControlKind>, wind
     starts.all(|start| start == Some(first)).then_some(first)
 }
 
+fn max_clock_closed_gap(world: &World) -> f64 {
+    let controls = world.inserters.iter().map(|a| &a.control.kind)
+        .chain(world.drills.iter().map(|d| &d.control.kind));
+    controls.map(|control| match control {
+        ControlKind::Clock { window_cycle_ticks, scale, starts, ends, .. } if !starts.is_empty() && *scale > 0 => {
+            let last_end = ends[ends.len() - 1].min(window_cycle_ticks - 1);
+            let wrap = (window_cycle_ticks - last_end + starts[0] - 1).max(0);
+            let gap = starts.iter().skip(1).zip(ends).fold(wrap, |gap, (start, end)| gap.max(start - end - 1));
+            let scale = *scale as f64;
+            (((gap + 1) as f64 / scale).ceil() + 1.0).min((*window_cycle_ticks as f64 / scale).ceil())
+        }
+        ControlKind::FloatClock(clock) => clock.period.ceil(),
+        _ => 0.0,
+    }).fold(0.0, libm::fmaximum)
+}
+
+fn quiet_ticks_of(world: &World, window_ticks: f64, clocks: &[InserterClock]) -> f64 {
+    let max_own = clocks.iter().filter(|c| c.own_clock).fold(0.0, |m, c| libm::fmaximum(m, c.modulus));
+    let mut quiet = window_ticks.ceil();
+    if quiet > QUIET_TICKS_FLOOR {
+        quiet = libm::fminimum(quiet, libm::fmaximum(QUIET_TICKS_FLOOR, max_clock_closed_gap(world)));
+    }
+    libm::fmaximum(quiet, max_own)
+}
+
 /// `disturbanceTrialOf`'s arguments (unclocked-run.ts 1785-1825) and `neverBlockingBranchesOf` (terminal-rate.ts 53-82)
 #[allow(clippy::too_many_arguments)]
 pub fn args_of(
@@ -385,7 +419,7 @@ pub fn args_of(
     } else {
         crate::run::subtick_period(w, exact_window_cycle).ok_or(format!("threw: a clock of {w} ticks does not repeat in whole ticks"))?
     };
-    let quiet_ticks = clocks.iter().filter(|c| c.own_clock).fold(w.ceil(), |m, c| libm::fmaximum(m, c.modulus));
+    let quiet_ticks = quiet_ticks_of(world, w, clocks);
     let proof_stride = crate::run::repeat_bin_on_period(config, w, exact_window_cycle)?.and_then(|(ticks, _)| {
         let s = ticks / bin_ticks as f64;
         (s.fract() == 0.0).then_some(s as u64)
@@ -574,6 +608,19 @@ fn recovery_bins_of(window_cycles_per_bin: f64, hold_cycles: f64) -> (usize, usi
     (libm::fmaximum(recovery, hold_bins + 1.0) as usize, hold_bins as usize)
 }
 
+fn recovery_horizons(window_cycles_per_bin: f64, hold_cycles: f64, bin_ticks: i64) -> (usize, usize, usize) {
+    let (base_recovery, base_hold) = recovery_bins_of(window_cycles_per_bin, hold_cycles);
+    let base_late = ((MAX_RECOVERY_WINDOW_CYCLES - hold_cycles) / window_cycles_per_bin).floor() as usize;
+    if hold_cycles != RECOVERY_HOLD_WINDOW_CYCLES || bin_ticks < ORBIT_SEED_MIN_BIN_TICKS {
+        return (base_recovery, base_hold, base_late);
+    }
+    let hold = base_hold.min(MIN_HOLD_BINS.max((RECOVERY_HOLD_TICKS / bin_ticks as f64).ceil() as usize));
+    let transient = MIN_TRANSIENT_BINS.max((RECOVERY_TRANSIENT_TICKS / bin_ticks as f64).ceil() as usize);
+    let recovery = base_recovery.min(transient.max(hold) + hold);
+    let late = if recovery == base_recovery && hold == base_hold { base_late } else { recovery - hold };
+    (recovery, hold, late)
+}
+
 #[cfg(test)]
 #[test]
 fn orbit_loss_hold_scales_with_proof_stride_and_leaves_eight_cycles() {
@@ -633,6 +680,8 @@ struct Recovery {
     by_state: HashMap<keys::StateKey, usize>,
     repeats_from: Option<usize>,
     key: keys::StateKey,
+    orbit_boundaries: Option<OrbitBoundaries>,
+    seeded_offset: Option<usize>,
     /// `export_per_bin`: each watched export's fillers' drops in every bin
     exports: Vec<Vec<f64>>,
     /// The ticks within a restore bin at which each eligible copy starts a counter cycle.
@@ -648,6 +697,122 @@ struct CopyBins {
     starts: Vec<Vec<f64>>,
     marks: Vec<Vec<f64>>,
     counter: Option<CounterSample>,
+}
+
+#[derive(Default)]
+pub(crate) struct OrbitRun<'a> {
+    pub seed: Option<&'a UndisturbedOrbit>,
+    pub capture: bool,
+    pub captured: Option<UndisturbedOrbit>,
+}
+
+pub(crate) struct UndisturbedOrbit {
+    proof_bin: i64,
+    phase_anchor: i64,
+    expected_per_bin: f64,
+    boundaries: OrbitBoundaries,
+    copy_cycle_bins: Vec<Vec<f64>>,
+    copy_cycle_branches: Vec<Vec<Vec<f64>>>,
+    total_cycle_bins: Vec<f64>,
+}
+
+impl UndisturbedOrbit {
+    pub(crate) fn heap_bytes(&self) -> usize {
+        fn space<T>(items: &Vec<T>) -> usize {
+            items.capacity() * std::mem::size_of::<T>()
+        }
+        self.boundaries.heap_bytes() + space(&self.total_cycle_bins)
+            + space(&self.copy_cycle_bins) + self.copy_cycle_bins.iter().map(space).sum::<usize>()
+            + space(&self.copy_cycle_branches) + self.copy_cycle_branches.iter().map(|branches| {
+                space(branches) + branches.iter().map(space).sum::<usize>()
+            }).sum::<usize>()
+    }
+}
+
+struct OrbitBoundary {
+    next_bin: usize,
+    exact: ExactGuard,
+}
+
+#[derive(Default)]
+struct OrbitBoundaries(HashMap<StateKey, Vec<OrbitBoundary>>);
+
+impl OrbitBoundaries {
+    fn matching_bin(&self, key: &StateKey, world: &World) -> Option<usize> {
+        self.0.get(key)?.iter().find(|sample| sample.exact.matches(world)).map(|sample| sample.next_bin)
+    }
+
+    fn record(&mut self, key: &StateKey, world: &World, next_bin: usize) -> Option<usize> {
+        let repeat = self.matching_bin(key, world);
+        if repeat.is_none() {
+            self.0.entry(key.clone()).or_default().push(OrbitBoundary { next_bin, exact: ExactGuard::read(world) });
+        }
+        repeat
+    }
+
+    fn keep_cycle(&mut self, from: usize) {
+        self.0.retain(|_, samples| {
+            samples.retain_mut(|sample| {
+                if sample.next_bin < from {
+                    return false;
+                }
+                sample.next_bin -= from;
+                true
+            });
+            !samples.is_empty()
+        });
+    }
+
+    fn heap_bytes(&self) -> usize {
+        // Include empty buckets and control bytes in the table's footprint.
+        let table = 2 * self.0.capacity() * (std::mem::size_of::<(StateKey, Vec<OrbitBoundary>)>() + 1);
+        table + self.0.iter().map(|(key, samples)| {
+            key.heap_bytes() + samples.capacity() * std::mem::size_of::<OrbitBoundary>()
+                + samples.iter().map(|sample| sample.exact.heap_bytes()).sum::<usize>()
+        }).sum::<usize>()
+    }
+}
+
+fn seeded_recovery_start(rates: &[Rate], observed: &[Vec<f64>], cycle: &[Vec<f64>], next_cycle_idx: usize) -> usize {
+    let joined: Vec<Vec<f64>> = observed.iter().zip(cycle).map(|(bins, cycle)| {
+        let mut joined = Vec::with_capacity(bins.len() + cycle.len());
+        joined.extend_from_slice(bins);
+        joined.extend_from_slice(&cycle[next_cycle_idx..]);
+        joined.extend_from_slice(&cycle[..next_cycle_idx]);
+        joined
+    }).collect();
+    first_bin_at_rate(rates, &joined)
+}
+
+fn seeded_judgment(
+    r: &Recovery, seed: &UndisturbedOrbit, next_cycle_idx: usize, restore_tick: i64, rates: &[Rate], takes_surplus: bool,
+) -> (Vec<Judged>, Judged) {
+    let aligned = restore_tick.rem_euclid(seed.proof_bin) == seed.phase_anchor;
+    let each: Vec<Judged> = r.copies.iter().enumerate().map(|(g, copy)| {
+        let from = if aligned {
+            seeded_recovery_start(rates, &copy.branches, &seed.copy_cycle_branches[g], next_cycle_idx)
+        } else {
+            let mut from = copy.bins.len();
+            // The confirmed cycle starts inside the observed bin. At a surplus
+            // sink, cumulative ahead cannot carry across those two bin grids.
+            if !takes_surplus {
+                while from > 0 && rates.iter().zip(&copy.branches).all(|(rate, bins)| rate.holds(bins[from - 1..from].iter())) {
+                    from -= 1;
+                }
+            }
+            from
+        };
+        Judged {
+            recovers: true, proven: true, recovered_after_bins: Some(from as f64),
+            ends_in: seed.copy_cycle_bins[g].clone(), ends_in_on_the_clock: None,
+        }
+    }).collect();
+    let recovered_after_bins = each.iter().filter_map(|copy| copy.recovered_after_bins).reduce(f64::max);
+    let together = Judged {
+        recovers: true, proven: true, recovered_after_bins,
+        ends_in: seed.total_cycle_bins.clone(), ends_in_on_the_clock: None,
+    };
+    (each, together)
 }
 
 #[derive(Clone)]
@@ -714,6 +879,23 @@ pub fn loss_trials(
     orbit_judging: bool,
     record: bool,
     tell: &mut dyn FnMut(&str, &World),
+) -> Res<(Outcome, Option<Vec<TickSums>>)> {
+    loss_trials_with_orbit(world, labels, b, outputs, opts, args, copies, orbit_judging, record, tell, &mut OrbitRun::default())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn loss_trials_with_orbit(
+    world: &mut World,
+    labels: &Labels,
+    b: &PlanBuild,
+    outputs: &[usize],
+    opts: &TrialOptions,
+    args: &Args,
+    copies: Option<&[SharedEntry]>,
+    orbit_judging: bool,
+    record: bool,
+    tell: &mut dyn FnMut(&str, &World),
+    orbit: &mut OrbitRun<'_>,
 ) -> Res<(Outcome, Option<Vec<TickSums>>)> {
     if copies.is_some_and(|lanes| lanes.len() != world.belts.shared_lanes.len()) {
         return Err("a trial of the copies whose lanes are not the World's shared lanes".into());
@@ -815,10 +997,9 @@ pub fn loss_trials(
     } else {
         (RECOVERY_HOLD_WINDOW_CYCLES, 0)
     };
-    let (max_recovery_bins, hold_bins) = recovery_bins_of(wc, hold_cycles);
+    let (max_recovery_bins, hold_bins, late_after_bins) = recovery_horizons(wc, hold_cycles, bin);
     let max_run_on_bins = (MAX_RUN_ON_WINDOW_CYCLES / wc).floor() as usize;
     let run_on_bins = libm::fmaximum(1.0, (RUN_ON_EXACT_WINDOW_CYCLES / wc).ceil()) as usize;
-    let late_after_bins = ((MAX_RECOVERY_WINDOW_CYCLES - hold_cycles) / wc).floor() as usize;
     let places: &[f64] = opts.places.as_deref().unwrap_or(&LOSS_PLACES);
     let shares = opts.shares.as_deref().unwrap_or(&LOSS_SHARES);
     let at_places = |until_stopped| places.iter().map(|p| PlanOf { cut_at: (p * bin_f).floor(), until_stopped, loss_ticks: 0.0 }).collect();
@@ -847,6 +1028,16 @@ pub fn loss_trials(
     };
 
     let start_tick = world.tick;
+    let proof_bin = args.proof_stride.filter(|_| bin >= ORBIT_SEED_MIN_BIN_TICKS)
+        .and_then(|stride| bin.checked_mul(i64::try_from(stride).ok()?)).filter(|&ticks| ticks > 0);
+    let seed = orbit.seed.filter(|seed| {
+        matches!(opts.loss, Loss::Supply { .. } | Loss::Output { .. })
+            && proof_bin == Some(seed.proof_bin)
+            && seed.phase_anchor == start_tick.rem_euclid(seed.proof_bin)
+            && seed.copy_cycle_bins.len() == groups.len()
+            && seed.expected_per_bin == opts.expected_output_items * wc
+    });
+    let capture = orbit.capture && opts.loss == Loss::None && proof_bin.is_some();
     let mut series = record.then(Vec::new);
     tell("loss_start", world);
     let run_until_phase = |world: &mut World, series: &mut Option<Vec<TickSums>>, phase: i64| -> Res<()> {
@@ -890,6 +1081,7 @@ pub fn loss_trials(
         let exported_before: Vec<f64> = args.watched_exports.iter().map(|w| dropped_of(world, &w.fillers)).collect();
         // a step from tick t runs tick t + 1: the clock counts 1 in the step `mark` of the bin
         let mark = on_the_clock.map_or(-1, |at| ((at - world.tick - 1) % bin + bin) % bin);
+        let seed_probe = seed.map(|seed| (seed, (seed.phase_anchor - world.tick - 1).rem_euclid(seed.proof_bin)));
         let mut counter_marks = r.counter_order.iter().peekable();
         for tick in 0..bin {
             if tick == mark {
@@ -902,6 +1094,13 @@ pub fn loss_trials(
                 counter.marks.push(dropped_of(world, &groups[g].1));
             }
             step(world, series)?;
+            if let Some((seed, _)) = seed_probe.filter(|&(_, at)| at == tick) {
+                keys::loss_key_into(world, &mut r.key)?;
+                r.seeded_offset = seed.boundaries.matching_bin(&r.key, world);
+                if r.seeded_offset.is_some() {
+                    tell("seeded_repeat", world);
+                }
+            }
         }
         let items: Vec<f64> = group_dropped(world).iter().zip(&before).map(|(after, before)| after - before).collect();
         r.output_per_bin.push(items.iter().fold(0.0, |sum, it| sum + it));
@@ -920,11 +1119,14 @@ pub fn loss_trials(
         // only boundaries a whole stride apart have every clock standing at the same place
         if let Some(stride) = args.proof_stride {
             let len = r.output_per_bin.len();
-            if len as u64 % stride == 0 {
+            if len as u64 % stride == 0 && r.seeded_offset.is_none() {
                 keys::loss_key_into(world, &mut r.key)?;
-                r.repeats_from = r.by_state.get(&r.key).copied();
+                r.repeats_from = if let Some(boundaries) = &mut r.orbit_boundaries {
+                    boundaries.record(&r.key, world, len)
+                } else {
+                    r.by_state.insert(r.key.clone(), len)
+                };
                 tell(if r.repeats_from.is_some() { "key_repeat" } else { "key" }, world);
-                r.by_state.insert(r.key.clone(), len);
             }
         }
         Ok(())
@@ -953,6 +1155,27 @@ pub fn loss_trials(
             .collect();
         let together = judged_together(&each, &r.output_per_bin, r.repeats_from, hold);
         (each, together)
+    };
+    let judged_recovery = |world: &World, r: &Recovery, hold: usize, restore_tick: i64| {
+        match (seed, r.seeded_offset) {
+            (Some(seed), Some(offset)) => seeded_judgment(r, seed, offset, restore_tick, &rates, takes_surplus),
+            _ => judged_run(world, r, hold),
+        }
+    };
+    // The exports share the same bins as the output. A seeded cycle has
+    // already been checked for this build's exports.
+    let export_shortfalls_of = |r: &Recovery, hold: usize, proven: bool| {
+        if r.seeded_offset.is_some() {
+            return vec![];
+        }
+        args.watched_exports.iter().zip(&r.exports).filter_map(|(watch, bins)| {
+            let from = r.repeats_from.unwrap_or_else(|| bins.len().saturating_sub(hold));
+            let judged_bins = tail(bins, from);
+            if judged_bins.is_empty() {
+                return None;
+            }
+            crate::export::shortfall_of_bins(watch, judged_bins, bin_f, proven)
+        }).collect::<Vec<_>>()
     };
     // binsAtRate: the bins at the rate at the end of the trial so far, of the copy with the fewest
     let bins_at_rate = |r: &Recovery| r.output_per_bin.len() - r.copies.iter().map(|c| first_bin_at_rate(&rates, &c.branches)).max().unwrap_or(0);
@@ -1020,7 +1243,8 @@ pub fn loss_trials(
             set_gates(world, &gates, item, false);
             tell("restore", world);
         }
-        let restore_at = ((world.tick - start_tick) % bin) as f64;
+        let restore_tick = world.tick;
+        let restore_at = ((restore_tick - start_tick) % bin) as f64;
 
         let first_observed_tick = world.tick + 1;
         let mut counter_order = Vec::new();
@@ -1039,18 +1263,24 @@ pub fn loss_trials(
             by_state: HashMap::new(),
             repeats_from: None,
             key: keys::StateKey::default(),
+            orbit_boundaries: capture.then(OrbitBoundaries::default),
+            seeded_offset: None,
             exports: vec![vec![]; args.watched_exports.len()],
             counter_order,
         };
         if args.proof_stride.is_some() {
             keys::loss_key_into(world, &mut r.key)?;
             tell("recovery_start", world);
-            r.by_state.insert(std::mem::take(&mut r.key), 0);
+            if let Some(boundaries) = &mut r.orbit_boundaries {
+                boundaries.record(&r.key, world, 0);
+            } else {
+                r.by_state.insert(std::mem::take(&mut r.key), 0);
+            }
         }
-        while r.output_per_bin.len() < max_recovery_bins && r.repeats_from.is_none() {
+        while r.output_per_bin.len() < max_recovery_bins && r.repeats_from.is_none() && r.seeded_offset.is_none() {
             run_bin(world, &mut series, tell, &mut r)?;
         }
-        let (mut each, mut judged) = judged_run(world, &r, hold_bins);
+        let (mut each, mut judged) = judged_recovery(world, &r, hold_bins, restore_tick);
         let window_bins = r.output_per_bin.len();
         let mut judged_hold_bins = hold_bins;
         // a trial short late in its window runs on where every copy not back is short late
@@ -1058,21 +1288,23 @@ pub fn loss_trials(
             && window_bins < max_run_on_bins
             && each.iter().zip(&r.copies).all(|(j, c)| j.recovers || runs_on(r.repeats_from, late_after_bins, hold_bins, &rates, &c.branches))
         {
-            while r.output_per_bin.len() < max_run_on_bins && r.repeats_from.is_none() && bins_at_rate(&r) < run_on_bins {
+            while r.output_per_bin.len() < max_run_on_bins && r.repeats_from.is_none() && r.seeded_offset.is_none()
+                && bins_at_rate(&r) < run_on_bins
+            {
                 run_bin(world, &mut series, tell, &mut r)?;
             }
             judged_hold_bins = run_on_bins;
-            (each, judged) = judged_run(world, &r, run_on_bins);
+            (each, judged) = judged_recovery(world, &r, run_on_bins, restore_tick);
         }
         // in a trial of the copies, one not back runs on until the state, lanes included, repeats, or to the most bins
         if copies.is_some() && !judged.recovers && r.repeats_from.is_none() && r.output_per_bin.len() < max_run_on_bins {
-            while r.output_per_bin.len() < max_run_on_bins && r.repeats_from.is_none() {
+            while r.output_per_bin.len() < max_run_on_bins && r.repeats_from.is_none() && r.seeded_offset.is_none() {
                 run_bin(world, &mut series, tell, &mut r)?;
             }
             if r.repeats_from.is_none() {
                 judged_hold_bins = run_on_bins;
             }
-            (each, judged) = judged_run(world, &r, judged_hold_bins);
+            (each, judged) = judged_recovery(world, &r, judged_hold_bins, restore_tick);
         }
         let ran_on_bins = r.output_per_bin.len() - window_bins;
         // Use adjacent observed counter boundaries only after the ordinary observation and judgment have finished.
@@ -1091,26 +1323,37 @@ pub fn loss_trials(
         if matches!(opts.loss, Loss::Excess { .. }) && judged.recovers && judged.recovered_after_bins != Some(0.0) {
             judged = Judged { recovers: false, recovered_after_bins: None, ..judged };
         }
-        // judgedWithExports (disturbance-trial.ts 652-665): the bins of the repeat, else the last the build was held to
-        let export_shortfalls: Vec<crate::export::Shortfall> = args
-            .watched_exports
-            .iter()
-            .zip(&r.exports)
-            .filter_map(|(w, bins)| {
-                let judged_bins = match r.repeats_from {
-                    Some(from) => tail(bins, from),
-                    None => &bins[bins.len().saturating_sub(judged_hold_bins)..],
-                };
-                if judged_bins.is_empty() {
-                    return None;
-                }
-                crate::export::shortfall_of_bins(w, judged_bins, bin_f, judged.proven)
-            })
-            .collect();
+        let export_shortfalls = export_shortfalls_of(&r, judged_hold_bins, judged.proven);
         if !export_shortfalls.is_empty() {
             judged = Judged { recovers: false, recovered_after_bins: None, ..judged };
         }
         let recovers = judged.recovers;
+        let reported_bins = r.output_per_bin.len();
+        if let Some(proof_bin) = proof_bin.filter(|_| capture && recovers) {
+            // Extending the undisturbed observation can prove a cycle for the
+            // next request. The verdict and bins above belong to this trial.
+            if reported_bins == max_recovery_bins && r.repeats_from.is_none() {
+                let limit = ORBIT_SEED_MAX_BINS.min((ORBIT_SEED_MAX_TICKS / proof_bin) as usize);
+                while r.output_per_bin.len() < limit && r.repeats_from.is_none() {
+                    run_bin(world, &mut series, tell, &mut r)?;
+                }
+            }
+            if let Some(from) = r.repeats_from.filter(|&from| {
+                r.copies.iter().all(|c| cycle_at_rate(&rates, &c.branches.iter().map(|b| tail(b, from)).collect::<Vec<_>>()))
+                    && export_shortfalls_of(&r, 0, true).is_empty()
+            }) {
+                let mut boundaries = r.orbit_boundaries.take().expect("captured boundaries");
+                boundaries.keep_cycle(from);
+                orbit.captured = Some(UndisturbedOrbit {
+                    proof_bin, phase_anchor: start_tick.rem_euclid(proof_bin),
+                    expected_per_bin: opts.expected_output_items * wc, boundaries,
+                    copy_cycle_bins: r.copies.iter().map(|c| tail(&c.bins, from).to_vec()).collect(),
+                    copy_cycle_branches: r.copies.iter().map(|c| c.branches.iter().map(|b| tail(b, from).to_vec()).collect()).collect(),
+                    total_cycle_bins: tail(&r.output_per_bin, from).to_vec(),
+                });
+            }
+            r.output_per_bin.truncate(reported_bins);
+        }
         trials.push(Trial {
             plan_index: index as f64,
             cut_at: plan.cut_at,
@@ -1174,6 +1417,94 @@ mod tests {
     use serde_json::json;
 
     const EXACT: Rate = Rate { share: 10.0, hand: 0.0, surplus: false };
+
+    #[test]
+    fn phase_aligned_seed_uses_the_next_bin_of_a_two_bin_cycle() {
+        let rates = [Rate { share: 15.0, hand: 5.0, surplus: true }];
+        let observed = [vec![10.0]];
+        let cycle = [vec![10.0, 20.0]];
+        let next_cycle_idx = 1;
+        // The step ended bin 0 just before the 20 bin. Skipping the 20
+        // gives two consecutive 10 bins, making the first appear unrecovered.
+        assert_eq!(seeded_recovery_start(&rates, &observed, &cycle, next_cycle_idx), 0);
+    }
+
+    #[test]
+    fn long_quiet_wait_allows_wraparound_gaps_without_padding_dense_clocks() {
+        gear_loss(|_| {}, &mut |name, world| {
+            if name != "loss_start" {
+                return;
+            }
+            let mut world = world.clone();
+            let clock = |period, scale, starts, ends| ControlKind::Clock {
+                window_cycle_ticks: period, scale, starts, ends, offset: 0, dark_until: 0, memo: Default::default(),
+            };
+            for a in &mut world.inserters {
+                a.control.kind = clock(10648, 1, vec![0, 2662, 5324, 7986], vec![1330, 3992, 6654, 9316]);
+            }
+            assert_eq!(quiet_ticks_of(&world, 1200.0, &[]), 1200.0);
+            assert_eq!(quiet_ticks_of(&world, 3599.25, &[]), 3600.0);
+            let quiet = quiet_ticks_of(&world, 10648.0, &[]);
+            assert_eq!(quiet, 3600.0);
+            let cut_tick = 2662.0;
+            let full = whole_window_cycles_after(1904.0 + quiet, 10648.0, 1.0);
+            assert_eq!(full, 10648.0);
+            assert_eq!((cut_tick + full) % 10648.0, cut_tick);
+            assert!(LOSS_SHARES[..3].iter().all(|share| (share * 1904.0).ceil() < full));
+
+            world.inserters[0].control.kind = clock(72000, 2, vec![2000], vec![4000]);
+            assert_eq!(quiet_ticks_of(&world, 36000.0, &[]), 35001.0);
+        }).unwrap();
+    }
+
+    #[test]
+    fn tick_bounded_recovery_keeps_transient_headroom_and_runs_on_for_late_shortfalls() {
+        for (wc, ticks, horizons) in [
+            (1.0, 24, (40, 8, 32)),
+            (1.0, 1500, (40, 8, 32)),
+            (13.0, 11520, (4, 2, 2)),
+            (23.0, 12672, (3, 2, 1)),
+            (1.0, 10648, (8, 3, 5)),
+            (1.0, 36000, (5, 2, 3)),
+        ] {
+            assert_eq!(recovery_horizons(wc, RECOVERY_HOLD_WINDOW_CYCLES, ticks), horizons);
+        }
+        let (max, hold, late) = recovery_horizons(1.0, RECOVERY_HOLD_WINDOW_CYCLES, 10648);
+        let back = [0.0, 0.0, 0.0, 0.0, 10.0, 10.0, 10.0, 10.0];
+        assert!(restore_judgment(&back[..max], hold).recovers);
+        let late_drop = [0.0, 0.0, 10.0, 10.0, 10.0, 9.0, 9.0, 9.0];
+        assert!(!restore_judgment(&late_drop[..max], hold).recovers);
+        assert!(runs_on(None, late, hold, &[EXACT], &[late_drop[..max].to_vec()]));
+        let ran_on = [late_drop.as_slice(), &[9.0; 192]].concat();
+        assert!(!restore_judgment(&ran_on, RUN_ON_EXACT_WINDOW_CYCLES as usize).recovers);
+    }
+
+    #[test]
+    fn orbit_rejects_rounded_bonus_payout_straddle() {
+        gear_loss(|_| {}, &mut |name, world| {
+            if name != "loss_start" {
+                return;
+            }
+            let mut world = world.clone();
+            world.machines[0].bonus_progress = 0.9999999989;
+            let mut before = keys::StateKey::default();
+            keys::loss_key_into(&mut world, &mut before).unwrap();
+            let mut boundaries = OrbitBoundaries::default();
+            boundaries.record(&before, &world, 0);
+            world.machines[0].bonus_progress += 5e-16;
+            assert_eq!(boundaries.matching_bin(&before, &world), Some(0));
+            world.machines[0].bonus_progress = 0.9999999991;
+            let mut after = keys::StateKey::default();
+            keys::loss_key_into(&mut world, &mut after).unwrap();
+            assert_eq!(before, after, "the rounded key alone cannot distinguish the next payout");
+            assert_eq!(boundaries.matching_bin(&after, &world), None);
+            world.machines[0].bonus_progress = 0.9999999989;
+            let inventory = &mut world.machines[0].inventory;
+            inventory.set(0, inventory.get(0) + 1.0);
+            keys::loss_key_into(&mut world, &mut after).unwrap();
+            assert_eq!(boundaries.matching_bin(&after, &world), None);
+        }).unwrap();
+    }
 
     fn restore_judgment(bins: &[f64], hold: usize) -> Judged {
         judge_recovery(bins, None, hold, &[EXACT], &[bins.to_vec()])

@@ -388,11 +388,15 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
 /// of that world. Finally, read the selected planning keys and final hand drops, take the timetable if
 /// present, and capture the requested plan snapshots for the outcome.
 pub fn clock_run(input: &RunInput, read: Option<Reader>) -> Res<ClockResult> {
-    run_clock(input, read, false)
+    run_clock(input, read, false, &mut super::loss::OrbitRun::default())
+}
+
+pub(crate) fn clock_run_with_orbit(input: &RunInput, orbit: &mut super::loss::OrbitRun<'_>) -> Res<ClockResult> {
+    run_clock(input, None, false, orbit)
 }
 
 pub(crate) fn check_fluid_clock(input: &RunInput) -> Res<ClockResult> {
-    run_clock(input, None, true)
+    run_clock(input, None, true, &mut super::loss::OrbitRun::default())
 }
 
 /// Look for a closed state from the build's start. The interval between equal states
@@ -456,7 +460,7 @@ fn settled_fluid(
     Ok(None)
 }
 
-fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> Res<ClockResult> {
+fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool, orbit: &mut super::loss::OrbitRun<'_>) -> Res<ClockResult> {
     let o = input.options;
     // a planning run goes on from the prepared planned build, on the planner's controls (planning/controls.rs)
     let planning = o.cold_start != Some(true);
@@ -1325,7 +1329,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
             // the switch reads the context's inserters: in a run of the copies, every copy's (the cold build's)
             let cold_plan_build = copies.map(|_| cold_build.plan_build());
             let switch_build = cold_plan_build.as_ref().unwrap_or(&plan_build);
-            let (outcome, series) = crate::loss::loss_trials(&mut world, &labels, switch_build, &in_context_order, &trial, &args, lanes.as_deref(), orbit_judging, input.loss_series, &mut tell)?;
+            let (outcome, series) = super::loss::loss_trials_with_orbit(&mut world, &labels, switch_build, &in_context_order, &trial, &args, lanes.as_deref(), orbit_judging, input.loss_series, &mut tell, orbit)?;
             (Some(outcome), Some(args), series, pickups)
         }
     };

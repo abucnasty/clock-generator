@@ -138,6 +138,98 @@ pub struct StateKey {
     pub(crate) probe: Option<u64>,
 }
 
+/// The fields that the loss key rounds. A matching key can still lie on the
+/// other side of a crafting threshold.
+pub(crate) struct ExactGuard {
+    machines: Vec<MachineGuard>,
+    drills: Vec<(f64, f64)>,
+    pools: Vec<(f64, f64)>,
+}
+
+struct MachineGuard {
+    seconds: f64,
+    recipe_seconds: f64,
+    bonus_progress: f64,
+    bonus_ready: bool,
+    next_tick_craft_ready: bool,
+}
+
+impl MachineGuard {
+    fn read(machine: &crate::world::Machine) -> Self {
+        // Keep the arithmetic in Machine::powered_share_now and
+        // Machine::crafting_tick, including the order of the operations.
+        let powered_share = machine.burner.as_ref().map_or(machine.powered_share, |b| {
+            libm::fminimum(1.0, b.energy_buffer_mj / b.energy_per_tick)
+        });
+        let step = (machine.crafting_speed * powered_share) / 60.0;
+        Self {
+            seconds: machine.seconds,
+            recipe_seconds: machine.recipe_seconds,
+            bonus_progress: machine.bonus_progress,
+            bonus_ready: machine.bonus_progress >= 1.0 - 1e-9,
+            next_tick_craft_ready: machine.recipe_seconds - machine.seconds <= step,
+        }
+    }
+}
+
+impl ExactGuard {
+    pub(crate) fn read(world: &World) -> Self {
+        Self {
+            machines: world.machines.iter().map(MachineGuard::read).collect(),
+            drills: world.drills.iter().filter(|d| matches!(d.target, Target::Belt { .. }))
+                .map(|d| (d.progress, d.mining_time)).collect(),
+            pools: world.casting.iter().flat_map(|stock| &stock.pools)
+                .map(|pool| (pool.available, pool.paid)).collect(),
+        }
+    }
+
+    pub(crate) fn matches(&self, world: &World) -> bool {
+        fn near(a: f64, b: f64) -> bool {
+            (a - b).abs() <= 1e-12
+        }
+        self.machines.len() == world.machines.len()
+            && self.machines.iter().zip(&world.machines).all(|(before, machine)| {
+                let now = MachineGuard::read(machine);
+                before.bonus_ready == now.bonus_ready && before.next_tick_craft_ready == now.next_tick_craft_ready
+                    && near(before.seconds / before.recipe_seconds, now.seconds / now.recipe_seconds)
+                    && near(before.bonus_progress, now.bonus_progress)
+            })
+            && self.drills.len() == world.drills.iter().filter(|d| matches!(d.target, Target::Belt { .. })).count()
+            && self.drills.iter().zip(world.drills.iter().filter(|d| matches!(d.target, Target::Belt { .. })))
+                .all(|(&(progress, mining_time), drill)| near(progress / mining_time, drill.progress / drill.mining_time))
+            && self.pools.len() == world.casting.as_ref().map_or(0, |stock| stock.pools.len())
+            && self.pools.iter().zip(world.casting.iter().flat_map(|stock| &stock.pools))
+                .all(|(&(available, paid), pool)| near(available, pool.available) && near(paid, pool.paid))
+    }
+
+    pub(crate) fn heap_bytes(&self) -> usize {
+        allocated(&self.machines) + allocated(&self.drills) + allocated(&self.pools)
+    }
+}
+
+fn allocated<T>(items: &Vec<T>) -> usize {
+    items.capacity() * std::mem::size_of::<T>()
+}
+
+impl StateKey {
+    /// The allocation behind a saved key, including the inventories and the
+    /// variable parts of the scheduler.
+    pub(crate) fn heap_bytes(&self) -> usize {
+        allocated(&self.belts) + allocated(&self.fluid_stock) + allocated(&self.controls) + allocated(&self.disturbances)
+            + allocated(&self.containers) + self.containers.iter().map(|c| {
+                allocated(&c.inventory) + allocated(&c.withheld) + allocated(&c.refused) + c.slots.as_ref().map_or(0, allocated)
+            }).sum::<usize>()
+            + allocated(&self.machines) + self.machines.iter().map(|m| {
+                allocated(&m.inventory) + allocated(&m.self_inventory) + allocated(&m.fuel) + allocated(&m.carry)
+            }).sum::<usize>()
+            + allocated(&self.hands) + self.hands.iter().map(|h| allocated(&h.inventory)).sum::<usize>()
+            + allocated(&self.drills) + self.drills.iter().map(|d| allocated(&d.held)).sum::<usize>()
+            + allocated(&self.scheduler.active) + self.scheduler.remaining.as_ref().map_or(0, allocated)
+            + allocated(&self.scheduler.channels) + self.scheduler.channels.iter().map(|(_, c)| allocated(c)).sum::<usize>()
+            + allocated(&self.scheduler.leaving)
+    }
+}
+
 /// Taking a key advances the belt state to the current tick. The fill ignores control latches, budgets and shared lanes.
 pub fn key_into(world: &mut World, fill: bool, key: &mut StateKey) -> Result<(), String> {
     project(world, fill, !fill, key)

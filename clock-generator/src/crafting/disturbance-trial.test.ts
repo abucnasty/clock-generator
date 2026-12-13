@@ -299,6 +299,18 @@ describe("a trial that is short late in its window", () => {
         expect(wholeWindowCyclesAfter(16000, subtick)).toBe(16000);
     });
 
+    it.each([
+        [1, 24, 40, 8],
+        [1, 1200, 40, 8],
+        [1, 1500, 40, 8],
+        [1, 10648, 8, 3],
+        [1, 36000, 5, 2],
+        [13, 11520, 4, 2],
+        [23, 12672, 3, 2],
+    ])("sizes the recovery and hold for %i cycles in a %i-tick bin", (cycles, ticks, recovery, hold) => {
+        expect(recoveryBinsOf(cycles, undefined, undefined, ticks)).toEqual({ recovery_bins: recovery, hold_bins: hold });
+    });
+
     it("does not run on where a bin is longer than the window: a subtick clock of 83 periods a bin", () => {
         expect(runsOn([1000], 1020, null, Math.floor(LATE_AFTER_WINDOW_CYCLES / 83), Math.ceil(8 / 83))).toBe(false);
     });
