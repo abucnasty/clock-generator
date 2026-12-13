@@ -48,9 +48,9 @@ describe("the output swing passes", () => {
     it("formats singular and plural tick counts in the output belt wait insight", () => {
         const placement = pass.limit.placement;
         expect(outputSwingLimitInsights({ wait: 1, skipped: [1], placement })[0]?.what)
-            .toBe("This clock holds with up to 1 tick of wait. Swing counts skipped during the search were 1.");
+            .toBe("This clock holds with up to 1 tick of wait.");
         expect(outputSwingLimitInsights({ wait: 12, skipped: [1, 2], placement })[0]?.what)
-            .toBe("This clock holds with up to 12 ticks of wait. Swing counts skipped during the search were 1, 2.");
+            .toBe("This clock holds with up to 12 ticks of wait.");
         expect(outputSwingLimitInsights({ wait: null, skipped: [], placement })[0]?.what)
             .toBe("No clock held with a wait within one swing. The search tried all swing counts.");
     });

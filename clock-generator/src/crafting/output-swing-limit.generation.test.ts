@@ -84,8 +84,8 @@ it("records a wait when two isolated buffers put full hands at the same phase", 
     const made = generateClockAlternatives(config, options);
     const selected = made.alternatives[made.selected_index];
     expect(selected).toBeDefined();
-    expect(selected.insights.find(insight => insight.id === "output-swing-limit")?.what).toContain("12 ticks");
-    expect(selected.insights.find(insight => insight.id === "output-swing-limit")?.what).toContain("Swing counts skipped");
+    expect(selected.insights.find(insight => insight.id === "output-swing-limit")?.what)
+        .toBe("This clock holds with up to 12 ticks of wait.");
     const { clock_windows: windows, simulation_duration, stability_check } = selected.result;
     const { holds, lane_check } = verdictWithCopies({ config, windows, window_cycle_ticks: simulation_duration.ticks, expected_output_items: stability_check.expected_output_items },
         () => true, false, "isolated buffers", quiet);

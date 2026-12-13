@@ -158,12 +158,11 @@ export class NoAllowedOutputSwingCount extends Error {
     }
 }
 
-export function outputSwingLimitInsights({ wait, skipped, placement }: OutputSwingReport): ClockInsight[] {
+export function outputSwingLimitInsights({ wait, placement }: OutputSwingReport): ClockInsight[] {
     const { belt, tiles, receiver, copy, upstream_copy } = placement;
     const buffer = `Copy ${copy} uses a ${tiles}-tile buffer on belt ${belt} at ${receiver}. Stacks from copy ${upstream_copy} reach the same join.`;
-    const skipped_counts = skipped.length === 0 ? "" : ` Swing counts skipped during the search were ${skipped.join(", ")}.`;
     const what = wait === null
         ? "No clock held with a wait within one swing. The search tried all swing counts."
-        : `This clock holds with up to ${wait === 1 ? "1 tick" : `${wait} ticks`} of wait.${skipped_counts}`;
+        : `This clock holds with up to ${wait === 1 ? "1 tick" : `${wait} ticks`} of wait.`;
     return [{ id: "output-swing-limit", scope: "clock", title: "Output belt wait", what, why: buffer, explanation: "" }];
 }
