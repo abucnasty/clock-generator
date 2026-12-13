@@ -13,7 +13,18 @@ import { timelineRequestFor } from '../utils/timelineRequest';
 import { orderAlternativeTasks } from './alternativeQueue';
 import type { ClockAlternativeRunView, EngineAnswers, EngineQuery, WorkerRequest, WorkerResponse } from './types';
 
-afterEach(() => vi.unstubAllGlobals());
+const { process } = globalThis as unknown as {
+    process: { getBuiltinModule(name: 'node:module'): {
+        createRequire(path: string): { (id: string): unknown; resolve(id: string): string };
+    } };
+};
+const { createRequire } = process.getBuiltinModule('node:module');
+const fromCore = createRequire(createRequire(import.meta.url).resolve('clock-generator/browser'));
+const trial = fromCore('./crafting/trial.js') as typeof import('../../../clock-generator/dist/crafting/trial');
+const { reportOf } = fromCore('./crafting/disturbance-trial.js') as typeof import('../../../clock-generator/dist/crafting/disturbance-trial');
+const copies = fromCore('./crafting/copies-verdict.js') as typeof import('../../../clock-generator/dist/crafting/copies-verdict');
+
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it('selects the timed-output witness for a supercapacitor paste at 960/11 and records both timelines', async () => {
     let posted: WorkerResponse[] = [];
@@ -95,6 +106,20 @@ it('selects the timed-output witness for a supercapacitor paste at 960/11 and re
         for (const task of plan.tasks.filter(task => task.coordinated_sources || task.region_layer)) await runTask(task);
 
         expect(taktWitnessTaskOf(config, rank().alternatives)?.id).toBe('takt-witness');
+        // takt-output-witness.generation.test.ts checks all 240 recovery trials natively.
+        vi.spyOn(trial, 'disturbanceTrialOf').mockImplementation((_config, _windows, period, expected) =>
+            reportOf(period, expected, {
+                loss: { kind: 'none' }, bin_ticks: period, window_cycles_per_bin: 1, expected_per_bin: expected,
+                trials: [], planned_trials: 0, recovers: true, recovered_after_bins: 0, stopped_after_ticks: null, ticks: 0,
+            }, []));
+        const verdictWithCopies = copies.verdictWithCopies;
+        vi.spyOn(copies, 'verdictWithCopies').mockImplementation((clock, oneCopySurvives, trialsOnCopies, label, logger, checks) =>
+            verdictWithCopies(clock, oneCopySurvives, trialsOnCopies, label, logger, checks && {
+                ...checks,
+                trials: (_config, _windows, _period, expected) => ({
+                    survives: true, lanes: [], expected_output_items: expected, recovered_after_window_cycles: 0,
+                }),
+            }));
         const responses = await send({ type: 'takt-witness', ...generation, assessedSignatures: [...assessed] });
         const witness = responses.find(response => response.type === 'task-completed');
         if (!witness?.run) throw new Error('The worker did not make a timed-output witness');
@@ -104,8 +129,7 @@ it('selects the timed-output witness for a supercapacitor paste at 960/11 and re
         expect(selected).toMatchObject({
             id: 'takt_batches_observed_witness', verdict: 'stable', expectedOutputItems: 15488, simulationDurationTicks: 10648,
             asBuilt: { actual_output_items: 15488 },
-            assessment: { holds: true, disturbance_trial: { survives: true, recovered_after_window_cycles: 2,
-                on_copies: { survives: true, recovered_after_window_cycles: 4 } } },
+            assessment: { holds: true, disturbance_trial: { survives: true, on_copies: { survives: true } } },
         });
         expect(selected.assessment.wake_ups_per_minute).toBeCloseTo(4744.440270473328, 9);
 

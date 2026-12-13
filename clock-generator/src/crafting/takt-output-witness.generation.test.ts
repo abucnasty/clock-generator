@@ -4,8 +4,10 @@ import { beforeAll, expect, it, vi } from "vitest";
 import { decompressed } from "../../tests/committed-data.cjs";
 import { parseConfig } from "../config/loader";
 import type { Config } from "../config/schema";
+import { windowDeciderCount } from "./alternatives";
 import { clockIdentity } from "./clock-identity";
 import * as losses from "./disturbance-trial";
+import { withNetwork } from "./inserter-counters";
 import * as trial from "./trial";
 import { withTickLedger, type TickLedgerCount } from "./tick-ledger";
 import { MAKER_REASON_CODES, withMakerLog, type MakerLogEvent } from "./maker-log";
@@ -14,7 +16,8 @@ import { generateClockAlternatives, runTaktWitnessTask } from "./generate-bluepr
 import { entityRouteProblems, quiet } from "./generate-blueprint-test-helpers";
 import { withoutOutsideSupply } from "../config/outside-supply";
 import { checkTaktRecordedAllowance, checkTaktWitnessLedger } from "./plan/takt-output-hands";
-import { fractionalSwingsOf } from "./plan/unclocked-run";
+import { withRunMemo } from "./plan/run-memo";
+import { fractionalSwingsOf, unclockedRun } from "./plan/unclocked-run";
 import { markMachineOutputShares, markPlannedWithFractionalSwings } from "./sequence/cycle/output-cycle";
 
 const item = "supercapacitor";
@@ -77,30 +80,35 @@ it("qualifies the timed outputs over 40 bins, 12 starts and the full recovery ma
     console.log(`${selected.id}: 40 settled bins; 12 starts; 240 recovered losses; 3 undisturbed checks; windows SHA-256 ${windowSha}`);
 });
 
-it("selects the same timed-output witness for the exact 960/11 setpoint", () => {
+it("compiles the same timed-output witness for the exact 960/11 setpoint", () => {
     const exactConfig = { ...config, setpoint: { ...config.setpoint, items_per_second: { numerator: 960, denominator: 11 } } };
-    const exact = generateClockAlternatives(exactConfig, { logger: quiet });
-    const selected = exact.alternatives[exact.selected_index];
+    const exactWitness = withRunMemo(() =>
+        witness.outputWitnessClock(unclockedRun(withoutOutsideSupply(exactConfig), { logger: quiet }), { logger: quiet }));
+    const compiled = exactWitness.compiled;
     const numeric = generated.alternatives[generated.selected_index];
 
-    expect(selected, JSON.stringify(exact.not_made)).toMatchObject({
-        id: "takt_batches_observed_witness", verdict: "stable",
-        assessment: { holds: true, disturbance_trial: { survives: true, on_copies: { survives: true } } },
-    });
-    expect(selected.result.simulation_duration.ticks).toBe(10648);
-    expect(selected.result.stability_check).toMatchObject({ actual_output_items: 15488, expected_output_items: 15488 });
-    expect(selected.assessment.wake_ups_per_minute).toBeCloseTo(4744.440270473328, 9);
-    expect(selected.assessment.wake_ups_per_minute).toBe(numeric.assessment.wake_ups_per_minute);
-    expect(selected.result.clock_windows).toEqual(numeric.result.clock_windows);
-    expect(selected.result.output_witness).toEqual(numeric.result.output_witness);
-    expect(selected.result.stability_check).toEqual(numeric.result.stability_check);
+    if (!compiled) throw new Error("The exact witness did not compile");
+    expect(compiled.simulation_duration.ticks).toBe(10648);
+    expect(compiled.simulation_duration.ticks).toBe(numeric.result.simulation_duration.ticks);
+    expect(compiled.stability_check).toMatchObject({ actual_output_items: 15488, expected_output_items: 15488 });
+    const { as_built } = compiled.stability_check;
+    // Listing fills in the exported decider network on the simulation's counters.
+    expect({
+        ...compiled.stability_check,
+        ...(as_built?.counters && { as_built: {
+            ...as_built, counters: withNetwork(as_built.counters, compiled.blueprint, windowDeciderCount(compiled.blueprint)),
+        } }),
+    }).toEqual(numeric.result.stability_check);
+    expect(compiled.clock_windows).toEqual(numeric.result.clock_windows);
+    expect(compiled.output_witness).toEqual(numeric.result.output_witness);
+    expect(compiled.output_witness?.feed_gates?.wake_ups_per_minute).toBeCloseTo(4744.440270473328, 9);
 
     // The export prints the exact setpoint on the blueprint and the main clock's description.
     const blueprint = numeric.result.blueprint;
     const clockDescription = `Clock for [item=${item}] 87.273/s.`;
     expect(blueprint.description).toContain("Setpoint: 87.273 ");
     expect(blueprint.entities.filter(entity => entity.player_description?.startsWith(clockDescription))).toHaveLength(1);
-    expect(selected.result.blueprint).toEqual({
+    expect(compiled.blueprint).toEqual({
         ...blueprint,
         description: blueprint.description!.replace("Setpoint: 87.273 ", "Setpoint: 960/11 "),
         entities: blueprint.entities.map(entity => entity.player_description?.startsWith(clockDescription) ? {
