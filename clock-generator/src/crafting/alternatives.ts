@@ -2262,12 +2262,17 @@ function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, 
             const clock = run?.alternatives[0];
             const loss = clock?.assessment.disturbance_trial;
             const baseline = selected.disturbance_trial;
+            const copies = loss?.on_copies;
+            const baseline_copies = baseline?.on_copies;
             if (clock === undefined || clock.verdict !== selected.verdict || !clock.assessment.holds
                 || costKey(clock.ranking) >= costKey({ wake_ups_per_minute: selected.wake_ups })
                 || (baseline?.survives === true && (loss?.survives !== true
                     || (loss.not_tried?.length ?? 0) > (baseline.not_tried?.length ?? 0)))
-                || (baseline?.on_copies?.survives === true && (loss?.on_copies?.survives !== true
-                    || (baseline.on_copies.not_tried === undefined && loss.on_copies.not_tried !== undefined)))
+                || (baseline_copies?.survives === true && (copies?.survives !== true
+                    || (baseline_copies.not_tried === undefined && copies.not_tried !== undefined)
+                    || (baseline_copies.recovered_after_window_cycles !== null
+                        && (copies.recovered_after_window_cycles === null
+                            || copies.recovered_after_window_cycles > baseline_copies.recovered_after_window_cycles))))
                 || (clock.assessment.shared_lane_losses?.length ?? 0) > (selected.shared_lane_losses?.length ?? 0)) return null;
             const takt_step = taktStepOf(selected.clock_windows);
             if (takt_step !== undefined) noteTaktStep(clock.result.clock_windows, takt_step);
