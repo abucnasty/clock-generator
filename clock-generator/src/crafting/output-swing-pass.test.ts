@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { maximumOutputWait, nextOutputSwingPass, qualifiesAtOutputWait, swingCountAllowed, type OutputSwingPass } from "./output-swing-pass";
+import { maximumOutputWait, nextOutputSwingPass, outputSwingLimitInsights, qualifiesAtOutputWait, swingCountAllowed, type OutputSwingPass } from "./output-swing-pass";
 import { swingCountsListed } from "./planner/window-cycles";
 import type { OutputLinesEvidence } from "./plan/core-result";
 
@@ -40,5 +40,15 @@ describe("the output swing passes", () => {
             deliveries: [], misses: [], waits: [{ copy: 2, inserter: 2, line: "buffer", start: 197, recovery: "open", join: null }] };
         expect(maximumOutputWait(evidence)).toBe("open");
         expect(maximumOutputWait({ ...evidence, waits: [] })).toBe(0);
+    });
+
+    it("formats singular and plural tick counts in the output belt wait insight", () => {
+        const placement = pass.limit.placement;
+        expect(outputSwingLimitInsights({ wait: 1, skipped: [1], placement })[0]?.what)
+            .toBe("This clock holds with up to 1 tick of wait. Swing counts skipped during the search were 1.");
+        expect(outputSwingLimitInsights({ wait: 12, skipped: [1, 2], placement })[0]?.what)
+            .toBe("This clock holds with up to 12 ticks of wait. Swing counts skipped during the search were 1, 2.");
+        expect(outputSwingLimitInsights({ wait: null, skipped: [], placement })[0]?.what)
+            .toBe("No clock held with a wait within one swing. The search tried all swing counts.");
     });
 });

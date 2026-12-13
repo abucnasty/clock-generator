@@ -156,6 +156,6 @@ export function outputSwingLimitInsights({ wait, skipped, placement }: OutputSwi
     const skipped_counts = skipped.length === 0 ? "" : ` Swing counts skipped during the search were ${skipped.join(", ")}.`;
     const what = wait === null
         ? "No clock held with a wait within one swing. The search tried all swing counts."
-        : `This clock holds with up to ${wait} ticks of wait.${skipped_counts}`;
+        : `This clock holds with up to ${wait === 1 ? "1 tick" : `${wait} ticks`} of wait.${skipped_counts}`;
     return [{ id: "output-swing-limit", scope: "clock", title: "Output belt wait", what, why: buffer, explanation: "" }];
 }
