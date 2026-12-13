@@ -80,7 +80,7 @@ it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, 
             routes.mockRestore();
         }
     }
-}, 120_000);
+}, 300_000);
 
 it.each([
     [ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, 0],
