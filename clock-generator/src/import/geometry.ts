@@ -10,7 +10,8 @@
  *
  * Every value but a vehicle's box carries a basis: `game` where a kept read of the game agrees on its case,
  * `blueprint` where the pasted layout proves it, `unread` where the value remains unverified, and `default` where
- * the blueprint cannot show the value. The box is computed from the data and the blueprint alone.
+ * the blueprint cannot show the value (a lane's sharing with one copy). The box is computed from the data and the
+ * blueprint alone.
  *
  * Frames, tiles, directions and lanes are as in `world.ts`.
  */
@@ -521,7 +522,7 @@ export function loaderVoids(world: BuildWorld, read: ReadonlyMap<number, Bluepri
 
 /**
  * The end of each lane of the line a pickup piece belongs to, followed downstream over the whole blueprint. A lane that
- * stops at the blueprint's edge is a dead end with basis default; the other cases carry the basis of their game read.
+ * stops at the blueprint's edge or at an unpaired underground entrance is a dead end with basis game (R081/R082).
  */
 function laneEnds(world: BuildWorld, read: ReadonlyMap<number, BlueprintEntityRead>, data: GeometryData, pickup: BeltPiece): EndCase {
     let piece: BeltPiece | undefined = pickup;
@@ -533,13 +534,13 @@ function laneEnds(world: BuildWorld, read: ReadonlyMap<number, BlueprintEntityRe
         seen.add(piece.entity_number);
         if (piece.kind === "underground" && piece.end === "input") {
             const exit: BeltPiece | undefined = piece.partner === null ? undefined : world.piece(piece.partner);
-            if (!exit) return both("dead_end", "default");
+            if (!exit) return both("dead_end", "game");
             if (hasOtherInput(world, exit, null)) return both("unknown", "game");
             piece = exit;
             continue;
         }
         const outputs = world.lineAfter(piece);
-        if (outputs.length === 0) return both("dead_end", "default");
+        if (outputs.length === 0) return both("dead_end", "game");
         if (outputs.length > 1) return both("unknown", "unread");
         const next: BeltPiece = outputs[0];
         if (next.kind === "loader") return loaderVoids(world, read, data, next, piece) ? both("infinite", "unread") : both("unknown", "unread");

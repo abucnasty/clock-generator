@@ -492,6 +492,109 @@ const unpack = (text: string): { blueprint: { entities: Raw[] } & Raw } => JSON.
 const VERSION_2 = 2 * 2 ** 48 + 1 * 2 ** 32 + 25 * 2 ** 16 + 10;
 const NO_RESEARCH: ImportInputs = { research: { profile: "No research", template: "no-research", bonuses: { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} } }, answers: {} };
 
+describe("input lane ends at the blueprint edge", () => {
+    const at = (entity_number: number, name: string, x: number, y: number, extra: Raw = {}) =>
+        ({ entity_number, name, position: { x, y }, ...extra });
+    const belt = (n: number, x: number, y: number, direction = 4) => at(n, "turbo-transport-belt", x, y, { direction });
+    const underground = (n: number, x: number, y: number, direction: number, type: "input" | "output") =>
+        at(n, "turbo-underground-belt", x, y, { direction, type });
+    const arm = (n: number, x: number, y: number, direction = 0) => at(n, "fast-inserter", x, y, { direction });
+    const gear = (n: number, x: number, y: number) => at(n, "assembling-machine-2", x, y, { recipe: "iron-gear-wheel" });
+    const independent = [
+        at(30, "steel-chest", 20.5, -2.5), arm(31, 20.5, -1.5),
+        at(32, "assembling-machine-2", 20.5, 0.5, { recipe: "copper-cable" }),
+        arm(33, 20.5, 2.5), at(34, "steel-chest", 20.5, 3.5),
+    ];
+    const deadEnd = { kind: "dead_end" };
+    const ends = (build: ImportBuild, piece: number) => {
+        const row = build.entities.find(e => e.entity_number === piece)?.row;
+        expect(row?.list).toBe("belts");
+        return build.belts.find(b => b.id === row?.id)!.lanes.map(l => l.lane_end);
+    };
+    const laneEndNotes = (build: ImportBuild) => build.notes.filter(n => n.code === "default:lane-end");
+    const run = (entities: Raw[], answers: ImportInputs["answers"] = {}, selection?: number[]) =>
+        buildOf(importBlueprint(pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } }),
+            { ...NO_RESEARCH, answers, selection }, DATA), "input lane ends");
+
+    it.each([
+        ["straight belt", belt(3, 2.5, 0.5)],
+        ["unpaired underground entrance", underground(3, 2.5, 0.5, 4, "input")],
+    ])("reads a whole paste ending at a %s", (_shape, last) => {
+        const build = run([belt(1, 0.5, 0.5), belt(2, 1.5, 0.5), last, arm(4, 1.5, 1.5), gear(5, 1.5, 3.5)]);
+        expect(ends(build, 1)).toEqual([deadEnd, deadEnd]);
+        expect(build.notes.filter(n => n.please_check).map(n => n.code)).toEqual([]);
+    });
+
+    it("reads both BioFlux input shapes and leaves an output-only belt without lane ends", () => {
+        const build = run([
+            underground(1, 0.5, 0.5, 4, "input"), underground(2, 3.5, 0.5, 4, "output"),
+            arm(3, 0.5, 1.5), gear(4, 0.5, 3.5),
+            arm(5, 0.5, 5.5), belt(6, 0.5, 6.5), belt(7, 1.5, 6.5),
+            belt(11, 0.5, 10.5), belt(12, 1.5, 10.5, 8),
+            underground(13, 1.5, 11.5, 8, "input"), underground(14, 1.5, 14.5, 8, "output"),
+            belt(15, 1.5, 15.5, 8), arm(16, 2.5, 10.5, 12), gear(17, 4.5, 10.5),
+        ]);
+        expect(ends(build, 1)).toEqual([deadEnd, deadEnd]);
+        expect(ends(build, 11)).toEqual([deadEnd, deadEnd]);
+        expect(ends(build, 6)).toEqual([undefined]);
+        expect(laneEndNotes(build)).toEqual([]);
+    });
+
+    const shared = [
+        ...Array.from({ length: 8 }, (_, i) => belt(i + 1, i + 0.5, 0.5)),
+        arm(11, 1.5, 1.5), gear(12, 1.5, 3.5),
+        arm(13, 1.5, 5.5), at(14, "steel-chest", 1.5, 6.5),
+        arm(21, 5.5, 1.5), gear(22, 5.5, 3.5),
+        arm(23, 5.5, 5.5), at(24, "steel-chest", 5.5, 6.5),
+        ...independent,
+    ];
+    it.each([
+        { scope: "the whole paste", selection: undefined, lanes: [] },
+        { scope: "a cut with a removed downstream unit", selection: [12], lanes: [1, 2] },
+        { scope: "a cut with a removed upstream unit", selection: [22], lanes: [] },
+        { scope: "a cut removing only the independent part", selection: [12, 22], lanes: [] },
+    ])("reads lane ends in $scope", ({ selection, lanes }) => {
+        const build = run(shared, {}, selection);
+        expect(build.parts.map(p => p.units)).toEqual([[12, 22], [32]]);
+        if (selection) expect(build.selection?.units).toEqual(selection);
+        expect(ends(build, 1)).toEqual([deadEnd, deadEnd]);
+        expect(laneEndNotes(build)).toEqual(lanes.map(lane => ({
+            code: "default:lane-end", entity_number: 1, lane, please_check: true,
+        })));
+    });
+
+    it("keeps the cut note when a curve and tunnel lead to a removed taker", () => {
+        const build = run([
+            belt(1, 0.5, 0.5), belt(2, 1.5, 0.5), belt(3, 2.5, 0.5, 8),
+            underground(4, 2.5, 1.5, 8, "input"), underground(5, 2.5, 4.5, 8, "output"),
+            belt(6, 2.5, 5.5, 8),
+            arm(11, 0.5, -0.5, 8), gear(12, 0.5, -2.5),
+            arm(13, 0.5, -4.5, 8), at(14, "steel-chest", 0.5, -5.5),
+            arm(21, 3.5, 5.5, 12), gear(22, 5.5, 5.5),
+            arm(23, 7.5, 5.5, 12), at(24, "steel-chest", 8.5, 5.5),
+            ...independent,
+        ], {}, [12]);
+        expect(build.selection?.units).toEqual([12]);
+        expect(ends(build, 1)).toEqual([deadEnd, deadEnd]);
+        expect(laneEndNotes(build).map(n => n.lane)).toEqual([1, 2]);
+    });
+
+    it("keeps the hood-blocked lane read when a taker before the hood is cut", () => {
+        const build = run([
+            ...Array.from({ length: 8 }, (_, i) => belt(i + 1, 0.5, i + 0.5, 8)),
+            underground(9, 0.5, 8.5, 4, "input"), underground(10, 3.5, 8.5, 4, "output"),
+            arm(11, -0.5, 1.5, 4), gear(12, -2.5, 1.5),
+            arm(13, -4.5, 1.5, 4), at(14, "steel-chest", -5.5, 1.5),
+            arm(21, -0.5, 5.5, 4), gear(22, -2.5, 5.5),
+            arm(23, -4.5, 5.5, 4), at(24, "steel-chest", -5.5, 5.5),
+            ...independent,
+        ], {}, [12]);
+        expect(build.selection?.units).toEqual([12]);
+        expect(ends(build, 1)).toEqual([deadEnd, { kind: "unknown" }]);
+        expect(laneEndNotes(build)).toEqual([]);
+    });
+});
+
 describe("installed quality modules in a paste", () => {
     const items = (inventory: number, name = "quality-module", quality = "normal") => [
         { id: { name, quality }, items: { in_inventory: [{ inventory, stack: 0 }] } },
@@ -967,7 +1070,6 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
         expect(build.chests).toEqual([]);
         expect(build.belts.map((b) => [b.strategy, b.lanes.map((l) => l.lane_end)])).toEqual([[undefined, [undefined, { kind: "dead_end" }]]]);
         expect(build.notes.map((n) => [n.code, n.entity_number, n.lane ?? 0, n.please_check])).toEqual([
-            ["default:lane-end", 1, 2, true],
             ["inserter-left-out:throttle", 10, 0, false],
             ["chest:throttle", 11, 0, false],
         ]);
@@ -1013,7 +1115,6 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
             "inserter 2: belt 1 lane 1 to chest 2",
             "chest 2: buffer-chest at 1.5,-1.5",
             "belt 1: iron-plate none, iron-plate dead_end",
-            "note default:lane-end 1 lane 2",
             "note inserter-left-out:throttle 10",
             "note chest:throttle 11",
             "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 30=i2 31=c2",
@@ -1029,7 +1130,7 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
             expect(build.questions).toEqual([]);
             expect(build.belts).toEqual([expect.objectContaining({ strategy: "export", lanes: [{ ingredient: "iron-plate", stack_size: 1, consumption_per_second: 40 }, { ingredient: "iron-plate", stack_size: 1, lane_end: { kind: "dead_end" } }] })]);
             // the answered lane has no note; the other lane keeps its own
-            expect(build.notes.filter((n) => n.code.endsWith("lane-end")).map((n) => [n.code, n.lane])).toEqual([["default:lane-end", 2]]);
+            expect(build.notes.filter((n) => n.code.endsWith("lane-end")).map((n) => [n.code, n.lane])).toEqual([]);
         });
 
         it("takes a decimal and an exponent, as the number the text spells", () => {
@@ -1106,8 +1207,6 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
                 "inserter 1: belt 1 lane 1 to chest 1",
                 "chest 1: infinity-chest removes true filter [{"item_name":"iron-plate","request_count":50}] at 5.5,-1.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
-                "note default:lane-end 1 lane 1",
-                "note default:lane-end 1 lane 2",
                 "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 10=i1 11=c1",
               ]
             `);
@@ -1118,8 +1217,6 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
                 "inserter 1: belt 1 lane 1 to chest 1",
                 "chest 1: infinity-chest removes false filter [] at 5.5,-1.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
-                "note default:lane-end 1 lane 1",
-                "note default:lane-end 1 lane 2",
                 "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 10=i1 11=c1",
               ]
             `);
@@ -1130,8 +1227,6 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
                 "inserter 1: belt 1 lane 1 to chest 1",
                 "chest 1: infinity-chest removes true filter [] at 5.5,-1.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
-                "note default:lane-end 1 lane 1",
-                "note default:lane-end 1 lane 2",
                 "note inserter-left-out:drop 30",
                 "note chest:item-unknown 31",
                 "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 10=i1 11=c1",
@@ -1145,8 +1240,6 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
                 "inserter 2: machine 1 to chest 1",
                 "chest 1: infinity-chest removes true filter [] at 5.5,-1.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
-                "note default:lane-end 1 lane 1",
-                "note default:lane-end 1 lane 2",
                 "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 10=i1 11=c1 30=m1 31=i2",
               ]
             `);
@@ -1157,8 +1250,6 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
                 "inserter 1: belt 1 lane 1 to chest 1 filters iron-plate",
                 "chest 1: infinity-chest removes true filter [] at 5.5,-1.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
-                "note default:lane-end 1 lane 1",
-                "note default:lane-end 1 lane 2",
                 "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 10=i1 11=c1",
               ]
             `);
@@ -1169,8 +1260,6 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
                 "inserter 1: belt 1 to chest 1",
                 "chest 1: infinity-chest removes true filter [] at 7.5,0.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
-                "note default:lane-end 1 lane 1",
-                "note default:lane-end 1 lane 2",
                 "note pickup:inline 10",
                 "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 10=i1 11=c1",
               ]
@@ -1184,8 +1273,6 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
                 "chest 1: infinity-chest removes true filter [] at 3.5,-1.5",
                 "chest 2: buffer-chest at 5.5,-1.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
-                "note default:lane-end 1 lane 1",
-                "note default:lane-end 1 lane 2",
                 "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 10=i1 11=c1 30=i2 31=c2",
               ]
             `);
@@ -1196,8 +1283,6 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
                 "inserter 1: belt 1 lane 1 to chest 1",
                 "chest 1: buffer-chest at 5.5,-1.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
-                "note default:lane-end 1 lane 1",
-                "note default:lane-end 1 lane 2",
                 "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 10=i1 11=c1",
               ]
             `);
