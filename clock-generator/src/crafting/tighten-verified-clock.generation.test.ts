@@ -106,3 +106,22 @@ it.each([
     expect(selected.assessment.wake_ups_per_minute).toBe(expected);
     expect(selected.assessment.disturbance_trial?.survives).toBe(true);
 }, 120_000);
+
+it.each([
+    [ConfigPaths.ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END, 63.75],
+    [ConfigPaths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN, 1950 / 7],
+])("does not exceed the verified wake-up count on %s", async (file, ceiling) => {
+    const config = await loadConfigFromFile(file);
+    const generated = generateClockAlternatives(config, options);
+    const selected = generated.alternatives[generated.selected_index];
+    expect(selected.verdict).toBe("stable");
+    expect(selected.assessment.wake_ups_per_minute).toBeLessThanOrEqual(ceiling);
+}, 120_000);
+
+it("preserves copies recovery when tightening Military Science", async () => {
+    const config = await loadConfigFromFile(ConfigPaths.MILITARY_SCIENCE_240);
+    const generated = generateClockAlternatives(config, options);
+    const selected = generated.alternatives[generated.selected_index];
+    expect(selected.assessment.disturbance_trial?.on_copies).toMatchObject({ survives: true });
+    expect(selected.assessment.disturbance_trial?.on_copies?.recovered_after_window_cycles).toBeLessThanOrEqual(9);
+}, 120_000);

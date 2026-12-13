@@ -107,6 +107,7 @@ function closingCut({ series: { held, factorio_state: states }, open, off }: Occ
 interface Member {
     id: string;
     wakes: number;
+    ghost_wakes: number;
     occurrences: Map<number, Occurrence[]>;
 }
 
@@ -171,6 +172,9 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
     };
     const min_sleep_close = closing.map(list => list.length === 0 ? 0 : Math.max(single_hand ? 1 : 0,
         minOrZero(list.map(it => Math.max(it.sleep, it.carry)))));
+    const max_sleep_close = closing.map(list => Math.max(0, ...list.map(it => Math.max(it.sleep, it.carry))));
+    const sleep_plus_one = closing.map(list => Math.max(0,
+        ...list.map(it => Math.max(it.sleep, it.carry > 0 ? it.carry + 1 : 0))));
     const min_close = closing.map(list => list.length === 0 ? 0 : Math.max(single_hand ? 1 : 0, minOrZero(list.map(closeSlack))));
     const max_close = closing.map(list => list.length === 0 ? 0 : Math.max(single_hand ? 1 : 0, ...list.map(closeSlack)));
     const half_close = max_close.map(cut => Math.floor(cut / 2));
@@ -178,7 +182,8 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
         ...list.map(it => closeSlack({ ...it, carry: it.carry > 0 ? it.carry + 1 : 0 }))));
     const seen = new Set([JSON.stringify(rangesOf(windows, period))]);
     const cands: WindowRange[][] = [];
-    const separate = per_window && windows.length > 1 ? windows.map(() => new Map<string, WindowRange[]>()) : [];
+    const separate = per_window && windows.length > 1 && windows.length <= 24
+        ? windows.map(() => new Map<string, WindowRange[]>()) : [];
     const sleep_first = new Set<WindowRange[]>();
     const add = (edited: ClockWindow[], collect = true, gentle = false) => {
         if (edited.some(window => window.ticks <= 0)) return;
@@ -208,18 +213,27 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
         ticks: window.ticks - opens[index] - safeClose(index, opens[index], closes[index]),
     }));
     const zero = windows.map(() => 0);
+    const [first] = ids;
+    const ghost = clockWindowsOf(ghost_windows[first], period);
+    const shared_ghost = !group.belt && group.room === 0
+        && ghost.length === windows.length && ghost.every((window, index) => window.start === windows[index].start)
+        && ids.every(id => JSON.stringify(ghost_windows[id]) === JSON.stringify(ghost_windows[first]));
+    // Prefer the ghost edit when it keeps at least as much closing margin as the sleep or carry cut.
+    const ghost_first = shared_ghost && group.members.every(it => it.ghost_wakes > 0)
+        && !single_hand && !closing.some(list => list.some(it => it.carry > 0))
+        && ghost.every((window, index) => window.ticks >= windows[index].ticks - min_sleep_close[index]);
+    if (ghost_first) add(ghost);
+    const [preferred] = cands;
     // Preserve closing margin when removing sleep or carry already saves the wake-up.
-    if (min_sleep_close.some(Boolean)) add(edit(zero, min_sleep_close), true, true);
+    for (const closes of [min_sleep_close, max_sleep_close, sleep_plus_one]) {
+        if (closes.some(Boolean)) add(edit(zero, closes), true, true);
+    }
     for (const opens of starts) {
         add(edit(opens, min_close));
         add(edit(opens, zero));
     }
     for (const closes of [max_close, plus_one, min_close, half_close, max_close.map(cut => Math.min(cut, 1))]) add(edit(zero, closes));
-    const [first] = ids;
-    if (!group.belt && group.room === 0 && ids.every(id => JSON.stringify(ghost_windows[id]) === JSON.stringify(ghost_windows[first]))) {
-        const ghost = clockWindowsOf(ghost_windows[first], period);
-        if (ghost.length === windows.length && ghost.every((window, index) => window.start === windows[index].start)) add(ghost);
-    }
+    if (shared_ghost && !ghost_first) add(ghost);
 
     // Leaving one window alone can improve a clock whose fully tightened version fails the zero-wake proof.
     for (const edited of [edit(min_open, zero), edit(zero, max_close), edit(min_open, min_close)]) {
@@ -229,9 +243,10 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
         }
     }
     const byTicks = (a: WindowRange[], b: WindowRange[]) =>
-        Number(sleep_first.has(b)) - Number(sleep_first.has(a)) || enabledTicks(a) - enabledTicks(b);
+        Number(b === preferred) - Number(a === preferred)
+        || Number(sleep_first.has(b)) - Number(sleep_first.has(a)) || enabledTicks(a) - enabledTicks(b);
     const fallback = separate.flatMap((options, index) => options.size === 0 ? [] : [{
-        ids, cands: [...options.values()].sort(byTicks), replace: rangesOf([windows[index]], period),
+        ids, cands: [...options.values()].sort(byTicks).slice(0, 4), replace: rangesOf([windows[index]], period),
     }]);
     return { ids, cands: cands.sort(byTicks), ...(fallback.length > 0 && { fallback }) };
 }
@@ -258,7 +273,7 @@ export function proposeTightenedWindows({ config, selected, stock, check }: Prop
     const lifted = new Set(selected.region_layer?.lifted);
     const lifted_windows = new Set([...lifted].map(id => JSON.stringify(clock_windows[id])));
     const groups = new Map<string, Group>();
-    for (const { inserter_id: id, input, output } of ledger.rows) {
+    for (const { inserter_id: id, input, output, ghost } of ledger.rows) {
         const wakes = input.machine + output.machine + input.inserter + output.inserter;
         const windows = clock_windows[id];
         const series = records.get(id);
@@ -273,7 +288,8 @@ export function proposeTightenedWindows({ config, selected, stock, check }: Prop
         group.belt ||= belt;
         group.room = Math.max(group.room, hand_room);
         group.allowOpen &&= allowOpen;
-        group.members.push({ id, wakes, occurrences: closingOccurrences(series, clockWindowsOf(windows, period), period, check) });
+        group.members.push({ id, wakes, ghost_wakes: ghost.input + ghost.output,
+            occurrences: closingOccurrences(series, clockWindowsOf(windows, period), period, check) });
     }
 
     const ghosts = ghostWakeUpsOfStock(stock, ends, first);
@@ -301,10 +317,8 @@ export function proposeTightenedWindows({ config, selected, stock, check }: Prop
     return split.sort((a, b) => wakesOf(b) - wakesOf(a)).flatMap(group => {
         const proposal = proposalsOf(group, period, ghost_windows, can_ungroup);
         if (can_ungroup && proposal.ids.length > 1 && !lifted_windows.has(JSON.stringify(group.windows))) {
-            const individuals = group.members.flatMap(member => {
-                const single = proposalsOf({ ...group, members: [member] }, period, ghost_windows, true);
-                return [single];
-            });
+            const individuals = group.members.map(member =>
+                proposalsOf({ ...group, members: [member] }, period, ghost_windows, false));
             proposal.fallback = [...(proposal.fallback ?? []), ...individuals];
         }
         return proposal.cands.length > 0 || proposal.fallback?.length ? [proposal] : [];
@@ -343,13 +357,15 @@ export function screenTightening(baseline: SerializableClockWindows, groups: rea
         if (edits.length === 1) first_single ??= candidate;
         return true;
     };
-    const sweep = (batch: readonly TighteningGroupProposal[]) => {
+    const sweep = (batch: readonly TighteningGroupProposal[], continue_after_improvement: boolean) => {
         const improved = new Set<TighteningGroupProposal>();
         const depths = Math.max(0, ...batch.map(group => group.cands.length));
         for (let depth = 0; depth < depths && cost > 0; depth++) {
             for (const group of batch) {
                 if (cost === 0) break;
-                if (!improved.has(group) && group.cands.length > depth && tryGroups([group], depth)) improved.add(group);
+                if (group.cands.length > depth && (continue_after_improvement || !improved.has(group)) && tryGroups([group], depth)) {
+                    improved.add(group);
+                }
             }
         }
         return improved;
@@ -361,10 +377,9 @@ export function screenTightening(baseline: SerializableClockWindows, groups: rea
         best = baseline;
         cost = baseline_cost;
     }
-    const improved = sweep(groups);
+    const improved = sweep(groups, true);
     const fallback = groups.flatMap(group => improved.has(group) ? [] : group.fallback ?? []);
-    const improved_fallback = sweep(fallback);
-    sweep(fallback.flatMap(group => improved_fallback.has(group) ? [] : group.fallback ?? []));
+    sweep(fallback, false);
     const ranked = checkpoints.slice(-2).reverse();
     if (joint !== undefined) ranked.push(joint);
     ranked.sort((a, b) => a.cost - b.cost);

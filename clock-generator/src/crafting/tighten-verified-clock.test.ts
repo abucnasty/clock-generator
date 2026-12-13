@@ -3,7 +3,7 @@ import { acceptsTightenedClock, tightenSelectedInputOf, type ClockAlternative } 
 import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
-import { fuelRoomTicks, laneHandRoomTicks } from "./clock";
+import { fuelRoomTicks, laneHandRoomTicks, type SerializableClockWindows } from "./clock";
 import { TestConfigPaths } from "../../tests/configs/paths";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { FactorioInserterState as State } from "../state/factorio-state-names";
@@ -135,6 +135,25 @@ it("screens all whole-group proposals breadth first, then fallback", () => {
     expect(Object.keys(screen.mock.calls[21][0])).toEqual(["inserter:0"]);
 });
 
+it("keeps screening a whole group after a partial win and discards ties", () => {
+    const id = "inserter:1";
+    const baseline = { [id]: [{ start: 1, end: 12 }] };
+    const partial = [{ start: 1, end: 11 }];
+    const tied = [{ start: 1, end: 10 }];
+    const tighter = [{ start: 1, end: 9 }];
+    const fallback = [{ start: 1, end: 8 }];
+    const screen = vi.fn((windows: SerializableClockWindows, _below: number) =>
+        windows[id] === tighter ? 63.75 : 67.5);
+    expect(screenTightening(baseline, [{
+        ids: [id], cands: [partial, tied, tighter], fallback: [{ ids: [id], cands: [fallback] }],
+    }], 71.25, screen)).toEqual([{ [id]: tighter }, { [id]: partial }]);
+    expect(screen.mock.calls).toEqual([
+        [{ [id]: partial }, 71.25],
+        [{ [id]: tied }, 67.5],
+        [{ [id]: tighter }, 67.5],
+    ]);
+});
+
 it("returns distinct confirmation checkpoints newest first with a first single-group fallback", () => {
     const groups = Array.from({ length: 4 }, (_, index) => ({
         ids: [`inserter:${index}`], cands: [[{ start: 0, end: 1 }]],
@@ -256,41 +275,55 @@ describe("stock-guided proposals", () => {
     const period = 32;
     const ids = ["inserter:6", "inserter:8"];
     const windows = [{ start: 1, end: 13 }, { start: 17, end: 29 }];
-    const seriesOf = (id: string, delay: number, ranges = windows, sleep_at_close = false): InserterHandSeries => {
-        const series = { ...trace(Array<number>(period * 3).fill(0)), inserter_id: id };
+    const seriesOf = (id: string, delay: number, ranges: typeof windows, span: number,
+        sleep_at_close: boolean, mixed_closes: boolean): InserterHandSeries => {
+        const series = { ...trace(Array<number>(span * 3).fill(0)), inserter_id: id };
         series.factorio_state.fill(State.DISABLED_BY_CONTROL_BEHAVIOR);
-        for (const window of clockWindowsOf(ranges, period)) {
-            for (let open = period + window.start; open + window.ticks < series.held.length; open += period) {
+        for (const window of clockWindowsOf(ranges, span)) {
+            for (let open = span + window.start; open + window.ticks < series.held.length; open += span) {
                 series.factorio_state.fill(State.WAITING_FOR_SOURCE_ITEMS, open, open + delay);
                 series.factorio_state.fill(State.WORKING, open + delay, open + window.ticks);
                 series.held.fill(1, open + delay, open + delay + 2);
                 if (sleep_at_close) series.factorio_state[open + window.ticks - 1] = State.WAITING_FOR_SOURCE_ITEMS;
+                if (mixed_closes) {
+                    const off = open + window.ticks;
+                    if (open < 2 * span) series.held.fill(1, off - 3, off + 1);
+                    else series.factorio_state.fill(State.WAITING_FOR_SOURCE_ITEMS, off - 2, off);
+                }
             }
         }
         return series;
     };
-    const proposals = async (opts: { lifted?: boolean; cycles?: number; drill?: boolean; wrapped?: boolean; sleep_at_close?: boolean } = {}) => {
+    const proposals = async (opts: {
+        lifted?: boolean; cycles?: number; drill?: boolean; wrapped?: boolean; sleep_at_close?: boolean;
+        window_count?: number; mixed_closes?: boolean;
+    } = {}) => {
         const base = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
         const chest_id = 1;
         const config = opts.drill ? { ...base,
             chests: [{ id: chest_id, type: "infinity-chest" as const, item_filter: [{ item_name: "battery", request_count: 16 }] }],
             inserters: base.inserters.map(inserter =>
             ids.includes(`inserter:${inserter.id}`) ? { ...inserter, source: { type: "chest" as const, id: chest_id } } : inserter) } : base;
-        const ranges = opts.wrapped ? [{ start: 0, end: 5 }, { start: 26, end: 31 }] : windows;
-        const stock = { ticks: period * 3, machines: [], inserters: ids.map((id, index) => seriesOf(id, index === 0 ? 8 : 6, ranges, opts.sleep_at_close)) };
+        const ranges = opts.window_count !== undefined
+            ? Array.from({ length: opts.window_count }, (_, index) => ({ start: 16 * index + 1, end: 16 * index + 13 }))
+            : opts.wrapped ? [{ start: 0, end: 5 }, { start: 26, end: 31 }] : windows;
+        const span = opts.window_count === undefined ? period : 16 * opts.window_count;
+        const stock = { ticks: span * 3, machines: [], inserters: ids.map((id, index) =>
+            seriesOf(id, index === 0 && opts.window_count === undefined ? 8 : 6, ranges, span,
+                opts.sleep_at_close ?? false, opts.mixed_closes ?? false)) };
         const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
-            from_tick: period, to_tick: stock.ticks, ticks: 2 * period, wake_ups: 2, wake_ups_per_minute: 2,
+            from_tick: span, to_tick: stock.ticks, ticks: 2 * span, wake_ups: 2, wake_ups_per_minute: 2,
             rows: ids.map(inserter_id => ({ inserter_id, input: { machine: 1, inserter: 0 }, output: { machine: 0, inserter: 0 },
                 ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 } })),
         });
         try {
             return proposeTightenedWindows({ config, stock, selected: {
-                period, clock_windows: { ...Object.fromEntries(ids.map(id => [id, ranges])), "drill:1": ranges },
+                period: span, clock_windows: { ...Object.fromEntries(ids.map(id => [id, ranges])), "drill:1": ranges },
                 fuel_hand_room_ticks: {},
                 ...(opts.lifted && { region_layer: { lifted: [ids[0]] } }),
                 ...(opts.drill && { chest_drills: [{ planned: true, enabled_ticks: 1, chest_id }] }),
             } as unknown as TightenSelectedInput, check: {
-                holds: true, actual_output_items: 16, start_phases_checked: 1, first_judged_tick: period,
+                holds: true, actual_output_items: 16, start_phases_checked: 1, first_judged_tick: span,
                 long_run_cycle_window_cycles: opts.cycles,
             } });
         } finally {
@@ -316,6 +349,30 @@ describe("stock-guided proposals", () => {
         const groups = await proposals({ lifted: true });
         expect(groups.map(group => group.ids)).toEqual([ids]);
         expect(groups[0].fallback?.every(group => group.ids.length === 2)).toBe(true);
+    });
+
+    it.each([24, 25])("limits per-window fallback for a group with %s windows", async window_count => {
+        const [group] = await proposals({ window_count });
+        expect(group.ids).toEqual(ids);
+        const fallback = group.fallback ?? [];
+        const per_window = fallback.filter(proposal => proposal.replace !== undefined);
+        expect(per_window).toHaveLength(window_count === 24 ? 24 : 0);
+        for (const proposal of per_window) {
+            expect(proposal.cands.length).toBeLessThanOrEqual(4);
+            expect(new Set(proposal.cands.map(ranges => JSON.stringify(ranges))).size).toBe(proposal.cands.length);
+        }
+        const per_inserter = fallback.filter(proposal => proposal.replace === undefined);
+        expect(per_inserter.map(proposal => proposal.ids)).toEqual(ids.map(id => [id]));
+        expect(per_inserter.every(proposal => proposal.cands.length > 0 && proposal.fallback === undefined)).toBe(true);
+    });
+
+    it("proposes the minimum, maximum and one-tick-extra sleep or carry cuts before swing-tail cuts", async () => {
+        const [group] = await proposals({ window_count: 1, mixed_closes: true });
+        expect(group.cands.slice(0, 3)).toEqual([
+            [{ start: 1, end: 9 }],
+            [{ start: 1, end: 10 }],
+            [{ start: 1, end: 11 }],
+        ]);
     });
 
     it("uses only whole-group proposals on multi-cycle orbits", async () => {
