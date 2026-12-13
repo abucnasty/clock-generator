@@ -12,6 +12,8 @@
 -- has a row per copy and tick, "t,copy|piece,line,id,position;...", with a number for each stack's unique id in order of
 -- first sight and its position in 1/256 tile; info.json has each copy's pieces (their tile, and their line lengths at the end), each
 -- stream's done and failed insert ticks, the hand and chest actions, the force's belt stack size and the research.
+-- Piece 6 supplies a force bonus and named inserters. Each refill adds swings * hand items at first, then every
+-- period ticks up to the optional periods count. inserters.jsonl samples each arm and its supply every tick.
 local entities, surface = ...
 local base
 for _, entity in pairs(entities) do if entity.valid then base = entity.position end end
@@ -22,14 +24,28 @@ local function research()
     return helpers.table_to_json(result)
 end
 local research_before = research()
+local PCK = options.belt_stack_size_bonus ~= nil
+if PCK then force.belt_stack_size_bonus = options.belt_stack_size_bonus end
 local info = {factorio = script.active_mods.base, ticks = options.ticks, copies = {}, problems = {},
     belt_stack_size_bonus = force.belt_stack_size_bonus}
 local STACK = force.belt_stack_size_bonus + 1
 local BELT_TYPES = {["transport-belt"] = true, ["underground-belt"] = true, ["splitter"] = true, ["loader"] = true}
 local LOG, INFO = "belt-join/log.txt", "belt-join/info.json"
+local INSERTERS = "belt-join/inserters.jsonl"
+local function write_info()
+    helpers.write_file(INFO, helpers.table_to_json(info), false)
+end
+local function key_at(x, y)
+    return math.floor(x) .. "," .. math.floor(y)
+end
+local function tile_of(entity, run)
+    if entity and entity.valid then return key_at(entity.position.x - run.ox, entity.position.y - run.oy) end
+    return false
+end
 
--- the copies stand in cells of 26 by 18 tiles, six to a row, away from the harness's own entity
-local CELL_W, CELL_H, PER_ROW = 26, 18, 6
+-- Preserve the placement of legacy copies. The wider Piece 6 cells hold the four-exit chain.
+local CELL_W, CELL_H, PER_ROW = 44, 18, 6
+if not PCK then CELL_W = 26 end
 local rows = math.ceil(#options.copies / PER_ROW)
 local x0, y0 = math.floor(base.x) + 8, math.floor(base.y) + 8
 local area = {{x0 - 2, y0 - 2}, {x0 + PER_ROW * CELL_W + 2, y0 + rows * CELL_H + 2}}
@@ -44,14 +60,18 @@ for x = area[1][1], area[2][1] do for y = area[1][2], area[2][2] do tiles[#tiles
 surface.set_tiles(tiles)
 
 local runs = {}
-for index, copy in ipairs(options.copies) do
+local function build(index, copy)
     local ox, oy = x0 + ((index - 1) % PER_ROW) * CELL_W + 2, y0 + math.floor((index - 1) / PER_ROW) * CELL_H + 2
     local run = {copy = copy, pieces = {}, by_key = {}, chests = {}, seen = {}, next_id = 0, streams = {}, actions = {}}
+    local all = {}
+    run.ox, run.oy = ox, oy
     for _, spec in ipairs(copy.entities) do
         local params = {name = spec.name, position = {ox + spec.x, oy + spec.y}, force = force, direction = spec.direction}
         if spec.type then params.type = spec.type end
+        if spec.quality then params.quality = spec.quality end
         local entity = surface.create_entity(params)
         if not entity then error("could not build " .. spec.name .. " at " .. spec.x .. "," .. spec.y .. " in " .. copy.name) end
+        if PCK then all[key_at(spec.x, spec.y)] = entity end
         if entity.type == "splitter" then
             local priority = copy.priority or {"right", "right"}
             entity.splitter_input_priority = priority[1]
@@ -85,14 +105,47 @@ for index, copy in ipairs(options.copies) do
         for _, t in ipairs(s.ticks) do at[t] = true end
         run.streams[#run.streams + 1] = {line = line, name = s.line, at = at, spot = s.spot and s.spot / 256 or (line.line_length - 1 / 256), done = {}, failed = {}}
     end
-    run.hand = run.inserter and run.inserter.inserter_target_pickup_count or nil
+    if PCK then
+        run.arms = {}
+        for _, arm in ipairs(copy.inserters) do
+            local entity = assert(all[arm.tile], "missing inserter " .. arm.name)
+            local supply = assert(all[arm.pickup], "missing supply " .. arm.name)
+            if arm.override then entity.inserter_stack_size_override = arm.override end
+            local hand = entity.inserter_target_pickup_count
+            run.arms[#run.arms + 1] = {spec = arm, entity = entity, supply = supply, hand = hand,
+                read = {name = arm.name, hand = hand, quality = entity.quality.name,
+                    override = entity.inserter_stack_size_override, refills = {}, unpowered_ticks = {}}}
+        end
+        run.r085 = copy.name == "pck-r085-loader-void-full" and {loader = all["7,4"], chest = all["8,4"], counts = {}} or nil
+    end
+    run.hand = not PCK and run.inserter and run.inserter.inserter_target_pickup_count or nil
     run.hands_left = copy.hands and copy.hands.hands or 0
     local pieces = {}
     for _, p in ipairs(run.pieces) do pieces[#pieces + 1] = {key = p.key, name = p.entity.name, lines = p.lines} end
     info.copies[index] = {name = copy.name, pieces = pieces, splitter = run.splitter, hand = run.hand}
-    runs[index] = run
+    if PCK then info.copies[index].built = #copy.entities end
+    run.index = index
+    return run
+end
+if PCK then
+    helpers.write_file(INSERTERS, "", false)
+    info.research_unchanged = research() == research_before
+    write_info()
+end
+for index, copy in ipairs(options.copies) do
+    if PCK then
+        local ok, result = pcall(build, index, copy)
+        if ok then runs[#runs + 1] = result
+        else
+            info.copies[index] = {name = copy.name, pieces = {}, built = 0}
+            info.problems[#info.problems + 1] = copy.name .. ": " .. tostring(result)
+        end
+    else
+        runs[index] = build(index, copy)
+    end
 end
 info.research_unchanged = research() == research_before
+if PCK then write_info() end
 helpers.write_file(LOG, "", false)
 
 local function act(run, t)
@@ -111,6 +164,15 @@ local function act(run, t)
                 end
                 run.actions[#run.actions + 1] = {t = t, action = e.action, chest = tile}
             end
+        end
+    end
+    for _, arm in ipairs(run.arms or {}) do
+        local spec = arm.spec
+        local elapsed = t - spec.first
+        if elapsed >= 0 and elapsed % spec.period == 0 and (not spec.periods or elapsed / spec.period < spec.periods) then
+            local requested = spec.swings * arm.hand
+            local inserted = arm.supply.insert({name = "automation-science-pack", count = requested})
+            arm.read.refills[#arm.read.refills + 1] = {t = t, requested = requested, inserted = inserted}
         end
     end
     local hands = run.copy.hands
@@ -135,44 +197,115 @@ local function sample(run, t)
     return t .. "," .. run.index .. "|" .. table.concat(parts, ";")
 end
 
-local function tick_all(t)
-    local out = {}
-    for _, run in ipairs(runs) do
-        act(run, t)
-        for _, s in ipairs(run.streams) do
-            if s.at[t] then
-                if s.line.insert_at(s.spot, {name = "iron-plate", count = STACK}, STACK) then s.done[#s.done + 1] = t
-                else s.failed[#s.failed + 1] = t end
-            end
+local STATUS = {}
+if PCK then for name, status in pairs(defines.entity_status) do STATUS[status] = name end end
+
+local function trace(run, t, out)
+    if run.r085 then run.r085.counts[#run.r085.counts + 1] = run.r085.chest.get_item_count() end
+    for _, arm in ipairs(run.arms) do
+        local entity = arm.entity
+        local stack = entity.held_stack
+        if t >= 120 and (entity.energy <= 0 or entity.status == defines.entity_status.no_power
+            or entity.status == defines.entity_status.low_power) then
+            local unpowered = arm.read.unpowered_ticks
+            unpowered[#unpowered + 1] = t
         end
-        out[#out + 1] = sample(run, t)
+        out[#out + 1] = helpers.table_to_json({t = t, copy = run.copy.name, inserter = arm.spec.name,
+            held_stack = {count = stack.valid_for_read and stack.count or 0}, status = entity.status,
+            status_name = STATUS[entity.status], supply = arm.supply.get_item_count()})
     end
-    helpers.write_file(LOG, table.concat(out, "\n") .. "\n", true)
 end
 
-for index, run in ipairs(runs) do run.index = index end
+local function read_r085(r085, run)
+    local loader, chest = r085.loader, r085.chest
+    local loader_filters, chest_filters = {}, {}
+    for slot = 1, loader.filter_slot_count do
+        local filter = loader.get_filter(slot)
+        if filter then loader_filters[#loader_filters + 1] = filter end
+    end
+    for slot = 1, #chest.get_inventory(defines.inventory.chest) do
+        local filter = chest.get_infinity_container_filter(slot)
+        if filter then chest_filters[#chest_filters + 1] = filter end
+    end
+    local lengths = {}
+    for i = 1, loader.get_max_transport_line_index() do
+        lengths[i] = math.floor(loader.get_transport_line(i).line_length * 256 + 0.5)
+    end
+    return {loader_type = loader.loader_type, loader_filters = loader_filters, loader_container = tile_of(loader.loader_container, run),
+        chest_filters = chest_filters, remove_unfiltered_items = chest.remove_unfiltered_items,
+        loader_line_lengths = lengths, chest_item_counts = r085.counts}
+end
+
+local function tick_all(t)
+    local out, arms = {}, {}
+    for _, run in ipairs(runs) do
+        if t <= (run.copy.ticks or options.ticks) then
+            act(run, t)
+            for _, s in ipairs(run.streams) do
+                if s.at[t] then
+                    if s.line.insert_at(s.spot, {name = "iron-plate", count = STACK}, STACK) then s.done[#s.done + 1] = t
+                    else s.failed[#s.failed + 1] = t end
+                end
+            end
+            out[#out + 1] = sample(run, t)
+            if PCK then trace(run, t, arms) end
+        end
+    end
+    if #out > 0 then helpers.write_file(LOG, table.concat(out, "\n") .. "\n", true) end
+    if #arms > 0 then helpers.write_file(INSERTERS, table.concat(arms, "\n") .. "\n", true) end
+end
+
+local function finish()
+    for _, run in ipairs(runs) do
+        local own = info.copies[run.index]
+        -- The line lengths at the end: in the tick of the build the game still gives an entrance's tunnel line one tile.
+        for pi, piece in ipairs(run.pieces) do
+            for li = 1, #piece.lines do own.pieces[pi].lines[li] = math.floor(piece.entity.get_transport_line(li).line_length * 256 + 0.5) end
+        end
+        local streams = {}
+        for _, s in ipairs(run.streams) do streams[#streams + 1] = {line = s.name, done = s.done, failed = s.failed} end
+        own.streams = streams
+        own.actions = run.actions
+        if PCK then
+            own.inserters = {}
+            for _, arm in ipairs(run.arms) do
+                local read, entity = arm.read, arm.entity
+                read.pickup_target = tile_of(entity.pickup_target, run)
+                read.drop_target = tile_of(entity.drop_target, run)
+                own.inserters[#own.inserters + 1] = read
+            end
+            if run.r085 then own.r085 = read_r085(run.r085, run) end
+        end
+    end
+    info.research_unchanged_at_end = research() == research_before
+    write_info()
+end
+
 local started = game.tick
 tick_all(0)
 local last_t = 0
 script.on_nth_tick(1, function()
     local t = game.tick - started
-    -- the handler's first call can fall in the probe's own tick (t 0, done above): each t runs once
+    -- The handler's first call can fall in the probe's own tick (t 0, done above): each t runs once.
     if t <= last_t then return end
     last_t = t
-    tick_all(t)
+    if PCK then
+        local ok, problem = pcall(tick_all, t)
+        if not ok then
+            script.on_nth_tick(1, nil)
+            info.problems[#info.problems + 1] = "tick " .. t .. ": " .. tostring(problem)
+            write_info()
+            return
+        end
+    else tick_all(t) end
     if t >= options.ticks then
         script.on_nth_tick(1, nil)
-        for index, run in ipairs(runs) do
-            -- the line lengths at the end: in the tick of the build the game still gives an entrance's tunnel line one tile
-            for pi, piece in ipairs(run.pieces) do
-                for li = 1, #piece.lines do info.copies[index].pieces[pi].lines[li] = math.floor(piece.entity.get_transport_line(li).line_length * 256 + 0.5) end
+        if PCK then
+            local ok, problem = pcall(finish)
+            if not ok then
+                info.problems[#info.problems + 1] = "final readback: " .. tostring(problem)
+                write_info()
             end
-            local streams = {}
-            for _, s in ipairs(run.streams) do streams[#streams + 1] = {line = s.name, done = s.done, failed = s.failed} end
-            info.copies[index].streams = streams
-            info.copies[index].actions = run.actions
-        end
-        info.research_unchanged_at_end = research() == research_before
-        helpers.write_file(INFO, helpers.table_to_json(info), false)
+        else finish() end
     end
 end)
