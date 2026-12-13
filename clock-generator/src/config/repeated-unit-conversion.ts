@@ -13,7 +13,7 @@ export type RetainedConversionEntities = Record<ConversionEntityKind, RetainedCo
 export type RepeatedUnitConversionReasonCode = 'invalid-config' | 'invalid-references' | 'not-repeated'
     | 'unassigned-entities' | 'nonuniform-units' | 'unsupported-boundary' | 'unsupported-order'
     | 'copies-not-representable' | 'candidate-still-repeated' | 'split-not-divisor' | 'split-by-capacity' | 'near-lane-differs'
-    | 'lane-ends-differ';
+    | 'lane-ends-differ' | 'output-lines-not-splittable';
 /** A unit the reason names, by the ids of its machines */
 export interface NamedConversionUnit { number: number; machines: number[] }
 export interface RepeatedUnitConversionReason {
@@ -587,6 +587,12 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
                 retained[kind].push({ sourceIndex, ...(own(row, 'id') ? { sourceId: row.id } : {}), resultId });
                 maps[kind].set(id, resultId);
             });
+        }
+        const idsPreserved = (kind: 'inserters' | 'belts'): boolean =>
+            retained[kind].length === analysis.rows[kind].length
+            && retained[kind].every(it => (it.sourceId ?? it.sourceIndex + 1) === it.resultId);
+        if (config.output_lines !== undefined && (split > 1 || !idsPreserved('inserters') || !idsPreserved('belts'))) {
+            refuse('output-lines-not-splittable', 'The output belts are read for the whole build.');
         }
         const mapped = (kind: ConversionEntityKind, id: number): number => {
             const value = maps[kind].get(id);
