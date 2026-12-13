@@ -268,7 +268,7 @@ class Notes {
     remove(code: NoteCode, entity_number: number): void {
         for (const [key, note] of this.byKey) if (note.code === code && note.entity_number === entity_number) this.byKey.delete(key);
     }
-    /** A note for a value whose basis is not a read of the game */
+    /** A note for an unverified or default value */
     based(basis: Basis, field: GeometryNoteField, entity_number: number, lane?: 1 | 2): void {
         const code = basisCode(basis, field);
         if (code !== null) this.add(code, entity_number, lane === undefined ? {} : { lane });
@@ -279,12 +279,14 @@ class Notes {
     }
 }
 
+const needsBasisNote = (basis: Basis) => basis === "unread" || basis === "default";
+
 function basisCode(basis: Basis, field: GeometryNoteField): NoteCode | null {
-    return basis === "game" ? null : (`${basis}:${field}` as NoteCode);
+    return needsBasisNote(basis) ? (`${basis}:${field}` as NoteCode) : null;
 }
 
-/** The basis of a set of values: the first that is not a read of the game, else game */
-const worstOf = (...bases: Basis[]): Basis[] => [...new Set(bases.filter((basis) => basis !== "game"))];
+/** The distinct bases that need a note. */
+const worstOf = (...bases: Basis[]): Basis[] => [...new Set(bases.filter(needsBasisNote))];
 
 /** The one value all give, else `unknown` */
 const mergedOf = <T>(values: readonly T[], unknown: T): T => (values.every((v) => v === values[0]) ? values[0] : unknown);
@@ -753,7 +755,11 @@ function assemble(
                 out.lane_end = { kind: line === null ? "unknown" : mergedOf(pickups.map((p) => p.lane_ends[line - 1].value), "unknown") };
             }
             if (line !== null) {
-                const values = lines.map((l) => sharingAnswer.get(l.first) ?? (l.sharing[line - 1].basis === "default" ? null : l.sharing[line - 1].value));
+                const values = lines.map(l => {
+                    const sharing = l.sharing[line - 1];
+                    const inferred = (copies > 1 || geometry.copy_offset.value !== null) && sharing.basis !== "default";
+                    return sharingAnswer.get(l.first) ?? (inferred ? sharing.value : null);
+                });
                 if (values.every((v) => v !== null)) out.sharing = mergedOf(values, "shared");
             }
             return out;
@@ -984,7 +990,9 @@ function assemble(
                 }
             }
             ([1, 2] as const).forEach((lane) => {
-                if (line.sharing[lane - 1].basis === "unread" && !sharingAnswer.has(n)) notes.based("unread", "sharing", n, lane);
+                const { basis } = line.sharing[lane - 1];
+                // A path in the paste cannot show how externally repeated copies will connect.
+                if ((basis === "unread" || (copies > 1 && basis !== "default")) && !sharingAnswer.has(n)) notes.based("unread", "sharing", n, lane);
             });
         }
     }
