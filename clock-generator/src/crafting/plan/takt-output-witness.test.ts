@@ -1,0 +1,252 @@
+import { afterEach, expect, it, vi } from "vitest";
+import "../../../tests/native-session.setup";
+import { ConfigSchema, type Config } from "../../config/schema";
+import { Duration, OpenRange } from "../../data-types";
+import { runTaktWitnessTask } from "../alternatives";
+import { quiet } from "../generate-blueprint-test-helpers";
+import * as trial from "../trial";
+import { timetableRecordsOf } from "../timetable";
+import { membersAsked } from "./core-result";
+import * as plan from "./unclocked-run";
+import * as witness from "./takt-output-witness";
+import { reportOf, type LossOutcome } from "../disturbance-trial";
+import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
+import { phaseOf } from "./witness-feed-gates";
+
+const period = 240;
+const config = ConfigSchema.parse({
+    setpoint: { item: "electronic-circuit", items_per_second: 1, copies: 1 },
+    machines: [
+        { id: 1, recipe: "electronic-circuit", productivity: 0, crafting_speed: 1, position: { x: 0, y: 0 } },
+        { id: 2, recipe: "copper-cable", productivity: 0, crafting_speed: 1, position: { x: 0, y: -4 } },
+    ],
+    inserters: [
+        { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 1, position: { x: -2, y: 0 } },
+        { id: 2, source: { type: "belt", id: 2 }, sink: { type: "machine", id: 2 }, stack_size: 1, position: { x: -2, y: -4 } },
+        { id: 3, source: { type: "machine", id: 2 }, sink: { type: "machine", id: 1 }, stack_size: 1, position: { x: 0, y: -2 } },
+        { id: 4, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 1, position: { x: 0, y: 2 } },
+    ],
+    belts: ["iron-plate", "copper-plate"].map((ingredient, i) => ({
+        id: i + 1, type: "turbo-transport-belt", lanes: [{ ingredient, stack_size: 4, lane_end: { kind: "infinite" } }],
+    })),
+    chests: [{ id: 1, type: "buffer-chest", storage_size: 4800, item_filter: "electronic-circuit" }],
+}) as Config;
+
+afterEach(() => vi.restoreAllMocks());
+
+function witnessPlan() {
+    const built = plan.unclockedRun(config, { logger: quiet, fractional_swings: true });
+    return { ...built, run: { ...built.run, duration: Duration.ofTicks(period), total_expected_output: 4 } };
+}
+
+it("uses tick-sized whole bins and refuses a span at the simulation budget", () => {
+    expect(witness.witnessHorizons(3000)).toEqual({ settledBins: 40, marginBins: 12, drainedSettledBins: 12 });
+    expect(witness.witnessHorizons(10648)).toEqual({ settledBins: 12, marginBins: 12, drainedSettledBins: 12 });
+    const built = witnessPlan();
+    built.run.duration = Duration.ofTicks(83334);
+    expect(() => witness.outputWitnessClock(built, {})).toThrow(expect.objectContaining({
+        reason: expect.objectContaining({ code: "takt_witness_unproved" }),
+    }));
+});
+
+it("decodes compact clock positions and always-on rows and requests the codec as a member", () => {
+    expect(membersAsked({ record_timetable: true, timetable_span_only: true })).toHaveProperty("timetable_runs", true);
+    const records = timetableRecordsOf([
+        { id: "inserter:1", first_tick: 10, window_cycle_ticks: 4, runs: [[3, 4, 2, 3], [1, 0, 0, 2]] },
+        { id: "inserter:2", first_tick: 10, window_cycle_ticks: null, runs: [[4, 4, 1, -1]] },
+    ]);
+    expect(records.map(row => [10, 11, 12, 13].map(tick => [row.positionAt(tick), row.open(tick), row.heldAt(tick)]))).toEqual([
+        [[3, true, 2], [0, true, 2], [1, true, 2], [2, false, 0]],
+        [[-1, true, 1], [-1, true, 1], [-1, true, 1], [-1, true, 1]],
+    ]);
+});
+
+it("keeps the same aligned hands, inputs, start phase and settled grid without a timetable", () => {
+    const windows = new Map([["inserter:4", [OpenRange.from(5, 25), OpenRange.from(125, 145)]]]);
+    const options = { timeline_recording: { window_cycle_ticks: period, settle_ticks: 300, max_ticks: 0 },
+        simulate_window_cycles: 3, machine_stock: true };
+    const full = trial.runClockOnBuild(config, windows, period, quiet, { ...options, record_timetable: true });
+    const narrow = trial.runClockOnBuild(config, windows, period, quiet, {
+        ...options, align_fill: true, stock_detail: "hand-inputs",
+    });
+    expect(narrow.clock_tick_at_start! % period).not.toBe(0);
+    expect(narrow.clock_tick_at_start).toBe(full.clock_tick_at_start);
+    const handsOf = (run: plan.TrialRun) => run.machine_stock?.inserters.map(({ held, held_item }) => ({ held, held_item }));
+    expect(handsOf(narrow)).toEqual(handsOf(full));
+    expect(narrow.machine_stock?.machines.map(row => row.inputs)).toEqual(full.machine_stock?.machines.map(row => row.inputs));
+    expect(witness.settledGrid(narrow, "inserter:4", period)?.first).toBe(witness.settledGrid(full, "inserter:4", period)?.first);
+    expect(witness.settledGrid(full, "inserter:4", period)?.first).toBeGreaterThan(0);
+});
+
+function pipeline(compiledRecovers = true) {
+    const check = plan.checkedClock;
+    const checked = vi.spyOn(plan, "checkedClock").mockImplementation((candidate, clock, windows, options, extras) => {
+        const result = check(candidate, clock, windows, options, extras);
+        expect(result.stability_check.as_built).toBeDefined();
+        result.stability_check.holds = true;
+        result.stability_check.as_built!.holds = true;
+        return result;
+    });
+    const built = witnessPlan();
+    vi.spyOn(plan, "unclockedRun").mockReturnValue(built);
+    const simulator = trial.runClockOnBuild;
+    const original: typeof simulator = (...args) => {
+        const replay = simulator(...args);
+        const [, windows, , , options] = args;
+        if (options === undefined || options.main_clock_shift === undefined) return replay;
+        const shift = options.main_clock_shift;
+
+        // Supply and output clocks in this fixture have a holding endpoint unless a test injects a failure.
+        const first = { holds: true, actual_output_items: 4, expected_output_items: 4, used_lcm: 1 };
+        if (options.first_cycle_stability === true) replay.first_cycle_stability = first;
+        if (options.simulate_window_cycles === undefined) replay.stability_check = first;
+
+        // Give each real enable opening one hand, and use the native timetable to check the real windows.
+        const arm = replay.machine_stock?.inserters.find(row => row.inserter_id === "inserter:4");
+        const ranges = windows.get("inserter:4");
+        if (arm !== undefined && ranges !== undefined) {
+            const open = (index: number) => {
+                const phase = phaseOf(index + replay.clock_tick_at_start! + 1 - shift - CIRCUIT_LATENCY_TICKS, period);
+                return ranges.some(range => range.contains(phase));
+            };
+            for (let i = 0; i < arm.held.length; i++) {
+                arm.held[i] = Number(open(i - 1) && !open(i - 2));
+                arm.held_item[i] = arm.held[i] > 0 ? "electronic-circuit" : "";
+            }
+        }
+        for (const machine of replay.machine_stock?.machines ?? []) {
+            for (const input of Object.values(machine.inputs)) input.fill(1);
+        }
+        return replay;
+    };
+    const samples = vi.spyOn(trial, "runClockOnBuild").mockImplementation(original);
+    const recoverCompiled = vi.spyOn(trial, "disturbanceTrialOf").mockImplementation((_config, windows, ticks, expected) => {
+        const recovers = Object.keys(windows).length === 1 || compiledRecovers;
+        const undisturbed: LossOutcome = { loss: { kind: "none" }, expected_per_bin: expected, bin_ticks: ticks,
+            window_cycles_per_bin: 1, recovers, recovered_after_bins: recovers ? 0 : null, stopped_after_ticks: null,
+            planned_trials: 1, ticks, trials: [{ plan_index: 0, cut_at: 0, restore_at: 0, until_stopped: false, loss_ticks: 0,
+                output_during_loss: 0, stopped_after_ticks: null, output_per_bin: [expected], recovers, recovered_after_bins: recovers ? 0 : null,
+                proven: true, ends_in: [expected] }] };
+        return reportOf(ticks, expected, undisturbed, [], undefined, []);
+    });
+    const recoverOutput = vi.spyOn(trial, "disturbanceTrialVerdictOf").mockReturnValue({
+        disturbance_trial: { survives: true, broken_by: [], recovered_after_window_cycles: 0, recovered_after_ticks: 0 },
+    });
+    const run = () => {
+        const notes: string[] = [];
+        const logger = { ...quiet, log: (note: unknown) => notes.push(String(note)), debug: (note: unknown) => notes.push(String(note)) };
+        built.logger = logger;
+        const result = runTaktWitnessTask(config, { logger });
+        expect(result?.alternatives[0], notes.join("\n")).toBeDefined();
+        return result!.alternatives[0].result;
+    };
+    return { checked, run, samples, original, recoverCompiled, recoverOutput };
+}
+
+it("skips output-only qualification when the supply clock passes recovery", () => {
+    const { checked, samples, run } = pipeline();
+    expect(run().output_witness?.feed_gates).toBeDefined();
+    expect(checked).toHaveBeenCalledTimes(1);
+    expect(samples.mock.calls.filter(([, windows, , , options]) => windows.size === 1 && options?.main_clock_shift !== undefined)).toHaveLength(0);
+});
+
+it.each(["missing compiled clock", "failed compiled recovery"])("fully qualifies the fallback on %s", cause => {
+    const { checked, samples, original, run, recoverCompiled, recoverOutput } = pipeline(cause !== "failed compiled recovery");
+    if (cause === "missing compiled clock") {
+        samples.mockImplementation((...args) => {
+            const replay = original(...args);
+            if (args[1].size > 1 && args[4]?.simulate_window_cycles === 4 && args[4].start_stock === undefined) delete replay.timetable;
+            return replay;
+        });
+    }
+    const result = run();
+    expect(result.output_witness?.feed_gates).toBeUndefined();
+    expect(checked.mock.calls.at(-1)?.[4]?.witness_program).toBeUndefined();
+    const screen = samples.mock.calls.findIndex(([, windows, , , options]) =>
+        windows.size > 1 && options?.start_stock === undefined && options?.simulate_window_cycles === 4);
+    expect(screen).toBeGreaterThanOrEqual(0);
+    expect(checked.mock.invocationCallOrder.at(-1)!).toBeGreaterThan(samples.mock.invocationCallOrder[screen]);
+    expect(recoverCompiled).toHaveBeenCalledTimes(cause === "failed compiled recovery" ? 1 : 0);
+    expect(recoverOutput).toHaveBeenCalledOnce();
+    const replays = samples.mock.calls.filter(([, windows]) => windows.size === 1).map(([, , , , options]) => options);
+    expect(replays.some(options => options?.simulate_window_cycles === 42)).toBe(true);
+    expect(replays.filter(options => options?.simulate_window_cycles === 3).map(options => options?.main_clock_shift))
+        .toEqual(result.output_witness?.start_shifts);
+    expect(replays.filter(options => options?.simulate_window_cycles === undefined && options?.main_clock_shift !== undefined)
+        .map(options => options?.main_clock_shift)).toEqual(result.output_witness?.start_shifts);
+});
+
+it.each(["starvation", "two feeds", "unattributed"])("repairs a drained-screen failure with %s", kind => {
+    const { samples, original, run } = pipeline();
+    const calls: string[] = [];
+    const candidates: Map<string, OpenRange[]>[] = [];
+    const starvedAttempt = kind === "unattributed" ? 0 : 1;
+    const badShiftAttempt = kind === "two feeds" ? 2 : kind === "unattributed" ? 1 : 0;
+    samples.mockImplementation((...args) => {
+        const replay = original(...args);
+        const [, windows, , , options] = args;
+        const stock = replay.machine_stock;
+        if (windows.size === 1 || !options?.machine_stock || stock === undefined) return replay;
+        const { simulate_window_cycles: cycles, main_clock_shift: shift, start_stock, stock_detail } = options;
+        const output = stock.inserters.find(row => row.inserter_id === "inserter:4")!;
+        const machine = stock.machines.find(row => row.machine_id === "machine:1");
+        if (cycles === 4 && !start_stock && stock_detail === "wake-ups") {
+            calls.push("screen");
+            candidates.push(windows);
+        } else if (start_stock && cycles === 4) {
+            calls.push(stock_detail === "full" ? "drained diagnosis" : "drained screen");
+            if (candidates.length === starvedAttempt) machine!.inputs["copper-cable"].fill(0);
+            if (kind === "unattributed" && candidates.length === 1) output.held_item.fill("stone");
+        } else if (shift && cycles === 3) {
+            calls.push(stock_detail === "full" ? "shift diagnosis" : "shift");
+            if (candidates.length === badShiftAttempt) {
+                if (replay.first_cycle_stability !== undefined) replay.first_cycle_stability.holds = false;
+                if (stock_detail === "full") {
+                    // Implicate the iron route at the first missed output opening.
+                    const table = replay.timetable!.find(row => row.inserter_id === "inserter:4")!;
+                    const opening = output.held.findIndex((amount, tick) => tick > 1 && amount > 0) - 1;
+                    expect(table.open(table.first_tick + opening)).toBe(true);
+                    output.held.fill(0);
+                    machine!.outputs["electronic-circuit"].fill(0);
+                    machine!.inputs["iron-plate"][opening - 1] = 0;
+                    const iron = stock.inserters.find(row => row.inserter_id === "inserter:1")!;
+                    iron.held.fill(0);
+                    iron.held[opening - 1] = 1;
+                    iron.held_item[opening - 1] = "iron-plate";
+                }
+            }
+        } else if (cycles && cycles > 4) calls.push("long");
+        return replay;
+    });
+    expect(run().output_witness?.feed_gates).toBeDefined();
+    const expected = kind === "unattributed"
+        ? ["screen", "drained screen", "drained diagnosis", "shift", "shift diagnosis", "screen"]
+        : ["screen", "drained screen", "screen"];
+    expect(calls.slice(0, expected.length)).toEqual(expected);
+    const duty = (attempt: number, arm: string) =>
+        candidates[attempt].get(arm)?.reduce((sum, range) => sum + range.end_inclusive - range.start_inclusive + 1, 0) ?? period;
+    if (starvedAttempt) expect(duty(1, "inserter:3")).toBeGreaterThan(duty(0, "inserter:3"));
+    if (badShiftAttempt) {
+        expect(calls).toContain("shift diagnosis");
+        expect(duty(badShiftAttempt, "inserter:1")).toBeGreaterThan(duty(badShiftAttempt - 1, "inserter:1"));
+    }
+});
+
+it("rejects an unverified item at a shifted start even with the original per-bin counts", () => {
+    const { samples, original } = pipeline();
+    let injected = false;
+    samples.mockImplementation((...args) => {
+        const replay = original(...args);
+        if (args[1].size > 1 && args[4]?.simulate_window_cycles === 3 && args[4]?.main_clock_shift) {
+            const arm = replay.machine_stock?.inserters.find(row => row.inserter_id === "inserter:4");
+            if (arm !== undefined && args[4].stock_detail === "hand-items") {
+                arm.held_item.fill("stone");
+                injected = true;
+            }
+        }
+        return replay;
+    });
+    const result = runTaktWitnessTask(config, { logger: quiet })?.alternatives[0].result;
+    expect(injected).toBe(true);
+    expect(result?.output_witness?.feed_gates).toBeUndefined();
+});

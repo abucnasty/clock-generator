@@ -329,7 +329,7 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
         }
     }
     match o.stock_detail.as_deref() {
-        None | Some("full" | "loop-windows" | "wake-ups" | "hands") => {}
+        None | Some("full" | "loop-windows" | "wake-ups" | "hands" | "hand-items" | "hand-inputs") => {}
         Some(d) => return Err(format!("the stock detail {d}")),
     }
     // `runAlone`'s recorders: a run of the cold build without loss trials (no reader asks a planning run or a trial)
@@ -518,6 +518,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     let lines_asked = lines_config.output_lines.is_some() || input.members.output_lines;
     // the cold build with its counters (recordedBuildOf), on its controls (`withEnableControls`); for a planning run the
     // prepared planned build
+    let span_timetable = (!planning || check_fluid) && o.record_timetable == Some(true) && o.timetable_span_only == Some(true);
     let (mut world, labels) = if planning && !check_fluid {
         prep.planned.clone().ok_or("a planning run with no planned build")?
     } else {
@@ -551,7 +552,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
             }
         }
         // `runAlone`'s recorders (`recordInserters`, on_context), where asked: before the fill, as the copies record
-        if o.record_timetable == Some(true) {
+        if o.record_timetable == Some(true) && !span_timetable {
             world.timetable = Some(crate::timetable::Record::of(&world, &labels));
         }
         if input.members.drops {
@@ -911,7 +912,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     let stock = o.machine_stock == Some(true);
     let asks_room = match o.stock_detail.as_deref() {
         None | Some("full" | "loop-windows" | "wake-ups") => stock,
-        Some("hands") => false,
+        Some("hands" | "hand-items" | "hand-inputs") => false,
         Some(d) => return Err(format!("the stock detail {d}")),
     };
     // the stop at a repeated state: keyed at the span's tick 0 and at every bin boundary after a tick
@@ -944,9 +945,54 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         _ => None,
     };
     let (mut output_dropped_at_first_tick, mut state_repeat) = (None, None);
+    if span_timetable {
+        world.timetable = Some(crate::timetable::Record::of(&world, &labels));
+    }
     tell("simulate_start", &world);
     let span_start = world.tick;
     let span_end = span_start as f64 + recorded;
+    let first_end = (o.first_cycle_stability == Some(true) && w.fract() == 0.0
+        && fluid_outputs.is_empty() && plan.fluid_pacing.is_none()
+        && o.simulate_window_cycles.is_some_and(|n| n >= 2.0)
+        && o.observation_ticks.is_none() && o.detect_repeat != Some(true)).then_some(w as i64);
+    let first_repeat_end = first_end.zip(repeat_cycles).map(|(end, n)| end + (w * (n - 1.0)) as i64);
+    let mut first_cycle_stability = None;
+    let mut first_repeat_output = None;
+    let mut observe_first_repeat = |world: &World| {
+        if first_repeat_end == Some(world.tick - span_start) && orbit_cycles.is_none() {
+            let t = world.transfers.as_ref().expect("the run's transfer counter");
+            first_repeat_output = Some(t.first_recorded.iter().filter(|k| outputs.contains(k))
+                .fold(0.0, |sum, &k| sum + t.recorded[k]));
+        }
+    };
+    let transfer_snapshot = |world: &World| -> Res<Option<TransferHistory>> {
+        let Some(tracker) = world.transfers.as_ref() else { return Ok(None) };
+        let Some(history) = tracker.history() else { return Ok(None) };
+        if tracker.from_an_empty_pickup.contains(&true) {
+            return Err("a transfer from a pickup left with an empty hand (handSizeFor of no item)".into());
+        }
+        Ok(Some(TransferHistory {
+            ticks_before_run,
+            items: world.items.clone(),
+            // inserter k, then drill d as n + d
+            entities: history.into_iter().map(|(k, records)| {
+                (labels.inserters.get(k).map_or_else(|| labels.drills[k - labels.inserters.len()].clone(), |l| l.0.clone()), records)
+            }).collect(),
+        }))
+    };
+    let export_check = |history: Option<&Res<crate::history::FinalHistory>>| -> Res<Vec<crate::export::Shortfall>> {
+        match history {
+            Some(Err(e)) if !exported.is_empty() => Err(format!("the export check's final history: {e}")),
+            Some(Ok(history)) if !exported.is_empty() => {
+                let moved = |id: &str, item: &str| -> f64 {
+                    history.iter().filter(|(e, _)| e == id).flat_map(|(_, windows)| windows)
+                        .filter(|t| t.item == item).fold(0.0, |sum, t| sum + t.amount)
+                };
+                Ok(crate::export::shortfalls_of_window_cycle(input.data, &exported, moved, w))
+            }
+            _ => Ok(vec![]),
+        }
+    };
     // the ends a run of the copies is asked at (`goOnStopOf`): each where a run made for that many window cycles has run
     // its last tick, the repeat of its stability check (`repeatCheckOf`) included; each rounded up on its own
     let repeat_check = repeat_cycles.map(|n| w * (n - 1.0));
@@ -1017,6 +1063,28 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         if let Some(s) = shadow.as_mut() {
             s.judged_record(&world, ticks as f64);
         }
+        if first_end == Some(ticks) {
+            let export_shortfalls = if exported.is_empty() {
+                vec![]
+            } else {
+                let history = transfer_snapshot(&world)?.map(|raw| {
+                    crate::history::final_history(&raw, &world, &labels, &build.plan_build(), plan, w, o.cold_start != Some(true))
+                });
+                export_check(history.as_ref())?
+            };
+            first_cycle_stability = Some(Stability {
+                holds: false,
+                actual_output_items: dropped(&world) - dropped_before,
+                expected_output_items: plan.total_expected_output(),
+                used_lcm: plan.recipe_lcm,
+                repeat_window_cycles,
+                repeat_output_items: None,
+                fluid_balance: None,
+                export_shortfalls,
+                full_output_stocks: full_output_chests(&world, &outputs, &labels),
+            });
+        }
+        observe_first_repeat(&world);
         if let Some((bin, window_cycles, last_bin)) = stop_bin.filter(|&(b, _, last)| ticks % b == 0 && ticks / b <= last) {
             keys::key_into(&mut world, false, &mut key)?;
             let boundary = ticks / bin;
@@ -1070,6 +1138,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         t.end_run(drills, *tick);
     }
     tell("simulate_end", &world);
+    let span_table = if span_timetable { world.timetable.take() } else { None };
     // the recorded run is over: its state transitions sealed, the history records nothing after it
     let transitions = world.states.take().map(|states| {
         if planning && warm_up_ran == 0 && states.game_states && !tracks_prepare_states(o, &input.members) {
@@ -1078,34 +1147,13 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         states.seal(&labels, &world.items, recorded)
     });
     // the history as `finalHistoryOf` takes it: before the output check's second span
-    let transfer_history = match world.transfers.as_ref().and_then(|t| Some((t.history()?, t.from_an_empty_pickup.contains(&true)))) {
-        Some((_, true)) => return Err("a transfer from a pickup left with an empty hand (handSizeFor of no item)".into()),
-        Some((h, false)) => Some(TransferHistory {
-            ticks_before_run,
-            items: world.items.clone(),
-            // inserter k, then drill d as n + d
-            entities: h
-                .into_iter()
-                .map(|(k, records)| (labels.inserters.get(k).map_or_else(|| labels.drills[k - labels.inserters.len()].clone(), |l| l.0.clone()), records))
-                .collect(),
-        }),
-        None => None,
-    };
+    let transfer_history = transfer_snapshot(&world)?;
     let final_history = match (&transfer_history, input.members.final_history || !exported.is_empty()) {
         (Some(raw), true) => Some(crate::history::final_history(raw, &world, &labels, &build.plan_build(), plan, w, o.cold_start != Some(true))),
         _ => None,
     };
     // `exportedLanesShortOfConsumption` over the final history, by inserter and item
-    let mut export_shortfalls = match &final_history {
-        Some(Err(e)) if !exported.is_empty() => return Err(format!("the export check's final history: {e}")),
-        Some(Ok(history)) if !exported.is_empty() => {
-            let moved = |id: &str, item: &str| -> f64 {
-                history.iter().filter(|(e, _)| e == id).flat_map(|(_, windows)| windows).filter(|t| t.item == item).fold(0.0, |sum, t| sum + t.amount)
-            };
-            crate::export::shortfalls_of_window_cycle(input.data, &exported, moved, w)
-        }
-        _ => vec![],
-    };
+    let mut export_shortfalls = export_check(final_history.as_ref())?;
     let final_history = final_history.filter(|_| input.members.final_history);
     let transfer_history = transfer_history.filter(|_| input.members.transfers);
 
@@ -1161,6 +1209,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         let extra_start = world.tick;
         while world.tick < extra_start + (w * (n - 1.0)) as i64 {
             crate::step(&mut world)?;
+            observe_first_repeat(&world);
         }
         extra_span = Some((world.tick - extra_start) as u64);
         tell("simulate_end", &world);
@@ -1176,10 +1225,28 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     if world.transfers.as_ref().is_some_and(|t| t.drill_threw) {
         return Err("a drill's transfer into a machine with no input of its item (miningDrillMaxInsertion threw)".into());
     }
-    let repeats_at_expected = orbit_at_expected.unwrap_or_else(|| match (repeat_window_cycles, repeat_output_items) {
+    let repeats_at_expected = |repeat_output: Option<f64>| orbit_at_expected.unwrap_or_else(|| match (repeat_window_cycles, repeat_output) {
         (Some(n), Some(items)) => (items - plan.expected_output() * n).abs() <= LCM_STABILITY_TOLERANCE * n,
         _ => true,
     });
+    let holds = |actual: f64, no_shortfalls: bool, no_full_chests: bool, repeats: bool| {
+        (actual - expected).abs() <= LCM_STABILITY_TOLERANCE && no_shortfalls && no_full_chests && repeats
+    };
+    if let Some(first) = &mut first_cycle_stability {
+        first.repeat_output_items = if let Some(n) = orbit_cycles {
+            let items = repeat_output_items.expect("the completed orbit's output");
+            first.actual_output_items = items / n;
+            if world.transfers.as_ref().is_some_and(|t| t.recording) && !exported.is_empty() {
+                first.export_shortfalls.clone_from(&export_shortfalls);
+            }
+            Some(items)
+        } else {
+            first_repeat_output
+        };
+        first.holds = holds(first.actual_output_items, first.export_shortfalls.is_empty(),
+            first.full_output_stocks.is_empty(), repeats_at_expected(first.repeat_output_items));
+    }
+    let steady_repeat_holds = repeats_at_expected(repeat_output_items);
     let mut model_holds = true;
     let mut fluid_balance = None;
     let mut actual = actual;
@@ -1224,7 +1291,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         }
     }
     let stability_check = Stability {
-        holds: model_holds && (actual - expected).abs() <= LCM_STABILITY_TOLERANCE && export_shortfalls.is_empty() && full_output_stocks.is_empty() && (judge_settled_fluid || repeats_at_expected),
+        holds: model_holds && holds(actual, export_shortfalls.is_empty(), full_output_stocks.is_empty(), judge_settled_fluid || steady_repeat_holds),
         actual_output_items: actual,
         expected_output_items: expected,
         used_lcm: plan.recipe_lcm,
@@ -1366,7 +1433,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     });
     let final_hand_drops = o.final_hand_drops.as_ref().map(|name| labels.inserters.iter().position(|(id, _)| id == name)
         .map(|index| world.inserters[index].items_dropped).ok_or_else(|| format!("no final hand named {name}"))).transpose()?;
-    Ok(ClockResult::Run(RunOutcome { final_hand_drops, planning_key_counts, growing_control_key: (o.growing_control_key == Some(true)).then_some(warm_up_ran), timetable: world.timetable.take(), reader_ticks, output_block_rows, fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
+    Ok(ClockResult::Run(RunOutcome { final_hand_drops, planning_key_counts, growing_control_key: (o.growing_control_key == Some(true)).then_some(warm_up_ran), timetable: span_table.or_else(|| world.timetable.take()), first_cycle_stability, reader_ticks, output_block_rows, fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
         fuel_levels: fuel_levels.map(|f| f.series(&labels.machines)), timeline_recording, shadow, wake_activations,
         copies: copies_made,
         transfer_plan: input.members.transfer_plan.then(|| TransferPlan {
@@ -1431,6 +1498,133 @@ mod tests {
         let copies = copies.map(|copy| copy.to_string());
         let output = session.run(&config.to_string(), &options.to_string(), copies.as_deref(), members)?;
         Ok(serde_json::from_str(&output).unwrap())
+    }
+
+    fn witness_run(config: &Value, options: &Value, compact: bool) -> Res<Value> {
+        let data = serde_json::from_str(include_str!(
+            "../../../../../clock-generator/resources/data-filtered.json"
+        )).unwrap();
+        let mut session = crate::session::Session::new(data, RadiusTable::builtin());
+        let members = if compact {
+            let text = json!({"config": "", "options": "", "members": {"stock": true, "timetable_runs": true}}).to_string();
+            let crate::request::Operation::Run { members, .. } = crate::request::Request::read(&text)?.operation else { unreachable!() };
+            members
+        } else {
+            Members { stock: true, ..Default::default() }
+        };
+        let output = session.run(&config.to_string(), &options.to_string(), None, members)?;
+        Ok(serde_json::from_str(&output).unwrap())
+    }
+
+    fn witness_build() -> Value {
+        json!({
+            "setpoint": {"item": "iron-gear-wheel", "items_per_second": 2.5, "copies": 1},
+            "machines": [{"id": 1, "recipe": "iron-gear-wheel", "productivity": 0, "crafting_speed": 1.25}],
+            "inserters": [
+                {"id": 1, "source": {"type": "belt", "id": 1}, "sink": {"type": "machine", "id": 1}, "stack_size": 2,
+                    "overrides": {"enable_control": {"mode": "ALWAYS"}}},
+                {"id": 2, "source": {"type": "machine", "id": 1}, "sink": {"type": "chest", "id": 1}, "stack_size": 2,
+                    "overrides": {"enable_control": {"mode": "CLOCKED", "window_cycle_ticks": 240, "ranges": [{"start": 0, "end": 59}]}}}
+            ],
+            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [
+                {"ingredient": "iron-plate", "stack_size": 4, "lane_end": {"kind": "infinite"}}
+            ]}],
+            "chests": [{"id": 1, "type": "buffer-chest", "storage_size": 4800, "item_filter": "iron-gear-wheel"}]
+        })
+    }
+
+    fn witness_options() -> Value {
+        json!({"cold_start": true, "fill_start": true, "window_cycle_ticks": 240, "warmup_window_cycles": 2,
+            "simulate_window_cycles": 3, "machine_stock": true, "record_timetable": true})
+    }
+
+    #[test]
+    fn witness_narrow_stock_preserves_aligned_fill_and_hands() {
+        let config = witness_build();
+        let mut options = witness_options();
+        let full = witness_run(&config, &options, false).unwrap();
+        options["record_timetable"] = json!(false);
+        let short = witness_run(&config, &options, false).unwrap();
+        assert_ne!(full["fills"][0]["fill"]["ticks"], short["fills"][0]["fill"]["ticks"]);
+        options["align_fill"] = json!(true);
+        for detail in ["hand-items", "hand-inputs"] {
+            options["stock_detail"] = json!(detail);
+            let narrow = witness_run(&config, &options, false).unwrap();
+            assert_eq!(narrow["fills"], full["fills"]);
+            assert_eq!(narrow["fields"]["clock_tick_at_start"], full["fields"]["clock_tick_at_start"]);
+            for (a, b) in narrow["stock"]["inserters"].as_array().unwrap().iter().zip(full["stock"]["inserters"].as_array().unwrap()) {
+                assert_eq!(a["held"], b["held"]);
+                assert_eq!(a["held_item"], b["held_item"]);
+                assert_eq!(a["factorio_state"], json!([]));
+                assert_eq!(a["status"], json!([]));
+                assert_eq!(a["at_pickup"], json!([]));
+                assert!(a.get("drop_room").is_none());
+            }
+            if detail == "hand-inputs" {
+                let machine = &narrow["stock"]["machines"][0];
+                assert_eq!(machine["inputs"], full["stock"]["machines"][0]["inputs"]);
+                assert_eq!(machine["outputs"], json!({}));
+                for member in ["products_finished", "crafts_started", "fluid_produced", "results_placed"] {
+                    assert!(machine.get(member).is_none(), "{member}");
+                }
+            } else {
+                assert_eq!(narrow["stock"]["machines"], json!([]));
+            }
+        }
+    }
+
+    #[test]
+    fn witness_timetable_runs_match_the_recorded_span() {
+        let config = witness_build();
+        let mut options = witness_options();
+        let full = witness_run(&config, &options, false).unwrap();
+        options["timetable_span_only"] = json!(true);
+        let compact = witness_run(&config, &options, true).unwrap();
+        assert_eq!(compact["fills"], full["fills"]);
+        for (raw, packed) in full["timetable"].as_array().unwrap().iter().zip(compact["timetable"].as_array().unwrap()) {
+            let period = packed["window_cycle_ticks"].as_i64();
+            let zero = (packed["first_tick"].as_i64().unwrap() - raw["first_tick"].as_i64().unwrap()) as usize;
+            let mut count = 0;
+            for run in packed["runs"].as_array().unwrap() {
+                let length = run[0].as_i64().unwrap();
+                let position = run[3].as_i64().unwrap();
+                for offset in 0..length {
+                    let position = period.map_or(-1, |p| (position + offset) % p);
+                    assert_eq!(raw["rows"][zero + count], json!([run[1], run[2], position]));
+                    count += 1;
+                }
+            }
+            assert!(zero > 0);
+            assert_eq!(count, 720);
+        }
+    }
+
+    #[test]
+    fn witness_first_cycle_stability_matches_standalone_with_export_shortfalls() {
+        let mut config = witness_build();
+        config["belts"].as_array_mut().unwrap().push(json!({
+            "id": 2, "type": "turbo-transport-belt", "lanes": [
+                {"ingredient": "iron-plate", "stack_size": 4, "consumption_per_second": 40}
+            ]
+        }));
+        config["chests"].as_array_mut().unwrap().push(json!({
+            "id": 2, "type": "infinity-chest", "item_filter": [{"item_name": "iron-plate", "request_count": 8}]
+        }));
+        config["inserters"].as_array_mut().unwrap().push(json!({
+            "id": 3, "source": {"type": "chest", "id": 2}, "sink": {"type": "belt", "id": 2, "belt_direction": 0},
+            "stack_size": 1, "overrides": {"enable_control": {"mode": "ALWAYS"}}
+        }));
+        for histories in [true, false] {
+            let mut options = witness_options();
+            options["simulate_window_cycles"] = json!(1);
+            options["record_histories"] = json!(histories);
+            let standalone = witness_run(&config, &options, false).unwrap();
+            assert!(!standalone["fields"]["stability_check"]["export_shortfalls"].as_array().unwrap().is_empty());
+            options["simulate_window_cycles"] = json!(3);
+            options["first_cycle_stability"] = json!(true);
+            let combined = witness_run(&config, &options, false).unwrap();
+            assert_eq!(combined["first_cycle_stability"], standalone["fields"]["stability_check"]);
+        }
     }
 
     #[test]
