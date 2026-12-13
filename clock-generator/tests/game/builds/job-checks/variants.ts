@@ -46,12 +46,10 @@ const circuitExportBackedUp: JobCheck[] = [
         },
     },
     {
-        // the guard per taker gates the 12 takers whose hands and a start more take the 24-tick window cycle; that clock does not get back
-        // from every loss, so it is remade once with the takers into the target machines (the processing unit machines 2 and 3) unguarded
-        // of the per-hand clock the grouped hands make, which the per-branch clock composed from it is recommended over
-        name: 'Selection: the 4 inserters with no window are the circuits into the processing unit machines, which the remake leaves unguarded',
-        run: ({ config, generated }) => {
-            expect(byMaker(generated, coldStart(config) ? 'planned-belt-slack-per-hand' : 'swings-1-per-hand').result.always_on_reasons).toEqual(Object.fromEntries([3, 4, 7, 8]
+        name: 'the backed-up 24-tick Round-Robin Polling alternative explains every full-duty-cycle inserter',
+        run: ({ generated }) => {
+            const clock = generated.alternatives.find(it => it.id === 'round_robin_polling_swings_1')!;
+            expect(clock.result.always_on_reasons).toEqual(Object.fromEntries([3, 4, 5, 6, 7, 8, 13, 14, 15, 18, 19, 20]
                 .map(number => [`inserter:${number}`, { kind: 'full-duty-cycle', window_cycle_ticks: 24 }])));
         },
     },
@@ -104,10 +102,7 @@ const automation: JobCheck[] = [
         },
     },
     {
-        // the trials of disturbanceTrialOf are of one copy; the clock's verdict also has the trials on the copies that share a lane
-        // with the entrance waits on the lanes (#737), Coordinated Sources recovers on the copies too and is the recommended clock;
-        // Euclidean Swings still has no recovery on the copies
-        name: 'a clock that gets the disturbance trials is run once with nothing cut on one copy, where it recovers and makes what the generator\'s own check found; the recommended clock recovers on the copies that share a lane, and Euclidean Swings does not',
+        name: 'the selected Euclidean Swings recovers in the one-copy trial and fails recovery on the shared lane',
         run: ({ config, generated }) => {
             const selected = selectedOf(generated);
             const report = reportOf(config, selected);
@@ -115,12 +110,11 @@ const automation: JobCheck[] = [
             expect(report.undisturbed.recovers).toBe(true);
             expect(report.undisturbed.expected_per_bin).toBe(selected.result.stability_check.expected_output_items);
             expect(report.survives).toBe(true);
-            expect(selected.verdict).toBe('stable');
-            expect(selected.assessment.disturbance_trial?.survives).toBe(true);
-            const euclidean = generated.alternatives.find(it => it.id === 'euclidean_swings')!;
-            expect(euclidean.verdict).toBe('no recovery');
-            expect(euclidean.assessment.disturbance_trial?.on_copies?.survives).toBe(false);
-            expect(euclidean.assessment.disturbance_trial?.broken_by.every(loss => loss.endsWith('on the copies that share a lane'))).toBe(true);
+            expect([selected.id, selected.verdict]).toEqual(['euclidean_swings', 'no recovery']);
+            expect(selected.assessment.disturbance_trial?.on_copies?.survives).toBe(false);
+            const brokenBy = selected.assessment.disturbance_trial!.broken_by;
+            expect(brokenBy.length).toBeGreaterThan(0);
+            expect(brokenBy.every(loss => loss.endsWith('on the copies that share a lane'))).toBe(true);
         },
     },
     {

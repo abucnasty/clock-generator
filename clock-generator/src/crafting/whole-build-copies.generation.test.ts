@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { clockOf, lossesOf, threeCopiesOnLine, TWO_SWINGS, COORDINATED_ON_LINE } from "../../tests/configs/whole-build-clocks";
 import { generateClockAlternatives, type ClockAlternativesResult } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
@@ -10,8 +10,11 @@ describe("a whole build of nine identical assemblers, clocked as given", () => {
     let in_copies: ClockAlternativesResult;
 
     beforeAll(() => {
+        // Regenerate the recorded clock on the warm-up phase used for the capture.
+        vi.stubEnv("CLOCK_ORBIT_JUDGING", "0");
         in_copies = generateClockAlternatives(threeCopiesOnLine(), { logger: quiet });
     });
+    afterAll(() => vi.unstubAllEnvs());
 
     it("works with copies of a build that itself holds like assemblers: the copies and the inserters of a copy are both spaced", () => {
         expect(lossesOf(in_copies, TWO_SWINGS)).toEqual(["3 copper-plate 214/245", "3 iron-gear-wheel 215/245"]);

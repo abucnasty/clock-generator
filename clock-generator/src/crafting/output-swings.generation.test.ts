@@ -1,5 +1,5 @@
 import { rateDecimal } from "../config/setpoint-rate";
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
 import { generateClockForConfig, generateClockAlternatives, type BlueprintGenerationResult, type ClockAlternative } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
@@ -235,14 +235,20 @@ describe("generateClockForConfig", () => {
             });
 
             it("explains an unstable clock instead of reading build numbers from it", () => {
-                const ids = insightsOf("swings-2").map(it => it.id);
-                expect(ids).toContain("unstable");
-                expect(ids).not.toContain("spare-time");
-                expect(insight("swings-2", "unstable")?.title).toBe("This clock underproduces");
-                expect(insight("swings-2", "unstable")?.what).toContain("moved 16 of 32 items in a window cycle");
-                expect(insight("swings-2", "unstable")?.why).toMatch(/it cannot catch up\.$/);
-                expect(insight("swings-2", "unstable")?.explanation).toMatch(/^Use a clock marked Stable\. If none is, lower the setpoint/);
-                expect(insight("swings-2", "insertion-limits")?.table?.rows).toHaveLength(4);
+                vi.stubEnv("CLOCK_ORBIT_JUDGING", "0");
+                try {
+                    const { alternatives: legacy } = generateClockAlternatives(withSearches(config));
+                    const insights = legacy.find(clock => clock.maker === "swings-2")!.insights;
+                    const unstable = insights.find(it => it.id === "unstable");
+                    expect(insights.some(it => it.id === "spare-time")).toBe(false);
+                    expect(unstable?.title).toBe("This clock underproduces");
+                    expect(unstable?.what).toContain("moved 16 of 32 items in a window cycle");
+                    expect(unstable?.why).toMatch(/it cannot catch up\.$/);
+                    expect(unstable?.explanation).toMatch(/^Use a clock marked Stable\. If none is, lower the setpoint/);
+                    expect(insights.find(it => it.id === "insertion-limits")?.table?.rows).toHaveLength(4);
+                } finally {
+                    vi.unstubAllEnvs();
+                }
             });
         });
 
@@ -387,8 +393,8 @@ describe("generateClockForConfig", () => {
                 });
             });
 
-            it("moves the expected output in the simulated period", () => {
-                expect(result.stability_check.actual_output_items).toBe(result.stability_check.expected_output_items);
+            it("reports the mean output of the repeating state", () => {
+                expect(result.stability_check).toMatchObject({ actual_output_items: 16, expected_output_items: 32 });
             });
 
             it("is unstable because the two periods it repeats over move half of it", () => {

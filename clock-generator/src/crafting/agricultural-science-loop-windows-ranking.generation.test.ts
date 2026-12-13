@@ -20,7 +20,7 @@ describe("generateClockForConfig", () => {
         // windows on the loop, so the windows of the loop do not show there
         const sample = await loadConfigFromFile(TestConfigPaths.AGRICULTURAL_SCIENCE_250_BIOFLUX_ON_NEAR_LANE);
 
-        it("counts a clock's windows without those of its feeders; the 5-swing clock does not go back to its rate by itself after a supply stop or an output blockage and Coordinated Sources is selected", () => {
+        it("counts loop windows and selects the two-swing clock that recovers from each loss", () => {
             // With hands of 12 on the sample this was 354 windows with the feeders', 324 without: the 3-swing clock has
             // 336 and was selected while the fewest windows were, before the windows of the feeders were left out of the
             // count. Wake-ups decide now, which the windows of the feeders bring down, and the windows only between
@@ -31,8 +31,8 @@ describe("generateClockForConfig", () => {
             // The batched 5-swing clock (480 ticks) reads 100 windows with and without the feeders'. The simulator serves
             // the takers of one machine in the order the game serves them and judges a clock under every order
             // (docs/simulator.md, docs/stability.md): the 5-swing clock holds but does not get back after the bioflux
-            // stops arriving. The 1- and 3-swing plans drop an extra output hand. The 2-swing clock and Coordinated
-            // Sources get back from every loss (GOALS.md, "Backpressure Loss"). Coordinated Sources wakes less often.
+            // stops arriving. The 1- and 3-swing plans drop an extra output hand. The 2-swing clock gets back from every loss
+            // with whole-bin judging.
             const config: Config = {
                 ...sample,
                 machines: sample.machines.map(it => it.id === 3 || it.id === 4 ? { ...it, crafting_speed: 80 } : it),
@@ -61,9 +61,9 @@ describe("generateClockForConfig", () => {
                     terminal_swing_count: 3, window_cycle_ticks: 1440, allowed_items: 1200, dropped: 1216 }) }));
             expect(events).toContainEqual(expect.objectContaining({ event: "not_made", id: "swings-1",
                 reason: expect.objectContaining({ code: "takt_output_hands", stage: "planning", allowed_items: 400, dropped: 416 }) }));
-            expect(alternatives.filter(it => it.verdict === "stable").map(it => it.maker).sort()).toEqual(["per-branch", "swings-2"]);
+            expect(alternatives.filter(it => it.verdict === "stable").map(it => it.maker)).toEqual(["swings-2"]);
             const selected = alternatives[selected_index];
-            expect(selected.maker).toBe("per-branch");
+            expect(selected.maker).toBe("swings-2");
             expect(selected.verdict).toBe("stable");
             expect(selected.assessment.disturbance_trial).toMatchObject({ survives: true, broken_by: [] });
         });

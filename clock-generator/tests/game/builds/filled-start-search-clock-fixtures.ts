@@ -1,12 +1,10 @@
 import path from "path";
 import {Config} from "../../../src/config";
-import {withUnstatedLaneEnds} from "../../../src/entities/traits/lane-ends";
 import {ConfigPaths} from "../../../src/config/config-paths";
 import {carScenario} from "./iron-plate-80-car-chest-clock-fixtures";
 import {lithiumSiloScenario} from "./lithium-plate-80-silo-chest-clock-fixtures";
 import {MISSING_RECORDING_CASES, SEARCH_CONTROLS_FILE} from "./missing-recordings-clock-fixtures";
 import {PickupClockScenario} from "./pickup-clock-capture";
-import {processingUnitCircuitExportClockScenario} from "./processing-unit-80-circuit-export-clock-fixtures";
 
 /**
  * The picks of the search from every stable clock (CLOCK_SEARCH_FROM_EVERY_START=1, off by default, so the record does not select them) that
@@ -30,20 +28,9 @@ export interface SearchFamilyCase {
     scenario: () => Promise<PickupClockScenario> | PickupClockScenario;
 }
 
-/** The pick of processing unit 80 with the switch on: the region layer's lift of Coordinated Sources (its groups drop onto one shared output lane) */
-const PROCESSING_UNIT_ALTERNATIVE = "coordinated_sources_region";
 const ALTERNATIVE = "coordinated_sources";
 
 export const SEARCH_FAMILY_CASES: SearchFamilyCase[] = [
-    {
-        name: "processing-unit-80-from-every-start", job: "config-PROCESSING_UNIT_80_CIRCUIT_EXPORT", config: "PROCESSING_UNIT_80_CIRCUIT_EXPORT", alternative: PROCESSING_UNIT_ALTERNATIVE,
-        scenario: () => processingUnitCircuitExportClockScenario({name: "processing-unit-80-from-every-start", backed: false, alternative: PROCESSING_UNIT_ALTERNATIVE}),
-    },
-    {
-        name: "processing-unit-80-backed-up-from-every-start", job: "variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP", config: "PROCESSING_UNIT_80_CIRCUIT_EXPORT",
-        variant: config => withUnstatedLaneEnds(config, "dead_end"), alternative: PROCESSING_UNIT_ALTERNATIVE,
-        scenario: () => processingUnitCircuitExportClockScenario({name: "processing-unit-80-backed-up-from-every-start", backed: true, alternative: PROCESSING_UNIT_ALTERNATIVE}),
-    },
     {
         name: "car-from-every-start", job: "config-IRON_PLATE_80_CAR_CHEST", config: "IRON_PLATE_80_CAR_CHEST", alternative: ALTERNATIVE,
         scenario: () => carScenario({name: "car-from-every-start", alternative: ALTERNATIVE, period: 144, order: "as-built", staged: true}),

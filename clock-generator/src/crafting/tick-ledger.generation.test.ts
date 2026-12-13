@@ -87,8 +87,8 @@ describe("the tick ledger of a generation", () => {
     });
 });
 
-it("counts all native ticks with orbit judging active, including loss trials", async () => {
-    vi.stubEnv("CLOCK_ORBIT_JUDGING", "1");
+it.each([undefined, "0"] as const)("counts all native ticks including loss trials with orbit setting %s", async orbit => {
+    vi.stubEnv("CLOCK_ORBIT_JUDGING", orbit);
     try {
         const { count, calls } = await generatedCounted();
         expect(count.rows.some(row => row.loop === "loss_trials" && row.ticks > 0)).toBe(true);

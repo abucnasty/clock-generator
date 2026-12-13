@@ -144,7 +144,7 @@ test("known historical captures retain their own identity, separate from the act
         const history = readControls<ClockHistory>(file);
         if (!Object.values(history.cases).some(entries => entries.some(it => it.recorded.clock_sha256 !== undefined))) continue;
         const current = readControls(file.replace("-history-controls.json", "-controls.json"));
-        expect(historicalPinMismatches(history.cases, current.cases), file).toEqual([]);
+        expect(historicalPinMismatches(history.cases, current.cases, history.retired), file).toEqual([]);
     }
 });
 
@@ -171,6 +171,11 @@ describe("historical identity validation", () => {
         expect(historicalPinMismatches({one: [{...entry, recorded: {...entry.recorded, clock_sha256: "bad"}}]}, {one: current})[0]).toContain("recorded.clock_sha256 is missing");
         expect(historicalPinMismatches({one: [{...entry, generation: undefined}]}, {one: current})[0]).toContain("no generation pin");
         expect(historicalPinMismatches({one: [{...entry, native: {...entry.native, expected: 6}}]}, {one: current})[0]).toContain("different clocks");
+    });
+    test("allows retired cases with history and rejects retired cases that lack history or stay active", () => {
+        expect(historicalPinMismatches({one: [entry]}, {}, ["one"])).toEqual([]);
+        expect(historicalPinMismatches({}, {}, ["one"])[0]).toContain("retired case has no historical recording");
+        expect(historicalPinMismatches({one: [entry]}, {one: current}, ["one"])[0]).toContain("retired case still has an active pin");
     });
     test("a capture records actual source heads without invented pin publication metadata", () => {
         const captured = {...entry, recorded: {frozen_head: null, clock_sha256: "a".repeat(64), clock_basis: "capture" as const,
@@ -216,14 +221,13 @@ const RECORD_LINKS: Record<string, RecordLink & {runs?: boolean}> = {
         jobOf: config("IRON_PLATE_80_CAR_CHEST"), runs: true,
         offered: ["car-derived", "car-derived-takers-last", "car-swings-1", "car-swings-2", "car-swings-2-takers-last", "car-swings-3", "car-swings-3-takers-last"]},
     "lithium-plate-80-silo-chest-clock-controls.json": {
-        jobOf: config("LITHIUM_PLATE_80_SILO_CHEST"), offered: ["lithium-silo-swings-1", "lithium-silo-swings-3", "lithium-silo-swings-3-fill-last", "lithium-silo-swings-7"]},
+        jobOf: config("LITHIUM_PLATE_80_SILO_CHEST"), offered: ["lithium-silo-swings-1", "lithium-silo-swings-3", "lithium-silo-swings-3-fill-last"]},
     // its game test records fractional swings, selected until #595 (batched swings with the slack inside its windows since)
     "logistic-science-240-direct-insert-clock-controls.json": {jobOf: config("LOGISTIC_SCIENCE_240_DIRECT_INSERT"), offered: ["generated-one-copy"]},
     // the jobs of the missing recordings that were not recorded from the staged start (missing-recordings-clock-fixtures.ts); each entry is the job's selection
     "missing-recordings-clock-controls.json": {jobOf: name => MISSING_RECORDING_CASES.find(it => it.name === name)?.job, runs: true},
     "processing-unit-80-circuit-export-clock-controls.json": {
-        jobOf: name => name.endsWith("-backed-up") ? variant("PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP") : "config-PROCESSING_UNIT_80_CIRCUIT_EXPORT",
-        offered: ["per-hand-as-is", "per-hand-backed-up"]},
+        jobOf: name => name.endsWith("-backed-up") ? variant("PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP") : "config-PROCESSING_UNIT_80_CIRCUIT_EXPORT"},
     "productivity-module-80-chest-chain-clock-controls.json": {jobOf: config("PRODUCTIVITY_MODULE_80_CHEST_CHAIN"), offered: ["generated-one-copy"]},
     "steel-plate-26-wagon-chest-clock-controls.json": {
         jobOf: name => name.startsWith("steel-wagon-iron-ore-out-of-period") ? variant("STEEL_PLATE_26_WAGON_CHEST_IRON_ORE_OUT_OF_PERIOD")

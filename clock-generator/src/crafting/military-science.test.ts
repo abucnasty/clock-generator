@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { generateClockAlternatives, type ClockAlternativesResult } from "./generate-blueprint";
 import { quiet, selectedAlternativeOf } from "./generate-blueprint-test-helpers";
 import { loadConfigFromFile } from "../config/loader";
@@ -18,7 +18,7 @@ describe("the military science sample", () => {
 
     beforeAll(async () => {
         config = await loadConfigFromFile(ConfigPaths.MILITARY_SCIENCE_240);
-        generated = withTickLedger(count => { rows = count.rows; }, () => generateClockAlternatives(config, { logger: quiet }));
+        generated = generateClockAlternatives(config, { logger: quiet });
     }, 400_000);
 
     it("is five copies of a mirrored pair, 9 tiles apart, at 240 a second", () => {
@@ -97,19 +97,29 @@ describe("the military science sample", () => {
             expect(problems[0].message).toMatch(/hood shuts that lane/);
         });
 
+        let recordedClocks: ClockAlternativesResult;
+        beforeAll(() => {
+            vi.stubEnv("CLOCK_ORBIT_JUDGING", "0");
+            try {
+                recordedClocks = withTickLedger(count => { rows = count.rows; }, () => generateClockAlternatives(config, { logger: quiet }));
+            } finally {
+                vi.unstubAllEnvs();
+            }
+        }, 400_000);
+
         // Recorded in the game (Factorio 2.1.24): the selected clock makes 64 packs a copy in each of 134 window cycles of 80 ticks, on
         // both lines. Time-Study Windows (480 ticks) makes 384 a copy in each of 22 window cycles on copies 1 to 4, and 352 (13
         // window cycles) or 368 (9) on copy 5: its output inserter on the lower line makes 160 or 176 of its 192.
         it("keeps the clock that holds in the game stable, and finds the clock that falls short in the game on the output belt, at copy 5", () => {
             expect([selectedAlternativeOf(generated).id, selectedAlternativeOf(generated).verdict]).toEqual(["coordinated_sources", "stable"]);
-            const short = generated.alternatives.find(alternative => alternative.id === "time_study_windows")!;
+            const short = recordedClocks.alternatives.find(alternative => alternative.id === "time_study_windows")!;
             expect(short.verdict).toBe("unstable");
             expect(short.shared_lane_loss_note).toMatch(/^It is not stable on its output belt\. The side belt of copy 5 from the entry is full at its join onto the output belt\./);
         });
 
         it("runs no count of fewer copies for the clock that falls short, and names the other clock that has no full join", () => {
             expect(rows.filter(row => String(row.purpose) === "fewer_copies")).toEqual([]);
-            const cause = generated.alternatives.find(alternative => alternative.id === "time_study_windows")!.checked_lanes!.cause!;
+            const cause = recordedClocks.alternatives.find(alternative => alternative.id === "time_study_windows")!.checked_lanes!.cause!;
             expect(cause.alone.text).toBe("The same inserter makes all 3,672 swings. The clock is right for one copy.");
             expect(cause.changes).toEqual({
                 text: "Another clock of this build has no full join: Coordinated Sources, window cycle 80 ticks.",

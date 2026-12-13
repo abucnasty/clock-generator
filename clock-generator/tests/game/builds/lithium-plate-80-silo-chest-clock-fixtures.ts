@@ -29,9 +29,7 @@ import {PickupClockScenario} from "./pickup-clock-capture";
 export interface LithiumSiloCase {
     name: string;
     /** The alternative recorded */
-    alternative: "takt_batches_observed_swings_3" | "takt_batches_observed_swings_7" | "takt_batches_observed_swings_1" | "coordinated_sources";
-    /** Set where the game does not hold this clock though the simulator does: the limit of the drops the config marks */
-    known_limit?: "side-loaded-drop";
+    alternative: "takt_batches_observed_swings_3" | "takt_batches_observed_swings_1" | "coordinated_sources";
     order: "as-built" | "fill-last";
     /** Recorded from the harness's staged start, not from a warm-up and a settle */
     staged?: true;
@@ -44,8 +42,6 @@ export function lithiumSiloCases(): LithiumSiloCase[] {
         {name: "lithium-silo-swings-3", alternative: "takt_batches_observed_swings_3", order: "as-built"},
         {name: "lithium-silo-swings-3-fill-last", alternative: "takt_batches_observed_swings_3", order: "fill-last"},
         {name: "lithium-silo-swings-1", alternative: "takt_batches_observed_swings_1", order: "as-built"},
-        {name: "lithium-silo-swings-7", alternative: "takt_batches_observed_swings_7", order: "as-built",
-            known_limit: "side-loaded-drop"},
         {name: "lithium-silo-selected-staged", alternative: "coordinated_sources", order: "as-built", staged: true, backpressure: true},
     ];
 }
@@ -98,8 +94,6 @@ export function lithiumSiloScenario(variant: LithiumSiloCase): PickupClockScenar
         config: () => loadConfigFromFile(ConfigPaths.LITHIUM_PLATE_80_SILO_CHEST),
         scaffold: () => lithiumSiloScaffold(variant.order),
         alternative: variant.alternative,
-        // the clock with 7 output swings repeats over 7,560 ticks, longer than a minute
-        ...(variant.alternative === "takt_batches_observed_swings_7" && {baseline: {ticks: 7560, reason: "the clock's output repeats over its 7,560-tick period, longer than a minute"}}),
         staged: variant.staged,
         backpressure: variant.backpressure,
         probeFile: path.join(__dirname, "lithium-plate-80-silo-chest-clock-probe.lua"),

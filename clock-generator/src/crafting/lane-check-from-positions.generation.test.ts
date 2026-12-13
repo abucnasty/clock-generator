@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { automationRow } from "../../tests/configs/automation-row";
 import { generateClockAlternatives, type ClockAlternativesResult } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
@@ -21,9 +21,12 @@ describe("the input-lane check from the positions of one copy's inserters", () =
     let six: ClockAlternativesResult;
 
     beforeAll(() => {
+        // Regenerate the 72-tick clock used by the paired position captures.
+        vi.stubEnv("CLOCK_ORBIT_JUDGING", "0");
         nine = generateClockAlternatives(automationRow({ machines: 9, pitch: 9, distinct: true }), { logger: quiet });
         six = generateClockAlternatives(automationRow({ machines: 9, pitch: 6, distinct: true }), { logger: quiet });
     });
+    afterAll(() => vi.unstubAllEnvs());
 
     it("finds the second input short at 9 tiles on the 72-tick clock, which is not recommended", () => {
         const clock = clockOf(nine, TWO_SWINGS);

@@ -23,20 +23,16 @@ vi.mock('clock-generator/browser', async importOriginal => {
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
-/** A gear wheel a second from a belt of iron plates onto a belt, in one assembling machine */
-const lane = (ingredient: string, infinite: boolean) => ({ ingredient, stack_size: 4, ...(infinite ? { lane_end: { kind: 'infinite' } } : {}) });
+/** A gear wheel a second from an iron plate belt into a chest */
 const GEARS = {
     setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
-    machines: [{ id: 1, recipe: 'iron-gear-wheel', prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 }],
-    belts: [
-        { id: 1, type: 'transport-belt', lanes: [lane('iron-plate', true), lane('iron-plate', true)] },
-        { id: 2, type: 'transport-belt', lanes: [lane('iron-gear-wheel', false), lane('iron-gear-wheel', false)] },
-    ],
+    machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }],
+    belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 2, lane_end: { kind: 'infinite' } }] }],
     inserters: [
-        { id: 1, source: { type: 'belt', id: 1, near_lane: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 16 },
-        { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 2 }, stack_size: 16 },
+        { id: 1, source: { type: 'belt', id: 1, pickup_length: 1 }, sink: { type: 'machine', id: 1 } },
+        { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } },
     ],
-    chests: [],
+    chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
 } as unknown as Config;
 
 describe('the worker\'s view of a clock with no enable windows', () => {

@@ -112,7 +112,7 @@ export function runBackendCounts(): RunCounts | undefined {
 }
 
 export function orbitJudgingOn(): boolean {
-    return typeof process !== "undefined" && process.env?.CLOCK_ORBIT_JUDGING === "1";
+    return typeof process === "undefined" || process.env?.CLOCK_ORBIT_JUDGING !== "0";
 }
 
 /**

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { generateClockAlternatives, type ClockAlternativesResult } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
@@ -13,8 +13,11 @@ const selectedOf = (generated: ClockAlternativesResult) => generated.alternative
 const lifted = (generated: ClockAlternativesResult) => generated.alternatives.filter(it => it.maker === "region-layer");
 
 describe("one group's clock on every repeated group of machines", () => {
+    afterEach(() => vi.unstubAllEnvs());
+
     it("leaves the build's own clock recommended where no clock of the group holds on the whole build", async () => {
         // the utility science 320 build at the foundry and plant speeds the configuration was first read with
+        vi.stubEnv("CLOCK_ORBIT_JUDGING", "0");
         const config = structuredClone(await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS));
         config.machines.find(it => it.id === 3)!.crafting_speed = 185;
         config.machines.find(it => it.id === 4)!.crafting_speed = 148.7405;
@@ -50,7 +53,7 @@ describe("one group's clock on every repeated group of machines", () => {
     });
 
     it("lists a clock of the group that holds on the whole build and costs more, and recommends the build's own", async () => {
-        const generated = generate(await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT));
+        const generated = generate(await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS));
         const selected = selectedOf(generated);
         expect(selected.maker).not.toBe("region-layer");
         const dearer = lifted(generated).filter(it => it.verdict === "stable");

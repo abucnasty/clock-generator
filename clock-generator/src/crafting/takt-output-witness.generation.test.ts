@@ -124,16 +124,22 @@ it("keeps both swing options when no exact window cycle is passed", () => {
     expect(fractionalSwingsOf(plan)).toEqual({ fractional_swings: true, equal_output_shares: true });
 });
 
-it("keeps the holding 80/s clock and the forced one-swing refusal without attempting a witness", () => {
+it.each([
+    { mode: "whole-bin judging", optOut: false, wakeUps: 1062.396694214876,
+        hash: "207c1edc7f62850bf1ee424af2c4ce19f82136391c4ea01f85c98a16d4beb018" },
+    { mode: "legacy judging", optOut: true, wakeUps: 1066.5418388429753,
+        hash: "35cd6dac23a896bc368bd9e1ffc8c4e0580c57ffe4c118b7950bd58c04365036" },
+])("keeps the holding 80/s clock and the forced one-swing refusal without attempting a witness with $mode", ({ optOut, wakeUps, hash }) => {
     const normal = { ...config, setpoint: { ...config.setpoint, items_per_second: 80 } };
     const maker = vi.spyOn(witness, "outputWitnessClock");
+    if (optOut) vi.stubEnv("CLOCK_ORBIT_JUDGING", "0");
     try {
         const generated = generateClockAlternatives(normal, { logger: quiet });
         const selected = generated.alternatives[generated.selected_index];
-        // The ordinary 80/s clock passes tightening before export.
-        expect(selected.assessment.wake_ups_per_minute).toBeCloseTo(1066.5418388429753, 9);
+        expect(selected.verdict).toBe("stable");
+        expect(selected.assessment.wake_ups_per_minute).toBeCloseTo(wakeUps, 9);
         expect(createHash("sha256").update(JSON.stringify(clockIdentity(selected.result.subtick ?? selected.result))).digest("hex"))
-            .toBe("35cd6dac23a896bc368bd9e1ffc8c4e0580c57ffe4c118b7950bd58c04365036");
+            .toBe(hash);
         const forced = generateClockAlternatives({ ...normal, overrides: { ...normal.overrides, terminal_swing_count: 1 } }, { logger: quiet });
         expect(forced.alternatives.map(clock => [clock.id, clock.verdict])).toEqual([["euclidean_swings", "unstable"]]);
         expect(forced.not_made).toContainEqual(expect.objectContaining({
@@ -142,6 +148,7 @@ it("keeps the holding 80/s clock and the forced one-swing refusal without attemp
         expect(maker).not.toHaveBeenCalled();
     } finally {
         maker.mockRestore();
+        vi.unstubAllEnvs();
     }
 });
 

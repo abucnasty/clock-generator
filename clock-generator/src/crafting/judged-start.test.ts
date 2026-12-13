@@ -78,7 +78,7 @@ describe("a clock-only run from the backpressure start", () => {
 
     it("keeps the cold start for a run that makes windows", () => {
         const only_output = windowsOf("inserter:1");
-        const cold = firstWindowCycle(configOf("cold"), only_output);
+        const cold = withTickPurpose("window_derivation", () => firstWindowCycle(configOf("cold"), only_output));
         const made = withTickPurpose("window_derivation", () => firstWindowCycle(configOf("backpressure"), only_output));
         expect(made.reports).toEqual([]);
         expect(made.stock).toEqual(cold.stock);

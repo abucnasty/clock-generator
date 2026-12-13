@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
     clockOf, nineOnLine, onNine, shortAssemblers, threeCopiesOnLine, threeOf, TWO_SWINGS,
     COORDINATED, COORDINATED_ON_LINE, SIX_OUTPUT_WINDOWS, TIME_STUDY, TWO_OUTPUT_WINDOWS,
@@ -37,8 +37,11 @@ describe("a whole build of nine identical assemblers, clocked as given", () => {
     let six: ClockAlternativesResult;
 
     beforeAll(() => {
+        // This group regenerates the clocks used by the recorded position and full-hand comparisons.
+        vi.stubEnv("CLOCK_ORBIT_JUDGING", "0");
         six = generateClockAlternatives(automationRow({ machines: 9, pitch: 6 }), { logger: quiet });
     });
+    afterAll(() => vi.unstubAllEnvs());
 
     it("passes Check", () => {
         expect(() => validateConfig(nineOnLine())).not.toThrow();

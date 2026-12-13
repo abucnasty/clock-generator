@@ -356,8 +356,9 @@ describe("a copy short because its side belt is full at its join onto the output
     it("finds copy 4's join full under Time-Study Windows, whose copy 4 makes 96 and 80 packs in turn in the game", () => {
         const { losses } = judgeSharedLanes(config, clocks.time_study_windows, 216, quiet);
         expect(losses.map(loss => loss.copy)).toEqual([4, 4]);
+        expect(losses.map(loss => loss.swings).sort((a, b) => a - b)).toEqual([173, 174]);
         for (const loss of losses) {
-            expect([loss.join_full, loss.swings, loss.alone_swings, loss.short_swings]).toEqual([{ held_hands: 96, hands: 352, target_swings: 384 }, 176, 192, 0]);
+            expect([loss.join_full, loss.alone_swings, loss.short_swings]).toEqual([{ held_hands: 95, hands: 347, target_swings: 378 }, 189, 0]);
         }
     });
 
@@ -559,6 +560,6 @@ describe("the missed swings of a clock whose second copy loses swings on both la
             return { item: loss.item, missed: stops.missed, neither: stops.neither };
         });
         // measured at a59adb73's engine (simulator): the swings the rows class as neither, against those the log gives no condition
-        expect(counts).toEqual(MISSED_SWINGS_SWINGS_2);
+        expect(counts.sort((a, b) => a.item.localeCompare(b.item))).toEqual(MISSED_SWINGS_SWINGS_2);
     });
 });

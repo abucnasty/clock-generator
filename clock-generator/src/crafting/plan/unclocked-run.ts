@@ -855,7 +855,8 @@ function withTheStartOf(config: Config, options: RunOptions): RunOptions {
 export function seamOptionsOf(config: Config, asked: RunOptions): RunOptions {
     const options = withTheStartOf(config, asked);
     if (!(options.orbit_judging ?? orbitJudgingOn())) return options;
-    return { ...options, orbit_judging: true, ...(runsThatMakeWindows(true) && { warmup_window_cycles: DEFAULT_WARMUP_WINDOW_CYCLES }) };
+    return { ...options, orbit_judging: true,
+        ...(runsThatMakeWindows(true) && options.warmup_window_cycles !== 0 && { warmup_window_cycles: DEFAULT_WARMUP_WINDOW_CYCLES }) };
 }
 
 export const DEFAULT_WARMUP_WINDOW_CYCLES = 10;

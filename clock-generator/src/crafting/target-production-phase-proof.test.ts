@@ -75,6 +75,8 @@ test("keeps the complete15+17 repeat valid at mean16 and reuses only its proven 
 });
 
 test.each([false, true])("an exhaustive failed measurement clears the unrelated default repeat (cap=%s)", async cap => {
+    // The fixture supplies synthetic phase crossings after the legacy default-run check.
+    vi.stubEnv("CLOCK_ORBIT_JUDGING", "0");
     const check = await measuredPhases(2, [31], cap, true);
     expect(check).toMatchObject({holds: false, actual_output_items: 15.5,
         target_production: {valid: false, shortfall: 1, output_items_per_window_cycle: 15.5,

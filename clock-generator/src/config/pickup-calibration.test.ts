@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildToNameOf } from "../crafting/build-names";
 import { ConfigSchema } from "./schema";
 import { Config } from "./index";
@@ -189,6 +189,7 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
 });
 
 describe("a generation with a belt pickup outside the calibration", () => {
+    afterEach(() => vi.unstubAllEnvs());
     it("is generated, with a build insight on every clock and one warning in the log", () => {
         const { warned, logger } = warnings();
         const { alternatives } = generateClockAlternatives(gears({ lanes: [{ ingredient: "iron-plate", stack_size: 2 }] }), { logger });
@@ -212,6 +213,8 @@ describe("a generation with a belt pickup outside the calibration", () => {
     });
 
     it.each([11, 6])("by a bulk inserter with a hand of %i that was not recorded: a clock, an insight of its own and one warning", stack_size => {
+        // The six-item fixture offers a clock under the legacy warm-up phase.
+        if (stack_size === 6) vi.stubEnv("CLOCK_ORBIT_JUDGING", "0");
         const { warned, logger } = warnings();
         const both = [{ ingredient: "iron-plate", stack_size: 4 }, { ingredient: "iron-plate", stack_size: 4 }];
         const { alternatives } = generateClockAlternatives(gears({ lanes: both, feeder: { prototype: "bulk-inserter", stack_size } }), { logger });

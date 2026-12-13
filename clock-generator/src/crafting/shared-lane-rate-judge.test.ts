@@ -189,8 +189,8 @@ describe("the rate judge's one run of the copies, stopped where a run made for t
         const window_cycles = 2;
         const { under, layouts } = sharedLaneRunsOf(frame).readings[0];
         const made = [1, 2].map(multiple => counted(() => copiesSpanOf(under, layouts[0], windows, window_cycle_ticks, multiple * window_cycles, quiet, ends)));
-        // each run made is its recorded run and the repeat of its stability check
-        expect(made.map(it => it.runs)).toEqual([2, 2]);
+        // The shorter span needs a second run to read its repeat.
+        expect(made.map(it => it.runs)).toEqual([2, 1]);
         for (const multiple of [1, 2] as const) {
             const read = counted(() => ladderRunOf(under, lanes, layouts[0], windows, window_cycle_ticks, window_cycles, quiet, ends, null,
                 (_, at) => at < multiple, goesNoFurther));

@@ -47,7 +47,9 @@ it.skipIf(!process.getBuiltinModule('node:fs').existsSync(native.ADDON_FILE))(
                 return OpenRange.from(start, end);
             }),
         ]));
-        const proven = buildAsBuiltConfig(repeat_config, windowsOf(automation.selected_windows), 72);
+        const selected = automation.alternatives.find(clock => clock.id === automation.selected)!;
+        const period = selected.window_cycle_ticks;
+        const proven = buildAsBuiltConfig(repeat_config, windowsOf(automation.selected_windows), period);
         const sampled = buildAsBuiltConfig(wagon_config, windowsOf(wagon.selected_windows), 192);
         const common = { orbit_judging: true, cold_start: true };
         const recorded = { ...common, detect_repeat: true, observation_ticks: 36_000, record_histories: false,
@@ -62,14 +64,14 @@ it.skipIf(!process.getBuiltinModule('node:fs').existsSync(native.ADDON_FILE))(
                 return answer;
             };
             const stock = { stock: true, stock_runs: true };
-            const proof = both(requestOf(proven, { ...recorded, window_cycle_ticks: 72 }, stock).text);
-            expect(proof.fields.state_repeat).toMatchObject({ bin_ticks: 72, cycle_bins: expect.any(Number) });
+            const proof = both(requestOf(proven, { ...recorded, window_cycle_ticks: period }, stock).text);
+            expect(proof.fields.state_repeat).toMatchObject({ bin_ticks: period, cycle_bins: expect.any(Number) });
             const sample = both(requestOf(sampled, { ...recorded, window_cycle_ticks: 192 }, stock).text);
             expect(sample.fields.state_repeat).toEqual({ '~': 'u' });
             expect(sample.fields['recorded_duration.ticks']).toBe(36_000);
-            const loss = both(requestOf(proven, { ...common, window_cycle_ticks: 72,
-                disturbance_trial: { loss: { kind: 'output', item: 'automation-science-pack' }, window_cycle_ticks: 72,
-                    expected_output_items: 32, loss_limit_ticks: 144, places: [0], shares: [1] },
+            const loss = both(requestOf(proven, { ...common, window_cycle_ticks: period,
+                disturbance_trial: { loss: { kind: 'output', item: 'automation-science-pack' }, window_cycle_ticks: period,
+                    expected_output_items: period * selected.rate / (60 * 9), loss_limit_ticks: 2 * period, places: [0], shares: [1] },
             }, {}).text);
             expect(loss.fields.disturbance_trial.trials).toHaveLength(1);
             expect(loss.loops.loss).toBe(loss.fields.disturbance_trial.ticks);

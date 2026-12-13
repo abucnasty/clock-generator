@@ -200,7 +200,8 @@ export type RunControls = ClockControls<NativeRunSummary>;
 /** A family's history file: the recordings a later PR replaced, per configuration, oldest first */
 export interface ClockHistory {
     meaning: string;
-    cases: Record<string, {recorded: Recorded; native: AnyNativeSummary; generation?: GenerationPin}[]>;
+    retired?: string[];
+    cases: Record<string, {recorded: Recorded; native: AnyNativeSummary; generation?: GenerationPin; known_differences?: KnownDifferences}[]>;
 }
 
 /** Reads a controls file of tests/game/builds/ by its name */
@@ -307,14 +308,18 @@ export function coldClockReferenceMismatches(clocks: Record<string, unknown>, ru
 }
 
 /** A known historical capture keeps its identity, distinct from the current pin and consistent with its old summary. */
-export function historicalPinMismatches(history: ClockHistory["cases"], current: ClockControls<AnyNativeSummary>["cases"]): string[] {
+export function historicalPinMismatches(history: ClockHistory["cases"], current: ClockControls<AnyNativeSummary>["cases"], retired: readonly string[] = []): string[] {
     const found: string[] = [];
+    for (const name of retired) {
+        if (!history[name]?.length) found.push(`${name}: retired case has no historical recording`);
+        if (current[name]) found.push(`${name}: retired case still has an active pin`);
+    }
     for (const [name, entries] of Object.entries(history)) for (const [index, entry] of entries.entries()) {
         if (entry.recorded.clock_sha256 === undefined) continue; // No identity was recovered for these older recordings.
         const label = `${name}[${index}]`;
         found.push(...pinMismatches({[label]: entry}));
-        if (!current[name]) found.push(`${label}: no current case for the historical recording`);
-        else if (current[name].generation?.clock_sha256 === entry.recorded.clock_sha256) found.push(`${label}: historical capture still names the active pin`);
+        if (!current[name] && !retired.includes(name)) found.push(`${label}: no current case for the historical recording`);
+        else if (current[name]?.generation?.clock_sha256 === entry.recorded.clock_sha256) found.push(`${label}: historical capture still names the active pin`);
     }
     return found;
 }

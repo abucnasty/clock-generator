@@ -20,7 +20,7 @@ const blocked = blockedOutputClockCases().find(it => it.name === "blocked-output
 const cases = [
     ["accumulator", () => loadConfigFromFile(ConfigPaths.ACCUMULATOR_320)],
     ["Coordinated Sources", () => loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240)],
-    ["Region Layer", () => loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS)],
+    ["Region Layer", () => loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT)],
     ["planned whole tick", () => loadConfigFromFile(ConfigPaths.ELECTRIC_FURNACE_20)],
     ["phase-shifted batch", async () => blockedOutputClockConfig(blocked)],
 ] as const;
@@ -31,6 +31,7 @@ it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, 
     const before = generateClockAlternatives(config, options);
     suppress.mockRestore();
     const selected = before.alternatives[before.selected_index];
+    if (name === "Region Layer") expect(selected.maker).toBe("region-layer");
     const task = tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(selected) })!;
     const checks = vi.spyOn(trials, "runAsBuiltCheck");
     const replacement = runTightenSelectedTask(config, JSON.parse(JSON.stringify(task.input)), options);
@@ -83,13 +84,19 @@ it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, 
 }, 300_000);
 
 it.each([
-    [ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, 0],
-    [ConfigPaths.AUTOMATION_SCIENCE_240, 70],
-])("holds the belt closing-edge gate on %s", async (file, expected) => {
+    {file: ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, expected: 0, orbit: "1"},
+    {file: ConfigPaths.AUTOMATION_SCIENCE_240, expected: 70, orbit: "0"},
+    {file: ConfigPaths.AUTOMATION_SCIENCE_240, expected: 350 / 3, orbit: "1"},
+])("holds the belt closing-edge gate on $file with Orbit Judging set to $orbit", async ({file, expected, orbit}) => {
     const config = await loadConfigFromFile(file);
-    const generated = generateClockAlternatives(config, options);
-    const selected = generated.alternatives[generated.selected_index];
-    expect(selected.verdict).toBe("stable");
-    expect(selected.assessment.wake_ups_per_minute).toBe(expected);
-    expect(selected.assessment.disturbance_trial?.survives).toBe(true);
+    vi.stubEnv("CLOCK_ORBIT_JUDGING", orbit);
+    try {
+        const generated = generateClockAlternatives(config, options);
+        const selected = generated.alternatives[generated.selected_index];
+        expect(selected.verdict).toBe("stable");
+        expect(selected.assessment.wake_ups_per_minute).toBe(expected);
+        expect(selected.assessment.disturbance_trial?.survives).toBe(true);
+    } finally {
+        vi.unstubAllEnvs();
+    }
 }, 120_000);

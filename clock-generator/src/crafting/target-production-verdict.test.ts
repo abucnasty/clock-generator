@@ -10,7 +10,10 @@ import { runAsBuiltCheck } from "./trial";
 import { judgeLongRun, wholeOutputRepeats } from "./long-run";
 import { quiet } from "./generate-blueprint-test-helpers";
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+});
 
 const fixture = JSON.parse(readFileSync(path.join(__dirname, "fixtures/imp-sampled-output.json"), "utf8"));
 /** The archived config with the infinite ends of its sulfur and coal lanes stated (belts 1 and 3); the file keeps its archived bytes */
@@ -69,8 +72,8 @@ test("rejects the archived imp plan's measured shortfall without changing either
     expect(diagnostic.check.actual_output_items).toBe(15.808);
     // the standard 80 bins never repeat: all of them, 1264 of 1280
     expect(standard.check.target_production).toEqual({ valid: false, shortfall: 16, output_items_per_window_cycle: 15.8, evidence: "sample" });
-    // the diagnostic's 500 bins repeat every 89 window cycles, 16 short in each: five whole repeats, 7040 of 7120
-    expect(diagnostic.check.target_production).toEqual({ valid: false, shortfall: 80, output_items_per_window_cycle: 7040 / 445, evidence: "sample" });
+    // The unproved 500-bin diagnostic is judged over the whole fixed sample.
+    expect(diagnostic.check.target_production).toEqual({ valid: false, shortfall: 96, output_items_per_window_cycle: 15.808, evidence: "sample" });
 });
 
 // These synthetic recorded hands isolate the policy: the ordinary first-period check still runs, and only the long run's
@@ -140,6 +143,7 @@ test.each([0, 1])("a final check with no long run is strict, a quick trial stays
 });
 
 test("another taker order cannot pass a final check with no long run below its amount", async () => {
+    vi.stubEnv("CLOCK_ORBIT_JUDGING", "0");
     const { config, windows } = await preparedFixture();
     vi.spyOn(competing, "independentTakerOrdersToCheck").mockReturnValue(["descending", "ascending"]);
     const original = planning.runBuild;
@@ -202,6 +206,7 @@ test.each([
     { name: "steady at target over a repeat the span cuts", bins: [17, 16, 15], holds: true },
     { name: "short over every repeat", bins: [16, 15, 16], holds: false },
 ])("a sampled long run is judged over whole repeats of its output: $name", async ({ bins, holds }) => {
+    vi.stubEnv("CLOCK_ORBIT_JUDGING", "0");
     const { config, windows } = await preparedFixture();
     recordedRun(bins, 120, false);
     const { check } = runAsBuiltCheck(config, windows, fixture.period, quiet, 1, undefined, 36_000, undefined, false, "hands");
@@ -252,6 +257,7 @@ function recordedRuns(runs: { dip?: number; short_every?: number; repeat?: numbe
 // Settled means a proven repeat. A sample short by a hand or less is run on to the long run's lengthening cap: a proven
 // repeat is judged alone, the loss before it kept as a start-up shortfall; without one the sample stands.
 test("a sample short by a hand is run on and judged on the repeat it proves", async () => {
+    vi.stubEnv("CLOCK_ORBIT_JUDGING", "0");
     const { config, windows } = await preparedFixture();
     const lengths = recordedRuns([{ dip: 50 }, { dip: 50, repeat: 60 }]);
     const { check } = runAsBuiltCheck(config, windows, fixture.period, quiet, 1, undefined, 36_000, undefined, false, "hands");
@@ -262,6 +268,7 @@ test("a sample short by a hand is run on and judged on the repeat it proves", as
 });
 
 test("a sample short by a hand that proves no repeat in the longer run stands as judged", async () => {
+    vi.stubEnv("CLOCK_ORBIT_JUDGING", "0");
     const { config, windows } = await preparedFixture();
     const lengths = recordedRuns([{ dip: 50 }, { dip: 50 }]);
     const { check } = runAsBuiltCheck(config, windows, fixture.period, quiet, 1, undefined, 36_000, undefined, false, "hands");

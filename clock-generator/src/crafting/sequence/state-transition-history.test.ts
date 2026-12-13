@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ConfigPaths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { withUnstatedLaneEnds } from "../../entities/traits/lane-ends";
@@ -111,6 +111,9 @@ function trackUnarchivedRequests() {
 }
 
 describe("a run's sealed state transition history, read back", () => {
+    // The archive predates whole-bin judging. Keep its original run options.
+    beforeAll(() => vi.stubEnv("CLOCK_ORBIT_JUDGING", "0"));
+    afterAll(() => vi.unstubAllEnvs());
     it.each([
         ["a belt-fed build", ConfigPaths.AUTOMATION_SCIENCE_240, false],
         ["a machine chain", ConfigPaths.LOGISTIC_SCIENCE_240, false],

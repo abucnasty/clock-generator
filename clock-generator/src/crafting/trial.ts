@@ -527,14 +527,16 @@ export function longRunWindowCyclesOf(window_cycle_ticks: number, check_ticks: n
 
 type LongRunLimit = "no_repeat" | "budget_cap" | "unsupported_control" | "excessive_lcm" | "failed_fill";
 
-function orbitHorizon(config: Config, window_cycle_ticks: number, repeat: SubtickWindowCycle | null, exact?: Ratio) {
+export function orbitHorizon(config: Config, window_cycle_ticks: number, repeat: SubtickWindowCycle | null, exact?: Ratio,
+    check_ticks: number = FREE_RUNNING_CHECK_TICKS) {
     const proof = provenRepeatBin(config, window_cycle_ticks, exact);
     const bin = proof ?? (repeat === null
         ? { ticks: Math.ceil(window_cycle_ticks), window_cycles: Math.ceil(window_cycle_ticks) / window_cycle_ticks }
         : { ticks: repeat.window_cycle_ticks, window_cycles: repeat.scale });
     const max_ticks = Math.min(SIMULATION_BUDGET_TICKS - 1, LONG_RUN_MAX_TICKS);
-    const end = Math.min(max_ticks, Math.max(36_000, 52 * bin.ticks));
-    const seek = Math.max(40 * bin.ticks, 14_400);
+    const max_cycles_ticks = check_ticks > FREE_RUNNING_CHECK_TICKS ? max_ticks : Math.min(max_ticks, LONG_RUN_MAX_WINDOW_CYCLES * bin.ticks);
+    const end = Math.min(max_cycles_ticks, Math.max(FREE_RUNNING_CHECK_TICKS, check_ticks, 52 * bin.ticks));
+    const seek = Math.min(max_cycles_ticks, Math.max(40 * bin.ticks, 14_400));
     const seek_cap = Math.min(LONG_RUN_MAX_TICKS - 2 * bin.ticks, SIMULATION_BUDGET_TICKS - 1);
     const fixed = ({ overrides }: { overrides?: { enable_control?: EnableControlOverrideConfig } }) => {
         const control = overrides?.enable_control;
@@ -543,7 +545,7 @@ function orbitHorizon(config: Config, window_cycle_ticks: number, repeat: Subtic
     const supported = config.inserters.every(fixed) && (config.drills?.configs ?? []).every(fixed);
     const limit: LongRunLimit = !supported ? "unsupported_control" : proof === null ? "excessive_lcm"
         : seek >= seek_cap ? "budget_cap" : "no_repeat";
-    return { bin, end, seek_repeat: proof !== null && Math.min(seek, seek_cap) >= bin.ticks, limit };
+    return { bin, end, seek, seek_repeat: proof !== null && Math.min(seek, seek_cap) >= bin.ticks, limit };
 }
 
 type LongRunStart = FractionalSwings & Pick<ClockTrialOptions, "competing_takers_order" | "decider_order" | "main_clock_shift">;
@@ -556,7 +558,7 @@ function longRunInputsOf(config: Config, windows: Map<string, OpenRange[]>, wind
     const enabled = orbitJudgingOn();
     if (!enabled && window_cycles <= 1) return null;
     const [built, clock_options] = clockBuildInputs(config, windows, window_cycle_ticks, logger, start);
-    const orbit = enabled ? orbitHorizon(built, window_cycle_ticks, repeat, start.exact_window_cycle) : undefined;
+    const orbit = enabled ? orbitHorizon(built, window_cycle_ticks, repeat, start.exact_window_cycle, check_ticks) : undefined;
     if (orbit !== undefined && orbit.bin.ticks > orbit.end) return null;
     const optionsOf = (simulate_window_cycles: number, observation_ticks?: number, detect_repeat = observation_ticks === undefined): RunOptions =>
         ({ ...clock_options, simulate_window_cycles, machine_stock: true, factorio_states: false,

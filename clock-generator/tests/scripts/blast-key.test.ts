@@ -69,10 +69,10 @@ describe('the environment in the blast cache key', () => {
         expect(on.engine).not.toBe(unset.engine);
     });
 
-    it('keys orbit judging separately from the default', () => {
-        const on = engineOf({ CLOCK_ORBIT_JUDGING: '1' });
-        expect(on.env).toEqual({ CLOCK_ORBIT_JUDGING: '1' });
-        expect(on.engine).not.toBe(engineOf().engine);
+    it.each(['0', '1'])('keys explicit orbit judging value %s separately from the default', value => {
+        const explicit = engineOf({ CLOCK_ORBIT_JUDGING: value });
+        expect(explicit.env).toEqual({ CLOCK_ORBIT_JUDGING: value });
+        expect(explicit.engine).not.toBe(engineOf().engine);
     });
 
     it('fails closed on a CLOCK_* variable that is on no list, naming it', () => {

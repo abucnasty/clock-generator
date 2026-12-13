@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { runObservation } from "./plan/run-backend";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Config } from "../config";
 import type { EnableControlOverrideConfig } from "../config/schema";
 import { ConfigPaths } from "../config/config-paths";
@@ -59,29 +59,33 @@ function fromItsStart(stock: StockRecording | undefined): StockRecording | undef
 
 /** The warm-up stopped where `ticks` says, and the run recorded after it is the one recorded after the full warm-up */
 function expectStoppedExactly(built: Config, window_cycle_ticks: number, warmup: number,
-    ticks: { full: number; ran: number | { before: number; whole_repeats_of: number }; repeat_window_cycles?: number }) {
+    ticks: { full: number; ran: number; repeat_window_cycles?: number; immediate?: boolean }) {
     const stopped = run(built, window_cycle_ticks, warmup);
     const row = Object.values(historical.projections).find(it =>
         "built" in it && it.window_cycle_ticks === window_cycle_ticks && it.warmup === warmup && isDeepStrictEqual(it.built, built));
     if (!row || !("built" in row)) throw new Error("no historical full warm-up for this complete input");
     expect(row.full).toBe(ticks.full);
-    if (typeof ticks.ran === "number") {
-        expect(stopped.clock_tick_at_start).toBe(ticks.ran);
-    } else {
-        expect(stopped.clock_tick_at_start).toBeLessThan(ticks.ran.before);
-        expect((ticks.full - stopped.clock_tick_at_start!) % ticks.ran.whole_repeats_of).toBe(0);
-    }
-    expect(fromItsStart(stopped.machine_stock)).toEqual(row.stock);
-    // the stability check reads the repeat the warm-up found only on a build clocked throughout on the run's window
-    // cycle, as before; the warm-ups that stop now leave it as the full warm-up does
+    expect(stopped.clock_tick_at_start).toBe(ticks.ran);
     const { repeat_window_cycles, repeat_output_items: _items, ...check } = stopped.stability_check;
     expect(repeat_window_cycles).toBe(ticks.repeat_window_cycles);
-    expect(check).toEqual(row.check);
+    if (ticks.immediate) {
+        // Run to the repeated boundary with a shorter request to compare the same phase.
+        const atBoundary = run(built, window_cycle_ticks, Math.round(ticks.ran / window_cycle_ticks));
+        expect(atBoundary.clock_tick_at_start).toBe(ticks.ran);
+        expect(fromItsStart(stopped.machine_stock)).toEqual(fromItsStart(atBoundary.machine_stock));
+        const { repeat_window_cycles: _cycles, repeat_output_items: _output, ...boundaryCheck } = atBoundary.stability_check;
+        expect(check).toEqual(boundaryCheck);
+    } else {
+        expect(fromItsStart(stopped.machine_stock)).toEqual(row.stock);
+        expect(check).toEqual(row.check);
+    }
 }
 
-function planning(config: Config) {
+function planning(config: Config, warmup_window_cycles?: number) {
     const warmups: number[] = [];
-    const {run} = askingMembers({}, answer => { warmups.push(answer.loops.warm_up); }, () => unclockedRun(config, {logger: quiet}));
+    const run = askingMembers({}, answer => { warmups.push(answer.loops.warm_up); }, () => warmup_window_cycles === undefined
+        ? unclockedRun(config, {logger: quiet}).run
+        : runBuild(config, {logger: quiet, warmup_window_cycles}));
     const transfers = [...run.final_history.getAllTransfers().entries()].map(([id, list]) =>
         [id.id, list.map(row => ({...row, tick_range: {...row.tick_range}}))]);
     const {repeat_window_cycles: _cycles, repeat_output_items: _items, ...check} = run.stability_check;
@@ -89,11 +93,13 @@ function planning(config: Config) {
 }
 
 describe("the warm-up's stop on a repeated state", () => {
-    it("stops a window cycle of p/q ticks only on its whole-tick repeat, in the state the full warm-up ends in", async () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    it.each([[undefined, 6400], ["0", 7467]] as const)("stops a fractional window cycle with orbit setting %s", async (orbit, ran) => {
+        vi.stubEnv("CLOCK_ORBIT_JUDGING", orbit);
         const { built, window_cycle_ticks } = await metallurgic();
-        // 80 window cycles of 640/3 ticks run 17,067 whole ticks; the state at 7,467 is 15 repeats of 640 ticks before that
-        expectStoppedExactly(built, window_cycle_ticks, 80, { full: 17067, ran: 7467 });
-        expect((17067 - 7467) % 640).toBe(0);
+        expectStoppedExactly(built, window_cycle_ticks, 80, { full: 17067, ran, immediate: orbit === undefined });
+        expect(orbit === "0" ? (17067 - ran) % 640 : ran % 640).toBe(0);
     });
 
     it.each([
@@ -114,15 +120,18 @@ describe("the warm-up's stop on a repeated state", () => {
         expect(() => run(config, window_cycle_ticks, warmup)).toThrow(/inserter:\d+: an explicit CONDITIONAL rule_set is unsupported/);
     });
 
-    it("stops a planning run where its state and its controls' counts and latches repeat, with the plan the full warm-up gives", async () => {
+    it.each([[undefined, 720], ["0", 1008]] as const)("keeps the full warm-up plan with orbit setting %s", async (orbit, ran) => {
+        vi.stubEnv("CLOCK_ORBIT_JUDGING", orbit);
         const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
         const stopped = planning(config);
         expect(historical.source).toBe("35a53566ed59862627622ba24fae5f9d9e3e568c");
         expect(historical.projections.planning.config).toEqual(config);
         const full = historical.projections.planning.full;
         expect(full.ran).toBe(1440);
-        expect(stopped.ran).toBe(1008);
-        expect(stopped.plan).toEqual(full.plan);
+        expect(stopped.ran).toBe(ran);
+        const reference = orbit === undefined ? planning(config, 5) : full;
+        if (orbit === undefined) expect(reference.ran).toBe(ran);
+        expect(stopped.plan).toEqual(reference.plan);
     });
 
     it("runs all 1440 warm-up ticks when the planning controls' count grows at every keyed boundary", async () => {
@@ -135,12 +144,13 @@ describe("the warm-up's stop on a repeated state", () => {
         expect(runObservation(config, {}, "planning_key_counts", true)).toEqual({ armed: true, changed: true, restored: true });
     });
 
-    it("stops a build clocked throughout on a whole-tick window cycle where it stopped before", async () => {
+    it.each([[undefined, 1728], ["0", 2160]] as const)("stops a whole-tick clock with orbit setting %s", async (orbit, ran) => {
+        vi.stubEnv("CLOCK_ORBIT_JUDGING", orbit);
         // automation science 240's recommended clock of 216 ticks (the record at c507b0f1)
         const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
         const windows = new Map(Object.entries({ "inserter:1": "28-51 100-123 172-195", "inserter:2": "1-12 37-48 73-84 109-120 145-156 181-192" })
             .map(([id, text]) => [id, text.split(" ").map(range => range.split("-").map(Number)).map(([start, end]) => OpenRange.from(start, end))]));
         // the state repeats every 5 window cycles: 8,640 ticks are 6 repeats after 2,160
-        expectStoppedExactly(buildAsBuiltConfig(config, windows, 216), 216, 40, { full: 8640, ran: 2160, repeat_window_cycles: 5 });
+        expectStoppedExactly(buildAsBuiltConfig(config, windows, 216), 216, 40, { full: 8640, ran, repeat_window_cycles: 5, immediate: orbit === undefined });
     });
 });

@@ -79,7 +79,7 @@ describe('generation through the WebAssembly simulator', () => {
         const step = results[0].find(response => (response as { taskId?: string }).taskId === 'swings-1');
         expect(step).toMatchObject({ type: 'task-completed', run: null,
             notMade: expect.arrayContaining([expect.objectContaining({ id: 'swings-1',
-                reason: expect.stringContaining('planning cycle 0 (2688 ticks): utility-science-pack output dropped 3152 against 3072 items') })]),
+                reason: expect.stringContaining('planning cycle 0 (2688 ticks): utility-science-pack output dropped 3136 against 3072 items') })]),
         });
         const compositionIndex = requests.findIndex(it => it.coordinatedSources !== undefined);
         const parentIndex = requests.findIndex(it => it.taskId === 'swings-1');

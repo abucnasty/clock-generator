@@ -52,7 +52,8 @@ it("refuses a shared grouped planning reference that exceeds the target item tot
         }) }));
 });
 
-it("keeps a shared grouped clock that holds as built from an under-target Takt reference", async () => {
+it.each([undefined, "0"] as const)("checks a shared grouped clock from an under-target Takt reference with orbit setting %s", async orbit => {
+    vi.stubEnv("CLOCK_ORBIT_JUDGING", orbit);
     const sample = withoutOutsideSupply(await loadConfigFromFile(ConfigPaths.MILITARY_SCIENCE_240));
     const forced = atCount(sample, 1);
     const config = { ...forced, overrides: { ...forced.overrides, lcm: 1 } };
@@ -60,9 +61,17 @@ it("keeps a shared grouped clock that holds as built from an under-target Takt r
     const plan = unclockedRun(config, options);
     expect(plan.run.stability_check).toMatchObject({ holds: false, actual_output_items: 0, expected_output_items: 32 });
 
-    const clock = roundRobinPollingClock(plan, options);
-    expect(clock?.round_robin_polling?.shared_windows).toBe(true);
-    expect(clock?.stability_check.as_built).toMatchObject({ holds: true, actual_output_items: 32, start_phases_checked: 12 });
+    try {
+        const clock = roundRobinPollingClock(plan, options);
+        if (orbit === undefined) {
+            expect(clock).toBeNull();
+        } else {
+            expect(clock?.round_robin_polling?.shared_windows).toBe(true);
+            expect(clock?.stability_check.as_built).toMatchObject({ holds: true, actual_output_items: 32, start_phases_checked: 12 });
+        }
+    } finally {
+        vi.unstubAllEnvs();
+    }
 });
 
 type Windows = Map<string, OpenRange[]>;

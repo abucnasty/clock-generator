@@ -1,6 +1,6 @@
 import { askingMembers } from "../../tests/core/core-backend";
 import path from "node:path";
-import { beforeAll, expect, test } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
 import { OpenRange } from "../data-types";
@@ -73,15 +73,21 @@ test.each([3, 5, 6, 7, 18])("counts an entire recorded repeat at taker offset %i
     if (offset === 3) checkStock("hands");
 });
 
-test("counts the first recorded drop in a sample of two window cycles", () => {
+afterEach(() => vi.unstubAllEnvs());
+
+test.each([
+    { orbit: undefined, proven: true, ticks: 16 * window_cycle_ticks },
+    { orbit: "0", proven: false, ticks: 2 * window_cycle_ticks },
+])("counts the first recorded drop for a two-cycle request with orbit setting $orbit", ({ orbit, proven, ticks }) => {
+    vi.stubEnv("CLOCK_ORBIT_JUDGING", orbit);
     const seen: string[] = [];
     const logger = { ...quiet, log: (line: string) => { seen.push(line); } };
     const run = runAsBuiltCheck(config, windowsOf(3), window_cycle_ticks, logger, 1, undefined, 2 * window_cycle_ticks,
         undefined, false, "loop-windows", {}, "long-run");
     expect(run.result.stability_check).toMatchObject({ holds: true, actual_output_items: 576, expected_output_items: 576 });
     expect(run.check, seen.filter(line => line.startsWith("Free running build")).join("\n")).toMatchObject({
-        holds: true, actual_output_items: 576, long_run_proven: false,
+        holds: true, actual_output_items: 576, long_run_proven: proven,
     });
     expect(Math.abs(run.check.first_judged_tick ?? NaN)).toBe(0);
-    expect(run.stock?.ticks).toBe(2 * window_cycle_ticks);
+    expect(run.stock?.ticks).toBe(ticks);
 });
