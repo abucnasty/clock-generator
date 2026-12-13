@@ -434,6 +434,16 @@ describe("swing counts whose counter is too long for the long run to count wake-
             expect(swings.find(task => task.id === "swings-100")).toMatchObject({only_when_needed: false});
             expect(swings.find(task => task.id === "swings-100")?.wake_less_fallback).toBeUndefined();
         });
+
+        it("waits as a fallback of its own on a build whose primary plans the other counts on an internal count", async () => {
+            const config = withoutOutsideSupply(await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED));
+            const swings = planClockAlternatives(config, options).tasks.filter(task => /^swings-\d+$/.test(task.id));
+            // 48,400 and 72,600 ticks
+            expect(swings.filter(task => task.wake_less_fallback === true).map(task => task.id).sort()).toEqual(["swings-2", "swings-3"]);
+            for (const id of ["swings-2", "swings-3"]) {
+                expect(swings.find(task => task.id === id)).toMatchObject({only_when_needed: true, fallback: true, wake_less_fallback: true});
+            }
+        });
     });
 
     describe("the stage they run in", () => {
