@@ -180,9 +180,19 @@ describe('the samples with their hand section written as output_lines', () => {
             const { rest, member } = apart(judged);
             expect(firstDifference(hand, rest)).toBeUndefined();
             if (hand.simulated && lines.copies > 1) allGraph(member, lines);
-            // the rows, line and parts of the cause the check of the lanes gives (its gates take the installed lines)
             const checked = (config: Config, of: typeof hand) => checkedLanesOf({ config, holds: true, judged: of, window_cycle_ticks: ticks, copies_trial: null });
-            expect(firstDifference(checked(by_hand, hand), checked(by_lines, judged))).toBeUndefined();
+            const before = checked(by_hand, hand), after = checked(by_lines, judged);
+            const graph = judged.output_lines?.statuses.some(row => row.status === 'graph') === true;
+            if (!graph) {
+                expect(firstDifference(before, after)).toBeUndefined();
+            } else {
+                expect(after?.copies_made).toEqual(before?.copies_made);
+                expect(after?.line.run_with_copies).toBe(true);
+                expect(after?.line.output_belt).toBe(judged.output_lines!.waits.length > 0 ? 'waits_none_misses' : 'none_waits');
+                for (const lane of lines.terminal_lanes) {
+                    expect(after?.rows.find(row => row.belt_id === lane.belt && row.lane === lane.lane)?.state.kind).toBe('holds');
+                }
+            }
         }
         // the copies member of one run of the copies, every copy whole: the layout of the lanes they share, else none
         const { windows: ranges, window_cycles, ends } = ladderInputsOf(by_hand, windows, ticks);

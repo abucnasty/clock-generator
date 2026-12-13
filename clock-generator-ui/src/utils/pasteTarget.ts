@@ -63,6 +63,11 @@ export function targetRowCaption(source: SuggestedTarget['source'], beltLimit?: 
                 + `${formatNumberText(buildLimit.machines_per_second, { maxDecimals: TARGET_DECIMALS })}/s. ${after}`;
     }
     if (beltLimit !== undefined) {
+        if (beltLimit.lanes?.length) {
+            const lanes = beltLimit.lanes.map(lane => `Lane ${lane.lane} of belt ${lane.belt} carries at most ${formatNumberText(lane.capacity)} a second.`).join(' ');
+            return `${from}, lowered to what the output lanes carry. ${lanes} The machines make up to `
+                + `${formatNumberText(beltLimit.machines_per_second, { maxDecimals: TARGET_DECIMALS })}/s. ${after}`;
+        }
         const lowered = `lowered to what ${entityLabel('belt', beltLimit.belt_id)} carries. The machines make up to `
             + `${formatNumberText(beltLimit.machines_per_second, { maxDecimals: TARGET_DECIMALS })}/s.`;
         return source === 'mod'

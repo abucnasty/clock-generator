@@ -4,7 +4,7 @@ import { textWords } from "../entity-name";
 /** Decode native simulator results into generator plans, recordings and typed errors. */
 import type { Config } from "../../config";
 import { FactorioDataService } from "../../data/factorio-data-service";
-import type { BuildRun, RawTransferRecord, RunOptions } from "./unclocked-run";
+import type { BuildRun, ClockOnlyRun, RawTransferRecord, RunOptions, TrialRun } from "./unclocked-run";
 import { decodeCorpus } from "./run-corpus";
 import { Duration, OpenRange } from "../../data-types";
 import { fractionOf, ratioOf } from "../../entities/traits/ratio";
@@ -579,6 +579,8 @@ export interface OutputLinesWait {
 export interface OutputLinesMiss {
     inserter: number;
     copy: number;
+    belt?: number;
+    lane?: number;
     join: OutputLinesJoin | null;
     tick: number | null;
 }
@@ -706,6 +708,8 @@ export interface OutputLinesReading {
     rateOf?: (inserter: number) => { items_per_second: number; hand: number } | undefined;
     /** The keys behind their target by more than one hand beyond the run without the lines, where that run judged them; else misses are null */
     missed?: readonly { inserter: number; copy: number }[];
+    /** On a failed one-copy run, infer misses only from unfinished hands that met a queue. */
+    inferMissesFromWaits?: boolean;
 }
 
 /**
@@ -743,14 +747,26 @@ export function outputLinesEvidenceOf(member: any, window: [number, number], rea
         for (const [line, hands] of expectedHandsOf(section, statuses, window, rateOf)) deliveryOf({ line }).expected = hands;
     }
     const waits: OutputLinesWait[] = [];
+    const terminalsByDrop = new Map<string, { belt?: number; lane?: number }>();
+    const handCounts = new Map<string, { delivered: number; held: number }>();
     for (const raw of member.hands as any[]) {
         if (!(Number(raw.arrival) < to)) continue;
         const hand = handAt(raw, to);
         const reached = [...hand.stacks].filter(it => it.terminal !== null).sort((a, b) => a.merged! - b.merged!).pop()?.terminal ?? null;
         const planned = section === undefined ? null : plannedTerminalOf(section, hand.line);
         const terminal: { line: string; belt?: number; lane?: number } | null = reached ?? (planned === null ? null : { line: planned });
-        const where = terminal === null ? {} : terminal.belt !== undefined ? { belt: terminal.belt, lane: terminal.lane! } : lanes.get(terminal.line) ?? {};
+        const where: { belt?: number; lane?: number } = terminal === null ? {} : terminal.belt !== undefined ? { belt: terminal.belt, lane: terminal.lane! } : lanes.get(terminal.line) ?? {};
         const starts = [hand.queued, hand.held].filter((tick): tick is number => tick !== null);
+        const key = `${hand.inserter}/${hand.copy}`;
+        if (where.belt !== undefined && (reached !== null || !terminalsByDrop.has(key))) terminalsByDrop.set(key, where);
+        if (reading.inferMissesFromWaits) {
+            const count = handCounts.get(key) ?? { delivered: 0, held: 0 };
+            if (starts.length > 0) {
+                if (hand.crossed !== null && hand.crossed >= from) count.delivered++;
+                if (hand.crossed === null && hand.arrival >= from) count.held++;
+            } else if (hand.arrival >= from && hand.last !== null) count.delivered++;
+            handCounts.set(key, count);
+        }
         if (starts.length > 0) {
             // a hand held at a merge recovers at its last merge; one only refused a put, at its last stack down
             const recovery = hand.held !== null ? hand.crossed : hand.last;
@@ -771,10 +787,22 @@ export function outputLinesEvidenceOf(member: any, window: [number, number], rea
         else if (hand.last !== null) deliveryOf(terminal).free_travel++;
     }
     waits.sort((a, b) => a.start - b.start);
-    const misses = missed === undefined ? null : missed.map(key => {
+    const inferred = reading.inferMissesFromWaits ? statuses.filter(row => {
+        if (row.status !== "graph") return false;
+        const count = handCounts.get(`${row.inserter}/${row.copy}`);
+        const rate = rateOf?.(row.inserter);
+        if (count === undefined || rate === undefined) return false;
+        const expected = rate.items_per_second * (to - from) / 60 / rate.hand;
+        return Math.min(expected - count.delivered, count.held) > 1 + 1e-9;
+    }) : undefined;
+    const misses = (missed ?? inferred)?.map(key => {
         const own = waits.find(it => it.inserter === key.inserter && it.copy === key.copy);
-        return { inserter: key.inserter, copy: key.copy, join: own?.join ?? null, tick: own?.start ?? null };
-    }).sort((a, b) => (a.tick ?? Infinity) - (b.tick ?? Infinity) || a.copy - b.copy || a.inserter - b.inserter);
+        const drop = section?.drops.find(it => it.inserter === key.inserter && it.copy === key.copy);
+        const planned = section === undefined || drop === undefined ? null : plannedTerminalOf(section, drop.line);
+        const where = own?.belt !== undefined ? { belt: own.belt, lane: own.lane }
+            : terminalsByDrop.get(`${key.inserter}/${key.copy}`) ?? (planned === null ? {} : lanes.get(planned) ?? {});
+        return { inserter: key.inserter, copy: key.copy, ...where, join: own?.join ?? null, tick: own?.start ?? null };
+    }).sort((a, b) => (a.tick ?? Infinity) - (b.tick ?? Infinity) || a.copy - b.copy || a.inserter - b.inserter) ?? null;
     return { statuses, window, deliveries: [...deliveries.values()], waits, misses };
 }
 
@@ -784,11 +812,16 @@ export function outputLinesEvidenceOf(member: any, window: [number, number], rea
  */
 const BUILT_LINES = Symbol("output_lines");
 
+export function withOutputLinesOfRun<T extends object>(run: T, lines: OutputLinesEvidence | undefined): T {
+    if (lines !== undefined) Object.defineProperty(run, BUILT_LINES, { value: lines });
+    return run;
+}
+
 /**
  * The output lines of a run of one copy (`builtRunOf`): the core's member read over its own window, with the config's lines
- * routing the hands; undefined where the answer gave none. No run without the lines judged it: its misses are null.
+ * routing the hands; undefined where the answer gave none.
  */
-export function outputLinesOfRun(run: BuildRun): OutputLinesEvidence | undefined {
+export function outputLinesOfRun(run: BuildRun | TrialRun | ClockOnlyRun): OutputLinesEvidence | undefined {
     return (run as unknown as { [BUILT_LINES]?: OutputLinesEvidence })[BUILT_LINES];
 }
 
@@ -1001,8 +1034,9 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
         const member = answer.output_lines;
         const section = (config as { output_lines?: OutputLinesRouting }).output_lines;
         const rateOf = plannedRatesOf(config, entries, total_duration_ticks, new Set(plan_member.all_output_inserters as string[]));
-        Object.defineProperty(built, BUILT_LINES, { enumerable: false, value: outputLinesEvidenceOf(member, [Number(member.window[0]), Number(member.window[1])],
-            section !== undefined && Array.isArray(section.lines) ? { section, rateOf } : {}) });
+        const clocked = options.cold_start === true || config.inserters.some(row => row.overrides?.enable_control?.mode === "CLOCKED");
+        withOutputLinesOfRun(built, outputLinesEvidenceOf(member, [Number(member.window[0]), Number(member.window[1])],
+            section !== undefined && Array.isArray(section.lines) ? { section, rateOf, inferMissesFromWaits: clocked && !built.stability_check.holds } : {}));
     }
     return built;
 }

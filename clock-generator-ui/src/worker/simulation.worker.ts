@@ -616,6 +616,14 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             const laneSharedByCopies = clockGenerator.laneSharedByCopiesWarning(query.config);
             const laneSharedByCopiesInserters = laneSharedByCopies === null ? [] : insertersOf(() => clockGenerator.lanesSharedByCopies(query.config));
             const sideLoadedDrops = clockGenerator.sideLoadedDrops(query.config);
+            const fallbacks = new Map(query.config.output_lines?.fallbacks.map(row => [`${row.inserter}/${row.copy}`, {
+                inserter: row.inserter, copy: row.copy, reason: screenText(row.reason),
+            }] as const));
+            for (const row of clockGenerator.outputLinesEligibilityOf(query.config) ?? []) {
+                if (row.eligible === 'fallback' && row.rule === 'runtime-refused' && row.reason !== undefined) {
+                    fallbacks.set(`${row.inserter}/${row.copy}`, { inserter: row.inserter, copy: row.copy, reason: screenText(row.reason) });
+                }
+            }
             const lanesExactlyFull = clockGenerator.lanesExactlyFullWarning(query.config);
             const lanesExactlyFullInserters = lanesExactlyFull === null ? [] : insertersOf(() => clockGenerator.lanesExactlyFull(query.config));
             const copyGapNeeded = clockGenerator.copyGapNeededNote(query.config);
@@ -625,6 +633,7 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             return {
                 issues: refusal === null ? liveCoverage(query.config) : [], refusal: screenNote(refusal), refusal_inserters, pickupsNotTested,
                 laneSharedByCopies: screenNote(laneSharedByCopies), laneSharedByCopiesInserters, sideLoadedDrops,
+                ...(fallbacks.size > 0 && { outputLineFallbacks: [...fallbacks.values()] }),
                 lanesExactlyFull: screenNote(lanesExactlyFull), lanesExactlyFullInserters,
                 copyGapNeeded: screenNote(copyGapNeeded), dropRoom: screenNote(dropRoom),
                 machinePrototypes: machinePrototypes.map(issue => ({ ...issue, message: screenText(issue.message) })),
