@@ -19,6 +19,8 @@ import { EntityRouteError } from "./enable-control-router";
 import { ghostWakeUpsOfStock } from "./wake-ups";
 
 export const MAX_TIGHTEN_CONFIRMS = 3;
+/** A second pass narrows the windows of the first from the stock its confirmation recorded, with no capture of its own. */
+export const MAX_TIGHTEN_PASSES = 2;
 
 const OFF = State.DISABLED_BY_CONTROL_BEHAVIOR;
 const sleeps = new Set<string>([State.WAITING_FOR_SPACE_IN_DESTINATION, State.WAITING_FOR_SOURCE_ITEMS, State.WAITING_FOR_MORE_ITEMS]);
@@ -378,8 +380,11 @@ export function screenTightening(baseline: SerializableClockWindows, groups: rea
         cost = baseline_cost;
     }
     const improved = sweep(groups, true);
-    const fallback = groups.flatMap(group => improved.has(group) ? [] : group.fallback ?? []);
-    sweep(fallback, false);
+    // Per-window edits first; a group's per-inserter edits only where neither its whole-group nor a per-window edit improved.
+    const pending = groups.filter(group => !improved.has(group));
+    const window_wins = sweep(pending.flatMap(group => group.fallback?.filter(it => it.replace !== undefined) ?? []), false);
+    sweep(pending.flatMap(group => group.fallback?.some(it => window_wins.has(it))
+        ? [] : group.fallback?.filter(it => it.replace === undefined) ?? []), false);
     const ranked = checkpoints.slice(-2).reverse();
     if (joint !== undefined) ranked.push(joint);
     ranked.sort((a, b) => a.cost - b.cost);
@@ -392,13 +397,26 @@ interface TightenVerifiedClockInput {
     selected: TightenSelectedInput;
     options: GenerateClockOptions;
     logger: Logger;
-    recorded?: { stock: StockRecording; check: AsBuiltRun["check"] };
-    accept?: (result: BlueprintGenerationResult) => boolean;
+    recorded?: RecordedCapture;
+    /** The windows the first pass started from: every edge moved since is proven against them (default: the selected windows) */
+    original?: SerializableClockWindows;
+    accept?: (result: BlueprintGenerationResult, confirmed?: RecordedCapture) => boolean;
+}
+
+/** The stock and check of a run of the clock as built, which a later pass reads instead of capturing its own */
+export interface RecordedCapture {
+    stock: StockRecording;
+    check: AsBuiltRun["check"];
+}
+
+/** Every phase of a period of up to twice the dozen, so a cut that holds from the dozen and fails another phase is not kept */
+function screenPhasesOf(period: number): number {
+    return period > AS_BUILT_START_PHASES && period <= 2 * AS_BUILT_START_PHASES ? period : AS_BUILT_START_PHASES;
 }
 
 function changedWindows(baseline: SerializableClockWindows, windows: SerializableClockWindows, period: number) {
     return Object.entries(windows).flatMap(([id, ranges]) => {
-        if (ranges === baseline[id]) return [];
+        if (ranges === baseline[id] || JSON.stringify(ranges) === JSON.stringify(baseline[id])) return [];
         const original = clockWindowsOf(baseline[id], period);
         const narrowed = clockWindowsOf(ranges, period);
         return [{ id, narrowed, changed: narrowed.filter(window =>
@@ -444,8 +462,10 @@ export function editedGroupsHoldMargin(config: Config, windows: SerializableCloc
 }
 
 /** Rebuild a clock only after the narrower windows pass their own full confirmation. */
-export function tightenVerifiedClock({ config, selected, options, logger, recorded, accept }: TightenVerifiedClockInput): BlueprintGenerationResult | null {
+export function tightenVerifiedClock({ config, selected, options, logger, recorded, original, accept }: TightenVerifiedClockInput): BlueprintGenerationResult | null {
     const { period, clock_windows } = selected;
+    const proven = original ?? clock_windows;
+    const screen_phases = screenPhasesOf(period);
     if (!Number.isInteger(period) || period <= 0 || selected.wake_ups <= 0 || !selected.as_built_holds || isFluidSetpoint(config)) return null;
     const swings = { fractional_swings: selected.fractional_swings, equal_output_shares: selected.equal_output_shares,
         exact_window_cycle: selected.exact_window_cycle };
@@ -464,7 +484,7 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
     const room = laneHandRoomTicks(createEntityRegistryFromConfig(config));
     const edgeIsSafe = (candidate: SerializableClockWindows, run: AsBuiltRun, empty: boolean): boolean => {
         const by_id = new Map(run.stock?.inserters.map(series => [series.inserter_id, series]));
-        return changedWindows(clock_windows, candidate, period).every(({ id, changed }) => {
+        return changedWindows(proven, candidate, period).every(({ id, changed }) => {
             const belt_input = belt.has(id);
             if (!belt_input && !empty) return true;
             const series = by_id.get(id);
@@ -475,18 +495,18 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
         });
     };
     const checkpoints = screenTightening(clock_windows, groups, baseline_cost, (candidate, below) => {
-        const run = runAsBuiltCheck(...input(candidate, AS_BUILT_START_PHASES), wakeups => costKey({ wake_ups_per_minute: wakeups }) >= below);
+        const run = runAsBuiltCheck(...input(candidate, screen_phases), wakeups => costKey({ wake_ups_per_minute: wakeups }) >= below);
         if (!run?.check.holds || run.check.wake_ups === undefined) return null;
         const cost = costKey(run.check.wake_ups);
         if (cost >= below || !edgeIsSafe(candidate, run, cost === 0)) return null;
         if (cost === 0) {
-            const margin = marginOf(clock_windows, candidate, period);
+            const margin = marginOf(proven, candidate, period);
             if (margin === null) return null;
-            const proof = runAsBuiltCheck(...input(margin, AS_BUILT_START_PHASES));
+            const proof = runAsBuiltCheck(...input(margin, screen_phases));
             if (!proof.check.holds || proof.check.wake_ups?.wake_ups_per_minute !== 0 || !edgeIsSafe(margin, proof, false)) return null;
         }
         const by_ranges = new Map<string, string[]>();
-        for (const { id } of changedWindows(clock_windows, candidate, period)) {
+        for (const { id } of changedWindows(proven, candidate, period)) {
             const key = JSON.stringify(candidate[id]);
             const ids = by_ranges.get(key) ?? [];
             ids.push(id);
@@ -529,10 +549,47 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
                 metered_takers: selected.metered_takers, round_robin_polling: selected.round_robin_polling,
                 window_maker: selected.window_maker, pickups_from_entry: selected.pickups_from_entry,
                 chest_drills: selected.chest_drills, always_on_reasons: selected.always_on_reasons };
-            if (accept?.(result) !== false) return result;
+            const confirmed = confirmation.stock === undefined ? undefined : { stock: confirmation.stock, check };
+            if (accept?.(result, confirmed) !== false) return result;
         } catch (error) {
             if (!(error instanceof EntityRouteError)) throw error;
         }
     }
     return null;
+}
+
+/**
+ * Tightens the selected clock, then once more from the clock the first pass accepted, reading the stock its confirmation
+ * recorded. `acceptOf` takes or refuses each confirmed clock against the clock that pass started from; `nextOf` gives the
+ * input of the next pass from an accepted clock (undefined: none). A pass that finds nothing keeps the clock before it.
+ */
+export function tightenInPasses<T>(input: Omit<TightenVerifiedClockInput, "recorded" | "original" | "accept">,
+    acceptOf: (result: BlueprintGenerationResult, selected: TightenSelectedInput) => T | null,
+    nextOf: (accepted: T) => TightenSelectedInput | undefined): T | null {
+    const original = input.selected.clock_windows;
+    let selected = input.selected;
+    let recorded: RecordedCapture | undefined;
+    let accepted: T | null = null;
+    for (let pass = 0; pass < MAX_TIGHTEN_PASSES; pass++) {
+        let found: { value: T; confirmed?: RecordedCapture } | undefined;
+        const from = selected;
+        try {
+            tightenVerifiedClock({ ...input, selected: from, recorded, original, accept: (result, confirmed) => {
+                const value = acceptOf(result, from);
+                if (value === null) return false;
+                found = { value, confirmed };
+                return true;
+            } });
+        } catch (error) {
+            if (pass === 0 || !(error instanceof EntityRouteError)) throw error;
+        }
+        if (found === undefined) break;
+        accepted = found.value;
+        if (pass + 1 >= MAX_TIGHTEN_PASSES || found.confirmed === undefined) break;
+        const next = nextOf(found.value);
+        if (next === undefined) break;
+        selected = next;
+        recorded = found.confirmed;
+    }
+    return accepted;
 }

@@ -6,7 +6,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { generateClockAlternatives, runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { tightenSelectedTaskOf } from "./tighten-selected-task";
-import { MAX_TIGHTEN_CONFIRMS } from "./tighten-verified-clock";
+import { MAX_TIGHTEN_CONFIRMS, MAX_TIGHTEN_PASSES } from "./tighten-verified-clock";
 import type { AsBuiltRun } from "./trial";
 
 // The built engine calls these modules through the CommonJS exports that Node caches.
@@ -35,8 +35,12 @@ it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, 
     const checks = vi.spyOn(trials, "runAsBuiltCheck");
     const replacement = runTightenSelectedTask(config, JSON.parse(JSON.stringify(task.input)), options);
     const confirmed = checks.mock.calls.filter(it => it[4] === trials.FULL_CHECK_START_PHASES);
+    const captures = checks.mock.calls.filter(it => it.at(-1) === "long-run");
     checks.mockRestore();
-    expect(confirmed.length).toBeLessThanOrEqual(MAX_TIGHTEN_CONFIRMS);
+    expect(confirmed.length).toBeLessThanOrEqual(MAX_TIGHTEN_CONFIRMS * MAX_TIGHTEN_PASSES);
+    expect(confirmed.every(it => it[7] === undefined)).toBe(true);
+    // the second pass reads the stock of the first pass's confirmation
+    expect(captures.length).toBeLessThanOrEqual(1);
     const worker = replacement?.alternatives[0] ?? selected;
     const after = generateClockAlternatives(config, options);
     expect(after.alternatives[after.selected_index]).toMatchObject({
@@ -44,9 +48,10 @@ it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, 
         result: { clock_windows: worker.result.clock_windows },
     });
     if (name === "accumulator") {
-        expect(confirmed).toHaveLength(1);
-        expect(confirmed[0][7]).toBeUndefined();
-        expect(worker.assessment.wake_ups_per_minute!).toBeLessThan(selected.assessment.wake_ups_per_minute!);
+        // the first pass narrows, the second reaches no wake-ups
+        expect(confirmed).toHaveLength(MAX_TIGHTEN_PASSES);
+        expect(captures).toHaveLength(1);
+        expect(worker.assessment.wake_ups_per_minute).toBe(0);
         expect(worker.description).toBe(selected.description);
 
         const check = trials.runAsBuiltCheck;

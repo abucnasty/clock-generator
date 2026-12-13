@@ -58,7 +58,7 @@ import { CodedError, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, not
 import { ClockWindowCycleLimitError } from "./plan/clock-window-cycle-limit";
 import { outputWitnessClock, witnessRefusal } from "./plan/takt-output-witness";
 import { canTightenSelected, replaceAlternativeInRuns, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, type TightenSelectedInput } from "./tighten-selected-task";
-import { tightenVerifiedClock } from "./tighten-verified-clock";
+import { tightenInPasses } from "./tighten-verified-clock";
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible, taktWitnessTaskOf } from "./takt-witness-task";
 import { TaktOutputHandsError } from "./plan/takt-output-hands";
 import { madeCompositionEvent, notMadeEvent, resultEvents } from "./maker-log-events";
@@ -2371,22 +2371,20 @@ function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, 
     return timedMaker(TIGHTEN_SELECTED_MAKER, () => {
         const logger = options.logger ?? defaultLogger;
         const needs_sampled_starts = hasStockTheClockDoesNotSet(createEntityRegistryFromConfig(config));
-        let accepted: ClockAlternativeRun | null = null;
+        const takt_step = taktStepOf(selected.clock_windows);
         try {
-            tightenVerifiedClock({ config, selected, options, logger, accept: result => {
+            // each pass is held to the clock it started from, so the second is no worse than the first on any count
+            return tightenInPasses({ config, selected, options, logger }, (result, from) => {
                 const run = runAlternativeOf({
                     id: selected.maker, label: selected.label, description: selected.description,
                     strategy: selected.strategy.id ?? "coordinated_sources", beside_sources: selected.beside_sources,
                     tightened_listing: selected, run: () => result,
                 }, config, logger, options.on_progress_detail, undefined, undefined, undefined, false);
                 const clock = run?.alternatives[0];
-                if (clock === undefined || !acceptsTightenedClock(selected, clock, needs_sampled_starts)) return false;
-                const takt_step = taktStepOf(selected.clock_windows);
+                if (clock === undefined || !acceptsTightenedClock(from, clock, needs_sampled_starts)) return null;
                 if (takt_step !== undefined) noteTaktStep(clock.result.clock_windows, takt_step);
-                accepted = run;
-                return true;
-            } });
-            return accepted;
+                return run;
+            }, run => tightenSelectedInputOf(run.alternatives[0], selected.output_swing_wait));
         } catch (error) {
             if (error instanceof EntityRouteError) return null;
             throw error;

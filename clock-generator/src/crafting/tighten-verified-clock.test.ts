@@ -9,9 +9,11 @@ import { quiet } from "./generate-blueprint-test-helpers";
 import { FactorioInserterState as State } from "../state/factorio-state-names";
 import * as trials from "./trial";
 import * as wakeLedger from "./wake-ledger";
-import type { InserterHandSeries } from "./machine-stock";
+import type { InserterHandSeries, StockRecording } from "./machine-stock";
 import { clockWindowsOf, rangesOfWindowPart, windowRangesOf } from "./timetable";
-import { canCloseWindow, proposeTightenedWindows, editedGroupsHoldMargin, marginOf, screenTightening, tightenVerifiedClock } from "./tighten-verified-clock";
+import * as unclocked from "./plan/unclocked-run";
+import { canCloseWindow, proposeTightenedWindows, editedGroupsHoldMargin, marginOf, screenTightening, tightenInPasses, tightenVerifiedClock,
+    MAX_TIGHTEN_PASSES } from "./tighten-verified-clock";
 import { replaceAlternativeInRuns, type TightenSelectedInput } from "./tighten-selected-task";
 
 const trace = (held: number[]): InserterHandSeries => ({
@@ -113,7 +115,8 @@ describe("zero-wake tightening", () => {
             const proofs = replay.mock.calls.filter(args =>
                 typeof args.at(-1) !== "function" && matches(windowRangesOf(args[1]), 2));
             expect(proofs).toHaveLength(margin ? 1 : 0);
-            expect(replay.mock.calls.every(([, , , , phases]) => phases === trials.AS_BUILT_START_PHASES)).toBe(true);
+            // a period of at most twice the dozen screens every phase of the period
+            expect(replay.mock.calls.every(([, , , , phases]) => phases === period)).toBe(true);
         } finally {
             ledger.mockRestore();
             replay.mockRestore();
@@ -478,4 +481,225 @@ it("skips zero wakes, fractional periods, fluids and specialized clock protocols
     }
     expect(tightenSelectedInputOf({ ...clock, assessment: { ...clock.assessment, wake_ups_per_minute: 0 } })).toBeUndefined();
     expect(tightenSelectedInputOf({ ...clock, assessment: { ...clock.assessment, product_kind: "fluid" } })).toBeUndefined();
+});
+
+describe("tiered fallback", () => {
+    const a = "inserter:1";
+    const b = "inserter:2";
+    const baseline = { [a]: [{ start: 0, end: 9 }, { start: 12, end: 21 }], [b]: [{ start: 0, end: 9 }, { start: 12, end: 21 }] };
+    const window_cut = [{ start: 0, end: 8 }];
+    const member_cuts = Array.from({ length: 5 }, (_, index) => [{ start: 0, end: 8 - index }, { start: 12, end: 21 }]);
+    const group = () => ({
+        ids: [a, b], cands: [[{ start: 0, end: 7 }, { start: 12, end: 19 }]],
+        fallback: [
+            { ids: [a, b], cands: [window_cut], replace: [{ start: 0, end: 9 }] },
+            { ids: [a], cands: member_cuts },
+            { ids: [b], cands: member_cuts },
+        ],
+    });
+    const byMember = (windows: SerializableClockWindows) => member_cuts.includes(windows[a]) || member_cuts.includes(windows[b]);
+
+    it("skips the per-inserter fallback of a group that improved per window", () => {
+        const screen = vi.fn((windows: SerializableClockWindows, _below: number) =>
+            windows[a]?.some(range => range.end === 8) && windows[b]?.some(range => range.end === 8) ? 5 : null);
+        expect(screenTightening(baseline, [group()], 10, screen)).toHaveLength(1);
+        expect(screen.mock.calls.some(([windows]) => byMember(windows))).toBe(false);
+        expect(screen).toHaveBeenCalledTimes(2);
+    });
+
+    it("screens every per-inserter proposal of a group that improved in neither tier", () => {
+        const screen = vi.fn((_windows: SerializableClockWindows, _below: number) => null);
+        expect(screenTightening(baseline, [group()], 10, screen)).toEqual([]);
+        expect(screen.mock.calls.filter(([windows]) => byMember(windows))).toHaveLength(2 * member_cuts.length);
+        expect(screen).toHaveBeenCalledTimes(2 + 2 * member_cuts.length);
+    });
+});
+
+/** A machine-fed input of the automation science build whose windows open on a two-tick sleep and close asleep. */
+async function machineInput(period: number) {
+    const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+    const index = config.inserters.findIndex(it => it.source.type === "machine");
+    const inserter_id = config.inserters[index].id ?? index + 1;
+    const id = `inserter:${inserter_id}`;
+    const stockFor = (ranges: readonly { start: number; end: number }[], held_at: readonly number[] = []): StockRecording => {
+        const series = { ...trace(Array<number>(3 * period).fill(0)), inserter_id: id };
+        for (let tick = 0; tick < series.held.length; tick++) {
+            const phase = tick % period;
+            const window = ranges.find(it => it.start <= phase && phase <= it.end);
+            series.factorio_state[tick] = window === undefined ? State.DISABLED_BY_CONTROL_BEHAVIOR
+                : phase < window.start + 2 || phase === window.end ? State.WAITING_FOR_SOURCE_ITEMS : State.WORKING;
+            if (window !== undefined && (phase === window.start + 2 || phase === window.start + 3)) series.held[tick] = 1;
+            if (held_at.includes(phase)) series.held[tick] = 1;
+        }
+        return { ticks: series.held.length, machines: [], inserters: [series] };
+    };
+    const wakeUps = (per_minute: number) =>
+        ({ ticks: period, wake_ups_per_minute: per_minute, uncounted_per_minute: { "arm away": 0 }, inserters: [], true_starts_unknown: [] });
+    const checkOf = (per_minute: number, holds = true) =>
+        ({ holds, actual_output_items: 16, start_phases_checked: 1, first_judged_tick: period, wake_ups: wakeUps(per_minute) });
+    const selectedOf = (ranges: readonly { start: number; end: number }[], wake_ups: number): TightenSelectedInput => ({
+        id: "coordinated_sources", maker: "coordinated-sources", label: "", description: "", verdict: "stable", belt: null,
+        period, clock_windows: { [id]: [...ranges] }, wake_ups, as_built_holds: true,
+        used_lcm: 1, used_terminal_swing_count: 1, fuel_hand_room_ticks: {}, wired_inserters: [inserter_id],
+        disturbance_trial: null, shared_lane_losses: undefined,
+        strategy: {
+            id: null, tuning_method: null, output_swings: 1, routing: { router: "coordinated_sources" },
+            settings: { output_count: { kind: "output_swings", count: 1 }, window_cycle: [], belt_pickups: [] },
+        },
+    } as TightenSelectedInput);
+    const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
+        from_tick: period, to_tick: 3 * period, ticks: 2 * period, wake_ups: 1, wake_ups_per_minute: 150,
+        rows: [{
+            inserter_id: id, input: { machine: 1, inserter: 0 }, output: { machine: 0, inserter: 0 },
+            ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 },
+        }],
+    });
+    return { config, id, inserter_id, stockFor, checkOf, selectedOf, ledger };
+}
+
+const enabledOf = (ranges: readonly { start: number; end: number }[]) => ranges.reduce((sum, it) => sum + it.end - it.start + 1, 0);
+
+describe("short-period screening", () => {
+    it.each([[20, 20], [24, 24], [25, trials.AS_BUILT_START_PHASES], [32, trials.AS_BUILT_START_PHASES]])(
+        "screens a period of %s ticks from %s start phases", async (period, phases) => {
+            const { config, stockFor, checkOf, selectedOf, ledger } = await machineInput(period);
+            const windows = [{ start: 1, end: 8 }, { start: 11, end: 18 }];
+            const replay = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation(() =>
+                ({ result: {} as trials.AsBuiltRun["result"], check: checkOf(150, false), stock: stockFor(windows) }));
+            try {
+                expect(tightenVerifiedClock({ config, selected: selectedOf(windows, 150), options: {}, logger: quiet,
+                    recorded: { stock: stockFor(windows), check: checkOf(150) } })).toBeNull();
+                expect(replay.mock.calls.length).toBeGreaterThan(0);
+                expect(replay.mock.calls.every(args => args[4] === phases)).toBe(true);
+            } finally {
+                replay.mockRestore();
+                ledger.mockRestore();
+            }
+        });
+
+    it("does not let a cut that fails only an odd start phase reach confirmation", async () => {
+        const period = 24;
+        const { config, stockFor, checkOf, selectedOf, ledger } = await machineInput(period);
+        const windows = [{ start: 1, end: 8 }, { start: 11, end: 18 }];
+        // holds from the twelve even starts, fails from an odd one
+        const replay = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation((...args) =>
+            ({ result: {} as trials.AsBuiltRun["result"], check: checkOf(100, (args[4] ?? 0) < period), stock: stockFor(windows) }));
+        const margin = vi.spyOn(trials, "runClockOnBuild").mockImplementation(() =>
+            ({ stability_check: { holds: true } }) as ReturnType<typeof trials.runClockOnBuild>);
+        try {
+            expect(tightenVerifiedClock({ config, selected: selectedOf(windows, 150), options: {}, logger: quiet,
+                recorded: { stock: stockFor(windows), check: checkOf(150) } })).toBeNull();
+            expect(replay.mock.calls.some(args => args[4] === trials.FULL_CHECK_START_PHASES)).toBe(false);
+        } finally {
+            margin.mockRestore();
+            replay.mockRestore();
+            ledger.mockRestore();
+        }
+    });
+});
+
+describe("second stock pass", () => {
+    const period = 32;
+    const original = [{ start: 1, end: 12 }, { start: 17, end: 28 }];
+    const run = async (accepts: (selected: TightenSelectedInput, pass: number) => boolean, next_wake_ups?: number) => {
+        const fixture = await machineInput(period);
+        const { config, id, inserter_id, stockFor, checkOf, selectedOf, ledger } = fixture;
+        const costOf = (ranges: readonly { start: number; end: number }[]) => 5 * enabledOf(ranges);
+        const confirmed: StockRecording[] = [];
+        const replay = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation((_config, windows, ...rest) => {
+            const ranges = windowRangesOf(windows)[id];
+            const stock = stockFor(ranges);
+            if (rest[2] === trials.FULL_CHECK_START_PHASES) confirmed.push(stock);
+            // the first pass holds down to two thirds of the windows, and the stock it confirms shows room for the second
+            const holds = ledger.mock.calls.length > 1 || 3 * enabledOf(ranges) >= 2 * enabledOf(original);
+            return { result: {} as trials.AsBuiltRun["result"], check: checkOf(costOf(ranges), holds), stock };
+        });
+        const margin = vi.spyOn(trials, "runClockOnBuild").mockImplementation(() =>
+            ({ stability_check: { holds: true } }) as ReturnType<typeof trials.runClockOnBuild>);
+        const plan = vi.spyOn(unclocked, "unclockedRun").mockImplementation(() =>
+            ({ run: { duration: { ticks: period }, stability_check: {} } }) as unknown as ReturnType<typeof unclocked.unclockedRun>);
+        const clock = vi.spyOn(unclocked, "clockOfPlan").mockImplementation(() => ({}) as ReturnType<typeof unclocked.clockOfPlan>);
+        const exported = vi.spyOn(unclocked, "exportClock").mockImplementation((_plan, _clock, windows) => ({
+            clock_windows: windowRangesOf(windows), schedule: { inserter_combinators: [{ inserter_ids: [inserter_id] }] },
+        }) as unknown as ReturnType<typeof unclocked.exportClock>);
+        const first = selectedOf(original, costOf(original));
+        const passes: TightenSelectedInput[] = [];
+        const nextOf = vi.fn((accepted: { clock_windows: SerializableClockWindows }) => {
+            const ranges = accepted.clock_windows[id];
+            return selectedOf(ranges, next_wake_ups ?? costOf(ranges));
+        });
+        try {
+            const result = tightenInPasses({ config, selected: first, options: {}, logger: quiet }, (made, selected) => {
+                if (!passes.includes(selected)) passes.push(selected);
+                return accepts(selected, passes.indexOf(selected)) ? { clock_windows: made.clock_windows, selected } : null;
+            }, nextOf);
+            return { result, first, passes, nextOf, confirmed, replay: replay.mock.calls, stocks: ledger.mock.calls.map(it => it[0]), id };
+        } finally {
+            for (const spy of [replay, margin, plan, clock, exported, ledger]) spy.mockRestore();
+        }
+    };
+    const captures = (calls: unknown[][]) => calls.filter(args => args.at(-1) === "long-run");
+
+    it("tightens again from the confirmed stock of the first pass with no second capture", async () => {
+        expect(MAX_TIGHTEN_PASSES).toBe(2);
+        const { result, first, passes, nextOf, confirmed, replay, stocks, id } = await run(() => true);
+        expect(captures(replay)).toHaveLength(1);
+        expect(nextOf).toHaveBeenCalledTimes(1);
+        expect(passes).toEqual([first, nextOf.mock.results[0].value]);
+        expect(stocks).toHaveLength(2);
+        expect(stocks[1]).toBe(confirmed[0]);
+        expect(result?.selected).toBe(passes[1]);
+        expect(enabledOf(result!.clock_windows[id])).toBeLessThan(enabledOf(passes[1].clock_windows[id]));
+    });
+
+    it("runs no second pass when the first accepts nothing", async () => {
+        const { result, nextOf, replay, stocks } = await run(() => false);
+        expect(result).toBeNull();
+        expect(nextOf).not.toHaveBeenCalled();
+        expect(captures(replay)).toHaveLength(1);
+        expect(stocks).toHaveLength(1);
+    });
+
+    it("runs no second pass once the first reaches zero wake-ups", async () => {
+        const { result, first, nextOf, stocks } = await run(() => true, 0);
+        expect(nextOf).toHaveBeenCalledTimes(1);
+        expect(stocks).toHaveLength(1);
+        expect(result?.selected).toBe(first);
+    });
+
+    it("keeps the first pass's clock when the second accepts nothing", async () => {
+        const { result, first, passes, stocks } = await run((_selected, pass) => pass === 0);
+        expect(passes).toHaveLength(2);
+        expect(stocks).toHaveLength(2);
+        expect(result?.selected).toBe(first);
+    });
+});
+
+it("proves a zero-wake second pass against the windows the first pass started from", async () => {
+    const period = 32;
+    const { config, id, stockFor, checkOf, selectedOf, ledger } = await machineInput(period);
+    const original = [{ start: 1, end: 9 }, { start: 17, end: 28 }];
+    // the first pass closed the first window a tick early on a hand that still held an item
+    const first_pass = [{ start: 1, end: 8 }, { start: 17, end: 28 }];
+    const stock = stockFor(first_pass, [9]);
+    const second_only = (ranges: readonly { start: number; end: number }[]) =>
+        JSON.stringify(ranges[0]) === JSON.stringify(first_pass[0]) && JSON.stringify(ranges[1]) !== JSON.stringify(first_pass[1]);
+    const replay = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation((_config, windows, ...rest) => {
+        const ranges = windowRangesOf(windows)[id];
+        const screening = typeof rest.at(-1) === "function";
+        return { result: {} as trials.AsBuiltRun["result"], check: checkOf(0, screening && second_only(ranges)), stock: stockFor(ranges, [9]) };
+    });
+    const proofs = () => replay.mock.calls.filter(args => typeof args.at(-1) !== "function");
+    try {
+        const input = { config, selected: selectedOf(first_pass, 50), options: {}, logger: quiet, recorded: { stock, check: checkOf(50) } };
+        expect(tightenVerifiedClock({ ...input, original: { [id]: original } })).toBeNull();
+        expect(replay.mock.calls.some(([, windows]) => second_only(windowRangesOf(windows)[id]))).toBe(true);
+        expect(proofs()).toHaveLength(0);
+        replay.mockClear();
+        expect(tightenVerifiedClock(input)).toBeNull();
+        expect(proofs().length).toBeGreaterThan(0);
+    } finally {
+        replay.mockRestore();
+        ledger.mockRestore();
+    }
 });
