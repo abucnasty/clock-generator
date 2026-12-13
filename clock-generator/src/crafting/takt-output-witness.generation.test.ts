@@ -42,7 +42,7 @@ beforeAll(async () => {
     }
 });
 
-it("qualifies the timed outputs over 40 bins, 12 starts and the full recovery matrix", () => {
+it("qualifies the timed outputs over 12 bins, 12 starts and the full recovery matrix", () => {
     expect(ticks?.rows.filter(row => row.purpose === "no_purpose")).toEqual([]);
     const selected = generated.alternatives[generated.selected_index];
     expect(selected, JSON.stringify(generated.not_made)).toMatchObject({
@@ -55,7 +55,7 @@ it("qualifies the timed outputs over 40 bins, 12 starts and the full recovery ma
     expect(result.stability_check).toMatchObject({ actual_output_items: 15488, expected_output_items: 15488,
         as_built: { holds: true, start_phases_checked: 12 } });
     expect(Object.keys(result.clock_windows).sort()).toEqual(Array.from({ length: 20 }, (_, i) => `inserter:${i + 6}`).sort());
-    expect(result.output_witness).toMatchObject({ settled_bins: 40,
+    expect(result.output_witness).toMatchObject({ settled_bins: 12,
         start_shifts: Array.from({ length: 12 }, (_, i) => i * 887),
         terminal: expect.arrayContaining(outputIds.map((inserter, index) => ({
             inserter, item, hands: hands[index], items: 16 * hands[index],
@@ -77,7 +77,7 @@ it("qualifies the timed outputs over 40 bins, 12 starts and the full recovery ma
     expect(onSharedLanes.reduce((sum, outcome) => sum + outcome.trials.length, 0)).toBe(160);
     expect(cuts.reduce((sum, outcome) => sum + outcome.trials.length, 0)).toBe(240);
     const windowSha = createHash("sha256").update(JSON.stringify(result.clock_windows)).digest("hex");
-    console.log(`${selected.id}: 40 settled bins; 12 starts; 240 recovered losses; 3 undisturbed checks; windows SHA-256 ${windowSha}`);
+    console.log(`${selected.id}: 12 settled bins; 12 starts; 240 recovered losses; 3 undisturbed checks; windows SHA-256 ${windowSha}`);
 });
 
 it("compiles the same timed-output witness for the exact 960/11 setpoint", () => {

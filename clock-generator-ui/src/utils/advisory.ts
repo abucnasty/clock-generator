@@ -1,4 +1,6 @@
 import type { MachinePrototypeIssue, UncalibratedBeltPickup } from 'clock-generator/browser';
+import { groundInsertersHeading } from './blueprintPaste';
+import type { GroundInserterNote } from './configForm/formData';
 import { entityLabel, nameInSentence } from './entityLabel';
 
 /**
@@ -27,6 +29,7 @@ declare module '../worker/types' {
 }
 
 export type Advisory =
+    | { kind: 'ground-inserters'; inserters: readonly GroundInserterNote[] }
     | { kind: 'side-loaded-drop'; drops: readonly SideLoadedDropFact[] }
     | { kind: 'output-line-fallback'; inserters: readonly number[]; text: string }
     | { kind: 'pickup-not-tested'; pickups: readonly UncalibratedBeltPickup[] }
@@ -54,6 +57,13 @@ export const ADVISORY_COPY = {
     },
     chips: { inserters: 'Inserters', machines: 'Machines' },
     labels: { why: 'Why', cost: 'What it can cost', fix: 'What to do' },
+    groundInserters: {
+        whyChained: 'The clock generator does not model items dropped on the ground between inserters.',
+        whyStandalone: 'The clock generator does not model items on the ground.',
+        cost: 'The imported build does not include these inserters. Its maximum rate can be lower than in Factorio.',
+        fixChained: 'Put a chest, belt or machine between the inserters in Factorio, then paste again.',
+        fixStandalone: 'Put a chest, belt or machine on that tile in Factorio, then paste again.',
+    },
     sideLoadedDrop: {
         tiles: (tiles: number) => `${tiles} ${tiles === 1 ? 'tile' : 'tiles'}`,
         otherBelt: 'Other belt',
@@ -85,6 +95,7 @@ const inOrder = (ids: readonly number[]) => [...new Set(ids)].sort((a, b) => a -
 
 /** The line of an advisory: what it is, at a glance */
 export function advisoryLine(advisory: Advisory): string {
+    if (advisory.kind === 'ground-inserters') return groundInsertersHeading(advisory.inserters);
     return ADVISORY_COPY.lines[advisory.kind === 'machine-prototype' ? advisory.problem : advisory.kind];
 }
 
@@ -102,7 +113,11 @@ export function advisoryInserters(advisory: Advisory): number[] {
 
 /** The machines an advisory is about, each once, in order: its chips */
 export function advisoryMachines(advisory: Advisory): number[] {
-    return advisory.kind === 'machine-prototype' ? inOrder(advisory.machines.map(machine => machine.machine_id)) : [];
+    if (advisory.kind === 'machine-prototype') return inOrder(advisory.machines.map(machine => machine.machine_id));
+    if (advisory.kind === 'ground-inserters') {
+        return inOrder(advisory.inserters.flatMap(row => row.connected?.list === 'machines' ? [row.connected.id] : []));
+    }
+    return [];
 }
 
 /** The drops of a side-loaded drop advisory grouped by the tiles to the side-load: one drawing for each length */

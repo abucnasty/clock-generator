@@ -208,6 +208,7 @@ export { importBlueprint, isPleaseCheck, NOTE_CODES, SHARING_ANSWERS, READ_KINDS
 export type {
     DropLane,
     DropPosition,
+    GroundInserter,
     ImportBuild,
     ImportCutLane,
     ImportEntity,

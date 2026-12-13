@@ -145,6 +145,17 @@ export function applyPaste(current: ConfigFormData, incoming: PastedEntities, se
     const research = blueprint ? researchOfPaste(blueprint.research, incoming, replacing) : null;
     // a block describes the rows a blueprint gave: rows from another source leave no block behind
     const rest = { ...current };
+    const incomingGround = incoming.ground_inserters;
+    if (replacing('inserters') || (selections.inserters && incomingGround?.length)) {
+        delete rest._ground_inserters;
+        if (incomingGround?.length) rest._ground_inserters = incomingGround.map(({ connected, ...ground }) => ({
+            ...ground, ...(connected && replacing(connected.list) && { connected }),
+        }));
+    } else if (current._ground_inserters) {
+        rest._ground_inserters = current._ground_inserters.map(({ connected, ...ground }) => ({
+            ...ground, ...(connected && !replacing(connected.list) && { connected }),
+        }));
+    }
     if (!blueprint && categories.some(replacing)) delete rest.research;
     if (replacing('machines')) {
         delete rest.fluid_topology;

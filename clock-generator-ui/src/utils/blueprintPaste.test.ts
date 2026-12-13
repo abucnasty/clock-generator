@@ -146,3 +146,12 @@ describe('the blueprint paste\'s words', () => {
 it('describes why a folded belt pickup needs checking', () => {
     expect(noteText({ code: 'geometry:folded-lane-tie' })).toBe('its belt folds back past another pickup at the same place on the row. The clock checks it as one straight row.');
 });
+
+it.each([
+    ['inserter-left-out:ground-drop', 'left out: it drops onto the ground. Dropping onto the ground is not supported.'],
+    ['inserter-left-out:ground-pickup', 'left out: it picks up from the ground. Picking up from the ground is not supported.'],
+    ['inserter-left-out:ground-both', 'left out: it picks up from and drops onto the ground. Items on the ground are not supported.'],
+] as const)('has paste note words for %s', (code, words) => {
+    expect(NOTE_CODES).toContain(code);
+    expect(noteText({ code })).toBe(words);
+});

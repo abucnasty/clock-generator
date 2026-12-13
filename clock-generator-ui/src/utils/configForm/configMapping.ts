@@ -173,7 +173,8 @@ function containerConfig(chest: ContainerChestFormData): ContainerChestFormData 
 /** The config of the form state, for export, validation and generation */
 export function formDataToConfig(form: ConfigFormData): Config {
     const config = sanitizePickupPathPositions(form);
-    const { fluid_topology: topology, ...canonical } = canonicalRate(config);
+    const { fluid_topology: topology, _ground_inserters: groundInserters, ...canonical } = canonicalRate(config);
+    void groundInserters;
     const machines = new Map(config.machines.map(machine => [machine.id, machine]));
     const layoutMatches = topology?.machines.every(profile => {
         const row = machines.get(profile.machine_id);

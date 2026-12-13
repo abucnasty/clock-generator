@@ -581,6 +581,7 @@ export interface PastedEntities {
     output_lines?: ImportBuild['output_lines'];
     output_lines_item?: ImportBuild['output_lines_item'];
     fluid_topology?: ImportBuild['fluid_topology'];
+    ground_inserters?: ImportBuild['ground_inserters'];
 }
 
 /**
@@ -592,7 +593,7 @@ export type PastedBlueprint = PastedEntities
     & { whole: PastedWhole | null };
 
 /** The whole paste's lists and layout, each list checked against its schema, kept where a selection is cut: the picture draws these */
-export type PastedWhole = Pick<PastedEntities, 'machines' | 'drills' | 'inserters' | 'belts' | 'chests' | 'output_lines' | 'output_lines_item'> & Pick<ImportBuild, 'layout' | 'entities' | 'paste_causes'>;
+export type PastedWhole = Pick<PastedEntities, 'machines' | 'drills' | 'inserters' | 'belts' | 'chests' | 'output_lines' | 'output_lines_item' | 'ground_inserters'> & Pick<ImportBuild, 'layout' | 'entities' | 'paste_causes'>;
 
 /**
  * What the main thread, which loads none of the engine, asks of it. One worker answers these, so they are not held

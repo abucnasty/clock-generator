@@ -97,6 +97,8 @@ pub struct Members {
     pub stock: bool,
     /// The stock as run lists, read only with `stock`
     pub stock_runs: bool,
+    /// Encode an attached timetable as runs where the counter advances one position per tick.
+    pub timetable_runs: bool,
     /// The stock in its periodic form (`codec::stock_as_periods`) in place of the old one; read only with `stock`; not
     /// with `stock_runs`
     pub stock_periods: bool,
@@ -142,6 +144,7 @@ pub(crate) fn members_of(asked: Option<&OrderedJsonValue>) -> Result<Members, St
             "transitions" => &mut m.transitions,
             "stock" => &mut m.stock,
             "stock_runs" => &mut m.stock_runs,
+            "timetable_runs" => &mut m.timetable_runs,
             "stock_periods" => &mut m.stock_periods,
             "fuel_levels" => &mut m.fuel_levels,
             "timeline_recording" => &mut m.timeline_recording,

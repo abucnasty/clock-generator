@@ -146,6 +146,34 @@ describe('an advisory as one line with a detail window', () => {
         return { ...view, onReview, onReviewInserter, panel: screen.getByRole('region', { name: 'Build check' }) };
     }
 
+    it('shows ground inserters with clickable machines and explains them in Details', async () => {
+        const { user, panel, onReview } = advisories({ groundInserters: [
+            { entity_number: 8, name: 'stack-inserter', quality: 'legendary', end: 'drop', chained: true, connected: { list: 'machines', id: 3 } },
+            { entity_number: 9, name: 'stack-inserter', end: 'pickup', chained: true, connected: { list: 'machines', id: 1 } },
+        ] });
+        const title = 'Inserters dropping onto and picking up from the ground were left out';
+        const line = within(panel).getByRole('group', { name: title });
+        const machines = within(line).getByRole('list', { name: 'Machines' });
+        expect(within(machines).getAllByRole('listitem').map(item => item.textContent)).toEqual(['1', '3']);
+        await user.click(within(machines).getByRole('button', { name: 'Review machine 3' }));
+        expect(onReview).toHaveBeenCalledTimes(1);
+        await user.click(within(line).getByRole('button', { name: 'Details' }));
+        const details = within(screen.getByRole('dialog', { name: title }));
+        expect(details.getByText(/8 \(from Machine 3\): drops onto the ground/)).toBeDefined();
+        expect(details.getByText(/9 \(into Machine 1\): picks up from the ground/)).toBeDefined();
+        expect(details.getAllByRole('term').map(term => term.textContent)).toEqual(['Why', 'What it can cost', 'What to do']);
+        expect(details.getByText(/^Put a chest, belt or machine between the inserters/)).toBeDefined();
+    });
+
+    it.each([
+        ['drop', 'Inserters dropping onto the ground were left out'],
+        ['pickup', 'Inserters picking up from the ground were left out'],
+        ['both', 'Inserters dropping onto and picking up from the ground were left out'],
+    ] as const)('names the ground actions in Build check when the end is %s', (end, title) => {
+        const { panel } = advisories({ groundInserters: [{ entity_number: 8, name: 'stack-inserter', end, chained: false }] });
+        expect(within(panel).getByRole('group', { name: title })).toBeDefined();
+    });
+
     it('shows a side-loaded drop as one line: the kind, a chip for each inserter, Details; the count counts the line', async () => {
         const { user, panel, onReviewInserter } = advisories({ sideLoadedDrops: sideLoaded });
         expect(within(panel).getByText('1 advisory')).toBeDefined();

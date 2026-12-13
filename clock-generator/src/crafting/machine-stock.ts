@@ -63,14 +63,15 @@ export interface InserterHandSeries {
  *   of a long run read: the hands of every inserter, the state the game shows for it and whether it is at its pickup,
  *   the crafts and payouts of every machine, and for the wake-up rule "kept-lists" (wake-ups.ts) also the item in
  *   every inserter's hand and what every machine's output held;
- * - every level but "hands" also records the room at the drop spot of an inserter that drops on a belt
- *   (`InserterHandSeries.drop_room`) and a burner's fuel takes and the fuel put in;
- * - "hands": what the verdict of a long run reads alone: the hands of every inserter.
+ *   These three details also record belt drop room and fuel transfers.
+ * - "hands": what the verdict of a long run reads alone: the hands of every inserter;
+ * - "hand-items": inserter hand counts and items;
+ * - "hand-inputs": inserter hand counts and items, plus machine inputs.
  * "wake-ups" and "hands" also record, for a machine that places its results where inserters take them, what its output
  * held, which the verdict of a target that counts an item destroyed reads (`resultsTakenOf`); the other machines are
- * left out of "hands". A series that is not recorded is empty.
+ * left out of "hands". The narrow hand/input recording omits the machine craft counters.
  */
-export type StockDetail = "full" | "loop-windows" | "wake-ups" | "hands";
+export type StockDetail = "full" | "loop-windows" | "wake-ups" | "hands" | "hand-items" | "hand-inputs";
 
 /** The stock of every machine and the hand of every inserter over a run, tick by tick, to lay against a recording */
 export interface StockRecording {

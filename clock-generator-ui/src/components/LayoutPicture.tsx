@@ -1,12 +1,15 @@
-import { memo, useId, useMemo, useState, type KeyboardEvent, type ReactNode, type Ref, type SVGProps } from 'react';
+import { memo, useId, useState, type KeyboardEvent, type ReactNode, type Ref, type SVGProps } from 'react';
+import type { GroundInserter } from 'clock-generator/browser';
 import type { Layout, LayoutBeltTile, LayoutBox, LayoutInserter, LayoutNotClocked } from '../utils/layoutOf';
 import { TILE_GRID_SHADE } from '../theme/tileGrid';
 import { LAYOUT_TILE_PX as PX } from '../utils/layoutBounds';
-import { badgeBox, layoutMarks, MARK_HEIGHT, px, type Box } from '../utils/layoutMarks';
+import { badgeBox, MARK_HEIGHT, px, type Box, type LayoutMarks } from '../utils/layoutMarks';
 import { combinatorColour, COMBINATOR_INK } from '../utils/combinatorColours';
 import type { LayoutCombinator } from '../utils/layoutCombinators';
 import { beltColour, LAYOUT_GROUND, regionColour } from '../utils/layoutColours';
 import type { RegionTints } from '../utils/layoutRegions';
+import { useGameNames } from '../hooks/useGameNames';
+import { groundInserterLine } from '../utils/blueprintPaste';
 import { entityLabel } from '../utils/entityLabel';
 import { tileKey, type LaneEditorBelt } from '../utils/layoutLanes';
 import { factorioIconPath } from '../utils/factorioIcon';
@@ -32,6 +35,7 @@ const DIRECTION_VECTOR: Record<number, [number, number]> = { 0: [0, -1], 4: [1, 
 interface LayoutPictureProps {
     docked?: boolean;
     layout: Layout;
+    marks: LayoutMarks;
     /** The name of each entity box, by key "machine:3": its label and, under it, what it makes */
     names: ReadonlyMap<string, BoxName>;
     tints: RegionTints | null;
@@ -329,6 +333,33 @@ function InserterBody({ inserter }: { inserter: LayoutInserter }) {
     );
 }
 
+function GroundInserterMark({ inserter, badge }: { inserter: GroundInserter; badge: Box }) {
+    const { itemLabel } = useGameNames();
+    const label = groundInserterLine(inserter, itemLabel);
+    const { position, pickup, drop } = inserter;
+    const towards = (point: GroundInserter['pickup']) => {
+        const x = point.x - position.x, y = point.y - position.y;
+        const length = Math.hypot(x, y) || 1;
+        return { x: x / length, y: y / length };
+    };
+    const from = towards(pickup), to = towards(drop);
+    const direction = Math.atan2(to.x, -to.y) * 8 / Math.PI;
+    const hand = '#dedede';
+    return (
+        <g role="img" aria-label={label} data-ground-inserter={inserter.entity_number}>
+            <title>{label}</title>
+            <g transform={`translate(${px(position.x)} ${px(position.y)})`}>
+                <rect x={-6} y={-6} width={12} height={12} rx={3} fill={NOT_CLOCKED_HATCH} stroke={NOT_CLOCKED} strokeWidth={1.5} strokeDasharray="3 2" />
+                <line x1={from.x * 10} y1={from.y * 10} x2={to.x * 8} y2={to.y * 8} stroke={hand} strokeWidth={2.5} />
+                <circle cx={from.x * 10} cy={from.y * 10} r={2.5} fill={hand} stroke={INK} />
+                <g transform={`translate(${to.x * 9} ${to.y * 9})`}><Arrow direction={direction} size={4.5} fill={hand} /></g>
+            </g>
+            <rect {...badge} rx={4} fill="#aeaeae" stroke="#454545" strokeWidth={1.5} />
+            <text x={badge.x + badge.width / 2} y={badge.y + 11.5} textAnchor="middle" fontSize={11} fontWeight={700} fill={INK}>{inserter.entity_number}</text>
+        </g>
+    );
+}
+
 function InserterBadge({ inserter, twins, selected, on = false }: { inserter: LayoutInserter; twins: readonly number[] | undefined; selected: boolean; on?: boolean }) {
     const text = String(inserter.number);
     const { x, y, badgeWidth: width } = badgeBox(inserter, twins);
@@ -381,15 +412,11 @@ function JoinLine({ layout, combinator }: { layout: Layout; combinator: LayoutCo
  * with its number. It draws what the config holds and no more. Of a clock that is current for the build it also draws the
  * letter and colour of each combinator on the inserters and drills it switches on.
  */
-function LayoutPictureComponent({ docked, layout, names, tints, outline = null, taken = null, selection, onSelect, description, combinators = null, lanes = null, playback = null }: LayoutPictureProps) {
+function LayoutPictureComponent({ docked, layout, marks, names, tints, outline = null, taken = null, selection, onSelect, description, combinators = null, lanes = null, playback = null }: LayoutPictureProps) {
     const point = (kind: EntityClickType, id: number) => playback?.onPoint ? (on: boolean) => playback.onPoint?.(on ? { kind, id } : null) : undefined;
     const isSelected = (kind: EntityClickType, id: number) => selection?.kind === kind && selection.id === id;
     const tintOf = (kind: string, id: number) => tints?.of.get(`${kind}:${id}`);
     const marked = (samePlace: readonly unknown[]) => samePlace.length > 0;
-    const marks = useMemo(
-        () => layoutMarks(layout, tints?.twins, combinators === null ? null : new Map([...combinators].map(([key, combinator]) => [key, combinator.letter.letter]))),
-        [layout, tints, combinators],
-    );
     const selected = selection === null || combinators === null ? undefined : combinators.get(`${selection.kind}:${selection.id}`);
     // the editor of a belt is anchored on its first tile
     const anchorTile = lanes?.anchorBelt == null ? undefined : layout.beltTiles.find(tile => tile.beltId === lanes.anchorBelt);
@@ -439,6 +466,9 @@ function LayoutPictureComponent({ docked, layout, names, tints, outline = null, 
             </g>}
             {layout.inserters.map((inserter, index) => (
                 <InserterBadge key={`badge-${index}`} inserter={inserter} twins={combinators === null ? tints?.twins.get(inserter.id) : undefined} selected={isSelected('inserter', inserter.id)} on={playback?.on.has(inserter.id)} />
+            ))}
+            {layout.groundInserters.map((inserter, index) => (
+                <GroundInserterMark key={inserter.entity_number} inserter={inserter} badge={marks.groundBadges[index]} />
             ))}
             {/* the belt labels, each at a corner of its tile that no number covers */}
             {layout.beltTiles.map((tile, index) => {

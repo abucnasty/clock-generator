@@ -4,6 +4,7 @@ import type {
     Condition,
     EnableControlOverrideConfig,
     EnableControlRange,
+    GroundInserter,
     RuleSet,
     ValueReference,
 } from 'clock-generator/browser';
@@ -317,6 +318,11 @@ export function chestConfigItems(chest: ChestConfig, config?: BeltBufferBuild): 
 /** The kinds of entity of the form, which number their entities each on their own */
 export type EntityKind = 'machines' | 'inserters' | 'belts' | 'chests' | 'drills';
 
+type GroundGeometry = Pick<GroundInserter, 'position' | 'pickup' | 'drop'>;
+
+/** Older saved builds can show the warning without the blueprint geometry. */
+export type GroundInserterNote = Omit<GroundInserter, keyof GroundGeometry> & Partial<GroundGeometry>;
+
 export interface ConfigFormData {
     setpoint: {
         item: string;
@@ -341,6 +347,8 @@ export interface ConfigFormData {
     /** The output lines the import read from the blueprint, as the config states them: the site keeps them and has no editor for them */
     output_lines?: Config['output_lines'];
     fluid_topology?: Config['fluid_topology'];
+    /** Left-out ground inserters shown in Build check and the layout. */
+    _ground_inserters?: GroundInserterNote[];
     /** The research the values were made with, as the config states it: the site keeps it and has no editor for it */
     research?: Config['research'];
 }
