@@ -3,7 +3,7 @@ import { withoutOutsideSupply } from "../config/outside-supply";
 import {
     clockCountsOneAt, countedOnTheClock, disturbanceTrialsOf, judgedCopies, judgedOnTheClock, judgedTogether, judgedWithExports, judgeRecovery, LATE_AFTER_WINDOW_CYCLES, LOSS_PLACES, LOSS_SHARES, lossId, lossLabel, lossLimitOf, lossTrialsPartOfTheWay,
     lossTrialsUntilStopped, LossOutcome, LossTrial, MAX_LOSS_WINDOW_CYCLES, MAX_RECOVERY_WINDOW_CYCLES, MAX_RUN_ON_WINDOW_CYCLES, plannedTrialsOf, reportOf, RUN_ON_EXACT_WINDOW_CYCLES,
-    recoveryBinsOf, repeatOnTheClock, runsOn, sampledCounterBins, trialCountOf, verdictOf, wholeWindowCyclesAfter, withEveryTrialCounted,
+    heldBinsOf, recoveryBinsOf, repeatOnTheClock, runsOn, sampledCounterBins, trialCountOf, verdictOf, wholeWindowCyclesAfter, withEveryTrialCounted,
 } from "./disturbance-trial";
 import { Duration } from "../data-types";
 import type { BranchBins } from "./terminal-rate";
@@ -309,6 +309,16 @@ describe("a trial that is short late in its window", () => {
         [23, 12672, 3, 2],
     ])("sizes the recovery and hold for %i cycles in a %i-tick bin", (cycles, ticks, recovery, hold) => {
         expect(recoveryBinsOf(cycles, undefined, undefined, ticks)).toEqual({ recovery_bins: recovery, hold_bins: hold });
+    });
+
+    it.each([
+        [8, 11616, 3],
+        [9, 11616, 8],
+        [40, 11616, 8],
+        [8, 1200, 8],
+        [40, 1200, 8],
+    ])("holds a trial of %i bins of %i ticks to %i bins: the first horizon's hold only within it", (bins, ticks, held) => {
+        expect(heldBinsOf(bins, 1, ticks)).toBe(held);
     });
 
     it("does not run on where a bin is longer than the window: a subtick clock of 83 periods a bin", () => {

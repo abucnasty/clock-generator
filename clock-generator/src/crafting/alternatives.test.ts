@@ -25,6 +25,16 @@ describe("exact witness recovery", () => {
         expect(exactWitnessRecovery(recovery(period, bins), period)).toBe(passes);
     });
 
+    it("holds a trial not back in the first horizon to the full 8 bins it was judged in", () => {
+        const outcome = recovery(11616, 40);
+        const trial = outcome.trials[0]!;
+        trial.ends_in = [20, 20, 20, 19, 21, 20, 20, 20];
+        expect(exactWitnessRecovery(outcome, 11616)).toBe(false);
+        trial.ends_in = Array<number>(8).fill(20);
+        expect(exactWitnessRecovery(outcome, 11616)).toBe(true);
+        expect(exactWitnessRecovery(recovery(11616, 8), 11616)).toBe(true);
+    });
+
     it("accepts proven copy cycles and checks every bin of each copy", () => {
         const outcome = recovery(10648, 2, true);
         const trial = outcome.trials[0]!;

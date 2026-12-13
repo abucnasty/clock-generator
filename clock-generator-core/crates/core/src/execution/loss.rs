@@ -619,6 +619,53 @@ fn recovery_horizons(window_cycles_per_bin: f64, hold_cycles: f64, bin_ticks: i6
     (recovery, hold, late)
 }
 
+/// The bins a trial is judged in. `first`, the tick-bounded (recovery, hold) where it is shorter than the full horizons,
+/// is enough for a trial back at the rate in it. Every other trial runs on to the full horizons and is judged by them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Horizons {
+    first: Option<(usize, usize)>,
+    recovery_bins: usize,
+    hold_bins: usize,
+    late_after_bins: usize,
+}
+
+fn horizons_of(window_cycles_per_bin: f64, hold_cycles: f64, bin_ticks: i64) -> Horizons {
+    let (recovery_bins, hold_bins) = recovery_bins_of(window_cycles_per_bin, hold_cycles);
+    let late_after_bins = ((MAX_RECOVERY_WINDOW_CYCLES - hold_cycles) / window_cycles_per_bin).floor() as usize;
+    let (recovery, hold, _) = recovery_horizons(window_cycles_per_bin, hold_cycles, bin_ticks);
+    let first = (recovery, hold) != (recovery_bins, hold_bins);
+    Horizons { first: first.then_some((recovery, hold)), recovery_bins, hold_bins, late_after_bins }
+}
+
+/// Runs a trial's bins to its first horizon and stops there when `back` judges it back in that horizon's hold; any other
+/// trial runs on in the same loop to the full recovery horizon, as if it had had no first horizon. Gives the first
+/// horizon's hold when the trial was back in it.
+fn run_recovery_window<S>(
+    s: &mut S,
+    h: &Horizons,
+    bins_run: impl Fn(&S) -> (usize, bool),
+    mut run_bin: impl FnMut(&mut S) -> Res<()>,
+    mut back: impl FnMut(&S, usize) -> bool,
+) -> Res<Option<usize>> {
+    let (bins, hold) = h.first.unwrap_or((h.recovery_bins, h.hold_bins));
+    let mut run_to = |s: &mut S, bins: usize| -> Res<()> {
+        loop {
+            let (len, repeated) = bins_run(s);
+            if len >= bins || repeated {
+                return Ok(());
+            }
+            run_bin(s)?;
+        }
+    };
+    run_to(s, bins)?;
+    if h.first.is_some() && back(s, hold) {
+        return Ok(Some(hold));
+    }
+    // `run_bin` reads no horizon and `back` changes nothing, so these are the bins the full horizon alone would run
+    run_to(s, h.recovery_bins)?;
+    Ok(None)
+}
+
 #[cfg(test)]
 #[test]
 fn orbit_loss_hold_scales_with_proof_stride_and_leaves_eight_cycles() {
@@ -860,7 +907,8 @@ pub fn loss_trials(
     } else {
         (RECOVERY_HOLD_WINDOW_CYCLES, 0)
     };
-    let (max_recovery_bins, hold_bins, late_after_bins) = recovery_horizons(wc, hold_cycles, bin);
+    let horizons = horizons_of(wc, hold_cycles, bin);
+    let (hold_bins, late_after_bins) = (horizons.hold_bins, horizons.late_after_bins);
     let max_run_on_bins = (MAX_RUN_ON_WINDOW_CYCLES / wc).floor() as usize;
     let run_on_bins = libm::fmaximum(1.0, (RUN_ON_EXACT_WINDOW_CYCLES / wc).ceil()) as usize;
     let places: &[f64] = opts.places.as_deref().unwrap_or(&LOSS_PLACES);
@@ -1000,6 +1048,47 @@ pub fn loss_trials(
     };
     // binsAtRate: the bins at the rate at the end of the trial so far, of the copy with the fewest
     let bins_at_rate = |r: &Recovery| r.output_per_bin.len() - r.copies.iter().map(|c| first_bin_at_rate(&rates, &c.branches)).max().unwrap_or(0);
+    // the verdict once the bins are run: on the sampled counters where not back in the bins, an excess that cost
+    // something, and the watched exports
+    let settled = |world: &World, r: &Recovery, mut each: Vec<Judged>, mut judged: Judged, judged_hold_bins: usize|
+     -> (Vec<Judged>, Judged, Vec<crate::export::Shortfall>) {
+        // Use adjacent observed counter boundaries only after the ordinary observation and judgment have finished.
+        if !judged.proven && !judged.recovers && !r.counter_order.is_empty() {
+            for (g, (copy, result)) in r.copies.iter().zip(&mut each).enumerate() {
+                if result.recovers {
+                    continue;
+                }
+                if let Some(counter) = &copy.counter {
+                    counter.judge(result, dropped_of(world, &groups[g].1), rates[0], judged_hold_bins, bin_f);
+                }
+            }
+            judged = judged_together(&each, &r.output_per_bin, r.repeats_from, judged_hold_bins);
+        }
+        // an excess has to cost the build nothing: at its expected output from the first window cycle on
+        if matches!(opts.loss, Loss::Excess { .. }) && judged.recovers && judged.recovered_after_bins != Some(0.0) {
+            judged = Judged { recovers: false, recovered_after_bins: None, ..judged };
+        }
+        // judgedWithExports (disturbance-trial.ts 652-665): the bins of the repeat, else the last the build was held to
+        let export_shortfalls: Vec<crate::export::Shortfall> = args
+            .watched_exports
+            .iter()
+            .zip(&r.exports)
+            .filter_map(|(w, bins)| {
+                let judged_bins = match r.repeats_from {
+                    Some(from) => tail(bins, from),
+                    None => &bins[bins.len().saturating_sub(judged_hold_bins)..],
+                };
+                if judged_bins.is_empty() {
+                    return None;
+                }
+                crate::export::shortfall_of_bins(w, judged_bins, bin_f, judged.proven)
+            })
+            .collect();
+        if !export_shortfalls.is_empty() {
+            judged = Judged { recovers: false, recovered_after_bins: None, ..judged };
+        }
+        (each, judged, export_shortfalls)
+    };
 
     let mut trials: Vec<Trial> = Vec::new();
     let mut index = 0;
@@ -1091,14 +1180,22 @@ pub fn loss_trials(
             tell("recovery_start", world);
             r.by_state.insert(std::mem::take(&mut r.key), 0);
         }
-        while r.output_per_bin.len() < max_recovery_bins && r.repeats_from.is_none() {
-            run_bin(world, &mut series, tell, &mut r)?;
-        }
-        let (mut each, mut judged) = judged_run(world, &r, hold_bins);
+        let first_hold = run_recovery_window(
+            &mut (&mut *world, &mut series, &mut r),
+            &horizons,
+            |(_, _, r)| (r.output_per_bin.len(), r.repeats_from.is_some()),
+            |(world, series, r)| run_bin(world, series, tell, r),
+            |(world, _, r), hold| {
+                let (each, judged) = judged_run(world, r, hold);
+                settled(world, r, each, judged, hold).1.recovers
+            },
+        )?;
+        let mut judged_hold_bins = first_hold.unwrap_or(hold_bins);
+        let (mut each, mut judged) = judged_run(world, &r, judged_hold_bins);
         let window_bins = r.output_per_bin.len();
-        let mut judged_hold_bins = hold_bins;
         // a trial short late in its window runs on where every copy not back is short late
-        if !judged.recovers
+        if first_hold.is_none()
+            && !judged.recovers
             && window_bins < max_run_on_bins
             && each.iter().zip(&r.copies).all(|(j, c)| j.recovers || runs_on(r.repeats_from, late_after_bins, hold_bins, &rates, &c.branches))
         {
@@ -1109,7 +1206,7 @@ pub fn loss_trials(
             (each, judged) = judged_run(world, &r, run_on_bins);
         }
         // in a trial of the copies, one not back runs on until the state, lanes included, repeats, or to the most bins
-        if copies.is_some() && !judged.recovers && r.repeats_from.is_none() && r.output_per_bin.len() < max_run_on_bins {
+        if first_hold.is_none() && copies.is_some() && !judged.recovers && r.repeats_from.is_none() && r.output_per_bin.len() < max_run_on_bins {
             while r.output_per_bin.len() < max_run_on_bins && r.repeats_from.is_none() {
                 run_bin(world, &mut series, tell, &mut r)?;
             }
@@ -1119,41 +1216,7 @@ pub fn loss_trials(
             (each, judged) = judged_run(world, &r, judged_hold_bins);
         }
         let ran_on_bins = r.output_per_bin.len() - window_bins;
-        // Use adjacent observed counter boundaries only after the ordinary observation and judgment have finished.
-        if !judged.proven && !judged.recovers && !r.counter_order.is_empty() {
-            for (g, (copy, result)) in r.copies.iter().zip(&mut each).enumerate() {
-                if result.recovers {
-                    continue;
-                }
-                if let Some(counter) = &copy.counter {
-                    counter.judge(result, dropped_of(world, &groups[g].1), rates[0], judged_hold_bins, bin_f);
-                }
-            }
-            judged = judged_together(&each, &r.output_per_bin, r.repeats_from, judged_hold_bins);
-        }
-        // an excess has to cost the build nothing: at its expected output from the first window cycle on
-        if matches!(opts.loss, Loss::Excess { .. }) && judged.recovers && judged.recovered_after_bins != Some(0.0) {
-            judged = Judged { recovers: false, recovered_after_bins: None, ..judged };
-        }
-        // judgedWithExports (disturbance-trial.ts 652-665): the bins of the repeat, else the last the build was held to
-        let export_shortfalls: Vec<crate::export::Shortfall> = args
-            .watched_exports
-            .iter()
-            .zip(&r.exports)
-            .filter_map(|(w, bins)| {
-                let judged_bins = match r.repeats_from {
-                    Some(from) => tail(bins, from),
-                    None => &bins[bins.len().saturating_sub(judged_hold_bins)..],
-                };
-                if judged_bins.is_empty() {
-                    return None;
-                }
-                crate::export::shortfall_of_bins(w, judged_bins, bin_f, judged.proven)
-            })
-            .collect();
-        if !export_shortfalls.is_empty() {
-            judged = Judged { recovers: false, recovered_after_bins: None, ..judged };
-        }
+        let (each, judged, export_shortfalls) = settled(world, &r, each, judged, judged_hold_bins);
         let recovers = judged.recovers;
         trials.push(Trial {
             plan_index: index as f64,
@@ -1267,6 +1330,54 @@ mod tests {
         assert!(runs_on(None, late, hold, &[EXACT], &[late_drop[..max].to_vec()]));
         let ran_on = [late_drop.as_slice(), &[9.0; 192]].concat();
         assert!(!restore_judgment(&ran_on, RUN_ON_EXACT_WINDOW_CYCLES as usize).recovers);
+    }
+
+    /// A trial's bins as `run_recovery_window` runs them, from a script of what each bin outputs, then judged as
+    /// `loss_trials` judges them: in the first horizon's hold when it was back in it, else in the full hold
+    fn staged_judgment(h: &Horizons, script: &[f64]) -> (usize, Option<usize>, Judged) {
+        let mut bins: Vec<f64> = vec![];
+        let first = run_recovery_window(
+            &mut bins,
+            h,
+            |b| (b.len(), false),
+            |b| {
+                b.push(script[b.len()]);
+                Ok(())
+            },
+            |b, hold| restore_judgment(b, hold).recovers,
+        )
+        .unwrap();
+        let judged = restore_judgment(&bins, first.unwrap_or(h.hold_bins));
+        (bins.len(), first, judged)
+    }
+
+    #[test]
+    fn a_trial_not_back_in_the_first_horizon_is_judged_as_in_the_full_one() {
+        let staged = horizons_of(1.0, RECOVERY_HOLD_WINDOW_CYCLES, 11616);
+        assert_eq!(staged, Horizons { first: Some((8, 3)), recovery_bins: 40, hold_bins: 8, late_after_bins: 32 });
+        let full = Horizons { first: None, ..staged };
+        assert_eq!(horizons_of(1.0, RECOVERY_HOLD_WINDOW_CYCLES, 1200), full);
+        assert_eq!(horizons_of(13.0, RECOVERY_HOLD_WINDOW_CYCLES, 11520).first, None);
+        assert_eq!(horizons_of(1.0, 3.0, 11616).first, None);
+
+        // back after 9, 10 and 11 bins, as the 80/s battery and electronic-circuit cuts: the first horizon fails, the
+        // full one judges them as it judges them alone
+        for back_after in [9, 10, 11] {
+            let script: Vec<f64> = (0..40).map(|bin| if bin < back_after { 9.0 } else { 10.0 }).collect();
+            let master = staged_judgment(&full, &script);
+            assert_eq!(master.0, 40);
+            assert_eq!(master.2.recovered_after_bins, Some(back_after as f64));
+            assert_eq!(staged_judgment(&staged, &script), master);
+        }
+        // never back: the same failing verdict, after the same 40 bins
+        let never = [10.0, 10.0, 10.0, 9.0].repeat(10);
+        let master = staged_judgment(&full, &never);
+        assert!(!master.2.recovers);
+        assert_eq!(staged_judgment(&staged, &never), master);
+        // back after 4 bins: done in the first horizon's 8 bins, held to its 3
+        let quick: Vec<f64> = (0..40).map(|bin| if bin < 4 { 0.0 } else { 10.0 }).collect();
+        let (bins, first, judged) = staged_judgment(&staged, &quick);
+        assert_eq!((bins, first, judged.recovered_after_bins, judged.ends_in.len()), (8, Some(3), Some(4.0), 3));
     }
 
     fn restore_judgment(bins: &[f64], hold: usize) -> Judged {

@@ -310,6 +310,16 @@ export function recoveryBinsOf(
 }
 
 /**
+ * The bins at the end of an unproven trial that its verdict held to the expected output. With `bin_ticks`, a long bin has a
+ * shorter first horizon (recoveryBinsOf): a trial back in it ends there, held to its `hold_bins`. A trial not back in it runs on
+ * to the full horizon and is judged as without the first, held to the full `hold_bins`.
+ */
+export function heldBinsOf(bins_run: number, window_cycles_per_bin: number, bin_ticks: number): number {
+    const first = recoveryBinsOf(window_cycles_per_bin, undefined, undefined, bin_ticks);
+    return bins_run <= first.recovery_bins ? first.hold_bins : recoveryBinsOf(window_cycles_per_bin).hold_bins;
+}
+
+/**
  * Ticks from a cut to the first tick at or after `elapsed` ticks from it that is a whole number of window cycles from it, within
  * a tick: where the clock stands where it stood at the cut. The window cycle is `bin.ticks / bin.window_cycles` (a subtick
  * clock's p/q), counted in whole numbers so that no rounding moves the tick; for a whole-tick window cycle, the next multiple of it.

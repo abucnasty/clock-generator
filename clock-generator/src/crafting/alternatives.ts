@@ -27,7 +27,7 @@ import { machinesInOrder, traitsOf } from "../entities/traits/traits-of";
 import { Logger, defaultLogger } from "../common/logger";
 import {
     disturbanceTrialsOf, DisturbanceTrialVerdict, lossLabel, lossLimitOf, needsSampledCounterRecovery, recoveredOnSampledCounter,
-    recoveryBinsOf, reportOf, verdictOf, withEveryTrialCounted, withSampledCounterRecovery, type LossOutcome, type SkippedTrial,
+    heldBinsOf, reportOf, verdictOf, withEveryTrialCounted, withSampledCounterRecovery, type LossOutcome, type SkippedTrial,
 } from "./disturbance-trial";
 import { SharedItemDeadlockRisk, sharedItemDeadlockRisks } from "./deadlock-risk";
 import { disturbanceTrialInsight, regionsJoinedInsights, beltPickupNotTestedInsights, chestDrillInsights, ClockInsight, clockInsights, deadlockRiskInsight, dropSpacingInsights, lanesExactlyFullInsights, onePerCopyFeedInsights, assumedCopySpacingInsights, droppedOntoSharedLaneInsights, outputLineNotJudgedInsights, outputLinesInsights, sideLoadedDropInsights, startDependenceInsight, withWakeUpsFromStarts } from "./insights";
@@ -1209,9 +1209,9 @@ export function exactWitnessRecovery(outcome: LossOutcome, period: number): bool
     if (!outcome.recovers || outcome.bin_ticks !== period || outcome.window_cycles_per_bin !== 1
         || outcome.trials.length !== outcome.planned_trials) return false;
     const indexes = new Set(outcome.trials.map(trial => trial.plan_index));
-    const hold = recoveryBinsOf(1, undefined, undefined, period).hold_bins;
     return outcome.trials.every((trial, i) => {
         if (!indexes.has(i) || !trial.recovers || trial.copies_not_judged?.length) return false;
+        const hold = heldBinsOf(trial.output_per_bin.length, 1, period);
         const copies = trial.copies ?? [trial];
         return copies.length > 0 && copies.every(copy => {
             const counter = copy.ends_in_on_the_clock ?? (copies.length === 1 ? trial.ends_in_on_the_clock : undefined);
