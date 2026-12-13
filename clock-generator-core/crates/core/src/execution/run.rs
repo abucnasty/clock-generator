@@ -217,17 +217,8 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
         None | Some("built" | "reversed") => {}
         Some(d) => return Err(format!("run option decider_order {d}: neither built nor reversed")),
     }
-    // the timeline (recording/timeline.rs): a run of one copy; its settle options as `recordSimulationTimeline` gives them
+    // The timeline's settle options as `recordSimulationTimeline` gives them.
     if let Some(t) = o.timeline()? {
-        if input.copies.is_some() {
-            return Err("a run of the copies with timeline_recording (not ported)".into());
-        }
-        if o.window_cycle_ticks.is_some_and(|w| w != t.window_cycle_ticks) {
-            return Err("a timeline_recording window cycle other than the window_cycle_ticks (not ported)".into());
-        }
-        if o.exact_window_cycle.is_some() {
-            return Err("timeline_recording with an exact_window_cycle (not ported)".into());
-        }
         if let Some(n) = t.settle_window_cycles {
             if !(n.fract() == 0.0 && (0.0..=9007199254740991.0).contains(&n)) {
                 return Err(format!("timeline_recording settle_window_cycles {n}: not a whole number (not ported)"));
@@ -961,7 +952,9 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     let mut fuel_levels = (o.fuel_levels == Some(true) && input.members.fuel_levels).then(|| crate::fuel::FuelLevels::of(&world));
     // the timeline (`TimelineRecorder`), made after the stock recorder; it only reads, and samples tick 0 here
     let mut timeline_recorder = match (&timeline, input.members.timeline_recording) {
-        (Some(t), true) => Some(crate::timeline::Timeline::of(&world, &labels, &cold_build.inserters_listed(), t)),
+        (Some(t), true) => Some(crate::timeline::Timeline::of_with_copies(
+            &world, &labels, &cold_build.inserters_listed(), t, copies.is_some(),
+        )),
         _ => None,
     };
     let (mut output_dropped_at_first_tick, mut state_repeat) = (None, None);
@@ -1425,6 +1418,174 @@ mod planner_copies_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    fn timeline_build() -> Value {
+        let mut config: Value = serde_json::from_str(include_str!(
+            "../../../../../clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-120-drill-direct-insert.json"
+        )).unwrap();
+        config.as_object_mut().unwrap().remove("format");
+        config["setpoint"]["copies"] = json!(1);
+        config["setpoint"]["items_per_second"] = json!(20);
+        config["chests"] = json!([{"id": 1, "type": "infinity-chest", "item_filter": []}]);
+        for lane in config["belts"][0]["lanes"].as_array_mut().unwrap() {
+            lane["lane_end"] = json!({"kind": "infinite"});
+        }
+        config["inserters"][0]["overrides"] = json!({"enable_control": {"mode": "ALWAYS"}});
+        config["drills"]["configs"][0]["overrides"] = json!({"enable_control": {"mode": "ALWAYS"}});
+        config
+    }
+
+    fn timeline_run(config: &Value, options: Value, copies: Option<Value>) -> Res<Value> {
+        let data = serde_json::from_str(include_str!(
+            "../../../../../clock-generator/resources/data-filtered.json"
+        )).unwrap();
+        let mut session = crate::session::Session::new(data, RadiusTable::builtin());
+        let members = Members { timeline_recording: true, stock: true, ..Default::default() };
+        let copies = copies.map(|copy| copy.to_string());
+        let output = session.run(&config.to_string(), &options.to_string(), copies.as_deref(), members)?;
+        Ok(serde_json::from_str(&output).unwrap())
+    }
+
+    #[test]
+    fn timeline_whole_exact_cycle_matches_numeric_cycle() {
+        let config = timeline_build();
+        for max_ticks in [0, 240] {
+            let mut options = json!({
+                "cold_start": true, "window_cycle_ticks": 240, "machine_stock": true,
+                "warmup_window_cycles": 2,
+                "timeline_recording": {"window_cycle_ticks": 240, "max_ticks": max_ticks}
+            });
+            let numeric = timeline_run(&config, options.clone(), None).unwrap();
+            options["exact_window_cycle"] = json!({"numerator": 240, "denominator": 1});
+            let exact = timeline_run(&config, options, None).unwrap();
+            assert!(!numeric["stock"].is_null());
+            assert_eq!(exact["timeline_recording"], numeric["timeline_recording"]);
+            assert_eq!(exact["stock"], numeric["stock"]);
+            assert_eq!(exact["fields"]["clock_tick_at_start"], numeric["fields"]["clock_tick_at_start"]);
+        }
+    }
+
+    fn assert_fractional_timeline(numerator: u64, denominator: u64) {
+        let period = numerator as f64 / denominator as f64;
+        let mut config = timeline_build();
+        config["inserters"][0]["overrides"]["enable_control"] = json!({
+            "mode": "CLOCKED", "window_cycle_ticks": period, "ranges": [{"start": 2, "end": 50}]
+        });
+        let mut options = json!({
+            "cold_start": true, "warmup_window_cycles": 0,
+            "exact_window_cycle": {"numerator": numerator, "denominator": denominator},
+            "timeline_recording": {"window_cycle_ticks": period, "settle_window_cycles": 2}
+        });
+        let full = timeline_run(&config, options.clone(), None).unwrap();
+        let recording = &full["timeline_recording"];
+        assert_eq!(recording["end_tick"].as_f64(), Some(period.ceil()));
+        assert_eq!(recording["truncated"], false);
+        assert_eq!(recording["requested_ticks"].as_f64(),
+            Some(period.min(full["loops"]["span"].as_f64().unwrap())));
+        assert_eq!(recording["ticks_before_recording"].as_f64(), Some(period * 2.0));
+
+        options["timeline_recording"]["settle_ticks"] = json!(17);
+        options["timeline_recording"]["max_ticks"] = json!(0);
+        let clipped = timeline_run(&config, options, None).unwrap();
+        let recording = &clipped["timeline_recording"];
+        assert_eq!(recording["end_tick"].as_f64(), Some(0.0));
+        assert_eq!(recording["truncated"], true);
+        assert_eq!(recording["requested_ticks"].as_f64(),
+            Some(period.min(clipped["loops"]["span"].as_f64().unwrap())));
+        assert_eq!(recording["ticks_before_recording"].as_f64(), Some(17.0));
+    }
+
+    #[test]
+    fn timeline_fractional_subtick_cycle() {
+        assert_fractional_timeline(640, 3);
+    }
+
+    #[test]
+    fn timeline_fractional_float_clock_cycle() {
+        assert_fractional_timeline(10_499_999_999, 100_000_000);
+    }
+
+    #[test]
+    fn timeline_retains_exact_cycle_validation() {
+        let config = timeline_build();
+        let mut options = json!({
+            "cold_start": true, "exact_window_cycle": {"numerator": 1280, "denominator": 6},
+            "timeline_recording": {"window_cycle_ticks": 640.0 / 3.0}
+        });
+        assert_eq!(timeline_run(&config, options.clone(), None).unwrap_err(),
+            "an exact_window_cycle that is not whole (its p/q from the ratio, not ported)");
+        options["exact_window_cycle"] = json!({"numerator": 640, "denominator": 3});
+        options["window_cycle_ticks"] = json!(240);
+        assert_eq!(timeline_run(&config, options, None).unwrap_err(),
+            "an exact_window_cycle other than the window_cycle_ticks (not ported)");
+    }
+
+    fn timeline_entity_ids(output: &Value) -> Vec<&str> {
+        output["timeline_recording"]["entities"].as_array().unwrap().iter()
+            .map(|entity| entity[0].as_str().unwrap()).collect()
+    }
+
+    #[test]
+    fn timeline_whole_and_partial_copies_are_copy_major() {
+        let mut config = timeline_build();
+        config["setpoint"]["copies"] = json!(3);
+        let options = json!({
+            "cold_start": true, "warmup_window_cycles": 0, "build_copies": 3,
+            "timeline_recording": {"window_cycle_ticks": 480}
+        });
+        let copies = json!({"rows": [], "copies": {"later": ["whole", ["machine:1", "chest:1", "drill:1"]]}});
+        let output = timeline_run(&config, options, Some(copies)).unwrap();
+        assert_eq!(timeline_entity_ids(&output), [
+            "machine:1", "chest:1", "inserter:1", "drill:1",
+            "machine:100001", "chest:100001", "inserter:100001", "drill:100001",
+            "machine:200001", "chest:200001", "drill:200001",
+        ]);
+
+        let events = output["timeline_recording"]["events"].as_array().unwrap();
+        let mut groups = events.chunk_by(|a, b| a[2] == b[2]);
+        let mixed = groups.find(|group| {
+            group.iter().any(|event| event[0] == "inserter:1") &&
+                group.iter().any(|event| event[0] == "machine:100001")
+        }).expect("a tick with both copy 0 inserter and copy 1 machine events");
+        let entities = timeline_entity_ids(&output);
+        let order = |event: &Value| entities.iter().position(|id| event[0] == *id).unwrap();
+        assert!(mixed.windows(2).all(|pair| order(&pair[0]) <= order(&pair[1])), "{mixed:?}");
+    }
+
+    #[test]
+    fn timeline_single_copy_preserves_kind_order_with_a_large_entity_id() {
+        let mut config = timeline_build();
+        config["machines"][0]["id"] = json!(100_001);
+        config["inserters"][0]["source"]["id"] = json!(100_001);
+        config["drills"]["configs"][0]["target"]["id"] = json!(100_001);
+        let options = json!({
+            "cold_start": true, "warmup_window_cycles": 0,
+            "timeline_recording": {"window_cycle_ticks": 480}
+        });
+        let output = timeline_run(&config, options, None).unwrap();
+        assert_eq!(timeline_entity_ids(&output), ["machine:100001", "chest:1", "inserter:1", "drill:1"]);
+        let events = output["timeline_recording"]["events"].as_array().unwrap();
+        assert!(events.chunk_by(|a, b| a[2] == b[2]).any(|group| {
+            group.iter().any(|event| event[0] == "machine:100001") &&
+                group.iter().any(|event| event[0] == "inserter:1")
+        }), "the copies fixture must exercise same-tick events across kinds");
+    }
+
+    #[test]
+    fn timeline_uses_the_run_cycle_for_warmup_and_span() {
+        let options = json!({
+            "cold_start": true, "window_cycle_ticks": 240, "warmup_window_cycles": 0,
+            "timeline_recording": {"window_cycle_ticks": 120, "settle_window_cycles": 3}
+        });
+        let output = timeline_run(&timeline_build(), options, None).unwrap();
+        let recording = &output["timeline_recording"];
+        assert_eq!(output["loops"]["warm_up"], 720);
+        assert_eq!(output["loops"]["span"], 240);
+        assert_eq!(recording["ticks_before_recording"].as_f64(), Some(720.0));
+        assert_eq!(recording["requested_ticks"].as_f64(), Some(240.0));
+        assert_eq!(recording["end_tick"].as_f64(), Some(240.0));
+    }
 
     #[test]
     fn phase_crossings_measure_local_ticks_after_fill() {

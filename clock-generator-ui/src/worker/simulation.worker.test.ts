@@ -18,7 +18,9 @@ import { REFUSED_CONFIG_ERRORS, refusedConfigOf, type EngineAnswers, type Engine
 import { readConfigFile, readSavedBuild, readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import { createDefaultConfig, laneFieldUpdate, type ConfigFormData } from '../utils/configForm/formData';
-import { removeInserter, updateInserter } from '../utils/configForm/edits';
+import { removeInserter, updateInserter, updateSetpoint } from '../utils/configForm/edits';
+import { applyPaste } from '../utils/pastePreview';
+import { targetToFill } from '../utils/pasteTarget';
 import { effectiveInserterStackSize } from '../utils/inserterMetadata';
 import { withPhysicalBendLine, withPickupType } from '../utils/pickupGeometry';
 import { decodeShareLink, encodeShareLink, readShareHash } from '../utils/shareLink';
@@ -36,6 +38,70 @@ let posted: WorkerResponse[];
 /** Hands the worker a request and gives the last response it posted */
 let send: (data: WorkerRequest) => Promise<WorkerResponse>;
 const SHARED_PLAN = 'the five-copy military plan';
+
+// The pasted supercapacitor blueprint, split into lines for the source file.
+const supercapacitorPaste =
+    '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';
+
+it('records clock and plan timelines for the pasted supercapacitor build at 960/11', async () => {
+    const all = templateOf('all-finite-research')!;
+    const research = { profile: all.name, template: all.id, bonuses: all.bonuses };
+    const pasted = await ask({ kind: 'pasted-blueprint', text: supercapacitorPaste, inputs: { research, answers: {} } });
+    if (pasted.kind !== 'build' || !Option.isSome(pasted.suggested_target)) throw new Error('The paste did not yield a target build.');
+    const selections = { machines: true, drills: true, inserters: true, belts: true, chests: true, target: true };
+    const form = applyPaste(createDefaultConfig(), pasted, selections, targetToFill(pasted.suggested_target.value),
+        { research: pasted.research, copy_offset: pasted.copy_offset });
+    const config = formDataToConfig(updateSetpoint(form, 'items_per_second', { numerator: 960, denominator: 11 }));
+    expect(config.setpoint).toMatchObject({ item: 'supercapacitor', copies: 1, items_per_second: { numerator: 960, denominator: 11 } });
+    expect(config.output_lines).toBeDefined();
+    expect(config.fluid_topology).toBeDefined();
+
+    for (const mode of ['clock', 'plan'] as const) {
+        const window_cycle_ticks = 10648;
+        const recording = await ask({ kind: 'timeline-recording', request: {
+            config, mode, window_cycle_ticks, terminal_swing_count: 1, windows: {},
+        } });
+        expect(recording).toMatchObject({ mode, window_cycle_ticks, end_tick: window_cycle_ticks, truncated: false });
+        expect(recording.entities.filter(entity => entity.type === 'machine')).toHaveLength(7);
+        expect(recording.events.some(event => event.kind === 'craft-complete')).toBe(true);
+    }
+});
 
 describe('Check for a blacklisted steel chest feeder', () => {
     const blacklisted = (filters: string[]) => {

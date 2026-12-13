@@ -5,6 +5,7 @@ import { TestConfigPaths } from '../../tests/configs/paths';
 import type { Config } from '../config';
 import { SIMULATION_BUDGET_TICKS, runBuild, trialRunOf } from './plan/unclocked-run';
 import { recordSimulationTimeline } from './record-timeline';
+import { runClockOnBuild } from './trial';
 import { quiet } from './generate-blueprint-test-helpers';
 import { expandStateTransitionHistory } from './sequence/compact-history';
 
@@ -12,6 +13,33 @@ let config: Config;
 beforeAll(async () => { config = await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_330); });
 
 describe('optional timeline observer', () => {
+    it.each([
+        { numerator: 10648, denominator: 1, max_ticks: 0 },
+        { numerator: 640, denominator: 3, max_ticks: 214 },
+    ])('records an exact clock period of $numerator/$denominator ticks', ({ numerator, denominator, max_ticks }) => {
+        const window_cycle_ticks = numerator / denominator;
+        const run = runClockOnBuild(config, new Map(), { numerator, denominator }, quiet, {
+            warmup_window_cycles: 0,
+            timeline_recording: { window_cycle_ticks, max_ticks },
+        });
+        expect(run.timeline_recording).toMatchObject({
+            window_cycle_ticks,
+            end_tick: Math.min(max_ticks, Math.ceil(window_cycle_ticks)),
+            requested_ticks: window_cycle_ticks,
+            truncated: max_ticks === 0,
+        });
+    });
+
+    it('uses the clock period for the span and reports the timeline period', () => {
+        const run = runClockOnBuild(config, new Map(), 240, quiet, {
+            warmup_window_cycles: 0,
+            timeline_recording: { window_cycle_ticks: 120, settle_window_cycles: 2 },
+        });
+        expect(run.timeline_recording).toMatchObject({
+            window_cycle_ticks: 120, requested_ticks: 240, end_tick: 240, ticks_before_recording: 480,
+        });
+    });
+
     it('rejects an exact clock tick outside the existing warm-up budget instead of silently replaying an earlier tick', () => {
         const window_cycle_ticks = Math.floor(SIMULATION_BUDGET_TICKS / 2) + 1;
         // Below the absolute ceiling but past the one whole window cycle the existing budget permits.

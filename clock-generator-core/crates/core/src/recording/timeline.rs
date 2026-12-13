@@ -125,8 +125,7 @@ struct Event {
 
 /// The recorder (`TimelineRecorder`)
 pub struct Timeline {
-    /// Each entity with a signal or a counter, in the registry's order (machines, chests, inserters, drills): its id and
-    /// its signals
+    /// The id and signals of each entity in registry order: machines, chests, inserters, then drills within each copy.
     entities: Vec<(String, Vec<Signal>)>,
     counters: Vec<Counter>,
     events: Vec<Event>,
@@ -179,57 +178,92 @@ fn counted(world: &World, c: Count) -> f64 {
 }
 
 impl Timeline {
-    /// Made where TypeScript makes it (unclocked-run.ts 1574-1576), before the span's first tick; it samples tick 0.
-    /// `inserters_listed`: the World's inserters in the config's order (the registry's)
+    /// A single build's timeline. Its entity numbers are unrestricted by the copy stride.
     pub fn of(world: &World, labels: &crate::config::Labels, inserters_listed: &[usize], o: &Options) -> Timeline {
+        Self::of_with_copies(world, labels, inserters_listed, o, false)
+    }
+
+    /// Samples tick 0 before the span's first tick. `inserters_listed` gives the World indices in config order.
+    pub fn of_with_copies(
+        world: &World,
+        labels: &crate::config::Labels,
+        inserters_listed: &[usize],
+        o: &Options,
+        has_copies: bool,
+    ) -> Timeline {
         let mut entities: Vec<(String, Vec<Signal>)> = Vec::new();
         let mut counters = Vec::new();
         let signal = |id: String, read: Read| Signal { id, read, ticks: Vec::new(), values: Vec::new() };
         let name = |item: Item| world.items[item].clone();
-        for (m, machine) in world.machines.iter().enumerate() {
-            let e = entities.len();
-            let mut signals = Vec::new();
-            for input in &machine.inputs {
-                let kind = if input.self_kept { InvKind::SelfIngredients } else { InvKind::Inventory };
-                signals.push(signal(format!("input:{}", name(input.item)), Read::Input(m, kind, input.item)));
+        let copy_of = |id: &str| {
+            if !has_copies {
+                return 0;
             }
-            for &(item, _) in &machine.results {
-                signals.push(signal(format!("output:{}", name(item)), Read::Output(m, item)));
+            let (_, number) = id.split_once(':').expect("an entity id has a kind and a number");
+            number.parse::<u64>().expect("a copy's entity has a numeric id") / crate::copies::COPY_NUMBER_STRIDE
+        };
+        let mut machines = world.machines.iter().enumerate()
+            .map(|(m, machine)| (copy_of(&labels.machines[m]), m, machine)).peekable();
+        let mut containers = labels.containers.iter().enumerate()
+            .map(|(c, chest)| (copy_of(&chest.0), c, chest)).peekable();
+        let mut inserters = inserters_listed.iter()
+            .map(|&k| (copy_of(&labels.inserters[k].0), k)).peekable();
+        let mut drills = world.drills.iter().enumerate()
+            .map(|(d, drill)| (copy_of(&labels.drills[d]), d, drill)).peekable();
+
+        // Each list is already in copy order. Register the next copy's entities in kind order,
+        // including its counters, which determine the order of simultaneous events.
+        while let Some(copy) = [
+            machines.peek().map(|entity| entity.0),
+            containers.peek().map(|entity| entity.0),
+            inserters.peek().map(|entity| entity.0),
+            drills.peek().map(|entity| entity.0),
+        ].into_iter().flatten().min() {
+            while let Some((_, m, machine)) = machines.next_if(|entity| entity.0 == copy) {
+                let e = entities.len();
+                let mut signals = Vec::new();
+                for input in &machine.inputs {
+                    let kind = if input.self_kept { InvKind::SelfIngredients } else { InvKind::Inventory };
+                    signals.push(signal(format!("input:{}", name(input.item)), Read::Input(m, kind, input.item)));
+                }
+                for &(item, _) in &machine.results {
+                    signals.push(signal(format!("output:{}", name(item)), Read::Output(m, item)));
+                }
+                signals.push(signal("state".into(), Read::MachineState(m)));
+                signals.push(signal("craft".into(), Read::Craft(m)));
+                signals.push(signal("bonus".into(), Read::Bonus(m)));
+                signals.push(signal("produced".into(), Read::Produced(m, machine.total_crafted)));
+                signals.push(signal("pending".into(), Read::Pending(m)));
+                if let Some(b) = &machine.burner {
+                    signals.push(signal("fuel".into(), Read::Fuel(m, b.fuel_item)));
+                    signals.push(signal("burning".into(), Read::Burning(m)));
+                }
+                for count in [Count::CraftsStarted(m), Count::CraftCount(m), Count::Payouts(m), Count::Produced(m)] {
+                    counters.push(Counter { count, entity: e, before: counted(world, count) });
+                }
+                entities.push((labels.machines[m].clone(), signals));
             }
-            signals.push(signal("state".into(), Read::MachineState(m)));
-            signals.push(signal("craft".into(), Read::Craft(m)));
-            signals.push(signal("bonus".into(), Read::Bonus(m)));
-            signals.push(signal("produced".into(), Read::Produced(m, machine.total_crafted)));
-            signals.push(signal("pending".into(), Read::Pending(m)));
-            if let Some(b) = &machine.burner {
-                signals.push(signal("fuel".into(), Read::Fuel(m, b.fuel_item)));
-                signals.push(signal("burning".into(), Read::Burning(m)));
+            while let Some((_, c, (id, items))) = containers.next_if(|entity| entity.0 == copy) {
+                let signals = items.iter().map(|&item| signal(format!("stock:{}", name(item)), Read::Stock(c, item))).collect();
+                entities.push((id.clone(), signals));
             }
-            for count in [Count::CraftsStarted(m), Count::CraftCount(m), Count::Payouts(m), Count::Produced(m)] {
-                counters.push(Counter { count, entity: e, before: counted(world, count) });
+            while let Some((_, k)) = inserters.next_if(|entity| entity.0 == copy) {
+                let e = entities.len();
+                let signals = vec![
+                    signal("state".into(), Read::InserterState(k)),
+                    signal("enabled".into(), Read::Enabled(k)),
+                    signal("hand".into(), Read::Hand(k)),
+                    signal("hand-item".into(), Read::HandItem(k)),
+                ];
+                for count in [Count::PickedUp(k), Count::Dropped(k)] {
+                    counters.push(Counter { count, entity: e, before: counted(world, count) });
+                }
+                entities.push((labels.inserters[k].0.clone(), signals));
             }
-            entities.push((labels.machines[m].clone(), signals));
-        }
-        for (c, (id, items)) in labels.containers.iter().enumerate() {
-            let signals = items.iter().map(|&item| signal(format!("stock:{}", name(item)), Read::Stock(c, item))).collect();
-            entities.push((id.clone(), signals));
-        }
-        for &k in inserters_listed {
-            let e = entities.len();
-            let signals = vec![
-                signal("state".into(), Read::InserterState(k)),
-                signal("enabled".into(), Read::Enabled(k)),
-                signal("hand".into(), Read::Hand(k)),
-                signal("hand-item".into(), Read::HandItem(k)),
-            ];
-            for count in [Count::PickedUp(k), Count::Dropped(k)] {
-                counters.push(Counter { count, entity: e, before: counted(world, count) });
+            while let Some((_, d, drill)) = drills.next_if(|entity| entity.0 == copy) {
+                let signals = vec![signal("state".into(), Read::DrillState(d)), signal("buffer".into(), Read::DrillBuffer(d, drill.item))];
+                entities.push((labels.drills[d].clone(), signals));
             }
-            entities.push((labels.inserters[k].0.clone(), signals));
-        }
-        for (d, drill) in world.drills.iter().enumerate() {
-            let signals = vec![signal("state".into(), Read::DrillState(d)), signal("buffer".into(), Read::DrillBuffer(d, drill.item))];
-            entities.push((labels.drills[d].clone(), signals));
         }
         let reads = entities.iter().map(|(_, s)| s.len()).sum::<usize>() as f64;
         let mut timeline = Timeline {
