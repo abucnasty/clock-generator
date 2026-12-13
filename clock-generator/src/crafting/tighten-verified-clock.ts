@@ -321,7 +321,7 @@ export function screenTightening(baseline: SerializableClockWindows, groups: rea
     baseline_cost: number, screen: (windows: SerializableClockWindows, below: number) => number | null): SerializableClockWindows[] {
     let best = baseline;
     let cost = baseline_cost;
-    const checkpoints: SerializableClockWindows[] = [];
+    const checkpoints: { windows: SerializableClockWindows; cost: number }[] = [];
     let first_single: SerializableClockWindows | undefined;
     const seen = new Set<string>();
     const tryGroups = (edits: readonly TighteningGroupProposal[], depth: number): boolean => {
@@ -339,7 +339,7 @@ export function screenTightening(baseline: SerializableClockWindows, groups: rea
         if (found === null || found >= cost) return false;
         best = candidate;
         cost = found;
-        checkpoints.push(candidate);
+        checkpoints.push({ windows: candidate, cost });
         if (edits.length === 1) first_single ??= candidate;
         return true;
     };
@@ -354,12 +354,21 @@ export function screenTightening(baseline: SerializableClockWindows, groups: rea
         }
         return improved;
     };
-    if (groups.length > 1 && groups.every(group => group.cands.length > 0)) tryGroups(groups, 0);
+    let joint: (typeof checkpoints)[number] | undefined;
+    if (groups.length > 1 && groups.every(group => group.cands.length > 0) && tryGroups(groups, 0)) {
+        // Keep independent edits available for confirmation even when the combined edit screens well.
+        joint = checkpoints.pop();
+        best = baseline;
+        cost = baseline_cost;
+    }
     const improved = sweep(groups);
     const fallback = groups.flatMap(group => improved.has(group) ? [] : group.fallback ?? []);
     const improved_fallback = sweep(fallback);
     sweep(fallback.flatMap(group => improved_fallback.has(group) ? [] : group.fallback ?? []));
-    return [...new Set([checkpoints.at(-1), checkpoints.at(-2), first_single ?? checkpoints[0]])]
+    const ranked = checkpoints.slice(-2).reverse();
+    if (joint !== undefined) ranked.push(joint);
+    ranked.sort((a, b) => a.cost - b.cost);
+    return [...new Set([ranked[0]?.windows, ranked[1]?.windows, first_single ?? joint?.windows])]
         .filter(checkpoint => checkpoint !== undefined);
 }
 

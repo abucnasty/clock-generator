@@ -146,6 +146,16 @@ it("returns distinct confirmation checkpoints newest first with a first single-g
     expect(checkpoints.map(windows => Object.keys(windows).length)).toEqual([3, 2, 1]);
 });
 
+it("keeps an independent group that ties a combined edit for confirmation", () => {
+    const ranges = [{ start: 0, end: 1 }];
+    const groups = [
+        { ids: ["inserter:1"], cands: [ranges] },
+        { ids: ["inserter:2"], cands: [ranges] },
+    ];
+    const checkpoints = screenTightening({}, groups, 10, windows => windows["inserter:2"] === undefined ? null : 5);
+    expect(checkpoints).toEqual([{ "inserter:2": ranges }, { "inserter:1": ranges, "inserter:2": ranges }]);
+});
+
 it("tightens only the edges that moved when proving the zero-wake margin", () => {
     const baseline = { "inserter:1": [{ start: 2, end: 9 }, { start: 12, end: 19 }, { start: 22, end: 30 }] };
     const edited = { "inserter:1": [{ start: 4, end: 9 }, { start: 12, end: 18 }, { start: 23, end: 29 }] };

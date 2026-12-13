@@ -97,7 +97,8 @@ it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, 
 it.each([
     [ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, 0],
     [ConfigPaths.AUTOMATION_SCIENCE_240, 70],
-])("holds the belt closing-edge gate on %s", async (file, expected) => {
+    [ConfigPaths.ELECTRIC_FURNACE_20, 37.5],
+])("preserves verified wake-up counts on %s", async (file, expected) => {
     const config = await loadConfigFromFile(file);
     const generated = generateClockAlternatives(config, options);
     const selected = generated.alternatives[generated.selected_index];
