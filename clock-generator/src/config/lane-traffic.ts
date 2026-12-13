@@ -35,11 +35,6 @@ export class LaneTraffic {
         return true;
     }
 
-    /** Whether a stack put down at the spot in this tick would find room (`tryPlace` without placing it) */
-    public hasRoom(tick: number, spot_ticks: number): boolean {
-        return this.landingAt(tick, spot_ticks) !== null;
-    }
-
     /** Where a stack put down at the spot in this tick lands, null where there is no room for it */
     private landingAt(tick: number, spot_ticks: number): number | null {
         this.registerSpot(spot_ticks);

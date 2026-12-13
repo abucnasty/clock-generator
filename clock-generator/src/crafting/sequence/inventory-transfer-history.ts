@@ -2,7 +2,6 @@ import { computeSimulationMode, SimulationMode } from "./simulation-mode";
 import { InventoryTransfer } from "./inventory-transfer";
 import { Duration, MapExtended, OpenRange } from "../../data-types";
 import { assertIsMachine, Entity, EntityId, Inserter, ReadableEntityRegistry } from "../../entities";
-import { Logger, defaultLogger } from "../../common/logger";
 import { EntityTransferCount, EntityTransferCountMap } from "./cycle/swing-counts";
 
 export class InventoryTransferHistory extends MapExtended<EntityId, InventoryTransfer[]> {
@@ -23,14 +22,6 @@ export class InventoryTransferHistory extends MapExtended<EntityId, InventoryTra
         const result = new InventoryTransferHistory(deduplicated);
         result.merged_entities = merged_entities;
         return result;
-    }
-
-    public static offsetHistory(
-        history: InventoryTransferHistory,
-        offset: number
-    ): InventoryTransferHistory {
-        const offset_transfers = offsetInventoryTransfers(history.getAllTransfers(), offset);
-        return new InventoryTransferHistory(offset_transfers);
     }
 
     public static trimEndsToAvoidBackSwingWakeLists(
@@ -108,11 +99,6 @@ export class InventoryTransferHistory extends MapExtended<EntityId, InventoryTra
         return new InventoryTransferHistory(trimmed);
     }
 
-    public static print(history: InventoryTransferHistory, logger: Logger = defaultLogger, relative_tick_mod: number = 0): void {
-        printInventoryTransfers(history, logger, relative_tick_mod);
-    }
-
-
     constructor(
         transfers: Map<EntityId, InventoryTransfer[]> = new Map()
     ) {
@@ -127,20 +113,6 @@ export class InventoryTransferHistory extends MapExtended<EntityId, InventoryTra
 
     /** Ticks the tick provider was moved back by when the recorded run started, i.e. how long the warm up ran */
     public ticks_before_run = 0;
-
-    /** A tick read before the recorded run started, as a (negative) tick of the run */
-    public tickBeforeRun(tick: number): number {
-        return tick - this.ticks_before_run;
-    }
-
-    public recordTransfer(entity_id: EntityId, transfer: InventoryTransfer): void {
-        if (!this.recording) {
-            return;
-        }
-        const transfer_list = this.get(entity_id) ?? [];
-        transfer_list.push(transfer);
-        this.set(entity_id, transfer_list);
-    }
 
     public getAllTransfers(): ReadonlyMap<EntityId, InventoryTransfer[]> {
         const copy = new Map();
@@ -206,28 +178,6 @@ function mergeOverlappingRanges(original: ReadonlyMap<EntityId, InventoryTransfe
     return result
 }
 
-function offsetInventoryTransfers(
-    original: ReadonlyMap<EntityId, InventoryTransfer[]>,
-    offset: number
-): Map<EntityId, InventoryTransfer[]> {
-    const result: Map<EntityId, InventoryTransfer[]> = new Map();
-
-    original.forEach((ranges, entityId) => {
-        const offset_ranges: InventoryTransfer[] = ranges.map(it => {
-            return {
-                item_name: it.item_name,
-                tick_range: OpenRange.from(
-                    it.tick_range.start_inclusive + offset,
-                    it.tick_range.end_inclusive + offset
-                ),
-                amount: it.amount,
-            }
-        })
-        result.set(entityId, offset_ranges)
-    })
-    return result;
-}
-
 function correctNegativeOffsets(original: ReadonlyMap<EntityId, InventoryTransfer[]>): Map<EntityId, InventoryTransfer[]> {
     const result: Map<EntityId, InventoryTransfer[]> = new Map();
 
@@ -253,33 +203,6 @@ function correctNegativeOffsets(original: ReadonlyMap<EntityId, InventoryTransfe
         result.set(entityId, corrected_ranges)
     })
     return result;
-}
-
-function printInventoryTransfers(
-    history: InventoryTransferHistory,
-    logger: Logger = defaultLogger,
-    relative_tick_mod: number = 0
-): void {
-    Array.from(history.entries_array())
-        .sort(([entity_id, transfers], [entity_id2, transfers2]) => transfers[0]?.tick_range.start_inclusive - transfers2[0]?.tick_range.start_inclusive)
-        .forEach(([entity_id, transfers]) => {
-            logger.log(`Transfer Ranges for ${entity_id}`);
-            transfers
-                .sort((a, b) => a.tick_range.start_inclusive - b.tick_range.start_inclusive)
-                .forEach((transfer) => {
-                    const start_inclusive = transfer.tick_range.start_inclusive;
-                    const end_inclusive = transfer.tick_range.end_inclusive;
-                    const amount = transfer.amount;
-                    if (relative_tick_mod > 0) {
-                        const start_mod = start_inclusive % relative_tick_mod;
-                        const end_mod = end_inclusive % relative_tick_mod;
-                        
-                        logger.log(`- [${start_inclusive} - ${end_inclusive}](${start_mod} - ${end_mod}) (${transfer.tick_range.duration().ticks} ticks) ${transfer.item_name} x${amount}`);
-                        return;
-                    }
-                    logger.log(`- [${start_inclusive} - ${end_inclusive}] (${transfer.tick_range.duration().ticks} ticks) ${transfer.item_name} x${amount}`);
-                })
-        })
 }
 
 /**
