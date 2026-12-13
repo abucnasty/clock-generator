@@ -58,6 +58,7 @@ export function beltOutputOf(config: Config) {
         }
     })();
     const routed_ends = routed === null ? new Map<string, string[]>() : endsOfDrops(routed);
+    const terminals = new Map(routed?.line.terminal_lanes.map(lane => [lane.line, lane] as const));
     const possible_replacement = new Set(outputInserterIdsOf(config));
     const picked_belts = new Set(config.inserters.filter(arm => arm.source.type === "belt").map(arm => arm.source.id));
     const unfixed_belts = new Set(config.inserters.flatMap(({ sink }) =>
@@ -78,10 +79,22 @@ export function beltOutputOf(config: Config) {
 
         let lanes: OutputLane[] = [];
         const copy = outputLineDropKey(id, 1);
+        const stated = routed?.local && max_stack > 1;
+        if (stated && routed.one_copy && config.setpoint.copies === 1 && item === config.setpoint.item
+            && drops.length > 0 && !picked_belts.has(belt.id)) {
+            lanes = (routed_ends.get(copy) ?? []).flatMap(key => {
+                const terminal = terminals.get(key);
+                if (terminal === undefined) return [];
+                const end_belt = config.belts.find(row => row.id === terminal.belt)!;
+                const end = routed.line.layout.lines.find(row => row.id === key)?.end;
+                return [{ key: `terminal:${key}`, belt: terminal.belt, lane: terminal.lane as 1 | 2,
+                    speed: beltSpeedOf(end_belt.type), stack: end === "shut" ? 0 : Math.min(laneStackFor(end_belt, terminal.lane), max_stack) }];
+            });
+        }
         // A one-copy legacy run skips the entire installation if it names a later copy. A skipped or unlisted
         // arm has its original route. Imported components may fall back at installation, so include a local
         // alternative wherever preflight alone cannot establish a shared terminal.
-        if (routed?.one_copy && config.setpoint.copies === 1 && item === config.setpoint.item
+        if (!stated && routed?.one_copy && config.setpoint.copies === 1 && item === config.setpoint.item
             && drops.length > 0 && !picked_belts.has(belt.id)) {
             lanes = (routed_ends.get(copy) ?? []).map(key => ({
                 key: `output:${key}`, speed: BeltSpeed.TURBO_TRANSPORT_BELT, belt: belt.id,

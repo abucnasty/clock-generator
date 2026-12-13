@@ -10,6 +10,7 @@ import { TimingResults } from './timing/TimingResults';
 import { DetailsPanel } from './DetailsPanel';
 import { FlowReplay } from './FlowReplay';
 import { ReactFlowProvider } from '@xyflow/react';
+import { buildValidationIssues } from '../utils/buildValidation';
 import type { Advisory } from '../utils/advisory';
 import { AdvisoryLine } from './AdvisoryLine';
 import { BlueprintNotes } from './BlueprintImportPanel';
@@ -112,6 +113,18 @@ describe('the Diagram', () => {
 
 describe('the Build check', () => {
     const sideLoaded: Advisory = { kind: 'side-loaded-drop', drops: [{ inserter_id: 2, tiles: 2 }, { inserter_id: 3, tiles: 2 }] } as Advisory;
+
+    it('renders a fallback reason without a side-load drawing', async () => {
+        const reason = 'The underground hood shuts lane 1. No item passes.';
+        const issues = buildValidationIssues({ fieldProblems: [], coverage: [], chestIssues: [], machines: [], chests: [], inserters: [], coverageText: () => "",
+            outputLineFallbacks: [{ inserter: 2, copy: 1, reason }] });
+        const advice = issues.find(issue => issue.advisory?.kind === 'output-line-fallback')?.advisory;
+        expect(advice).toBeDefined();
+        const { user } = show(<AdvisoryLine advisory={advice!} severity="info" inserters={ROWS} machines={[machine()]} />);
+        await user.click(screen.getByRole('button', { name: /Details/ }));
+        expect(screen.getByText(reason)).toBeDefined();
+        expect(screen.queryByRole('img', { name: /side-load/i })).toBeNull();
+    });
 
     it('draws a mixed group in the side-load drawing with its own kinds and pips, and the other inserters as a schematic mark', async () => {
         const { user } = show(<AdvisoryLine advisory={sideLoaded} severity="info" inserters={ROWS} machines={[machine()]} />);

@@ -89,7 +89,7 @@ describe("the output lines' evidence read over a window", () => {
 
     it("fills the misses of the keys judged missed with each key's own first wait in the window, never another inserter's", () => {
         const misses = outputLinesEvidenceOf(member, [0, 500], { section, missed: [{ inserter: 2, copy: 1 }, { inserter: 4, copy: 1 }] }).misses;
-        expect(misses).toEqual([{ inserter: 2, copy: 1, join: end, tick: 104 }, { inserter: 4, copy: 1, join: null, tick: null }]);
+        expect(misses).toEqual([{ inserter: 2, copy: 1, belt: 2, lane: 1, join: end, tick: 104 }, { inserter: 4, copy: 1, belt: 2, lane: 1, join: null, tick: null }]);
         expect(outputLinesEvidenceOf(member, [0, 500], { section, missed: [] }).misses).toEqual([]);
     });
 });

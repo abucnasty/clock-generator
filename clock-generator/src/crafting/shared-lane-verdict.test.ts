@@ -479,6 +479,12 @@ describe("the text of a loss on a lane the copies share", () => {
         expect(describeSharedLaneLoss(join)).toBe("The side belt of copy 2 from the entry is full at its join onto the output belt. "
             + "Its output inserter waits for room in 84 of its 336 swings in 65 window cycles.");
     });
+
+    it("uses the singular when an inserter misses one swing on the output lines", () => {
+        const join = { ...loss, join_full: { held_hands: 1, hands: 63, target_swings: 64 },
+            output_line: { inserter: 1, copy: 2, belt: 1, lane: 1, join: null, tick: null } };
+        expect(describeSharedLaneLoss(join)).toBe("Inserter 1 of copy 2 misses 1 swing on lane 1 of belt 1. 1 hand waits for room.");
+    });
 });
 
 /** The judgement as a result reads it: without the facts it keeps for the maker log */

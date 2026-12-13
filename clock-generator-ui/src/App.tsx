@@ -97,7 +97,7 @@ import { nextStepOf } from './utils/nextStep';
 import { itemName, nameIdsInText, nameQualifiedItemsInText, recipeName, type GameNames } from './utils/gameNames';
 import { GameNamesContext, SearchOnlyRecipesContext } from './hooks/useGameNames';
 import { CraftingMachinesContext } from './hooks/useCraftingMachines';
-import type { CraftingMachineData } from './worker/types';
+import type { CraftingMachineData, LiveCoverage } from './worker/types';
 import { RuleTimingContext } from './components/RuleTimingContext';
 import { ruleTimingOf, type RuleTiming } from './utils/ruleTiming';
 import type { ConfigFormData, EntityKind } from './utils/configForm/formData';
@@ -155,6 +155,17 @@ function PageProviders({ gameNames, searchOnlyRecipes, craftingMachines, ruleTim
     );
 }
 
+
+/** The Build check starts a new coverage query when Apply changes the output section. */
+function LiveBuildCoverage({ config, ready, onCoverage }: {
+    config: Config;
+    ready: boolean;
+    onCoverage: (coverage: LiveCoverage | null) => void;
+}) {
+    const coverage = useInserterValidation(config, ready);
+    useEffect(() => onCoverage(coverage), [coverage, onCoverage]);
+    return null;
+}
 
 function App() {
     const {
@@ -369,8 +380,11 @@ function App() {
     }, [captureBuildMutation, offerUndo, setConfig]);
     const [changelogOpen, setChangelogOpen] = useState(false);
 
-    // null until the engine has looked for missing inserters; until then the check catches them
-    const checkedCoverage = useInserterValidation(engineConfig, isInitialized);
+    const configKey = useMemo(() => configKeyOf(engineConfig), [engineConfig]);
+    const outputLinesKey = useMemo(() => JSON.stringify(engineConfig.output_lines), [engineConfig.output_lines]);
+    const [liveCoverage, setLiveCoverage] = useState<{ key: string; value: LiveCoverage | null } | null>(null);
+    const onCoverage = useCallback((value: LiveCoverage | null) => setLiveCoverage({ key: configKey, value }), [configKey]);
+    const checkedCoverage = liveCoverage?.key === configKey ? liveCoverage.value : null;
     const { transfers: outputTransfers, generationIssues: outputGenerationIssues, updating: outputTransfersLoading } = useOutputTransfers(engineConfig, isInitialized);
     // asked only while the Layout view or the install dialog is open: they are the ones that tint the regions
     const [installOpen, setInstallOpen] = useState(false);
@@ -401,7 +415,6 @@ function App() {
     }, [itemNames, resourceNames, gameNames]);
 
     // the clocks on screen are for the build as it was when Generate was pressed
-    const configKey = useMemo(() => configKeyOf(engineConfig), [engineConfig]);
     const resultsAreStale = isStale(generatedFor, configKey);
     const staleFor = resultsAreStale ? generatedFor : null;
     // what changed since the clocks on screen were made, for the stale banner and the Copy-old dialog
@@ -605,6 +618,7 @@ function App() {
                     target: { kind: 'machine-result-target', machineId: issue.machine_id } as FocusTarget }))),
         coverage: checkedCoverage?.issues ?? [], scopeRefusal: checkedCoverage?.refusal, scopeRefusalInserters: checkedCoverage?.refusal_inserters, pickupsNotTested: checkedCoverage?.pickupsNotTested,
         laneSharedByCopies: checkedCoverage?.laneSharedByCopies, laneSharedByCopiesInserters: checkedCoverage?.laneSharedByCopiesInserters, sideLoadedDrops: checkedCoverage?.sideLoadedDrops,
+        outputLineFallbacks: checkedCoverage?.outputLineFallbacks,
         lanesExactlyFull: checkedCoverage?.lanesExactlyFull, lanesExactlyFullInserters: checkedCoverage?.lanesExactlyFullInserters, copyGapNeeded: checkedCoverage?.copyGapNeeded,
         machinePrototypes: checkedCoverage?.machinePrototypes?.map(issue => ({ ...issue, message: nameIdsInText(gameNames, issue.message) })), repeatedCopies: repeatedCopiesText, chests: config.chests, inserters: config.inserters, machines: config.machines, belts: config.belts, chestIssues,
         coverageText: issue => (issue.kind === 'missing_input_inserter' ? PROBLEM_TEXT.missingInput : PROBLEM_TEXT.missingOutput)(
@@ -1203,6 +1217,7 @@ function App() {
     return (
         <BuildSectionsContext value={sectionContext}>
         <PageProviders gameNames={gameNames} searchOnlyRecipes={searchOnlyRecipes} craftingMachines={craftingMachines} ruleTiming={ruleTiming}>
+            <LiveBuildCoverage key={outputLinesKey} config={engineConfig} ready={isInitialized} onCoverage={onCoverage} />
             <CssBaseline />
             <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', '--footer-height': { xs: '56px', sm: '30px' } }}>
                 <PreviewBanner />

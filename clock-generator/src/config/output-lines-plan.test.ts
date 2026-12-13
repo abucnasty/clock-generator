@@ -10,12 +10,14 @@ import { ConfigPaths } from "./config-paths";
 import type { Config } from "./schema";
 import type { OutputLines, OutputLinesGraph } from "./output-lines";
 import { plannedOutputLinesOf, registerOutputLinesPreflight, type DropEligibility } from "./output-lines-plan";
-import { laneCapacityIssues, laneLoadsWithSides, outputLinesLoads } from "./lane-capacity-validator";
+import { laneCapacityIssues, lanesExactlyFull, laneLoadsWithSides, outputLinesLoads } from "./lane-capacity-validator";
 import { dropLines, uncheckedDrops } from "./drop-spacing";
 import { suggestedTargetOf } from "./suggested-target";
 import { cutRegionConfig } from "../crafting/graph/region-config";
 import { buildRegionsOf, firstOrbitOf } from "../crafting/graph/build-regions";
-import { outputLineNotJudgedInsights } from "../crafting/insights";
+import { checkedLanesOf } from "../crafting/checked-lanes";
+import type { OutputLinesEvidence } from "../crafting/plan/core-result";
+import { lanesExactlyFullInsights, outputLineNotJudgedInsights, sideLoadedDropInsights } from "../crafting/insights";
 
 const ROOT = path.resolve(__dirname, "../..");
 const CONVERTED = path.join(ROOT, "src/entities/belt/join/fixtures/converted-output-lines");
@@ -159,7 +161,7 @@ describe("the suggested target's lane limit", () => {
         allGraph();
         const by_lines = O.toNullable(suggestedTargetOf(undefined, config.machines, { ...outputs, output_lines: config.output_lines }, rest))!;
         expect(by_lines.target.items_per_second).toBe(120);
-        expect(by_lines.belt_limit?.belt_id).toBe(1);
+        expect(by_lines.belt_limit).toMatchObject({ belt_id: 1, lanes: [{ belt: 1, lane: 1, capacity: 120 }] });
     });
 });
 
@@ -205,10 +207,113 @@ describe("drop spacing, the drops it does not cover, and the line not judged", (
         expect(uncheckedDrops(config)).toEqual([3]);
     });
 
-    it("the line not judged: no insight where every drop onto the belt is on the lines", async () => {
+    it("the line not judged: even eligible lines must be judged", async () => {
         const config = await withLines(MILITARY, sectionOf("military-240.json"));
         expect(outputLineNotJudgedInsights(config).length).toBeGreaterThan(0);
         allGraph();
-        expect(outputLineNotJudgedInsights(config)).toEqual([]);
+        expect(outputLineNotJudgedInsights(config).length).toBeGreaterThan(0);
+    });
+});
+
+const mark = { status: "side-loaded" as const, tiles: 2 };
+
+describe("a drop rate equal to its terminal lane's capacity", () => {
+    async function oneLane() {
+        const config = await withLines(IRON, ironOnOneLane());
+        const inserters = config.inserters.map(row => row.sink.type === "belt"
+            ? { ...row, sink: { ...row.sink, drop: { lane: 1 as const, position: row.id ?? 1 }, drop_capture: mark } } : row);
+        return { ...config, inserters, setpoint: { ...config.setpoint, items_per_second: 120 } };
+    }
+    const evidence = (section: OutputLinesGraph, crossed: number, free_travel = 0): OutputLinesEvidence => ({
+        statuses: section.drops.map(({ inserter, copy }) => ({ inserter, copy, status: "graph" })),
+        window: [0, 120], deliveries: [{ ...section.terminal_lanes[0], expected: 15, crossed, free_travel }], waits: [], misses: [],
+    });
+
+    it("withdraws the build advisory with full preflight eligibility and keeps it without a section or a judged run", async () => {
+        const build = await oneLane();
+        const noSection = { ...build, output_lines: undefined };
+        expect(lanesExactlyFull(noSection)).toHaveLength(1);
+        allGraph();
+        expect(lanesExactlyFull(build)).toEqual([]);
+        expect(lanesExactlyFullInsights(build)).toHaveLength(1);
+    });
+
+    it("counts end-of-window free travel, with a crossing, toward the expected terminal delivery", async () => {
+        const build = await oneLane();
+        const section = build.output_lines as OutputLinesGraph;
+        allGraph();
+        expect(lanesExactlyFullInsights(build, evidence(section, 13, 2))).toEqual([]);
+        expect(lanesExactlyFullInsights(build, evidence(section, 13, 1))).toHaveLength(1);
+        expect(lanesExactlyFullInsights(build, evidence(section, 0, 15))).toHaveLength(1);
+        expect(sideLoadedDropInsights(build)).toEqual([]);
+    });
+
+    it("keeps a lane exactly full where a fallback shares it with a graph drop", async () => {
+        const build = await oneLane();
+        const section = build.output_lines as OutputLinesGraph;
+        const [drop, fallback] = section.drops;
+        const mixed = { ...section, drops: [drop], fallbacks: [{ ...fallback, rule: "drop-no-rule" as const, reason: "No route to read." }] };
+        const config = { ...build, output_lines: mixed };
+        allGraph();
+        expect(lanesExactlyFull(config)).toMatchObject([{ belt_id: 1, lanes: [1], inserter_ids: [3, 4] }]);
+        const judged = evidence(mixed, 15);
+        judged.statuses.push({ inserter: fallback.inserter, copy: 1, status: "fallback", rule: "drop-no-rule" });
+        expect(lanesExactlyFullInsights(config, judged)).toHaveLength(1);
+    });
+
+    it("keeps exactly full and the marked-drop warning with a hand section", async () => {
+        const hand = await loadConfigFromFile(ConfigPaths.IRON_PLATE_80_CAR_CHEST);
+        const full = { ...hand, setpoint: { ...hand.setpoint, items_per_second: 240 },
+            inserters: hand.inserters.map(row => row.sink.type === "belt" ? { ...row, sink: { ...row.sink, drop_capture: mark } } : row) };
+        expect(full.output_belt).toBeDefined();
+        expect(lanesExactlyFull(full)).toHaveLength(1);
+        expect(sideLoadedDropInsights(full)).toHaveLength(1);
+    });
+});
+
+describe("the two-belt fixture's four terminal lanes", () => {
+    const section: OutputLinesGraph = JSON.parse(fs.readFileSync(path.join(CONVERTED, "../two-belts-of-fixture-i.json"), "utf8"));
+    async function fixture(): Promise<Config> {
+        const { output_belt: _hand, ...iron } = await loadConfigFromFile(ConfigPaths.IRON_PLATE_80_CAR_CHEST);
+        const belts = [1, 2].map(id => ({ ...iron.belts[0], id }));
+        const drops = section.drops.map(({ inserter, line }, index) => ({
+            ...iron.inserters[index < 8 ? 2 : 3], id: inserter, sink: { type: "belt" as const, id: index < 8 ? 1 : 2,
+                drop: { lane: (line.endsWith("/1") ? 1 : 2) as 1 | 2, position: index }, drop_capture: mark },
+        }));
+        const ins = iron.inserters.slice(0, 2).map((row, index) => ({ ...row, id: 17 + index }));
+        return { ...iron, belts, inserters: [...ins, ...drops], setpoint: { ...iron.setpoint, items_per_second: 480 }, output_lines: section };
+    }
+
+    const evidence = (status: (id: number) => "graph" | "fallback" = () => "graph"): OutputLinesEvidence => ({
+        statuses: section.drops.map(({ inserter, copy }) => ({ inserter, copy, status: status(inserter) })),
+        window: [0, 120], deliveries: section.terminal_lanes.map(lane => ({ ...lane, expected: 15, crossed: 15, free_travel: 0 })), waits: [], misses: [],
+    });
+
+    it("withdraws both advisories with the graph and shows modelled rows on both belts at the same target", async () => {
+        const config = await fixture();
+        const control = { ...config, output_lines: undefined };
+        expect(lanesExactlyFull(control)).toHaveLength(4);
+        expect(sideLoadedDropInsights(control)).toHaveLength(1);
+        allGraph();
+        expect(lanesExactlyFull(config)).toEqual([]);
+        expect(sideLoadedDropInsights(config)).toEqual([]);
+        const output_lines = evidence();
+        expect(lanesExactlyFullInsights(config, output_lines)).toEqual([]);
+        const checked = checkedLanesOf({ config, holds: true, window_cycle_ticks: 60, copies_trial: null,
+            judged: { losses: [], fast_check_passes: true, simulated: true, longer_run: false, lanes: [], output_lines } });
+        expect(checked?.line).toMatchObject({ output_belt: "none_waits", plain_output_belts: 0 });
+        expect(checked?.rows.map(row => [row.belt_id, row.lane, row.state.kind])).toEqual([
+            [1, 1, "holds"], [1, 2, "holds"], [2, 1, "holds"], [2, 2, "holds"],
+        ]);
+    });
+
+    it("reports an unjudged belt even if all its drop spots are stated and its drops were eligible", async () => {
+        const config = await fixture();
+        allGraph();
+        expect(outputLineNotJudgedInsights(config, evidence(id => id <= 8 ? "graph" : "fallback"))).toMatchObject([{
+            id: "output-line-not-judged-2",
+            title: expect.stringMatching(/^Output lines of .+ were not judged$/),
+            explanation: "See the notes for drops outside the output lines. Check the clock in the game.",
+        }]);
     });
 });

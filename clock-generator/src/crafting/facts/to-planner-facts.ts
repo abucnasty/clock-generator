@@ -193,7 +193,7 @@ export function toPlannerFacts(config: Config): PlannerFacts {
 
     const has_single_item_drops = config.inserters.some((inserter, index) => inserter.sink.type === EntityType.BELT
         && (traits[EntityId.forInserter(inserter.id ?? index + 1).id] as InserterTraits).hand.max_belt_stack_size === 1);
-    const outputOf = has_single_item_drops ? beltOutputOf(config) : () => null;
+    const outputOf = config.output_lines !== undefined || has_single_item_drops ? beltOutputOf(config) : () => null;
     const inserter_edges = config.inserters.map((inserter, index) => {
         const id = inserter.id ?? index + 1;
         return inserterEdges(inserter, id, traits[EntityId.forInserter(id).id] as InserterTraits, traits, outputOf);

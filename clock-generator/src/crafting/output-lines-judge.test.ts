@@ -314,7 +314,15 @@ describe("a queue after placement, read by the graph judge", () => {
 
     it("counts two hands placed before the end and held at the merge past it short: more than one hand short of the reference, a miss", () => {
         const { run, reference } = runOf("held");
-        expect(linesJudgedIn(config, run, () => reference, rates)?.misses).toEqual([{ inserter: 2, copy: 1, join, tick: 490 }]);
+        expect(linesJudgedIn(config, run, () => reference, rates)?.misses).toEqual([{ inserter: 2, copy: 1, belt: 2, lane: 1, join, tick: 490 }]);
+    });
+
+    it("attributes a failed one-copy shortfall to recorded holds without a reference", () => {
+        const rateOf = (id: number) => rates.output_inserters.get(id);
+        const held = outputLinesEvidenceOf(runOf("held").run.lines_member, [0, 600], { section, rateOf, inferMissesFromWaits: true });
+        const free = outputLinesEvidenceOf(runOf("free").run.lines_member, [0, 600], { section, rateOf, inferMissesFromWaits: true });
+        expect(held.misses).toMatchObject([{ inserter: 2, copy: 1, belt: 2, lane: 1, join, tick: 490 }]);
+        expect(free.misses).toEqual([]);
     });
 
     it("counts two hands placed before the end and in free travel there as delivered: no miss", () => {
@@ -351,7 +359,7 @@ describe("the manager's rulings on the graph's losses, by a judged run of two co
     const rates: TargetRates = { crafts_per_second: new Map(), output_inserters: new Map([[2, { items_per_second: 4, hand: 4 }]]), takers: new Map() };
     // an input loss of copy 2 the lanes judge found in the run
     const input_loss = { loss: { copy: 2, belt_id: 1, lane: 1, on_output_belt: false }, facts: {} } as unknown as JudgedLoss;
-    const misses = [{ inserter: 2, copy: 1, join: join(1), tick: 10 }, { inserter: 2, copy: 2, join: join(2), tick: 10 }];
+    const misses = [1, 2].map(copy => ({ inserter: 2, copy, belt: 7, lane: 1, join: join(copy), tick: 10 }));
 
     it("delivers each hand at its crossing: two hands of each copy short at the window's end", () => {
         const delivered = deliveredRunOf(run).made.map(it => it.counts.map(count => count.tick));
@@ -378,17 +386,45 @@ describe("the manager's rulings on the graph's losses, by a judged run of two co
         expect(exactlyFullStays).toBe(false);
     });
 
-    it("gives a copy that already has a loss no graph loss of its own, and another copy its graph loss; the misses go by inserter and copy", () => {
-        const { losses, lines } = judgedWithLines(config, run, [input_loss], () => reference, rates, "iron-plate", 60, true);
-        expect(losses.map(it => [it.loss.copy, it.loss.on_output_belt === true, it.loss.inserter_id ?? null])).toEqual([[2, false, null], [1, true, 2]]);
+    it("reports each graph miss alongside an input loss of the same copy", () => {
+        const { losses, lines } = judgedWithLines(config, run, [input_loss], () => reference, rates, "iron-plate", 60);
+        expect(losses.map(it => [it.loss.copy, it.loss.on_output_belt === true, it.loss.inserter_id ?? null])).toEqual([[2, false, null], [1, true, 2], [2, true, 2]]);
         expect(lines?.misses).toEqual(misses);
     });
 
-    it("at a rate judge's exit where nothing grew: no loss, and the misses attributed", () => {
-        const { losses, lines } = judgedWithLines(config, run, [], () => reference, rates, "iron-plate", 60, false);
-        expect(losses).toEqual([]);
+    it("counts graph losses when there are no input losses", () => {
+        const { losses, lines } = judgedWithLines(config, run, [], () => reference, rates, "iron-plate", 60);
+        expect(losses).toHaveLength(2);
         expect(lines?.misses).toEqual(misses);
     });
+});
+
+
+it("counts both misses of one copy at their terminal lanes, even at a rate judge exit", () => {
+    const section: OutputLines = {
+        lines: [1, 2].flatMap(belt => [{ id: `drop ${belt}`, length: 512, feeds: `end ${belt}` },
+            { id: `end ${belt}`, length: 128, end: "loader" as const }]),
+        side_loads: [], splitters: [], fallbacks: [], copies: 1,
+        drops: [1, 2].map(inserter => ({ inserter, copy: 1, entity: null, line: `drop ${inserter}`, spot: 448 })),
+        terminal_lanes: [{ line: "end 1", belt: 7, lane: 1, physical: 1 }, { line: "end 2", belt: 8, lane: 2, physical: 2 }],
+    };
+    const config = { setpoint: { item: "iron-plate", copies: 1 }, output_lines: section,
+        inserters: [1, 2].map(id => ({ id, sink: { type: "belt", id: 7 } })),
+        belts: [7, 8].map(id => ({ id, lanes: [{ ingredient: "iron-plate" }] })) } as unknown as Config;
+    const rates: TargetRates = { crafts_per_second: new Map(), takers: new Map(),
+        output_inserters: new Map([1, 2].map(id => [id, { items_per_second: 4, hand: 4 }])) };
+    const puts = Array.from({ length: 10 }, (_, i) => i * 60);
+    const made = [1, 2].map(id => ({ copy: 0, kind: "output_inserter" as const, id, counts: puts.map(tick => ({ tick, amount: 4 })) }));
+    const hands = [1, 2].flatMap(inserter => puts.slice(7).map(tick => ({
+        inserter, copy: 1, line: `drop ${inserter}`, arrival: tick, stacks: [{ put: tick, merged: null, terminal: null }],
+        last: tick, blocked: null, free_cadence: false, queued: null, held: tick + 10, crossed: null, join: { kind: "end", line: `end ${inserter}` },
+    })));
+    const member = { statuses: [1, 2].map(inserter => ({ inserter, copy: 1, status: "graph" })), window: [0, 600], hands };
+    const reference: RunOfCopies = { shortfalls: [], made, from: 0, to: 600, window_cycles: 10, holds: [] };
+    const run: RunOfCopies = { ...reference, lines_member: member, output_lines: outputLinesEvidenceOf(member, [0, 600]) };
+    const { losses, lines } = judgedWithLines(config, run, [], () => reference, rates, "iron-plate", 60);
+    expect(losses.map(({ loss }) => [loss.inserter_id, loss.copy, loss.belt_id, loss.lane])).toEqual([[1, 1, 7, 1], [2, 1, 8, 2]]);
+    expect(lines?.misses?.map(miss => [miss.inserter, miss.copy, miss.belt, miss.lane])).toEqual([[1, 1, 7, 1], [2, 1, 8, 2]]);
 });
 
 describe("the delivered count of a run of the copies the core made", () => {
@@ -433,15 +469,15 @@ describe("a copy whose output inserter furthest behind is behind for another cau
     const run: RunOfCopies = { ...reference, output_lines: outputLinesEvidenceOf(member, [0, 600]), lines_member: member };
 
     it("names the copy's loss by B, the furthest behind of those the lines hold back, and attributes B's miss", () => {
-        const { losses, lines } = judgedWithLines(config, run, [], () => reference, rates, "iron-plate", 60, true);
+        const { losses, lines } = judgedWithLines(config, run, [], () => reference, rates, "iron-plate", 60);
         expect(losses.map(it => [it.loss.copy, it.loss.on_output_belt === true, it.loss.inserter_id])).toEqual([[1, true, 4]]);
         expect(lines?.misses?.map(it => [it.inserter, it.copy])).toEqual([[4, 1]]);
     });
 
-    it("gives a copy that already has a loss no graph loss of its own", () => {
+    it("keeps the graph loss of a copy with an input loss", () => {
         const input_loss = { loss: { copy: 1, belt_id: 1, lane: 1, on_output_belt: false }, facts: {} } as unknown as JudgedLoss;
-        const { losses } = judgedWithLines(config, run, [input_loss], () => reference, rates, "iron-plate", 60, true);
-        expect(losses).toEqual([input_loss]);
+        const { losses } = judgedWithLines(config, run, [input_loss], () => reference, rates, "iron-plate", 60);
+        expect(losses).toMatchObject([input_loss, { loss: { copy: 1, belt_id: 7, lane: 1, inserter_id: 4 } }]);
     });
 });
 
@@ -502,20 +538,20 @@ describe("the judge's runs of the copies made of hands given through the run sea
         const judgement = judged(() => 2, { "1/2": -1 });
         expect(judgement.by_rate).toEqual({ spans: [window_cycles] });
         expect(missesOf(judgement)).toEqual([[4, 1]]);
-        expect(judgement.losses).toEqual([]);
+        expect(judgement.losses).toMatchObject([{ on_output_belt: true, belt_id: 2, lane: 1, inserter_id: 4, copy: 1 }]);
     });
 
     it("goes on where placement is on target and deliveries fall three hands short, and stops at twice as many where they grew no further", () => {
         const judgement = judged(() => 3);
         expect(judgement.by_rate).toEqual({ spans: [window_cycles, 2 * window_cycles] });
         expect(missesOf(judgement)).toEqual([[4, 1]]);
-        expect(judgement.losses).toEqual([]);
+        expect(judgement.losses).toMatchObject([{ on_output_belt: true, belt_id: 2, lane: 1, inserter_id: 4, copy: 1 }]);
     });
 
-    it("goes on to four times as many where the shortfall grew, and names no loss where it grew no further there", () => {
+    it("goes on to four times as many where the shortfall grew, and keeps the miss where the loss grew no further there", () => {
         const judgement = judged(count => count === window_cycles ? 3 : 6);
         expect(judgement.by_rate).toEqual({ spans: [window_cycles, 2 * window_cycles, 4 * window_cycles] });
         expect(missesOf(judgement)).toEqual([[4, 1]]);
-        expect(judgement.losses).toEqual([]);
+        expect(judgement.losses).toMatchObject([{ on_output_belt: true, belt_id: 2, lane: 1, inserter_id: 4, copy: 1 }]);
     });
 });

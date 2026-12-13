@@ -15,6 +15,8 @@ import { capitalized, lanesInSentence, type BuildToName } from '../crafting/enti
 import { describeLanes, formatRate, LaneCapacityError, LaneCapacityIssue, LaneFlowKind, LaneRateError, LaneRateIssue, SharedLaneSupplyError, SharedLaneSupplyIssue } from './errors';
 import { dropSideLane } from './drop-side';
 import { Config } from './schema';
+import type { OutputLinesEvidence } from '../crafting/plan/core-result';
+import type { OutputLinesTerminalLane } from './output-lines';
 import { endsOfDrops, plannedOutputLinesOf, type PlannedOutputLines } from './output-lines-plan';
 import { outputLineDropKey } from '../entities/belt/join/output-line';
 
@@ -60,6 +62,13 @@ export interface LaneLoad {
     inserter_ids: number[];
     items_per_second: Fraction;
     capacity_per_second: Fraction;
+}
+
+interface OutputLinesLoad extends LaneLoad {
+    terminals: (OutputLinesTerminalLane & { capacity: number })[];
+    graph_drops: { inserter: number; copy: number }[];
+    has_legacy_drops: boolean;
+    every_end_named: boolean;
 }
 
 const above = (a: Fraction, b: Fraction): boolean => a.subtract(b).getNumerator > 0;
@@ -156,7 +165,7 @@ const MOST_ENDS_WEIGHED = 12;
  * fits (each drop's rate is one copy's, from the transfer plan). A set that holds no drop of the lines is legacy
  * planning's own. Ordered by belt, then lanes. None where no drop is planned on the lines.
  */
-export function outputLinesLoads(config: Config, planned: PlannedOutputLines | null = plannedOutputLinesOf(config), cycle?: OutputCyclePlan): LaneLoad[] {
+export function outputLinesLoads(config: Config, planned: PlannedOutputLines | null = plannedOutputLinesOf(config), cycle?: OutputCyclePlan): OutputLinesLoad[] {
     if (planned === null) return [];
     const rates = new Map<number, Fraction>();
     for (const flow of laneFlowsOf(config, undefined, cycle)) {
@@ -178,9 +187,9 @@ export function outputLinesLoads(config: Config, planned: PlannedOutputLines | n
         const belt = lane === undefined ? undefined : config.belts.find(it => it.id === lane.belt);
         return shut.has(key) || lane === undefined || belt === undefined ? fraction(0) : lanesCapacityOf(belt, [lane.lane]);
     };
-    type Weighed = { inserter: number; ends: string[]; rate: Fraction; lines: boolean };
-    const weighed: Weighed[] = planned.drops.map(drop => ({ inserter: drop.inserter, ends: reached.get(outputLineDropKey(drop.inserter, drop.copy)) ?? [], rate: rates.get(drop.inserter) ?? fraction(0), lines: true }))
-        .filter(it => it.ends.length > 0);
+    type Weighed = { inserter: number; ends: string[]; rate: Fraction; copy?: number };
+    const weighed: Weighed[] = planned.drops.map(drop => ({ inserter: drop.inserter, ends: reached.get(outputLineDropKey(drop.inserter, drop.copy)) ?? [], rate: rates.get(drop.inserter) ?? fraction(0), copy: drop.copy }))
+        .filter(it => it.ends.length > 0 && it.rate.getNumerator > 0);
     // the drops legacy planning keeps, each with the copies the lines do not hold, that share an end with the lines' drops
     const endsOfLane = new Map<string, string[]>();
     for (const [end, lane] of terminal) endsOfLane.set(`${lane.belt}/${lane.lane}`, [...(endsOfLane.get(`${lane.belt}/${lane.lane}`) ?? []), end]);
@@ -188,7 +197,7 @@ export function outputLinesLoads(config: Config, planned: PlannedOutputLines | n
     const legacy = laneFlowsOf(config, planned.inserters, cycle).filter(flow => flow.kind === 'drop').map((flow): Weighed => {
         const held = planned.drops.filter(drop => drop.inserter === flow.inserter_id).length;
         return {
-            inserter: flow.inserter_id, lines: false, rate: flow.items_per_second.multiply(fraction(Math.max(0, copies - held))),
+            inserter: flow.inserter_id, rate: flow.items_per_second.multiply(fraction(Math.max(0, copies - held))),
             ends: [...new Set(flow.lanes.flatMap(lane => endsOfLane.get(`${flow.belt_id}/${lane}`) ?? [laneKey(flow.belt_id, lane)]))].sort(),
         };
     }).filter(it => it.rate.getNumerator > 0);
@@ -210,7 +219,7 @@ export function outputLinesLoads(config: Config, planned: PlannedOutputLines | n
         for (const part of touching) parts.splice(parts.indexOf(part), 1);
         parts.push(merged);
     }
-    const loads: LaneLoad[] = [];
+    const loads: OutputLinesLoad[] = [];
     for (const part of parts) {
         const ends = [...part.ends].sort();
         const sets = ends.length > MOST_ENDS_WEIGHED ? [ends]
@@ -218,7 +227,7 @@ export function outputLinesLoads(config: Config, planned: PlannedOutputLines | n
         for (const set of sets) {
             const held = part.drops.filter(it => it.ends.every(end => set.includes(end)));
             // a set wider than its drops reach is weighed by the smaller set they use whole; one of legacy drops only is legacy planning's
-            if (!held.some(it => it.lines) || new Set(held.flatMap(it => it.ends)).size !== set.length) continue;
+            if (!held.some(it => it.copy !== undefined) || new Set(held.flatMap(it => it.ends)).size !== set.length) continue;
             const lanes = set.map(laneOf).filter(lane => lane !== undefined);
             const belt_id = lanes[0]?.belt ?? config.inserters.find((it, index) => (it.id ?? index + 1) === held[0].inserter)!.sink.id;
             loads.push({
@@ -227,10 +236,31 @@ export function outputLinesLoads(config: Config, planned: PlannedOutputLines | n
                 inserter_ids: [...new Set(held.map(it => it.inserter))].sort((a, b) => a - b),
                 items_per_second: held.reduce((sum, it) => sum.add(it.rate), fraction(0)),
                 capacity_per_second: set.reduce((sum, end) => sum.add(capacityOf(end)), fraction(0)),
+                terminals: set.flatMap(end => {
+                    const lane = terminal.get(end);
+                    return lane === undefined ? [] : [{ ...lane, capacity: capacityOf(end).toDecimal() }];
+                }),
+                graph_drops: held.flatMap(({ inserter, copy }) => copy === undefined ? [] : [{ inserter, copy }]),
+                has_legacy_drops: held.some(drop => drop.copy === undefined),
+                every_end_named: set.every(end => terminal.has(end)),
             });
         }
     }
     return loads.sort((a, b) => a.belt_id - b.belt_id || a.lanes.length - b.lanes.length || (a.lanes[0] ?? 0) - (b.lanes[0] ?? 0));
+}
+
+/** The target's share the fullest set of terminal lanes can carry, and the lanes at that limit. */
+export function outputLinesLimitOf(config: Config, loads: readonly OutputLinesLoad[] = outputLinesLoads(config)) {
+    const bounded = loads.filter(load => load.items_per_second.getNumerator > 0);
+    if (bounded.length === 0) return null;
+    const ratios = bounded.map(load => load.capacity_per_second.divide(load.items_per_second));
+    const ratio = ratios.reduce((least, value) => above(least, value) ? value : least);
+    const tight = bounded.filter((_, index) => ratios[index].subtract(ratio).getNumerator === 0);
+    const ends = new Map(tight.filter(load => load.every_end_named).flatMap(load => load.terminals)
+        .map(terminal => [`${terminal.belt}/${terminal.lane}`, terminal] as const));
+    const lanes = [...ends.values()].sort((a, b) => a.belt - b.belt || a.lane - b.lane)
+        .map(({ belt, lane, capacity }) => ({ belt, lane, capacity }));
+    return { ratio, belt_id: tight[0].belt_id, lanes };
 }
 
 /**
@@ -363,15 +393,33 @@ function oneForEachBelt(config: Config, over: LaneLoad[]): LaneLoad[] {
 }
 
 /** The drops, within capacity in one unit and over it with no copy, whose copies together fill a set of lanes exactly */
-export function lanesExactlyFull(config: Config): LaneCapacityIssue[] {
+export function lanesExactlyFull(config: Config, judged?: OutputLinesEvidence | null): LaneCapacityIssue[] {
     const copies = fraction(config.setpoint.copies);
     const full = capacityLoadsOf(config).loads.filter(load => load.kind === 'drop'
         && load.items_per_second.multiply(copies).subtract(load.capacity_per_second).getNumerator === 0);
     // a set of lanes whose subset is already exactly full is not told again
     const alone = full.filter(load => !full.some(other => other !== load && other.belt_id === load.belt_id
         && other.lanes.length < load.lanes.length && other.lanes.every(lane => load.lanes.includes(lane))));
-    const lines_full = outputLinesLoads(config).filter(load => load.items_per_second.subtract(load.capacity_per_second).getNumerator === 0);
+    const lines_full = outputLinesLoads(config).filter(load => load.items_per_second.subtract(load.capacity_per_second).getNumerator === 0
+        && !fullLoadChecked(load, judged));
     return [...alone.map(load => asIssue(load, config.setpoint.copies)), ...lines_full.map(load => asIssue(load, 1))];
+}
+
+/** With no result asked for, the graph contributors already passed preflight. Null means a result without evidence. */
+function fullLoadChecked(load: OutputLinesLoad, judged: OutputLinesEvidence | null | undefined): boolean {
+    if (load.has_legacy_drops || !load.every_end_named || judged === null) return false;
+    if (judged === undefined) return true;
+    if (judged.misses === null) return false;
+    const isContributor = (inserter: number, copy: number) => load.graph_drops.some(drop => drop.inserter === inserter && drop.copy === copy);
+    if (!load.graph_drops.every(drop => judged.statuses.some(status =>
+        status.inserter === drop.inserter && status.copy === drop.copy && status.status === "graph"))) return false;
+    return load.terminals.every(terminal => {
+        const delivery = judged.deliveries.find(it => it.line === terminal.line && it.belt === terminal.belt && it.lane === terminal.lane);
+        return delivery !== undefined && delivery.expected !== undefined && delivery.crossed > 0
+            && Math.abs(delivery.crossed + delivery.free_travel - delivery.expected) <= 1e-9 * Math.max(1, delivery.expected)
+            && !judged.misses!.some(miss => isContributor(miss.inserter, miss.copy)
+                && (miss.belt === undefined || (miss.belt === terminal.belt && miss.lane === terminal.lane)));
+    });
 }
 
 /**

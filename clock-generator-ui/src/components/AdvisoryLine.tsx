@@ -57,6 +57,8 @@ function AdvisoryDetail({ advisory, inserters }: { advisory: Advisory; inserters
                 <Facts rows={[[ADVISORY_COPY.labels.why, pickupNotTestedWhy(advisory.pickups)], [ADVISORY_COPY.labels.cost, words.cost]]} />
             </Box>;
         }
+        case 'output-line-fallback':
+            return <Typography variant="body2">{advisory.text}</Typography>;
         case 'machine-prototype':
             return <Box sx={{ display: 'grid', gap: 1 }}>
                 {advisory.machines.map(machine => <Typography variant="body2" key={machine.machine_id}>{machine.message}</Typography>)}
