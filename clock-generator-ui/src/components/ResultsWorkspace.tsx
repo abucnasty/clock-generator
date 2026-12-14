@@ -1,4 +1,4 @@
-import { Alert, Box, Paper, Typography } from '@mui/material';
+import { Alert, Box, Paper, Typography, useTheme } from '@mui/material';
 import { useMemo } from 'react';
 import { JudgedStartContext } from '../hooks/useJudgedStart';
 import { judgedStartOf } from '../utils/judgedStart';
@@ -118,10 +118,12 @@ export function ResultsWorkspace(props: ResultsWorkspaceProps) {
         canSearchDeeper={props.canSearchDeeper} blockedBy={props.searchDeeperBlockedBy} onSearchDeeper={props.onSearchDeeper} />;
     const diagnosticsAttention = Boolean(props.fuelView || (props.swingBackoffReport?.triggered && props.swingBackoffReport.stable_terminal_swing_count === null));
     const listShown = hasResults || noticeKind === 'searching';
+    // below md (phones and tablets in portrait) Results is one column that scrolls with the page
+    const narrow = useTheme().breakpoints.down('md');
     return (
         // the texts of the shown clocks name the start they were judged from, not the one the form holds now
         <JudgedStartContext.Provider value={judgedStartOf(saved?.overrides)}>
-        <Box sx={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - var(--app-header-height, 48px) - var(--footer-height, 0px) - 12px)', minHeight: 0 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - var(--app-header-height, 48px) - var(--footer-height, 0px) - 12px)', minHeight: 0, [narrow]: { height: 'auto' } }}>
             {props.staleFor !== null && hasResults && (
                 <StaleResultsBanner generatedFor={props.staleFor} changes={props.changes} onGenerate={props.onGenerate} canGenerate={props.canGenerate} />
             )}
@@ -143,7 +145,7 @@ export function ResultsWorkspace(props: ResultsWorkspaceProps) {
                 </Paper>
             )}
 
-            {hasResults && selected && <Box data-results-columns sx={{ flex: 1, minHeight: 0 }}>
+            {hasResults && selected && <Box data-results-columns sx={{ flex: 1, minHeight: 0, [narrow]: { flex: 'none' } }}>
                 <TimingResults alternatives={props.alternatives} selectedIndex={props.selectedIndex} onSelect={selectClock} recommendedIndex={props.recommendedIndex}
                     search={search} pending={props.pending} diagnosticsAttention={diagnosticsAttention}
                     details={notes && <>

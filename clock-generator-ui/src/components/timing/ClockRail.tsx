@@ -1,4 +1,4 @@
-import { Box, IconButton, Popper, Tooltip, Typography } from '@mui/material';
+import { Box, IconButton, Popper, Tooltip, Typography, useTheme } from '@mui/material';
 import { CompareArrows } from '@mui/icons-material';
 import { timingColor } from '../../theme/timingPaint';
 import { memo, useId, useMemo, useRef, useState, type ReactNode, type KeyboardEvent } from 'react';
@@ -69,6 +69,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
     itemLabel(id: string): string;
     known?: Map<string, string[]>;
 }) {
+    const down = useTheme().breakpoints.down('md');
     const groups = useMemo(() => {
         const holds: RankedClock[] = [], off: RankedClock[] = [];
         let recoveryOnly = true;
@@ -181,13 +182,14 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
     const bigRows = big ? previews.get(big.clock.alternative.id) ?? [] : [];
     const total = all.length;
 
-    return <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%', bgcolor: 'var(--studio-rail)', border: '1px solid var(--studio-edge)', borderRadius: '6px', overflow: 'hidden' }}>
+    // below md the list stands above the selected clock, at most 45% of the screen tall, and scrolls inside
+    return <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%', bgcolor: 'var(--studio-rail)', border: '1px solid var(--studio-edge)', borderRadius: '6px', overflow: 'hidden', [down]: { maxHeight: '45vh' } }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 1.25, py: 0.6, bgcolor: 'var(--studio-bar)', borderBottom: '1px solid var(--studio-edge)' }}>
             <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
                 <Typography variant="subtitle2" component="h2" sx={{ fontWeight: 700, color: 'var(--studio-title)', letterSpacing: '0.01em' }}>Clocks</Typography>
                 <Box component="span" sx={{ px: 0.6, py: 0.05, borderRadius: '3px', bgcolor: 'var(--studio-rule)', color: 'var(--studio-secondary)', fontFamily: MONO, fontSize: 11, fontWeight: 700 }}>{total}</Box>
             </Box>
-            <Typography variant="caption" sx={{ color: 'var(--studio-muted)', fontSize: 11 }}>↑↓ browse · Shift-click compare</Typography>
+            <Typography variant="caption" sx={{ color: 'var(--studio-muted)', fontSize: 11, display: 'none', '@media (pointer: fine)': { display: 'inline' } }}>↑↓ browse · Shift-click compare</Typography>
         </Box>
         <Box ref={listRef} role="listbox" aria-label="Clocks" onKeyDown={onKeys} sx={{ overflowY: 'auto', minHeight: 0, flex: 1 }} data-clock-rail="">
             {groups.map(({ label, clocks }) => <Box key={label} role="group" aria-label={label}>
@@ -203,7 +205,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
             <Box component="summary" sx={{ py: 0.75, px: 1.25, fontWeight: 700, fontSize: 13, color: 'var(--studio-pulse)', cursor: 'pointer' }}>Deeper search</Box>
             {search}
         </Box>}
-        <Popper open={big !== null} anchorEl={big?.anchor} placement="right-start" sx={{ zIndex: 1300, pointerEvents: 'none' }} modifiers={[{ name: 'offset', options: { offset: [0, 10] } }]}>
+        <Popper open={big !== null} anchorEl={big?.anchor} placement="right-start" sx={{ zIndex: 1300, pointerEvents: 'none', [down]: { display: 'none' } }} modifiers={[{ name: 'offset', options: { offset: [0, 10] } }]}>
             {big && <Box sx={{ width: 392, p: 1.25, bgcolor: 'var(--studio-rail)', border: '1px solid var(--studio-strong-edge)', borderTop: `2px solid ${big.clock.index === compareIndex ? OTHER : HOVER}`, borderRadius: '6px', boxShadow: '0 14px 36px color-mix(in srgb, var(--studio-shadow) 72%, transparent)' }} data-rail-preview="">
                 <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1 }}>
                     <Typography variant="body2" sx={{ fontWeight: 700, color: 'var(--studio-title)' }}>#{big.clock.rank} · {strategyNameOf(big.clock.alternative)}</Typography>

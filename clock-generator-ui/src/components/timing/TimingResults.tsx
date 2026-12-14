@@ -1,4 +1,4 @@
-import { Box, Button, ButtonBase, Chip, IconButton, MenuItem, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery } from '@mui/material';
+import { Box, Button, ButtonBase, Chip, IconButton, MenuItem, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { Cancel, CheckCircle, Close, ExpandLess, ExpandMore, Pause, PlayArrow, RemoveCircleOutline, SkipNext, SkipPrevious } from '@mui/icons-material';
 import { useHeldOrder } from '../../hooks/useHeldOrder';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -126,14 +126,15 @@ function ClockHeader({ a, b, showText, onShowText, onInstall, onDiagnostics, dia
             {side.recommended && <Chip size="small" label={running ? '★ Recommended while generating' : '★ Recommended'} variant="outlined" sx={{ color: HOVER, borderColor: 'color-mix(in srgb, var(--studio-accent) 55%, transparent)', bgcolor: 'color-mix(in srgb, var(--studio-accent) 10%, transparent)', height: 22, fontWeight: 700, fontSize: 11.5 }} />}
         </Box>;
     };
+    const down = useTheme().breakpoints.down('md');
     const tagOf = (side: Side) => side.tag && <Box component="span" sx={{ color: side.color, fontFamily: MONO, fontWeight: 800, fontSize: 11.5, mr: 0.25 }}>{side.tag}</Box>;
     return <Box component="header" data-clock-header="" data-facts-line="A" sx={{ ...PANEL, borderTop: '3px solid var(--studio-pulse)', overflow: 'hidden', mb: 0.65 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 1.25, py: 0.55, bgcolor: 'var(--studio-head)', borderBottom: '1px solid var(--studio-edge)', minWidth: 0 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 1.25, py: 0.55, bgcolor: 'var(--studio-head)', borderBottom: '1px solid var(--studio-edge)', minWidth: 0, [down]: { flexDirection: 'column', alignItems: 'stretch' } }}>
             <Box sx={{ display: 'flex', alignItems: 'center', columnGap: 1.25, rowGap: 0.35, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
                 {name(a, 'A', va)}
                 {b && vb && <><Typography component="span" sx={{ color: 'var(--studio-muted)', fontSize: 12, fontWeight: 600 }}>vs</Typography>{name(b, 'B', vb)}</>}
             </Box>
-            <Box sx={{ display: 'flex', gap: 0.65, flexShrink: 0 }}>
+            <Box sx={{ display: 'flex', gap: 0.65, flexShrink: 0, [down]: { flexWrap: 'wrap' } }}>
                 <Button size="small" variant="outlined" color="inherit" onClick={onDiagnostics} aria-label="Diagnostics"
                     aria-description={diagnosticsAttention ? 'Additional findings' : undefined}
                     title={diagnosticsAttention ? 'Diagnostics — includes fuel or swing-backoff findings' : undefined}
@@ -152,7 +153,15 @@ function ClockHeader({ a, b, showText, onShowText, onInstall, onDiagnostics, dia
                 </Button>}
             </Box>
         </Box>
-        <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: `repeat(${facts.length}, minmax(max-content, 1fr))`, minWidth: 0, overflowX: 'auto' }}>
+        <Box component="dl" sx={{
+            m: 0, display: 'grid', gridTemplateColumns: `repeat(${facts.length}, minmax(max-content, 1fr))`, minWidth: 0, overflowX: 'auto',
+            [down]: {
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', overflowX: 'visible',
+                '& dd': { whiteSpace: 'normal', flexWrap: 'wrap' },
+                '& > :nth-of-type(2n+1)': { borderLeft: 0 },
+                '& > :nth-of-type(n+3)': { borderTop: '1px solid var(--studio-rule)' },
+            },
+        }}>
             {facts.map(([key, label], i) => <Box key={key} sx={{ px: 1.15, py: 0.45, borderLeft: i ? '1px solid var(--studio-rule)' : undefined, minWidth: 0 }}>
                 <Box data-fact={va[key] !== null ? key : undefined} data-header-swings={key === 'swings' && va[key] !== null ? '' : undefined}>
                     <Typography component="dt" sx={LABEL}>{label}</Typography>
@@ -192,6 +201,10 @@ export function TimingResults(props: TimingResultsProps) {
     const { alternatives, selectedIndex, config } = props;
     const { itemLabel, names } = useGameNames();
     const wide = useWide();
+    // below md (phones and tablets in portrait): one column that scrolls with the page, the build under the timeline
+    const theme = useTheme();
+    const down = theme.breakpoints.down('md');
+    const narrow = useMediaQuery(down, { noSsr: true });
     const short = useMediaQuery('(max-height: 820px)', { noSsr: true });
     const tall = useMediaQuery('(min-height: 1300px)', { noSsr: true });
     const A = alternatives[selectedIndex];
@@ -377,8 +390,8 @@ export function TimingResults(props: TimingResultsProps) {
         const span = (key: 'x' | 'y') => Math.max(...points.map(point => point[key])) - Math.min(...points.map(point => point[key]));
         return span('y') > span('x');
     })();
-    const dockBeside = wide || (buildShown && tallBuild);
-    const dockUnder = !wide && buildShown && !tallBuild;
+    const dockBeside = narrow ? false : wide || (buildShown && tallBuild);
+    const dockUnder = narrow ? buildShown : !wide && buildShown && !tallBuild;
     const dock = () => config && <LayoutDock config={config} install={A.install ?? null} on={onNow} hover={hover} onHover={setHover} pinned={pinned}
         onPin={pin} title="Build · Layout" foldLegend={!wide} />;
     const flowHighlight = hover && hover.from === 'chart' ? hover.rows : undefined;
@@ -400,11 +413,12 @@ export function TimingResults(props: TimingResultsProps) {
             const ends = [...group.sources, ...group.sinks].map(end => `${end.type}:${end.id}`);
             const point = () => setHover({ rows: group.rows.map(row => row.id), ends, from: 'chart' });
             const pointed = hover?.from === 'chart' && group.rows.every(row => hover.rows.includes(row.id));
-            return <Box component="li" key={group.key}>
+            return <Box component="li" key={group.key} sx={{ [down]: { maxWidth: '100%', minWidth: 0 } }}>
                 <ButtonBase title={`${group.title} · Inserters ${rangesText(group.rows.map(row => row.number))}`} onMouseEnter={point} onFocus={point} onMouseLeave={() => setHover(null)} onBlur={() => setHover(null)} data-flow-group=""
-                    sx={{ px: 0.75, py: 0.25, bgcolor: 'var(--studio-group)', border: 1, borderColor: pointed ? HOVER : 'var(--studio-control)', borderRadius: '4px', gap: 0.5, '&:focus-visible': { outline: `2px solid ${HOVER}` } }}>
-                    <Typography variant="body2" sx={{ fontWeight: 700, fontSize: 12, whiteSpace: 'nowrap' }}>{group.title}</Typography>
-                    <Typography variant="caption" sx={{ display: B ? 'none' : 'inline', color: 'var(--studio-quiet)', fontFamily: MONO, fontSize: 11, whiteSpace: 'nowrap' }}>{spansText(group.rows.flatMap(row => row.note ? [] : row.bars), 2) || group.rows[0]?.note?.toLowerCase()} · {group.rows.length === 1 ? 'Inserter' : 'Inserters'} {rangesText(group.rows.map(row => row.number))}</Typography>
+                    sx={{ px: 0.75, py: 0.25, bgcolor: 'var(--studio-group)', border: 1, borderColor: pointed ? HOVER : 'var(--studio-control)', borderRadius: '4px', gap: 0.5, '&:focus-visible': { outline: `2px solid ${HOVER}` },
+                        [down]: { maxWidth: '100%', flexWrap: 'wrap', justifyContent: 'flex-start', textAlign: 'left' } }}>
+                    <Typography variant="body2" sx={{ fontWeight: 700, fontSize: 12, whiteSpace: 'nowrap', [down]: { whiteSpace: 'normal' } }}>{group.title}</Typography>
+                    <Typography variant="caption" sx={{ display: B ? 'none' : 'inline', color: 'var(--studio-quiet)', fontFamily: MONO, fontSize: 11, whiteSpace: 'nowrap', [down]: { whiteSpace: 'normal' } }}>{spansText(group.rows.flatMap(row => row.note ? [] : row.bars), 2) || group.rows[0]?.note?.toLowerCase()} · {group.rows.length === 1 ? 'Inserter' : 'Inserters'} {rangesText(group.rows.map(row => row.number))}</Typography>
                 </ButtonBase>
             </Box>;
         })}
@@ -413,7 +427,8 @@ export function TimingResults(props: TimingResultsProps) {
     const transport = <Box ref={transportRef} data-transport="" role="toolbar" aria-label="Timeline controls" sx={{
         ...PANEL, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.5, px: 0.85, pt: 1.25, pb: 0.55, mb: 0.65,
     }}>
-        <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, value: TimingView | null) => value && setView(value)} aria-label="Timeline view">
+        <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, value: TimingView | null) => value && setView(value)} aria-label="Timeline view"
+            sx={{ [down]: { flexWrap: 'wrap', '& .MuiToggleButtonGroup-grouped': { borderLeft: '1px solid var(--studio-control)', ml: 0 } } }}>
             {(Object.keys(VIEW_NAMES) as TimingView[]).map(key => (
                 <ToggleButton key={key} value={key} sx={{ py: 0.2, px: 0.65, fontSize: wide ? 13 : 11.5, lineHeight: 1.35, whiteSpace: 'nowrap', '&.Mui-selected': { boxShadow: 'inset 0 -3px var(--studio-pulse)', fontWeight: 700 } }}>
                     {VIEW_NAMES[key]}
@@ -421,7 +436,7 @@ export function TimingResults(props: TimingResultsProps) {
             ))}
         </ToggleButtonGroup>
 
-        <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.35, pl: 0.5, borderLeft: '1px solid var(--studio-edge)' }}>
+        <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.35, pl: 0.5, borderLeft: '1px solid var(--studio-edge)', [down]: { flexWrap: 'wrap' } }}>
             <Tooltip title="Step back one tick (←)" disableInteractive>
                 <IconButton size="small" aria-label="Step back one tick" onClick={() => { setPlaying(false); setTick(tick - 1 < 0 ? end - 1 : tick - 1); }} sx={{ p: 0.35, color: 'var(--studio-label)' }}>
                     <SkipPrevious sx={{ fontSize: 18 }} />
@@ -476,7 +491,7 @@ export function TimingResults(props: TimingResultsProps) {
         domain={domain} tick={tick} missed={missed} missedB={missedB} hover={hover ?? (pinned ? pinnedHover : null)} onHover={setHover} open={open}
         onToggle={toggle}
         onSeek={seek}
-        lanes={lanes} rowHeight={short ? 20 : tall ? 36 : 26} labelWidth={wide ? 238 : 220} noteWidth={B ? (wide ? 264 : 200) : missed.size ? (wide ? 186 : 148) : 6} legend={legend} />;
+        lanes={lanes} rowHeight={short ? 20 : tall ? 36 : 26} stacked={narrow} labelWidth={wide ? 238 : 220} noteWidth={B ? (wide ? 264 : 200) : missed.size ? (wide ? 186 : 148) : 6} legend={legend} />;
 
     const failLine = (box: (typeof tests)[number], clock: ClockAlternativeView, tag: string | undefined, color: string) => <Box key={`${tag}-${box.test}`} data-failing-test={box.test} data-clock={tag ? (color === OTHER ? 'B' : 'A') : 'A'}
         sx={{
@@ -496,16 +511,19 @@ export function TimingResults(props: TimingResultsProps) {
 
     return <Box data-timing-results="" sx={{
         display: 'grid',
-        gridTemplateColumns: `${wide ? 312 : 288}px minmax(0, 1fr)${dockBeside ? (wide ? ' clamp(390px, 25vw, 540px)' : ' 356px') : ''}`,
+        gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : `${wide ? 312 : 288}px minmax(0, 1fr)${dockBeside ? (wide ? ' clamp(390px, 25vw, 540px)' : ' 356px') : ''}`,
         columnGap: 1,
-        height: '100%',
+        height: narrow ? 'auto' : '100%',
         minHeight: 0,
+        ...(narrow && { rowGap: 1 }),
+        // a finger needs 24 px: every control of Results on a phone
+        [down]: { '& :is(button, [role=button], [role=combobox], input:not([type=radio]):not([type=checkbox]):not([aria-hidden=true]))': { minHeight: 24, minWidth: 24 } },
     }}>
         <ClockRail search={props.search} pending={props.pending} compact={short} ranked={ranked} selectedIndex={selectedIndex} compareIndex={B ? compareIndex : null} recommendedIndex={props.recommendedIndex}
             onSelect={selectClock}
             onCompare={compareClock} config={config} styles={styles} itemLabel={itemLabel} known={known} />
 
-        <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }} component="section" aria-label="Selected clock timing">
+        <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, [down]: { flex: 'none' } }} component="section" aria-label="Selected clock timing">
             {header}
             {diagnostics && <AppDialog title={`Diagnostics · ${strategyNameOf(A)}`} maxWidth="lg" dividers closeButton onClose={() => setDiagnostics(false)}>
                 <ClockDiagnostics clock={A} onSelectClock={id => {
@@ -516,10 +534,10 @@ export function TimingResults(props: TimingResultsProps) {
             </AppDialog>}
             {transport}
 
-            <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', bgcolor: 'var(--studio-canvas)', border: '1px solid var(--studio-edge)', borderRadius: '6px', overflow: 'hidden' }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 1.15, py: 0.4, bgcolor: 'var(--studio-band)', borderBottom: '1px solid var(--studio-rule)', minWidth: 0 }}>
-                    <Box sx={{ flex: 1, minWidth: 0 }}>{nowLine}</Box>
-                    <Box component="ul" aria-label="Tests of this clock" sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', gap: 0.75, flexShrink: 0 }}>
+            <Box data-timing-canvas="" sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', bgcolor: 'var(--studio-canvas)', border: '1px solid var(--studio-edge)', borderRadius: '6px', overflow: 'hidden', [down]: { flex: 'none' } }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 1.15, py: 0.4, bgcolor: 'var(--studio-band)', borderBottom: '1px solid var(--studio-rule)', minWidth: 0, [down]: { flexWrap: 'wrap', rowGap: 0.5 } }}>
+                    <Box sx={{ flex: 1, minWidth: 0, [down]: { flexBasis: '100%' } }}>{nowLine}</Box>
+                    <Box component="ul" aria-label="Tests of this clock" sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', gap: 0.75, flexShrink: 0, [down]: { flexWrap: 'wrap', flexShrink: 1 } }}>
                         {tests.map(box => {
                             const passed = box.state === 'passed';
                             const failed = box.state === 'failed' || box.state === 'error';
@@ -554,16 +572,16 @@ export function TimingResults(props: TimingResultsProps) {
                 {showText && <Box data-text-panel="" sx={{ maxHeight: '30%', overflowY: 'auto', borderBottom: '1px solid var(--studio-edge)', px: 1.25, py: 0.85, display: 'grid', gap: 0.6, bgcolor: 'var(--studio-inset)' }}>
                     {textParts.map(text => <Typography key={text} variant="body2" sx={{ fontSize: 12.5, color: 'var(--studio-detail)' }}>{text}</Typography>)}
                 </Box>}
-                <Box sx={{ flex: dockUnder ? '0 1 auto' : 1, maxHeight: dockUnder ? '56%' : undefined, minHeight: 0, display: 'flex', flexDirection: 'column', ...(isFlow ? { overflowY: 'auto' } : {}) }}>
+                <Box data-timing-view="" sx={{ flex: dockUnder ? '0 1 auto' : 1, maxHeight: dockUnder ? '56%' : undefined, minHeight: 0, display: 'flex', flexDirection: 'column', ...(isFlow ? { overflowY: 'auto' } : {}), [down]: { flex: 'none', maxHeight: 'none' } }}>
                     {isFlow ? <>
-                        <TickScrubberRuler domain={domain} tick={tick} onSeek={seek} columns="190px minmax(0, 1fr) 6px" label="Recording · ticks"
+                        <TickScrubberRuler domain={domain} tick={tick} onSeek={seek} columns={narrow ? 'minmax(0, 1fr)' : '190px minmax(0, 1fr) 6px'} label="Recording · ticks"
                             leftControls={<ChangeButtons overview={overview} tick={tick} onSeek={seek} />}
                             profile={(changes.length > 0 && <EnableProfile changes={changes} start={domain.start} end={domain.end} />) || undefined} />
                         {flowGroups}
-                        <Box sx={{ display: 'grid', flex: 1, minHeight: 0, gridTemplateColumns: B ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)', gap: 1, p: 1 }}>{flow(A, recA, recordingErrorA, tags?.a, HOVER)}{B && flow(B, recB, recordingErrorB, tags?.b, OTHER)}</Box>
+                        <Box sx={{ display: 'grid', flex: 1, minHeight: 0, gridTemplateColumns: B && !narrow ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)', gap: 1, p: 1 }}>{flow(A, recA, recordingErrorA, tags?.a, HOVER)}{B && flow(B, recB, recordingErrorB, tags?.b, OTHER)}</Box>
                     </> : chart}
                 </Box>
-                {dockUnder && <Box sx={{ flex: '1 1 0', minHeight: 258, p: 0.25, borderTop: '1px solid var(--studio-edge)' }}>{dock()}</Box>}
+                {dockUnder && <Box data-build-under="" sx={{ flex: '1 1 0', minHeight: 258, p: 0.25, borderTop: '1px solid var(--studio-edge)', [down]: { flex: 'none', minHeight: 0, height: 'min(60vh, 480px)' } }}>{dock()}</Box>}
             </Box>
         </Box>
 

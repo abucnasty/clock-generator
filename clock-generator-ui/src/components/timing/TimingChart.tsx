@@ -1,4 +1,4 @@
-import { Box, ButtonBase, Typography } from '@mui/material';
+import { Box, ButtonBase, Typography, useTheme } from '@mui/material';
 import { ChevronRight, ExpandMore } from '@mui/icons-material';
 import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { timingPaint, UNRECORDED_PAINT } from '../../theme/timingPaint';
@@ -37,6 +37,7 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, step 
     const unrecordedFrom = row.recordedEnd !== undefined && row.recordedEnd < domain.end ? Math.max(row.recordedEnd, domain.start) : null;
     const inset = mode === 'fill' ? 3 : 1;
     const scrub = useTickScrub(domain, onSeek);
+    const down = useTheme().breakpoints.down('md');
     return <Box role="img" aria-label={label} {...scrub}
         sx={{
             position: 'relative',
@@ -46,6 +47,8 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, step 
             borderRadius: mode === 'fill' ? '3px' : undefined,
             cursor: onSeek ? 'crosshair' : undefined,
             touchAction: onSeek ? 'none' : undefined,
+            // on a phone the lanes take the whole width: a vertical swipe scrolls the page, a sideways drag scrubs
+            ...(onSeek && { [down]: { touchAction: 'pan-y' } }),
             outline: hovered ? `1.5px solid ${HOVER}` : undefined,
             outlineOffset: -1,
         }}>
@@ -110,6 +113,8 @@ interface ChartProps {
     onToggle(key: string): void;
     onSeek(tick: number): void;
     rowHeight: number;
+    /** One column (below md): the row label above its lane, the notes below it */
+    stacked?: boolean;
     labelWidth: number;
     noteWidth: number;
     legend: ReactNode;
@@ -134,8 +139,8 @@ function unitsOf(group: RowGroup, other: Map<string, TimingRow> | null, missed: 
 const KIND_NAME: Record<string, [string, string]> = { inserter: ['Inserter', 'Inserters'], drill: ['Drill', 'Drills'], machine: ['Machine', 'Machines'] };
 
 export function TimingChart({ tick, legend, overview, ...rows }: ChartProps) {
-    const { domain, labelWidth, noteWidth } = rows;
-    const columns = `${labelWidth}px minmax(0, 1fr) ${noteWidth}px`;
+    const { domain, labelWidth, noteWidth, stacked } = rows;
+    const columns = stacked ? 'minmax(0, 1fr)' : `${labelWidth}px minmax(0, 1fr) ${noteWidth}px`;
     const fraction = Math.max(0, Math.min(1, (tick - domain.start) / (domain.end - domain.start)));
     return <Box data-timing-chart="" sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }}
         style={{ '--playhead': `${fraction * 100}%` } as CSSProperties}>
@@ -149,9 +154,12 @@ export function TimingChart({ tick, legend, overview, ...rows }: ChartProps) {
 
 // Between changes only the ruler and CSS playhead move. Keep the lanes and badges mounted.
 const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'legend' | 'overview'> & { enabled: number[] }) {
-    const { groups, other, domain, missed, missedB, hover, onHover, open, onToggle, labelWidth, noteWidth, tags } = props;
+    const { groups, other, domain, missed, missedB, hover, onHover, open, onToggle, labelWidth, noteWidth, tags, stacked } = props;
+    const down = useTheme().breakpoints.down('md');
     const scroller = useRef<HTMLDivElement>(null);
-    const [space, setSpace] = useState(0);
+    const [measured, setSpace] = useState(0);
+    // stacked, the rows take their content height: sizing them from their own height would feed back into itself
+    const space = stacked ? 0 : measured;
     useEffect(() => {
         const element = scroller.current;
         if (!element) return;
@@ -178,7 +186,7 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
     const remaining = Math.max(0, spare - heads * extra * 2);
     const padding = lines ? Math.min(space >= 1000 ? 44 : 32, Math.floor(remaining / (2 * lines))) : 0;
     const groupGap = heads ? Math.min(44, 5 + extra + Math.floor((remaining - lines * padding * 2) / heads)) : 5;
-    const columns = `${labelWidth}px minmax(0, 1fr) ${noteWidth}px`;
+    const columns = stacked ? 'minmax(0, 1fr)' : `${labelWidth}px minmax(0, 1fr) ${noteWidth}px`;
     const span = domain.end - domain.start;
     const step = tickGridStep(span);
     const hovered = (row: TimingRow) => hover?.rows.includes(row.id) ?? false;
@@ -216,6 +224,7 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
                             borderLeft: `3px solid ${groupPointed ? HOVER : enabled ? 'var(--studio-pulse)' : 'var(--studio-strong-edge)'}`,
                             borderRadius: '4px',
                             '&:focus-visible': { outline: `2px solid ${HOVER}` },
+                            [down]: { flexWrap: 'wrap', rowGap: 0.35 },
                         }}>
                         <Box component="span" sx={{ visibility: enabled ? 'visible' : 'hidden', color: 'var(--studio-pulse)', fontSize: 11, fontWeight: 800 }}>ON</Box>
                         {group.title.includes(' → ') ? <>
@@ -231,7 +240,7 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
                         <Typography variant="caption" sx={{ fontFamily: MONO, fontSize: extra >= 10 ? 13 : 11.5, color: 'var(--studio-quiet)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: 1, minWidth: 40 }} title={spanLabel} data-group-span="">
                             · {spanLabel.startsWith('ticks ') ? <><span data-tick-unit="">ticks </span>{spanLabel.slice(6)}</> : spanLabel}<span data-group-count=""> · {movers.length} {movers.length === 1 ? movers[0]?.kind ?? 'inserter' : `${movers[0]?.kind ?? 'inserter'}s`}</span>
                         </Typography>
-                        <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, ml: 'auto', flexShrink: 0 }}>
+                        <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, ml: 'auto', flexShrink: 0, [down]: { flexWrap: 'wrap', flexShrink: 1, minWidth: 0 } }}>
                             {(props.lanes ?? []).filter(chip => laneHome.get(`${chip.belt}:${chip.lane}`) === group.key).map(chip => {
                                 const t = TONE[chip.tone];
                                 return <Box component="span" key={`${chip.belt}-${chip.lane}`} data-lane-chip="" title={`Shared lane check: Belt ${chip.belt}, lane ${chip.lane}`}
@@ -283,8 +292,8 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
                                             {note && <Typography variant="caption" title={note} sx={{ color: 'var(--studio-other-text)', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: 1.25, fontSize: 11.5 }} data-diff="">{note}</Typography>}
                                         </Box>
                                     </Box>
-                                    {miss && <Reason text={miss.text} color={MISS} tag={tags?.a} columns={columns} />}
-                                    {missB && <Reason text={missB.text} color={OTHER} tag={tags?.b} columns={columns} />}
+                                    {miss && <Reason text={miss.text} color={MISS} tag={tags?.a} columns={columns} stacked={stacked} />}
+                                    {missB && <Reason text={missB.text} color={OTHER} tag={tags?.b} columns={columns} stacked={stacked} />}
                                 </Box>;
                             })}
                         </Box>;
@@ -294,12 +303,12 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
         </Box>;
 });
 
-function Reason({ text, color, tag, columns }: { text: string; color: string; tag?: string; columns: string }) {
+function Reason({ text, color, tag, columns, stacked }: { text: string; color: string; tag?: string; columns: string; stacked?: boolean }) {
     const isMiss = color === MISS;
     return <Box sx={{ display: 'grid', gridTemplateColumns: columns, columnGap: 1 }}>
         <span />
         <Typography variant="body2" sx={{
-            gridColumn: '2 / 4', color: 'var(--studio-title)', fontSize: 12.5, lineHeight: 1.4,
+            gridColumn: stacked ? '1 / -1' : '2 / 4', color: 'var(--studio-title)', fontSize: 12.5, lineHeight: 1.4,
             border: `1px solid ${isMiss ? 'color-mix(in srgb, var(--studio-miss) 35%, transparent)' : 'color-mix(in srgb, var(--studio-other) 35%, transparent)'}`,
             borderLeft: `3px solid ${color}`,
             borderRadius: '0 4px 4px 0',
