@@ -248,6 +248,8 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
     const separate = per_window && windows.length > 1 && windows.length <= 24
         ? windows.map(() => new Map<string, WindowRange[]>()) : [];
     const classes = uniform ? repeatClassesOf(windows, period) : windows.map((_, index) => [index]);
+    // the opening delays of each window, screened after its usual per-window cuts so they never push one of those out
+    const delays = separate.map(() => new Map<string, WindowRange[]>());
     const sleep_first = new Set<WindowRange[]>();
     const add = (edited: ClockWindow[], collect = true, gentle = false) => {
         if (edited.some(window => window.ticks <= 0)) return;
@@ -283,7 +285,7 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
         });
     };
     /** One per-window edit made alike on every window of the class of `index` */
-    const addAlike = (index: number, open: number, cut: number, gentle = false) => {
+    const addAlike = (index: number, open: number, cut: number, gentle = false, into = separate) => {
         if (open === 0 && cut === 0) return;
         const members = new Set(classes[index]);
         const edited = windows.map((window, i) => members.has(i) ? { start: mod(window.start + open, period), ticks: window.ticks - open - cut } : window);
@@ -291,8 +293,8 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
         if (clockWindowsOf(rangesOf(edited, period), period).length !== windows.length) return;
         const part = rangesOf(classes[index].map(i => edited[i]), period);
         const key = JSON.stringify(part);
-        if (separate[index].has(key)) return;
-        separate[index].set(key, part);
+        if (into[index].has(key)) return;
+        into[index].set(key, part);
         if (gentle) sleep_first.add(part);
     };
     const edit = (opens: number[], closes: number[]) => windows.map((window, index) => ({
@@ -360,7 +362,7 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
             for (const step of [16, 8, 4, 2, 1]) {
                 if (step >= window.ticks) continue;
                 if (classes[index].length > 1) {
-                    if (classes[index][0] === index) addAlike(index, step, 0);
+                    if (classes[index][0] === index) addAlike(index, step, 0, false, delays);
                     continue;
                 }
                 const edited = { start: mod(window.start + step, period), ticks: window.ticks - step };
@@ -368,7 +370,7 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
                 if (clockWindowsOf(one, period).length !== windows.length) continue;
                 const part = rangesOf([edited], period);
                 const key = JSON.stringify(part);
-                if (!separate[index].has(key)) separate[index].set(key, part);
+                delays[index].set(key, part);
             }
         });
     }
@@ -380,9 +382,13 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
 
     // A carried hand longer than 16 ticks keeps more per-window cuts, so the stepped backoffs are screened.
     const cap = closing.some(list => list.some(it => it.carry > 16)) ? 8 : 4;
-    const fallback = separate.flatMap((options, index) => options.size === 0 ? [] : [{
-        ids, cands: [...options.values()].sort(byTicks).slice(0, cap), replace: rangesOf(classes[index].map(i => windows[i]), period),
-    }]);
+    const fallback = separate.flatMap((options, index) => {
+        const usual = [...options.values()].sort(byTicks).slice(0, cap);
+        const screened = new Set(usual.map(part => JSON.stringify(part)));
+        const later = [...delays[index].entries()].filter(([key]) => !screened.has(key)).map(([, part]) => part).sort(byTicks);
+        return usual.length + later.length === 0 ? []
+            : [{ ids, cands: [...usual, ...later], replace: rangesOf(classes[index].map(i => windows[i]), period) }];
+    });
     return { ids, cands: sorted, ...(fallback.length > 0 && { fallback }),
         ...(late_open_cands.length > 0 && { late_open_cands }) };
 }

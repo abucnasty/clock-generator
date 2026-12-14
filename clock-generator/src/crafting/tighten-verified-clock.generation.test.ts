@@ -104,7 +104,7 @@ it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, 
 it.each([
     [ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, 0],
     [ConfigPaths.AUTOMATION_SCIENCE_240, 70],
-    [ConfigPaths.ELECTRIC_FURNACE_20, 37.5],
+    [ConfigPaths.ELECTRIC_FURNACE_20, 25 / 6],
     // late openings would win the first pass and leave the second short of this; the passes without them reach it
     [ConfigPaths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED, 1407.375],
 ])("preserves verified wake-up counts on %s", async (file, expected) => {

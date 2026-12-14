@@ -363,7 +363,9 @@ describe("stock-guided proposals", () => {
         const per_window = fallback.filter(proposal => proposal.replace !== undefined);
         expect(per_window).toHaveLength(window_count === 24 ? 24 : 0);
         for (const proposal of per_window) {
-            expect(proposal.cands.length).toBeLessThanOrEqual(4);
+            // at most four usual cuts, then only opening delays of that window
+            const [window] = proposal.replace!;
+            expect(proposal.cands.slice(4).every(([range]) => range.end === window.end && range.start > window.start)).toBe(true);
             expect(new Set(proposal.cands.map(ranges => JSON.stringify(ranges))).size).toBe(proposal.cands.length);
         }
         const per_inserter = fallback.filter(proposal => proposal.replace === undefined);
@@ -385,11 +387,22 @@ describe("stock-guided proposals", () => {
         expect(groups.map(group => group.ids)).toEqual([ids]);
         const fallback = groups[0].fallback ?? [];
         expect(fallback.map(proposal => proposal.replace)).toEqual([[windows[0]], [windows[1]]]);
-        expect(fallback.every(proposal => proposal.ids === groups[0].ids && proposal.cands.length <= 4)).toBe(true);
+        expect(fallback.every(proposal => proposal.ids === groups[0].ids)).toBe(true);
         // an opening delay of 8 ticks: later than the first pickup of either inserter
         expect(fallback[0].cands).toContainEqual([{ start: 9, end: 13 }]);
         expect(fallback[1].cands).toContainEqual([{ start: 25, end: 29 }]);
         expect(groups).toEqual(await proposals({ cycles: 2 }));
+    });
+
+    it("screens each window's opening delays after its usual per-window cuts", async () => {
+        // inserter 8 picks up 6 ticks after its windows open: its usual cuts open 1, 3, 5 or 6 ticks later, never 4 or 8
+        const group = (await proposals()).find(it => it.ids.length === 1 && it.ids[0] === ids[1])!;
+        const [first] = (group.fallback ?? []).filter(proposal => proposal.replace !== undefined);
+        const delay = (step: number) => [{ start: windows[0].start + step, end: windows[0].end }];
+        for (const step of [8, 4]) {
+            expect(first.cands.slice(0, 4)).not.toContainEqual(delay(step));
+            expect(first.cands.slice(4)).toContainEqual(delay(step));
+        }
     });
 
     it("makes each per-window edit alike in every service interval on a multi-cycle clock of metered turns", async () => {
@@ -577,7 +590,12 @@ describe("late openings and carry backoff", () => {
     it("keeps eight per-window cuts when a hand is carried more than 16 ticks", async () => {
         const [{ fallback }] = await propose("inserter:6", 200, carry_windows, carried);
         const per_window = fallback?.filter(proposal => proposal.replace !== undefined) ?? [];
-        expect(per_window.map(proposal => proposal.cands.length)).toEqual([8, 8]);
+        // eight usual cuts, then the opening delays
+        for (const proposal of per_window) {
+            const [window] = proposal.replace!;
+            expect(proposal.cands.length).toBeGreaterThan(8);
+            expect(proposal.cands.slice(8).every(([range]) => range.end === window.end && range.start > window.start)).toBe(true);
+        }
     });
 });
 
