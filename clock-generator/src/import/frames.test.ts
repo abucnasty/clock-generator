@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
 import { decodeBlueprint } from "./decode";
-import { FrameBlueprintEntity, FrameRead, TRANSFORMS, TransformName, candidateFrames, frameOf, turnedDirection } from "./frames";
+import { FrameBlueprintEntity, FrameRead, TRANSFORMS, TransformName, candidateFrames, frameOf, turnedDirection } from "../../tests/import/frames";
 
 const ENGINE = path.resolve(__dirname, "../..");
 const SAMPLES = path.join(ENGINE, "resources", "config-samples");

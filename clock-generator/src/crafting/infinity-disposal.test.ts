@@ -6,7 +6,7 @@ import { loadConfigFromFile } from '../config/loader';
 import { ConfigPaths } from '../config/config-paths';
 import { Chest, Entity, EntityId } from '../entities';
 import { MachineStatus } from '../state';
-import { craftingStatusOf } from '../state/phase-codes';
+import { craftingStatusOf } from '../../tests/state/phase-codes';
 import { PartScenario } from '../../tests/core/part-scenario';
 import { timelineOf, type CoreTimeline } from './plan/core-timeline';
 import { decodeCorpus } from './plan/run-corpus';

@@ -3,7 +3,7 @@ import { ConfigPaths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { Config } from "../../config/schema";
 import { toPlannerFacts } from "../facts/to-planner-facts";
-import { belt, infinityChest, inserter, lane } from "../feasibility/feasibility-test-helpers";
+import { belt, infinityChest, inserter, lane } from "../../../tests/crafting/feasibility/feasibility-test-helpers";
 import { plannerGraphOf } from "../graph/build-graph";
 import { groupsOf } from "./groups";
 

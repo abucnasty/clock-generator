@@ -6,7 +6,7 @@ import { ConfigSchema } from "../config/schema";
 import { beltPickupSinkRefusal, insertersScopeProblem } from "../config/inserter-scope";
 import type { FactorioData } from "../data/factorio-data-types";
 import { importBlueprint, type ImportInputs, type ImportOutcome } from "./index";
-import { pasteConfigOf } from "./paste-clock/paste-clock-helpers";
+import { pasteConfigOf } from "../../tests/import/paste-clock/paste-clock-helpers";
 
 const data = JSON.parse(readFileSync(path.resolve(__dirname, "../../resources/data-filtered.json"), "utf8")) as FactorioData;
 const research = JSON.parse(readFileSync(path.join(__dirname, "fixtures/parts/all-research.json"), "utf8")) as ImportInputs["research"];

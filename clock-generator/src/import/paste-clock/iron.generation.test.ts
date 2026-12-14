@@ -11,7 +11,7 @@ import { generateClockForConfig } from "../../crafting/generate-blueprint";
 import { unclockedRun } from "../../crafting/plan/unclocked-run";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
 import { importBlueprint, type ImportInputs } from "../index";
-import { pasteConfigOf, type Dropped, type LeftOut } from "./paste-clock-helpers";
+import { pasteConfigOf, type Dropped, type LeftOut } from "../../../tests/import/paste-clock/paste-clock-helpers";
 
 const ENGINE = path.resolve(__dirname, "../../..");
 const read = (file: string) => fs.readFileSync(file, "utf8");

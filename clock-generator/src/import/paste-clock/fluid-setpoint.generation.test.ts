@@ -11,7 +11,7 @@ import { OpenRange } from "../../data-types";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
 import { importBlueprint, type ImportInputs } from "../index";
 import type { FactorioData } from "../../data/factorio-data-types";
-import { pasteConfigOf } from "./paste-clock-helpers";
+import { pasteConfigOf } from "../../../tests/import/paste-clock/paste-clock-helpers";
 const data = JSON.parse(readFileSync(resolve(__dirname, "../../../resources/data-filtered.json"), "utf8")) as FactorioData;
 const fixture = JSON.parse(readFileSync(resolve(__dirname, "../fixtures/fluid-setpoint-mock.json"), "utf8")) as
     { blueprint: unknown; research: ImportInputs["research"] };

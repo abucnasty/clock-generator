@@ -20,7 +20,7 @@ import { burnerFuelOf } from "./energy";
 import { laneKey } from "./lane";
 import { PlacementResult } from "./placement";
 import { ratioOf } from "./ratio";
-import { SAMPLE_CONFIG_FILES } from "./sample-configs.fixture";
+import { SAMPLE_CONFIG_FILES } from "../../../tests/entities/traits/sample-configs.fixture";
 
 /**
  * Every config the repository keeps with a target: the config samples, the game tests' configs, tests/configs and the

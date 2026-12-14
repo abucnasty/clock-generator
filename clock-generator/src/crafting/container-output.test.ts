@@ -1,7 +1,7 @@
 import { PartScenario } from "../../tests/core/part-scenario";
 import { describe, expect, it } from 'vitest';
 import { ConfigSchema } from '../config/schema';
-import { stack, steelHub } from './container-output.fixture';
+import { stack, steelHub } from '../../tests/crafting/container-output.fixture';
 import { CONTAINER_OUTPUT_PATH_REFUSAL } from '../config/errors';
 import { Entity } from '../entities';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';

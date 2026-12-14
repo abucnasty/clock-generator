@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { CraftingStatus } from "../../../src/state/phase-codes";
+import { CraftingStatus } from "../../state/phase-codes";
 import { FUEL_RUNS, type FuelCase } from "../../game/mechanics/fuel/cases";
 import { statusSpans, swaps } from "../../game/mechanics/fuel/checks";
 import { type FuelRecording, loadRecording, rowsOf, scenarioOf } from "../../game/mechanics/fuel/recording";

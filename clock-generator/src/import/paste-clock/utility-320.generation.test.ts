@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LeftOut } from "./paste-clock-helpers";
+import type { LeftOut } from "../../../tests/import/paste-clock/paste-clock-helpers";
 import { tierSuite } from "../../../tests/paste-suites";
 
 const BUILD = "utility-320";

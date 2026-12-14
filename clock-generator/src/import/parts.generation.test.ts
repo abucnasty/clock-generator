@@ -7,7 +7,7 @@ import { generateClockAlternatives } from "../crafting/generate-blueprint";
 import { FactorioDataService } from "../data/factorio-data-service";
 import type { FactorioData } from "../data/factorio-data-types";
 import { importBlueprint, type ImportBuild, type ImportInputs } from "./index";
-import { pasteConfigOf, summaryOf, type ClockSummary } from "./paste-clock/paste-clock-helpers";
+import { pasteConfigOf, summaryOf, type ClockSummary } from "../../tests/import/paste-clock/paste-clock-helpers";
 
 const ENGINE = path.resolve(__dirname, "../..");
 const TEXT = fs.readFileSync(path.join(ENGINE, "src/import/fixtures/parts/chemical-blade.scaffold"), "utf8");

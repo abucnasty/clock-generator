@@ -9,7 +9,7 @@ import {FactorioBlueprintFile} from "../../../src/blueprints/blueprint";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";
 import {Recording} from "../../../src/verification/recording";
 import {CLOCK_TEST_SPEEDS} from "../helpers/belt-speed-fixtures";
-import {steelHub} from "../../../src/crafting/container-output.fixture";
+import {steelHub} from "../../crafting/container-output.fixture";
 import {PickupClockScenario} from "./pickup-clock-capture";
 
 /**

@@ -1,5 +1,5 @@
-import { DrillStatus, InserterStatus, MachineStatus } from "../state/entity-status";
-import { FactorioDrillState, FactorioMachineState } from "../state/factorio-state-names";
+import { DrillStatus, InserterStatus, MachineStatus } from "../../src/state/entity-status";
+import { FactorioDrillState, FactorioMachineState } from "../../src/state/factorio-state-names";
 
 // Small integer codes for what a component keeps in a tick, one to one with the strings of state/entity-status.ts.
 // Histories, the UI, the recorder comparison and the digest keep the strings (P4 decision D3): a code maps to its string

@@ -1,6 +1,6 @@
 import { PartScenario } from "../../tests/core/part-scenario";
 import { ConfigSchema } from "../config";
-import { CraftingStatus } from "../state/phase-codes";
+import { CraftingStatus } from "../../tests/state/phase-codes";
 import { expect, it } from 'vitest';
 import { withoutOutsideSupply } from '../config/outside-supply';
 import { ChestType } from '../common/entity-types';

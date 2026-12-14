@@ -25,7 +25,7 @@ import { geometryDataOf, worldDataOf } from "./assemble";
 import { decodeBlueprint } from "./decode";
 import { beltPathOf, geometryOf, pickupPathOf } from "./geometry";
 import { importBlueprint, isPleaseCheck, NOTE_CODES, type ImportBuild, type ImportInputs, type ImportOutcome, type NoteCode } from "./index";
-import { drillsOf, pasteConfigOf, pasteSetpointOf, samePoint, settleAnswers, type Asked, type End, type Point, type Raw, type ReadFile, type ReadLane } from "./paste-clock/paste-clock-helpers";
+import { drillsOf, pasteConfigOf, pasteSetpointOf, samePoint, settleAnswers, type Asked, type End, type Point, type Raw, type ReadFile, type ReadLane } from "../../tests/import/paste-clock/paste-clock-helpers";
 import { worldOf } from "./world";
 
 const ENGINE = path.resolve(__dirname, "../..");

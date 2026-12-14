@@ -3,7 +3,7 @@ import { FeasibilityError } from "../../config/errors";
 import { Config } from "../../config/schema";
 import type { InserterEdge } from "../../data-types/planner-facts";
 import { toPlannerFacts } from "../facts/to-planner-facts";
-import { belt, feasibilityOfConfig, infinityChest, inserter, lane, withTarget } from "./feasibility-test-helpers";
+import { belt, feasibilityOfConfig, infinityChest, inserter, lane, withTarget } from "../../../tests/crafting/feasibility/feasibility-test-helpers";
 
 /**
  * C3, the target taken out: a gear assembler fed iron plates from an infinity chest by inserters 1 and 2 (2 x 120 = 240

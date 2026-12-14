@@ -7,8 +7,8 @@ import { Config, ConfigSchema } from "../../config/schema";
 import { generateClockForConfig, validateConfig } from "../generate-blueprint";
 import { computeMachineTargetRates } from "../machine-target-rates";
 import { assertFeasible } from "./assert-feasible";
-import { withTarget } from "./feasibility-test-helpers";
-import { capturePreflightRefusal } from "../plan/preflight-test-helpers";
+import { withTarget } from "../../../tests/crafting/feasibility/feasibility-test-helpers";
+import { capturePreflightRefusal } from "../../../tests/crafting/plan/preflight-test-helpers";
 
 /** The three places a config is checked before any simulation: generation, validation and the at-target preview */
 const CALL_SITES: [string, (config: Config) => unknown][] = [

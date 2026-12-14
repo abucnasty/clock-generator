@@ -24,7 +24,7 @@ The check names are the `name` values in `test.yml`.
 | --- | --- | --- |
 | Changed files | Finds if a pull request changes only documentation: Markdown files, `docs/` and `clock-generator/docs/` | Pull requests to `master` or `hotfix/`, and runs with `generation` set to `true` |
 | Unit 1/4 to Unit 4/4 | `npm test` in `clock-generator`, in four shards | Each run. Not when Changed files finds only documentation. |
-| Code checks | knip, type check, `npm run build` and lint in `clock-generator` | Each run. Not when Changed files finds only documentation. |
+| Code checks | knip, knip --production (`knip:prod`), type check, `npm run build` and lint in `clock-generator` | Each run. Not when Changed files finds only documentation. |
 | Unit tests | The result of the Unit shards and Code checks | Each run. Not when Changed files finds only documentation. |
 | Docs checks | The configuration file fields topic agrees with its source. The bold labels of the user topics are correct. On a pull request, the Markdown lines it adds use none of the glossary Avoid words. | Each run |
 | Gen 1/5 to Gen 5/5 | The generation tests, in five shards | When Changed files finds changes that are not documentation, and the pull request is not a draft |

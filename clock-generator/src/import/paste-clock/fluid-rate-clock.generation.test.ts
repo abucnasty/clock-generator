@@ -16,7 +16,7 @@ import { exhaustiveStartPhases, loopWindowsMargin, runClockOnBuild, simulateCloc
 import { OpenRange } from "../../data-types";
 import type { FactorioData } from "../../data/factorio-data-types";
 import { importBlueprint, type ImportInputs } from "../index";
-import { pasteConfigOf } from "./paste-clock-helpers";
+import { pasteConfigOf } from "../../../tests/import/paste-clock/paste-clock-helpers";
 
 const data: FactorioData = JSON.parse(readFileSync(resolve(__dirname, "../../../resources/data-filtered.json"), "utf8"));
 const { research }: { research: ImportInputs["research"] } =

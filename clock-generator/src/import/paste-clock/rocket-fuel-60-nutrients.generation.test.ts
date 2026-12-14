@@ -6,7 +6,7 @@ import { parseConfig } from "../../config/loader";
 import { generateClockAlternatives } from "../../crafting/generate-blueprint";
 import type { FactorioData } from "../../data/factorio-data-types";
 import { importBlueprint, type ImportBuild, type ImportInputs } from "../index";
-import { pasteConfigOf, summaryOf, type ClockSummary, type Raw } from "./paste-clock-helpers";
+import { pasteConfigOf, summaryOf, type ClockSummary, type Raw } from "../../../tests/import/paste-clock/paste-clock-helpers";
 
 const ENGINE = path.resolve(__dirname, "../../..");
 const SAMPLE = path.join(ENGINE, "resources", "config-samples", "gleba", "rocket-fuel");

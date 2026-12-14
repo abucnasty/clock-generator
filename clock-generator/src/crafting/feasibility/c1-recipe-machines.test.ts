@@ -7,7 +7,7 @@ import type { InserterEdge } from "../../data-types/planner-facts";
 import Fraction, { fraction } from "../../data-types/fraction";
 import { toPlannerFacts } from "../facts/to-planner-facts";
 import { Cut, refuses } from "./checks";
-import { feasibilityOfConfig, withTarget } from "./feasibility-test-helpers";
+import { feasibilityOfConfig, withTarget } from "../../../tests/crafting/feasibility/feasibility-test-helpers";
 
 /**
  * C1, a recipe's machines, on the rocket fuel sample with the jelly inserters at a hand of 15: machines 1 and 3 (rocket fuel from jelly) are fed jelly

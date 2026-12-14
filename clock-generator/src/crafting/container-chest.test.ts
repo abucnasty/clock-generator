@@ -1,5 +1,5 @@
 import { PartScenario } from "../../tests/core/part-scenario";
-import { CraftingStatus, InserterPhase } from "../state/phase-codes";
+import { CraftingStatus, InserterPhase } from "../../tests/state/phase-codes";
 import { expect, it } from 'vitest';
 import { withoutOutsideSupply } from '../config/outside-supply';
 import { loadConfigFromFile } from '../config/loader';

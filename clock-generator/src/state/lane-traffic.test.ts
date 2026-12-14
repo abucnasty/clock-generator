@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LaneTraffic } from "../config/lane-traffic";
-import { RECORDED_PACK_HANDS } from "./lane-traffic.fixture";
+import { RECORDED_PACK_HANDS } from "../../tests/state/lane-traffic.fixture";
 
 /** Ticks of belt travel from the first tile edge to the drop spot: 8 ticks a tile on a turbo belt */
 const SPOT_TICKS: Record<number, number> = { 3: 4, 9: 52, 18: 100, 24: 140 };

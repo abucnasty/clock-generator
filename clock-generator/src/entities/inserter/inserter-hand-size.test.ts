@@ -1,5 +1,5 @@
 import { askPartsOfConfig, type PartHand, type PartStep } from "../../../tests/core/core-part";
-import { InserterPhase } from "../../state/phase-codes";
+import { InserterPhase } from "../../../tests/state/phase-codes";
 import { createEntityRegistryFromConfig } from "../../crafting/sequence/config-registry";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ConfigPaths } from "../../config/config-paths";

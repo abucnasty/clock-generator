@@ -10,7 +10,7 @@ import type { FactorioData } from "../src/data/factorio-data-types";
 import type { ImportInputs } from "../src/import/index";
 import {
     pasteClock, type Dropped, type IdMap, type LeftOut, type PasteClockRun, type Point, type ReadFile, type RecordedClock, type SampleFile,
-} from "../src/import/paste-clock/paste-clock-helpers";
+} from "./import/paste-clock/paste-clock-helpers";
 
 const ENGINE = path.resolve(__dirname, "..");
 const PASTE_CLOCK = path.join(ENGINE, "src", "import", "paste-clock");

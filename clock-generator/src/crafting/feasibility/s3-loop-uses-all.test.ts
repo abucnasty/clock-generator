@@ -4,7 +4,7 @@ import { loadConfigFromFile } from "../../config/loader";
 import { Config } from "../../config/schema";
 import type { MachineNode, PlannerFacts } from "../../data-types/planner-facts";
 import { toPlannerFacts } from "../facts/to-planner-facts";
-import { feasibilityOfFacts } from "./feasibility-test-helpers";
+import { feasibilityOfFacts } from "../../../tests/crafting/feasibility/feasibility-test-helpers";
 
 /**
  * S3, a loop that uses up all it makes, on agricultural science: machines 3 and 4 (pentapod eggs) feed each other an

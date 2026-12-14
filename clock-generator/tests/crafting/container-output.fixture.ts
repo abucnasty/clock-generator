@@ -1,4 +1,4 @@
-import { Config, ConfigSchema } from '../config/schema';
+import { Config, ConfigSchema } from '../../src/config/schema';
 
 export const stack = (source: object, sink: object, filters?: string[]) =>
     ({ source, sink, prototype: 'stack-inserter', quality: 'legendary', stack_size: 16, ...(filters ? { filters } : {}) });

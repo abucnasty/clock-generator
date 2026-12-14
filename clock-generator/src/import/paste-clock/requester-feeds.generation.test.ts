@@ -6,7 +6,7 @@ import { parseConfig } from "../../config/loader";
 import { simulateRecording } from "../../verification/simulated-recording";
 import type { FactorioData } from "../../data/factorio-data-types";
 import { importBlueprint, type ImportInputs } from "../index";
-import { pasteConfigOf } from "./paste-clock-helpers";
+import { pasteConfigOf } from "../../../tests/import/paste-clock/paste-clock-helpers";
 
 const read = (file: string) => fs.readFileSync(path.resolve(__dirname, "../../..", file), "utf8");
 const data = JSON.parse(read("resources/data-filtered.json")) as FactorioData;

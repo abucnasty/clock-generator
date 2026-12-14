@@ -4,7 +4,7 @@ import { ConfigSchema, type Config } from '../config/schema';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { Entity } from '../entities';
 import { PartScenario } from '../../tests/core/part-scenario';
-import { CraftingStatus } from '../state/phase-codes';
+import { CraftingStatus } from '../../tests/state/phase-codes';
 import { OutputCyclePlan } from './sequence/cycle/output-cycle';
 import { TargetProductionRate } from './target-production-rate';
 import { fraction } from '../data-types/fraction';

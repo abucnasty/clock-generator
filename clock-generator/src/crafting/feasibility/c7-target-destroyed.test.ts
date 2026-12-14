@@ -3,7 +3,7 @@ import { ConfigPaths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { FeasibilityError } from "../../config/errors";
 import { Config } from "../../config/schema";
-import { feasibilityOfConfig, withTarget } from "./feasibility-test-helpers";
+import { feasibilityOfConfig, withTarget } from "../../../tests/crafting/feasibility/feasibility-test-helpers";
 
 /**
  * C7, the target destroyed, on the ore voiders: recycler 1 uses an iron ore a craft and places a quarter of one into

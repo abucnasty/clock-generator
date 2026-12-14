@@ -7,7 +7,7 @@ import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { TargetProductionRate } from "../target-production-rate";
 import { buildPlanOfConfig } from "./plan-build";
-import { planOfSample } from "./plan-test-helpers";
+import { planOfSample } from "../../../tests/crafting/planner/plan-test-helpers";
 import { exhaustDecisionOf } from "./exhaust";
 
 const sampleOf = async (key: keyof typeof ConfigPaths) => await loadConfigFromFile(ConfigPaths[key]) as Config;
