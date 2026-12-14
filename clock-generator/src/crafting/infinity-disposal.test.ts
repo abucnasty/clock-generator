@@ -5,8 +5,7 @@ import { Config, ConfigSchema } from '../config/schema';
 import { loadConfigFromFile } from '../config/loader';
 import { ConfigPaths } from '../config/config-paths';
 import { Chest, Entity, EntityId } from '../entities';
-import { MachineStatus } from '../state';
-import { craftingStatusOf } from '../../tests/state/phase-codes';
+import { CraftingStatus } from '../../tests/state/phase-codes';
 import { PartScenario } from '../../tests/core/part-scenario';
 import { timelineOf, type CoreTimeline } from './plan/core-timeline';
 import { decodeCorpus } from './plan/run-corpus';
@@ -60,7 +59,7 @@ it.each([false, true])('accepts output with explicit filters=%s, records deliver
     expect(recording.events.some(event => event.kind === 'drop' && event.item === item && event.amount > 0)).toBe(true);
     expect(recording.entities.find(entity => entity.id === container)).toMatchObject({items: [], note: 'All incoming items are removed. This chest supplies no items.'});
     expect(still().dropped).toBe(stopped().dropped);
-    expect(blocked().status).toBe(craftingStatusOf(MachineStatus.OUTPUT_FULL));
+    expect(blocked().status).toBe(CraftingStatus.FULL_OUTPUT);
     expect(reopened().dropped).toBeGreaterThan(stopped().dropped);
 });
 

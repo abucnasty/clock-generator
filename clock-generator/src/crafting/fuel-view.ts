@@ -183,31 +183,3 @@ export interface FuelLevelSeries {
      */
     limit_lasts_ticks: number | null;
 }
-
-// absorbs floating point drift in the energy left of the burning item
-const FUEL_EPSILON = 1e-6;
-
-/**
- * The fewest ticks in which `items` of fuel were burned, over every stretch of a run: how long that much fuel is sure
- * to last, whenever the stretch starts. A machine burns in bursts, so a stretch that starts as it begins to craft
- * burns the fuel sooner than its average rate does. Null when no stretch of the run burned that much.
- */
-export function fewestTicksToBurn(burned_per_tick: readonly number[], items: number): number | null {
-    let fewest: number | null = null;
-    let end = 0;
-    let burned = 0;
-    for (let start = 0; start < burned_per_tick.length; start++) {
-        while (end < burned_per_tick.length && burned <= items + FUEL_EPSILON) {
-            burned += burned_per_tick[end];
-            end += 1;
-        }
-        if (burned <= items + FUEL_EPSILON) {
-            break;
-        }
-        // the tick that took it over is not one the fuel lasted
-        const lasted = end - start - 1;
-        fewest = fewest === null ? lasted : Math.min(fewest, lasted);
-        burned -= burned_per_tick[start];
-    }
-    return fewest;
-}

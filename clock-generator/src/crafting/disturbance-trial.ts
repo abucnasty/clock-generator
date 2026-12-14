@@ -10,8 +10,8 @@
  * limits. Then the item comes back, at a place in the window cycle the trial names, and what the output inserters drop
  * is counted window cycle by window cycle from that tick on.
  *
- * The trials of a loss are the same for every build and every clock (see LOSS_PLACES and LOSS_SHARES): the loss is
- * cut at four places in the window cycle, and at each it lasts a quarter, a half, three quarters and all of the time
+ * The trials of a loss are the same for every build and every clock (LOSS_PLACES and LOSS_SHARES of the core's
+ * execution/loss.rs): the loss is cut at four places in the window cycle, and at each it lasts a quarter, a half, three quarters and all of the time
  * the build takes to stop. A loss that runs its course is restored at the place in the window cycle it was cut at. Where
  * the clock stands when the item comes back decides which window sees a machine first, and a loss that ends before
  * the build has stopped leaves the machines part empty or part full, which one that runs its course never does.
@@ -23,17 +23,11 @@
  * losses left are reported as not tried. A clock that recovers from everything runs every trial once.
  */
 import assert from "../common/assert";
-import { atRateFrom, cycleAtRate, firstBinAtRate, type BranchBins } from "./terminal-rate";
 import { FactorioDataService, ItemName } from "../data";
 import { Chest, Entity, EntityId, ReadableEntityRegistry } from "../entities";
-import { ExportShortfall, ExportedItem, exportShortfallOfBins } from "./export-delivery";
+import { ExportShortfall } from "./export-delivery";
 import { SPOIL_LIMIT_SHARE } from "../common/rule-constants";
 import type { CopiesTrialVerdict } from "./shared-lane-trial";
-interface WindowCycleClock {
-    readonly windowCycleDuration: { ticks: number };
-    readonly is_game_clock: boolean;
-    clockTick(): number;
-}
 import { textWords } from "./entity-name";
 
 export type DisturbanceTrial =
@@ -85,52 +79,6 @@ export function lossLabel(loss: DisturbanceTrial): string {
     }
     const item = textWords().item(loss.item);
     return loss.kind === "output" ? `${item} is not taken away` : `${item} stops arriving`;
-}
-
-/** One trial of a loss: where in the window cycle it starts, in ticks from the start of a window cycle, and when it ends */
-type LossTrialPlan =
-    /** The loss lasts until the build has stopped, and ends at this place in the window cycle */
-    | { cut_at: number; restore_at: number }
-    /** The loss lasts this many ticks, whatever the build is doing by then */
-    | { cut_at: number; loss_ticks: number };
-
-/** Places in the window cycle a loss is cut at, as shares of the window cycle */
-export const LOSS_PLACES: readonly number[] = [0, 1 / 4, 1 / 2, 3 / 4];
-/**
- * How long a loss lasts, as shares of the ticks the build takes to stop once the item is gone. 1 is a loss that
- * runs its course: it lasts until the build has stopped, and is restored at the place in the window cycle it was cut at.
- */
-export const LOSS_SHARES: readonly number[] = [1 / 4, 1 / 2, 3 / 4, 1];
-
-/** The trials of a loss that runs its course: one for each place */
-export function lossTrialsUntilStopped(bin_ticks: number, places: readonly number[] = LOSS_PLACES): LossTrialPlan[] {
-    return places.map(place => ({ cut_at: Math.floor(place * bin_ticks), restore_at: Math.floor(place * bin_ticks) }));
-}
-
-/**
- * The trials of a loss that ends part of the way: for each share under 1 and each place, a loss of that share of
- * `stops_after_ticks`, the ticks the build takes to stop.
- */
-export function lossTrialsPartOfTheWay(
-    bin_ticks: number,
-    stops_after_ticks: number,
-    places: readonly number[] = LOSS_PLACES,
-    shares: readonly number[] = LOSS_SHARES,
-): LossTrialPlan[] {
-    return shares.filter(share => share < 1).flatMap(share => places.map(place =>
-        ({ cut_at: Math.floor(place * bin_ticks), loss_ticks: Math.max(1, Math.ceil(share * stops_after_ticks)) })));
-}
-
-/**
- * How many trials a loss has, as runLossTrials plans them: one with nothing cut; an excess, or a loss of fixed ticks, one at
- * each place; any other loss one at each place that runs its course (one at the first place where `shares` has no 1) and one
- * at each place for each share under 1. A run stops at the first trial that does not recover; withEveryTrialCounted runs
- * the rest.
- */
-export function plannedTrialsOf(loss: DisturbanceTrial, places: readonly number[], shares: readonly number[], fixed_loss_ticks?: number): number {
-    if (loss.kind === "none") return 1;
-    if (loss.kind === "excess" || fixed_loss_ticks !== undefined) return places.length;
-    return (shares.includes(1) ? places.length : 1) + places.length * shares.filter(share => share < 1).length;
 }
 
 /**
@@ -205,9 +153,6 @@ export function withEveryTrialCounted(outcome: LossOutcome, rerun: (skipped: rea
     return { ...outcome, ticks, every_trial: { run: last.trials.length + skipped.length, recovered: last.trials.length } };
 }
 
-/** A loss ends at the latest after this many window cycles, whether the build has stopped or not */
-export const MAX_LOSS_WINDOW_CYCLES = 200;
-
 /** The losses a build whose items spoil is tried with: shorter than `ticks`, which `item`, its first to spoil, sets */
 export interface LossLimit {
     ticks: number;
@@ -258,15 +203,6 @@ export const MAX_RECOVERY_WINDOW_CYCLES = 40;
  */
 const RECOVERY_HOLD_WINDOW_CYCLES = 8;
 /**
- * A trial that is short late in its window runs on (see runsOn): until this many window cycles at the expected output follow
- * its last short one, or its state repeats, and is judged on them. More than any stretch at the expected output that a
- * short window cycle followed in the samples' trials (35 window cycles, agricultural science's batched swings after a loss of
- * nutrients, run on to 200 window cycles); as many as the window has (MAX_RECOVERY_WINDOW_CYCLES), a choice of its own.
- */
-export const RUN_ON_EXACT_WINDOW_CYCLES = 40;
-/** A trial that runs on ends at the latest this many window cycles after the item is back */
-export const MAX_RUN_ON_WINDOW_CYCLES = 200;
-/**
  * A trial is short late when it was at the expected output in the RECOVERY_HOLD_WINDOW_CYCLES before this mark (as a recovery
  * without a repeated state has to end) and is short after it only: it would be back in a window this long, and falls
  * short in the last RECOVERY_HOLD_WINDOW_CYCLES of MAX_RECOVERY_WINDOW_CYCLES.
@@ -300,60 +236,22 @@ export function recoveryBinsOf(
     return { recovery_bins: Math.max(recovery, hold_bins + 1), hold_bins };
 }
 
-/**
- * Ticks from a cut to the first tick at or after `elapsed` ticks from it that is a whole number of window cycles from it, within
- * a tick: where the clock stands where it stood at the cut. The window cycle is `bin.ticks / bin.window_cycles` (a subtick
- * clock's p/q), counted in whole numbers so that no rounding moves the tick; for a whole-tick window cycle, the next multiple of it.
- */
-export function wholeWindowCyclesAfter(elapsed: number, bin: { ticks: number; window_cycles: number }): number {
-    if (elapsed <= 0) {
-        return 0;
-    }
-    // the fewest window cycles k whose ticks, rounded up, reach `elapsed`: k * p / q > elapsed - 1
-    const window_cycles = Math.floor(((elapsed - 1) * bin.window_cycles) / bin.ticks) + 1;
-    return Math.ceil((window_cycles * bin.ticks) / bin.window_cycles);
-}
-
-/**
- * Whether a trial that is not back at the end of its window runs on: no state of it repeated (one that did proves what
- * it does for good), it is not at the rate from any bin before `late_after_bins` on (it fell behind its share after the
- * mark), and it was at the rate over the `back_bins` bins before the mark. A bin of many window cycles (a subtick clock's)
- * leaves no room for that: such a trial does not run on.
- *
- * @param branches the bins of each branch of the terminal outputs into sinks that never block (see terminal-rate.ts);
- *                 without them the output as one branch with no hand to spare
- */
-export function runsOn(
-    output_per_bin: readonly number[],
-    expected_per_bin: number,
-    repeats_from: number | null,
-    late_after_bins: number,
-    back_bins: number,
-    branches: readonly BranchBins[] = [{ bins: output_per_bin, share_per_bin: expected_per_bin, hand: 0, takes_surplus: false }],
-): boolean {
-    if (repeats_from !== null || late_after_bins < back_bins || back_bins < 1) {
-        return false;
-    }
-    const before_the_mark = branches.map(branch => ({ ...branch, bins: branch.bins.slice(late_after_bins - back_bins, late_after_bins) }));
-    return firstBinAtRate(branches) >= late_after_bins && atRateFrom(before_the_mark, 0);
-}
-
 export interface DisturbanceTrialOptions {
     loss: DisturbanceTrial;
     /** Ticks of the window cycle the windows are of */
     window_cycle_ticks: number;
     /** Items the output inserters are expected to drop in a window cycle */
     expected_output_items: number;
-    /** Places in the window cycle to cut at, in place of LOSS_PLACES: fewer make the run shorter */
+    /** Places in the window cycle to cut at, in place of LOSS_PLACES (execution/loss.rs): fewer make the run shorter */
     places?: readonly number[];
-    /** Shares of the time the build takes to stop, in place of LOSS_SHARES */
+    /** Shares of the time the build takes to stop, in place of LOSS_SHARES (execution/loss.rs) */
     shares?: readonly number[];
     max_loss_window_cycles?: number;
     max_recovery_window_cycles?: number;
     recovery_hold_window_cycles?: number;
-    /** In place of RUN_ON_EXACT_WINDOW_CYCLES */
+    /** In place of RUN_ON_EXACT_WINDOW_CYCLES (execution/loss.rs) */
     run_on_exact_window_cycles?: number;
-    /** In place of MAX_RUN_ON_WINDOW_CYCLES; 0 or less than the window: no trial runs on */
+    /** In place of MAX_RUN_ON_WINDOW_CYCLES (execution/loss.rs); 0 or less than the window: no trial runs on */
     max_run_on_window_cycles?: number;
     /** In place of LATE_AFTER_WINDOW_CYCLES */
     late_after_window_cycles?: number;
@@ -408,8 +306,8 @@ export interface LossTrial {
     plan_index: number;
     /**
      * Where in the window cycle the item went: ticks from the start of the trials, in their bin. The trials start at a
-     * tick the clock counts 1 (clockCountsOneAt; so on every run of four samples, 2026-11-14), so this is the tick of the
-     * window cycle from 0. The item is gone from the tick after.
+     * tick the clock counts 1 (clock_counts_one_at of execution/loss.rs; so on every run of four samples, 2026-11-14), so
+     * this is the tick of the window cycle from 0. The item is gone from the tick after.
      */
     cut_at: number;
     /** Where in the window cycle it came back */
@@ -427,8 +325,8 @@ export interface LossTrial {
     /** What the output inserters dropped in each bin after the item was back, the first bin starting in that tick */
     output_per_bin: number[];
     /**
-     * The build is back at its expected output, exactly or at the rate of every branch, and stays there (see judgeRecovery);
-     * in the restore-aligned bins or in complete cycles counted from the output clock's zero (see judgedCopies)
+     * The build is back at its expected output, exactly or at the rate of every branch, and stays there (execution/loss.rs);
+     * in the restore-aligned bins or in complete cycles counted from the output clock's zero
      */
     recovers: boolean;
     /**
@@ -464,11 +362,6 @@ export interface LossTrial {
     export_shortfalls?: ExportShortfall[];
 }
 
-/** An export belt of the build, with the inserters that fill it as the simulation holds them */
-export interface WatchedExport {
-    exported: ExportedItem;
-}
-
 export interface LossOutcome {
     loss: DisturbanceTrial;
     /** Ticks in a bin: the window cycle, or the whole ticks after which a fractional window cycle repeats */
@@ -478,7 +371,7 @@ export interface LossOutcome {
     expected_per_bin: number;
     /** Trials from the cold start, up to the first that does not recover */
     trials: LossTrial[];
-    /** The trials the loss has: each place in the window cycle for each length (plannedTrialsOf); `trials` stops at the first that does not recover */
+    /** The trials the loss has: each place in the window cycle for each length; `trials` stops at the first that does not recover */
     planned_trials: number;
     /** Where the trials after the first that does not recover were run too (withEveryTrialCounted): every trial planned, and those the build recovers from */
     every_trial?: { run: number; recovered: number };
@@ -531,190 +424,6 @@ export function itemsCarried(entity_registry: Pick<ReadableEntityRegistry, "getE
     }
     const source = entity_registry.getEntityById(inserter.source.entity_id);
     return source !== null && Entity.isMachine(source) ? source.outputs.map(output => output.item_name) : [];
-}
-
-/**
- * Whether the build is back at its expected output, from what it dropped in each bin after the item came back: exactly
- * in every bin, or, where every terminal output drops into a sink that never blocks, back at the rate of every branch
- * (terminal-rate.ts), each carrying its share over the cycle in whole hands. The bins before the first from which every
- * branch is at the rate to the end are the ones it took to get back.
- *
- * @param repeats_from with the state at the end of the last bin equal to the state at the end of this bin (0: the
- *                     tick the item came back), the bins after it repeat for good: they have to carry every share
- *                     (cycleAtRate); null when no state repeated
- * @param hold_bins without a repeat, the bins at the end that all have to be at the rate, from the first of them
- * @param branches the bins of each branch; without them the output as one branch with no hand to spare
- */
-export function judgeRecovery(
-    output_per_bin: readonly number[],
-    expected_per_bin: number,
-    repeats_from: number | null,
-    hold_bins: number,
-    branches: readonly BranchBins[] = [{ bins: output_per_bin, share_per_bin: expected_per_bin, hand: 0, takes_surplus: false }],
-): Pick<LossTrial, "recovers" | "recovered_after_bins" | "proven" | "ends_in"> {
-    const proven = repeats_from !== null;
-    const ends_in = proven ? output_per_bin.slice(repeats_from) : output_per_bin.slice(-hold_bins);
-    const from = firstBinAtRate(branches);
-    const from_bin = (start: number) => branches.map(branch => ({ ...branch, bins: branch.bins.slice(start) }));
-    const recovers = ends_in.length > 0 && (proven
-        ? cycleAtRate(from_bin(repeats_from)) && from <= repeats_from
-        : output_per_bin.length >= hold_bins && from <= output_per_bin.length - hold_bins && atRateFrom(branches, output_per_bin.length - hold_bins));
-    return { recovers, recovered_after_bins: recovers ? from : null, proven, ends_in };
-}
-
-/**
- * A recovery that also holds the export belts to what their consumers take, in the bins the output is judged on: the bins
- * that repeat when the state did, or the last ones the build was held to. A build at its expected output that comes up short
- * on an export has not recovered.
- */
-export function judgedWithExports(
-    judged: JudgedRecovery,
-    watched: readonly WatchedExport[],
-    export_per_bin: readonly (readonly number[])[],
-    bin_ticks: number,
-    repeats_from: number | null,
-    hold_bins: number,
-): JudgedRecovery & Pick<LossTrial, "export_shortfalls"> {
-    const short = watched.flatMap((it, at) => {
-        const bins = repeats_from !== null ? export_per_bin[at].slice(repeats_from) : export_per_bin[at].slice(-hold_bins);
-        return bins.length === 0 ? [] : exportShortfallOfBins(it.exported, bins, bin_ticks, judged.proven) ?? [];
-    });
-    return short.length === 0 ? judged : { ...judged, recovers: false, recovered_after_bins: null, export_shortfalls: short };
-}
-
-/** What a trial's output is judged to have done, including the bins counted on the clock where used */
-export type JudgedRecovery = Pick<LossTrial, "recovers" | "recovered_after_bins" | "proven" | "ends_in" | "ends_in_on_the_clock">;
-
-/**
- * Whether a trial's repeat is counted again on the clock where its bins are not at the rate: in the trials of a loss, on
- * one copy and on the copies. The run with nothing cut is the check of what the clock holds, and the runs from the other
- * lane phases are that check too: they are judged in their bins only.
- */
-export function countedOnTheClock(loss: DisturbanceTrial): boolean {
-    return loss.kind !== "none";
-}
-
-/**
- * The tick of the run at which the clock of the window cycle counts 1, as one of the ticks `bin_ticks` apart that do: from
- * the clocks of the game of that window cycle (the windows of the clock) where the run has them, else from any clock of it.
- * The bins are whole ticks: the window cycle, or the whole ticks a subtick clock repeats in, which its count also starts
- * again at. Null where the run has no such clock or its clocks do not agree.
- */
-export function clockCountsOneAt(clocks: readonly WindowCycleClock[], window_cycle_ticks: number, bin_ticks: number, now: number): number | null {
-    const of_the_cycle = clocks.filter(clock => Math.abs(clock.windowCycleDuration.ticks - window_cycle_ticks) < 1e-9);
-    const game = of_the_cycle.filter(clock => clock.is_game_clock);
-    const starts = new Set((game.length > 0 ? game : of_the_cycle).map(clock => ((now - clock.clockTick()) % bin_ticks + bin_ticks) % bin_ticks));
-    return starts.size === 1 ? [...starts][0] : null;
-}
-
-/**
- * The window cycles of a repeat counted on the clock, from the running total of a branch's items at the start of each bin
- * (and at the end of the last: one more value than `marks`) and at the tick the clock counts 1 in each bin. A repeated state
- * does for good what it did since, so the window cycle that runs from the last bin's mark over the end of the repeat goes on
- * from the repeat's start to the first bin's mark: the repeat is as many whole window cycles on the clock as it has bins.
- */
-export function repeatOnTheClock(starts: readonly number[], marks: readonly number[], repeats_from: number): number[] {
-    const bins = marks.length;
-    const window_cycles: number[] = [];
-    for (let bin = repeats_from; bin < bins - 1; bin++) window_cycles.push(marks[bin + 1] - marks[bin]);
-    window_cycles.push(starts[bins] - marks[bins - 1] + marks[repeats_from] - starts[repeats_from]);
-    return window_cycles;
-}
-
-/**
- * A repeat whose bins are not at the rate, judged again by its window cycles counted on the clock (`on_the_clock`: each
- * branch's, see repeatOnTheClock): where every window cycle is at the rate by the judgement of a repeat's bins
- * (cycleAtRate), the trial is back from the bin the repeat begins at. A hand that drops on one side of a bin's edge or the
- * other moves items between bins, not between the window cycles of the clock. A trial that is back in its bins stays as it
- * is judged; so does one with no repeat.
- */
-export function judgedOnTheClock(judged: JudgedRecovery, on_the_clock: readonly BranchBins[], repeats_from: number | null): JudgedRecovery {
-    if (judged.recovers || repeats_from === null || !judged.proven) return judged;
-    const window_cycles = on_the_clock[0].bins.map((_items, at) => on_the_clock.reduce((sum, branch) => sum + branch.bins[at], 0));
-    return cycleAtRate(on_the_clock)
-        ? { ...judged, recovers: true, recovered_after_bins: repeats_from, ends_in_on_the_clock: window_cycles }
-        : { ...judged, ends_in_on_the_clock: window_cycles };
-}
-
-interface SampledCounter {
-    /** Ticks from the first post-restore tick to the first observed boundary */
-    first_boundary_after_ticks: number;
-    /** Cumulative output before the boundary tick in each restore bin */
-    marks: readonly number[];
-    /** Cumulative output after the last observed tick */
-    end: number;
-}
-
-/** Complete cycles between observed counter boundaries. The observation end can supply a boundary if it aligns. */
-export function sampledCounterBins(counter: SampledCounter): number[] {
-    const { first_boundary_after_ticks, marks, end } = counter;
-    const bins = marks.slice(1).map((total, index) => total - marks[index]);
-    if (first_boundary_after_ticks === 0 && marks.length > 0) bins.push(end - marks[marks.length - 1]);
-    return bins;
-}
-
-/** What one copy of a trial put down after the item was back (with one copy, the build's output) */
-export interface CopyBins {
-    bins: readonly number[];
-    /** The bins of each of its branches (terminal-rate.ts) */
-    branches: readonly BranchBins[];
-    /**
-     * Where its repeat is counted on the clock: each branch's running total at the start of each bin and at the end of the
-     * last (`starts`), and at the tick the clock counts 1 in each bin (`marks`), as repeatOnTheClock takes them
-     */
-    on_the_clock?: { starts: readonly (readonly number[])[]; marks: readonly (readonly number[])[] };
-    /** Counts for a sampled trial whose output clocks on this copy agree on zero */
-    sampled_on_the_clock?: SampledCounter;
-}
-
-/**
- * A trial of one copy or of the copies: each copy judged on its own (judgeRecovery), its repeat counted again on the clock
- * where its bins are not at the rate and it has the totals for it (judgedOnTheClock). Once observation is finished, an
- * exact-target copy of a disturbed trial may also be counted over its complete observed cycles. The trial is back when
- * every copy is (judgedTogether).
- */
-export function judgedCopies(copies: readonly CopyBins[], output_per_bin: readonly number[], expected_per_bin: number, repeats_from: number | null,
-    hold_bins: number, sampled?: { disturbed: boolean; bin_ticks: number }): { each: JudgedRecovery[]; judged: JudgedRecovery } {
-    const each = copies.map(copy => {
-        const judged = judgeRecovery(copy.bins, expected_per_bin, repeats_from, hold_bins, copy.branches);
-        if (judged.recovers) return judged;
-        const totals = copy.on_the_clock;
-        if (repeats_from !== null) {
-            if (totals === undefined) return judged;
-            const counted = copy.branches.map((branch, index) => ({ ...branch, bins: repeatOnTheClock(totals.starts[index], totals.marks[index], repeats_from) }));
-            return judgedOnTheClock(judged, counted, repeats_from);
-        }
-        const counter = copy.sampled_on_the_clock;
-        const [branch] = copy.branches;
-        if (!sampled?.disturbed || counter === undefined || copy.branches.length !== 1 || branch.takes_surplus || branch.hand !== 0) return judged;
-        const bins = sampledCounterBins(counter);
-        const counted = judgeRecovery(bins, expected_per_bin, null, hold_bins, [{ ...branch, bins }]);
-        const from = counted.recovered_after_bins;
-        return {
-            ...judged,
-            recovers: counted.recovers,
-            recovered_after_bins: from === null ? null : (counter.first_boundary_after_ticks + from * sampled.bin_ticks) / sampled.bin_ticks,
-            ends_in_on_the_clock: counted.ends_in,
-        };
-    });
-    return { each, judged: judgedTogether(each, output_per_bin, repeats_from, hold_bins) };
-}
-
-/**
- * A trial of the copies, each copy judged on its own (`each`): back where every copy is, after the most bins a copy took.
- * With one copy, as that copy is.
- *
- * @param output_per_bin the output of the copies together, whose bins the trial ends in are those of the repeat, or the last `hold_bins`
- */
-export function judgedTogether(each: readonly JudgedRecovery[], output_per_bin: readonly number[], repeats_from: number | null, hold_bins: number): JudgedRecovery {
-    if (each.length === 1) return each[0];
-    const recovers = each.every(it => it.recovers);
-    return {
-        recovers,
-        recovered_after_bins: recovers ? Math.max(...each.map(it => it.recovered_after_bins!)) : null,
-        proven: repeats_from !== null,
-        ends_in: repeats_from !== null ? output_per_bin.slice(repeats_from) : output_per_bin.slice(-hold_bins),
-    };
 }
 
 /** What a clock does under every loss of its build */
