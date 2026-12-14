@@ -10,6 +10,7 @@ import { SEARCH_MAKERS } from '../../../../src/crafting/generate-blueprint-test-
 import { judgedStartOf, type Config } from '../../../../src/config/schema';
 import { withoutOutsideSupply } from '../../../../src/config/outside-supply';
 import { judgeSharedLanes } from '../../../../src/crafting/shared-lane-verdict';
+import { withExportedWiring } from '../../../../src/crafting/trial';
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 const selectedOf = (generated: ClockAlternativesResult): ClockAlternative => generated.alternatives[generated.selected_index];
@@ -257,8 +258,11 @@ const fractionalSwings: JobCheck[] = [{
 const partCopyLongerRun: JobCheck[] = [{
     name: 'the rate judge leaves the part copy to the run of one copy alone, and a clock of it is judged on the run twice as long',
     run: ({ config, generated }) => {
-        const judged = generated.alternatives.filter(alternative => Object.keys(alternative.result.clock_windows).length > 0).map(alternative => {
-            const judgement = judgeSharedLanes(config, alternative.result.clock_windows, alternative.result.simulation_duration.ticks, quiet);
+        // as the generator judges them: only a clock that holds, on the wiring its blueprint exports and its exact window cycle
+        const judged = generated.alternatives.filter(alternative => alternative.assessment.holds).map(alternative => {
+            const duration = alternative.result.simulation_duration;
+            const judgement = judgeSharedLanes(withExportedWiring(config, alternative.result, alternative.rounded !== undefined),
+                alternative.result.clock_windows, duration.exact_ticks ?? duration.ticks, quiet);
             return { id: alternative.id, open_case: judgement.by_rate?.open_case, longer_run: judgement.longer_run };
         });
         expect(judged.some(it => it.open_case === 'part_copy' && it.longer_run), JSON.stringify(judged)).toBe(true);
