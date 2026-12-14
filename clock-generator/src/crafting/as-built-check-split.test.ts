@@ -92,6 +92,41 @@ describe.each([{ orbit: false }, { orbit: true }])("the fields a clock-only chec
         expect(undefinedKeysOf(handed.check)).toEqual([...orbit ? [] : ["long_run_cycle_window_cycles"], "repeat_output_items", "repeat_window_cycles"]);
     }, 120_000);
 
+    it("a check handed a long run without its stock takes its proof only under orbit judging, and its limit", async () => {
+        stub();
+        const config = await processingUnit();
+        const passed = toLongRun(config, CLOCKS[0][1]);
+        const handed = runAsBuiltCheck(config, windowsOf(CLOCKS[0][1]), 24, quiet, AS_BUILT_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS,
+            { run: { ...passed, stock: undefined, check: { ...passed.check, long_run_proven: true, long_run_limit: "budget_cap" } },
+                long_run_ticks: FREE_RUNNING_CHECK_TICKS }, false, "loop-windows", {}, "long-run");
+        // the start-up shortfall is the long run's, with its stock or without
+        expect(keysOf(handed.check)).toEqual(["actual_output_items", "holds", "long_run_limit", ...orbit ? ["long_run_proven"] : [],
+            "repeat_output_items", "repeat_window_cycles", "start_phases_checked", ...orbit ? ["start_up_shortfall"] : []]);
+        expect(handed.check).toMatchObject({ long_run_limit: "budget_cap", ...orbit && { long_run_proven: true } });
+    }, 120_000);
+
+    it("a check that fails from another start or taker order drops the repeat it had", async () => {
+        stub();
+        const config = await processingUnit();
+        const to_long_run = toLongRun(config, CLOCKS[0][1]);
+        // the repeat of the run that failed is written as it is, undefined where that run found none
+        const repeated = { ...to_long_run, check: { ...to_long_run.check, repeat_window_cycles: 2, repeat_output_items: 64 } };
+        const shifted = completedAsBuiltCheck(config, windowsOf(CLOCKS[0][1]), 24, quiet, repeated).check;
+        expect(shifted).toMatchObject({ holds: false, failed_start_offset: 18 });
+        const original = planning.runBuild;
+        vi.spyOn(planning, "runBuild").mockImplementation((prepared, options) => {
+            const run = original(prepared, options);
+            if (options?.competing_takers_order === undefined) return run;
+            return { ...run, stability_check: { ...run.stability_check, holds: false, repeat_window_cycles: undefined, repeat_output_items: undefined } };
+        });
+        const ordered = completedAsBuiltCheck(config, windowsOf(CLOCKS[0][1]), 24, quiet, repeated).check;
+        expect(ordered.failed_taker_order).toBe("rotated by 1");
+        for (const check of [shifted, ordered]) {
+            expect(keysOf(check)).toEqual(expect.arrayContaining(["repeat_output_items", "repeat_window_cycles"]));
+            expect(undefinedKeysOf(check)).toEqual(["repeat_output_items", "repeat_window_cycles"]);
+        }
+    }, 120_000);
+
     it("a check that fails its first span", async () => {
         stub();
         const zero = Object.fromEntries(Object.keys(CLOCKS[0][1]).map(id => [id, "0-0"]));
