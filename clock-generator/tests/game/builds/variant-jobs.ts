@@ -5,7 +5,10 @@
 // because a game recording is tied to its clock, a test pins it or a per-job check reads it; the speed-80 agricultural ranking config is a plain test.
 //
 // Loaded by blast.blastrun.ts by path where this file exists (a worktree from before it has no variant jobs).
+import path from 'path';
 import type { Config } from '../../../src/config/schema';
+import { parseConfig } from '../../../src/config/loader';
+import { decompressed } from '../../committed-data.cjs';
 import { ConfigPaths } from '../../../src/config/config-paths';
 import { withUnstatedLaneEnds } from '../../../src/entities/traits/lane-ends';
 import { loadConfigFromFile } from '../../../src/config/loader';
@@ -43,6 +46,15 @@ const partCopyOnInfiniteEnds = (config: Config): Config => {
     };
 };
 
+/**
+ * The Super Capacitor build of the takt output witness (takt-output-witness.generation.test.ts) at 960/11 items a second, the setpoint
+ * whose selected clock is the witness: one decider per clocked arm, fed through the witness's feed gates
+ */
+const superCapacitorWitness = async (): Promise<Config> => {
+    const fixture = await parseConfig(decompressed(path.join(__dirname, '../../../src/crafting/fixtures/takt-output-only.json.zst')));
+    return { ...fixture, setpoint: { ...fixture.setpoint, items_per_second: 960 / 11 } };
+};
+
 export function variantJobs(): VariantJob[] {
     return [
         // the game recordings tied to a clock of a build that is not the sample as it is
@@ -73,5 +85,7 @@ export function variantJobs(): VariantJob[] {
         // a path of the generator no sample takes
         { name: 'INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS', config: sample(ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, partCopyOnInfiniteEnds),
             qualifies: 'per-job checks (job-checks/variants.ts): the run twice as long of the lane check, where the rate judge leaves a part copy to the run of one copy alone' },
+        { name: 'SUPERCAPACITOR_960_11_WITNESS', config: superCapacitorWitness,
+            qualifies: 'per-job checks (job-checks/variants.ts) and takt-output-witness.generation.test.ts: the takt output witness and its feed gates, selected and holding' },
     ];
 }

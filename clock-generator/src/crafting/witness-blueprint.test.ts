@@ -2,7 +2,8 @@ import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { decompressed } from "../../tests/committed-data.cjs";
 import { parseConfig } from "../config/loader";
-import { Duration } from "../data-types";
+import { Duration, OpenRange } from "../data-types";
+import type { Config } from "../config";
 import { fraction } from "../data-types/fraction";
 import { Entity } from "../entities";
 import type { ReadableEntityRegistry } from "../entities";
@@ -10,16 +11,19 @@ import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import type { OutputCyclePlan } from "./sequence/cycle/output-cycle";
 import { EntityTransferCountMap } from "./sequence/cycle/swing-counts";
 import { TargetProductionRate } from "./target-production-rate";
+import { deciderBuildOrderOf } from "./trial";
+import { witnessDeciderBuildOrder, witnessDeciderOrderOn, withWitnessDeciderOrder } from "./decider-order";
 import { createWitnessBlueprint, validWitnessWires, witnessCircuitParity } from "./witness-blueprint";
 import type { WitnessProgram } from "./plan/witness-feed-gates";
 
+let config: Config;
 let registry: ReadableEntityRegistry;
 let cycle: OutputCyclePlan;
 const item = "supercapacitor";
 let ids: string[];
 
 beforeAll(async () => {
-    const config = await parseConfig(decompressed(path.join(__dirname, "fixtures", "takt-output-only.json.zst")));
+    config = await parseConfig(decompressed(path.join(__dirname, "fixtures", "takt-output-only.json.zst")));
     registry = createEntityRegistryFromConfig(config);
     const arms = registry.getAll().filter(Entity.isInserter);
     ids = arms.map(arm => arm.entity_id.id);
@@ -95,5 +99,48 @@ describe("stand-alone residue clock", () => {
         conditions.splice(index, 1);
         expect(witnessCircuitParity(blueprint, program, schedule)).toBe(true);
         expect(witnessCircuitParity(mutated, program, schedule)).toBe(false);
+    });
+});
+
+describe("the decider order of the as-built check", () => {
+    // inserter:6 and inserter:25 share one mask; inserter:10 stands between them by number and before inserter:6 as a string
+    const windows = new Map([
+        ["inserter:6", [OpenRange.from(0, 1), OpenRange.from(11, 11)]],
+        ["inserter:10", [OpenRange.from(11, 11)]],
+        ["inserter:25", [OpenRange.from(0, 1), OpenRange.from(11, 11)]],
+    ]);
+    const program: WitnessProgram = { period: 12, buses: [{ q: 1, p: 12 }], openFeeds: [], gates: [
+        { arm: "inserter:25", bus: 0, bands: [[1, 2], [12, 12]], openAtPhaseTwo: false },
+        { arm: "inserter:6", bus: 0, bands: [[1, 2], [12, 12]], openAtPhaseTwo: false },
+        { arm: "inserter:10", bus: 0, bands: [[12, 12]], openAtPhaseTwo: true },
+    ] };
+
+    /** Every pair of clocked arms the check orders otherwise than the blueprint builds their deciders */
+    function disagreements(order: Record<string, number>): string[] {
+        const { schedule } = createWitnessBlueprint(program, item, cycle, registry)!;
+        const built = new Map(schedule.inserter_combinators.map(row => [`inserter:${row.inserter_ids[0]}`, row.entity_number] as const));
+        const keys = [...built.keys()];
+        return keys.flatMap(a => keys.filter(b => Math.sign(order[a] - order[b]) !== Math.sign(built.get(a)! - built.get(b)!))
+            .map(b => `${a} against ${b}`));
+    }
+
+    it("builds one decider per arm, numbered in the order of the arms' numbers", () => {
+        const { schedule } = createWitnessBlueprint(program, item, cycle, registry)!;
+        expect(schedule.inserter_combinators.map(row => row.inserter_ids)).toEqual([[6], [10], [25]]);
+        expect(schedule.inserter_combinators.map(row => row.entity_number)).toEqual([6, 7, 8]);
+    });
+
+    it("orders the witness arms' deciders as the witness blueprint builds them", () => {
+        expect(disagreements(withWitnessDeciderOrder(true, () => deciderBuildOrderOf(config, windows, 12)))).toEqual([]);
+        expect(Object.fromEntries(witnessDeciderBuildOrder(windows, registry))).toEqual({ "inserter:6": 0, "inserter:10": 1, "inserter:25": 2 });
+    });
+
+    it("keeps the order of every other clock outside the witness's scope", () => {
+        const order = deciderBuildOrderOf(config, windows, 12);
+        expect(order["inserter:6"]).toBe(order["inserter:25"]);
+        expect(order["inserter:10"]).toBeLessThan(order["inserter:6"]);
+        expect(() => withWitnessDeciderOrder(true, () => { throw new Error("stop"); })).toThrow("stop");
+        expect(witnessDeciderOrderOn()).toBe(false);
+        expect(deciderBuildOrderOf(config, windows, 12)).toEqual(order);
     });
 });

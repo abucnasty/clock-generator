@@ -1,3 +1,4 @@
+import assert from "../common/assert";
 import { OpenRange } from "../data-types";
 import { Entity, ReadableEntityRegistry } from "../entities";
 import { InserterClock } from "./sequence/unplanned-inserter-clock";
@@ -58,6 +59,40 @@ export function deciderBuildOrder(
         }
     }
     return order;
+}
+
+/**
+ * Where the window decider of each clocked entity stands in the order the blueprint of a takt output witness builds its
+ * deciders (`createWitnessBlueprint`), by entity key: one decider for every clocked arm, arms that share their windows
+ * included, in the order of the arms' numbers. `deciderBuildOrder` gives arms with the same windows one place and takes
+ * the ids as strings ("inserter:10" before "inserter:6"), which this blueprint does not do.
+ */
+export function witnessDeciderBuildOrder(windows: ReadonlyMap<string, unknown>, entity_registry: ReadableEntityRegistry): Map<string, number> {
+    const ids = new Map(entity_registry.getAll().map(entity => [entity.entity_id.id, entity.entity_id] as const));
+    const keys = Array.from(windows.keys(), key => {
+        const id = ids.get(key);
+        assert(id !== undefined, `No entity ${key} for a witness decider`);
+        return id;
+    }).sort((a, b) => a.type.localeCompare(b.type) || a.number - b.number);
+    return new Map(keys.map((id, place) => [id.id, place] as const));
+}
+
+let witness_order = false;
+
+/** Whether the as-built checks run now build their deciders in the order of a takt output witness's blueprint */
+export function witnessDeciderOrderOn(): boolean {
+    return witness_order;
+}
+
+/** Runs `run` with the as-built checks it makes building their deciders as a takt output witness's blueprint does, when `on` */
+export function withWitnessDeciderOrder<T>(on: boolean, run: () => T): T {
+    const before = witness_order;
+    witness_order = on;
+    try {
+        return run();
+    } finally {
+        witness_order = before;
+    }
 }
 
 

@@ -269,6 +269,20 @@ const partCopyLongerRun: JobCheck[] = [{
     },
 }];
 
+// The Super Capacitor build at 960/11 items a second (SUPERCAPACITOR_960_11_WITNESS, takt-output-witness.generation.test.ts): the selected clock
+// is the takt output witness, which times the 20 inserters inside the build (inserter:6 to inserter:25) through its feed gates and holds
+const superCapacitorWitness: JobCheck[] = [{
+    name: 'the takt output witness is selected, gates the 20 inside inserters through its feed gates and holds',
+    run: ({ generated }) => {
+        const selected = selectedOf(generated);
+        expect(selected).toMatchObject({ id: 'takt_batches_observed_witness', maker: 'takt-witness', verdict: 'stable',
+            assessment: { holds: true, disturbance_trial: { survives: true } } });
+        expect(selected.result.output_witness?.feed_gates).toBeDefined();
+        expect(selected.result.stability_check.as_built?.holds).toBe(true);
+        expect(Object.keys(selected.result.clock_windows).sort()).toEqual(Array.from({ length: 20 }, (_, i) => `inserter:${i + 6}`).sort());
+    },
+}];
+
 export const VARIANT_CHECKS: Record<string, JobCheck[]> = {
     'variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP': circuitExportBackedUp,
     'variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP': inserterCraftingBackedUp,
@@ -276,4 +290,5 @@ export const VARIANT_CHECKS: Record<string, JobCheck[]> = {
     'variants-LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS': forcedSwings,
     'variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP': fractionalSwings,
     'variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS': partCopyLongerRun,
+    'variants-SUPERCAPACITOR_960_11_WITNESS': superCapacitorWitness,
 };
