@@ -32,10 +32,10 @@ pub struct Belt {
     pub lanes: Vec<usize>,
 }
 
-/// One lane: what it carries, its shared traffic (an index into `traffics`) and whether it moves
+/// One lane: what it carries (none on an empty lane), its shared traffic (an index into `traffics`) and whether it moves
 #[derive(Debug, Clone)]
 pub struct Lane {
-    pub item: Item,
+    pub item: Option<Item>,
     pub stack_size: f64,
     pub shared: usize,
     pub motion: Motion,
@@ -480,7 +480,7 @@ fn tracked_express_belt_gaps_that_round_to_the_same_tick_stay_distinct() {
     let key = |gap| {
         let mut belts = Belts::default();
         belts.lanes.push(Lane {
-            item: 0, stack_size: 1.0, shared: 0,
+            item: Some(0), stack_size: 1.0, shared: 0,
             motion: Motion { tracked: true, speed: 24.0, gap, moving: true, at: 0 },
         });
         let mut words = Vec::new();

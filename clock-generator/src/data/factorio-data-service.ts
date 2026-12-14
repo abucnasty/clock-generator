@@ -204,7 +204,7 @@ export class FactorioDataService {
         const item = data.item[itemPrototypeName(itemName)];
 
         if(!item) {
-            throw new Error(`Item ${itemName} was not found`);
+            throw new Error(this.missingItemText(itemName, "is not in the game data"));
         }
 
         const result = { ...item };
@@ -328,6 +328,19 @@ export class FactorioDataService {
         return Object.prototype.hasOwnProperty.call(machines, name) ? machines[name] : null;
     }
 
+    /**
+     * `Item "<English name>" (<quality> quality) <what>`: the data's English name of the item, else its prototype name
+     * ("my-mod-item"); an item with an empty name is said to have no name
+     */
+    private static missingItemText(key: ItemName, what: string): string {
+        const item = parseItemKey(key);
+        if (item === null) throw new Error(`Invalid item key: ${key}`);
+        if (item.name === "") return `An item with no name ${what}`;
+        const names = this.getData().names?.item ?? {};
+        const name = Object.prototype.hasOwnProperty.call(names, item.name) ? names[item.name] : item.name;
+        return `Item "${name}" (${item.quality} quality) ${what}`;
+    }
+
     private static prototypeDisplayName(id: string): string {
         const names = this.getData().names?.item ?? {};
         return Object.prototype.hasOwnProperty.call(names, id) ? names[id] : displayNameOfId(id);
@@ -376,7 +389,7 @@ export class FactorioDataService {
         const weights = this.getData().item_weight;
         const prototype = itemPrototypeName(item);
         if (!Object.prototype.hasOwnProperty.call(weights, prototype)) {
-            throw new Error(`Item ${item} has no weight in the game data`);
+            throw new Error(this.missingItemText(item, "has no weight in the game data"));
         }
         return weights[prototype];
     }
@@ -391,7 +404,7 @@ export class FactorioDataService {
         }
         const rank = this.item_ranks.get(itemPrototypeName(item));
         if (rank === undefined) {
-            throw new Error(`Item ${item} has no place in the game data's inventory order`);
+            throw new Error(this.missingItemText(item, "has no place in the item order"));
         }
         return rank;
     }

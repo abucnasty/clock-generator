@@ -41,12 +41,28 @@ impl FactorioGameData {
         self.entry("item", item_key::split(key).ok()?.0)
     }
     pub(crate) fn stack_size(&self, item: &str) -> Res<f64> {
-        self.item(item).and_then(|i| i["stack_size"].as_f64()).ok_or(format!("item {item} not in the game data"))
+        match self.item(item).and_then(|i| i["stack_size"].as_f64()) {
+            Some(stack) => Ok(stack),
+            None => Err(self.missing_item(item, "is not in the game data")?),
+        }
     }
     pub(crate) fn rank(&self, item: &str) -> Res<usize> {
         let (name, _) = item_key::split(item)?;
         let order = self.tables["item_order"].as_array().ok_or("no item_order")?;
-        order.iter().position(|n| n == name).ok_or(format!("item {item} has no place in the item order"))
+        match order.iter().position(|n| n == name) {
+            Some(rank) => Ok(rank),
+            None => Err(self.missing_item(item, "has no place in the item order")?),
+        }
+    }
+    /// `Item "<English name>" (<quality> quality) <what>`: the data's English name of the item, else its prototype name;
+    /// an invalid item key is refused as one
+    fn missing_item(&self, item: &str, what: &str) -> Res<String> {
+        let (name, quality) = item_key::split(item)?;
+        if name.is_empty() {
+            return Ok(format!("An item with no name {what}"));
+        }
+        let english = self.tables["names"]["item"].get(name).and_then(Value::as_str).unwrap_or(name);
+        Ok(format!("Item \"{english}\" ({quality} quality) {what}"))
     }
     pub(crate) fn weight(&self, item: &str) -> Option<f64> {
         self.entry("item_weight", item_key::split(item).ok()?.0)?.as_f64()

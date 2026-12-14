@@ -187,7 +187,7 @@ fn drop_enter(ins: &mut Inserter) {
 
 /// belt-hand-drop.ts laneForDrop: the lane of the held item, else the first lane of the largest stack
 fn lane_for_drop(env: &Env, lanes: &[usize], item: Item) -> usize {
-    if let Some(index) = lanes.iter().position(|&l| env.belts.lanes[l].item == item) {
+    if let Some(index) = lanes.iter().position(|&l| env.belts.lanes[l].item == Some(item)) {
         return index;
     }
     let mut max = 0;
@@ -364,7 +364,7 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
     let belt_lanes = &belts[*belt].lanes;
     let mut matching_lane = false;
     for &index in lane_order {
-        if index >= belt_lanes.len() || lanes[belt_lanes[index]].item != item {
+        if index >= belt_lanes.len() || lanes[belt_lanes[index]].item != Some(item) {
             continue;
         }
         matching_lane = true;
@@ -399,7 +399,7 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
 /// while it stands in reach (when it left, the hand stands still for this update). A returning hand outside the
 /// pickup area goes to its pickup position first. On arrival it can spend the rest of the update's movement budget
 /// on a stack, the furthest upstream in reach on the nearest lane that has one. `may_take(item)`: the sink takes
-/// the item now. Returns the item and quantity taken.
+/// the item now; an empty lane holds no item, so nothing is taken from it. Returns the item and quantity taken.
 fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bool) -> Option<(Item, f64)> {
     let Pickup::Belt { belt, stocks, lane_order, radius, .. } = &ins.pickup else { unreachable!() };
     let tick = env.tick;
@@ -428,7 +428,7 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
         let stock = &mut all_stocks[stocks[index]];
         // Replacing an externally fed lane removes the target even if the replacement has the same position.
         let replaced = radius.is_mapped_bend() && matches!(stock, Stock::Fed { seeded_at, .. } if *seeded_at >= tick - 1);
-        if may_take(item) && !replaced {
+        if item.is_some_and(may_take) && !replaced {
             stock.stacks_with(tick, shared_lanes, &mut reach);
             found = reach.iter().find(|s| s.0 <= before + 1e-6 && s.0 >= before - 32.5).map(|s| (index, s.0, s.1));
         }
@@ -444,7 +444,7 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
     let mut furthest = |lanes: &[Lane], all_stocks: &mut [Stock], shared_lanes: &mut [SharedLane]| -> Option<(usize, f64, f64)> {
         let order = search_lane.into_iter().chain(lane_order.iter().copied().filter(|&index| Some(index) != search_lane));
         for index in order {
-            if index >= belt_lanes.len() || !may_take(lanes[belt_lanes[index]].item) {
+            if index >= belt_lanes.len() || !lanes[belt_lanes[index]].item.is_some_and(may_take) {
                 continue;
             }
             all_stocks[stocks[index]].stacks_with(tick, shared_lanes, &mut reach);
@@ -473,7 +473,7 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
         return None;
     }
     let lane = &mut lanes[belt_lanes[index]];
-    let item = lane.item;
+    let item = lane.item.expect("a stack in reach is on a lane with an item");
     let capacity = ins.hand_size_of[item] - ins.held.map_or(0.0, |h| h.1);
     let limit = libm::fminimum(lane.stack_size, capacity);
     let quantity = lane.take_from(&mut all_stocks[stocks[index]], shared_lanes, tick, position, count, limit);

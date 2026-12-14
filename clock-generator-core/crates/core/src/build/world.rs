@@ -278,11 +278,14 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
         names.extend(m.recipe.ingredients.iter().map(|(i, _)| i.as_str()));
         names.extend(m.recipe.item_outputs().map(|o| o.name.as_str()));
     }
+    // an empty lane (`""`) holds no item, so it is not an item of the world and is never looked up in the game data.
+    // The build lists `""` among the items of an inserter whose belt has an empty lane when its sink takes any item; no
+    // belt pickup admitted below has such a sink, and the World would carry none of it
     for a in inserters {
-        names.extend(a.items.iter().map(String::as_str));
+        names.extend(a.items.iter().map(String::as_str).filter(|n| !n.is_empty()));
     }
     for (_, b) in belts {
-        names.extend(b.lanes.iter().map(|l| l.item.as_str()));
+        names.extend(b.lanes.iter().map(|l| l.item.as_str()).filter(|n| !n.is_empty()));
     }
     names.extend(build.drills.iter().map(|d| d.item.as_str()));
     if !names.iter().all(|n| n.is_ascii()) {
@@ -416,11 +419,14 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             if let Some((_, end, _)) = producer_lanes[bi] {
                 p.front_end_position = Some(end);
             }
-            // BeltInventoryState.fromBelt: the lane stack times 4 a lane, added up by item in the order first written
-            let it = item(&lane.item);
-            match inventory.records.iter_mut().find(|(i, _)| *i == it) {
-                Some(r) => r.1 += lane.stack * 4.0,
-                None => inventory.records.push((it, lane.stack * 4.0)),
+            // BeltInventoryState.fromBelt: the lane stack times 4 a lane, added up by item in the order first written; an
+            // empty lane adds nothing
+            let it = (!lane.item.is_empty()).then(|| item(&lane.item));
+            if let Some(it) = it {
+                match inventory.records.iter_mut().find(|(i, _)| *i == it) {
+                    Some(r) => r.1 += lane.stack * 4.0,
+                    None => inventory.records.push((it, lane.stack * 4.0)),
+                }
             }
             let shared = traffics.len();
             if let Some(end) = p.front_end_position {
@@ -851,7 +857,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             swings_part_hands: !a.waits_for_full_hand,
             swing_ticks: a.swing_ticks as i64,
             notification_scheduling: true,
-            items: a.items.iter().map(|i| item(i)).collect(),
+            items: a.items.iter().filter(|i| !i.is_empty()).map(|i| item(i)).collect(),
             hand_size_of: items.iter().map(|i| hand_of(i)).collect(),
             pickup_ticks: 0,
             window_opened: false,
