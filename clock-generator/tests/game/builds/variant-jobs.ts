@@ -7,6 +7,7 @@
 // Loaded by blast.blastrun.ts by path where this file exists (a worktree from before it has no variant jobs).
 import path from 'path';
 import type { Config } from '../../../src/config/schema';
+import type { GenerateClockOptions } from '../../../src/crafting/generate-blueprint';
 import { parseConfig } from '../../../src/config/loader';
 import { decompressed } from '../../committed-data.cjs';
 import { ConfigPaths } from '../../../src/config/config-paths';
@@ -23,6 +24,8 @@ export interface VariantJob {
     /** The test or the game recording this job is for */
     qualifies: string;
     config: () => Promise<Config>;
+    /** Generation options the job sets (blast.blastrun.ts passes them, and hashes them into the job's input): absent on every job that needs none */
+    options?: Pick<GenerateClockOptions, 'prove_start_phases'>;
 }
 
 /** The sample with its belts backed up: a dead end on each lane that states no end and no consumption */
@@ -85,6 +88,9 @@ export function variantJobs(): VariantJob[] {
         // a path of the generator no sample takes
         { name: 'INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS', config: sample(ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, partCopyOnInfiniteEnds),
             qualifies: 'per-job checks (job-checks/variants.ts): the run twice as long of the lane check, where the rate judge leaves a part copy to the run of one copy alone' },
+        // the proof of every start phase (exhaustiveStartPhases, trial.ts), which the blast's cleared CLOCK_PROOF_PHASES leaves off on every other job
+        { name: 'COPPER_CABLE_FAST_PROOF_PHASES', config: () => loadConfigFromFile(ConfigPaths.COPPER_CABLE_FAST), options: { prove_start_phases: true },
+            qualifies: 'per-job checks (job-checks/variants.ts): the selected clock proves every start phase; main-clock-phase.test.ts (the option against CLOCK_PROOF_PHASES=1)' },
         { name: 'SUPERCAPACITOR_960_11_WITNESS', config: superCapacitorWitness,
             qualifies: 'per-job checks (job-checks/variants.ts) and takt-output-witness.generation.test.ts: the takt output witness and its feed gates, selected and holding' },
     ];

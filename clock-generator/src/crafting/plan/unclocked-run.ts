@@ -459,6 +459,13 @@ export interface GenerateClockOptions {
      * cycle with room for the output hands that fill after their windows (`taktWindowRoomClock`, plan/takt-window-room.ts)
      */
     takt_window_room?: TaktStepAttempt;
+    /**
+     * The proof of every start phase, as CLOCK_PROOF_PHASES=1 turns it on (exhaustiveStartPhases, trial.ts), for the generation
+     * that is given it: read by `generateClockAlternatives` and the planned clock's generator only, which turn it on for every check
+     * inside them (`withStartPhaseProof`). A blast job sets it (`VariantJob.options`), since the blast clears the variable; no config
+     * sets it. Absent or false, CLOCK_PROOF_PHASES alone decides.
+     */
+    prove_start_phases?: boolean;
 }
 
 /** What a machine holds when a run starts: see GenerateClockOptions.start_stock */

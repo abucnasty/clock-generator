@@ -1313,7 +1313,7 @@ export function startShiftsOf(window_cycle_ticks: number, counter: SubtickWindow
  * start phase that fails. Moving lane phases are also varied per pickup, without enumerating joint starts across
  * different pickups. Fractional window cycles are only checked unshifted.
  *
- * With CLOCK_PROOF_PHASES=1 the shifted start offsets are not sampled: every phase of the window cycle is checked by
+ * With CLOCK_PROOF_PHASES=1 (or `prove_start_phases`, withStartPhaseProof) the shifted start offsets are not sampled: every phase of the window cycle is checked by
  * proof instead (see exhaustiveStartPhases), where that check applies.
  *
  * With `pickup_phase_cycles` each lane-phase start is judged over its repeating cycle, not its first window cycle: its run
@@ -1516,9 +1516,31 @@ export function completedAsBuiltCheck(
         long_run_ticks, { ...run, check }, undefined, swings);
 }
 
+let start_phase_proof = false;
+
+/**
+ * Runs a generation with the proof of every start phase on where `enabled` (GenerateClockOptions.prove_start_phases), as
+ * CLOCK_PROOF_PHASES=1 turns it on: every check inside it, whatever options its caller made again, proves its start phases.
+ * A generation inside one that has it on keeps it on. The generation has to be synchronous: the switch goes off when `run` returns.
+ */
+export function withStartPhaseProof<T>(enabled: boolean, run: () => T): T {
+    if (!enabled || start_phase_proof) return run();
+    start_phase_proof = true;
+    try {
+        return run();
+    } finally {
+        start_phase_proof = false;
+    }
+}
+
+/** Whether the generation that is running asked for the proof of every start phase (withStartPhaseProof) */
+export function startPhaseProofOn(): boolean {
+    return start_phase_proof;
+}
+
 /**
  * What a check makes after its long run (see runAsBuiltCheck): where it holds, the other taker orders, then the start phases
- * (or the proof of every phase, with CLOCK_PROOF_PHASES=1), each stopping at the first that fails. `decider_windows` are the
+ * (or the proof of every phase, with CLOCK_PROOF_PHASES=1 or `prove_start_phases`), each stopping at the first that fails. `decider_windows` are the
  * check's own (with the drills into chests); `orders_passed` is a check handed over that made the other taker orders.
  */
 function afterTheLongRun(
@@ -1547,7 +1569,7 @@ function afterTheLongRun(
         return { result, check, stock };
     }
 
-    const prove_phases = typeof process !== "undefined" && process.env?.CLOCK_PROOF_PHASES === "1";
+    const prove_phases = startPhaseProofOn() || (typeof process !== "undefined" && process.env?.CLOCK_PROOF_PHASES === "1");
     if (prove_phases) {
         const exhaustive = withTickPurpose("start_phase", () => exhaustiveStartPhases(config, decider_windows, window_cycle_ticks, logger, report, swings));
         if (exhaustive !== null) {

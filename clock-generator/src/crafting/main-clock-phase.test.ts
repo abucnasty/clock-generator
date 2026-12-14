@@ -14,6 +14,8 @@ import { buildAsBuiltConfig, exhaustiveCrossingKey, exhaustiveStartPhases, runAs
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { unplannedInserterClocks } from "./sequence/unplanned-inserter-clock";
 import { canonicalKey } from "./plan/run-memo";
+import { generateClockAlternatives, type ClockAlternativesResult } from "./alternatives";
+import { generateClockForConfig } from "./generate-clock";
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };
 const controlsOf = (config: Config) => config.inserters.map((inserter, index) => ({
@@ -221,5 +223,53 @@ describe("shared main-clock phase composition", () => {
             const canonical = buildAsBuiltConfig(derived, windows, 40);
             observed.forEach((config, offset) => assertTranslated(canonical, config, 40, offset));
         } finally { spy.mockRestore(); }
+    });
+});
+
+// The job option of the blast's start-phase proof job (variants-COPPER_CABLE_FAST_PROOF_PHASES): the blast clears CLOCK_PROOF_PHASES,
+// so the job asks for the proof of every start phase through its generation options instead
+describe("the proof of every start phase as a generation option (prove_start_phases)", () => {
+    const proofOf = (generated: ClockAlternativesResult) => generated.alternatives.map(alternative => {
+        const check = alternative.result.stability_check.as_built;
+        return { id: alternative.id, holds: alternative.assessment.holds, windows: alternative.result.clock_windows,
+            checked: check?.start_phases_checked, proven: check?.start_phases_proven, unresolved: check?.unresolved_start_phases,
+            failed_start_offset: check?.failed_start_offset };
+    });
+    /** One generation, with the times the proof of every start phase measured a phase (phaseCrossings, which only exhaustiveStartPhases calls) */
+    const generated = (config: Config, options: { prove_start_phases?: boolean }) => {
+        const original = crossing.phaseCrossings;
+        let measured = 0;
+        const spy = vi.spyOn(crossing, "phaseCrossings").mockImplementation((...args) => { measured++; return original(...args); });
+        try {
+            const proof = proofOf(generateClockAlternatives(config, { logger: quiet, ...options }));
+            return { proof, count: measured };
+        } finally { spy.mockRestore(); }
+    };
+
+    it("proves every start phase with CLOCK_PROOF_PHASES unset, as CLOCK_PROOF_PHASES=1 does, and the default generation does not", async () => {
+        const config = await loadConfigFromFile(ConfigPaths.COPPER_CABLE_FAST);
+        try {
+            vi.stubEnv("CLOCK_PROOF_PHASES", undefined);
+            const asked = generated(config, { prove_start_phases: true });
+            const plain = generated(config, {});
+            vi.stubEnv("CLOCK_PROOF_PHASES", "1");
+            const by_env = generated(config, {});
+
+            expect(asked.count, "the option runs exhaustiveStartPhases").toBeGreaterThan(0);
+            expect(asked.proof.some(it => it.proven === true), JSON.stringify(asked.proof)).toBe(true);
+            expect(asked.proof, "the option proves as CLOCK_PROOF_PHASES=1 does").toEqual(by_env.proof);
+            expect(asked.count).toBe(by_env.count);
+            expect(plain.count, "off by default").toBe(0);
+            expect(plain.proof.every(it => it.proven === undefined), JSON.stringify(plain.proof)).toBe(true);
+        } finally { vi.unstubAllEnvs(); }
+    });
+
+    it("turns the proof on in the planned clock's generator too, which a search calls with options of its own", async () => {
+        const config = await loadConfigFromFile(ConfigPaths.COPPER_CABLE_FAST);
+        try {
+            vi.stubEnv("CLOCK_PROOF_PHASES", undefined);
+            expect(generateClockForConfig(config, { logger: quiet, verify_as_built: true, prove_start_phases: true }).stability_check.as_built?.start_phases_proven).toBe(true);
+            expect(generateClockForConfig(config, { logger: quiet, verify_as_built: true }).stability_check.as_built?.start_phases_proven).toBeUndefined();
+        } finally { vi.unstubAllEnvs(); }
     });
 });
