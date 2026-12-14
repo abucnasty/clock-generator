@@ -8,7 +8,8 @@ const LABEL = "Tighten enable windows";
 export interface TightenSelectedInput extends Pick<ClockAlternative, "id" | "maker" | "label" | "description" | "verdict" | "strategy" | "belt">,
     Pick<BlueprintGenerationResult, "clock_windows" | "used_terminal_swing_count" | "used_lcm" | "always_on_reasons" | "coordinated_sources"
         | "region_layer" | "search" | "fuel_hand_room_ticks" | "chest_drills" | "unplanned_inserter_clocks" | "derived_clock_windows"
-        | "metered_takers" | "round_robin_polling" | "window_maker" | "pickups_from_entry">, FractionalSwings {
+        | "metered_takers" | "metered_input_windows" | "metered_output_windows" | "staggered_input_windows" | "region_copies"
+        | "round_robin_polling" | "window_maker" | "pickups_from_entry">, FractionalSwings {
     period: number;
     wake_ups: number;
     output_swing_wait?: number;

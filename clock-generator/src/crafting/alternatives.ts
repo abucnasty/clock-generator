@@ -2409,10 +2409,13 @@ export function tightenSelectedInputOf(alternative: ClockAlternative, output_swi
     const { ticks: period, exact_ticks } = result.simulation_duration;
     const { clock_windows, used_terminal_swing_count, used_lcm, always_on_reasons, coordinated_sources, region_layer,
         search, fuel_hand_room_ticks, chest_drills, unplanned_inserter_clocks, derived_clock_windows, metered_takers,
-        round_robin_polling, window_maker, pickups_from_entry } = result;
+        round_robin_polling, window_maker, pickups_from_entry, metered_input_windows, metered_output_windows, staggered_input_windows,
+        region_copies } = result;
     return { id, maker, label, description, verdict, strategy, belt, period, wake_ups, clock_windows, used_terminal_swing_count,
         used_lcm, always_on_reasons, coordinated_sources, region_layer, search, fuel_hand_room_ticks, chest_drills, unplanned_inserter_clocks,
         derived_clock_windows, metered_takers, round_robin_polling, window_maker, pickups_from_entry, as_built_holds: true,
+        ...(metered_input_windows && { metered_input_windows }), ...(metered_output_windows && { metered_output_windows }),
+        ...(staggered_input_windows && { staggered_input_windows }), ...(region_copies && { region_copies }),
         ...fractionalSwingsOf(result.output_cycle_plan, exact_ticks),
         disturbance_trial: assessment.disturbance_trial, shared_lane_losses: assessment.shared_lane_losses,
         beside_sources: alternative.beside_sources,
