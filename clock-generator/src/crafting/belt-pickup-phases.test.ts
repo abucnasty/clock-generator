@@ -55,11 +55,7 @@ test("independent moving lanes reproduce the native recovery shortfall", () => {
 });
 
 test("clock verification rejects the native false-stable clock without a pickup timing penalty", () => {
-    const config = {...native.config, overrides: {...native.config.overrides,
-        terminal_swing_count: native.terminal_swings}};
-    const windows = new Map(Object.entries(native.clock_windows).map(([id, ranges]) =>
-        [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
-    const {check} = runAsBuiltCheck(config, windows, native.period, quiet, 1, undefined, 0);
+    const check = nativeCheck(0);
     expect(check.holds).toBe(false);
     expect(check.pickup_phase_starts_checked).toBeGreaterThan(0);
     expect(check.failed_pickup_phases?.["inserter:2"]).toBeDefined();
@@ -74,11 +70,12 @@ test("clock verification rejects the native false-stable clock without a pickup 
 
 afterEach(() => vi.restoreAllMocks());
 
-function nativeCheck(long_run_ticks: number) {
+/** The clock-only check of the native clock from one start phase, its lane starts judged over their cycle with `pickup_phase_cycles` */
+function nativeCheck(long_run_ticks: number, pickup_phase_cycles = false) {
     const config = {...native.config, overrides: {...native.config.overrides, terminal_swing_count: native.terminal_swings}};
     const windows = new Map(Object.entries(native.clock_windows).map(([id, ranges]) =>
         [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
-    return runAsBuiltCheck(config, windows, native.period, quiet, 1, undefined, long_run_ticks).check;
+    return runAsBuiltCheck(config, windows, native.period, quiet, 1, undefined, long_run_ticks, undefined, pickup_phase_cycles).check;
 }
 
 test("a final check that fails at a lane start reports that start's repeat under the strict amount", () => {
@@ -92,12 +89,14 @@ test("a final check that fails at a lane start reports that start's repeat under
 
 type Chests = NonNullable<ReturnType<typeof nativeCheck>["full_output_chests"]>;
 type Shortfalls = NonNullable<ReturnType<typeof nativeCheck>["export_shortfalls"]>;
-/** The first span's run and the lane start's given full chests and shortfalls, known by identity */
-function withFields(first: {full_output_chests?: Chests; export_shortfalls?: Shortfalls}, lane: {full_output_chests?: Chests; export_shortfalls?: Shortfalls}) {
+type Fields = {holds?: boolean; full_output_chests?: Chests; export_shortfalls?: Shortfalls};
+/** The first span's run and the lane start's given full chests and shortfalls, known by identity, and the lane start's `lane_run` */
+function withFields(first: Fields, lane: Fields, lane_run: object = {}) {
     const original = planning.runBuild;
     vi.spyOn(planning, "runBuild").mockImplementation((prepared, options) => {
         const run = original(prepared, options);
-        return {...run, stability_check: {...run.stability_check, ...options?.moving_pickup_phases === undefined ? first : lane}};
+        const moving = options?.moving_pickup_phases !== undefined;
+        return {...run, ...(moving ? lane_run : {}), stability_check: {...run.stability_check, ...(moving ? lane : first)}};
     });
 }
 const sentinel = <T>(name: string) => ({sentinel: name}) as unknown as T;
@@ -118,4 +117,16 @@ test("a lane start that fails gives its own full chests and shortfalls", () => {
     expect(check.failed_pickup_phases).toBeDefined();
     expect(check.full_output_chests).toBe(full_output_chests);
     expect(check.export_shortfalls).toBe(export_shortfalls);
+});
+
+// A lane start that holds its first window cycle and is not recovered in its cycle (`overItsCycle`): its own shortfalls stand
+// before those of its cycle
+test.each([{own: true}, {own: false}])("a lane start that fails over its cycle gives its own shortfalls before its cycle's: own $own", ({own}) => {
+    const lane = sentinel<Shortfalls>("lane shortfalls"), cycle = sentinel<Shortfalls>("cycle shortfalls");
+    withFields({}, {holds: true, ...(own && {export_shortfalls: lane})},
+        {disturbance_trial: {recovers: false, trials: [{ends_in: [60], export_shortfalls: cycle}]}});
+    const check = nativeCheck(0, true);
+    // its output and repeat are those of the cycle that ends in 60
+    expect(check).toMatchObject({holds: false, failed_pickup_phases: expect.any(Object), actual_output_items: 60, repeat_window_cycles: 1});
+    expect(check.export_shortfalls).toBe(own ? lane : cycle);
 });
