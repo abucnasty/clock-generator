@@ -33,6 +33,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: clocks with enable windows rank first; one without reads No clock, with no blueprint
 
 ### Fixed
+- ui: the paste dialog notes every dropped circuit condition in one line, with the inserter count
 - ui: the Results view fits a phone screen again: one column that scrolls
 - generation: more builds find a stable clock that holds the setpoint, exact fractional rates included
 - generation: timed inserters keep every ingredient delivered on mixed belts and after disruptions

@@ -238,7 +238,10 @@ export function productivityText(productivity: number, row: ImportSpeed | undefi
 export const PLEASE_CHECK = 'please check';
 export const NOTES_HEADING = 'Notes';
 
-export const circuitEnableNote = (number: number) => `Dropped the circuit condition of inserter ${number}. The generated clock controls it.`;
+/** The one note for every inserter whose circuit condition the import dropped: their count, never their rows */
+export const circuitEnableNote = (count: number) => count === 1
+    ? 'Dropped the circuit condition from 1 inserter upon import. The generated clock controls it.'
+    : `Dropped the circuit conditions from ${count} inserters upon import. The generated clock controls them.`;
 export const circuitFilterLabel = (number: number) => `Inserter ${number} filters`;
 export const circuitFilterCheck = (number: number) =>
     `Inserter ${number} gets its filters from the circuit network. Check the filters shown here and change them if needed.`;
