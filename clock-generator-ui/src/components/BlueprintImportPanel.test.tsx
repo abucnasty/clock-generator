@@ -500,6 +500,16 @@ describe('the note on dropped circuit conditions', () => {
             .toEqual(['circuit:enable', 'inserter:spoiled-first', 'inserter:spoiled-first']);
     });
 
+    it('shows a plain inserter icon when the inserters differ in type', () => {
+        const rows = enabledRows(3).map(entity => entity.entity_number === 2 ? { ...entity, name: 'fast-inserter' } : entity);
+        const { container } = show(<BlueprintNotes pasted={workerAnswerOfEntities(rows)} />);
+        const lines = enableLines(container);
+        expect(lines).toHaveLength(1);
+        expect(lines[0].textContent).toBe('Dropped the circuit conditions from 3 inserters upon import. The generated clock controls them.');
+        expect([...lines[0].querySelectorAll('img')].map(icon => icon.getAttribute('alt'))[0]).toBe('inserter');
+        expect(lines[0].querySelector('img[alt="fast-inserter"]')).toBeNull();
+    });
+
     it('says it in the singular for one inserter', () => {
         const { container } = show(<BlueprintNotes pasted={workerAnswerOfEntities(enabledRows(1))} />);
         expect(enableLines(container).map(line => line.textContent))

@@ -306,11 +306,17 @@ export function BlueprintNotes({ pasted, shownAsCauses }: { pasted: PastedBluepr
     const enables = notes.filter(note => note.code === 'circuit:enable');
     const enabled = new Set(enables.map(note => note.entity_number)).size;
     const shown = notes.filter(note => note.code !== 'circuit:enable' || note === enables[0]);
+    // its icon is the inserters' own where they all share a type and quality, else a plain inserter
+    const enableEntities = enables.map(note => entityOf.get(note.entity_number));
+    const first = enableEntities[0];
+    const sameKind = first !== undefined && enableEntities.every(e => e?.name === first.name && e?.quality === first.quality);
+    const enableIcon: ImportEntity | undefined = enables.length === 0 ? undefined
+        : sameKind ? first : { entity_number: enables[0].entity_number, name: 'inserter' };
     return <Alert severity="info" icon={false} role="region" aria-label={NOTES_HEADING}>
         <Typography variant="subtitle2">{NOTES_HEADING}</Typography>
         <Box component="ul" sx={{ pl: 2.5, my: 0 }}>
             {shown.map((note, index) => <NoteLine key={`${index}|${note.entity_number}|${note.code}|${note.lane ?? ''}|${note.field ?? ''}`} note={note} enabled={enabled}
-                entity={note.subject_name === undefined ? entityOf.get(note.entity_number) : { entity_number: note.entity_number, name: note.subject_name }} />)}
+                entity={note.code === 'circuit:enable' ? enableIcon : note.subject_name === undefined ? entityOf.get(note.entity_number) : { entity_number: note.entity_number, name: note.subject_name }} />)}
         </Box>
     </Alert>;
 }
