@@ -3,20 +3,20 @@
  * generate its clocks and hold the selected clock to the record of the sample. This file reads no file and takes no path:
  * the test files read the blueprint, the answering file, the sample and the record, and pass them in.
  */
-import type { FactorioData } from "../../data/factorio-data-types";
-import { gcdNumberSigned } from "../../data-types/fraction";
-import { outputLinesAtSetpoint } from "../../config/output-lines-at-setpoint";
-import type { SetpointRate } from "../../config/setpoint-rate";
-import { withConfigFormat } from "../../config/format";
-import { parseConfig } from "../../config/loader";
-import { clockIdentity } from "../../crafting/clock-identity";
-import { generateClockAlternatives } from "../../crafting/generate-blueprint";
+import type { FactorioData } from "../../../src/data/factorio-data-types";
+import { gcdNumberSigned } from "../../../src/data-types/fraction";
+import { outputLinesAtSetpoint } from "../../../src/config/output-lines-at-setpoint";
+import type { SetpointRate } from "../../../src/config/setpoint-rate";
+import { withConfigFormat } from "../../../src/config/format";
+import { parseConfig } from "../../../src/config/loader";
+import { clockIdentity } from "../../../src/crafting/clock-identity";
+import { generateClockAlternatives } from "../../../src/crafting/generate-blueprint";
 import { createHash } from "crypto";
-import { geometryDataOf, worldDataOf } from "../assemble";
-import { decodeBlueprint } from "../decode";
-import { geometryOf } from "../geometry";
-import { importBlueprint, type ImportBuild, type ImportInputs, type ImportOutcome } from "../index";
-import { worldOf } from "../world";
+import { geometryDataOf, worldDataOf } from "../../../src/import/assemble";
+import { decodeBlueprint } from "../../../src/import/decode";
+import { geometryOf } from "../../../src/import/geometry";
+import { importBlueprint, type ImportBuild, type ImportInputs, type ImportOutcome } from "../../../src/import";
+import { worldOf } from "../../../src/import/world";
 
 export type Point = { x: number; y: number };
 export type Raw = Record<string, unknown>;

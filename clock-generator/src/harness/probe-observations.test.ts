@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import {expect, test} from "vitest";
 import {GameFixturePaths} from "../../tests/game/helpers/fixture-paths";
 import {decompressedBytes, readCommittedJson} from "../../tests/committed-data.cjs";
-import {observedEventCounts, normalizeProbeOrigin, roleSequences} from "./probe-observations";
+import {observedEventCounts, normalizeProbeOrigin, roleSequences} from "../../tests/harness/probe-observations";
 
 /** A sealed fixture: each SHA256SUMS line hashes a file's bytes, or for a `.zst` file the JSON text it holds */
 function load<T>(folder: string, name: string): T {

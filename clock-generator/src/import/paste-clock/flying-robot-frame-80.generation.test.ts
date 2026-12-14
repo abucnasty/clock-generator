@@ -9,7 +9,7 @@ import type { FactorioData } from "../../data/factorio-data-types";
 import { clockFromWindows, generateQuietClockAlternatives } from "../../crafting/generate-blueprint";
 import { judgeSharedLanes } from "../../crafting/shared-lane-verdict";
 import { importBlueprint, type ImportInputs } from "../index";
-import { pasteConfigOf, summaryOf, type RecordedClock } from "./paste-clock-helpers";
+import { pasteConfigOf, summaryOf, type RecordedClock } from "../../../tests/import/paste-clock/paste-clock-helpers";
 
 const engine = path.resolve(__dirname, "../../..");
 const read = (relative: string) => fs.readFileSync(path.join(engine, relative), "utf8");

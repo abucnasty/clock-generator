@@ -150,6 +150,10 @@ jobs:
       - name: Unused files, exports and dependencies
         run: npm run knip
 
+      # without the tests, so an export only tests read is reported (knip.production.jsonc lists the files allowed)
+      - name: Unused production files and exports
+        run: npm run knip:prod
+
       - name: Type-check simulator and game tests (no Factorio needed)
         run: npm run test:typecheck
 

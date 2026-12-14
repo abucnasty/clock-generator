@@ -3,13 +3,13 @@
  * (a turbo belt of stack 4, whose sides carry 120 items a second each; inserters of the default kind, a hand of 16 and
  * rotations of 3 ticks).
  */
-import { describeFeasibilityIssue } from "../../config/errors";
-import { Config } from "../../config/schema";
-import type { PlannerFacts } from "../../data-types/planner-facts";
-import { toPlannerFacts } from "../facts/to-planner-facts";
-import { plannerGraphOf } from "../graph/build-graph";
-import { feasibilityOf } from "./assert-feasible";
-import { Cut } from "./checks";
+import { describeFeasibilityIssue } from "../../../src/config/errors";
+import { Config } from "../../../src/config/schema";
+import type { PlannerFacts } from "../../../src/data-types/planner-facts";
+import { toPlannerFacts } from "../../../src/crafting/facts/to-planner-facts";
+import { plannerGraphOf } from "../../../src/crafting/graph/build-graph";
+import { feasibilityOf } from "../../../src/crafting/feasibility/assert-feasible";
+import { Cut } from "../../../src/crafting/feasibility/checks";
 
 type Belt = Config["belts"][number];
 type Inserter = Config["inserters"][number];

@@ -3,17 +3,17 @@
  * planning run (one prepare step on the config with fractional swings on and one with them off, as validateConfig
  * makes it), and the validation of the config that the plan's window cycles are held to.
  */
-import type { Config } from "../../config/schema";
-import { loadConfigFromFile } from "../../config/loader";
-import type { BuildPlan } from "../../data-types/build-plan";
-import type Fraction from "../../data-types/fraction";
-import { toPlannerFacts } from "../facts/to-planner-facts";
-import { feasibilityOf, type Feasibility } from "../feasibility/assert-feasible";
-import { plannerGraphOf } from "../graph/build-graph";
-import { maxSwingsOfPreparedBuild } from "../plan/unclocked-run";
-import { ConfigValidation, validateConfig } from "../plan/validate-config";
-import { createEntityRegistryFromConfig } from "../sequence/config-registry";
-import { planBuild } from "./plan-build";
+import type { Config } from "../../../src/config/schema";
+import { loadConfigFromFile } from "../../../src/config/loader";
+import type { BuildPlan } from "../../../src/data-types/build-plan";
+import type Fraction from "../../../src/data-types/fraction";
+import { toPlannerFacts } from "../../../src/crafting/facts/to-planner-facts";
+import { feasibilityOf, type Feasibility } from "../../../src/crafting/feasibility/assert-feasible";
+import { plannerGraphOf } from "../../../src/crafting/graph/build-graph";
+import { maxSwingsOfPreparedBuild } from "../../../src/crafting/plan/unclocked-run";
+import { ConfigValidation, validateConfig } from "../../../src/crafting/plan/validate-config";
+import { createEntityRegistryFromConfig } from "../../../src/crafting/sequence/config-registry";
+import { planBuild } from "../../../src/crafting/planner/plan-build";
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 

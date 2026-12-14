@@ -6,7 +6,7 @@ import { Config } from "../../config/schema";
 import { TestConfigPaths } from "../../../tests/configs/paths";
 import { withJellyHandsOf15 } from "../../../tests/configs/rocket-fuel-hands";
 import { assertFeasible } from "./assert-feasible";
-import { feasibilityOfConfig, withTarget } from "./feasibility-test-helpers";
+import { feasibilityOfConfig, withTarget } from "../../../tests/crafting/feasibility/feasibility-test-helpers";
 
 const sampleOf = async (key: keyof typeof ConfigPaths) => await loadConfigFromFile(ConfigPaths[key]) as Config;
 

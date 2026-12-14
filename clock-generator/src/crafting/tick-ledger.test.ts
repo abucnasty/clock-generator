@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { steelHub } from "./container-output.fixture";
+import { steelHub } from "../../tests/crafting/container-output.fixture";
 import { runBuild } from "./plan/unclocked-run";
 import { feedTheLoops } from "./plan/core-result";
 import { beginShadow, beginTickLoop, countRunMemoHit, shadowOf, tickLedgerOn, withTickLedger, withTickMaker, withTickPurpose, type TickLedgerCount, type TickPurpose } from "./tick-ledger";

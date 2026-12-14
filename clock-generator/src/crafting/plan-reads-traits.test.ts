@@ -2,7 +2,7 @@ import fs from "fs";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../config/loader";
 import { Config } from "../config/schema";
-import { SAMPLE_CONFIG_FILES } from "../entities/traits/sample-configs.fixture";
+import { SAMPLE_CONFIG_FILES } from "../../tests/entities/traits/sample-configs.fixture";
 import { traitsOf } from "../entities/traits/traits-of";
 
 describe("the planner's reads of the traits", () => {

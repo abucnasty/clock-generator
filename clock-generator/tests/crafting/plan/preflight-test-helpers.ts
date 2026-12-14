@@ -1,4 +1,4 @@
-import { installRunBackend } from "./run-backend";
+import { installRunBackend } from "../../../src/crafting/plan/run-backend";
 
 /** Record the typed refusal and whether preflight reached the simulator. */
 export function capturePreflightRefusal(work: () => unknown): { error: unknown; asked: string[] } {

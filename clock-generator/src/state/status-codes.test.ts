@@ -4,7 +4,7 @@ import { FACTORIO_MACHINE_STATE, FactorioDrillState } from "../state/factorio-st
 import {
     CRAFTING_STATUS_DEFINES, CraftingStatus, craftingStatusOf, DRILL_STATUS_DEFINES, DrillStatusCode, drillStatusCodeOf,
     drillStatusOf, InserterPhase, inserterPhaseOf, inserterStatusOf, machineStatusOf,
-} from "../state/phase-codes";
+} from "../../tests/state/phase-codes";
 
 /** The codes of a table are 0, 1, 2, ... in the order of its keys */
 function expectDense(codes: Record<string, number>): void {

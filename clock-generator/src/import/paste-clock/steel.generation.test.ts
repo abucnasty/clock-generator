@@ -1,5 +1,5 @@
 import { describe } from "vitest";
-import type { Dropped, LeftOut } from "./paste-clock-helpers";
+import type { Dropped, LeftOut } from "../../../tests/import/paste-clock/paste-clock-helpers";
 import { tierSuite } from "../../../tests/paste-suites";
 
 const BUILD = "steel";

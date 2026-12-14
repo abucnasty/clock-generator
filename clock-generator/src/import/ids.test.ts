@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { BlueprintEntityRead } from "./blueprint-entities";
 import { decodeBlueprint } from "./decode";
 import { BuildFlows, FlowsData, FlowsInputs, LaneFlow, PieceLane, flowsOf } from "./flows";
-import { Frame, FrameRead, candidateFrames, entityUnderRead } from "./frames";
+import { Frame, FrameRead, candidateFrames, entityUnderRead } from "../../tests/import/frames";
 import { GeometryData, GeometryRow, BeltLine, BuildGeometry, EndEntity, InserterEnds, geometryOf } from "./geometry";
 import { BuildIds, IdsData, IdsMachineData, idsOf, numbersMachine } from "./ids";
 import { BuildWorld, PrototypeRow, WorldData, WorldEntity, worldOf } from "./world";

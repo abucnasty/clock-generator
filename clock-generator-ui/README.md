@@ -15,7 +15,8 @@ Install with `npm install`. The dev server needs the engine built first (`npm ru
 - `npm run build` runs `build:deps`, which installs and builds the engine, then type checks and builds the site into
   `dist/`.
 - `npm run lint` runs ESLint; `npm run lint:fix` fixes what it can.
-- `npm test` runs the UI unit and render tests. `npm run knip` checks unused code and dependencies, and
+- `npm test` runs the UI unit and render tests. `npm run knip` checks unused code and dependencies,
+  `npm run knip:prod` the app code without its tests (not in CI yet), and
   `npm run check:icons` checks the icon assets. Run Knip after building the engine.
 - `npm run preview` serves the built `dist/`.
 - `npm run test:browser` generates a clock for the logistic science example in headless Chromium, on the dev server

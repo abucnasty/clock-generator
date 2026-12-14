@@ -3,7 +3,7 @@ import * as path from "path";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { FactorioData } from "../../data/factorio-data-types";
 import type { ImportInputs } from "../index";
-import { pasteClock, type IdMap, type LeftOut, type PasteClockRun, type Point, type ReadFile, type RecordedClock, type SampleFile } from "./paste-clock-helpers";
+import { pasteClock, type IdMap, type LeftOut, type PasteClockRun, type Point, type ReadFile, type RecordedClock, type SampleFile } from "../../../tests/import/paste-clock/paste-clock-helpers";
 
 const ENGINE = path.resolve(__dirname, "../../..");
 const read = (file: string) => fs.readFileSync(file, "utf8");

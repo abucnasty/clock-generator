@@ -9,7 +9,7 @@ import { EntityId } from "../entities";
 import { FeasibilityError } from "../config/errors";
 import { plannedOutputCycleOf } from "./plan/unclocked-run";
 import { entityRouteProblems, entityRouteProblemsOf, withSearches } from "./generate-blueprint-test-helpers";
-import { capturePreflightRefusal } from "./plan/preflight-test-helpers";
+import { capturePreflightRefusal } from "../../tests/crafting/plan/preflight-test-helpers";
 
 /** The transfers recorded for an inserter, as [start, end] tick ranges in the order they were recorded */
 const transferRanges = (result: BlueprintGenerationResult, inserter_id: number): [number, number][] => result.transfer_history

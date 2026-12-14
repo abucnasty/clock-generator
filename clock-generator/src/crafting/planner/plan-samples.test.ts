@@ -5,7 +5,7 @@ import { ConfigPaths } from "../../config/config-paths";
 import type { PlanComposition } from "../../data-types/build-plan";
 import { SIMULATION_BUDGET_TICKS } from "../plan/clock-window-cycle-limit";
 import { wholeSwingWindowCyclesBelow } from "../whole-swing-window-cycles";
-import { planOfSample } from "./plan-test-helpers";
+import { planOfSample } from "../../../tests/crafting/planner/plan-test-helpers";
 import { planSnapshotOf } from "./snapshot";
 
 const SNAPSHOTS = path.join(__dirname, "__snapshots__");

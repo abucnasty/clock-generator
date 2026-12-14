@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import type { OutputLines, OutputLinesGraph } from "../config/output-lines";
 import type { FactorioData } from "../data/factorio-data-types";
 import { importBlueprint, type ImportBuild, type ImportInputs } from "./index";
-import { pasteConfigOf } from "./paste-clock/paste-clock-helpers";
+import { pasteConfigOf } from "../../tests/import/paste-clock/paste-clock-helpers";
 import { lanesCapacityOf } from "../config/lane-capacity-validator";
 import type { Config } from "../config/schema";
 

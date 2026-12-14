@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { DrillStatusCode } from "../../../src/state/phase-codes";
+import { DrillStatusCode } from "../../state/phase-codes";
 import { loadRecording, rowsOf, statusName } from "../../game/mechanics/drill-status/recording";
 import { askCorePart, type PartDrill, type PartStep } from "../core-part";
 

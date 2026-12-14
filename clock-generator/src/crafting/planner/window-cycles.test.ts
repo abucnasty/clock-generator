@@ -3,7 +3,7 @@ import { ConfigPaths } from "../../config/config-paths";
 import type { WindowCycleChoice } from "../../data-types/build-plan";
 import { loadConfigFromFile } from "../../config/loader";
 import { productionScienceSharedPickup } from "../generate-blueprint-test-helpers";
-import { planOfConfig, planOfSample } from "./plan-test-helpers";
+import { planOfConfig, planOfSample } from "../../../tests/crafting/planner/plan-test-helpers";
 import { swingCountsListed } from "./window-cycles";
 import { gearSetpoint } from "../../../tests/configs/fractional-setpoint";
 import { validateConfig } from "../plan/validate-config";

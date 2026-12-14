@@ -8,7 +8,7 @@ import { disturbanceTrialOf, runClockOnBuild } from "../../crafting/trial";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
 import { importBlueprint, type ImportInputs } from "../index";
 import type { FactorioData } from "../../data/factorio-data-types";
-import { pasteConfigOf, type PasteSetpoint } from "./paste-clock-helpers";
+import { pasteConfigOf, type PasteSetpoint } from "../../../tests/import/paste-clock/paste-clock-helpers";
 
 const data = JSON.parse(readFileSync(resolve(__dirname, "../../../resources/data-filtered.json"), "utf8")) as FactorioData;
 const fixture = JSON.parse(readFileSync(resolve(__dirname, "../fixtures/fluid-setpoint-mixed-recipe.json"), "utf8")) as {

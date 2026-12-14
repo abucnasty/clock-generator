@@ -10,7 +10,7 @@ import { ConfigPaths } from '../../../src/config/config-paths';
 import { withUnstatedLaneEnds } from '../../../src/entities/traits/lane-ends';
 import { loadConfigFromFile } from '../../../src/config/loader';
 import { productionScienceSharedPickup } from '../../../src/crafting/generate-blueprint-test-helpers';
-import { steelHub } from '../../../src/crafting/container-output.fixture';
+import { steelHub } from '../../crafting/container-output.fixture';
 import { withJellyHandsOf15 } from '../../configs/rocket-fuel-hands';
 import { steelWagonCases, steelWagonConfig } from './steel-plate-26-wagon-chest-clock-fixtures';
 

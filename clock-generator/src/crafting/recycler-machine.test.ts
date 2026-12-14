@@ -1,5 +1,5 @@
 import { PartScenario } from '../../tests/core/part-scenario';
-import { CraftingStatus } from '../state/phase-codes';
+import { CraftingStatus } from '../../tests/state/phase-codes';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { Entity } from '../entities';
 import {describe, expect, it} from 'vitest';

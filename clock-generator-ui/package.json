@@ -18,7 +18,8 @@
     "test:browser": "node scripts/generate-in-browser.mjs",
     "refresh:worker-reference": "vitest run --config vitest.refresh.config.ts",
     "preview": "vite preview",
-    "knip": "knip"
+    "knip": "knip",
+    "knip:prod": "knip --production --config knip.production.jsonc"
   },
   "dependencies": {
     "@base-ui/react": "^1.0.0",

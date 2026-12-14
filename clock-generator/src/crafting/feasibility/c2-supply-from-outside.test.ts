@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Config } from "../../config/schema";
-import { belt, feasibilityOfConfig, infinityChest, inserter, lane, withTarget } from "./feasibility-test-helpers";
+import { belt, feasibilityOfConfig, infinityChest, inserter, lane, withTarget } from "../../../tests/crafting/feasibility/feasibility-test-helpers";
 
 /**
  * C2, supply from outside: a gear assembler (2 iron plates a gear) fed by inserters 1 and 2 from lane 1 of belt 1, the
