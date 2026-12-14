@@ -26,6 +26,23 @@ export interface VariantJob {
 const backedUp = (config: Config): Config => withUnstatedLaneEnds(config, 'dead_end');
 const sample = (path: string, change: (config: Config) => Config) => async () => change(await loadConfigFromFile(path));
 
+/**
+ * The inserter crafting sample at the speeds of its third copy (shared-lane-verdict.test.ts), on 2.75 copies at 80 items a second
+ * each, with both lanes of each ore belt an infinite end: copy 3 is a part copy, which the rate judge leaves to the run of one copy
+ * alone, and its last part takes as many hands off each shared lane as a whole copy does
+ */
+const partCopyOnInfiniteEnds = (config: Config): Config => {
+    const speeds: Record<number, number> = { 4: 40.3125, 5: 86.1655 };
+    const infinite = ['1/1', '1/2', '4/1', '4/2'];
+    return {
+        ...config,
+        setpoint: { ...config.setpoint, copies: 2.75, items_per_second: 220 },
+        machines: config.machines.map(machine => speeds[machine.id] === undefined ? machine : { ...machine, crafting_speed: speeds[machine.id] }),
+        belts: config.belts.map(belt => ({ ...belt, lanes: belt.lanes.map((lane, index) =>
+            infinite.includes(`${belt.id}/${index + 1}`) ? { ...lane, lane_end: { kind: 'infinite' } } : lane) as typeof belt.lanes })),
+    };
+};
+
 export function variantJobs(): VariantJob[] {
     return [
         // the game recordings tied to a clock of a build that is not the sample as it is
@@ -53,5 +70,8 @@ export function variantJobs(): VariantJob[] {
             qualifies: 'per-job checks (job-checks/variants.ts): one pickup for the two input items, the fractional swings alternative' },
         { name: 'STEEL_HUB_26_CONTAINER_OUTPUT', config: async () => steelHub(),
             qualifies: 'container-output.generation.test.ts (a product that leaves through a container)' },
+        // a path of the generator no sample takes
+        { name: 'INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS', config: sample(ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, partCopyOnInfiniteEnds),
+            qualifies: 'per-job checks (job-checks/variants.ts): the run twice as long of the lane check, where the rate judge leaves a part copy to the run of one copy alone' },
     ];
 }
