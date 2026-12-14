@@ -116,11 +116,10 @@ pub mod run {
         RunOutcome, Stability, StateRepeat, TransferPlan,
     };
     pub use crate::execution::prepare::{
-        Prepared, crafts_with_backpressure, fill_start_of, kick_start_cold, looping_of, prepare,
+        Prepared, crafts_with_backpressure, looping_of, prepare,
         prepare_controls, prepare_only, prepare_ticks, prepared, tracks_prepare_states,
     };
     pub(crate) use crate::execution::prepare::{fill, lane_phase_ticks};
-    pub use crate::execution::repeat::proven_repeat_bin;
     pub(crate) use crate::execution::repeat::{repeat_bin_on_period, subtick_period};
     pub use crate::execution::run::{Reader, RunInput, clock_run, refused_before_the_run};
 }

@@ -156,10 +156,7 @@ pub struct RunOutcome {
     /// What `runAlone`'s recorders give, in the member's shape (recording/drops.rs), where `Members::drops` asked for it
     pub drops: Option<serde_json::Value>,
     pub output_block_rows: Option<Vec<Vec<[f64; 2]>>>,
-    pub reader_ticks: Option<(u64, i64)>,
     pub final_hand_drops: Option<f64>,
-    pub planning_key_counts: Option<Value>,
-    pub growing_control_key: Option<u64>,
     pub timetable: Option<Vec<crate::timetable::Record>>,
     pub first_cycle_stability: Option<Stability>,
     /// What the copies made at each end the run was asked at, where the request has `go_on_at`: `{count, made,

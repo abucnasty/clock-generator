@@ -28,9 +28,6 @@ pub struct RunOptions {
     /// Judge a one-cycle endpoint inside a longer, whole-cycle solid run.
     pub first_cycle_stability: Option<bool>,
     pub final_hand_drops: Option<String>,
-    pub planning_key_counts: Option<bool>,
-    /// Probe the original nonrepeating planning count on the actual warm-up boundaries.
-    pub growing_control_key: Option<bool>,
     pub fill_start: Option<bool>,
     /// Installs the config's output belt in a one-copy run (build/output_belt.rs)
     pub output_belt: Option<bool>,
@@ -45,8 +42,6 @@ pub struct RunOptions {
     pub competing_takers_order: Option<OrderedJsonValue>,
     /// End the fill on a complete window cycle for a run observed from its cold start.
     pub align_fill: Option<bool>,
-    /// Return the tick count and last tick from the drop recorder.
-    pub read_tick_span: Option<bool>,
     /// The span is this many window cycles (default 1)
     pub simulate_window_cycles: Option<f64>,
     /// The span is this many ticks, where it is set
@@ -139,11 +134,8 @@ impl RunOptions {
     pub fn parse(text: &str) -> Res<RunOptions> {
         let mut value = OrderedJsonValue::options(text)?;
         if let OrderedJsonValue::Object(o) = &mut value {
-            if let Some(reader) = o.remove("on_context").filter(|v| !matches!(v,OrderedJsonValue::Scalar(Value::Null))) {
+            if o.remove("on_context").is_some_and(|v| !matches!(v,OrderedJsonValue::Scalar(Value::Null))) {
                 o.insert("align_fill",OrderedJsonValue::Scalar(Value::Bool(true)));
-                if reader.get("read_tick_span").and_then(|v| v.scalar().as_bool()) == Some(true) {
-                    o.insert("read_tick_span",OrderedJsonValue::Scalar(Value::Bool(true)));
-                }
             }
         }
         value.decode().map_err(|e| format!("run option: {}", e.split(", expected").next().unwrap_or_default()))

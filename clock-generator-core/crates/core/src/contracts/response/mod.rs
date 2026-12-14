@@ -88,12 +88,6 @@ fn selected<'a, T, V>(result: &'a Option<Result<T, String>>, project: impl FnOnc
 }
 
 #[derive(Serialize)]
-struct ReaderTicks {
-    count: u64,
-    last: i64,
-}
-
-#[derive(Serialize)]
 struct Answer<'a> {
     ok: bool,
     fields: Value,
@@ -128,15 +122,9 @@ struct Answer<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     final_hand_drops: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    growing_control_key: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    planning_key_counts: Option<&'a Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     timetable: Option<crate::timetable::Recording<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     first_cycle_stability: Option<Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    reader_ticks: Option<ReaderTicks>,
     #[serde(skip_serializing_if = "Option::is_none")]
     output_block_rows: Option<&'a [Vec<[f64; 2]>]>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -177,11 +165,8 @@ pub fn outcome_text(o: &run::RunOutcome, members: run::Members) -> String {
         output_cycle_plan: selected(&o.output_cycle_plan, |p| p.as_value()),
         plan_marks: o.plan_marks.as_ref().map(|p| p.as_value()),
         final_hand_drops: o.final_hand_drops,
-        growing_control_key: o.growing_control_key,
-        planning_key_counts: o.planning_key_counts.as_ref(),
         timetable: o.timetable.as_deref().map(|records| crate::timetable::Recording(records, members.timetable_runs)),
         first_cycle_stability: o.first_cycle_stability.as_ref().map(stability_as_codec),
-        reader_ticks: o.reader_ticks.map(|(count, last)| ReaderTicks { count, last }),
         output_block_rows: o.output_block_rows.as_deref(),
         drops: o.drops.as_ref(),
         copies_at_ends: o.copies_at_ends.as_deref(),
