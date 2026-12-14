@@ -343,7 +343,8 @@ describe("stock-guided proposals", () => {
         expect(cands).toContainEqual([{ start: 9, end: 13 }, { start: 25, end: 29 }]);
         expect(cands).toContainEqual([{ start: 1, end: 9 }, { start: 17, end: 25 }]);
         expect(cands).toContainEqual([{ start: 9, end: 13 }, windows[1]]);
-        const ticks = cands.map(ranges => ranges.reduce((sum, range) => sum + range.end - range.start + 1, 0));
+        // the whole-group opening probes come after the sorted cuts
+        const ticks = cands.slice(0, -4).map(ranges => ranges.reduce((sum, range) => sum + range.end - range.start + 1, 0));
         expect(ticks).toEqual([...ticks].sort((a, b) => a - b));
         expect(fallback?.every(group => group.ids.length === 1)).toBe(true);
         expect(fallback?.length).toBeGreaterThan(0);
@@ -379,11 +380,28 @@ describe("stock-guided proposals", () => {
         ]);
     });
 
-    it("uses only whole-group proposals on multi-cycle orbits", async () => {
+    it("keeps multi-cycle groups whole and tries their windows one at a time with the same edit for every inserter", async () => {
         const groups = await proposals({ cycles: 2 });
         expect(groups.map(group => group.ids)).toEqual([ids]);
-        expect(groups[0].fallback ?? []).toEqual([]);
+        const fallback = groups[0].fallback ?? [];
+        expect(fallback.map(proposal => proposal.replace)).toEqual([[windows[0]], [windows[1]]]);
+        expect(fallback.every(proposal => proposal.ids === groups[0].ids && proposal.cands.length <= 4)).toBe(true);
+        // an opening delay of 8 ticks: later than the first pickup of either inserter
+        expect(fallback[0].cands).toContainEqual([{ start: 9, end: 13 }]);
+        expect(fallback[1].cands).toContainEqual([{ start: 25, end: 29 }]);
         expect(groups).toEqual(await proposals({ cycles: 2 }));
+    });
+
+    it("appends whole-group opening probes after the sorted cuts", async () => {
+        const [{ ids: [id], cands }] = await proposals();
+        expect(id).toBe(ids[0]);
+        // the leave-one variants of the half and quarter openings, then a uniform 12-tick sleep cut and its leave-one variant
+        expect(cands.slice(-4)).toEqual([
+            [{ start: 5, end: 13 }, windows[1]],
+            [{ start: 3, end: 13 }, windows[1]],
+            [{ start: 13, end: 13 }, { start: 29, end: 29 }],
+            [{ start: 13, end: 13 }, windows[1]],
+        ]);
     });
 
     it("only closes planned drill takers and never proposes changes to drill windows", async () => {
@@ -418,6 +436,110 @@ describe("stock-guided proposals", () => {
         const [group] = await proposals({ wrapped: true });
         expect(group.cands).toContainEqual([{ start: 2, end: 5 }]);
         for (const ranges of group.cands) expect(clockWindowsOf(ranges, period)).toHaveLength(1);
+    });
+});
+
+describe("late openings and carry backoff", () => {
+    type Ranges = { start: number; end: number }[];
+    const stockOf = (id: string, span: number, ranges: Ranges, hands: (held: number[], open: number, off: number) => void) => {
+        const series = { ...trace(Array<number>(span * 3).fill(0)), inserter_id: id };
+        series.factorio_state.fill(State.DISABLED_BY_CONTROL_BEHAVIOR);
+        for (const window of clockWindowsOf(ranges, span)) {
+            for (let open = span + window.start; open + window.ticks < series.held.length; open += span) {
+                series.factorio_state.fill(State.WORKING, open, open + window.ticks);
+                hands(series.held, open, open + window.ticks);
+            }
+        }
+        return series;
+    };
+    const propose = async (id: string, span: number, ranges: Ranges, hands: (held: number[], open: number, off: number) => void) => {
+        // inserter 6 of the accumulator build takes from a machine into a machine, inserter 1 puts onto a belt
+        const config = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
+        const stock = { ticks: span * 3, machines: [], inserters: [stockOf(id, span, ranges, hands)] };
+        const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
+            from_tick: span, to_tick: stock.ticks, ticks: 2 * span, wake_ups: 2, wake_ups_per_minute: 2,
+            rows: [{ inserter_id: id, input: { machine: 1, inserter: 0 }, output: { machine: 0, inserter: 0 },
+                ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 } }],
+        });
+        try {
+            return proposeTightenedWindows({ config, stock, selected: {
+                period: span, clock_windows: { [id]: ranges }, fuel_hand_room_ticks: {},
+            } as unknown as TightenSelectedInput, check: {
+                holds: true, actual_output_items: 16, start_phases_checked: 1, first_judged_tick: span,
+            } });
+        } finally {
+            ledger.mockRestore();
+        }
+    };
+    // one window of 13 ticks with one hand picked up 6 ticks after it opens
+    const one_window = [{ start: 1, end: 13 }];
+    const early_hand = (held: number[], open: number) => held.fill(1, open + 6, open + 8);
+
+    it("proposes late openings, shortest first, for a one-window group from a machine into a machine", async () => {
+        const [group] = await propose("inserter:6", 16, one_window, early_hand);
+        expect(group.late_open_cands).toEqual([
+            [{ start: 13, end: 13 }], [{ start: 7, end: 7 }], [{ start: 12, end: 13 }], [{ start: 11, end: 13 }],
+            [{ start: 10, end: 13 }], [{ start: 8, end: 13 }], [{ start: 7, end: 13 }],
+        ]);
+    });
+
+    it("proposes no late openings for an inserter that puts onto a belt or for a group of more windows", async () => {
+        const [belt] = await propose("inserter:1", 16, one_window, early_hand);
+        expect(belt.late_open_cands).toBeUndefined();
+        const [two] = await propose("inserter:6", 32, [{ start: 1, end: 13 }, { start: 17, end: 29 }], early_hand);
+        expect(two.late_open_cands).toBeUndefined();
+    });
+
+    it("screens late openings from the start after the usual sweep, when two or more groups have them", () => {
+        const a = "inserter:1";
+        const b = "inserter:2";
+        const A = [{ start: 0, end: 5 }];
+        const B = [{ start: 10, end: 15 }];
+        const LA = [{ start: 4, end: 5 }];
+        const LB = [{ start: 14, end: 15 }];
+        const groups = [
+            { ids: [a], cands: [A], late_open_cands: [LA] },
+            { ids: [b], cands: [B], late_open_cands: [LB] },
+        ];
+        const costs = new Map([
+            [JSON.stringify({ [a]: A, [b]: B }), 6],
+            [JSON.stringify({ [a]: A }), 8],
+            [JSON.stringify({ [a]: LA }), 7],
+            [JSON.stringify({ [a]: LA, [b]: LB }), 2],
+        ]);
+        const screen = vi.fn((windows: SerializableClockWindows) => costs.get(JSON.stringify(windows)) ?? null);
+        expect(screenTightening({}, groups, 10, screen)).toEqual([{ [a]: LA, [b]: LB }, { [a]: A, [b]: B }, { [a]: A }]);
+        // the usual sweep comes first: the joint edit, then each group
+        expect(screen.mock.calls[0][0]).toEqual({ [a]: A, [b]: B });
+        expect(screen.mock.calls[1][0]).toEqual({ [a]: A });
+        expect(screen.mock.calls[2][0]).toEqual({ [a]: LA });
+    });
+
+    it("screens no late openings when only one group has them", () => {
+        const a = "inserter:1";
+        const screen = vi.fn((_windows: SerializableClockWindows) => null);
+        screenTightening({}, [{ ids: [a], cands: [[{ start: 0, end: 5 }]], late_open_cands: [[{ start: 4, end: 5 }]] }], 10, screen);
+        expect(screen.mock.calls.map(([windows]) => windows)).toEqual([{ [a]: [{ start: 0, end: 5 }] }]);
+    });
+
+    // two windows of 90 ticks: one hand picked up 2 ticks after each opens, and a second hand 40 ticks before each closes
+    // that is still in the hand at switch-off
+    const carry_windows = [{ start: 1, end: 90 }, { start: 101, end: 190 }];
+    const carried = (held: number[], open: number, off: number) => {
+        held.fill(1, open + 2, open + 4);
+        held.fill(1, off - 40, off + 3);
+    };
+
+    it("backs a long carried closing cut off in steps of 64, 48, 32 and 16 ticks", async () => {
+        const [{ cands }] = await propose("inserter:6", 200, carry_windows, carried);
+        expect(cands).toContainEqual([{ start: 1, end: 58 }, { start: 101, end: 158 }]);
+        expect(cands).toContainEqual([{ start: 1, end: 74 }, { start: 101, end: 174 }]);
+    });
+
+    it("keeps eight per-window cuts when a hand is carried more than 16 ticks", async () => {
+        const [{ fallback }] = await propose("inserter:6", 200, carry_windows, carried);
+        const per_window = fallback?.filter(proposal => proposal.replace !== undefined) ?? [];
+        expect(per_window.map(proposal => proposal.cands.length)).toEqual([8, 8]);
     });
 });
 

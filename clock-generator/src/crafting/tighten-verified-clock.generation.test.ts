@@ -3,10 +3,10 @@ import { expect, it, vi } from "vitest";
 import { blockedOutputClockCases, blockedOutputClockConfig } from "../../tests/game/builds/blocked-output-clock-fixtures";
 import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
-import { generateClockAlternatives, runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives";
+import { generateClockAlternatives, runTightenSelectedTask, tightenSelectedInputOf, type ClockAlternative } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { tightenSelectedTaskOf } from "./tighten-selected-task";
-import { MAX_TIGHTEN_CONFIRMS, MAX_TIGHTEN_PASSES } from "./tighten-verified-clock";
+import { deciderGroupsOf, MAX_TIGHTEN_CONFIRMS, MAX_TIGHTEN_PASSES } from "./tighten-verified-clock";
 import type { AsBuiltRun } from "./trial";
 
 // The built engine calls these modules through the CommonJS exports that Node caches.
@@ -22,6 +22,7 @@ const cases = [
     ["Coordinated Sources", () => loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240)],
     ["Region Layer", () => loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS)],
     ["planned whole tick", () => loadConfigFromFile(ConfigPaths.ELECTRIC_FURNACE_20)],
+    ["late opening", () => loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT)],
     ["phase-shifted batch", async () => blockedOutputClockConfig(blocked)],
 ] as const;
 
@@ -102,7 +103,7 @@ it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, 
 it.each([
     [ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, 0],
     [ConfigPaths.AUTOMATION_SCIENCE_240, 70],
-    [ConfigPaths.ELECTRIC_FURNACE_20, 37.5],
+    [ConfigPaths.ELECTRIC_FURNACE_20, 25 / 6],
 ])("preserves verified wake-up counts on %s", async (file, expected) => {
     const config = await loadConfigFromFile(file);
     const generated = generateClockAlternatives(config, options);
@@ -139,4 +140,30 @@ it("keeps the selected clock's decider grouping on productivity module 80", asyn
     expect(selected.assessment.wake_ups_per_minute).toBe(308.75);
     expect(selected.deciders).toBe(11);
     expect(selected.assessment.signals_per_minute).toBe(700);
+}, 300_000);
+
+it.each([
+    // below the strict safe ceiling of the M6 search
+    ["late opening", ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT, (wake_ups: number) => expect(wake_ups).toBeLessThan(1972.5), 7, 1650],
+    ["per-window opening delay", ConfigPaths.ROCKET_FUEL_60,
+        (wake_ups: number) => expect(wake_ups).toBeLessThanOrEqual(509.063), 4, 402.1875],
+] as const)("narrows windows by a %s and keeps the deciders and signals on %s", async (_kind, file, expectWakeUps, planned, signals) => {
+    const config = await loadConfigFromFile(file);
+    const suppress = vi.spyOn(selectedTasks, "tightenSelectedTaskOf").mockReturnValueOnce(null);
+    const before = generateClockAlternatives(config, options);
+    suppress.mockRestore();
+    const after = generateClockAlternatives(config, options);
+    const selected = after.alternatives[after.selected_index];
+    const untightened = before.alternatives[before.selected_index];
+    const plannedOf = (clock: ClockAlternative) => {
+        const input = tightenSelectedInputOf(clock)!;
+        return deciderGroupsOf(input.clock_windows, input.wired_inserters, input.unplanned_inserter_clocks);
+    };
+    expect(selected.verdict).toBe("stable");
+    expectWakeUps(selected.assessment.wake_ups_per_minute);
+    expect(plannedOf(selected)).toHaveLength(planned);
+    expect(plannedOf(untightened)).toHaveLength(planned);
+    expect(selected.deciders).toBe(untightened.deciders);
+    expect(selected.assessment.signals_per_minute).toBe(signals);
+    expect(untightened.assessment.signals_per_minute).toBe(signals);
 }, 300_000);
