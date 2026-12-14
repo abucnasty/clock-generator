@@ -363,8 +363,9 @@ describe("stock-guided proposals", () => {
         const per_window = fallback.filter(proposal => proposal.replace !== undefined);
         expect(per_window).toHaveLength(window_count === 24 ? 24 : 0);
         for (const proposal of per_window) {
-            // at most four usual cuts, then only opening delays of that window
+            // at most four usual cuts, then at most five opening delays of that window
             const [window] = proposal.replace!;
+            expect(proposal.cands.length).toBeLessThanOrEqual(4 + 5);
             expect(proposal.cands.slice(4).every(([range]) => range.end === window.end && range.start > window.start)).toBe(true);
             expect(new Set(proposal.cands.map(ranges => JSON.stringify(ranges))).size).toBe(proposal.cands.length);
         }
@@ -597,6 +598,7 @@ describe("late openings and carry backoff", () => {
         for (const proposal of per_window) {
             const [window] = proposal.replace!;
             expect(proposal.cands.length).toBeGreaterThan(8);
+            expect(proposal.cands.length).toBeLessThanOrEqual(8 + 5);
             expect(proposal.cands.slice(8).every(([range]) => range.end === window.end && range.start > window.start)).toBe(true);
         }
     });
