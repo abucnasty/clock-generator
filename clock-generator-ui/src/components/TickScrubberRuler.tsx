@@ -1,4 +1,4 @@
-import { Box, Typography } from '@mui/material';
+import { Box, Typography, useTheme } from '@mui/material';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { clampTick, PLAYHEAD_KEYLINE_SX, tickGridStep, useTickScrub, type TickDomain } from '../utils/tickScrub';
 
@@ -20,6 +20,7 @@ export function TickScrubberRuler({
     leftControls, profile, rightSlot,
 }: TickScrubberRulerProps) {
     const scrub = useTickScrub(domain, onSeek);
+    const down = useTheme().breakpoints.down('md');
     const span = domain.end - domain.start;
     const step = tickGridStep(span);
     const axis: number[] = [];
@@ -58,18 +59,18 @@ export function TickScrubberRuler({
         </div>
         <Box role="slider" aria-label="Playhead tick scrubber" aria-valuemin={domain.start} aria-valuemax={last} aria-valuenow={current}
             tabIndex={0} title="Click or drag along the ruler to scrub ticks" onKeyDown={onKeyDown} {...scrub}
-            sx={{ position: 'relative', height: hasProfile ? 52 : 38, cursor: 'ew-resize', userSelect: 'none', touchAction: 'none',
+            sx={{ position: 'relative', height: hasProfile ? 52 : 38, cursor: 'ew-resize', userSelect: 'none', touchAction: 'none', [down]: { touchAction: 'pan-y' },
                 '&:focus-visible': { outline: '2px solid var(--studio-accent)', outlineOffset: 2 } }}>
             <Box aria-hidden data-scrubber-track="" sx={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 2,
                 bgcolor: 'var(--studio-control)', borderRadius: 1, pointerEvents: 'none' }} />
             {hasProfile && <Box sx={{ position: 'absolute', inset: 'auto 0 2px' }}>{profile}</Box>}
             {axis.map(mark => {
                 const fraction = (mark - domain.start) / span;
-                return <Box key={mark} aria-hidden sx={{ position: 'absolute', left: `${fraction * 100}%`, top: 1,
+                return <Box key={mark} aria-hidden data-axis-mark="" sx={{ position: 'absolute', left: `${fraction * 100}%`, top: 1,
                     transform: fraction > 0.92 ? 'translateX(-100%)' : fraction > 0 ? 'translateX(-50%)' : undefined,
                     whiteSpace: 'nowrap', lineHeight: 1.15, pointerEvents: 'none', display: 'inline-flex', alignItems: 'baseline', gap: 0.4 }}>
                     <Typography variant="caption" component="span" sx={{ fontFamily: MONO, fontSize: 11, lineHeight: 1.2, fontWeight: 700, color: 'var(--studio-label)' }}>{mark}{mark === 0 ? 't' : ''}</Typography>
-                    <Typography variant="caption" component="span" sx={{ fontFamily: MONO, fontSize: 11, lineHeight: 1.2, color: 'var(--studio-minor)' }}>{+(mark / 60).toFixed(2)}s</Typography>
+                    <Typography variant="caption" component="span" data-axis-seconds="" sx={{ fontFamily: MONO, fontSize: 11, lineHeight: 1.2, color: 'var(--studio-minor)', [down]: { display: 'none' } }}>{+(mark / 60).toFixed(2)}s</Typography>
                 </Box>;
             })}
             <Box aria-hidden data-playhead-line="" sx={{ position: 'absolute', left, top: 18, bottom: 0, zIndex: 1, ...PLAYHEAD_KEYLINE_SX }} />

@@ -703,6 +703,530 @@ async function unavailableSimulator(browser, url) {
     }
 }
 
+// The Results view on phones and tablets in portrait (below MUI md, 900 px): one column that scrolls down, nothing
+// wider than the screen or cut off, every control big enough for a finger and reachable by one. At 900 px and wider
+// Results keeps its desktop columns. Both run on the production build only: layout is the same on the dev server.
+const PHONE_TIMEOUT_MS = 240_000;
+const PHONE_VIEWPORTS = [{ width: 375, height: 812 }, { width: 414, height: 896 }, { width: 768, height: 1024 }];
+const RESULTS_EXAMPLE = /^Chemical science pack/;
+const CANVAS = '[data-timing-canvas]';
+const AXIS_MARK = '[data-axis-mark]';
+const AXIS_SECONDS = '[data-axis-seconds]';
+const VIEW_BODY = '[data-timing-view]';
+const CONTROLS = '[data-timing-results] :is(button, [role=button]:not(svg *), [role=combobox], [role=slider], input:not([type=radio]):not([type=checkbox]):not([aria-hidden=true]))';
+const BOXES = `[data-clock-header], [data-transport], ${CANVAS}, [data-timing-rows], [data-clock-rail]`;
+
+/**
+ * In the page: brings the centre of `element` on screen as a finger would (each box that scrolls, then the page, so that
+ * the centre is in the middle of the screen, clear of the sticky app bar and the footer), then whether a finger can hit
+ * it there. Returns the centre and what stops a finger, or null.
+ */
+function fingerReachInPage(element) {
+    const describe = el => (el.getAttribute('aria-label') || el.textContent || el.getAttribute('placeholder') || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 48);
+    const scrolls = value => value === 'auto' || value === 'scroll';
+    const clips = value => value === 'hidden' || value === 'clip';
+    for (let box = element.parentElement; box && box !== document.body && box !== document.documentElement; box = box.parentElement) {
+        const style = getComputedStyle(box);
+        const r = element.getBoundingClientRect(), b = box.getBoundingClientRect();
+        if (scrolls(style.overflowY) && box.scrollHeight > box.clientHeight) box.scrollTo({ top: box.scrollTop + (r.top + r.height / 2) - (b.top + box.clientHeight / 2), behavior: 'instant' });
+        if (scrolls(style.overflowX) && box.scrollWidth > box.clientWidth) box.scrollTo({ left: box.scrollLeft + (r.left + r.width / 2) - (b.left + box.clientWidth / 2), behavior: 'instant' });
+    }
+    const first = element.getBoundingClientRect();
+    window.scrollTo({ left: 0, top: window.scrollY + first.top + first.height / 2 - window.innerHeight / 2, behavior: 'instant' });
+    const r = element.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const name = describe(element);
+    if (x < 0 || x > window.innerWidth || y < 0 || y > window.innerHeight) return { x, y, problem: `${name}: its centre (${x.toFixed(0)}, ${y.toFixed(0)}) is off the ${window.innerWidth}x${window.innerHeight} screen` };
+    for (let box = element.parentElement; box && box !== document.documentElement; box = box.parentElement) {
+        const style = getComputedStyle(box), b = box.getBoundingClientRect();
+        if ((clips(style.overflowX) && (x < b.left || x > b.right)) || (clips(style.overflowY) && (y < b.top || y > b.bottom))) {
+            return { x, y, problem: `${name}: its centre is cut off by ${box.tagName.toLowerCase()}${box.getAttribute('aria-label') ? ` "${box.getAttribute('aria-label')}"` : ''} (overflow ${style.overflowX}/${style.overflowY})` };
+        }
+    }
+    const hit = document.elementFromPoint(x, y);
+    if (!hit || (hit !== element && !element.contains(hit))) return { x, y, problem: `${name}: a finger at its centre hits ${hit ? `${hit.tagName.toLowerCase()} "${describe(hit)}"` : 'nothing'}` };
+    return { x, y, problem: null };
+}
+
+/** Reaches the first element of `locator` as a finger would; throws what stops a finger */
+async function fingerReach(page, locator) {
+    const handle = await locator.first().elementHandle({ timeout: 5_000 });
+    const reach = await handle.evaluate(fingerReachInPage);
+    await handle.dispose();
+    if (reach.problem) throw new Error(`not reachable by a finger: ${reach.problem}`);
+    return reach;
+}
+
+/** Taps the first element of `locator` with a finger at its centre, after `fingerReach` */
+async function fingerTap(page, locator) {
+    const { x, y } = await fingerReach(page, locator);
+    await page.touchscreen.tap(x, y);
+    await settle(page);
+}
+
+/** The visible (rendered: not in a closed `<details>`), enabled controls of Results, each reached as a finger would; returns what stops a finger */
+const unreachableControls = page => page.evaluate(({ controls, reach }) => {
+    const fingerReach = new Function(`return (${reach})`)();
+    return [...document.querySelectorAll(controls)].filter(el => {
+        const r = el.getBoundingClientRect();
+        return r.width > 2 && r.height > 2 && el.checkVisibility() && getComputedStyle(el).visibility !== 'hidden' && !el.disabled && el.getAttribute('aria-disabled') !== 'true';
+    }).map(el => fingerReach(el).problem).filter(Boolean);
+}, { controls: CONTROLS, reach: fingerReachInPage.toString() });
+
+/** The visible, enabled controls of Results smaller than 24x24 px */
+const smallControls = page => page.evaluate(controls => [...document.querySelectorAll(controls)].flatMap(el => {
+    const r = el.getBoundingClientRect();
+    if (r.width <= 2 || r.height <= 2 || !el.checkVisibility() || getComputedStyle(el).visibility === 'hidden' || el.disabled || el.getAttribute('aria-disabled') === 'true') return [];
+    if (r.width >= 24 && r.height >= 24) return [];
+    return [`${(el.getAttribute('aria-label') || el.textContent || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 40)} is ${r.width.toFixed(1)}x${r.height.toFixed(1)} px`];
+}), CONTROLS);
+
+/** The rectangle of the first element matching `selector`, or null */
+const rectOf = (page, selector) => page.evaluate(selector => {
+    const element = document.querySelector(selector);
+    if (!element) return null;
+    const r = element.getBoundingClientRect();
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height, clientWidth: element.clientWidth, clientHeight: element.clientHeight, scrollWidth: element.scrollWidth, scrollHeight: element.scrollHeight };
+}, selector);
+
+/** Generates the chemical science example in `context`; returns the page on its Results view */
+async function generatedResults(context, url, errors) {
+    const page = await context.newPage();
+    page.setDefaultTimeout(PHONE_TIMEOUT_MS);
+    page.on('pageerror', (error) => errors.push(`page: ${error.message}`));
+    await page.goto(url);
+    await pickExample(page, RESULTS_EXAMPLE);
+    await page.getByRole('button', { name: 'Generate', exact: true }).click();
+    await page.getByRole('button', { name: 'Copy blueprint' }).first().waitFor({ timeout: PHONE_TIMEOUT_MS });
+    await page.waitForFunction(() => !document.body.innerText.includes('while generating'), undefined, { timeout: PHONE_TIMEOUT_MS });
+    await page.locator('[data-timing-results]').waitFor();
+    await settle(page);
+    page.setDefaultTimeout(10_000);
+    return page;
+}
+
+/**
+ * The Results view at a phone or tablet size, in a touch context (`isMobile`, `hasTouch`): one generated page carries
+ * the states below in order, and every tap is a finger's (`fingerTap`). With `SWITCH_SHOTS` set to a folder, a
+ * screenshot of each state goes there.
+ */
+async function phoneResultsAt(browser, url, viewport) {
+    const errors = [];
+    const width = viewport.width;
+    const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true });
+    const shots = process.env.SWITCH_SHOTS;
+    let page;
+    const shoot = async (state) => {
+        if (shots) await page.screenshot({ path: `${shots}/results-${width}-${state}.png`, fullPage: true, animations: 'disabled', caret: 'hide' });
+    };
+    const fail = (id, state, message) => errors.push(`${id}@${width} (${state}): ${message}`);
+    /** Runs one check; a check that throws is reported and the state goes on */
+    const check = async (id, state, run) => {
+        try {
+            const problems = await run();
+            for (const problem of problems ?? []) fail(id, state, problem);
+        } catch (error) {
+            fail(id, state, error instanceof Error ? error.message.split('\n')[0] : String(error));
+        }
+    };
+    /** Runs a state; when its taps fail, reports it and reloads the page (the results come back from the store) */
+    const state = async (name, run) => {
+        try {
+            await run();
+        } catch (error) {
+            fail('state', name, error instanceof Error ? error.message.split('\n')[0] : String(error));
+            await page.reload();
+            await page.locator('[data-timing-results]').waitFor({ timeout: PHONE_TIMEOUT_MS });
+            await settle(page);
+        }
+    };
+    const timeline = name => page.locator('[role=group][aria-label="Timeline view"]').getByRole('button', { name, exact: true });
+    const waitForView = async (name) => {
+        await page.waitForFunction(() => ![...document.querySelectorAll('[role=status]')].some(el => el.textContent.includes('Recording this clock’s activity…')), undefined, { timeout: PHONE_TIMEOUT_MS });
+        if (name === 'Flow replay') {
+            await page.waitForFunction(() => {
+                const clocks = [...document.querySelectorAll('[data-flow-clock]')];
+                return clocks.length > 0 && clocks.every(clock => !clock.querySelector(':scope > [role=status]:not([data-flow-unrecorded])'));
+            }, undefined, { timeout: PHONE_TIMEOUT_MS });
+        } else {
+            await page.locator('[data-row]').first().waitFor({ timeout: PHONE_TIMEOUT_MS });
+        }
+        await settle(page);
+    };
+
+    const A1 = s => check('A1', s, () => page.evaluate(({ boxes, width }) => {
+        const out = [];
+        if (window.innerWidth !== width) out.push(`innerWidth is ${window.innerWidth}, not ${width}`);
+        if (document.documentElement.scrollWidth > window.innerWidth) out.push(`the page is ${document.documentElement.scrollWidth} px wide on a ${window.innerWidth} px screen`);
+        for (const el of document.querySelectorAll(boxes)) {
+            if (el.scrollWidth > el.clientWidth + 1) out.push(`${[...el.attributes].find(a => a.name.startsWith('data-'))?.name ?? el.tagName} holds ${el.scrollWidth} px in ${el.clientWidth} px`);
+        }
+        return out;
+    }, { boxes: BOXES, width }));
+    const A2 = s => check('A2', s, async () => {
+        const column = await rectOf(page, '[aria-label="Selected clock timing"]');
+        const inner = await page.evaluate(() => window.innerWidth);
+        return column.width >= inner - 32 ? [] : [`the selected clock is ${column.width.toFixed(0)} px wide on a ${inner} px screen`];
+    });
+    const A3 = s => check('A3', s, async () => {
+        const out = [];
+        const rows = await rectOf(page, '[data-timing-rows]');
+        if (!rows) return ['no [data-timing-rows]'];
+        if (rows.height < 200) out.push(`[data-timing-rows] is ${rows.height.toFixed(0)} px tall`);
+        if (rows.clientHeight < rows.scrollHeight - 2) out.push(`[data-timing-rows] shows ${rows.clientHeight} of ${rows.scrollHeight} px`);
+        const lane = await rectOf(page, '[data-row] [role="img"]');
+        const expected = viewport.height <= 820 ? 20 : 26;
+        if (!lane || Math.abs(lane.height - expected) > 1) out.push(`the first lane is ${lane?.height.toFixed(1)} px tall, not ${expected}`);
+        await page.waitForTimeout(500);
+        const again = await rectOf(page, '[data-timing-rows]');
+        if (Math.abs(again.height - rows.height) > 1) out.push(`[data-timing-rows] went from ${rows.height.toFixed(0)} to ${again.height.toFixed(0)} px tall in 500 ms`);
+        return out;
+    });
+    const A4 = s => check('A4', s, () => page.evaluate(() => {
+        const out = [];
+        const results = document.querySelector('[data-timing-results]');
+        const rail = results.firstElementChild.getBoundingClientRect();
+        const column = document.querySelector('[aria-label="Selected clock timing"]').getBoundingClientRect();
+        if (rail.height > 0.45 * window.innerHeight + 2) out.push(`the clock list is ${rail.height.toFixed(0)} px tall on a ${window.innerHeight} px screen`);
+        if (rail.bottom > column.top + 0.5) out.push(`the clock list ends at ${rail.bottom.toFixed(0)}, below the selected clock's top ${column.top.toFixed(0)}`);
+        const tracks = getComputedStyle(results).gridTemplateColumns.trim().split(/\s+/);
+        if (tracks.length !== 1) out.push(`Results has ${tracks.length} columns: ${tracks.join(' ')}`);
+        return out;
+    }));
+    const A6 = s => check('A6', s, async () => {
+        const name = await rectOf(page, '[data-clock-heading="A"] [data-clock-name]');
+        const out = [];
+        if (name.width < 80) out.push(`the clock name is ${name.width.toFixed(0)} px wide`);
+        if (name.scrollWidth > name.clientWidth + 1) out.push(`the clock name holds ${name.scrollWidth} px in ${name.clientWidth} px`);
+        return out;
+    });
+    const A7 = s => check('A7', s, async () => {
+        const out = [];
+        for (const [name, locator] of [['Diagnostics', page.locator('[aria-label="Diagnostics"]')], ['Read this as text', page.locator('[data-read-as-text]')], ['Install guide', page.getByRole('button', { name: 'Install guide' })]]) {
+            await fingerReach(page, locator).catch(error => out.push(`${name}: ${error.message.split('\n')[0]}`));
+        }
+        return out;
+    });
+    const A8 = s => check('A8', s, async () => {
+        const verdict = await rectOf(page, '[data-clock-heading="A"] [data-fact=verdict]');
+        const button = await rectOf(page, '[aria-label="Diagnostics"]');
+        const meet = verdict.left < button.right && button.left < verdict.right && verdict.top < button.bottom && button.top < verdict.bottom;
+        return meet ? ['the verdict lies over the Diagnostics button'] : [];
+    });
+    const A11 = s => check('A11', s, () => page.evaluate(() => {
+        const out = [];
+        const rows = document.querySelector('[data-timing-rows]');
+        const lane = document.querySelector('[data-row] [role="img"]');
+        const label = document.querySelector('[data-row] > div:first-child > :first-child');
+        const l = lane.getBoundingClientRect();
+        if (l.width < 0.8 * rows.clientWidth) out.push(`the first lane is ${l.width.toFixed(0)} px wide in ${rows.clientWidth} px of rows`);
+        if (label.getBoundingClientRect().bottom > l.top + 0.5) out.push('the first row label does not stand above its lane');
+        for (const mark of document.querySelectorAll('[data-diff], [data-missed-mark]')) {
+            const box = mark.closest('[data-row] > div')?.children[1];
+            if (box && mark.getBoundingClientRect().top < box.getBoundingClientRect().bottom - 0.5) out.push(`a note (${mark.textContent.slice(0, 30)}) is not below its lane`);
+        }
+        return out;
+    }));
+    const A12 = s => check('A12', s, () => page.evaluate(({ markSelector, secondsSelector }) => {
+        const out = [];
+        const slider = [...document.querySelectorAll('[data-timing-results] [aria-label="Playhead tick scrubber"]')].find(el => el.getBoundingClientRect().width > 0);
+        if (!slider) return ['no tick scrubber'];
+        const s = slider.getBoundingClientRect();
+        if (s.width < window.innerWidth - 64) out.push(`the tick scrubber is ${s.width.toFixed(0)} px wide on a ${window.innerWidth} px screen`);
+        const marks = [...slider.querySelectorAll(markSelector)].map(el => el.getBoundingClientRect()).sort((a, b) => a.left - b.left);
+        if (marks.length < 2) out.push(`${marks.length} axis marks`);
+        marks.forEach((m, i) => {
+            if (m.left < s.left - 1 || m.right > s.right + 1) out.push(`axis mark ${i} runs from ${m.left.toFixed(0)} to ${m.right.toFixed(0)}, outside the scrubber ${s.left.toFixed(0)}–${s.right.toFixed(0)}`);
+            if (i > 0 && marks[i - 1].right > m.left) out.push(`axis marks ${i - 1} and ${i} overlap by ${(marks[i - 1].right - m.left).toFixed(1)} px`);
+        });
+        const seconds = [...slider.querySelectorAll(secondsSelector)];
+        if (seconds.length !== marks.length) out.push(`${seconds.length} seconds labels for ${marks.length} axis marks`);
+        if (seconds.some(el => getComputedStyle(el).display !== 'none')) out.push('the axis shows seconds');
+        return out;
+    }, { markSelector: AXIS_MARK, secondsSelector: AXIS_SECONDS }));
+    const A13 = s => check('A13', s, () => smallControls(page));
+    const A14 = s => check('A14', s, async () => {
+        if (!(await page.evaluate(() => matchMedia('(pointer: coarse)').matches))) return ['context reports a fine pointer'];
+        return (await page.getByText('Shift-click compare').isVisible()) ? ['"Shift-click compare" shows on a touch screen'] : [];
+    });
+    const A15 = s => check('A15', s, () => page.evaluate(() => {
+        const out = [];
+        const dl = document.querySelector('[data-clock-header] dl');
+        if (dl.scrollWidth > dl.clientWidth + 1) out.push(`the facts hold ${dl.scrollWidth} px in ${dl.clientWidth} px`);
+        for (const fact of dl.querySelectorAll('[data-fact]')) {
+            const r = fact.getBoundingClientRect();
+            if (r.left < 0 || r.right > window.innerWidth) out.push(`the fact ${fact.getAttribute('data-fact')} runs from ${r.left.toFixed(0)} to ${r.right.toFixed(0)}`);
+            if (fact.scrollWidth > fact.clientWidth + 1) out.push(`the fact ${fact.getAttribute('data-fact')} holds ${fact.scrollWidth} px in ${fact.clientWidth} px`);
+        }
+        return out;
+    }));
+    const A16 = s => check('A16', s, () => page.evaluate(({ reach }) => {
+        const out = [];
+        const rows = document.querySelector('[data-timing-rows]').getBoundingClientRect();
+        for (const el of document.querySelectorAll('[data-lane-chip], [data-group-head]')) {
+            const r = el.getBoundingClientRect();
+            if (r.left < rows.left - 1 || r.right > rows.right + 1) out.push(`${el.hasAttribute('data-lane-chip') ? 'lane chip' : 'group head'} "${el.textContent.slice(0, 30)}" runs from ${r.left.toFixed(0)} to ${r.right.toFixed(0)}, outside the rows ${rows.left.toFixed(0)}–${rows.right.toFixed(0)}`);
+        }
+        const fingerReach = new Function(`return (${reach})`)();
+        for (const chip of document.querySelectorAll('[data-lane-chip]')) {
+            const problem = fingerReach(chip).problem;
+            if (problem && problem.includes('cut off')) out.push(problem);
+        }
+        return out;
+    }, { reach: fingerReachInPage.toString() }));
+    const A17reach = s => check('A17', s, () => unreachableControls(page));
+    const A23 = s => check('A23', s, () => page.evaluate(canvasSelector => {
+        const out = [];
+        const now = document.querySelector('[data-on-now]').getBoundingClientRect();
+        if (now.width < window.innerWidth - 64) out.push(`"On at tick" is ${now.width.toFixed(0)} px wide on a ${window.innerWidth} px screen`);
+        const canvas = document.querySelector(canvasSelector).getBoundingClientRect();
+        for (const chip of document.querySelectorAll('[data-test-chip]')) {
+            const r = chip.getBoundingClientRect();
+            if (r.left < canvas.left || r.right > canvas.right) out.push(`the test chip "${chip.textContent}" runs from ${r.left.toFixed(0)} to ${r.right.toFixed(0)}, outside the timeline ${canvas.left.toFixed(0)}–${canvas.right.toFixed(0)}`);
+        }
+        return out;
+    }, CANVAS));
+    const F2 = s => check('F2', s, async () => {
+        const group = await rectOf(page, '[role=group][aria-label="Timeline view"]');
+        const inner = await page.evaluate(() => window.innerWidth);
+        return group.left >= 0 && group.right <= inner ? [] : [`the timeline views run from ${group.left.toFixed(0)} to ${group.right.toFixed(0)} on a ${inner} px screen`];
+    });
+
+    try {
+        page = await generatedResults(context, url, errors);
+
+        await state('default', async () => {
+            await shoot('default');
+            await A1('default'); await A2('default'); await A3('default'); await A4('default'); await A6('default');
+            await A7('default'); await A8('default'); await A11('default'); await A12('default'); await A13('default');
+            await A14('default'); await A15('default'); await A16('default');
+            await check('A17', 'default', async () => {
+                const out = await unreachableControls(page);
+                await fingerTap(page, page.locator('[data-unit="fold"] [data-fold][aria-expanded="false"]'));
+                if (await page.locator('[data-unit="fold"] [data-fold][aria-expanded="true"]').count() === 0) out.push('tapping a folded row did not open it');
+                return out;
+            });
+            await check('A18', 'default', async () => {
+                await fingerTap(page, page.getByRole('button', { name: 'Next enable change' }));
+                const tick = Number(await page.locator('[data-tick-input]').inputValue());
+                const out = tick > 0 ? [] : [`the tick is ${tick} after Next enable change`];
+                await fingerReach(page, page.getByRole('button', { name: 'Previous enable change' })).catch(error => out.push(`Previous enable change: ${error.message.split('\n')[0]}`));
+                return out;
+            });
+            await A23('default');
+        });
+
+        await state('views', async () => {
+            for (const name of ['Activity', 'Output cycles', 'Item swings', 'Flow replay', 'Enable windows']) {
+                const s = `view ${name}`;
+                await fingerTap(page, timeline(name));
+                await waitForView(name);
+                await shoot(`view-${name.toLowerCase().replace(/ /g, '-')}`);
+                await check('A5', s, async () => {
+                    const out = [];
+                    if (await timeline(name).getAttribute('aria-pressed') !== 'true') out.push(`${name} is not pressed after a tap`);
+                    const content = await rectOf(page, name === 'Flow replay' ? VIEW_BODY : '[data-timing-rows]');
+                    if (!content) return [...out, 'no view content'];
+                    if (content.height < 300) out.push(`the view is ${content.height.toFixed(0)} px tall`);
+                    if (content.clientHeight < content.scrollHeight - 2) out.push(`the view shows ${content.clientHeight} of ${content.scrollHeight} px`);
+                    return out;
+                });
+                await F2(s); await A1(s); await A13(s); await A17reach(s);
+                if (name === 'Output cycles' || name === 'Flow replay') await A12(s);
+                if (name === 'Flow replay') {
+                    await check('A19', s, () => page.evaluate(canvasSelector => {
+                        const canvas = document.querySelector(canvasSelector).getBoundingClientRect();
+                        return [...document.querySelectorAll('[data-flow-group]')].flatMap(el => {
+                            const r = el.getBoundingClientRect();
+                            return r.left < canvas.left - 1 || r.right > canvas.right + 1 ? [`the route "${el.textContent.slice(0, 30)}" runs from ${r.left.toFixed(0)} to ${r.right.toFixed(0)}, outside ${canvas.left.toFixed(0)}–${canvas.right.toFixed(0)}`] : [];
+                        });
+                    }, CANVAS));
+                }
+            }
+        });
+
+        await state('compare', async () => {
+            await fingerTap(page, page.locator('[data-rail-compare]'));
+            await page.locator('[data-clock-heading="B"]').waitFor({ timeout: 5_000 });
+            await shoot('compare');
+            await A1('compare'); await A6('compare'); await A11('compare'); await A12('compare'); await A13('compare'); await A15('compare');
+            await check('A20', 'compare', async () => {
+                await fingerTap(page, timeline('Flow replay'));
+                await waitForView('Flow replay');
+                await shoot('compare-flow');
+                const out = await page.evaluate(() => {
+                    const [a, b] = [...document.querySelectorAll('[data-flow-clock]')].map(el => el.getBoundingClientRect());
+                    if (!a || !b) return ['Flow replay shows fewer than two clocks'];
+                    const problems = [];
+                    if (b.top < a.bottom - 0.5) problems.push('the two clocks of Flow replay do not stack');
+                    for (const r of [a, b]) if (r.width < window.innerWidth - 48) problems.push(`a clock of Flow replay is ${r.width.toFixed(0)} px wide`);
+                    return problems;
+                });
+                await fingerTap(page, timeline('Enable windows'));
+                await waitForView('Enable windows');
+                return out;
+            });
+            await fingerTap(page, page.locator('[data-rail-compare][aria-label^="Stop comparing"]'));
+            await page.locator('[data-clock-heading="B"]').waitFor({ state: 'detached', timeout: 5_000 });
+        });
+
+        await state('build', async () => {
+            await check('A9', 'build', async () => {
+                await fingerTap(page, page.locator('[data-build-toggle]'));
+                await page.locator('svg[aria-label="The layout of the build"]').waitFor({ state: 'visible', timeout: 10_000 });
+                await settle(page);
+                const out = await page.evaluate(() => {
+                    const problems = [];
+                    if (document.querySelector('aside[aria-label="The build"]')) problems.push('the build docks beside the timeline');
+                    const under = document.querySelector('[data-build-under]')?.getBoundingClientRect();
+                    const expected = Math.min(0.6 * window.innerHeight, 480);
+                    if (!under || Math.abs(under.height - expected) > 1) problems.push(`the build box is ${under?.height.toFixed(0)} px tall, not ${expected.toFixed(0)}`);
+                    const dock = document.querySelector('[data-build-dock]').getBoundingClientRect();
+                    const rows = document.querySelector('[data-timing-rows]').getBoundingClientRect();
+                    if (dock.height < 240) problems.push(`the build is ${dock.height.toFixed(0)} px tall`);
+                    if (dock.width < window.innerWidth - 32) problems.push(`the build is ${dock.width.toFixed(0)} px wide`);
+                    if (dock.top < rows.bottom - 0.5) problems.push('the build does not stand below the timeline');
+                    const svg = document.querySelector('svg[aria-label="The layout of the build"]').getBoundingClientRect();
+                    if (svg.height < 150) problems.push(`the layout picture is ${svg.height.toFixed(0)} px tall`);
+                    return problems;
+                });
+                return out;
+            });
+            await shoot('build');
+            await A1('build'); await A2('build'); await A3('build'); await A13('build');
+            await check('A10', 'build', async () => {
+                await fingerTap(page, page.locator('[data-build-toggle]'));
+                const out = [];
+                if (await page.locator('[data-build-dock]').count() > 0) out.push('the build still shows after Hide build');
+                const text = await page.locator('[data-build-toggle]').textContent();
+                if (text.trim() !== 'Show build') out.push(`the build button reads "${text.trim()}"`);
+                return out;
+            });
+        });
+
+        await state('text', async () => {
+            await check('A21', 'text', async () => {
+                const button = page.locator('[data-read-as-text]');
+                await fingerTap(page, button);
+                const out = [];
+                if (await button.getAttribute('aria-expanded') !== 'true') out.push('Read this as text did not open');
+                const panel = await rectOf(page, '[data-text-panel]');
+                if (!panel || panel.height === 0) out.push('the text panel is not visible');
+                else if (panel.clientHeight < Math.min(panel.scrollHeight, 120)) out.push(`the text panel shows ${panel.clientHeight} of ${panel.scrollHeight} px`);
+                return out;
+            });
+            await A1('text');
+            await shoot('text');
+            await fingerTap(page, page.locator('[data-read-as-text]'));
+        });
+
+        await state('install', async () => {
+            const dialog = page.getByRole('dialog', { name: 'Install in Factorio' });
+            await check('A22', 'install', async () => {
+                await fingerTap(page, page.getByRole('button', { name: 'Install guide' }));
+                await dialog.waitFor({ state: 'visible', timeout: 5_000 });
+                const box = await dialog.boundingBox();
+                const inner = await page.evaluate(() => window.innerWidth);
+                return box.x >= 0 && box.x + box.width <= inner ? [] : [`the install guide runs from ${box.x.toFixed(0)} to ${(box.x + box.width).toFixed(0)}`];
+            });
+            await A1('install');
+            await shoot('install');
+            await fingerTap(page, dialog.getByRole('button', { name: 'Close', exact: true }));
+            await dialog.waitFor({ state: 'detached', timeout: 5_000 });
+        });
+
+        await state('touch', async () => {
+            // a finger swipes down (the page scrolls up) from the middle of the screen; CDP's synthesizeScrollGesture
+            // scrolls nothing in the headless shell, so the swipe is touch events, 15 moves over 300 px
+            await check('A24', 'touch', async () => {
+                const out = [];
+                const cdp = await page.context().newCDPSession(page);
+                for (const [name, selector] of [['a timeline lane', '[data-row] [role="img"]'], ['the tick scrubber', '[data-timing-results] [aria-label="Playhead tick scrubber"]']]) {
+                    const start = await page.evaluate(selector => {
+                        const element = document.querySelector(selector);
+                        const first = element.getBoundingClientRect();
+                        window.scrollTo({ top: window.scrollY + first.top + first.height / 2 - window.innerHeight / 2, behavior: 'instant' });
+                        const r = element.getBoundingClientRect();
+                        const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+                        const hit = document.elementFromPoint(x, y);
+                        return { x, y, scrollY: window.scrollY, on: Boolean(hit && (hit === element || element.contains(hit))) };
+                    }, selector);
+                    if (!start.on) { out.push(`${name}: a finger at its centre does not touch it`); continue; }
+                    if (start.scrollY < 150) { out.push(`${name}: the page above it is ${start.scrollY.toFixed(0)} px, too little to swipe`); continue; }
+                    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: start.x, y: start.y }] });
+                    for (let step = 1; step <= 15; step++) {
+                        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: start.x, y: start.y + step * 20 }] });
+                        await page.waitForTimeout(16);
+                    }
+                    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+                    await page.waitForTimeout(800);
+                    const after = await page.evaluate(() => window.scrollY);
+                    if (start.scrollY - after < 100) out.push(`a swipe down from ${name} scrolled the page up by ${(start.scrollY - after).toFixed(0)} px`);
+                }
+                await cdp.detach();
+                return out;
+            });
+            await check('A25', 'touch', async () => {
+                const out = [];
+                const preview = page.locator('[data-rail-preview]');
+                await page.locator('[data-rail-clock][aria-selected="true"]').focus();
+                await settle(page);
+                if (await preview.isVisible()) out.push('the clock preview opens on focus');
+                const name = await page.locator('[data-clock-heading="A"] [data-clock-name]').innerText();
+                const second = page.locator('[data-rail-clock]').nth(1);
+                await fingerTap(page, second);
+                if (await second.getAttribute('aria-selected') !== 'true') out.push('the second clock is not selected after a tap');
+                if (await page.locator('[data-clock-heading="A"] [data-clock-name]').innerText() === name) out.push('the selected clock name did not change');
+                if (await preview.isVisible()) out.push('the clock preview shows after a tap');
+                return out;
+            });
+            await A1('second-clock');
+            await shoot('second-clock');
+        });
+    } catch (error) {
+        errors.push(page ? await failure(page, error) : String(error));
+    } finally {
+        await context.close();
+    }
+    return errors;
+}
+
+/**
+ * The Results view on desktop sizes in a plain (mouse) context, one generated page resized in turn: two columns at
+ * 900 px and wider (three at 1920, where the build docks beside the timeline), the clock list beside the selected clock
+ * at exactly 900 px, nothing wider than the screen, and the "Shift-click compare" hint for a mouse.
+ */
+async function desktopResultsAt(browser, url) {
+    const errors = [];
+    const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+    let page;
+    try {
+        page = await generatedResults(context, url, errors);
+        for (const [width, height, tracks] of [[1920, 1080, 3], [1440, 900, 2], [1024, 768, 2], [900, 900, 2]]) {
+            await page.setViewportSize({ width, height });
+            await settle(page);
+            const facts = await page.evaluate(() => {
+                const rail = document.querySelector('[data-timing-results]').firstElementChild.getBoundingClientRect();
+                const column = document.querySelector('[aria-label="Selected clock timing"]').getBoundingClientRect();
+                return {
+                    tracks: getComputedStyle(document.querySelector('[data-timing-results]')).gridTemplateColumns.trim().split(/\s+/).length,
+                    wide: document.documentElement.scrollWidth > window.innerWidth,
+                    railRight: rail.right, railTop: rail.top, columnLeft: column.left, columnTop: column.top,
+                };
+            });
+            if (facts.tracks !== tracks) errors.push(`D3@${width}: Results has ${facts.tracks} columns, not ${tracks}`);
+            if (facts.wide) errors.push(`D3@${width}: the page is wider than the screen`);
+            if (width === 900 && (facts.railRight > facts.columnLeft || Math.abs(facts.railTop - facts.columnTop) > 1)) errors.push('D3@900: the clock list does not stand beside the selected clock');
+            if (width === 1440 && !(await page.getByText('Shift-click compare').isVisible())) errors.push('D3@1440: "Shift-click compare" does not show for a mouse');
+        }
+    } catch (error) {
+        errors.push(page ? await failure(page, error) : String(error));
+    } finally {
+        await context.close();
+    }
+    return errors;
+}
+
 const servers = {
     'the dev server': () => createServer({ root, logLevel: 'warn', server: { port: 5173 } }).then((server) => server.listen()),
     'the production build': () => preview({ root, logLevel: 'warn', preview: { port: 4173, open: false } }),
@@ -791,6 +1315,26 @@ try {
                 failed = true;
             } else {
                 console.log(`Repaired the output route with focus preserved in a browser on ${name}${took(start)}`);
+            }
+            if (name === 'the production build') {
+                for (const viewport of PHONE_VIEWPORTS) {
+                    start = Date.now();
+                    const phoneErrors = await phoneResultsAt(browser, server.resolvedUrls.local[0], viewport);
+                    if (phoneErrors.length > 0) {
+                        console.error(`The Results view does not fit a ${viewport.width}x${viewport.height} touch screen${took(start)}:\n${phoneErrors.map((error) => `  ${error}`).join('\n')}`);
+                        failed = true;
+                    } else {
+                        console.log(`The Results view is one column with every control in reach on a ${viewport.width}x${viewport.height} touch screen${took(start)}`);
+                    }
+                }
+                start = Date.now();
+                const desktopErrors = await desktopResultsAt(browser, server.resolvedUrls.local[0]);
+                if (desktopErrors.length > 0) {
+                    console.error(`The Results view lost its desktop columns${took(start)}:\n${desktopErrors.map((error) => `  ${error}`).join('\n')}`);
+                    failed = true;
+                } else {
+                    console.log(`The Results view keeps its desktop columns at 900 to 1920 px${took(start)}`);
+                }
             }
         } finally {
             await server.close();
