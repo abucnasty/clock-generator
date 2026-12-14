@@ -19,7 +19,7 @@
     },
     "electromagnetic science": {
       "config": "ELECTROMAGNETIC_SCIENCE_330",
-      "clock_sha256": "11138f5e66536d4fac6d785a9d5db2061451ac436340ec713c63e69f23d1e951"
+      "clock_sha256": "480209b34bd011ddf21ac47b68ca378e7c3c512f20cb9c049680d9e1b5ea71b0"
     },
     "iron bacteria cultivation": {
       "config": "IRON_BACTERIA_380_CULTIVATION",

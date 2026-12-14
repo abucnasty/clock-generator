@@ -15,14 +15,14 @@
     "inserter:3": "23-31",
     "inserter:5": "18-30",
     "inserter:8": "18-30",
-    "inserter:6": "0-3,38-39",
-    "inserter:7": "19-26",
+    "inserter:6": "38-38",
+    "inserter:7": "19-19",
     "inserter:11": "4-31",
     "inserter:12": "4-20"
   },
   "alternatives": [
     {"id": "round_robin_polling_shorter_window_cycle", "verdict": "stable", "holds": true, "rate": 240, "supply": "backed_up", "window_cycle_ticks": 40, "wake_ups": 2065.5, "descriptions_cut": 0, "clock_sha256": "49d2307a07b8d038e99c42a6ec15fad2fbdc5a5a72798b2ba749186d05e9fe0a", "windows_sha256": "c9dd7df0f4109fefd1fd6a67a5e0373c03bf72c2ef0b501dedfd29e5b27e76b2", "results_sha256": "11b23c0e61b73f85cc4fb8cc712728eba2c56cd71e489f872642f7613b89578e"},
     {"id": "euclidean_swings", "verdict": "unstable", "holds": false, "rate": 149.9504132231405, "supply": null, "window_cycle_ticks": 24200, "wake_ups": null, "descriptions_cut": 0, "clock_sha256": "0df7269b453a459058210ac90dd29a4d15fdcf878bc2fad09758ae4ce8d24e68", "windows_sha256": "54ad48b050be456d5587f914c87063d854afee28864b6be0d02ed060be8ab681", "results_sha256": "694830e139de17e6023cb9927064f8bee486e0bf62b2a8cbb58c39a2185df574"},
-    {"id": "coordinated_sources", "verdict": "stable", "holds": true, "rate": 240, "supply": "backed_up", "window_cycle_ticks": 40, "wake_ups": 1705.5, "descriptions_cut": 0, "clock_sha256": "dfff9a7fc323b114afbe1a0dbc022539643b9539a3e6bcefb922a42d2ea346eb", "windows_sha256": "302da3979a703e49401836814e941753cb76481aced04e32a85b60a7e5acb819", "results_sha256": "ae82a6c4ced205051aa6fcf321d26edbd38b5402d49f9f28e82a8dd8fcc56d89"}
+    {"id": "coordinated_sources", "verdict": "stable", "holds": true, "rate": 240, "supply": "backed_up", "window_cycle_ticks": 40, "wake_ups": 1407.375, "descriptions_cut": 0, "clock_sha256": "8d601520a58ce0a94f54069a42f15d6cf45e555e75fc48d41b27dca35f3753d0", "windows_sha256": "08c9cc081f85eb6095f965ea483c36c01f10918dca65843aaea49e487a569cd9", "results_sha256": "fd48980e6dc904c7b161455d8655bba87e25ef71a03f0c41e32e10b6603453ec"}
   ]
 }

@@ -20,7 +20,7 @@ import { warnSideLoadedDrops } from "../config/side-loaded-drop";
 import { warnMachinePrototypes } from "../config/machine-prototype";
 import { Entity, EntityId } from "../entities";
 import { FactorioBlueprint } from "../blueprints/blueprint";
-import { withNetwork } from "./inserter-counters";
+import { withNetwork, type InserterCounters } from "./inserter-counters";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { decimalOf } from "../entities/traits/ratio";
 import { machinesInOrder, traitsOf } from "../entities/traits/traits-of";
@@ -58,7 +58,7 @@ import { CodedError, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, not
 import { ClockWindowCycleLimitError } from "./plan/clock-window-cycle-limit";
 import { outputWitnessClock, witnessRefusal } from "./plan/takt-output-witness";
 import { canTightenSelected, replaceAlternativeInRuns, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, type TightenSelectedInput } from "./tighten-selected-task";
-import { tightenVerifiedClock } from "./tighten-verified-clock";
+import { deciderGroupsOf, inserterSignalsOf, keepsDeciderGroups, tightenInPasses } from "./tighten-verified-clock";
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible, taktWitnessTaskOf } from "./takt-witness-task";
 import { TaktOutputHandsError } from "./plan/takt-output-hands";
 import { madeCompositionEvent, notMadeEvent, resultEvents } from "./maker-log-events";
@@ -2347,7 +2347,13 @@ export function tightenSelectedInputOf(alternative: ClockAlternative, output_swi
         wired_inserters: result.schedule.inserter_combinators.flatMap(decider => decider.inserter_ids) };
 }
 
-export function acceptsTightenedClock(selected: TightenSelectedInput, clock: ClockAlternative, needs_sampled_starts: boolean): boolean {
+/**
+ * A tightened clock is taken only when it is no worse than the clock it was tightened from on any count, and keeps that clock's
+ * window deciders: inserters that shared one still share one, with no more deciders and no more signals a minute from them.
+ * `counted_before` are the counters of the clock it was tightened from, on the same kind of run as the clock's own.
+ */
+export function acceptsTightenedClock(selected: TightenSelectedInput, clock: ClockAlternative, needs_sampled_starts: boolean,
+    counted_before: InserterCounters | undefined): boolean {
     const { assessment } = clock;
     const loss = assessment.disturbance_trial;
     const baseline = selected.disturbance_trial;
@@ -2364,29 +2370,41 @@ export function acceptsTightenedClock(selected: TightenSelectedInput, clock: Clo
         && (baseline_copies?.survives !== true || copies?.survives === true)
         && (copies?.not_tried === undefined || copies.not_tried === baseline_copies?.not_tried)
         && recoversAsBefore(baseline_copies?.recovered_after_window_cycles, copies?.recovered_after_window_cycles)
-        && (assessment.shared_lane_losses?.length ?? 0) <= (selected.shared_lane_losses?.length ?? 0);
+        && (assessment.shared_lane_losses?.length ?? 0) <= (selected.shared_lane_losses?.length ?? 0)
+        && keepsDecidersOf(selected, clock, counted_before);
+}
+
+function keepsDecidersOf(selected: TightenSelectedInput, clock: ClockAlternative, counted_before: InserterCounters | undefined): boolean {
+    const before = deciderGroupsOf(selected.clock_windows, selected.wired_inserters, selected.unplanned_inserter_clocks);
+    const planned = new Set(before.flat());
+    const after = clock.result.schedule.inserter_combinators
+        .map(decider => decider.inserter_ids.map(number => `inserter:${number}`).filter(id => planned.has(id)))
+        .filter(ids => ids.length > 0);
+    const counted_after = clock.result.stability_check.as_built?.counters;
+    if (!keepsDeciderGroups(before, after) || counted_before === undefined || counted_after === undefined) return false;
+    // sums of the same per-minute figures in another order may differ in the last bit
+    const signals = inserterSignalsOf(before, counted_before);
+    return inserterSignalsOf(after, counted_after) <= signals + 1e-9 * Math.max(1, signals);
 }
 
 function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, options: GenerateClockOptions): ClockAlternativeRun | null {
     return timedMaker(TIGHTEN_SELECTED_MAKER, () => {
         const logger = options.logger ?? defaultLogger;
         const needs_sampled_starts = hasStockTheClockDoesNotSet(createEntityRegistryFromConfig(config));
-        let accepted: ClockAlternativeRun | null = null;
+        const takt_step = taktStepOf(selected.clock_windows);
         try {
-            tightenVerifiedClock({ config, selected, options, logger, accept: result => {
+            // each pass is held to the clock it started from, so the second is no worse than the first on any count
+            return tightenInPasses({ config, selected, options, logger }, (result, from, counted_before) => {
                 const run = runAlternativeOf({
                     id: selected.maker, label: selected.label, description: selected.description,
                     strategy: selected.strategy.id ?? "coordinated_sources", beside_sources: selected.beside_sources,
                     tightened_listing: selected, run: () => result,
                 }, config, logger, options.on_progress_detail, undefined, undefined, undefined, false);
                 const clock = run?.alternatives[0];
-                if (clock === undefined || !acceptsTightenedClock(selected, clock, needs_sampled_starts)) return false;
-                const takt_step = taktStepOf(selected.clock_windows);
+                if (clock === undefined || !acceptsTightenedClock(from, clock, needs_sampled_starts, counted_before)) return null;
                 if (takt_step !== undefined) noteTaktStep(clock.result.clock_windows, takt_step);
-                accepted = run;
-                return true;
-            } });
-            return accepted;
+                return run;
+            }, run => tightenSelectedInputOf(run.alternatives[0], selected.output_swing_wait));
         } catch (error) {
             if (error instanceof EntityRouteError) return null;
             throw error;
