@@ -154,3 +154,17 @@ it('keeps custom unqualified belt ingredients', () => {
     enterIngredient('custom-plate');
     expect(changed).toHaveBeenLastCalledWith({ lanes: [{ ...belt.lanes[0], ingredient: 'custom-plate' }] });
 });
+
+it.each([
+    ['lane 1 picked', 'iron-plate', ''],
+    ['lane 2 picked', '', 'copper-plate'],
+    ['no lane picked', '', ''],
+])('shows both lane pickers of a belt with %s in its dialog, and no button that adds or removes a lane', (_name, one, two) => {
+    const lanes = [{ ingredient: one, stack_size: 4 }, { ingredient: two, stack_size: 4 }];
+    show(<BeltLaneFields belt={beltRow(4, { lanes: lanes as never })} itemNames={['iron-plate', 'copper-plate']} readOnly={false} dialog onChange={vi.fn()} />,
+        { names: gameNames });
+    expect(screen.getAllByRole('combobox', { name: 'Ingredient' })).toHaveLength(2);
+    expect(screen.getByText('Lane 1:')).toBeDefined();
+    expect(screen.getByText('Lane 2:')).toBeDefined();
+    expect(screen.queryByRole('button', { name: /Add Second Lane|Add Lane|Remove lane|Delete lane/ })).toBeNull();
+});

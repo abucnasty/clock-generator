@@ -65,6 +65,11 @@ it('keeps an imported drop destination read-only', () => {
     expect(screen.getByText(`Drop: lane 1, position 0.5. ${DROP_ROUTE_READ_ONLY}`)).toBeDefined();
 });
 
+it('says an imported drop that names no lane may land on either lane', () => {
+    showForm({ sink: { ...base.sink, drop: { position: -94 } } } as Partial<InserterFormData>);
+    expect(screen.getByText(`Drop: either lane, position -94. ${DROP_ROUTE_READ_ONLY}`)).toBeDefined();
+});
+
 it('keeps advanced stack settings out of the default workbench view, in Entity details', async () => {
     const { user } = showForm({ source: { type: 'belt', id: 1 } });
     const advanced = () => [screen.queryByRole('textbox', { name: 'Stack size' }), screen.queryByRole('combobox', { name: 'Picks up from, Inserter 2' }),

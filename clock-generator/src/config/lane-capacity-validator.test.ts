@@ -173,6 +173,15 @@ describe('drops onto a lane', () => {
         expect(() => assertLaneCapacity(config(241))).toThrow('Inserters 2 and 4 drop 241 a second onto both lanes of belt 2, which carry 240.');
     });
 
+    it('gives an output belt with its item on lane 1 only one lane where its drops name no spot', () => {
+        // a belt the site made with one lane picked: its other lane is empty, so the drops fill lane 1 only
+        const config = (lanes: [string, string]) => gears({ items_per_second: 160, machines: 2, input: 'chest', output: belt(2, lanes) });
+        expect(issuesOf(config(['iron-gear-wheel', '']))).toEqual([
+            { kind: 'drop', belt_id: 2, lanes: [1], inserter_ids: [2, 4], items_per_second: 160, capacity_per_second: 120 },
+        ]);
+        expect(laneCapacityIssues(config(['iron-gear-wheel', 'iron-gear-wheel']))).toEqual([]);
+    });
+
     it('checks the takes and the drops on one belt apart', () => {
         // a lane of iron plates taken (120 of 120 fits) and a lane of gears at stack 1 dropped onto (60 of 30 does not)
         const config: Config = {

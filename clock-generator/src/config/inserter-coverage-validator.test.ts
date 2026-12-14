@@ -76,6 +76,29 @@ describe('validateInserterCoverage', () => {
     });
 });
 
+describe('a belt that feeds the machine and has an empty lane', () => {
+    // electronic circuits from iron plates on lane 1 of belt 1; the copper cable has no inserter
+    const circuits = (second_lane: string): Config => ({
+        setpoint: { item: 'electronic-circuit', items_per_second: 1, copies: 1 },
+        machines: [{ id: 1, recipe: 'electronic-circuit', productivity: 0, crafting_speed: 1 }],
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: second_lane, stack_size: 4 }] }],
+        chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
+        inserters: [
+            { id: 1, source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } },
+            { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } },
+        ],
+    });
+    const fixesOf = (config: Config) => validateInserterCoverage(config).flatMap(issue => issue.fix_options);
+
+    it('offers to put the missing item on the empty lane', () => {
+        expect(fixesOf(circuits(''))).toContainEqual({ type: 'fill_empty_lane', belt_id: 1, item_name: 'copper-cable' });
+    });
+
+    it('offers nothing of the kind where both lanes carry an item', () => {
+        expect(fixesOf(circuits('iron-plate')).some(fix => fix.type === 'fill_empty_lane')).toBe(false);
+    });
+});
+
 /**
  * The engine as a script loads it, with nothing of the game data read yet: in Node the data is read on first use, and
  * the coverage check reads it too, where before it skipped itself and the generation ran to its tick cap

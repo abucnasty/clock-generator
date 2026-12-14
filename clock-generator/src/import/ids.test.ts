@@ -306,15 +306,26 @@ describe("belts", () => {
         ]);
     });
 
-    it("drops only the lane whose item stands at splitter pieces alone, and lists lane 2 with lane lines [2]", () => {
+    it("drops only the lane whose item stands at splitter pieces alone, and lists lane 1 empty and lane 2 with lane lines [1, 2]", () => {
         const l = [line(22, [22, 23, 24])];
         const flows = flowsWith({
             lanes: [laneOf(22, 1, ["iron-plate"]), laneOf(22, 2, ["copper-plate"])],
             pieces: [onPiece(22, 1, ["iron-plate"]), onPiece(24, 2, ["copper-plate"])],
         });
         const result = idsFor(flows, l);
-        expect(result.belts[0]).toMatchObject({ lanes: [{ ingredient: "copper-plate" }], lane_lines: [2], signature: "copper-plate|iron-plate#|copper-plate" });
+        expect(result.belts[0]).toMatchObject({ lanes: [{ ingredient: "" }, { ingredient: "copper-plate" }], lane_lines: [1, 2], signature: "copper-plate|iron-plate#|copper-plate" });
         expect(result.differences).toEqual([{ code: "splitter-or-loader-lane", entity_number: 22, lane: 1 }]);
+    });
+
+    it("gives one item whose lanes are not known both lanes, or lane 1 beside an empty lane 2 where an inserter picks up from the line", () => {
+        const l = [line(22, [22, 23, 24])];
+        const flows = flowsWith({
+            lanes: [laneOf(22, 1, ["iron-plate"]), laneOf(22, 2, ["iron-plate"])],
+            pieces: [onPiece(22, 1, ["iron-plate"]), onPiece(23, 2, ["iron-plate"])],
+        });
+        expect(idsFor(flows, l).belts[0]).toMatchObject({ lanes: [{ ingredient: "iron-plate" }, { ingredient: "iron-plate" }], lane_lines: null });
+        const picked = idsOf(world, [], geometryWith([ends(world, 50, 24, null)], l), flows, IDS_DATA);
+        expect(picked.belts[0]).toMatchObject({ lanes: [{ ingredient: "iron-plate" }, { ingredient: "" }], lane_lines: null });
     });
 
     it("keeps an item that stands at a loader piece and at a belt piece as the lane's item", () => {
@@ -340,9 +351,9 @@ describe("belts", () => {
         expect(result.belts[0]).toMatchObject({ items: ["iron-plate"], lane_lines: [1, 2] });
     });
 
-    it("lists lane 2 alone with lane lines [2], and both lanes with [1, 2]", () => {
+    it("lists an item on physical lane 2 alone as config lane 2 beside an empty lane 1, and both lanes, with lane lines [1, 2]", () => {
         const one = idsFor(flowsWith({ lanes: [laneOf(1, 1, [], "other-lane"), laneOf(1, 2, ["iron-plate"])], pieces: [onPiece(2, 2, ["iron-plate"])] }));
-        expect(one.belts[0]).toMatchObject({ lanes: [{ ingredient: "iron-plate" }], lane_lines: [2], signature: "iron-plate#|iron-plate" });
+        expect(one.belts[0]).toMatchObject({ lanes: [{ ingredient: "" }, { ingredient: "iron-plate" }], lane_lines: [1, 2], signature: "iron-plate#|iron-plate" });
         const two = idsFor(flowsWith({ lanes: [laneOf(1, 1, ["iron-plate"]), laneOf(1, 2, ["copper-plate"])], pieces: [onPiece(2, 1, ["iron-plate"]), onPiece(2, 2, ["copper-plate"])] }));
         expect(two.belts[0]).toMatchObject({ lanes: [{ ingredient: "iron-plate" }, { ingredient: "copper-plate" }], lane_lines: [1, 2] });
     });

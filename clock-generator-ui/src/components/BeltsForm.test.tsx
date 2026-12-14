@@ -8,6 +8,7 @@ import metallurgic from '../../../clock-generator/resources/config-samples/scien
 import military from '../../../clock-generator/resources/config-samples/science/military/military-240.json';
 import { belt as beltRow, build, containerChest, inserter, machine, show } from '../test/fixtures';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
+import { addBelt } from '../utils/configForm/edits';
 import type { BeltFormData, ConfigFormData } from '../utils/configForm/formData';
 import { formLaneFactsOf, type FormLaneFacts } from '../utils/laneFacts';
 import { laneRolesAnswer } from '../worker/laneRoles';
@@ -316,5 +317,35 @@ describe('no control of the Lanes tab is empty', () => {
             expect(combo('Sharing, Belt 1, lane 2')!.textContent).toBe('Per copy');
             expect(combo('Flow direction (the way items pass the copies), Belt 2')!.textContent).toBe('Not stated');
         }
+    });
+});
+
+describe('every belt row shows both lanes', () => {
+    const lanes = (one: string, two: string): BeltFormData['lanes'] => [{ ingredient: one, stack_size: 4 }, { ingredient: two, stack_size: 4 }];
+    const form = () => {
+        const added = addBelt(build({ belts: [beltRow(1, { lanes: lanes('iron-plate', '') }), beltRow(2, { lanes: lanes('', 'copper-plate') })] }));
+        return added;
+    };
+
+    const picker = (name: string) => screen.queryByRole('button', { name });
+
+    it('gives a new belt two empty lanes', () => {
+        expect(form().belts[2].lanes).toEqual(lanes('', ''));
+    });
+
+    it('shows the Lane 1 and Lane 2 pickers on a new belt, a belt with lane 1 picked and one with lane 2 picked, and no button that adds or removes a lane', async () => {
+        const { user } = showBelts(form(), null);
+        for (const id of [1, 2, 3]) {
+            for (const lane of [1, 2]) expect(picker(`Ingredient, Belt ${id}, lane ${lane}`), `Belt ${id}, lane ${lane}`).not.toBeNull();
+            const panel = await openLanes(user, id);
+            expect(within(panel).queryByRole('button', { name: /Add Lane|Add Second Lane|Remove lane|Delete lane/ })).toBeNull();
+        }
+        expect(screen.queryByRole('button', { name: /Add Lane|Add Second Lane/ })).toBeNull();
+    });
+
+    it('empties a lane that is cleared', async () => {
+        const { user, onUpdate } = showBelts(form(), null);
+        await user.pointer({ keys: '[MouseRight]', target: picker('Ingredient, Belt 1, lane 1')! });
+        expect(onUpdate).toHaveBeenLastCalledWith(0, { lanes: lanes('', '') });
     });
 });

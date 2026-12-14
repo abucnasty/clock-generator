@@ -24,6 +24,30 @@ const form = () => build({
     inserters: [1, 2].map(id => inserter(id, { sink: { type: 'belt', id: 1 }, stack_size: 12 })),
 });
 
+describe('putting the missing item on the empty lane of a belt', () => {
+    const fill = (belt_id: number) => ({ type: 'fill_empty_lane', belt_id, item_name: 'copper-cable' }) as unknown as InserterFixOption;
+    const lanes = (one: string, two: string) => [{ ingredient: one, stack_size: 2 }, { ingredient: two, stack_size: 2 }];
+    const withLanes = (one: string, two: string) => build({
+        machines: [machine(1), machine(2, { recipe: 'electronic-circuit' })],
+        belts: [belt(2, { type: 'fast-transport-belt', lanes: lanes(one, two) as never })],
+    });
+
+    it('sets the first empty lane to the item', () => {
+        expect(applyInserterFix(withLanes('iron-plate', ''), missingInput, fill(2)).belts[0].lanes).toEqual(lanes('iron-plate', 'copper-cable'));
+        expect(applyInserterFix(withLanes('', 'iron-plate'), missingInput, fill(2)).belts[0].lanes).toEqual(lanes('copper-cable', 'iron-plate'));
+    });
+
+    it('changes nothing where no lane is empty', () => {
+        const full = withLanes('iron-plate', 'iron-plate');
+        expect(applyInserterFix(full, missingInput, fill(2))).toBe(full);
+    });
+
+    it('adds a new input belt with the item on lane 1 and lane 2 empty', () => {
+        const added = applyInserterFix(form(), missingInput, newBelt).belts.at(-1)!;
+        expect(added.lanes).toEqual([{ ingredient: 'copper-cable', stack_size: 4 }, { ingredient: '', stack_size: 4 }]);
+    });
+});
+
 describe('applyInserterFix', () => {
     it('ignores duplicate machine connections and redundant entities during stale coverage', () => {
         const once = applyInserterFix(form(), missingInput, fromMachine);

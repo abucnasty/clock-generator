@@ -2300,4 +2300,57 @@ mod tests {
         assert_eq!(furnace_fuel(Some("wood"), &["iron-ore", "coal"], None), Err(REFUSED.to_string()));
         assert_eq!(furnace_fuel(Some("coal"), &["iron-ore", "coal", "wood"], None), Ok("coal".to_string()));
     }
+
+    /// Four inserters from chest 1 onto belt 1 at spots, each naming `lane` or not; belt 1 lists `lanes`
+    fn spot_drops(lanes: Value, spot_lanes: [Option<u8>; 4]) -> Value {
+        json!({
+            "setpoint": {"item": "iron-plate", "items_per_second": 1, "copies": 1},
+            "machines": [],
+            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": lanes}],
+            "chests": [{"id": 1, "type": "infinity-chest", "item_filter": [{"item_name": "iron-plate", "request_count": 100}]}],
+            "inserters": spot_lanes.iter().enumerate().map(|(k, lane)| {
+                let mut drop = json!({"position": -94.0 + 6.0 * k as f64});
+                if let Some(lane) = lane {
+                    drop["lane"] = json!(lane);
+                }
+                json!({"id": k + 1, "source": {"type": "chest", "id": 1}, "sink": {"type": "belt", "id": 1, "drop": drop},
+                    "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16})
+            }).collect::<Vec<_>>(),
+        })
+    }
+
+    fn build_error(value: Value) -> Option<String> {
+        let config = config_of_value(value).map_err(|e| e.to_string());
+        match config {
+            Err(e) => Some(e),
+            Ok(config) => build_of(&config, &game_data()).err(),
+        }
+    }
+
+    /// Every belt has two lanes: a belt that lists one is refused
+    #[test]
+    fn a_belt_with_one_lane_is_refused() {
+        let error = build_error(spot_drops(json!([{"ingredient": "iron-plate", "stack_size": 4}]), [Some(1); 4]));
+        assert_eq!(error.as_deref(), Some("belt:1: 1 lanes"));
+    }
+
+    /// The drops onto one belt all name a lane or none does
+    #[test]
+    fn drops_onto_one_belt_name_a_lane_all_or_none() {
+        let lanes = json!([{"ingredient": "iron-plate", "stack_size": 4}, {"ingredient": "", "stack_size": 4}]);
+        assert_eq!(build_error(spot_drops(lanes.clone(), [None; 4])), None);
+        assert_eq!(build_error(spot_drops(lanes, [Some(1), None, None, None])).as_deref(), Some("Give every drop onto belt 1 a lane, or none."));
+    }
+
+    /// A belt whose drops name no lane lists their item on lane 1 and leaves lane 2 empty
+    #[test]
+    fn an_either_lane_belt_lists_its_item_on_lane_one_only() {
+        let message = Some("A belt whose drops name no lane lists its item on lane 1 and leaves lane 2 empty.");
+        for lanes in [
+            json!([{"ingredient": "", "stack_size": 4}, {"ingredient": "iron-plate", "stack_size": 4}]),
+            json!([{"ingredient": "iron-plate", "stack_size": 4}, {"ingredient": "iron-plate", "stack_size": 4}]),
+        ] {
+            assert_eq!(build_error(spot_drops(lanes, [None; 4])).as_deref(), message);
+        }
+    }
 }
