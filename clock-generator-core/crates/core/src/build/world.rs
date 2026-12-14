@@ -278,12 +278,10 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
         names.extend(m.recipe.ingredients.iter().map(|(i, _)| i.as_str()));
         names.extend(m.recipe.item_outputs().map(|o| o.name.as_str()));
     }
-    // an empty lane (`""`) holds no item, so it is not an item of the world and is never looked up in the game data.
-    // The build lists `""` among the items of an inserter whose belt has an empty lane when its sink takes any item; no
-    // belt pickup admitted below has such a sink, and the World would carry none of it
     for a in inserters {
-        names.extend(a.items.iter().map(String::as_str).filter(|n| !n.is_empty()));
+        names.extend(a.items.iter().map(String::as_str));
     }
+    // an empty lane (`""`) holds no item, so it is not an item of the world and is never looked up in the game data
     for (_, b) in belts {
         names.extend(b.lanes.iter().map(|l| l.item.as_str()).filter(|n| !n.is_empty()));
     }
@@ -857,7 +855,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             swings_part_hands: !a.waits_for_full_hand,
             swing_ticks: a.swing_ticks as i64,
             notification_scheduling: true,
-            items: a.items.iter().filter(|i| !i.is_empty()).map(|i| item(i)).collect(),
+            items: a.items.iter().map(|i| item(i)).collect(),
             hand_size_of: items.iter().map(|i| hand_of(i)).collect(),
             pickup_ticks: 0,
             window_opened: false,
@@ -1007,6 +1005,26 @@ mod tests {
     fn a_rocket_silo_beside_an_empty_lane_builds_its_world() {
         let silo = json!({"id": 3, "type": "rocket-silo", "recipe_quality": "normal"});
         assert_eq!(world_error(empty_lane_build(silo, &["iron-plate"])), None);
+    }
+
+    /// An inserter with no filters into a wagon whose slots refuse the belt's items puts in what its belt carries: the
+    /// iron plates, never the empty lane
+    #[test]
+    fn an_unfiltered_pickup_into_a_wagon_that_refuses_the_belts_items_builds_its_world() {
+        let slot_filters: Vec<Value> = (1..=40).map(|slot| json!({"slot": slot, "item": "copper-plate"})).collect();
+        let wagon = json!({"id": 3, "type": "cargo-wagon", "quality": "normal", "slot_filters": slot_filters});
+        assert_eq!(world_error(empty_lane_build(wagon, &[])), None);
+    }
+
+    /// An inserter with no filters from a belt with two empty lanes carries nothing, so it is admitted into a wagon
+    #[test]
+    fn an_unfiltered_pickup_from_an_empty_belt_carries_nothing() {
+        let mut value = empty_lane_build(json!({"id": 3, "type": "cargo-wagon", "quality": "normal"}), &[]);
+        value["belts"][0]["lanes"][0]["ingredient"] = json!("");
+        let data = game_data();
+        let build = build_of(&config_of_value(value.clone()).expect("the build parses"), &data).expect("the build prepares");
+        assert!(build.inserters[0].items.is_empty(), "{:?}", build.inserters[0].items);
+        assert_eq!(world_error(value), None);
     }
 
     #[test]

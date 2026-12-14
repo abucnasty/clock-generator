@@ -667,7 +667,8 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
     match c.source.kind.as_str() {
         "machine" => machine(c.source.id)?.recipe.item_outputs().for_each(|o| add(&mut source_items, &o.name)),
         "chest" => chest(c.source.id)?.gives().into_iter().for_each(|i| add(&mut source_items, i)),
-        "belt" => belt(c.source.id)?.lanes.iter().for_each(|l| add(&mut source_items, &l.item)),
+        // an empty lane (`""`) gives no item
+        "belt" => belt(c.source.id)?.lanes.iter().filter(|l| !l.item.is_empty()).for_each(|l| add(&mut source_items, &l.item)),
         other => return Err(format!("{id}: a source of type {other}")),
     }
     if let Some(path) = &c.source.path_position {
@@ -983,7 +984,9 @@ fn items_put_into(config: &Config, chest: u64, outputs_of: &dyn Fn(u64) -> Vec<S
         }
         match a.source.kind.as_str() {
             "machine" => outputs_of(a.source.id).iter().for_each(|i| add(i)),
-            "belt" => config.belts.iter().filter(|b| b.id == a.source.id).flat_map(|b| &b.lanes).for_each(|l| add(&l.ingredient)),
+            // an empty lane (`""`) puts in no item
+            "belt" => config.belts.iter().filter(|b| b.id == a.source.id).flat_map(|b| &b.lanes)
+                .filter(|l| !l.ingredient.is_empty()).for_each(|l| add(&l.ingredient)),
             "chest" => {
                 let Some(source) = config.chests.iter().flatten().find(|s| s.id == a.source.id) else { continue };
                 match source.kind.as_str() {

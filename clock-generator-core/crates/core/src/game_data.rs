@@ -230,5 +230,8 @@ mod tests {
         assert_eq!(data.stack_size(""), Err("An item with no name is not in the game data".to_owned()));
         assert_eq!(data.rank("my-mod-item"), Err(r#"Item "my-mod-item" (normal quality) has no place in the item order"#.to_owned()));
         assert_eq!(data.rank("my-mod-item/rare"), Err(r#"Item "my-mod-item" (rare quality) has no place in the item order"#.to_owned()));
+        // a key that is no item and quality is refused as such, not named as an item
+        assert_eq!(data.stack_size("iron-plate/bad"), Err("invalid item key: iron-plate/bad".to_owned()));
+        assert_eq!(data.rank("iron-plate/bad"), Err("invalid item key: iron-plate/bad".to_owned()));
     }
 }

@@ -4,6 +4,7 @@ import { SlotContainer } from "./slot-container";
 import { askPartsOfConfig } from "../../../tests/core/core-part";
 import { ConfigSchema } from "../../config";
 import { chestAcceptsItem } from "../../config/inserter-coverage-validator";
+import { itemsPutInto } from "./items-put-into";
 
 
 describe("a car, a tank or a cargo wagon from its config", () => {
@@ -46,6 +47,20 @@ describe("a car, a tank or a cargo wagon from its config", () => {
             .toThrow('slot 1 is blocked and cannot hold iron-plate');
         expect(() => SlotContainer.fromConfig({ type: 'car', id: 1, slot_filters: [{ slot: 1, blocked: true }, { slot: 1, item: 'iron-plate' }] }))
             .toThrow('slot 1 is filtered twice');
+    });
+
+    it('takes from a belt with an empty lane only the items on the belt, never the empty lane', () => {
+        const config = ConfigSchema.parse({
+            setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+            machines: [],
+            belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] }],
+            inserters: [{ id: 7, source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 4 } }],
+            chests: [{ type: 'car', id: 4 }],
+        });
+        const beltItems = (id: number) => config.belts.find(belt => belt.id === id)!.lanes.map(lane => lane.ingredient);
+        const items = itemsPutInto(config, 4, { machineOutputs: () => [], beltItems });
+        expect(items).toEqual(['iron-plate']);
+        expect(SlotContainer.fromConfig({ type: 'car', id: 4 }, items).getCapacity()).toBeGreaterThan(0);
     });
 
     it('still refuses unknown item names in slot filters', () => {

@@ -34,7 +34,8 @@ export function itemsPutInto(config: Pick<Config, "inserters" | "chests" | "mach
         if (source.type === "machine") {
             view.machineOutputs(source.id).forEach(item => items.add(item));
         } else if (source.type === "belt") {
-            view.beltItems(source.id).forEach(item => items.add(item));
+            // an empty lane ("") puts in no item
+            view.beltItems(source.id).filter(item => item !== "").forEach(item => items.add(item));
         } else if (source.type === "chest") {
             const found = config.chests?.find(it => it.id === source.id);
             const chest = found === undefined ? undefined : chestAsModelled(config, found);

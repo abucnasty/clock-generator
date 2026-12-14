@@ -149,6 +149,9 @@ describe("a result's chance in the 2.1 data", () => {
         // a fluid has an English name but no item prototype
         expect(() => FactorioDataService.findItemOrThrow("water")).toThrow(`Item "Water" (normal quality) is not in the game data`);
         expect(() => FactorioDataService.findItemOrThrow("")).toThrow("An item with no name is not in the game data");
+        // a key that is no item and quality is refused as such, not named as an item
+        expect(() => FactorioDataService.findItemOrThrow("iron-plate/bad")).toThrow("Invalid item key: iron-plate/bad");
+        expect(() => FactorioDataService.itemInventoryRankOrThrow("iron-plate/bad")).toThrow("Invalid item key: iron-plate/bad");
         expect(() => FactorioDataService.itemWeightOrThrow("my-mod-item/rare"))
             .toThrow(`Item "my-mod-item" (rare quality) has no weight in the game data`);
         expect(() => FactorioDataService.itemInventoryRankOrThrow("my-mod-item/epic"))
