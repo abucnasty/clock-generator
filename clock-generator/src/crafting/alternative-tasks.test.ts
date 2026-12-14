@@ -13,6 +13,20 @@ import {TAKT_WITNESS_MAKER, taktWitnessTaskOf} from "./takt-witness-task";
 import {quiet} from "./generate-blueprint-test-helpers";
 import * as generation from "./generate-clock";
 import type {NotMadeClock} from "./why-not-stable";
+import {canRoundRobinPollingShorten, hasInsertersOutsideRoundRobinPlan} from "./candidates/round-robin-polling";
+import {isWakeLessSwingsCandidate, wakeLessFallbacksToRun} from "./alternatives";
+import {isWakeLessLongRunPeriod} from "./trial";
+import {outputSwingRanking, withInternalTerminalSwingCount, type OutputSwingPass} from "./output-swing-pass";
+import {withoutOutsideSupply} from "../config/outside-supply";
+import {createEntityRegistryFromConfig} from "./sequence/config-registry";
+import {OutputCyclePlan, usesMachineOutputShares} from "./sequence/cycle/output-cycle";
+import {EntityTransferCountMap} from "./sequence/cycle/swing-counts";
+import {TargetProductionRate} from "./target-production-rate";
+import {ignoredLcmItemsOf} from "./planner/composition";
+import {fraction} from "../data-types/fraction";
+import * as setpointRate from "../config/setpoint-rate";
+import {AssertionError} from "../common/assert";
+import {gearSetpoint} from "../../tests/configs/fractional-setpoint";
 
 const options = {logger: quiet, factorio_states: false, fuel_consumption_view: false};
 
@@ -297,3 +311,224 @@ describe("the final timed-output task", () => {
         expect(runTaktWitnessTask({ ...config, overrides: { terminal_swing_count: 1 } }, options)).toBeNull();
     });
 });
+
+describe("swing counts whose counter is too long for the long run to count wake-ups", () => {
+    // the counts of STONE_BRICK_HALF_DRILL_BELT whose window cycle is 36,000 ticks or more (record at 946ac12a: odd 39 to 99 at
+    // 960 ticks a swing, and 2 mod 4 from 78 to 98 at 480): the long run of one window cycle counts no wake-ups for them
+    const stoneWakeLess = [...Array.from({length: 31}, (_, at) => 39 + 2 * at), 78, 82, 86, 90, 94, 98];
+    const stone = async () => withoutOutsideSupply(await loadConfigFromFile(ConfigPaths.STONE_BRICK_HALF_DRILL_BELT));
+
+    describe("the long run of a window cycle", () => {
+        it("counts no wake-ups from a window cycle of the standard check or longer, without orbit judging", () => {
+            expect(isWakeLessLongRunPeriod(35_520)).toBe(false);
+            expect(isWakeLessLongRunPeriod(36_000)).toBe(true);
+            expect(isWakeLessLongRunPeriod(95_040)).toBe(true);
+            expect(isWakeLessLongRunPeriod(57_600 / 13, {numerator: 57_600, denominator: 13})).toBe(false);
+            expect(isWakeLessLongRunPeriod(72_001 / 2, {numerator: 72_001, denominator: 2})).toBe(true);
+        });
+
+        it("counts no wake-ups only past the longest long run, with orbit judging", () => {
+            vi.stubEnv("CLOCK_ORBIT_JUDGING", "1");
+            try {
+                expect(isWakeLessLongRunPeriod(36_000)).toBe(false);
+                expect(isWakeLessLongRunPeriod(95_040)).toBe(false);
+                expect(isWakeLessLongRunPeriod(108_000)).toBe(false);
+                // not a subtick window cycle (no p/q with q up to 1000): its whole ticks, 108,000, are within the longest long run
+                expect(isWakeLessLongRunPeriod(108_000 + 1 / 1009)).toBe(false);
+                // a subtick window cycle of 216,001 / 2 ticks: its counter repeats on 216,001 ticks, past the longest long run
+                expect(isWakeLessLongRunPeriod(108_000.5)).toBe(true);
+                expect(isWakeLessLongRunPeriod(108_001)).toBe(true);
+                expect(isWakeLessLongRunPeriod(120_000)).toBe(true);
+                expect(isWakeLessLongRunPeriod(72_001 / 2, {numerator: 72_001, denominator: 2})).toBe(false);
+                expect(isWakeLessLongRunPeriod(107_999 / 3, {numerator: 107_999, denominator: 3})).toBe(false);
+                expect(isWakeLessLongRunPeriod(108_001 / 3, {numerator: 108_001, denominator: 3})).toBe(true);
+            } finally {
+                vi.unstubAllEnvs();
+            }
+        });
+    });
+
+    describe("a swing count left until no stable clock with counted wake-ups is on offer", () => {
+        it("is a swing count whose counter the long run cannot count, and no other", async () => {
+            const config = await stone();
+            for (const count of stoneWakeLess) expect(isWakeLessSwingsCandidate(config, count), `swings-${count}`).toBe(true);
+            // 35,520 ticks, 24,000 ticks, 36,480 / 4 ticks
+            for (const count of [37, 100, 76]) expect(isWakeLessSwingsCandidate(config, count), `swings-${count}`).toBe(false);
+        });
+
+        it("is never a count the config forces", async () => {
+            const config = await stone();
+            expect(isWakeLessSwingsCandidate(config, 99)).toBe(true);
+            expect(isWakeLessSwingsCandidate({...config, overrides: {...config.overrides, terminal_swing_count: 99}}, 99)).toBe(false);
+        });
+
+        it("counts only past the longest long run with orbit judging", async () => {
+            const config = await stone();
+            vi.stubEnv("CLOCK_ORBIT_JUDGING", "1");
+            try {
+                // 95,040 ticks: within the longest long run; 113 swings, 108,480 ticks: past it
+                expect(isWakeLessSwingsCandidate(config, 99)).toBe(false);
+                expect(isWakeLessSwingsCandidate(config, 113)).toBe(true);
+            } finally {
+                vi.unstubAllEnvs();
+            }
+        });
+
+        it("is decided on the config's own count, where a primitive primary plans the others on an internal count", async () => {
+            const config = withoutOutsideSupply(await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED));
+            expect(config.output_lines).toBeUndefined();
+            // 48,400 and 72,600 ticks; the by-product inserter keeps Round-Robin Polling from shortening them
+            expect(isWakeLessSwingsCandidate(config, 2)).toBe(true);
+            expect(isWakeLessSwingsCandidate(config, 3)).toBe(true);
+            expect(canRoundRobinPollingShorten(...shortening(config, 2))).toBe(false);
+            expect(hasInsertersOutsideRoundRobinPlan(config, createEntityRegistryFromConfig(config))).toBe(true);
+            // an internal count without output lines reads as the user's own: the reason the config's own is passed
+            expect(isWakeLessSwingsCandidate(withInternalTerminalSwingCount(config, 1), 2)).toBe(false);
+        });
+
+        it("is not a count Round-Robin Polling can make on a shorter whole window cycle", async () => {
+            const config = withoutOutsideSupply(await loadConfigFromFile(ConfigPaths.PRODUCTIVITY_MODULE_80_CHEST_CHAIN));
+            // 52,272 and 104,544 ticks in the record, but one cycle makes every hand whole for Round-Robin Polling
+            expect(isWakeLessLongRunPeriod(shortening(config, 2)[2].total_duration_ticks.toDecimal() * shortening(config, 2)[3])).toBe(true);
+            expect(hasInsertersOutsideRoundRobinPlan(config, createEntityRegistryFromConfig(config))).toBe(false);
+            expect(canRoundRobinPollingShorten(...shortening(config, 2))).toBe(true);
+            expect(isWakeLessSwingsCandidate(config, 2)).toBe(false);
+            expect(isWakeLessSwingsCandidate(config, 4)).toBe(false);
+        });
+
+        it("is decided where Round-Robin Polling refuses a drill that drops onto a belt", async () => {
+            const config = await stone();
+            expect(hasInsertersOutsideRoundRobinPlan(config, createEntityRegistryFromConfig(config))).toBe(false);
+            expect(canRoundRobinPollingShorten(...shortening(config, 99))).toBe(false);
+        });
+
+        it("is not a count planned on output shares weighted by machine", () => {
+            const config = weightedShares();
+            // 20 swings: 67,200 ticks
+            const [, registry, cycle, effective_lcm] = shortening(config, 20);
+            expect(usesMachineOutputShares(cycle)).toBe(true);
+            expect(isWakeLessLongRunPeriod(cycle.total_duration_ticks.toDecimal() * effective_lcm)).toBe(true);
+            expect(registry.getAll().length).toBeGreaterThan(0);
+            expect(isWakeLessSwingsCandidate(config, 20)).toBe(false);
+        });
+
+        it("is not a count whose arithmetic fails: the alternative is made and refused as before", async () => {
+            const config = await stone();
+            expect(isWakeLessSwingsCandidate(config, 99)).toBe(true);
+            const spy = vi.spyOn(setpointRate, "composedPeriod").mockImplementation(() => {
+                throw new AssertionError("The window cycle period at 1 items/s exceeds exact precision.");
+            });
+            try {
+                expect(isWakeLessSwingsCandidate(config, 99)).toBe(false);
+            } finally {
+                spy.mockRestore();
+            }
+        });
+
+        it("waits as a fallback of its own in the tasks", async () => {
+            const plan = planClockAlternatives(await stone(), options);
+            const swings = plan.tasks.filter(task => /^swings-\d+$/.test(task.id));
+            expect(swings.filter(task => task.wake_less_fallback === true).map(task => Number(task.id.slice(7))).sort((a, b) => a - b))
+                .toEqual([...stoneWakeLess].sort((a, b) => a - b));
+            expect(swings.find(task => task.id === "swings-99")).toMatchObject({only_when_needed: true, fallback: true, wake_less_fallback: true});
+            expect(swings.find(task => task.id === "swings-100")).toMatchObject({only_when_needed: false});
+            expect(swings.find(task => task.id === "swings-100")?.wake_less_fallback).toBeUndefined();
+        });
+
+        it("waits as a fallback of its own on a build whose primary plans the other counts on an internal count", async () => {
+            const config = withoutOutsideSupply(await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED));
+            const swings = planClockAlternatives(config, options).tasks.filter(task => /^swings-\d+$/.test(task.id));
+            // 48,400 and 72,600 ticks
+            expect(swings.filter(task => task.wake_less_fallback === true).map(task => task.id).sort()).toEqual(["swings-2", "swings-3"]);
+            for (const id of ["swings-2", "swings-3"]) {
+                expect(swings.find(task => task.id === id)).toMatchObject({only_when_needed: true, fallback: true, wake_less_fallback: true});
+            }
+        });
+    });
+
+    describe("the stage they run in", () => {
+        const clock = (id: string, fields: {verdict?: string; wake_ups?: number | null; judged_output_wait?: number}) => ({
+            id, label: id, verdict: fields.verdict ?? "stable", judged_output_wait: fields.judged_output_wait,
+            ranking: {meets_target_rate: (fields.verdict ?? "stable") !== "unstable", rate_off_target: 0, holds_expected_output: true,
+                wake_ups_per_minute: fields.wake_ups === undefined ? 1 : fields.wake_ups, window_count: 1},
+        });
+        const run = (...clocks: ReturnType<typeof clock>[]) => ({signature: clocks[0].id, alternatives: clocks});
+        const rank = (it: ReturnType<typeof clock>) => it.ranking;
+        const waiting = ["swings-99", "swings-97"];
+
+        it("is skipped when a stable clock with counted wake-ups is on offer", () => {
+            expect(wakeLessFallbacksToRun([run(clock("primary", {wake_ups: null})), run(clock("swings-100", {wake_ups: 3.9}))], rank, waiting))
+                .toEqual([]);
+        });
+
+        it("runs where every clock so far is unstable", () => {
+            expect(wakeLessFallbacksToRun([run(clock("primary", {verdict: "unstable"})), null], rank, waiting)).toEqual(waiting);
+        });
+
+        it("runs where the only stable clock counts no wake-ups", () => {
+            expect(wakeLessFallbacksToRun([run(clock("primary", {wake_ups: null})), run(clock("even-hands", {verdict: "unstable"}))], rank, waiting))
+                .toEqual(waiting);
+        });
+
+        it("runs in an output swing pass where no clock with counted wake-ups qualifies at its wait", () => {
+            const pass = {limit: {through_count: 4, wait: 600, swing_ticks: 1200, placement: "after"}, wait: 600} as unknown as OutputSwingPass;
+            const runs = [run(clock("primary", {wake_ups: 2, judged_output_wait: 900})), run(clock("swings-3", {wake_ups: null, judged_output_wait: 300}))];
+            expect(wakeLessFallbacksToRun(runs, it => outputSwingRanking(it, pass), waiting)).toEqual(waiting);
+            expect(wakeLessFallbacksToRun(runs, it => outputSwingRanking(it, {...pass, wait: 900}), waiting)).toEqual([]);
+        });
+    });
+
+    it("are not made on the stone brick build, which selects the same clock", async () => {
+        const config = await stone();
+        const made: number[] = [];
+        const generate = generation.generateClockForConfig;
+        const spy = vi.spyOn(generation, "generateClockForConfig").mockImplementation((given, opts) => {
+            if (opts?.takt_window_room !== undefined && given.overrides?.terminal_swing_count !== undefined) made.push(given.overrides.terminal_swing_count);
+            return generate(given, opts);
+        });
+        try {
+            const not_made: NotMadeClock[] = [];
+            const generated = generateClockAlternatives(config, {...options, on_not_made: clock => not_made.push(clock)});
+            const ids = generated.alternatives.map(it => it.id);
+            const pruned = stoneWakeLess.map(count => `takt_batches_observed_swings_${count}`);
+            expect(made.filter(count => stoneWakeLess.includes(count))).toEqual([]);
+            expect(made).toContain(100);
+            expect(ids.filter(id => pruned.includes(id))).toEqual([]);
+            expect(ids).toEqual(expect.arrayContaining(["takt_batches_observed", "takt_batches_observed_swings_100"]));
+            expect([...generated.not_made, ...not_made].filter(it => pruned.includes(it.id) || stoneWakeLess.some(count => it.id === `swings-${count}`)))
+                .toEqual([]);
+            expect(generated.skipped_searches.filter(label => / \d+ output swings? each output cycle$/.test(label))).toEqual([]);
+            const selected = generated.alternatives[generated.selected_index];
+            expect({id: selected.id, verdict: selected.verdict}).toEqual({id: "coordinated_sources", verdict: "stable"});
+        } finally {
+            spy.mockRestore();
+        }
+    }, 600_000);
+});
+
+/** A config's cycle at a swing count, as the shortening guard is given it: the config, its entities, the cycle and its lcm */
+function shortening(config: Config, count: number) {
+    const candidate = withInternalTerminalSwingCount(config, count);
+    const registry = createEntityRegistryFromConfig(candidate);
+    const target = TargetProductionRate.fromConfig(candidate.setpoint);
+    const cycle = OutputCyclePlan.create(target, registry, candidate, fraction(count), candidate.overrides);
+    const ignored = ignoredLcmItemsOf(candidate, cycle);
+    const effective_lcm = candidate.overrides?.lcm
+        ?? EntityTransferCountMap.lcm(cycle.entity_transfer_map, ignored.length > 0 ? ignored : undefined, target.exact_setpoint);
+    return [candidate, registry, cycle, effective_lcm] as const;
+}
+
+/** Two gear machines of two speeds, each with its own output inserter: the output shares are weighted by machine */
+function weightedShares(): Config {
+    const config = gearSetpoint({numerator: 1, denominator: 7}, 4);
+    const [input, output] = config.inserters;
+    return {
+        ...config,
+        overrides: undefined,
+        machines: [1.25, 0.75].map((crafting_speed, index) => ({...config.machines[0], id: index + 1, crafting_speed})),
+        inserters: [1, 2].flatMap(id => [
+            {...input, id: id * 2 - 1, sink: {type: "machine", id}},
+            {...output, id: id * 2, source: {type: "machine", id}},
+        ]),
+    } as Config;
+}

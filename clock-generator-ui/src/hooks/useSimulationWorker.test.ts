@@ -79,7 +79,7 @@ function checkOnNewWorker(index: number) {
 }
 
 /** A task of a plan, which runs on every build unless the fields say otherwise */
-const task = (id: string, label: string, fields: Pick<Partial<ClockAlternativeTask>, 'only_when_needed' | 'fallback' | 'coordinated_sources' | 'region_layer'> = {}): ClockAlternativeTask =>
+const task = (id: string, label: string, fields: Pick<Partial<ClockAlternativeTask>, 'only_when_needed' | 'fallback' | 'wake_less_fallback' | 'coordinated_sources' | 'region_layer'> = {}): ClockAlternativeTask =>
     ({ id, label, only_when_needed: false, ...fields });
 const twoTasks = [task('one', 'One'), task('two', 'Two')];
 const remaining = task('remaining', 'Remaining');
@@ -401,6 +401,63 @@ describe('tasks alongside the primary alternative', () => {
             expect(requested()).toEqual(['derived']);
             expect(latest().isRunning).toBe(false);
             expect(latest().skippedSearches).toEqual([]);
+        });
+    });
+
+    describe('a swing count whose wake-ups the long run cannot count', () => {
+        const unstable = (id: string) => {
+            const clock = selectionClock(id, 1);
+            return { ...clock, verdict: 'unstable', ranking: { ...clock.ranking, meets_target_rate: false } } as ClockAlternativeView;
+        };
+        const uncounted = (id: string) => {
+            const clock = selectionClock(id, 1);
+            return { ...clock, ranking: { ...clock.ranking, wake_ups_per_minute: null }, assessment: { ...clock.assessment, wake_ups_per_minute: null } } as ClockAlternativeView;
+        };
+        const fallback = task('planned-moving-belt', 'Batched swings, moving belt', { only_when_needed: true, fallback: true });
+        const wakeLess = task('swings-99', 'Takt Batches: 99 output swings each output cycle', { only_when_needed: true, fallback: true, wake_less_fallback: true });
+        const start = (tasks: ClockAlternativeTask[], context = {} as ClockAlternativeContext) => {
+            generate();
+            const runId = answerPlan(tasks, null, { context });
+            const requested = () => workers.flatMap(w => w.requests('task')).filter(m => m.runId === runId).map(m => m.taskId);
+            const finish = (taskId: string, clocks: ClockAlternativeView[] | null) => finishTask(runId, taskId, clocks && { signature: taskId, alternatives: clocks });
+            return { requested, finish };
+        };
+
+        it('runs after the other fallbacks, while no stable clock with counted wake-ups is on offer', async () => {
+            await initialize();
+            const { requested, finish } = start([task('one', 'One'), fallback, wakeLess]);
+            finish('one', [unstable('one')]);
+            expect(requested()).toContain('planned-moving-belt');
+            expect(requested()).not.toContain('swings-99');
+            finish('planned-moving-belt', null);
+            expect(requested()).toContain('swings-99');
+            finish('swings-99', [selectionClock('swings-99', 1)]);
+            expect(latest().skippedSearches).toEqual([]);
+        });
+
+        it('runs where the only stable clock counts no wake-ups, and is left out, not listed as skipped, where one counts them', async () => {
+            await initialize();
+            const first = start([task('one', 'One'), wakeLess]);
+            first.finish('one', [uncounted('one')]);
+            expect(first.requested()).toContain('swings-99');
+            first.finish('swings-99', [uncounted('swings-99')]);
+            const second = start([task('one', 'One'), wakeLess]);
+            second.finish('one', [selectionClock('one', 1)]);
+            expect(second.requested()).toEqual(['one']);
+            const done = latest();
+            expect(done.skippedSearches).toEqual([]);
+            expect(done.pendingAlternatives).toEqual([]);
+            expect(done.alternatives.map(it => it.id)).not.toContain('swings-99');
+        });
+
+        it('runs in an output swing pass where the clock with counted wake-ups does not qualify at its wait', async () => {
+            await initialize();
+            const pass = { limit: { through_count: 4, wait: 600, swing_ticks: 1200, placement: 'after' }, wait: 600 };
+            const { requested } = start([task('one', 'One'), wakeLess], { output_swing_pass: pass } as unknown as ClockAlternativeContext);
+            const late = { ...selectionClock('one', 1), judged_output_wait: 900, insights: [] } as unknown as ClockAlternativeView;
+            const early = { ...uncounted('one-long'), judged_output_wait: 300, insights: [] } as unknown as ClockAlternativeView;
+            finishTask(workers.flatMap(w => w.requests('task')).at(-1)!.runId, 'one', { signature: 'one', alternatives: [late, early] });
+            expect(requested()).toContain('swings-99');
         });
     });
 

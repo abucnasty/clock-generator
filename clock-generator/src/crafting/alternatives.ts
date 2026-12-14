@@ -4,7 +4,7 @@ import { activeOutputSwingPass, maximumOutputWait, NoAllowedOutputSwingCount, ne
 import { outputSwingLimitOf } from "./plan/output-swing-limit";
 import { outputSwingLimitInsights } from "./insights";
 import { outputLinesOfRun } from "./plan/core-result";
-import { rateDecimal, rateText } from "../config/setpoint-rate";
+import { composedPeriod, rateDecimal, rateText } from "../config/setpoint-rate";
 import assert from "../common/assert";
 import { judgedStartOf, type TargetCounts } from "../config/schema";
 import { fraction } from "../data-types/fraction";
@@ -37,7 +37,7 @@ import { ClockBelt, clockBeltLabel, delayedHandRoomTicks, fuelRoomTicks, type Se
 import { OpenRange } from "../data-types";
 import { timeDivisionWindowsClock } from "./candidates/time-division-windows";
 import { pitchPickupsClock } from "./candidates/pitch-pickups";
-import { perHandWindowsClock } from "./candidates/round-robin-polling";
+import { canRoundRobinPollingShorten, perHandWindowsClock } from "./candidates/round-robin-polling";
 import { timeStudyWindowsClock } from "./candidates/time-study-windows";
 import { phaseShiftedBatchClock } from "./candidates/phase-shifted-batch";
 import { generateClockForConfig, generateClockForQuietFractionalAlternative, generateClockWithSwingBackoff, terminalCountForAlternativePlanning } from "./generate-clock";
@@ -50,7 +50,8 @@ import { isFluidSetpoint } from "../config/setpoint-check";
 import { collectingParts, coordinatedSourcesInputOf, type CheckedGroupedPart, type CoordinatedSourcesInput, type CoordinatedSourcesPart, type WiderCompositionRun } from "./candidates/coordinated-sources-parts";
 import { coordinatedSourcesClock, onWindowCycles, withNotAdmitted, type NotAdmittedPart } from "./candidates/coordinated-sources";
 import { BlueprintGenerationResult, clockedByConfig, GenerateClockOptions, SimulationStabilityCheck, fractionalStartOf, fractionalSwingsOf, unclockedRun } from "./plan/unclocked-run";
-import { plannedTerminalSwingCount, plannedWithFractionalSwings } from "./sequence/cycle/output-cycle";
+import { OutputCyclePlan, plannedTerminalSwingCount, plannedWithFractionalSwings, usesMachineOutputShares } from "./sequence/cycle/output-cycle";
+import { ignoredLcmItemsOf } from "./planner/composition";
 import { EntityTransferCountMap } from "./sequence/cycle/swing-counts";
 import { currentRunMemo, withQuietSampledStarts, withRunMemo } from "./plan/run-memo";
 import { CodedError, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, noteClockLanes, noteClockRun, noteTaktStep, reasonOf, reasonOfError, taktStepOf, timedCheck, timedMaker, withMakerLog, type MakerLogEvent } from "./maker-log";
@@ -64,7 +65,7 @@ import { madeCompositionEvent, notMadeEvent, resultEvents } from "./maker-log-ev
 import { clockCost, ClockRanking, combineClockAlternativeRuns, costKey, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, searchesToRun, searchesAreNeeded, stableClockOnOffer, type StableClockOnOffer } from "./rank";
 import { TargetProductionRate } from "./target-production-rate";
 import { loopStockBoundOf } from "./candidates/loop-stock-bound";
-import { AsBuiltStabilityCheck, DisturbanceTrialAssessment, disturbanceTrialOf, disturbanceTrialVerdictOf, ClockAssessment, ClockVerdict, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, fractionalSwingsChangeChecksOf, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withSettledOutput } from "./trial";
+import { AsBuiltStabilityCheck, DisturbanceTrialAssessment, disturbanceTrialOf, disturbanceTrialVerdictOf, ClockAssessment, ClockVerdict, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, fractionalSwingsChangeChecksOf, isWakeLessLongRunPeriod, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withSettledOutput } from "./trial";
 import { hasStockTheClockDoesNotSet, type WakeUpsFromStarts } from "./wake-ups-from-starts";
 import { alternativeIdOf, ChestDrillFallbackKind, ClockStrategy, DefinitionSettings, DefinitionStrategyId, ListingSettings, StrategyId, StrategyRef, strategyListedAs, strategyOf } from "./clock-strategy";
 import { catalogRowOf, fixedTuningMethodOf, routerRowOf, settingChipsOf, strategyRowOf } from "./strategy-catalog";
@@ -242,6 +243,11 @@ export interface ClockAlternativeTask {
      */
     fallback?: boolean;
     /**
+     * A swing count whose wake-ups the long run cannot count (`isWakeLessSwingsCandidate`), also a fallback: made after the
+     * fallbacks, and only when no stable clock with counted wake-ups is on offer (`wakeLessFallbacksToRun`), which ranks above it.
+     */
+    wake_less_fallback?: true;
+    /**
      * The per-branch clock: made last, from the parts of every run before it and the clock they recommend
      * (`coordinatedSourcesInputOf`), by `runCoordinatedSourcesTask`, not by `runClockAlternativeTask`. It is not a search and not a fallback.
      */
@@ -303,6 +309,8 @@ export interface AlternativeDefinition {
      * when no clock made before it, theirs included, can be selected as stable. It is not one of the searches.
      */
     fallback?: boolean;
+    /** A swing count whose wake-ups the long run cannot count: see `wake_less_fallback` of ClockAlternativeTask */
+    wake_less_fallback?: true;
     /**
      * The same alternative with the windows of the drills into chests a tick longer, then with those drills always
      * enabled: made in turn when the clock does not hold, or does not survive backpressure loss, with the fewest (see
@@ -723,6 +731,47 @@ function lcmRepeatDefinitions(config: Config, context: ClockAlternativeContext, 
     });
 }
 
+/**
+ * Whether the clock of this output swing count (`swings-N`) can never be selected while a stable clock with counted wake-ups is
+ * on offer: its window cycle is one whose wake-ups the long run cannot count (`isWakeLessLongRunPeriod`), so it ranks below
+ * every such clock on its cost. Not where the config forces the count, where machine output shares may be retried equal on a
+ * shorter repeat, nor where Round-Robin Polling could make the count on a shorter whole window cycle. Decided on the config the
+ * alternatives are made for, never one with an internal count. Arithmetic only, as the planning run plans the count; false
+ * where the arithmetic throws, so that the alternative is made, or refused, as before.
+ */
+export function isWakeLessSwingsCandidate(config: Config, count: number): boolean {
+    if (userForcedTerminalSwingCount(config)) return false;
+    try {
+        const candidate = withInternalTerminalSwingCount(config, count);
+        const registry = createEntityRegistryFromConfig(candidate);
+        const target = TargetProductionRate.fromConfig(candidate.setpoint);
+        const cycle = OutputCyclePlan.create(target, registry, candidate, fraction(count), candidate.overrides);
+        if (usesMachineOutputShares(cycle)) return false;
+        const ignored = ignoredLcmItemsOf(candidate, cycle);
+        const effective_lcm = candidate.overrides?.lcm
+            ?? EntityTransferCountMap.lcm(cycle.entity_transfer_map, ignored.length > 0 ? ignored : undefined, target.exact_setpoint);
+        const period = composedPeriod(cycle.total_duration_ticks, effective_lcm, target.exact_setpoint);
+        const exact = target.exact_setpoint ? { numerator: period.getNumerator, denominator: period.getDenominator } : undefined;
+        if (!isWakeLessLongRunPeriod(period.toDecimal(), exact)) return false;
+        return !canRoundRobinPollingShorten(candidate, registry, cycle, effective_lcm);
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * The swing counts whose wake-ups the long run cannot count (`wake_less_fallback`) to make after every other clock but the
+ * per-branch one: all of them while no stable clock with counted wake-ups is on offer in `runs` (`stableClockOnOffer`, by the
+ * search's own ranking), none once one is, as it ranks above each of them. Node's generation and the site's coordinator alike.
+ */
+export function wakeLessFallbacksToRun<T extends { id: string; label: string }, D>(
+    runs: (ClockAlternativeRun<T> | null)[],
+    rankingOf: (alternative: T) => ClockRanking,
+    waiting: D[],
+): D[] {
+    return stableClockOnOffer(runs, rankingOf) === undefined ? waiting : [];
+}
+
 function alternativeDefinitionsFor(
     config: Config,
     context: ClockAlternativeContext,
@@ -844,6 +893,7 @@ function alternativeDefinitionsFor(
                 + `${swings} while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows.`,
             run: () => withSwings(higher, { ...quiet, takt_window_room: { call: "higher_swings", swings: higher } }),
             no_shared_windows: true as const,
+            ...(isWakeLessSwingsCandidate(config, higher) && { fallback: true, wake_less_fallback: true as const }),
         })),
         ...lower_counts.map(lower => ({
             id: `swings-${lower}`,
@@ -855,6 +905,7 @@ function alternativeDefinitionsFor(
                 + "is unstable.",
             run: () => withSwings(lower, { ...quiet, takt_window_room: { call: "lower_swings", swings: lower } }),
             no_shared_windows: true as const,
+            ...(isWakeLessSwingsCandidate(config, lower) && { fallback: true, wake_less_fallback: true as const }),
         })),
         ...lcmRepeatDefinitions(config, context, quiet),
         {
@@ -1834,6 +1885,7 @@ function planPrimaryAndTasks(
         .map(definition => ({
             id: definition.id, label: definition.label, only_when_needed: onlyWhenNeeded(definition, config),
             ...(definition.fallback === true ? { fallback: true } : {}),
+            ...(definition.wake_less_fallback === true ? { wake_less_fallback: true as const } : {}),
             ...(isExplored(definition.strategy) && { explored: true as const }),
         })), ...(options.explore_strategies === true || !isExplored("coordinated_sources") ? [{
             id: COORDINATED_SOURCES_MAKER, label: COORDINATED_SOURCES_LABEL, only_when_needed: false, coordinated_sources: true as const,
@@ -2522,7 +2574,8 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
 
     const waiting = definitions.filter(definition => onlyWhenNeeded(definition, config));
     const searches = waiting.filter(definition => definition.fallback !== true);
-    const fallbacks = waiting.filter(definition => definition.fallback === true);
+    const fallbacks = waiting.filter(definition => definition.fallback === true && definition.wake_less_fallback !== true);
+    const wake_less_fallbacks = waiting.filter(definition => definition.wake_less_fallback === true);
     const first = definitions.filter(definition => !waiting.includes(definition));
     total = 1 + first.length;
     generate(first);
@@ -2539,6 +2592,16 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
     if (fallbacks.length > 0 && searchesAreNeeded(runs, searchRanking)) {
         total += fallbacks.length;
         generate(fallbacks);
+    }
+    // then the swing counts whose wake-ups the long run cannot count, where no stable clock with counted wake-ups is on offer
+    if (wake_less_fallbacks.length > 0) {
+        const wake_less_run = wakeLessFallbacksToRun(runs, searchRanking, wake_less_fallbacks);
+        if (wake_less_run.length === 0) {
+            logger.log(`Not made (${wake_less_fallbacks.map(it => it.label).join(", ")}): a stable clock with counted wake-ups ranks above `
+                + "every clock whose wake-ups the long run cannot count.");
+        }
+        total += wake_less_run.length;
+        generate(wake_less_run);
     }
     // and after every other clock, the per-branch clock, composed from their parts on the window cycles of the best two of them,
     // the one they recommend first (their ids in the selection's order)

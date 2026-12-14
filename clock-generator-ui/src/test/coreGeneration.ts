@@ -140,12 +140,15 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         };
         const waiting = tasks.filter(task => task.only_when_needed && !task.coordinated_sources && !task.region_layer);
         for (const task of orderAlternativeTasks(tasks.filter(task => !task.only_when_needed && !task.coordinated_sources && !task.region_layer))) await run(task);
+        // as the page dispatches them: the searches, then the fallbacks, then the swing counts whose wake-ups the long run cannot count
         const searches = waiting.filter(task => !task.fallback);
-        const stage = searches.length > 0 ? searches : waiting;
+        const fallbacks = waiting.filter(task => task.fallback === true && task.wake_less_fallback !== true);
+        const stage = searches.length > 0 ? searches : fallbacks;
         const chosen = searches.length > 0 ? searchesToRun(runs, it => it.ranking, stage, planned.context.window_cycle_ticks) : searchesAreNeeded(runs, it => it.ranking) ? stage : [];
         const incumbent = searches.length > 0 ? stableClockOnOffer(runs, it => it.ranking) : undefined;
         for (const task of orderAlternativeTasks(chosen)) await run(task, incumbent);
-        if (searches.length > 0 && searchesAreNeeded(runs, it => it.ranking)) for (const task of waiting.filter(it => it.fallback)) await run(task);
+        if (searches.length > 0 && searchesAreNeeded(runs, it => it.ranking)) for (const task of fallbacks) await run(task);
+        if (stableClockOnOffer(runs, it => it.ranking) === undefined) for (const task of orderAlternativeTasks(waiting.filter(it => it.wake_less_fallback === true))) await run(task);
         if (combineClockAlternativeRuns(runs, it => it.ranking).alternatives.length > 0) for (const task of tasks.filter(it => it.coordinated_sources)) await run(task);
         if (planned.context.regions !== undefined && combineClockAlternativeRuns(runs, it => it.ranking).alternatives.length > 0) {
             for (const task of tasks.filter(it => it.region_layer)) await run(task);
