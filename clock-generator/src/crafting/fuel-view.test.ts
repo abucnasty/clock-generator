@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
-import { fewestTicksToBurn, fuelPlan, type FuelPlan } from "./fuel-view";
+import { fuelPlan, type FuelPlan } from "./fuel-view";
 import { generateClockForConfig, type BlueprintGenerationResult, type FuelConsumptionView } from "./generate-blueprint";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
@@ -136,26 +136,6 @@ describe("the fuel plan", () => {
                 }
             });
         });
-    });
-});
-
-describe("fewestTicksToBurn", () => {
-    it("is how long the fuel lasts from the tick that burns it soonest", () => {
-        // a machine that burns 1 a tick for 4 ticks and then rests for 4: 3 items last 3 ticks from where it starts
-        // to burn, though at its average rate they would last 6
-        const burned = [1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0];
-        expect(fewestTicksToBurn(burned, 3)).toBe(3);
-        // 4 items are burned in the 4 ticks, and last through the rest after them
-        expect(fewestTicksToBurn(burned, 4)).toBe(8);
-    });
-
-    it("is at the steady rate for a machine that never stops", () => {
-        expect(fewestTicksToBurn(new Array(100).fill(0.05), 1)).toBe(20);
-    });
-
-    it("is null when the run never burned that much", () => {
-        expect(fewestTicksToBurn([0.1, 0.1, 0.1], 5)).toBeNull();
-        expect(fewestTicksToBurn([], 5)).toBeNull();
     });
 });
 

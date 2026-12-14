@@ -33,8 +33,6 @@
     "src/crafting/plan/unclocked-run.ts": ["exports"],
     // stays in src/ because hashed record-properties.ts and job-checks/ import it; 12 exports only tests read
     "src/crafting/generate-blueprint-test-helpers.ts": ["exports"],
-    // loss-trial path (LPJ): 12 constants and helpers only tests read
-    "src/crafting/disturbance-trial.ts": ["exports"],
     // REF slice 2 file: generateQuietClockAlternatives, read by tests and by scripts/alternatives.js through dist/
     "src/crafting/alternatives.ts": ["exports"],
     // REF slice 2 file: MAX_TIGHTEN_CONFIRMS, only tests read it
@@ -67,8 +65,6 @@
     "src/crafting/chest-drill-windows.ts": ["exports"],
     // sharedLaneLossesOf: only tests read it
     "src/crafting/copies-verdict.ts": ["exports"],
-    // fewestTicksToBurn: only tests read it
-    "src/crafting/fuel-view.ts": ["exports"],
     // prepareOnlyCounts: only tests read it
     "src/crafting/plan/core-check.ts": ["exports"],
     // corpusFieldValues: only tests read it
@@ -81,8 +77,6 @@
     "src/crafting/shared-lane-trial.ts": ["exports"],
     // rateOpenCaseOfBuild: only tests read it
     "src/crafting/shared-lane-verdict.ts": ["exports"],
-    // neverBlockingBranchesOf and branchesScaledTo: only tests read them
-    "src/crafting/terminal-rate.ts": ["exports"],
     // trueStartsOfProgress: only tests read it
     "src/crafting/true-starts.ts": ["exports"],
     // BELT_PROTOTYPES: only tests read it
