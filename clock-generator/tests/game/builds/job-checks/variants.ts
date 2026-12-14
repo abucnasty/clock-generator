@@ -283,6 +283,18 @@ const superCapacitorWitness: JobCheck[] = [{
     },
 }];
 
+// The copper cable sample with the proof of every start phase asked for (COPPER_CABLE_FAST_PROOF_PHASES, `prove_start_phases`), which the
+// blast's cleared CLOCK_PROOF_PHASES leaves off on every other job: the selected clock's check proves every phase of its window cycle
+// (exhaustiveStartPhases) in place of the sampled start offsets
+const proofPhases: JobCheck[] = [{
+    name: 'the selected clock proves every start phase of its window cycle',
+    run: ({ generated }) => {
+        const check = selectedOf(generated).result.stability_check.as_built;
+        const seen = { proven: check?.start_phases_proven, checked: check?.start_phases_checked, unresolved: check?.unresolved_start_phases };
+        expect(check?.start_phases_proven, JSON.stringify(seen)).toBe(true);
+    },
+}];
+
 export const VARIANT_CHECKS: Record<string, JobCheck[]> = {
     'variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP': circuitExportBackedUp,
     'variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP': inserterCraftingBackedUp,
@@ -290,5 +302,6 @@ export const VARIANT_CHECKS: Record<string, JobCheck[]> = {
     'variants-LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS': forcedSwings,
     'variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP': fractionalSwings,
     'variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS': partCopyLongerRun,
+    'variants-COPPER_CABLE_FAST_PROOF_PHASES': proofPhases,
     'variants-SUPERCAPACITOR_960_11_WITNESS': superCapacitorWitness,
 };

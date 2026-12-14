@@ -15,7 +15,7 @@ import { LONG_RUN_SETTLE_SHARE } from "./long-run";
 import type { AsBuiltRun } from "./trial";
 import { ArithmeticWindowsNotApplicable, batchedSwingsWindowsByArithmetic } from "./plan/batched-arithmetic";
 import { estimatedOutputSwings } from "./plan/output-swing-estimate";
-import { disturbanceTrialVerdictOf } from "./trial";
+import { disturbanceTrialVerdictOf, startPhaseProofOn, withStartPhaseProof } from "./trial";
 import { OpenRange } from "../data-types";
 import { primitiveRoundRobinPollingOptionsSupported, verifiedPrimitiveRoundRobinPollingClock } from "./candidates/round-robin-polling-primitive-verified";
 import type { PrimitiveRoundRobinPollingAttemptReport } from "./round-robin-polling-primitive-policy";
@@ -64,6 +64,12 @@ export function generateClockForQuietFractionalAlternative(given: Config, option
 }
 
 function generatePlannedClock(given: Config, given_options: GenerateClockOptions, trialIsUnobserved?: () => boolean): BlueprintGenerationResult {
+    // read here only: every check below reads the switch (startPhaseProofOn), whatever options its caller made again
+    const { prove_start_phases, ...rest } = given_options;
+    return withStartPhaseProof(prove_start_phases === true, () => generatePlannedClockWith(given, rest, trialIsUnobserved));
+}
+
+function generatePlannedClockWith(given: Config, given_options: GenerateClockOptions, trialIsUnobserved?: () => boolean): BlueprintGenerationResult {
     // read here only: no maker or check below is given it
     const { backoff_count, ...options } = given_options;
     // the build that is clocked: outside supply gets no window (outside-supply.ts)
@@ -472,7 +478,7 @@ function repeatedGhostTrialWakeups(plan: UnclockedRun, options: GenerateClockOpt
     const first_span_ticks = (DEFAULT_WARMUP_WINDOW_CYCLES + 1) * ticks;
     if (check?.failed_start_offset === undefined || check.failed_start_offset <= 0 || check.taker_orders_checked !== undefined
         || !Number.isInteger(ticks) || first_span_ticks >= (currentRunMemo()?.min_ticks ?? Infinity)
-        || (typeof process !== "undefined" && process.env?.CLOCK_PROOF_PHASES === "1")
+        || startPhaseProofOn() || (typeof process !== "undefined" && process.env?.CLOCK_PROOF_PHASES === "1")
         || all.chest_drills !== undefined || Object.keys(all.unplanned_inserter_clocks ?? {}).length > 0) return undefined;
     // Integer windows within the cycle rotate without a range clamp. Keep map and range order for the installed deciders.
     const earlier = Array.from(original);

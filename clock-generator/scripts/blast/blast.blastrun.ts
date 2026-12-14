@@ -41,7 +41,7 @@
 import fs from 'fs'; import path from 'path'; import { createHash } from 'crypto';
 import { fileURLToPath } from 'node:url';
 import { test } from 'vitest';
-import { generateClockAlternatives } from '../../../../src/crafting/generate-blueprint';
+import { generateClockAlternatives, type GenerateClockOptions } from '../../../../src/crafting/generate-blueprint';
 import { encodeBlueprintFile } from '../../../../src/blueprints/serde';
 import { clockIdentity } from '../../../../src/crafting/clock-identity';
 import * as playerDescription from '../../../../src/blueprints/components/player-description';
@@ -87,7 +87,10 @@ function measuredSeconds(): Record<string, number> {
     return process.env.BLAST_ORDER ? { ...ci, ...read(process.env.BLAST_ORDER) } : ci;
 }
 
-export interface Job { group: string; name: string; config: () => Promise<any> }
+/** The generation options a job sets itself (a variant's `options`, variant-jobs.ts): the proof of every start phase, which the blast's
+ * cleared CLOCK_PROOF_PHASES cannot ask for */
+type JobOptions = Pick<GenerateClockOptions, 'prove_start_phases'>;
+export interface Job { group: string; name: string; config: () => Promise<any>; options?: JobOptions }
 /** The front entrance (8) and front exit, backed up and on a moving config (4; #274); a worktree from before master
  * b77cc09f has no front fixtures and so no front jobs (its job list, and key, stay the 74 of the four other groups) */
 async function frontJobs(): Promise<Job[]> {
@@ -121,7 +124,8 @@ async function variantsJobs(): Promise<Job[]> {
     const file = path.join(__dirname, '..', 'variant-jobs.ts');
     if (!fs.existsSync(file)) return [];
     const variants = await import(file);
-    return variants.variantJobs().map((variant: any) => ({ group: 'variants', name: variant.name, config: variant.config }));
+    return variants.variantJobs().map((variant: any) => ({ group: 'variants', name: variant.name, config: variant.config,
+        ...(variant.options !== undefined && { options: variant.options }) }));
 }
 /** Modelled foundry chains, absent in worktrees from before the fluid fixtures. */
 async function fluidJobs(): Promise<Job[]> {
@@ -186,13 +190,17 @@ function canonical(x: unknown): unknown {
     return Object.fromEntries([...Object.entries(named), ...Object.keys(x).sort().map(k => [k, canonical((x as any)[k])])]);
 }
 
-/** The job list and each job's input, which blast.sh puts in the cache key (rewritten, atomically, when it differs) */
+/** The job list and each job's input, which blast.sh puts in the cache key (rewritten, atomically, when it differs): its config, and with
+ * it its options where the job sets any, so that a job without options keeps the hash of its config alone */
 async function writeJobList(jobs: Job[]) {
     const file = path.join(OUT!, '_jobs.json');
     const list = [];
     for (const job of jobs) {
         let config_sha256: string;
-        try { config_sha256 = sha(JSON.stringify(canonical(await job.config()))); }
+        try {
+            const config = await job.config();
+            config_sha256 = sha(JSON.stringify(canonical(job.options === undefined ? config : { config, options: job.options })));
+        }
         catch (error: any) { config_sha256 = 'error:' + sha(`${error?.name}: ${error?.message}`); }
         list.push({ key: keyOf(job), group: job.group, name: job.name, config_sha256 });
     }
@@ -266,9 +274,9 @@ async function makerLogModule(): Promise<typeof import('../blast-log') | undefin
 }
 
 /** Every alternative of a config, each exported clock hashed, and the selected one; with the properties and the per-job checks of the result, where the modules are there */
-function clocksOf(config: any, expand: ExpandHistory | undefined, key: string, properties: Awaited<ReturnType<typeof propertyModule>>,
+function clocksOf(config: any, job_options: JobOptions | undefined, expand: ExpandHistory | undefined, key: string, properties: Awaited<ReturnType<typeof propertyModule>>,
     jobChecks: Awaited<ReturnType<typeof jobChecksModule>>, maker_log?: MakerLogSink, repeat_check = false) {
-    const generated = generateClockAlternatives(config, { logger: quiet, ...(EXPLORE && { explore_strategies: true as const }), ...(maker_log && { maker_log }),
+    const generated = generateClockAlternatives(config, { logger: quiet, ...job_options, ...(EXPLORE && { explore_strategies: true as const }), ...(maker_log && { maker_log }),
         ...(repeat_check && { maker_log_repeat_check: true }), ...(CONFIRM_CUT_OFF && { confirmation_cut: false as const }), ...(CUT_LOG && { on_confirmation_cut: (cut: object) => {
             fs.mkdirSync(CUT_LOG, { recursive: true }); fs.appendFileSync(path.join(CUT_LOG, `${key}.jsonl`), JSON.stringify({ job: key, ...cut }) + '\n');
         } }) });
@@ -357,7 +365,7 @@ test.skipIf(!OUT)('blast', async () => {
             if (fills) fills.job = key;
             // the maker log, only where BLAST_LOG asks for it: a generation with no sink builds no event and times nothing. It is written
             // before the job's result, as the footprint is: a result without its log is not made, and a log without a result is overwritten
-            const generate = (sink?: MakerLogSink, repeat_check = false) => clocksOf(config, expand, key, properties, jobChecks, sink, repeat_check);
+            const generate = (sink?: MakerLogSink, repeat_check = false) => clocksOf(config, job.options, expand, key, properties, jobChecks, sink, repeat_check);
             body = { group: job.group, name: job.name, ...(makerLog ? makerLog.generatedWithMakerLog(process.env, OUT!, { key, group: job.group, name: job.name }, generate) : generate()) };
         } catch (error: any) {
             body = { group: job.group, name: job.name, error: `${error?.name}: ${error?.message}` };
