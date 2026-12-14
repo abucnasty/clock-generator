@@ -444,9 +444,6 @@ export function proposeTightenedWindows({ config, selected, stock, check }: Prop
         first - (check.clock_tick_at_first_judged ?? first));
     const ghost_windows = windowRangesOf(shaped?.windows ?? original);
     const can_ungroup = (check.long_run_cycle_window_cycles ?? 1) <= 1;
-    // windows a step made to repeat each service interval (metered turns, their staggered inputs): per-window edits keep the repeat
-    const repeats = (selected.metered_takers?.length ?? 0) > 0 || selected.metered_input_windows !== undefined
-        || selected.metered_output_windows !== undefined || selected.staggered_input_windows !== undefined;
     const split = [...groups.values()].flatMap(group => {
         const shared = lifted_windows.has(JSON.stringify(group.windows));
         if (shared && [...lifted].some(id => JSON.stringify(clock_windows[id]) === JSON.stringify(group.windows)
@@ -464,9 +461,9 @@ export function proposeTightenedWindows({ config, selected, stock, check }: Prop
     });
     const wakesOf = ({ members }: Group) => members.reduce((total, member) => total + member.wakes, 0);
     return split.sort((a, b) => wakesOf(b) - wakesOf(a)).flatMap(group => {
-        // per-window edits for every group, alike in every service interval on a multi-cycle orbit of repeating windows; only a
-        // group of a one-cycle orbit splits per inserter
-        const proposal = proposalsOf(group, period, ghost_windows, true, !can_ungroup && repeats);
+        // per-window edits for every group; on a multi-cycle orbit alike in every service interval the windows repeat over
+        // (metered turns, staggered inputs, copied regions); only a group of a one-cycle orbit splits per inserter
+        const proposal = proposalsOf(group, period, ghost_windows, true, !can_ungroup);
         if (can_ungroup && proposal.ids.length > 1 && !lifted_windows.has(JSON.stringify(group.windows))) {
             const individuals = group.members.map(member =>
                 proposalsOf({ ...group, members: [member] }, period, ghost_windows, false));

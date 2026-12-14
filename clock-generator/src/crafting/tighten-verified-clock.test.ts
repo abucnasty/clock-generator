@@ -300,7 +300,7 @@ describe("stock-guided proposals", () => {
     };
     const proposals = async (opts: {
         lifted?: boolean; cycles?: number; drill?: boolean; wrapped?: boolean; sleep_at_close?: boolean;
-        window_count?: number; mixed_closes?: boolean; metered?: boolean;
+        window_count?: number; mixed_closes?: boolean; metered?: boolean; ranges?: typeof windows;
     } = {}) => {
         const base = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
         const chest_id = 1;
@@ -308,9 +308,9 @@ describe("stock-guided proposals", () => {
             chests: [{ id: chest_id, type: "infinity-chest" as const, item_filter: [{ item_name: { name: "battery", quality: "normal" as const }, request_count: 16 }] }],
             inserters: base.inserters.map(inserter =>
             ids.includes(`inserter:${inserter.id}`) ? { ...inserter, source: { type: "chest" as const, id: chest_id } } : inserter) } : base;
-        const ranges = opts.window_count !== undefined
+        const ranges = opts.ranges ?? (opts.window_count !== undefined
             ? Array.from({ length: opts.window_count }, (_, index) => ({ start: 16 * index + 1, end: 16 * index + 13 }))
-            : opts.wrapped ? [{ start: 0, end: 5 }, { start: 26, end: 31 }] : windows;
+            : opts.wrapped ? [{ start: 0, end: 5 }, { start: 26, end: 31 }] : windows);
         const span = opts.window_count === undefined ? period : 16 * opts.window_count;
         const stock = { ticks: span * 3, machines: [], inserters: ids.map((id, index) =>
             seriesOf(id, index === 0 && opts.window_count === undefined ? 8 : 6, ranges, span,
@@ -382,16 +382,18 @@ describe("stock-guided proposals", () => {
         ]);
     });
 
-    it("keeps multi-cycle groups whole and tries their windows one at a time with the same edit for every inserter", async () => {
-        const groups = await proposals({ cycles: 2 });
+    it("keeps multi-cycle groups whole and tries windows that do not repeat one at a time with the same edit for every inserter", async () => {
+        // the second window a tick shorter: the two do not repeat each half period
+        const uneven = [windows[0], { start: 17, end: 28 }];
+        const groups = await proposals({ cycles: 2, ranges: uneven });
         expect(groups.map(group => group.ids)).toEqual([ids]);
         const fallback = groups[0].fallback ?? [];
-        expect(fallback.map(proposal => proposal.replace)).toEqual([[windows[0]], [windows[1]]]);
+        expect(fallback.map(proposal => proposal.replace)).toEqual([[uneven[0]], [uneven[1]]]);
         expect(fallback.every(proposal => proposal.ids === groups[0].ids)).toBe(true);
         // an opening delay of 8 ticks: later than the first pickup of either inserter
         expect(fallback[0].cands).toContainEqual([{ start: 9, end: 13 }]);
-        expect(fallback[1].cands).toContainEqual([{ start: 25, end: 29 }]);
-        expect(groups).toEqual(await proposals({ cycles: 2 }));
+        expect(fallback[1].cands).toContainEqual([{ start: 25, end: 28 }]);
+        expect(groups).toEqual(await proposals({ cycles: 2, ranges: uneven }));
     });
 
     it("screens each window's opening delays after its usual per-window cuts", async () => {
@@ -405,8 +407,9 @@ describe("stock-guided proposals", () => {
         }
     });
 
-    it("makes each per-window edit alike in every service interval on a multi-cycle clock of metered turns", async () => {
-        const groups = await proposals({ cycles: 2, metered: true });
+    it("makes each per-window edit alike in every service interval on a multi-cycle clock, with or without metered turns", async () => {
+        expect(await proposals({ cycles: 2 })).toEqual(await proposals({ cycles: 2, metered: true }));
+        const groups = await proposals({ cycles: 2 });
         expect(groups.map(group => group.ids)).toEqual([ids]);
         const fallback = groups[0].fallback ?? [];
         // the two windows repeat every 16 ticks: one per-window proposal replaces both
