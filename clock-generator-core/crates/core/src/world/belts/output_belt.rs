@@ -22,16 +22,6 @@ pub enum End {
 }
 
 impl End {
-    pub fn of_code(code: i64) -> End {
-        match code {
-            0 => End::None,
-            1 => End::Loader,
-            2 => End::Shut,
-            3 => End::Opening,
-            other => panic!("build description: a join line end {other}"),
-        }
-    }
-
     pub fn code(self) -> f64 {
         match self {
             End::None => 0.0,

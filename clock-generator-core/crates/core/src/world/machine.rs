@@ -12,18 +12,6 @@ pub enum MachineStatus {
     NoFuel = 3,
 }
 
-impl MachineStatus {
-    pub(crate) fn from_code(code: i64) -> Option<Self> {
-        Some(match code {
-            0 => Self::Working,
-            1 => Self::ItemIngredientShortage,
-            2 => Self::FullOutput,
-            3 => Self::NoFuel,
-            _ => return None,
-        })
-    }
-}
-
 pub const WORKING: u8 = MachineStatus::Working as u8;
 pub const ITEM_INGREDIENT_SHORTAGE: u8 = MachineStatus::ItemIngredientShortage as u8;
 pub const FULL_OUTPUT: u8 = MachineStatus::FullOutput as u8;

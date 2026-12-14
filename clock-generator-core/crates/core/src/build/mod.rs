@@ -4,11 +4,9 @@
 pub(crate) mod copies;
 mod belt_pickup_keys;
 mod controls;
-mod description;
 pub(crate) mod output_belt;
 mod world;
 
-pub use description::{world_from_json, world_from_text, Field};
 pub use world::{seed_moving_phases, world_of, world_of_in, Labels, Single, TakerOrder};
 pub(crate) use world::world_on_period;
 

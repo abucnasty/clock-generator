@@ -445,16 +445,13 @@ mod tests {
             (MachineStatus::FullOutput, FULL_OUTPUT, 9, 6),
             (MachineStatus::NoFuel, NO_FUEL, 10, 7),
         ].into_iter().enumerate() {
-            assert_eq!(MachineStatus::from_code(code as i64), Some(status));
             assert_eq!(status as u8, code as u8);
             assert_eq!(byte, status as u8);
             assert_eq!((machine_status_code(byte), machine_game_state(byte)), (history, game));
         }
         for invalid in [-1, 7, 255, 256] {
             assert_eq!(InserterPhase::from_code(invalid), None);
-            assert_eq!(MachineStatus::from_code(invalid), None);
         }
-        assert_eq!(MachineStatus::from_code(4), None);
     }
 
     #[test]

@@ -115,3 +115,23 @@ fn whole_slot_totals_span_multiple_u32_stacks_and_keep_record_words() {
         if let ContainerKind::Weight(s) = &w.containers[0].kind { assert_eq!(s.used,0.0); }
     }
 }
+
+#[test]
+fn filtered_cell_holding_a_larger_stack_leaves_the_insert_to_the_free_cell() {
+    let mut container = Container {
+        kind: ContainerKind::Slots {
+            slots: vec![
+                SlotCell { filter: SlotFilter::Only(0), item: Some(1), count: 2 },
+                SlotCell { filter: SlotFilter::Free, item: None, count: 0 },
+            ],
+            stack_sizes: vec![1, 2], put_in: vec![0], gives: vec![0, 1],
+        },
+        inventory: Inventory { records: vec![(1, 2.0)], constant: false, writes: 0 },
+        withheld: vec![], refused: vec![],
+    };
+    container.insert(0, 1.0).unwrap();
+    let ContainerKind::Slots { slots, .. } = &container.kind else { unreachable!() };
+    let cells: Vec<_> = slots.iter().map(|s| (s.item, s.count)).collect();
+    let totals = (container.current_quantity(0), container.current_quantity(1));
+    assert_eq!((cells, totals), (vec![(Some(1), 2), (Some(0), 1)], (1.0, 2.0)));
+}
