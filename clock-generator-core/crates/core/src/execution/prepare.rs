@@ -368,13 +368,6 @@ pub(super) fn set_up_the_named_start(world: &mut World, labels: &config::Labels,
     Ok(())
 }
 
-/// `withTheStartOf` (unclocked-run.ts 775-778): a run from a cold start is made from the fill where the config's
-/// `judged_start` is backpressure (the default) and no window-making purpose runs (`runsThatMakeWindows`). No caller
-/// passes `fill_start` itself.
-pub fn fill_start_of(cold_start: bool, judged_start_backpressure: bool, windows_making: bool) -> bool {
-    cold_start && judged_start_backpressure && !windows_making
-}
-
 /// `PrepareStep.build`'s control of one inserter (prepare-step.ts 107-160, inserter-interceptor.ts)
 fn prepare_control_of(world: &World, k: usize) -> Res<Control> {
     let ins = &world.inserters[k];
@@ -472,15 +465,6 @@ pub(super) fn kick_start(world: &mut World, looping: &[(usize, Item, f64, f64)],
     for &(mi, item, limit, stack) in looping {
         world.machines[mi].self_inventory.set(item, libm::fminimum(asked, libm::fmaximum(stack, limit) + 64.0));
     }
-}
-
-/// The cold start's kick start on a world before its first tick (`withTheColdStart`)
-pub fn kick_start_cold(world: &mut World, config: &Config) -> Res<()> {
-    let looping = looping_of(world);
-    let asked = kick_start_items(config)?;
-    kick_start_allowed(&looping, asked)?;
-    kick_start(world, &looping, asked);
-    Ok(())
 }
 
 /// `DEFAULT_KICK_START_ITEMS`, else the config's `overrides.kick_start_items`

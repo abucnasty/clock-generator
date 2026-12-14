@@ -132,10 +132,6 @@ pub(super) fn ticks_until(start: f64, end: f64) -> i64 {
 /// (one a bin), or the p of a p/q-tick one (q a bin); none where the float has no small p/q. With clocks of other window
 /// cycles, the bin is merged with them (`mergedClockTicks`, blueprint.ts 316-329: whole ticks only, the lcm at most
 /// 2^31 - 1) and must stay under the simulation budget.
-pub fn proven_repeat_bin(config: &Config, window_cycle_ticks: f64) -> Res<Option<(f64, f64)>> {
-    repeat_bin_on_period(config, window_cycle_ticks, None)
-}
-
 pub(crate) fn repeat_bin_on_period(config: &Config, window_cycle_ticks: f64, exact: Option<crate::fraction::Fraction>) -> Res<Option<(f64, f64)>> {
     let mut own_moduli: Vec<f64> = Vec::new();
     for control in overrides_of(config) {

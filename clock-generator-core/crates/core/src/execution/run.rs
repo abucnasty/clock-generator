@@ -380,12 +380,12 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
 ///
 /// At the end of the span, project the selected timeline, seal recorded transitions and capture transfer
 /// history. An extra repeat-output span and selected loss trials can advance the live world before the
-/// selected copies and lane values, reader ticks and drops are read. A run that records drops can include
+/// selected copies and lane values and drops are read. A run that records drops can include
 /// the extra span, so its last drop tick can be later than the end of the recorded span. The run
 /// refuses requests that combine drops with loss trials.
 ///
 /// A requested copies trace continues on the live world. A requested output-block replay uses a clone
-/// of that world. Finally, read the selected planning keys and final hand drops, take the timetable if
+/// of that world. Finally, read the final hand drops, take the timetable if
 /// present, and capture the requested plan snapshots for the outcome.
 pub fn clock_run(input: &RunInput, read: Option<Reader>) -> Res<ClockResult> {
     run_clock(input, read, false)
@@ -809,7 +809,6 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     let full = ticks_until(start as f64, end);
     let mut boundaries = WarmupBoundaries::default();
     let mut key = keys::StateKey::default();
-    let mut probe_count = 0;
     // the shadow, where asked: the outputs in the context's order, read at the warm-up's start and where each whole
     // window cycle of it ends (WarmupStep's loop top, before its stop)
     let mut shadow = input.members.shadow.then(|| {
@@ -840,10 +839,6 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         }
         if boundaries.should_key(ticks, bin) {
             keys::key_into(&mut world, false, &mut key)?;
-            if o.growing_control_key == Some(true) {
-                key.probe = Some(probe_count);
-                probe_count += 1;
-            }
             boundaries.observe(ticks, full, orbit_judging, &mut key);
             if boundaries.stop_at == Some(ticks) { break; }
         }
@@ -1402,9 +1397,6 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         }).collect();
         member.insert("lanes".into(), serde_json::json!(lanes));
     }
-    let reader_ticks = world.drops_record.as_ref()
-        .filter(|_| o.read_tick_span == Some(true))
-        .map(|r| (r.tick_count, r.last_tick));
     let drops = world.drops_record.take().map(|r| r.value(&world));
     // Freeze the ordinary answer at the run boundary before continuing a recorded game probe.
     if let (Some(Value::Object(member)), Some(c)) = (copies_made.as_mut(), copies.filter(|c| c.trace.is_some())) {
@@ -1414,26 +1406,9 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     }
     let output_block_rows = o.output_block_trace.as_ref().map(|request|
         crate::output_block_trace::record(&mut world.clone(), &labels, &cold_plan_build, request)).transpose()?;
-    let planning_key_counts = (o.planning_key_counts == Some(true)).then(|| {
-        let controls_key = |world: &World| {
-            let mut words = vec![];
-            for hand in &world.inserters {
-                if let ControlKind::Planned(nodes) = &hand.control.kind {
-                    crate::planning::key_words(nodes, 0, world.tick, hand.items_picked_up, &f64::to_bits, &mut words);
-                }
-            }
-            words
-        };
-        let mut observed = world.clone();
-        let before = controls_key(&observed);
-        for hand in &mut observed.inserters { hand.items_picked_up += 1.0; }
-        let changed = controls_key(&observed) != before;
-        for hand in &mut observed.inserters { hand.items_picked_up -= 1.0; }
-        serde_json::json!({"armed": bin.is_some(), "changed": changed, "restored": controls_key(&observed) == before})
-    });
     let final_hand_drops = o.final_hand_drops.as_ref().map(|name| labels.inserters.iter().position(|(id, _)| id == name)
         .map(|index| world.inserters[index].items_dropped).ok_or_else(|| format!("no final hand named {name}"))).transpose()?;
-    Ok(ClockResult::Run(RunOutcome { final_hand_drops, planning_key_counts, growing_control_key: (o.growing_control_key == Some(true)).then_some(warm_up_ran), timetable: span_table.or_else(|| world.timetable.take()), first_cycle_stability, reader_ticks, output_block_rows, fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
+    Ok(ClockResult::Run(RunOutcome { final_hand_drops, timetable: span_table.or_else(|| world.timetable.take()), first_cycle_stability, output_block_rows, fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
         fuel_levels: fuel_levels.map(|f| f.series(&labels.machines)), timeline_recording, shadow, wake_activations,
         copies: copies_made,
         transfer_plan: input.members.transfer_plan.then(|| TransferPlan {

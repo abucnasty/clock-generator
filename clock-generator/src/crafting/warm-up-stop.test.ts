@@ -1,5 +1,4 @@
 import { isDeepStrictEqual } from "node:util";
-import { runObservation } from "./plan/run-backend";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -123,16 +122,6 @@ describe("the warm-up's stop on a repeated state", () => {
         expect(full.ran).toBe(1440);
         expect(stopped.ran).toBe(1008);
         expect(stopped.plan).toEqual(full.plan);
-    });
-
-    it("runs all 1440 warm-up ticks when the planning controls' count grows at every keyed boundary", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
-        expect(runObservation(config, {}, "growing_control_key", true)).toBe(1440);
-    });
-
-    it("keys the planning controls' own counts: an inserter's items picked up move the controls' key", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
-        expect(runObservation(config, {}, "planning_key_counts", true)).toEqual({ armed: true, changed: true, restored: true });
     });
 
     it("stops a build clocked throughout on a whole-tick window cycle where it stopped before", async () => {
