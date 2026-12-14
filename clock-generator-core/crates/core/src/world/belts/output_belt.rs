@@ -894,4 +894,51 @@ mod tests {
         never.advance_to(10);
         assert_eq!((never.lines[2].end, never.ends.pending.len(), never.ends.cuts.len()), (End::Loader, 0, 0));
     }
+
+    /// The side-load rule as `land` and `blocker` ran it before `side_load_spot`: passes over the receiving lane's stacks
+    /// until none moves the spot
+    fn side_load_spot_by_passes(point: i64, head: i64, near: &[i64]) -> Option<i64> {
+        let mut spot = point - STEP + head;
+        let mut moved = true;
+        while moved {
+            moved = false;
+            for &position in near {
+                if spot - GAP < position && (position <= spot || position <= point) {
+                    spot = position + GAP;
+                    moved = true;
+                }
+            }
+        }
+        (spot <= point + GAP - 1).then_some(spot)
+    }
+
+    /// (point, head, near, landing): a sender's stack lands a step before the point, plus its head; a receiving stack in
+    /// the gap ahead of the spot, at or behind it or at or behind the point, puts it a gap behind that stack; past
+    /// point + GAP - 1 it is refused
+    const SIDE_LOAD_CASES: &[(i64, i64, &[i64], Option<i64>)] = &[
+        (256, 0, &[], Some(224)),
+        (256, 16, &[], Some(240)),
+        (256, 95, &[], Some(319)),
+        (256, 96, &[], None),
+        (256, 128, &[], None),
+        (256, 0, &[224], Some(288)),
+        (256, 0, &[160], Some(224)),
+        (256, 0, &[300], Some(224)),
+        (256, 0, &[255], Some(319)),
+        (256, 0, &[256], None),
+        (256, 0, &[224, 224], Some(288)),
+        (256, 0, &[170, 234], Some(298)),
+        (256, 0, &[200, 264, 300], None),
+        (256, 16, &[180, 250], Some(314)),
+        (0, 0, &[-40], Some(24)),
+        (0, 40, &[-30, 8, 40], None),
+        (0, 0, &[-60, -10], Some(54)),
+    ];
+
+    #[test]
+    fn a_side_loaded_stack_lands_a_gap_behind_each_receiving_stack_it_meets() {
+        for &(point, head, near, landing) in SIDE_LOAD_CASES {
+            assert_eq!(side_load_spot_by_passes(point, head, near), landing, "point {point}, head {head}, near {near:?}");
+        }
+    }
 }
