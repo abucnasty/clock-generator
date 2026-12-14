@@ -1380,12 +1380,7 @@ export function runAsBuiltCheck(
     // that lists its clock from its own check of the dozen, as the shifted swings do)
     if (start_phases !== FULL_CHECK_START_PHASES && passed?.run.check.confirmation_cut !== undefined) check.confirmation_cut = passed.run.check.confirmation_cut;
     report?.(1, total);
-    if (!check.holds && result.stability_check.full_output_chests !== undefined) {
-        check.full_output_chests = result.stability_check.full_output_chests;
-    }
-    if (result.stability_check.export_shortfalls !== undefined) {
-        check.export_shortfalls = result.stability_check.export_shortfalls;
-    }
+    copyDefined(check, result.stability_check, check.holds ? ["export_shortfalls"] : ["full_output_chests", "export_shortfalls"]);
     // a final check (one with a long run) holds each start it measures to the strict amount; a quick trial screens
     const strict = long_run_ticks > 0;
     let stock: StockRecording | undefined;
@@ -1403,21 +1398,10 @@ export function runAsBuiltCheck(
         const judged = overItsCycle(shifted);
         const amount = strict ? measuredAmountOf(judged) : null;
         if (!judged.holds || amount?.target_production.valid === false) {
-            check.holds = false;
-            check.actual_output_items = judged.actual_output_items;
-            if (amount !== null) failedOnAmount(check, amount);
-            check.failed_pickup_phases = Object.fromEntries(phases);
-            if (judged.export_shortfalls !== undefined) {
-                check.export_shortfalls = judged.export_shortfalls;
-            }
-            if (shifted.stability_check.full_output_chests !== undefined) {
-                check.full_output_chests = shifted.stability_check.full_output_chests;
-            }
-            if (shifted.stability_check.export_shortfalls !== undefined) {
-                check.export_shortfalls = shifted.stability_check.export_shortfalls;
-            }
-            check.repeat_window_cycles = judged.repeat_window_cycles;
-            check.repeat_output_items = judged.repeat_output_items;
+            recordFailure(check, judged, amount, { failed_pickup_phases: Object.fromEntries(phases) }, {
+                full_output_chests: shifted.stability_check.full_output_chests,
+                export_shortfalls: shifted.stability_check.export_shortfalls ?? judged.export_shortfalls,
+            });
             break;
         }
     }
@@ -1425,23 +1409,16 @@ export function runAsBuiltCheck(
         if (passed !== undefined && passed.long_run_ticks === long_run_ticks) {
             // the handed-over check made this long run and the build kept up in it
             stock = passed.run.stock;
-            if (orbitJudgingOn() && passed.run.check.long_run_proven !== undefined) {
-                check.long_run_proven = passed.run.check.long_run_proven;
-            }
-            if (passed.run.check.long_run_limit !== undefined) check.long_run_limit = passed.run.check.long_run_limit;
+            copyDefined(check, passed.run.check, orbitJudgingOn() ? ["long_run_proven", "long_run_limit"] : ["long_run_limit"]);
             if (stock) {
                 check.wake_ups = passed.run.check.wake_ups;
                 check.counters = passed.run.check.counters;
                 check.long_run_proven = passed.run.check.long_run_proven;
                 check.first_judged_tick = passed.run.check.first_judged_tick;
-                if (passed.run.check.clock_tick_at_first_judged !== undefined) {
-                    check.clock_tick_at_first_judged = passed.run.check.clock_tick_at_first_judged;
-                }
+                copyDefined(check, passed.run.check, ["clock_tick_at_first_judged"]);
                 check.long_run_cycle_window_cycles = passed.run.check.long_run_cycle_window_cycles;
             }
-            if (passed.run.check.start_up_shortfall !== undefined) {
-                check.start_up_shortfall = passed.run.check.start_up_shortfall;
-            }
+            copyDefined(check, passed.run.check, ["start_up_shortfall"]);
         } else {
             // for the maker log only: the timetable and the ledger of the run whose wakeups are counted, read and never changed
             const for_log = makerLogOn() && stock_detail !== "hands" ? runOfOneCopyForLog(config, decider_windows, window_cycle_ticks) : undefined;
@@ -1461,19 +1438,12 @@ export function runAsBuiltCheck(
                 check.counters = counted.counters;
                 check.long_run_proven = long_run.proven;
                 check.first_judged_tick = long_run.first_judged_tick;
-                if (long_run.clock_tick_at_first_judged !== undefined) {
-                    check.clock_tick_at_first_judged = long_run.clock_tick_at_first_judged;
-                }
-                if (long_run.results_taken !== undefined) {
-                    check.results_taken = long_run.results_taken;
-                }
+                copyDefined(check, long_run, ["clock_tick_at_first_judged", "results_taken"]);
                 if (long_run.cycle_window_cycles !== null) {
                     check.long_run_cycle_window_cycles = long_run.cycle_window_cycles;
                 }
             }
-            if (long_run?.start_up_shortfall !== undefined) {
-                check.start_up_shortfall = long_run.start_up_shortfall;
-            }
+            copyDefined(check, long_run, ["start_up_shortfall"]);
             if (long_run && !long_run.keeps_up) {
                 check.holds = false;
                 check.actual_output_items = long_run.output_items_per_window_cycle;
@@ -1481,15 +1451,7 @@ export function runAsBuiltCheck(
                     check.target_production = long_run.target_production;
                     check.output_basis = "long-run mean";
                 }
-                if (long_run.full_output_chests !== undefined) {
-                    check.full_output_chests = long_run.full_output_chests;
-                }
-                if (long_run.export_shortfalls !== undefined) {
-                    check.export_shortfalls = long_run.export_shortfalls;
-                }
-                if (long_run.output_reason !== undefined) {
-                    check.output_reason = long_run.output_reason;
-                }
+                copyDefined(check, long_run, ["full_output_chests", "export_shortfalls", "output_reason"]);
             } else if (long_run === null && strict) {
                 // a window cycle too long for a long run: the final check has the span its first check measured
                 const amount = measuredAmountOf(result.stability_check);
@@ -1628,22 +1590,9 @@ function afterTheLongRun(
         report?.(check.start_phases_checked, total);
         const amount = strict ? measuredAmountOf(shifted) : null;
         if (!shifted.holds || amount?.target_production.valid === false) {
-            check.holds = false;
-            clearJudgedClock(check);
-            check.actual_output_items = shifted.actual_output_items;
-            if (amount !== null) failedOnAmount(check, amount);
-            check.failed_start_offset = offset;
-            if (shifted.fluid_balance !== undefined) {
-                check.fluid_balance = shifted.fluid_balance;
-            }
-            if (shifted.full_output_chests !== undefined) {
-                check.full_output_chests = shifted.full_output_chests;
-            }
-            if (shifted.export_shortfalls !== undefined) {
-                check.export_shortfalls = shifted.export_shortfalls;
-            }
-            check.repeat_window_cycles = shifted.repeat_window_cycles;
-            check.repeat_output_items = shifted.repeat_output_items;
+            recordFailure(check, shifted, amount, { failed_start_offset: offset }, {
+                fluid_balance: shifted.fluid_balance, full_output_chests: shifted.full_output_chests, export_shortfalls: shifted.export_shortfalls,
+            });
             break;
         }
     }
@@ -1687,6 +1636,41 @@ function failedOnAmount(check: AsBuiltStabilityCheck, measured: ReturnType<typeo
     check.target_production = measured.target_production;
     check.actual_output_items = measured.target_production.output_items_per_window_cycle;
     check.output_basis = measured.output_basis;
+}
+
+/** Copies each named field of `source` to the check where it is defined: an undefined one neither clears an earlier value nor is written */
+function copyDefined<K extends keyof AsBuiltStabilityCheck>(
+    check: AsBuiltStabilityCheck,
+    source: Partial<Pick<AsBuiltStabilityCheck, K>> | null | undefined,
+    keys: readonly K[],
+): void {
+    if (!source) return;
+    for (const key of keys) {
+        const value = source[key];
+        if (value !== undefined) Object.assign(check, { [key]: value });
+    }
+}
+
+/**
+ * A check that failed from another lane phase, start or taker order: it reports that run (its output, its repeat, the
+ * measurement under the strict amount where there is one), what failed (`failed`) and the run's fields where it has them,
+ * and drops what its unshifted long run judged.
+ */
+function recordFailure(
+    check: AsBuiltStabilityCheck,
+    run: Pick<AsBuiltStabilityCheck, "actual_output_items" | "repeat_window_cycles" | "repeat_output_items">,
+    amount: ReturnType<typeof measuredAmountOf> | null,
+    failed: Pick<AsBuiltStabilityCheck, "failed_pickup_phases"> | Pick<AsBuiltStabilityCheck, "failed_start_offset"> | Pick<AsBuiltStabilityCheck, "failed_taker_order">,
+    fields: Pick<AsBuiltStabilityCheck, "fluid_balance" | "full_output_chests" | "export_shortfalls">,
+): void {
+    check.holds = false;
+    clearJudgedClock(check);
+    check.actual_output_items = run.actual_output_items;
+    if (amount !== null) failedOnAmount(check, amount);
+    Object.assign(check, failed);
+    copyDefined(check, fields, ["fluid_balance", "full_output_chests", "export_shortfalls"]);
+    check.repeat_window_cycles = run.repeat_window_cycles;
+    check.repeat_output_items = run.repeat_output_items;
 }
 
 /**
@@ -1749,15 +1733,8 @@ function heldUnderOtherTakerOrders(
         }
         if (failed !== null) {
             logger.log(`Competing takers served ${takerOrderName(order)}: the clock moves ${failed.actual_output_items} of ${expected_output_items}`);
-            check.holds = false;
-            check.failed_taker_order = takerOrderName(order);
-            clearJudgedClock(check);
-            check.actual_output_items = failed.actual_output_items;
-            if (amount !== null) failedOnAmount(check, amount);
-            check.repeat_window_cycles = failed.repeat_window_cycles;
-            check.repeat_output_items = failed.repeat_output_items;
-            if (failed.full_output_chests !== undefined) check.full_output_chests = failed.full_output_chests;
-            if (failed.export_shortfalls !== undefined) check.export_shortfalls = failed.export_shortfalls;
+            recordFailure(check, failed, amount, { failed_taker_order: takerOrderName(order) },
+                { full_output_chests: failed.full_output_chests, export_shortfalls: failed.export_shortfalls });
             return;
         }
     }
