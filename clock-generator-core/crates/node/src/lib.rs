@@ -109,12 +109,6 @@ pub fn run_job_batch(handle: u32, requests: Vec<String>) -> BatchAnswers {
     })
 }
 
-/// The thread count `runJobBatch` uses (CORE_BATCH_THREADS as the add-on reads it)
-#[napi]
-pub fn batch_thread_count() -> u32 {
-    batch_threads() as u32
-}
-
 #[napi]
 pub fn close_job(handle: u32) -> bool {
     JOBS.with(|jobs| jobs.borrow_mut().1.remove(&handle).is_some())

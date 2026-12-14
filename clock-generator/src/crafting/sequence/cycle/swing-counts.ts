@@ -4,7 +4,6 @@ import Fraction, { fraction, gcdNumberSigned } from "../../../data-types/fractio
 import { Chest, Entity, EntityId, Inserter, Machine, MiningDrill, ReadableEntityRegistry } from "../../../entities";
 import assert from "../../../common/assert";
 import { MapExtended } from "../../../data-types";
-import { Logger, defaultLogger } from "../../../common/logger";
 import { CONTAINER_OUTPUT_PATH_REFUSAL } from "../../../config/errors";
 
 export interface ItemTransfer {
@@ -55,7 +54,6 @@ export interface SerializableTransferPlan {
 export class EntityTransferCountMap extends MapExtended<EntityId, EntityTransferCount> {
 
     public static lcm = computeLCM
-    public static print = printInserterSwingCounts
     public static divide = divideTransfers
     public static serialize = serializeTransferPlan
 
@@ -224,23 +222,3 @@ function serializeTransferPlan(
         computed_lcm: computeLCM(swing_counts, ignored_items, exact),
     };
 }
-
-function printInserterSwingCounts(transfers: EntityTransferCountMap, logger: Logger = defaultLogger) {
-    logger.log("----------------------");
-    logger.log("Swing Counts:");
-    transfers.forEach(it => {
-        if (Entity.isInserter(it.entity)) {
-            if (it.item_transfers.length === 1) {
-                logger.log(`- Inserter ${it.entity.entity_id.id} for item ${it.item_transfers[0].item_name}: ${it.total_transfer_count} swings (stack size: ${it.stack_size})`);
-            } else {
-                const items = it.item_transfers.map(t => `${t.item_name} (${t.transfer_count})`).join(", ");
-                logger.log(`- Inserter ${it.entity.entity_id.id} for items [${items}]: ${it.total_transfer_count} total swings (stack size: ${it.stack_size})`);
-            }
-        }
-
-        if (Entity.isDrill(it.entity)) {
-            logger.log(`- Drill ${it.entity.entity_id.id} for item ${it.item_transfers[0].item_name}: ${it.total_transfer_count} swings`);
-        }
-    });
-    logger.log("----------------------");
-};

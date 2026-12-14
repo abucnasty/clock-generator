@@ -29,11 +29,6 @@ export class ConstantCombinatorFilterBuilder {
         return this
     }
 
-    withComparator(comparator: ComparatorString): ConstantCombinatorFilterBuilder {
-        this.filter.comparator = comparator
-        return this
-    }
-
     build(): ConstantCombinatorFilter {
         assert(this.filter.index !== undefined, "Index is required");
         assert(this.filter.type !== undefined, "Type is required");

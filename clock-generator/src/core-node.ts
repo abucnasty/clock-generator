@@ -12,7 +12,6 @@ export interface CoreBinding {
     runJob(handle: number, request: string): string;
     /** The batch call: each answer runJob's, made on CORE_BATCH_THREADS threads */
     runJobBatch?(handle: number, requests: string[]): { answers: string[]; memberMs: number[] };
-    batchThreadCount?(): number;
     closeJob(handle: number): boolean;
     jobSizes(handle: number): string;
     /** The output lines' preflight of a config (JSON text): each drop's eligible status, from the config alone */

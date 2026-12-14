@@ -56,11 +56,6 @@ export class BlueprintBuilder {
         return this;
     }
 
-    public setIcons(icons: Icon[]): BlueprintBuilder {
-        this.blueprint.icons = icons;
-        return this;
-    }
-
     /** Wire endpoints must be entities passed to setEntities */
     public setWires(wires: WireConnection[]): BlueprintBuilder {
         this.wires = wires;

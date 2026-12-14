@@ -67,14 +67,9 @@ export interface OutputCyclePlan {
 
 export const OutputCyclePlan = {
     create: createPlan,
-    print: print,
     ticksOfCycles: ticksOfCycles,
     forRates(target: TargetProductionRate, registry: ReadableEntityRegistry, config: Config): OutputCyclePlan {
         return createPlan(target, registry, config, fraction(1), {}, undefined, false, true);
-    },
-    durationOfCycles(plan: OutputCyclePlan, cycles: number): Duration {
-        const period = composedPeriod(plan.total_duration_ticks, cycles, plan.production_rate.exact_setpoint);
-        return Duration.ofTicks(period.toDecimal(), plan.production_rate.exact_setpoint && ratioOf(period));
     },
 }
 
@@ -401,16 +396,4 @@ function distributionsAt(swings_per_cycle: Fraction, distributions: () => SwingD
         }
         throw error;
     }
-}
-
-function print(plan: OutputCyclePlan): void {
-    console.log("----------------------")
-    console.log(`Output Cycle Plan:`)
-    console.log(`- Total Duration: ${plan.total_duration.ticks} ticks`)
-    console.log(`- Entity Swing Counts:`)
-    plan.entity_transfer_map.entries_array().forEach(([entityId, transfer]) => {
-        const items = transfer.item_transfers.map(it => `${it.item_name} (${it.transfer_count})`).join(", ");
-        console.log(`  - ${entityId}: ${transfer.total_transfer_count} total swings [${items}] (stack size: ${transfer.stack_size})`)
-    })
-    console.log("----------------------")
 }
