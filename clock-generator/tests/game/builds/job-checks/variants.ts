@@ -9,6 +9,8 @@ import { startDependenceNotChecked } from '../../../../src/crafting/start-depend
 import { SEARCH_MAKERS } from '../../../../src/crafting/generate-blueprint-test-helpers';
 import { judgedStartOf, type Config } from '../../../../src/config/schema';
 import { withoutOutsideSupply } from '../../../../src/config/outside-supply';
+import { judgeSharedLanes } from '../../../../src/crafting/shared-lane-verdict';
+import { withExportedWiring } from '../../../../src/crafting/trial';
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 const selectedOf = (generated: ClockAlternativesResult): ClockAlternative => generated.alternatives[generated.selected_index];
@@ -250,10 +252,28 @@ const fractionalSwings: JobCheck[] = [{
     },
 }];
 
+// The inserter crafting build on 2.75 copies with its ore lanes an infinite end (INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS): copy 3 is a part
+// copy, which the rate judge leaves to the run of one copy alone (`open_case`), and a clock with a taker short by at most one hand in the
+// judged window cycles is judged again on a run twice as long
+const partCopyLongerRun: JobCheck[] = [{
+    name: 'the rate judge leaves the part copy to the run of one copy alone, and a clock of it is judged on the run twice as long',
+    run: ({ config, generated }) => {
+        // as the generator judges them: only a clock that holds, on the wiring its blueprint exports and its exact window cycle
+        const judged = generated.alternatives.filter(alternative => alternative.assessment.holds).map(alternative => {
+            const duration = alternative.result.simulation_duration;
+            const judgement = judgeSharedLanes(withExportedWiring(config, alternative.result, alternative.rounded !== undefined),
+                alternative.result.clock_windows, duration.exact_ticks ?? duration.ticks, quiet);
+            return { id: alternative.id, open_case: judgement.by_rate?.open_case, longer_run: judgement.longer_run };
+        });
+        expect(judged.some(it => it.open_case === 'part_copy' && it.longer_run), JSON.stringify(judged)).toBe(true);
+    },
+}];
+
 export const VARIANT_CHECKS: Record<string, JobCheck[]> = {
     'variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP': circuitExportBackedUp,
     'variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP': inserterCraftingBackedUp,
     'variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING': automation,
     'variants-LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS': forcedSwings,
     'variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP': fractionalSwings,
+    'variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS': partCopyLongerRun,
 };
