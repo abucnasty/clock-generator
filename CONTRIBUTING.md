@@ -76,6 +76,8 @@ Changelogs and pull requests say "user", never "player".
   - `ui`: everything else the user sees on the page
 
   `- simulation: builds where several inserters share a single machine are now updated in the game's order`
+
+  Before a release, merge the entries under `[Unreleased]` into the few themes a user notices, one entry each.
 - `clock-generator-recorder/changelog.txt` is a developer log: one line per change, which may name recording fields.
   Recorder changes are `chore` or `test`.
 - In the [Rust engine changelog](clock-generator-core/CHANGELOG.md), add one concise `<area>: <change>` entry under the
