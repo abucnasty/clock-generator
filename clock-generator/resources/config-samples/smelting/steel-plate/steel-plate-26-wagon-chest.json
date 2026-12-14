@@ -126,6 +126,10 @@
         {
           "ingredient": "steel-plate",
           "stack_size": 4
+        },
+        {
+          "ingredient": "steel-plate",
+          "stack_size": 4
         }
       ]
     }

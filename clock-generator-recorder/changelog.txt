@@ -1,4 +1,9 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.12.1
+Date: 2026-12-14
+  Changes:
+    - The export always writes two lanes for each belt: an item on transport line 2 only goes on lane 2 beside an empty lane 1, and one item seen on splitter or loader lines goes on both lanes, or on lane 1 beside an empty lane 2 when an exported inserter takes from the belt; the suggested target counts only the lanes that carry the product
+---------------------------------------------------------------------------------------------------
 Version: 0.12.0
 Date: 2026-11-26
   Changes:

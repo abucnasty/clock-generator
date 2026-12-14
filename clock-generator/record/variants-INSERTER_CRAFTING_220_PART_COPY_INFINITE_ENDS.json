@@ -3,7 +3,7 @@
   "job": "variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS",
   "group": "variants",
   "name": "INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS",
-  "config_sha256": "9ce6e8fd826d48a2736eb134d864991d9cc5cb8745317835bf2d25d0d60ce9f8",
+  "config_sha256": "05fa523d9c558e623e827941d37cd49d5ce205ef395c38f0e570e7426aa4425e",
   "job_results_sha256": "c90e89e75af42289868aa37d4cbcb9e0b11580bf1a9103284f22dabe21836784",
   "selected": "coordinated_sources",
   "selected_windows": {

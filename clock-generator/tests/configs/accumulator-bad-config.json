@@ -36,6 +36,10 @@
           "ingredient": "battery",
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
+        },
+        {
+          "ingredient": "",
+          "stack_size": 4
         }
       ]
     }

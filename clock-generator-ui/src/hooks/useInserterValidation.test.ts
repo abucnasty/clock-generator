@@ -16,7 +16,7 @@ const blacklisting = (fields: object = {}): Config => ({
         { id: 1, source: { type: 'belt', id: 1, pickup_length: 1 }, sink: { type: 'machine', id: 1 } },
         { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, filters: ['iron-plate'], filter_mode: 'blacklist', ...fields },
     ],
-    belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }] }],
+    belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] }],
     chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
 } as Config);
 const refused: LiveCoverage = { issues: [], refusal: 'Inserter 2: `filter_mode` "blacklist" is refused', refusal_inserters: [], pickupsNotTested: [], laneSharedByCopies: null, laneSharedByCopiesInserters: [], sideLoadedDrops: [], lanesExactlyFull: null, lanesExactlyFullInserters: [], copyGapNeeded: null, dropRoom: null, machinePrototypes: [] };
@@ -76,7 +76,7 @@ describe('the live connection check', () => {
 
     it('checks again after belt edits', async () => {
         for (const { change, from, edit } of [
-            { change: 'a lane stack size', from: blacklisting(), edit: (config: Config) => ({ ...config, belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 2 }] }] }) },
+            { change: 'a lane stack size', from: blacklisting(), edit: (config: Config) => ({ ...config, belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 2 }, { ingredient: '', stack_size: 2 }] }] }) },
             { change: 'the belt type', from: blacklisting(), edit: (config: Config) => ({ ...config, belts: [{ ...config.belts[0], type: 'transport-belt' }] }) },
         ]) {
             await expectFreshCoverage(change, from, edit);

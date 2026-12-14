@@ -200,9 +200,9 @@ pub(crate) mod tests {
             "setpoint":{"item":recipe,"items_per_second":1,"copies":1},
             "machines":[{"id":1,"recipe":recipe,"crafting_speed":1,"productivity":0}],
             "belts":[{"id":1,"type":"turbo-transport-belt","flow_direction":4,
-                      "lanes":[{"ingredient":"iron-plate","stack_size":4,"lane_end":{"kind":"dead_end"}}]},
+                      "lanes":[{"ingredient":"iron-plate","stack_size":4,"lane_end":{"kind":"dead_end"}},{"ingredient":"","stack_size":4}]},
                      {"id":2,"type":"turbo-transport-belt","flow_direction":4,
-                      "lanes":[{"ingredient":recipe,"stack_size":4}]}],
+                      "lanes":[{"ingredient":recipe,"stack_size":4},{"ingredient":recipe,"stack_size":4}]}],
             "inserters":[{"id":1,"source":{"type":"belt","id":1,"pickup_length":1},"sink":{"type":"machine","id":1},
                           "stack_size":stack_size,"filters":["iron-plate"]},
                          {"id":2,"source":{"type":"machine","id":1},"sink":{"type":"belt","id":2},
@@ -259,7 +259,7 @@ pub(crate) mod tests {
             "machines":[{"id":1,"recipe":"iron-gear-wheel","crafting_speed":1,"productivity":0},
                         {"id":2,"recipe":"transport-belt","crafting_speed":1,"productivity":0}],
             "belts":[{"id":1,"type":"turbo-transport-belt","flow_direction":4,
-                "lanes":[{"ingredient":"iron-gear-wheel","stack_size":4,"lane_end":{"kind":"dead_end"}}]}],
+                "lanes":[{"ingredient":"iron-gear-wheel","stack_size":4,"lane_end":{"kind":"dead_end"}},{"ingredient":"","stack_size":4}]}],
             "inserters":[{"id":1,"source":{"type": if from_belt {"belt"} else {"machine"},"id":1},
                 "sink":{"type":"machine","id":2},"stack_size":16,"filters":["iron-gear-wheel"]}]
         })).unwrap();

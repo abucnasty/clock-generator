@@ -16,7 +16,7 @@ function gearConfig(): Config {
             { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, position: { x: 0.5, y: 0.5 } },
             { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16, position: { x: 1.5, y: -4 } },
         ],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 4 }] }],
         chests: [{ type: "buffer-chest", id: 1, storage_size: 4800, item_filter: "iron-gear-wheel" }],
         overrides: { derive_clock_windows: false },
     }) as Config;

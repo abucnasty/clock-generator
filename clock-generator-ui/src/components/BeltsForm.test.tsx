@@ -238,11 +238,11 @@ describe('a stated value is never hidden', () => {
 
     it('shows no Lane end on a lane with a consumption rate, whose end is infinite', async () => {
         const form = exampleForm(AUTOMATION);
-        form.belts[1] = { ...form.belts[1], strategy: 'export', lanes: [{ ...form.belts[1].lanes[0], consumption_per_second: 5 }] };
+        form.belts[1] = { ...form.belts[1], strategy: 'export', lanes: [{ ...form.belts[1].lanes[0], consumption_per_second: 5 }, form.belts[1].lanes[1]] };
         const { user } = showBelts(form);
         await openLanes(user, 2);
         expect(combo('Lane end, Belt 2, lane 1')).toBeNull();
-        expect(screen.getByRole('textbox', { name: 'Consumed /s' })).toBeDefined();
+        expect(screen.getAllByRole('textbox', { name: 'Consumed /s' })).toHaveLength(2);
     });
 });
 
@@ -250,8 +250,8 @@ describe('a half-filled form', () => {
     const lanes = (...items: string[]) => items.map(ingredient => ({ ingredient, stack_size: 4 })) as BeltFormData['lanes'];
     const takes = (fields = {}) => inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, ...fields });
     it.each([
-        ['a lane with no item', build({ machines: [machine(1, { recipe: 'iron-gear-wheel' })], belts: [beltRow(1, { lanes: lanes('') })], inserters: [takes()] })],
-        ['a machine with no recipe', build({ machines: [machine(1, { recipe: '' })], belts: [beltRow(1, { lanes: lanes('iron-plate') })], inserters: [takes()] })],
+        ['a lane with no item', build({ machines: [machine(1, { recipe: 'iron-gear-wheel' })], belts: [beltRow(1, { lanes: lanes('', '') })], inserters: [takes()] })],
+        ['a machine with no recipe', build({ machines: [machine(1, { recipe: '' })], belts: [beltRow(1, { lanes: lanes('iron-plate', '') })], inserters: [takes()] })],
     ])('%s: the Belts section renders, with no role and no grey default where the engine cannot tell', async (_name, form) => {
         const { user } = showBelts(form, pageFactsOf(form));
         expect(screen.getByRole('heading', { name: 'Belts (1)' })).toBeDefined();

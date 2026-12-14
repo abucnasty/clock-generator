@@ -1,7 +1,7 @@
 {
  "about": "What the import gives of blueprint.json (belt stacks of 4): its belts, inserters and notes; the inserter ids' entity numbers; and the config belt, lane and transport line of each line that the output lines end on (a drain's under its source line)",
  "belts": [
-  {"id":1,"type":"turbo-transport-belt","lanes":[{"ingredient":"iron-plate","stack_size":4}]},
+  {"id":1,"type":"turbo-transport-belt","lanes":[{"ingredient":"","stack_size":4},{"ingredient":"iron-plate","stack_size":4}]},
   {"id":2,"type":"turbo-transport-belt","lanes":[{"ingredient":"iron-plate","stack_size":4},{"ingredient":"","stack_size":4}]}
  ],
  "inserters": [
@@ -17,8 +17,8 @@
  ],
  "inserter_entities": {"1":7,"2":15},
  "terminal_sources": {
-  "4/1": {"belt":1,"lane":null,"physical":1},
-  "4/2": {"belt":1,"lane":1,"physical":2},
+  "4/1": {"belt":1,"lane":1,"physical":1},
+  "4/2": {"belt":1,"lane":2,"physical":2},
   "12/1": {"belt":2,"lane":1,"physical":1},
   "12/2": {"belt":2,"lane":2,"physical":2}
  }

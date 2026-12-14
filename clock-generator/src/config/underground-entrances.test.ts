@@ -10,7 +10,7 @@ describe("the underground entrances of a lane", () => {
         setpoint: { item: "automation-science-pack", items_per_second: 240, copies: 9, copy_offset: { x: 9, y: 0 } },
         machines: [], inserters: [],
         belts: [{ id: 1, type: "turbo-transport-belt", flow_direction: 4, ...(more.strategy && { strategy: more.strategy }),
-            lanes: [{ ingredient: "copper-plate", stack_size: 4, ...(more.consumption !== undefined && { consumption_per_second: more.consumption }), ...lane }] }],
+            lanes: [{ ingredient: "copper-plate", stack_size: 4, ...(more.consumption !== undefined && { consumption_per_second: more.consumption }), ...lane }, { ingredient: "", stack_size: 4 }] }],
         ...(more.overrides && { overrides: more.overrides }),
     });
     const problems = (input: unknown) => {

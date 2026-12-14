@@ -158,7 +158,7 @@ export const TRAIT_BASIS: Readonly<Record<TraitFieldPath, Basis>> = {
     "lane.key": { standing: "label" },
     "lane.belt": { standing: "label" },
     "lane.lane": { standing: "label" },
-    "lane.listed": { standing: "config", note: "a belt that lists one lane is supplied on it only; drops can land on either side" },
+    "lane.listed": { standing: "config", note: "a belt of the config lists both lanes" },
     "lane.item": { standing: "config" },
     "lane.stack": { standing: "config" },
     "lane.belt_prototype": { standing: "label" },

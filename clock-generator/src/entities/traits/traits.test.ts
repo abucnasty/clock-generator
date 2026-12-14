@@ -77,13 +77,13 @@ describe("the timing floors of an inserter at a belt (mechanics/belts.md B8, B10
     } as Parts);
     const ontoBelt = (stack_size: number, hand: number) => inserterOf({
         machines: [gears],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size }, { ingredient: "iron-gear-wheel", stack_size }] }],
         inserters: [{ id: 1, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, stack_size: hand }],
     });
 
     // one belt stack a tick: a hand of 16 off stacks of 3 takes 6 ticks, its last stack part used
     it("picks a hand up off a belt one stack a tick, the last stack rounded up", () => {
-        const inserter = fromBelt([{ ingredient: "iron-plate", stack_size: 3, lane_end: { kind: "infinite" } }]);
+        const inserter = fromBelt([{ ingredient: "iron-plate", stack_size: 3, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 3 }]);
         expect(inserter.timing.by_item).toEqual([{
             item: "iron-plate", source_lanes: ["belt:1/lane:1"], sink_lane: null, floor: { pickup: 6, drop: 1, cycle: 6 + 3 + 3 + 1 },
         }]);
@@ -97,7 +97,7 @@ describe("the timing floors of an inserter at a belt (mechanics/belts.md B8, B10
     });
 
     it("has no floor off a belt for a kind not calibrated on belts, nor a ceiling", () => {
-        const inserter = fromBelt([{ ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }], { prototype: "fast-inserter", quality: "normal" });
+        const inserter = fromBelt([{ ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 4 }], { prototype: "fast-inserter", quality: "normal" });
         expect(inserter.timing.by_item[0].floor).toEqual({ pickup: null, drop: 1, cycle: null });
         expect(inserter.throughput.by_item[0].items_per_second_ceiling).toBeNull();
     });
@@ -252,10 +252,10 @@ describe("the placement of a drill into a machine (rule 3)", () => {
 
 describe("the lanes of a belt", () => {
     it("carry 120 items a second on a turbo lane of stack 4, at the belt's speed in the data", () => {
-        const traits = traitsOf({ belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4 }] }] });
+        const traits = traitsOf({ belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4 }, { ingredient: "", stack_size: 4 }] }] });
         const lane = (traits["belt:1/lane:1"] as LaneTraits).lane;
         expect([lane.tiles_per_tick, lane.belt_speed, lane.items_per_second_ceiling]).toEqual([0.125, 60, { numerator: 120, denominator: 1 }]);
-        // a belt that lists one lane: its second side carries no item, at the first lane's stack
-        expect((traits["belt:1/lane:2"] as LaneTraits).lane).toMatchObject({ listed: false, item: null, stack: 4, items_per_second_ceiling: { numerator: 120, denominator: 1 } });
+        // an empty lane carries no item, at its own stack
+        expect((traits["belt:1/lane:2"] as LaneTraits).lane).toMatchObject({ listed: true, item: "", stack: 4, items_per_second_ceiling: { numerator: 120, denominator: 1 } });
     });
 });

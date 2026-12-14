@@ -22,8 +22,8 @@ const put = (id: number, belt_id: number) => ({ id, source: { type: "machine" as
 
 // three copies take iron plate off a shared lane and drop gears onto a plain belt
 const gears = (more: Parts = {}) => configOf({
-    belts: [{ id: 1, type: "turbo-transport-belt", lanes: [lane("iron-plate", { lane_end: { kind: "dead_end" } })] },
-        { id: 2, type: "turbo-transport-belt", lanes: [lane("iron-gear-wheel")] }] as Config["belts"],
+    belts: [{ id: 1, type: "turbo-transport-belt", lanes: [lane("iron-plate", { lane_end: { kind: "dead_end" } }), lane("")] },
+        { id: 2, type: "turbo-transport-belt", lanes: [lane("iron-gear-wheel"), lane("iron-gear-wheel")] }] as Config["belts"],
     inserters: [take(1, 1), put(2, 2)], ...more,
 });
 
@@ -49,7 +49,9 @@ describe("the lanes of the build", () => {
         const one = gears({ copies: 1 });
         expect(buildLanesOf(one)).toEqual([
             { belt_id: 1, lane: 1, item: "iron-plate", role: "input", end: "dead_end", end_given_by: "lane", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
+            { belt_id: 1, lane: 2, item: "", role: "input", end: "dead_end", end_given_by: "lane", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
             { belt_id: 2, lane: 1, item: "iron-gear-wheel", role: "output", end: "infinite", end_given_by: "role", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
+            { belt_id: 2, lane: 2, item: "iron-gear-wheel", role: "output", end: "infinite", end_given_by: "role", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
         ]);
         // a build of one copy has no row
         expect(checkedLanesOf({ config: one, holds: true, judged: judged([]), window_cycle_ticks: 60, copies_trial: null })).toBeNull();
@@ -77,6 +79,7 @@ describe("the rows of a clock", () => {
         expect(rows(lanes)).toEqual([
             ["1/1", "holds", "Holds", "Every copy gets its items."],
             ["2/1", "rate_fits", "Rate fits", "The 3 copies together drop no more than this lane carries. Not simulated: a copy that drops onto a belt that already carries the other copies' items."],
+            ["2/2", "rate_fits", "Rate fits", "The 3 copies together drop no more than this lane carries. Not simulated: a copy that drops onto a belt that already carries the other copies' items."],
         ]);
         expect(lanes.rows[0].together).toEqual({ kind: "take", items_per_second: 6, lanes: [1] });
         expect(lanes.line.sentence).toBe("Checked with all 3 copies on the lanes they share. Every copy gets its items. On the output belt, only the sum of the drops is checked.");
@@ -114,7 +117,7 @@ describe("the rows of a clock", () => {
 
     it("are not run with the copies where the clock does not hold on one copy, output rows included", () => {
         const lanes = checked({ config: gears(), holds: false, judged: null });
-        expect(lanes.rows.map(row => row.state.kind)).toEqual(["not_run", "not_run"]);
+        expect(lanes.rows.map(row => row.state.kind)).toEqual(["not_run", "not_run", "not_run"]);
         expect(lanes.rows[0].sentence).toBe("The clock does not hold its output on one copy, so the copies are not run.");
         expect(lanes.line).toMatchObject({ run_with_copies: false, sentence: "Not run with the copies: the clock does not hold its output on one copy." });
         expect(lanes.rows.some(row => row.state.kind === "holds")).toBe(false);
@@ -151,9 +154,9 @@ describe("the rows of a clock", () => {
     });
 
     it("have no row for a lane that is one per copy", () => {
-        const per_copy = gears({ belts: [{ id: 1, type: "turbo-transport-belt", lanes: [lane("iron-plate", { sharing: "per_copy" })] },
-            { id: 2, type: "turbo-transport-belt", lanes: [lane("iron-gear-wheel")] }] as Config["belts"] });
-        expect(checked({ config: per_copy, judged: judged([], { lanes: [] }) }).rows.map(row => `${row.belt_id}/${row.lane}`)).toEqual(["2/1"]);
+        const per_copy = gears({ belts: [{ id: 1, type: "turbo-transport-belt", lanes: [lane("iron-plate", { sharing: "per_copy" }), lane("")] },
+            { id: 2, type: "turbo-transport-belt", lanes: [lane("iron-gear-wheel"), lane("iron-gear-wheel")] }] as Config["belts"] });
+        expect(checked({ config: per_copy, judged: judged([], { lanes: [] }) }).rows.map(row => `${row.belt_id}/${row.lane}`)).toEqual(["2/1", "2/2"]);
     });
 });
 
@@ -167,6 +170,7 @@ describe("the rows of a build that states its output belt", () => {
         const lanes = checked({ config, judged: judgement });
         expect(rows(lanes)).toEqual([
             ["2/1", "join_full", "Join full on copies 4 and 8", "42 of 378 swings missed, on each."],
+            ["2/2", "join_full", "Join full on copies 4 and 8", "42 of 378 swings missed, on each."],
             ["1/1", "takes_less", "Copies 4 and 8 take less", "They wait for the output belt. Without the output belt, copy 4 still misses 11 of 189 swings here."],
             ["1/2", "holds", "Not the cause", "Every copy gets its items."],
         ]);
@@ -188,18 +192,22 @@ describe("the rows of a build that states its output belt", () => {
     });
 });
 
-describe("the rows of a build whose copies drop onto one side of a belt that lists one lane", () => {
-    it("say the copies drop more than the lane carries, as for a belt that lists the lane", async () => {
-        // utility science 320: each copy drops 53.33 a second onto one side of belt 3, and onto lane 1 of belt 4
+describe("the rows of a build whose copies drop onto one side of a belt", () => {
+    it("say the copies drop more than the lane carries on a belt with the item on lane 1 only, and fit on a belt with it on both lanes", async () => {
+        // utility science 320: each copy drops 53.33 a second onto belt 3, which carries the packs on both lanes, and onto lane 1 of belt 4
         const config = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS) as Config;
         const lanes = checked({ config });
         const output = lanes.rows.filter(row => row.belt_id === 3 || row.belt_id === 4);
-        expect(output.map(row => [`${row.belt_id}/${row.lane}`, row.state, row.label, row.sentence, row.together])).toEqual([3, 4].map(belt_id => [
-            `${belt_id}/1`, { kind: "not_checked", reason: { code: "drops_more_than_lane_carries", data: { copies: 3 } } }, "Not checked",
-            "The 3 copies together drop more than this lane carries.", { kind: "drop", items_per_second: 160, lanes: [1], carries_per_second: 120 },
-        ]));
-        expect(lanes.line.plain_output_belts).toBe(0);
-        expect(lanes.line.sentence).toBe("Checked with all 3 copies on the lanes they share. Every copy gets its items.");
+        const fits = "The 3 copies together drop no more than this lane carries. Not simulated: a copy that drops onto a belt that already carries the other copies' items.";
+        expect(output.map(row => [`${row.belt_id}/${row.lane}`, row.state, row.label, row.sentence, row.together])).toEqual([
+            ...[1, 2].map(lane => [`3/${lane}`, { kind: "rate_fits", drop_per_second: 160, carries_per_second: 240 }, "Rate fits", fits,
+                { kind: "drop", items_per_second: 160, lanes: [1, 2], carries_per_second: 240 }]),
+            ["4/1", { kind: "not_checked", reason: { code: "drops_more_than_lane_carries", data: { copies: 3 } } }, "Not checked",
+                "The 3 copies together drop more than this lane carries.", { kind: "drop", items_per_second: 160, lanes: [1], carries_per_second: 120 }],
+        ]);
+        // belt 3 is checked by the sum of its drops alone
+        expect(lanes.line.plain_output_belts).toBe(1);
+        expect(lanes.line.sentence).toBe("Checked with all 3 copies on the lanes they share. Every copy gets its items. On the output belt, only the sum of the drops is checked.");
     });
 });
 

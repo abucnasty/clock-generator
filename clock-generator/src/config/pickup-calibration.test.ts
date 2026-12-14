@@ -7,16 +7,20 @@ import { insertersScopeProblem } from "./inserter-scope";
 import { modelLanesOf } from "../crafting/shared-lane-lanes";
 import { beltPickupNotTestedNote, describeUncalibratedPickup, uncalibratedBeltPickups } from "./pickup-calibration";
 
+/** One item on lane 1 of an input belt: lane 2 is empty, at the same belt stack */
+const withEmptyLane = (lanes: { ingredient: string; stack_size: number }[]) => lanes.length === 1 ? [...lanes, { ingredient: "", stack_size: lanes[0].stack_size }] : lanes;
+
 /** A gear assembler fed from a belt by inserter 1, emptied into a chest by inserter 2 */
-const gears = (fields: { lanes?: object[]; feeder?: object; output?: object } = {}): Config => ConfigSchema.parse({
+const gears = (fields: { lanes?: { ingredient: string; stack_size: number }[]; feeder?: object; output?: object } = {}): Config => ConfigSchema.parse({
     setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
     machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
     inserters: [
         { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, ...fields.feeder },
         { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, ...fields.output },
     ],
-    // the belt moves on past the build: each lane it states has an infinite end
-    belts: [{ id: 1, type: "turbo-transport-belt", lanes: (fields.lanes ?? [{ ingredient: "iron-plate", stack_size: 4 }]).map(lane => ({ ...lane, lane_end: { kind: "infinite" } })) }],
+    // the belt moves on past the build: each lane with an item has an infinite end
+    belts: [{ id: 1, type: "turbo-transport-belt", lanes: withEmptyLane(fields.lanes ?? [{ ingredient: "iron-plate", stack_size: 4 }])
+        .map(lane => lane.ingredient === "" ? lane : { ...lane, lane_end: { kind: "infinite" } }) }],
     chests: [{ id: 1, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
 });
 const warnings = () => {
@@ -48,7 +52,7 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
             ...gears(),
             setpoint: { item: "empty-water-barrel", items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe: "empty-water-barrel", crafting_speed: 1, productivity: 0 }],
-            belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "water-barrel", stack_size: 4 }] }],
+            belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "water-barrel", stack_size: 4 }, { ingredient: "", stack_size: 4 }] }],
         });
         const [pickup] = uncalibratedBeltPickups(barrels);
         expect(pickup).toEqual({ inserter_id: 1, belt_id: 1, item: "water-barrel", lane_stack_sizes: [], hand_size: 10, item_stack_size: 10 });
@@ -88,8 +92,8 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
                 { id: 2, source: { type: "belt", id: 2 }, sink: { type: "machine", id: 1 } },
             ],
             belts: [
-                { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "yumako", stack_size: 4 }] },
-                { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: "nutrients", stack_size: 2 }] },
+                { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "yumako", stack_size: 4 }, { ingredient: "", stack_size: 4 }] },
+                { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: "nutrients", stack_size: 2 }, { ingredient: "", stack_size: 2 }] },
             ],
         });
         expect(uncalibratedBeltPickups(fuel).map(pickup => describeUncalibratedPickup(pickup))).toEqual([
@@ -104,7 +108,7 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
                 { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 8 },
                 { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, stack_size: 8 },
             ],
-            belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 2 }] }],
+            belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 2 }, { ingredient: "iron-gear-wheel", stack_size: 2 }] }],
             chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: "iron-plate", request_count: 100 }] }],
         });
         expect(uncalibratedBeltPickups(drop)).toEqual([]);

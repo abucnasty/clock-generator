@@ -3,7 +3,7 @@
   "job": "variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP",
   "group": "variants",
   "name": "INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP",
-  "config_sha256": "49431f64afe452d14d4eae517ef5b27a72e98bdd341eadfae52865feb4ecffdb",
+  "config_sha256": "0a049783da92d176227b98fde8c92403288de22a2567fac3e0d8eb954186c15a",
   "job_results_sha256": "3558b3e5778f29cee7e0e94502eb8a0f812a8ca2d13147edea8fd8aa2d2d35bd",
   "selected": "coordinated_sources",
   "selected_windows": {

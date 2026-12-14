@@ -40,9 +40,9 @@ const beltFed = (fuel?: string, machine = 1): Config => ConfigSchema.parse({
         { id: 3, source: { type: "belt", id: 3 }, sink: { type: "machine", id: machine }, stack_size: 1 },
     ],
     belts: [
-        { id: 1, type: "transport-belt", lanes: [{ ingredient: "iron-ore", stack_size: 1, lane_end: { kind: "infinite" } }] },
-        { id: 2, type: "transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 1 }] },
-        { id: 3, type: "transport-belt", lanes: [{ ingredient: "coal", stack_size: 1, lane_end: { kind: "infinite" } }] },
+        { id: 1, type: "transport-belt", lanes: [{ ingredient: "iron-ore", stack_size: 1, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 1 }] },
+        { id: 2, type: "transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 1 }, { ingredient: "iron-plate", stack_size: 1 }] },
+        { id: 3, type: "transport-belt", lanes: [{ ingredient: "coal", stack_size: 1, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 1 }] },
     ],
 });
 const options = (): RunOptions => ({ logger: new CollectingLogger() });

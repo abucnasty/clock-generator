@@ -8,6 +8,10 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## feature: every belt has two lanes, and a drop may land on either lane
+
+- Every job built from a converted config (26 jobs, listed in the pull request body): only `config_sha256` moved; every value is equal.
+
 ## feature: tighten enable windows in a second pass
 
 - config-ACCUMULATOR_320 — The selected clock `coordinated_sources` uses narrower enable windows on `inserter:10`, `inserter:5`, `inserter:7`, `inserter:9`. Wake-ups fall from 29.630 to 0.000 per minute per copy.

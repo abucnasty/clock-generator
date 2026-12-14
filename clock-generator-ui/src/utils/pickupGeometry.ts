@@ -54,22 +54,15 @@ export function withPickupType(source: Source, type: PickupType): Source {
 }
 
 /** Make the UI's straight-belt default explicit for generation and export, including older saved forms. */
-export function withDefaultPickupType(source: Source, lanes?: number): Source {
+export function withDefaultPickupType(source: Source, beltListed = false): Source {
     if (source.type !== 'belt') return source;
     const length = source.pickup_length ?? (source.pickup_layout ? pickupLengthForLayout(source.pickup_layout) : 1);
     const mapped = !source.pickup_capture && source.pickup_layout?.startsWith('bend-') && source.pickup_layout !== 'bend-right-upstream';
-    if (mapped && source.pickup_lane_lines === undefined && (lanes === 1 || lanes === 2)) {
-        return { ...source, pickup_length: length, near_lane: 1, pickup_lane_lines: lanes === 1 ? [1] : [1, 2] };
+    // a bend maps the belt's two lanes onto its two transport lines, lane 1 on line 1
+    if (mapped && source.pickup_lane_lines === undefined && beltListed) {
+        return { ...source, pickup_length: length, near_lane: 1, pickup_lane_lines: [1, 2] };
     }
     return source.pickup_length === undefined ? { ...source, pickup_length: length } : source;
-}
-
-export function withPhysicalBendLine(source: Source, line: 1 | 2): Source {
-    if (source.type !== 'belt' || !source.pickup_layout?.startsWith('bend-') || isUnverified(source.pickup_capture)
-        || (source.pickup_lane_lines?.length === 1 && source.pickup_lane_lines[0] === line)) return source;
-    const updated: Source = { ...source, near_lane: 1, pickup_lane_lines: [line] };
-    delete updated.pickup_capture;
-    return updated;
 }
 
 export interface PickupBuild {

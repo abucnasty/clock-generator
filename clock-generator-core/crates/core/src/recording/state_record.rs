@@ -461,13 +461,13 @@ mod tests {
             let id = k + 2;
             chests.push(chest(id));
             inserters.push(json!({"id": id, "source": {"type": "chest", "id": id},
-                "sink": {"type": "belt", "id": 1, "drop": {"lane": 1, "position": position}},
+                "sink": {"type": "belt", "id": 1, "drop": {"position": position}},
                 "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16}));
         }
         let config = config_of_value(json!({
             "setpoint": {"item": "iron-plate", "items_per_second": 1, "copies": 1},
             "machines": [],
-            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [{"ingredient": "iron-plate", "stack_size": 4}]}],
+            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [{"ingredient": "iron-plate", "stack_size": 4}, {"ingredient": "", "stack_size": 4}]}],
             "chests": chests, "inserters": inserters
         })).unwrap();
         let (mut world, _) = world_of(&build_of(&config, &data).unwrap(), &data, &RadiusTable::builtin(), false).unwrap();
@@ -500,10 +500,11 @@ mod tests {
         let mut output = Vec::new();
         run(&mut world, TICKS, Some(&mut output)).unwrap();
         assert_eq!(output.len(), (TICKS as usize + 1) * width);
-        // Tick, three one-item chests, one one-item belt and one lane precede the traffic.
-        let traffic_col = 1 + 3 * 3 + 3 + 4;
-        // Each traffic has three fields and 303 position slots at this span and speed.
-        let hand_col = traffic_col + 3 + 303;
+        // Tick, three one-item chests, one one-item belt and its two lanes precede lane 1's traffic.
+        let traffic_col = 1 + 3 * 3 + 3 + 2 * 4;
+        // Each traffic has three fields and 303 position slots at this span and speed; lane 2's traffic follows lane 1's.
+        let lane_two_col = traffic_col + 3 + 303;
+        let hand_col = lane_two_col + 3 + 303;
         for (tick, (row, (traffic_tick, last_spot, positions, phase, dropped))) in
             output.chunks_exact(width).zip(&snapshots).enumerate()
         {
@@ -514,7 +515,9 @@ mod tests {
             let start = traffic_col + 3;
             assert_eq!(row[start..start + positions.len()].iter().map(|p| p.to_bits()).collect::<Vec<_>>(),
                 positions.iter().map(|p| p.to_bits()).collect::<Vec<_>>());
-            assert!(row[start + positions.len()..hand_col].iter().all(|&p| p == -1.0));
+            assert!(row[start + positions.len()..lane_two_col].iter().all(|&p| p == -1.0));
+            // nothing drops onto lane 2: its traffic holds no stack
+            assert_eq!(row[lane_two_col + 2], 0.0);
             assert_eq!(row[hand_col + 1], f64::from(*phase));
             assert_eq!(row[hand_col + 22], *dropped);
         }
@@ -579,10 +582,10 @@ mod tests {
         assert_eq!(u64::from_le_bytes(h[8..16].try_into().unwrap()), width as u64);
         assert_eq!(u64::from_le_bytes(h[16..24].try_into().unwrap()), ticks + 1);
         assert_eq!(&h[24..], &[0; 8]);
-        // The 14-slot prefix, 3 traffic fields, 47 positions, one hand and its scheduler.
-        let traffic_col = 14;
-        let hand_col = 64;
-        assert_eq!(width, 100);
+        // The 18-slot prefix, then 3 traffic fields and 47 positions for each lane, one hand and its scheduler.
+        let traffic_col = 18;
+        let hand_col = 118;
+        assert_eq!(width, 154);
         let first = &output[..width];
         let last = &output[output.len() - width..];
         assert_eq!(first[traffic_col + 2], 40.0);
@@ -599,12 +602,12 @@ mod tests {
         let mut output = Vec::new();
         run(&mut world, 100, Some(&mut output)).unwrap();
         let width = slots_of(&world).unwrap();
-        assert_eq!(width, 85);
+        assert_eq!(width, 124);
         assert_eq!(output.len(), 101 * width);
         let row = &output[100 * width..];
-        let count = row[16] as usize;
+        let count = row[20] as usize;
         assert!(count > 0 && count < 32);
-        assert!(row[17 + count..49].iter().all(|&p| p == -1.0));
+        assert!(row[21 + count..53].iter().all(|&p| p == -1.0));
     }
 
     #[test]
@@ -615,17 +618,17 @@ mod tests {
         let config = config_of_value(json!({
             "setpoint": {"item": "iron-plate", "items_per_second": 1, "copies": 1},
             "machines": [],
-            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [{"ingredient": "iron-plate", "stack_size": 4}]}],
+            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [{"ingredient": "iron-plate", "stack_size": 4}, {"ingredient": "", "stack_size": 4}]}],
             "chests": [
                 {"id": 1, "type": "buffer-chest", "storage_size": 48, "item_filter": "iron-plate", "prototype": "steel-chest"},
                 {"id": 2, "type": "buffer-chest", "storage_size": 48, "item_filter": "iron-plate", "prototype": "steel-chest"}
             ],
             "inserters": [
                 {"id": 1, "source": {"type": "chest", "id": 1},
-                    "sink": {"type": "belt", "id": 1, "drop": {"lane": 1, "position": -1}},
+                    "sink": {"type": "belt", "id": 1, "drop": {"position": -1}},
                     "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16},
                 {"id": 2, "source": {"type": "chest", "id": 2},
-                    "sink": {"type": "belt", "id": 1, "drop": {"lane": 1, "position": 7.3, "front_end_position": 8}},
+                    "sink": {"type": "belt", "id": 1, "drop": {"position": 7.3, "front_end_position": 8}},
                     "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16}
             ]
         })).unwrap();
@@ -646,8 +649,8 @@ mod tests {
         let mut output = Vec::new();
         run(&mut world, ticks, Some(&mut output)).unwrap();
         assert_eq!(output.len(), (ticks as usize + 1) * width);
-        // Tick, two one-item chests, one one-item belt and one lane precede the traffic.
-        let traffic_col = 1 + 2 * 3 + 3 + 4;
+        // Tick, two one-item chests, one one-item belt and its two lanes precede lane 1's traffic.
+        let traffic_col = 1 + 2 * 3 + 3 + 2 * 4;
         for (tick, (row, queue)) in output.chunks_exact(width).zip(&queues).enumerate() {
             assert_eq!(row[0], tick as f64);
             assert_eq!(row[traffic_col + 2], queue.len() as f64);

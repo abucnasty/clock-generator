@@ -40,9 +40,9 @@ describe('a drop that names no lane on an either-lane belt', () => {
 
     it('is a drop edge onto lane 1 of the belt in the planner facts', async () => {
         const edges = toPlannerFacts(await utility480()).edges
-            .filter((edge): edge is InserterEdge => edge.via === 'inserter' && edge.to.startsWith('belt:3:'));
+            .filter((edge): edge is InserterEdge => edge.via === 'inserter' && edge.to.startsWith('belt:3/'));
         expect(edges).toHaveLength(4);
-        expect(new Set(edges.map(edge => edge.to))).toEqual(new Set(['belt:3:lane:1']));
+        expect(new Set(edges.map(edge => edge.to))).toEqual(new Set(['belt:3/lane:1']));
     });
 
     it('is a feeder of lane 1 of the belt where the inserters bring the items from outside the build', () => {

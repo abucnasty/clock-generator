@@ -3,7 +3,7 @@
   "job": "variants-STEEL_HUB_26_CONTAINER_OUTPUT",
   "group": "variants",
   "name": "STEEL_HUB_26_CONTAINER_OUTPUT",
-  "config_sha256": "2d2589839943ff1b620715a0994b6c52504d5f2dde1e31c6a077614a1f3f0fb3",
+  "config_sha256": "f998162b287f5288037e485dbdddcac6f888173f9d73d1c8055d39e16b04b644",
   "job_results_sha256": "6087cf14dda6106233fed9cec531c6827bcbe36faee4d2df754330146f3b7fe1",
   "selected": "takt_batches_observed_swings_1_subtick",
   "selected_windows": {

@@ -74,10 +74,6 @@ function targetAcceptsItem(target: OutputTransferTarget, item: string, config: T
 
 export function outputInserterAcceptsItem(inserter: InserterConfig, item: string, config: Topology): boolean | undefined {
     if (filtersExclude(inserter, item)) return false;
-    if (inserter.sink.type === 'belt' && inserter.sink.drop !== undefined) {
-        const belt = config.belts.find(belt => belt.id === inserter.sink.id);
-        if (belt === undefined || inserter.sink.drop.lane > belt.lanes.length) return undefined;
-    }
     return targetAcceptsItem(inserter.sink, item, config, false);
 }
 

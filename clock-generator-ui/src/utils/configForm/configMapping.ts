@@ -91,7 +91,7 @@ export function configToFormData(imported: Config, prototypeSource?: MachineForm
             type: b.type,
             ...(b.strategy !== undefined && { strategy: b.strategy }),
             ...(b.flow_direction !== undefined && { flow_direction: b.flow_direction }),
-            lanes: b.lanes as [BeltLaneFormData] | [BeltLaneFormData, BeltLaneFormData],
+            lanes: b.lanes as [BeltLaneFormData, BeltLaneFormData],
         })),
         chests: (imported.chests ?? []).map((raw): ChestFormData => {
             // a car, a tank, a cargo wagon or a rocket silo is kept as it is: the form does not edit it yet
@@ -196,8 +196,8 @@ export function formDataToConfig(form: ConfigFormData): Config {
         machines: config.machines.map(({ _prototype_source: _s, ...machine }) => { void _s; return toConfig(machine); }),
         inserters: config.inserters.map(({ _forced_always: _f, ...ins }) => {
             void _f;
-            const lanes = ins.source.type === 'belt' ? config.belts.find(belt => belt.id === ins.source.id)?.lanes.length : undefined;
-            return toConfig({ ...ins, source: withDefaultPickupType(ins.source, lanes) });
+            const listed = ins.source.type === 'belt' && config.belts.some(belt => belt.id === ins.source.id);
+            return toConfig({ ...ins, source: withDefaultPickupType(ins.source, listed) });
         }),
         belts: config.belts.map(toConfig),
         chests: config.chests.map(({ _chest_settings: memory, ...chest }) => {

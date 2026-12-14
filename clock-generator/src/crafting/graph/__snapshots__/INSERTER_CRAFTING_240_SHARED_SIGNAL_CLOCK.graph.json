@@ -48,7 +48,9 @@
     {
       "key": "belt:3/lane:2",
       "kind": "lane",
-      "ports": []
+      "ports": [
+        "belt:3/lane:2#inserter"
+      ]
     },
     {
       "key": "belt:4/lane:1",
@@ -333,6 +335,7 @@
     "belt:1/lane:2#iron-ore",
     "belt:2/lane:1#electronic-circuit",
     "belt:2/lane:2#electronic-circuit",
+    "belt:3/lane:2#inserter",
     "belt:4/lane:1#iron-ore",
     "belt:4/lane:2#iron-ore",
     "machine:2",

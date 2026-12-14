@@ -1032,13 +1032,12 @@ function extraction.extract_all_entities(entities, force)
         if #ingredients > 0 then
             local lanes = {}
             if not lane_ingredient[1] and not lane_ingredient[2] then
-                -- items only on the lines of a splitter or loader: one lane per item
+                -- items only on the lines of a splitter or loader: one lane per item (export.config_lanes makes it two)
                 for _, ingredient in ipairs(ingredients) do
                     table.insert(lanes, { ingredient = ingredient, stack_size = default_belt_stack_size })
                 end
-            elseif not lane_ingredient[1] then
-                table.insert(lanes, { ingredient = lane_ingredient[2], stack_size = lane_stack_size[2] })
             else
+                -- a transport line with no item is an empty lane
                 table.insert(lanes, { ingredient = lane_ingredient[1], stack_size = lane_stack_size[1] })
                 table.insert(lanes, { ingredient = lane_ingredient[2], stack_size = lane_stack_size[2] })
             end
@@ -1052,10 +1051,8 @@ function extraction.extract_all_entities(entities, force)
                 id = belt_id
                 -- the transport line each listed lane is; nil when the lanes are items of splitter or loader lines
                 local lane_lines = nil
-                if lane_ingredient[1] then
+                if lane_ingredient[1] or lane_ingredient[2] then
                     lane_lines = { 1, 2 }
-                elseif lane_ingredient[2] then
-                    lane_lines = { 2 }
                 end
                 ---@type BeltData
                 data = {

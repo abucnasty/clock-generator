@@ -56,22 +56,11 @@ To find the end, follow the lane downstream from the last inserter of the config
   states no rate at a lane end: the generator lets the end take as many items as the lane carries.
 - Where you cannot see what the items do, the end is unknown.
 
-## A belt with one lane stated
+## A lane with no item
 
-A belt that states one lane in `belts[].lanes` has one lane. The generator has no facts for the other lane: no
-supply rate, no lane end and no sharing. Thus only the stated lane tells if all the lanes of the belt are dead ends:
-
-- If the stated lane is a dead end, all the lanes of the belt are dead ends. Where all the input lanes of the
-  configuration are dead ends, the generator makes the clock for pickups with backpressure.
-- If the stated lane is an infinite end or an unknown end, the belt has a lane that is not a dead end.
-
-A lane end comes only to a lane that the belt states. A lane with `"ingredient": ""` is a stated lane. It carries no
-item, and its lane end is the one that it states or that of the
-other lane. A lane with a secondary setpoint (`consumption_per_second`) does not take the end of the other lane: its
-end is an infinite end.
-
-An inserter can drop items onto the two sides of a belt with one lane stated. The generator keeps the other side only
-for these items.
+Every belt in `belts[].lanes` states two lanes. A lane with `"ingredient": ""` carries no item. Its lane end is the
+one that it states or that of the other lane. A lane with a secondary setpoint (`consumption_per_second`) does not take
+the end of the other lane: its end is an infinite end.
 
 ## A side pickup takes from its near lane first
 

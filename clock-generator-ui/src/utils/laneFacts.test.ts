@@ -185,7 +185,7 @@ const lane = (ingredient: string) => ({ ingredient, stack_size: 4 });
 
 const belts: BeltFormData[] = [
     { id: 1, _uuid: 'belt-1', type: 'turbo-transport-belt', lanes: [lane('bioflux'), lane('nutrients')] },
-    { id: 2, _uuid: 'belt-2', type: 'turbo-transport-belt', lanes: [lane('bioflux')] },
+    { id: 2, _uuid: 'belt-2', type: 'turbo-transport-belt', lanes: [lane(''), lane('bioflux')] },
     { id: 3, _uuid: 'belt-3', type: 'turbo-transport-belt', lanes: [lane('bioflux'), lane('bioflux')] },
     { id: 4, _uuid: 'belt-4', type: 'turbo-transport-belt', lanes: [lane('bioflux'), lane('')] },
 ];

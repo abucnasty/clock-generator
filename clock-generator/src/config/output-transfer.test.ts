@@ -22,7 +22,7 @@ function cell(recipe = 'supercapacitor'): Config {
             { id: 1, recipe: 'processing-unit-recycling', prototype: 'recycler', crafting_speed: 1, productivity: 0, result_target: { type: 'machine', id: 2 } },
             { id: 2, recipe, prototype: 'electromagnetic-plant', crafting_speed: 1, productivity: 50 },
         ],
-        belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: 'advanced-circuit', stack_size: 1 }] }],
+        belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: 'advanced-circuit', stack_size: 1 }, { ingredient: 'advanced-circuit', stack_size: 1 }] }],
         chests: [{ id: 1, type: 'infinity-chest', remove_unfiltered_items: true }],
         inserters: [{ source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1 }, filters: ['advanced-circuit'] }],
     }) as Config;
@@ -58,7 +58,7 @@ describe('derived output transfers', () => {
         expect(missingResults(config)).toEqual(['advanced-circuit']);
     });
     it('preserves legacy output belt removal even when its supply lanes name other items', () => {
-        const config = cell(); config.belts[0].lanes[0].ingredient = 'iron-plate';
+        const config = cell(); config.belts[0].lanes.forEach(lane => { lane.ingredient = 'iron-plate'; });
         expect(sourceOf(config).results[1].coverage).toBe('covered');
         expect(missingResults(config)).toEqual([]);
         config.inserters[0].sink.id = 99;
@@ -112,12 +112,14 @@ describe('derived output transfers', () => {
         expect(deriveOutputTransfers(config).at(-1)).toEqual({ source: { type: 'drill', id: 7 }, physical_target: { type: 'chest', id: 1 },
             mechanism: 'mining-drop', status: 'known', results: [{ item_name: 'iron-ore', direct: 'accepted', inserters: [], coverage: 'covered' }] });
     });
-    it('invalidates live coverage after a belt drop lane or wagon quality changes acceptance', () => {
+    it('keeps coverage for a drop onto the empty lane, and invalidates it after a wagon quality changes acceptance', () => {
         const config = cell(), validate = createInserterCoverageValidator();
+        // lane 2 is empty: a belt takes any item, so a drop there still carries the circuits away
+        config.belts[0].lanes[1] = { ingredient: '', stack_size: 1 };
         const missing = () => validate(config).filter(issue => issue.machine_id === 1 && issue.kind === 'missing_output_inserter').map(issue => issue.item_name);
         expect(missing()).toEqual([]);
         config.inserters[0].sink = { type: 'belt', id: 1, drop: { lane: 2, position: 0 } };
-        expect(missing()).toEqual(['advanced-circuit']);
+        expect(missing()).toEqual([]);
         config.machines[0].result_target = { type: 'chest', id: 1 }; config.inserters = [];
         const slots = FactorioDataService.containerSlots('cargo-wagon', 'normal');
         config.chests = [{ id: 1, type: 'cargo-wagon', quality: 'normal', slot_filters: Array.from({ length: slots }, (_, index) => ({ slot: index + 1, blocked: true })) }];

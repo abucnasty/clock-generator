@@ -109,7 +109,9 @@ pub struct ChestConfig {
 #[derive(Deserialize, Clone, Copy)]
 #[serde(deny_unknown_fields)]
 pub struct DropSpot {
-    pub lane: u8,
+    /// The lane by its place in the belt's lanes, 1 or 2; none for an either-lane drop (the belt lists the item on lane
+    /// 1 and leaves lane 2 empty, `either_lane_rules`), which lands on lane 1's traffic
+    pub lane: Option<u8>,
     pub position: f64,
     /// Downstream edge of a straight last tile, in the same lane coordinates as the drop position
     pub front_end_position: Option<f64>,

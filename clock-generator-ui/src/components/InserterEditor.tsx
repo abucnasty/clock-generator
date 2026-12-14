@@ -73,7 +73,7 @@ export const InserterEditor = memo(function InserterEditor({ value, label, layou
         return { ...option, ingredientIcons: items.length ? items : undefined,
             sublabel: items.length ? items.map(itemLabel).join(', ') : 'No items inferred' };
     };
-    const dropNote = value.sink.drop && `Drop: lane ${value.sink.drop.lane}, position ${value.sink.drop.position}. ${DROP_ROUTE_READ_ONLY}`;
+    const dropNote = value.sink.drop && `Drop: ${value.sink.drop.lane === undefined ? 'either lane' : `lane ${value.sink.drop.lane}`}, position ${value.sink.drop.position}. ${DROP_ROUTE_READ_ONLY}`;
     const picker = (side: 'source' | 'sink', name: string) => (
         <EntitySelector label={name} ariaLabel={`${name}, ${label}`} options={ownOptions}
             compactValue={workbench}

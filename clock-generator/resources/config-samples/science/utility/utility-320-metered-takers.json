@@ -672,6 +672,10 @@
         {
           "ingredient": "utility-science-pack",
           "stack_size": 4
+        },
+        {
+          "ingredient": "utility-science-pack",
+          "stack_size": 4
         }
       ]
     },

@@ -111,7 +111,3 @@ export const changeMachineName = (owner: string) => `Change machine, ${owner}`;
 /** The name of the target's recipe field */
 export const TARGET_RECIPE_NAME = 'Recipe, Setpoint';
 
-/** The name of the second lane's delete button, "Delete lane 2 of Belt 1" */
-export function deleteLaneName(beltLabel: string, lane: number): string {
-    return `Delete lane ${lane} of ${beltLabel}`;
-}

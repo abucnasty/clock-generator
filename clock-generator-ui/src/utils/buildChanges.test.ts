@@ -66,7 +66,7 @@ describe('buildChangesOf', () => {
             ['names the belt as well where something else of it changed', (config) => endOf(0, 0, 'dead_end')(edits.updateBelt(config, 0, { type: 'fast-transport-belt' })),
                 twoLanes(form()), ['Belt 1', 'Lane end of the iron gear wheel lane (not stated → Dead end)']],
             ['names the belt of a lane whose item is on another lane too', endOf(1, 0, 'dead_end'),
-                edits.updateBelt(edits.addBelt(twoLanes(form())), 1, { lanes: [{ ingredient: 'iron-plate', stack_size: 4 }] as Lanes }),
+                edits.updateBelt(edits.addBelt(twoLanes(form())), 1, { lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] as Lanes }),
                 ['Lane end of the iron plate lane of Belt 2 (not stated → Dead end)']],
         ];
         for (const [, edit, base, expected] of cases) {

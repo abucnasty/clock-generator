@@ -13,7 +13,7 @@ function laneConfig(supply_rate: number, items_per_second = 1, copies = 3): Conf
             { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, position: { x: 0.5, y: 0.5 } },
             { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16, position: { x: 1.5, y: -4 } },
         ],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4, supply_rate, lane_end: { kind: "dead_end" } }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4, supply_rate, lane_end: { kind: "dead_end" } }, { ingredient: "", stack_size: 4 }] }],
         chests: [{ type: "buffer-chest", id: 1, storage_size: 48, item_filter: "iron-gear-wheel" }],
     }) as Config;
 }

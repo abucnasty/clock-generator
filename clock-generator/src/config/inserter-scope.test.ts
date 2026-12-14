@@ -26,7 +26,7 @@ const base = () => ({
         { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16 },
         { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16 },
     ],
-    belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }] }],
+    belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 4 }] }],
     chests: [{ id: 1, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
 });
 /** The base build with the given fields set on its belt-fed inserter (1) or its machine-to-chest inserter (2) */
@@ -41,7 +41,7 @@ const chestFed = (fields: object): Config => ConfigSchema.parse({
         { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, ...fields },
         { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, stack_size: 16, ...fields },
     ],
-    belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 4 }] }],
+    belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 4 }, { ingredient: "iron-gear-wheel", stack_size: 4 }] }],
     chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: "iron-plate", request_count: 100 }] }],
 });
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };
@@ -162,7 +162,7 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
     it("is refused for what the game recordings do not hold, one reason each", () => {
         const told = (config: Config) => refusedAs(cellOf(config, config.inserters[0]));
         // quality and belt stack: an item on one lane was recorded with normal and legendary inserters only; no belt stack of 8
-        expect(told(fed({ quality: "epic" }, [lane("iron-plate")]))).toEqual(["not recorded", expect.stringContaining("an epic stack-inserter (hand 16, belt stack 4, turbo-transport-belt) is not supported yet: this combination is not in the game recordings")]);
+        expect(told(fed({ quality: "epic" }, [lane("iron-plate"), lane("", 4, null)]))).toEqual(["not recorded", expect.stringContaining("an epic stack-inserter (hand 16, belt stack 4, turbo-transport-belt) is not supported yet: this combination is not in the game recordings")]);
         expect(told(fed({ prototype: "fast-inserter" }, [lane("iron-plate", 8), lane("iron-plate", 8)]))).toEqual(["not recorded", expect.stringContaining("(no belt stack of 8). The nearest supported combination: a legendary fast-inserter with hand 4 on belt stack 4 of a turbo-transport-belt")]);
         // layout: only a straight belt and the two sides of an underground belt
         expect(told(fed({ prototype: "bulk-inserter", source: { type: "belt", id: 1, pickup_layout: "front-exit", pickup_length: 0.5 } }))).toEqual(
@@ -375,8 +375,8 @@ describe("a belt pickup that drops where a belt pickup cannot", () => {
             ],
             belts: [
                 ...config.belts,
-                { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: "steel-plate", stack_size: 4 }] },
-                { id: 3, type: "turbo-transport-belt", lanes: [{ ingredient: "stone", stack_size: 4 }] },
+                { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: "steel-plate", stack_size: 4 }, { ingredient: "", stack_size: 4 }] },
+                { id: 3, type: "turbo-transport-belt", lanes: [{ ingredient: "stone", stack_size: 4 }, { ingredient: "", stack_size: 4 }] },
             ],
             chests: [
                 ...config.chests,
@@ -477,7 +477,7 @@ describe("a belt pickup that drops where a belt pickup cannot", () => {
 
     it("leaves one that carries nothing alone: its chest takes none of the belt's items, or its filters leave them out", () => {
         const config = beltIntoChests();
-        const none = ConfigSchema.parse({ ...config, belts: config.belts.map(belt => belt.id === 2 ? { ...belt, lanes: [{ ingredient: "copper-plate", stack_size: 4 }] } : belt) });
+        const none = ConfigSchema.parse({ ...config, belts: config.belts.map(belt => belt.id === 2 ? { ...belt, lanes: [{ ingredient: "copper-plate", stack_size: 4 }, { ingredient: "", stack_size: 4 }] } : belt) });
         expect(insertersScopeProblem(none)).toMatch(/^Inserter 5 takes from Belt 3 /);
         const filtered = ConfigSchema.parse({ ...config, inserters: config.inserters.map(inserter => inserter.id === 5 ? { ...inserter, filters: ["iron-plate"] } : inserter) });
         expect(insertersScopeProblem(filtered)).toMatch(/^Inserter 3 takes from Belt 2 /);
@@ -1512,7 +1512,7 @@ describe("a belt pickup into a chest", () => {
     });
 
     describe("keeps a belt onto a belt refused", () => {
-        const belt = (id: number) => ({ id, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4 }] });
+        const belt = (id: number) => ({ id, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4 }, { ingredient: "", stack_size: 4 }] });
         const ontoBelt = (id: number, from: number, to: number) => ({ id, source: { type: "belt", id: from }, sink: { type: "belt", id: to }, stack_size: 16 });
         const steel = steel48;
 
@@ -1552,7 +1552,7 @@ describe("a belt pickup into rocket cargo", () => {
     const silo = (quality: "normal" | "uncommon" | "rare", items: string[], filters?: string[], pickup_layout = "side-straight") => ConfigSchema.parse({
         setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
         machines: [],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: items.map(item => lane(item, 4, "dead_end")) }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [...items.map(item => lane(item, 4, "dead_end")), ...(items.length < 2 ? [lane("", 4, null)] : [])] }],
         chests: [{ id: 3, type: "rocket-silo", recipe_quality: quality }],
         inserters: [{ id: 7, source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout },
             sink: { type: "chest", id: 3 }, filters, prototype: "stack-inserter", quality: "legendary", stack_size: 16 }],

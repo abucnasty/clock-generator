@@ -1,12 +1,11 @@
-import { Close, Delete } from '@mui/icons-material';
-import { Box, Button, IconButton, InputAdornment, TextField, Tooltip, Typography } from '@mui/material';
+import { Box, InputAdornment, TextField, Tooltip, Typography } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import { useMemo, type ReactNode } from 'react';
 import type { ChestType } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
 import { BELT_FORM_DEFAULT_STACK_SIZE, BELT_STRATEGIES, LANE_CONSUMPTION_TOOLTIP, beltStrategyUpdate, isBufferChest, isContainerChest, isInfinityChest, laneFieldUpdate,
     type BeltFormData, type BeltLaneFormData, type BeltStrategyFormValue, type ChestFormData, type MachineFormData } from '../hooks/useConfigForm';
-import { SELECT_NAMES, deleteLaneName } from '../utils/a11yLabels';
+import { SELECT_NAMES } from '../utils/a11yLabels';
 import { entityLabel } from '../utils/entityLabel';
 import { MACHINE_QUALITIES } from '../utils/machinePrototype';
 import { FactorioIcon } from './FactorioIcon';
@@ -100,17 +99,11 @@ export function BeltLaneFields({ belt, itemNames, readOnly, onChange, dialog = f
         lanes[index] = laneFieldUpdate(lanes[index], field, value);
         onChange({ lanes });
     };
-    const add = () => onChange({ lanes: [belt.lanes[0], { ingredient: '', stack_size: BELT_FORM_DEFAULT_STACK_SIZE }] });
-    const remove = () => onChange({ lanes: [belt.lanes[0]] });
-    const addButton = !readOnly && belt.lanes.length < 2 && <Button size="small" color="inherit" onClick={add}>
-        {dialog ? 'Add Second Lane' : 'Add Lane'}
-    </Button>;
     const factSx = { flex: '1 1 140px', minWidth: 'min(140px, 100%)' };
     return <Box sx={{ minWidth: 0 }}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', mb: dialog ? 2 : 1.5 }}>
             <FlowDirectionField value={belt.flow_direction} ownerName={entityLabel('belt', belt.id)} sx={{ flex: '1 1 240px', minWidth: 'min(240px, 100%)' }}
                 onChange={flow_direction => onChange({ flow_direction })} />
-            {!dialog && addButton}
         </Box>
         {belt.lanes.map((lane, index) => {
             const fact = facts?.of(belt.id, index + 1 as 1 | 2);
@@ -124,10 +117,10 @@ export function BeltLaneFields({ belt, itemNames, readOnly, onChange, dialog = f
             const sharingShown = (copies > 1 && engine !== undefined) || lane.sharing !== undefined;
             return <Box key={index} sx={dialog
                 ? { display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center', mb: 2 }
-                : { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 28px', gap: 1, alignItems: 'start', mb: 1, minWidth: 0 }}>
+                : { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1, alignItems: 'start', mb: 1, minWidth: 0 }}>
                 <Box sx={dialog ? { display: 'contents' } : { display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'flex-start', minWidth: 0 }}>
                 <Typography variant="body2" sx={{ width: dialog ? 56 : 60, flexShrink: 0, pt: dialog ? 0 : 1 }}>Lane {index + 1}:</Typography>
-                {readOnly ? <Typography variant="body2" sx={{ overflowWrap: 'anywhere', pt: dialog ? 0 : 1, flex: '1 1 100%' }}>Ingredient: {itemLabel(lane.ingredient)}. Stack size: {lane.stack_size} (read-only).</Typography> : <>
+                {readOnly ? <Typography variant="body2" sx={{ overflowWrap: 'anywhere', pt: dialog ? 0 : 1, flex: '1 1 100%' }}>{lane.ingredient ? `Ingredient: ${itemLabel(lane.ingredient)}` : 'No item'}. Stack size: {lane.stack_size} (read-only).</Typography> : <>
                     {dialog && <ItemSelector value={lane.ingredient || null} options={ingredientChoices} label="Ingredient" freeSolo qualifiedChoicesOnly
                         onChange={value => updateLane(index, 'ingredient', value || '')} sx={{ flex: '1 1 200px', minWidth: 'min(200px, 100%)' }} />}
                     <NumberField label="Stack size" value={lane.stack_size} min={1} size="small"
@@ -145,12 +138,8 @@ export function BeltLaneFields({ belt, itemNames, readOnly, onChange, dialog = f
                         onValueChange={value => updateLane(index, 'consumption_per_second', value && value > 0 ? value : undefined)} sx={{ width: 120 }} />
                 </Box></Tooltip>}
                 </Box>
-                {!readOnly && belt.lanes.length > 1 && index === 1 ? <IconButton size="small" onClick={remove} color="error"
-                    aria-label={dialog ? 'Remove lane' : deleteLaneName(entityLabel('belt', belt.id), index + 1)}>{dialog ? <Close fontSize="small" /> : <Delete fontSize="small" />}</IconButton>
-                    : (dialog || !readOnly && belt.lanes.length > 1) && <Box sx={{ width: 28, flexShrink: 0 }} />}
             </Box>;
         })}
-        {dialog && addButton}
     </Box>;
 }
 

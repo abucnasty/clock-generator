@@ -50,7 +50,7 @@ const bigBuild = (): Config => ({
         },
         { source: { type: 'machine', id: 2 }, sink: { type: 'machine', id: 1 }, stack_size: 12, overrides: { enable_control: { mode: 'CLOCKED', ranges: [{ start: 10, end: 90 }], window_cycle_ticks: 600 } } },
     ],
-    belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }] }],
+    belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] }],
     chests: [
         { type: 'buffer-chest', id: 1, storage_size: 2, item_filter: 'electronic-circuit' },
         { type: 'infinity-chest', id: 2, item_filter: [{ item_name: 'copper-plate', request_count: 100 }] },
@@ -231,11 +231,12 @@ describe('shared builds through the real file and worker boundary', () => {
         ];
         // what leaves the end of an export lane is its consumption: it states no lane end beside it
         const exportLane = { ingredient: 'iron-plate', stack_size: 4, consumption_per_second: 5, sharing: 'shared' };
+        const secondLane = { ingredient: 'iron-plate', stack_size: 4, sharing: 'shared' };
         const build = smallBuild();
         const config = { ...build, inserters: [{ source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 16 }, ...build.inserters],
             belts: [
                 { id: 1, type: 'turbo-transport-belt', flow_direction: 12, lanes },
-                { id: 2, type: 'turbo-transport-belt', strategy: 'export', lanes: [exportLane] },
+                { id: 2, type: 'turbo-transport-belt', strategy: 'export', lanes: [exportLane, secondLane] },
             ] } as unknown as Config;
         /** The form of a link as the site opens it: decoded, read as a file, checked against the config schema at the worker boundary */
         const open = async (link: { version: string; data: string }) => {
@@ -256,7 +257,7 @@ describe('shared builds through the real file and worker boundary', () => {
         const reopened = formDataToConfig(await open(await linkTo(formDataToConfig(saved!), 'Lanes')));
         const { consumption_per_second: _c, ...normalLane } = exportLane;
         void _c;
-        expect(reopened.belts.map(belt => belt.lanes)).toEqual([lanes, [normalLane]]);
+        expect(reopened.belts.map(belt => belt.lanes)).toEqual([lanes, [normalLane, secondLane]]);
         expect(reopened.belts.map(belt => belt.flow_direction)).toEqual([12, undefined]);
         expect(reopened.machines.every(machine => machine.crafting_speed === 3)).toBe(true);
     });

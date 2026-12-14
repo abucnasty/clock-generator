@@ -47,38 +47,47 @@ function pickupOf(config: Config) {
 }
 
 describe("a belt that states one lane", () => {
-    it("has one lane: its lane facts hold no fact for the lane it does not state", () => {
+    it("is refused: every belt states two lanes", () => {
+        expect(() => configOf([iron()])).toThrow();
+    });
+});
+
+describe("a belt with an item on one lane and an empty lane", () => {
+    const empty = (fields: Partial<Lane> = {}): Lane => ({ ingredient: "", stack_size: 1, ...fields });
+    const one = (first: Lane, backed?: boolean) => configOf([first, empty()], backed);
+
+    it("holds a fact for each of its two lanes", () => {
         for (const backed of [true, false, undefined]) {
-            const facts = laneFactsOfConfig(configOf([iron()], backed));
-            expect(facts.lanesOf(1)).toHaveLength(1);
-            expect(() => facts.of(1, 2)).toThrow("Lane 2 of belt 1 is not in the config");
+            expect(laneFactsOfConfig(one(iron(), backed)).lanesOf(1)).toHaveLength(2);
         }
     });
 
     it("is backed up where its lane is a dead end, stated on the lane, stated for the whole build or by its role, and gets a clock for backed-up belts", () => {
-        // a lane an inserter takes from that states no end is an input lane: a dead end
-        for (const config of [configOf([iron({ lane_end: { kind: "dead_end" } })]), configOf([iron()], true), configOf([iron()])]) {
+        // a lane an inserter takes from that states no end is an input lane: a dead end; the empty lane has the end of the other lane
+        for (const config of [one(iron({ lane_end: { kind: "dead_end" } })), one(iron(), true), one(iron())]) {
             expect(inputLanesAreDeadEnds(config)).toBe(true);
             expect(clockBelt(config)).toEqual({ kind: "backed_up" });
-            expect(pickupOf(config)).toEqual({ lane_ends: ["dead_end"], has_backpressure: true, hand_ticks: true });
+            expect(pickupOf(config)).toEqual({ lane_ends: ["dead_end", "dead_end"], has_backpressure: true, hand_ticks: true });
         }
     });
 
     it("moves where its lane is an infinite end, stated on the lane or for the whole build", () => {
-        for (const config of [configOf([iron()], false), configOf([iron({ lane_end: { kind: "infinite" } })])]) {
+        for (const config of [one(iron(), false), one(iron({ lane_end: { kind: "infinite" } }))]) {
             expect(inputLanesAreDeadEnds(config)).toBe(false);
             expect(clockBelt(config)).toEqual({ kind: "moving" });
-            expect(pickupOf(config)).toEqual({ lane_ends: ["infinite"], has_backpressure: false, hand_ticks: false });
+            expect(pickupOf(config)).toEqual({ lane_ends: ["infinite", "infinite"], has_backpressure: false, hand_ticks: false });
         }
     });
 
-    it("moves where its lane states an infinite end and the config's belts are backed up: no dead end comes from the lane it does not state", () => {
-        const config = configOf([iron({ lane_end: { kind: "infinite" } })], true);
+    it("moves where its lane states an infinite end and the config's belts are backed up, its empty lane taking the dead end of the build", () => {
+        const config = one(iron({ lane_end: { kind: "infinite" } }), true);
         expect(inputLanesAreDeadEnds(config)).toBe(false);
         expect(clockBelt(config)).toEqual({ kind: "moving" });
-        expect(pickupOf(config)).toEqual({ lane_ends: ["infinite"], has_backpressure: false, hand_ticks: false });
-        // a pickup with no dead end is a moving pickup, so its starts are varied
-        expect([...movingPickupPhaseStarts(config)].length).toBeGreaterThan(0);
+        expect(pickupOf(config)).toEqual({ lane_ends: ["infinite", "dead_end"], has_backpressure: false, hand_ticks: false });
+        // a pickup with a dead-end lane gets no varied starts; an empty lane that states an infinite end keeps them
+        expect([...movingPickupPhaseStarts(config)]).toHaveLength(0);
+        const both_moving = configOf([iron({ lane_end: { kind: "infinite" } }), empty({ lane_end: { kind: "infinite" } })], true);
+        expect([...movingPickupPhaseStarts(both_moving)].length).toBeGreaterThan(0);
     });
 });
 

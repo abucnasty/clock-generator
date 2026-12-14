@@ -93,7 +93,7 @@ it.each([
 });
 
 it('retains a configured fuel input from source facts even when the machine form has no fuel field', () => {
-    showRoutes({ build: build({ machines: [machine(1, { recipe: 'smelt' })], belts: [belt(2, { lanes: [lane('fuel')] })], inserters: [into(7, BELT_2)] }) });
+    showRoutes({ build: build({ machines: [machine(1, { recipe: 'smelt' })], belts: [belt(2, { lanes: [lane('fuel'), lane('')] })], inserters: [into(7, BELT_2)] }) });
     expect(input('Fuel').getByText('From Belt 2')).toBeDefined();
 });
 

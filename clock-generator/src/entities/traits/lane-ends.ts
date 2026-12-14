@@ -10,8 +10,8 @@ import type { LaneFactsOfBuild } from "./lane-facts";
 /**
  * Whether every input lane is a dead end, by the ends its lane facts give, for a reader that has no lane of its own, such
  * as a label about the whole build. The lanes read are those whose role (lane-role.ts) is input or buffer: an output lane,
- * or a lane with no role, on a belt an inserter takes from does not count. A belt that states one lane has one lane. A
- * build with no input or buffer lane answers no.
+ * or a lane with no role, on a belt an inserter takes from does not count. A build with no input or buffer lane answers
+ * no.
  */
 export function everyInputLaneIsDeadEnd(config: Pick<Config, "belts">, facts: Pick<LaneFactsOfBuild, "lanesOf">): boolean {
     const lanes = config.belts.flatMap(belt => facts.lanesOf(belt.id)).filter(lane => lane.role === "input" || lane.role === "buffer");

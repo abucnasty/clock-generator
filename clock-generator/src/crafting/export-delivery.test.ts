@@ -20,7 +20,7 @@ const SMALL_BUILD = JSON.stringify({
             { ingredient: "copper-cable", stack_size: 4, consumption_per_second: 3 },
             { ingredient: "copper-cable", stack_size: 4, consumption_per_second: 3 },
         ] },
-        { id: 3, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 4 }] },
+        { id: 3, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 4 }, { ingredient: "iron-gear-wheel", stack_size: 4 }] },
     ],
     inserters: [
         { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, filters: ["iron-plate"] },

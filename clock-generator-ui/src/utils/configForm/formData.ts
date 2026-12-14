@@ -120,7 +120,7 @@ export interface BeltFormData {
     strategy?: BeltStrategyFormValue;
     /** The way the items on both lanes move along the copies; left out where the config states none */
     flow_direction?: Config['belts'][number]['flow_direction'];
-    lanes: [BeltLaneFormData] | [BeltLaneFormData, BeltLaneFormData];
+    lanes: [BeltLaneFormData, BeltLaneFormData];
 }
 
 export const BELT_FORM_DEFAULT_TYPE = 'turbo-transport-belt';

@@ -351,10 +351,10 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             let ticks_per_tile = 480.0 / b.speed;
             match a.drop_spot {
                 Some(spot) => {
-                    let lane = &mut parts[bi][spot.lane as usize - 1];
+                    let lane = &mut parts[bi][spot.lane.map_or(0, |l| l as usize - 1)];
                     if let Some(end) = spot.front_end_position {
                         if lane.front_end_position.is_some_and(|previous| previous != end) {
-                            return Err(format!("Lane {} of belt {} has conflicting front end positions", spot.lane, a.sink.1));
+                            return Err(format!("Lane {} of belt {} has conflicting front end positions", spot.lane.unwrap_or(1), a.sink.1));
                         }
                         lane.front_end_position = Some(end);
                     }
@@ -826,7 +826,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 let ticks_per_tile = 480.0 / belts[bi].1.speed;
                 match a.drop_spot {
                     Some(spot) => {
-                        let lane = belt_states[bi].lanes[spot.lane as usize - 1];
+                        let lane = belt_states[bi].lanes[spot.lane.map_or(0, |l| l as usize - 1)];
                         Drop::Belt { belt: bi, lanes: vec![lane], traffics: vec![shared_of[lane]], spot_ticks: ticks_per_tile * spot.position, at_spot: true, max_stack: a.max_belt_stack }
                     }
                     None => Drop::Belt {

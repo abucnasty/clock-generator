@@ -853,12 +853,15 @@ function assemble(
             const length = pickup?.pickup_length.value ?? null;
             let refusal: PickupRefusal | null = pickup?.supply_problem.value ?? pickup?.problem.value ?? null;
             if (length === null || layout === null || entity_type === undefined) refusal ??= "unsupported";
-            const physicalLines = ids.belts.find(belt => belt.id === i.source.id)?.lane_lines ?? null;
+            const sourceBelt = ids.belts.find(belt => belt.id === i.source.id);
+            const physicalLines = sourceBelt?.lane_lines ?? null;
             const lines = layout?.startsWith("bend-") ? physicalLines : null;
             const legacy_bend = layout === "bend-right-upstream" && !e.mirror;
             const mapped_bend = layout?.startsWith("bend-") && !legacy_bend;
-            // The unmirrored right upstream control has no record for a belt configured with only physical line 2.
-            if ((legacy_bend && lines?.[0] === 2)
+            // The unmirrored right upstream control has no record for a belt with an item on physical line 2 only.
+            const line2Only = lines !== null && sourceBelt !== undefined && sourceBelt.lanes[lines.indexOf(1)]?.ingredient === ""
+                && (sourceBelt.lanes[lines.indexOf(2)]?.ingredient ?? "") !== "";
+            if ((legacy_bend && line2Only)
                 || (mapped_bend && (lines === null || e.name !== "stack-inserter" || e.quality !== "legendary"))) {
                 refusal ??= "bend";
                 layout = null;

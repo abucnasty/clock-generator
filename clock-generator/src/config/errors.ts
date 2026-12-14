@@ -209,7 +209,7 @@ export type InserterFixOption =
     | { type: 'existing_connection'; endpoint_type: 'machine' | 'belt' | 'chest'; endpoint_id: number; item_name: string }
     | { type: 'review_filters'; inserter_id: number; item_name: string }
     | { type: 'machine_to_machine'; source_machine_id: number; item_name: string }
-    | { type: 'add_lane_to_existing_belt'; belt_id: number; item_name: string }
+    | { type: 'fill_empty_lane'; belt_id: number; item_name: string }
     | { type: 'new_belt'; item_name: string }
     | { type: 'infinity_chest'; item_name: string };
 

@@ -13,7 +13,7 @@ import { belt, feasibilityOfConfig, infinityChest, inserter, lane, withTarget } 
 const gears: Config = {
     setpoint: { item: "iron-gear-wheel", items_per_second: 960, copies: 11 },
     machines: [{ id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1000 }],
-    belts: [belt(2, [lane("iron-gear-wheel")])],
+    belts: [belt(2, [lane("iron-gear-wheel"), lane("iron-gear-wheel")])],
     chests: [infinityChest(1, ["iron-plate"])],
     inserters: [
         inserter(1, { type: "chest", id: 1 }, { type: "machine", id: 1 }),

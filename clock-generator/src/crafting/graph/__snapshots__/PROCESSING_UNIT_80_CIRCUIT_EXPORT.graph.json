@@ -62,7 +62,9 @@
     {
       "key": "belt:3/lane:2",
       "kind": "lane",
-      "ports": []
+      "ports": [
+        "belt:3/lane:2#processing-unit"
+      ]
     },
     {
       "key": "belt:4/lane:1",
@@ -74,7 +76,9 @@
     {
       "key": "belt:4/lane:2",
       "kind": "lane",
-      "ports": []
+      "ports": [
+        "belt:4/lane:2#processing-unit"
+      ]
     },
     {
       "key": "machine:1",
@@ -618,6 +622,8 @@
     "belt:5/lane:1#plastic-bar",
     "belt:5/lane:2#plastic-bar",
     "belt:2/lane:2#electronic-circuit",
+    "belt:3/lane:2#processing-unit",
+    "belt:4/lane:2#processing-unit",
     "machine:1",
     "machine:8",
     "machine:5",

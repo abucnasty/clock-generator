@@ -198,6 +198,13 @@
           "lane_end": {
             "kind": "infinite"
           }
+        },
+        {
+          "ingredient": "military-science-pack",
+          "stack_size": 4,
+          "lane_end": {
+            "kind": "infinite"
+          }
         }
       ]
     },
@@ -205,6 +212,13 @@
       "id": 2,
       "type": "turbo-transport-belt",
       "lanes": [
+        {
+          "ingredient": "military-science-pack",
+          "stack_size": 4,
+          "lane_end": {
+            "kind": "infinite"
+          }
+        },
         {
           "ingredient": "military-science-pack",
           "stack_size": 4,

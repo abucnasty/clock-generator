@@ -608,7 +608,7 @@ function engineLane(bonuses: Bonuses): unknown {
     const build = {
         machines: [],
         inserters: [],
-        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 2 }] }],
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 2 }, { ingredient: '', stack_size: 2 }] }],
     };
     const base = { machines: [], drills: [], silos: [], inserters: [], belts: [{ id: 1 }] };
     const result = applyResearch(asBuild(build), base, { profile: 'P', template: null, bonuses }, DATA);

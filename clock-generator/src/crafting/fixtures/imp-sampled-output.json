@@ -170,7 +170,6 @@
           "type": "belt",
           "id": 2,
           "drop": {
-            "lane": 1,
             "position": -286.199219
           }
         },
@@ -293,6 +292,10 @@
           {
             "ingredient": "sulfur",
             "stack_size": 4
+          },
+          {
+            "ingredient": "",
+            "stack_size": 4
           }
         ]
       },
@@ -303,6 +306,10 @@
           {
             "ingredient": "chemical-science-pack",
             "stack_size": 4
+          },
+          {
+            "ingredient": "",
+            "stack_size": 4
           }
         ]
       },
@@ -312,6 +319,10 @@
         "lanes": [
           {
             "ingredient": "coal",
+            "stack_size": 4
+          },
+          {
+            "ingredient": "",
             "stack_size": 4
           }
         ]

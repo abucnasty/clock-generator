@@ -330,6 +330,8 @@ function numbered(world: BuildWorld, entities: readonly BlueprintEntityRead[], g
     const pieceType = (n: number): string | null => world.entity(n)?.prototype ?? null;
 
     const lines: BeltLine[] = [...geometry.lines].sort((a, b) => a.first - b.first);
+    // the belt pieces an inserter picks up from
+    const pickedPieces = new Set(geometry.ends.flatMap((end) => end.source?.target === "belt" ? [end.source.entity_number] : []));
     const belts: BeltId[] = [];
     const lineIds: LineId[] = [];
     for (const line of lines) {
@@ -385,13 +387,14 @@ function numbered(world: BuildWorld, entities: readonly BlueprintEntityRead[], g
         let lanes: BeltLane[];
         let laneLines: (1 | 2)[] | null;
         if (lane1 === null && lane2 === null) {
-            lanes = items.map((ingredient) => ({ ingredient }));
+            // the lanes are not known (items seen on splitter or loader pieces only): two items one a lane; one item on
+            // both lanes, or on lane 1 beside an empty lane 2 where an inserter picks up from the line (it would pick it
+            // up from both lanes otherwise); three or more items one a lane, which the schema refuses
+            const picked = line.pieces.some((piece) => pickedPieces.has(piece));
+            lanes = items.length === 1 ? [{ ingredient: items[0] }, { ingredient: picked ? "" : items[0] }] : items.map((ingredient) => ({ ingredient }));
             laneLines = null;
-        } else if (lane1 === null) {
-            lanes = [{ ingredient: lane2 as string }];
-            laneLines = [2];
         } else {
-            lanes = [{ ingredient: lane1 }, { ingredient: lane2 ?? "" }];
+            lanes = [{ ingredient: lane1 ?? "" }, { ingredient: lane2 ?? "" }];
             laneLines = [1, 2];
         }
         const belt: BeltId = { id: belts.length + 1, signature, lines: [line.first], first_line: line.first, items, lanes, lane_lines: laneLines };

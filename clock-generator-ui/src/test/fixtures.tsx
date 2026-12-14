@@ -25,9 +25,9 @@ export const machine = (id = 1, fields: Partial<MachineFormData> = {}): MachineF
 export const inserter = (id = 1, fields: Partial<InserterFormData> = {}): InserterFormData =>
     ({ id, _uuid: `inserter-${id}`, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, ...fields });
 
-/** A turbo belt of iron plates on its one lane */
+/** A turbo belt of iron plates on lane 1, lane 2 empty */
 export const belt = (id = 1, fields: Partial<BeltFormData> = {}): BeltFormData =>
-    ({ id, _uuid: `belt-${id}`, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }], ...fields });
+    ({ id, _uuid: `belt-${id}`, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }], ...fields });
 
 export const bufferChest = (id = 1, fields: Partial<BufferChestFormData> = {}): BufferChestFormData =>
     ({ id, _uuid: `chest-${id}`, type: ChestType.BUFFER_CHEST, storage_size: 48, item_filter: '', ...fields });

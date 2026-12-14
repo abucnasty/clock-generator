@@ -31,7 +31,7 @@ function build(type: 'car' | 'tank' | 'cargo-wagon' | 'rocket-silo' = 'rocket-si
             { id: 1, recipe: 'lithium', crafting_speed: 1, productivity: 0 },
             { id: 2, recipe: 'lithium-plate', crafting_speed: 1, productivity: 0 },
         ],
-        belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: 'copper-plate', stack_size: 1 }] }],
+        belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: 'copper-plate', stack_size: 1 }, { ingredient: '', stack_size: 1 }] }],
         chests: [{ id: 1, type }],
         inserters: [
             { id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } },

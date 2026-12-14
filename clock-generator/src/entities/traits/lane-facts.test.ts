@@ -22,14 +22,13 @@ function configOf(parts: Parts): Config {
 
 const belts: Config["belts"] = [
     { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4 }, { ingredient: "copper-plate", stack_size: 2 }] },
-    { id: 2, type: "transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 1 }] },
+    { id: 2, type: "transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 1 }, { ingredient: "iron-gear-wheel", stack_size: 1 }] },
 ];
 
 const machines = [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }];
 const take = (id: number, belt: number) => ({ id, source: { type: "belt" as const, id: belt }, sink: { type: "machine" as const, id: 1 } });
 const put = (id: number, belt: number) => ({ id, source: { type: "machine" as const, id: 1 }, sink: { type: "belt" as const, id: belt } });
-// belt 2 states one lane, so it has one lane
-const every_lane = [[1, 1], [1, 2], [2, 1]] as const;
+const every_lane = [[1, 1], [1, 2], [2, 1], [2, 2]] as const;
 /** No lane has a role: the config has no inserter */
 const no_roles = { of: () => null };
 /** `config` with a dead end (backed up) or an infinite end on each lane that states no end and no consumption */
@@ -129,19 +128,14 @@ describe("the lane facts a config states", () => {
         }
     });
 
-    it("holds no fact of the side a belt that states one lane does not state, whatever the other lanes state", () => {
+    it("is never asked of a belt that states one lane: the config refuses it", () => {
         const one_lane = { id: 2, type: "transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 1, lane_end: { kind: "dead_end" } }] };
-        for (const backed of [true, false]) {
-            const facts = laneFactsOfConfig(ended(configOf({ belts: [belts[0], one_lane] as Config["belts"] }), backed));
-            expect(facts.lanesOf(2).map(lane => lane.lane_end)).toEqual([{ kind: "dead_end" }]);
-            expect(() => facts.of(2, 2)).toThrow("Lane 2 of belt 2 is not in the config");
-            expect(facts.lanesOf(1)).toEqual([facts.of(1, 1), facts.of(1, 2)]);
-        }
+        expect(() => configOf({ belts: [belts[0], one_lane] as Config["belts"] })).toThrow();
     });
 
     it("reads the facts of an export lane beside its consumption", () => {
         const belt = { id: 3, type: "turbo-transport-belt", strategy: "export",
-            lanes: [{ ingredient: "iron-plate", stack_size: 4, consumption_per_second: 5, supply_rate: 100, sharing: "per_copy" }] };
+            lanes: [{ ingredient: "iron-plate", stack_size: 4, consumption_per_second: 5, supply_rate: 100, sharing: "per_copy" }, { ingredient: "iron-plate", stack_size: 4 }] };
         const config = configOf({ belts: [belt] as Config["belts"] });
         expect(config.belts[0].lanes[0]).toHaveProperty("consumption_per_second", 5);
         expect(laneFactsOfConfig(config).of(3, 1)).toMatchObject({ supply_rate: { numerator: 100, denominator: 1 }, sharing: "per_copy" });
@@ -258,7 +252,7 @@ describe("the flow direction a belt states", () => {
     it("gives both lanes of a belt its cardinal direction of the game as a map step, and none where the belt states none", () => {
         const belts = [
             { id: 1, type: "turbo-transport-belt", flow_direction: 4, lanes: [{ ingredient: "iron-ore", stack_size: 4 }, { ingredient: "iron-ore", stack_size: 4 }] },
-            { id: 2, type: "turbo-transport-belt", flow_direction: 12, lanes: [{ ingredient: "copper-ore", stack_size: 4 }] },
+            { id: 2, type: "turbo-transport-belt", flow_direction: 12, lanes: [{ ingredient: "copper-ore", stack_size: 4 }, { ingredient: "", stack_size: 4 }] },
             { id: 3, type: "turbo-transport-belt", lanes: [{ ingredient: "coal", stack_size: 4 }, { ingredient: "coal", stack_size: 4 }] }];
         const facts = laneFactsOf({ belts } as never, no_roles);
         expect([facts.of(1, 1), facts.of(1, 2), facts.of(2, 1), facts.of(3, 1), facts.of(3, 2)].map(it => it.flow_direction))
@@ -267,7 +261,7 @@ describe("the flow direction a belt states", () => {
 
     it("is read from the belt alone: the schema drops it from a lane", () => {
         const lane = { ingredient: "iron-ore", stack_size: 4, flow_direction: 4 };
-        const parsed = BeltConfigSchema.parse({ id: 1, type: "turbo-transport-belt", lanes: [lane] });
+        const parsed = BeltConfigSchema.parse({ id: 1, type: "turbo-transport-belt", lanes: [lane, lane] });
         expect(parsed.lanes[0]).not.toHaveProperty("flow_direction");
         expect(laneFactsOf({ belts: [parsed] } as never, no_roles).of(1, 1).flow_direction).toBeNull();
     });
@@ -300,6 +294,7 @@ describe("the facts of every lane, as the light entry gives them", () => {
             { belt_id: 1, lane: 1, capacity: { numerator: 120, denominator: 1 }, supply_rate: { numerator: 88, denominator: 1 }, supply_rate_by_default: false },
             { belt_id: 1, lane: 2, capacity: { numerator: 60, denominator: 1 }, supply_rate: { numerator: 60, denominator: 1 }, supply_rate_by_default: true },
             { belt_id: 2, lane: 1, capacity: { numerator: 15, denominator: 2 }, supply_rate: { numerator: 15, denominator: 2 }, supply_rate_by_default: true },
+            { belt_id: 2, lane: 2, capacity: { numerator: 15, denominator: 2 }, supply_rate: { numerator: 15, denominator: 2 }, supply_rate_by_default: true },
         ]);
     });
 

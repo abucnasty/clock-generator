@@ -11,13 +11,13 @@ function config(source: object) {
         setpoint: {item: "iron-gear-wheel", items_per_second: 1, copies: 1},
         machines: [{id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0}],
         inserters: [{id: 1, source: {type: "belt", id: 1, ...source}, sink: {type: "machine", id: 1}}],
-        belts: [{id: 1, type: "turbo-transport-belt", lanes: [{ingredient: "iron-plate", stack_size: 4, lane_end: {kind: "infinite"}}]}],
+        belts: [{id: 1, type: "turbo-transport-belt", lanes: [{ingredient: "iron-plate", stack_size: 4, lane_end: {kind: "infinite"}}, {ingredient: "", stack_size: 4}]}],
     };
 }
 
 for (const layout of BELT_PICKUP_LAYOUTS.filter(layout => layout !== "front-straight-end")) test(`explicit ${layout} layout supplies reach independently of supply motion`, () => {
     for (const backed of layout.endsWith("-terminal") ? [true] : [false, true]) {
-        const parsed = withEveryLaneEnd(ConfigSchema.parse(config({pickup_layout: layout, near_lane: 1, ...(usesMappedBend(layout) && {pickup_lane_lines: [1]})})), backed ? "dead_end" : "infinite");
+        const parsed = withEveryLaneEnd(ConfigSchema.parse(config({pickup_layout: layout, near_lane: 1, ...(usesMappedBend(layout) && {pickup_lane_lines: [1, 2]})})), backed ? "dead_end" : "infinite");
         expect(parsed.inserters[0].source).toMatchObject({pickup_layout: layout, pickup_length: pickupLengthForLayout(layout)});
         const input = createEntityRegistryFromConfig(parsed).getAll().filter(Entity.isInserter)[0];
         expect(input.pickup_layout).toBe(layout);
@@ -71,8 +71,8 @@ test("a manual right-bend layout refuses belt tiers outside its measured timing"
 
 const leftOpen = {
     pickup_layout: "bend-left-open-side",
-    pickup_lane_lines: [2],
-    near_lane: 1,
+    pickup_lane_lines: [2, 1],
+    near_lane: 2,
     pickup_capture: { status: "supported", model: "belt", model_version: 4, entity_type: "transport-belt" },
 };
 
@@ -83,14 +83,14 @@ test("a saved left open-side bend keeps physical line 2 as config lane 1", () =>
     if (!result.success) return;
     expect(result.data.inserters[0].source).toMatchObject(leftOpen);
     const arm = createEntityRegistryFromConfig(result.data).getAll().find(Entity.isInserter);
-    expect(arm).toMatchObject({ pickup_layout: leftOpen.pickup_layout, pickup_lane_lines: [2], near_lane: 1 });
+    expect(arm).toMatchObject({ pickup_layout: leftOpen.pickup_layout, pickup_lane_lines: [2, 1], near_lane: 2 });
 });
 
-test.each([[1, 1], [1, 2], [3], []])("rejects malformed bend line mapping %j", (...lines) => {
+test.each([[1, 1], [2], [3], []])("rejects malformed bend line mapping %j", (...lines) => {
     expect(ConfigSchema.safeParse(config({ ...leftOpen, pickup_lane_lines: lines })).success).toBe(false);
 });
 
 test("a terminal bend needs a lane that ends at the pickup", () => {
-    const parsed = ConfigSchema.parse(config({ pickup_layout: "bend-left-terminal", pickup_lane_lines: [1], near_lane: 1 }));
+    const parsed = ConfigSchema.parse(config({ pickup_layout: "bend-left-terminal", pickup_lane_lines: [1, 2], near_lane: 1 }));
     expect(() => createEntityRegistryFromConfig(parsed)).toThrow("A terminal bend needs a dead end on each pickup lane.");
 });

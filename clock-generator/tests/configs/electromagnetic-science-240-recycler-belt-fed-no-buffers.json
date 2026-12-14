@@ -351,6 +351,10 @@
         {
           "ingredient": "advanced-circuit",
           "stack_size": 4
+        },
+        {
+          "ingredient": "advanced-circuit",
+          "stack_size": 4
         }
       ]
     },

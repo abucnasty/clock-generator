@@ -15,12 +15,12 @@ const missingInput = issue('missing_input_inserter');
 const fromMachine: InserterFixOption = { type: 'machine_to_machine', source_machine_id: 1, item_name: 'copper-cable' };
 const newBelt: InserterFixOption = { type: 'new_belt', item_name: 'copper-cable' };
 const newChest: InserterFixOption = { type: 'infinity_chest', item_name: 'copper-cable' };
-const addLane = (belt_id: number): InserterFixOption => ({ type: 'add_lane_to_existing_belt', belt_id, item_name: 'copper-cable' });
+const addLane = (belt_id: number): InserterFixOption => ({ type: 'fill_empty_lane', belt_id, item_name: 'copper-cable' });
 
 /** Machine 2 making electronic circuits, two fast belts (the second of iron plates in stacks of 2) and a turbo one, and two inserters of stack size 12 */
 const form = () => build({
     machines: [machine(1), machine(2, { recipe: 'electronic-circuit' })],
-    belts: [belt(1, { type: 'fast-transport-belt' }), belt(2, { type: 'fast-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 2 }] }), belt(3)],
+    belts: [belt(1, { type: 'fast-transport-belt' }), belt(2, { type: 'fast-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 2 }, { ingredient: '', stack_size: 2 }] }), belt(3)],
     inserters: [1, 2].map(id => inserter(id, { sink: { type: 'belt', id: 1 }, stack_size: 12 })),
 });
 
@@ -102,20 +102,20 @@ describe('applyInserterFix', () => {
 
     it('adds a belt of the most common type with a lane of the item, and an infinity chest asking for 100 of it', () => {
         expect(applyInserterFix(form(), missingInput, newBelt).belts[3]).toEqual({
-            id: 4, _uuid: expect.any(String), type: 'fast-transport-belt', lanes: [{ ingredient: 'copper-cable', stack_size: 4 }],
+            id: 4, _uuid: expect.any(String), type: 'fast-transport-belt', lanes: [{ ingredient: 'copper-cable', stack_size: 4 }, { ingredient: '', stack_size: 4 }],
         });
         expect(applyInserterFix(form(), missingInput, newChest).chests).toEqual([
             { type: ChestType.INFINITY_CHEST, id: 1, _uuid: expect.any(String), item_filter: [{ item_name: 'copper-cable', request_count: 100 }] },
         ]);
     });
 
-    it('adds a second lane to a belt, with the stack size of its first', () => {
+    it('puts the item on the empty lane of a belt, at that lane\'s stack size', () => {
         const config = applyInserterFix(form(), missingInput, addLane(2));
         expect(config.belts[1].lanes).toEqual([{ ingredient: 'iron-plate', stack_size: 2 }, { ingredient: 'copper-cable', stack_size: 2 }]);
         expect(config.inserters).toEqual(form().inserters);
     });
 
-    it('leaves the form as it is when the belt is gone or has two lanes', () => {
+    it('leaves the form as it is when the belt is gone or has no empty lane', () => {
         const before = form();
         expect(applyInserterFix(before, missingInput, addLane(9))).toBe(before);
         const full = edits.updateBelt(before, 0, { lanes: [{ ingredient: 'a', stack_size: 4 }, { ingredient: 'b', stack_size: 4 }] });

@@ -367,9 +367,9 @@ function App() {
         const next = applyInserterFix(before, issue, fix);
         if (next === before) return;
         const id = next.inserters.at(-1)?.id;
-        offerUndo(fix.type === 'add_lane_to_existing_belt' ? `Added a lane to ${entityLabel('belt', fix.belt_id)}.` : `Added a connection for ${entityLabel('machine', issue.machine_id)}.`, { snapshot: before });
+        offerUndo(fix.type === 'fill_empty_lane' ? `Put the item on the empty lane of ${entityLabel('belt', fix.belt_id)}.` : `Added a connection for ${entityLabel('machine', issue.machine_id)}.`, { snapshot: before });
         setConfig(next);
-        if (fix.type === 'add_lane_to_existing_belt') setBeltFocusRequest({ id: fix.belt_id });
+        if (fix.type === 'fill_empty_lane') setBeltFocusRequest({ id: fix.belt_id });
         else if (id !== undefined) setInserterFocusRequest({ id, filters: false });
     }, [fixUnavailable, chooseSection, captureBuildMutation, offerUndo, setConfig]);
 

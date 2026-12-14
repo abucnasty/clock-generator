@@ -445,6 +445,10 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
+          "ingredient": "",
+          "stack_size": 4
+        },
+        {
           "ingredient": "coal",
           "stack_size": 4
         }

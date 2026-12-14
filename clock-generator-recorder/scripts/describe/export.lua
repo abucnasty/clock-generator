@@ -82,6 +82,26 @@ end
 ---@class ExportOptions
 ---@field keep_unexported_sinks boolean|nil For the recorder only: keep an inserter that drops onto a belt or into a chest that is not exported, pointing it at belt or chest 1. The sidecar never sets it.
 
+---The two lanes of a belt in the config. A belt whose items are only on the lines of a splitter or loader lists one
+---lane per item; with one item, the item goes on lane 1 beside an empty lane 2 when an exported inserter takes from the
+---belt, else on both lanes, as the importer lists such a belt
+---@param belt BeltData
+---@param belt_id number The belt's id in the config
+---@param exported {source: table}[] What export.exported_inserters gives
+---@return BeltLaneData[]
+function export.config_lanes(belt, belt_id, exported)
+    if #belt.lanes ~= 1 then
+        return belt.lanes
+    end
+    local lane = belt.lanes[1]
+    for _, inserter in ipairs(exported) do
+        if inserter.source.type == "belt" and inserter.source.id == belt_id then
+            return { lane, { ingredient = nil, stack_size = lane.stack_size } }
+        end
+    end
+    return { lane, { ingredient = lane.ingredient, stack_size = lane.stack_size } }
+end
+
 ---Inserters that end up in the exported config, paired with their config id (index + 1 in export order)
 ---@param result ExtractionResult
 ---@param options ExportOptions|nil
@@ -198,12 +218,13 @@ function export.suggested_target(result)
         table.insert(machines, { id = i, recipe = machine.recipe, places_results = export.result_target(machine, result) ~= nil })
     end
     local inserters = {}
-    for _, exported in ipairs(export.exported_inserters(result)) do
+    local exported_inserters = export.exported_inserters(result)
+    for _, exported in ipairs(exported_inserters) do
         table.insert(inserters, { source = exported.source, sink = exported.sink, filters = exported.inserter.filters })
     end
     local belts = {}
     for i, belt in ipairs(result.belts) do
-        belts[i] = { belt_type = belt.belt_type, lanes = belt.lanes }
+        belts[i] = { belt_type = belt.belt_type, lanes = export.config_lanes(belt, i, exported_inserters) }
     end
     return suggested_target.held_to_belt(found, suggested_target.output_belt(found.recipe, machines, inserters, belts))
 end
@@ -261,9 +282,10 @@ function export.to_table(result, options)
             spacing_way = spacing.y > 0 and defines.direction.south or defines.direction.north
         end
     end
+    local exported_inserters = export.exported_inserters(result, options)
     for i, belt in ipairs(result.belts) do
         local lanes = {}
-        for index, lane in ipairs(belt.lanes) do
+        for index, lane in ipairs(export.config_lanes(belt, i, exported_inserters)) do
             local line = belt.lane_lines and belt.lane_lines[index]
             local lane_end = nil
             if belt.line_ends then

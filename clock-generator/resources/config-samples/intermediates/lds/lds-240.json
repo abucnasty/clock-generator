@@ -220,6 +220,10 @@
         {
           "ingredient": "low-density-structure",
           "stack_size": 4
+        },
+        {
+          "ingredient": "low-density-structure",
+          "stack_size": 4
         }
       ]
     },
@@ -234,6 +238,10 @@
           "lane_end": {
             "kind": "dead_end"
           }
+        },
+        {
+          "ingredient": "",
+          "stack_size": 4
         }
       ]
     }

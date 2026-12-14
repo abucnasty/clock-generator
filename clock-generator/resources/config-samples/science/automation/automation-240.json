@@ -146,6 +146,10 @@
         {
           "ingredient": "automation-science-pack",
           "stack_size": 4
+        },
+        {
+          "ingredient": "automation-science-pack",
+          "stack_size": 4
         }
       ]
     }

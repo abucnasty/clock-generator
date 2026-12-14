@@ -28,7 +28,7 @@ import { removeInserter, updateInserter, updateSetpoint } from '../utils/configF
 import { applyPaste } from '../utils/pastePreview';
 import { targetToFill } from '../utils/pasteTarget';
 import { effectiveInserterStackSize } from '../utils/inserterMetadata';
-import { withPhysicalBendLine, withPickupType } from '../utils/pickupGeometry';
+import { withPickupType } from '../utils/pickupGeometry';
 import { decodeShareLink, encodeShareLink, readShareHash } from '../utils/shareLink';
 import { buildValidationIssues, refusedInserterIdsOf, type ValidationDiagnostic } from '../utils/buildValidation';
 import { timelineRequestFor } from '../utils/timelineRequest';
@@ -183,7 +183,7 @@ describe('belt-fed rocket cargo', () => {
     const silo = (recipe_quality: 'normal' | 'rare', item = 'rocket-fuel') => ConfigSchema.parse({
         setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
         machines: [],
-        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: item, stack_size: 4, lane_end: { kind: 'dead_end' } }] }],
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: item, stack_size: 4, lane_end: { kind: 'dead_end' } }, { ingredient: '', stack_size: 4 }] }],
         inserters: [{ id: 7, source: { type: 'belt', id: 1, pickup_length: 1, near_lane: 1, pickup_layout: 'side-straight' },
             sink: { type: 'chest', id: 3 }, prototype: 'stack-inserter', quality: 'legendary', stack_size: 16 }],
         chests: [{ id: 3, type: 'rocket-silo', recipe_quality }],
@@ -452,7 +452,7 @@ it('answers output-transfer queries from the engine for both recycler products a
             { id: 2, recipe: 'supercapacitor', crafting_speed: 1, productivity: 0, prototype: 'electromagnetic-plant' },
         ],
         inserters: [{ id: 7, source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 3 }, filters: ['advanced-circuit'], stack_size: 1 }],
-        belts: [{ id: 3, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }] }],
+        belts: [{ id: 3, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: 'iron-plate', stack_size: 4 }] }],
         chests: [],
     } as Config;
     const answer = await send({ type: 'query', requestId: 701, query: { kind: 'output-transfers', config } });
@@ -492,8 +492,8 @@ describe('repeated units: Check clocks them as given and offers the recomputed c
             { id: 2 * i + 2, source: { type: 'machine' as const, id: i + 1 }, sink: { type: 'belt' as const, id: 2 }, stack_size: 1, filters: ['iron-gear-wheel'] },
         ]).flat(),
         belts: [
-            { id: 1, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1, lane_end: { kind: 'infinite' } }] },
-            { id: 2, type: 'transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 1 }] },
+            { id: 1, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1, lane_end: { kind: 'infinite' } }, { ingredient: '', stack_size: 1 }] },
+            { id: 2, type: 'transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 1 }, { ingredient: 'iron-gear-wheel', stack_size: 1 }] },
         ], chests: [],
     } as Config;
     const excessive: Config = { ...source, setpoint: { ...source.setpoint, items_per_second: 100 } };
@@ -583,14 +583,14 @@ describe('repeated units: Check clocks them as given and offers the recomputed c
 
     it('passes the proof unit number and belt ids to a paste refusal, even without a repeated-group gcd', async () => {
         const near = structuredClone(source);
-        near.belts[0].lanes.push({ ...near.belts[0].lanes[0] });
+        near.belts[0].lanes[1] = { ...near.belts[0].lanes[0] };
         near.inserters[4].source = { type: 'belt', id: 1, near_lane: 2 };
         expect(await send({ type: 'query', requestId: 63, query: { kind: 'repeated-unit-conversion', config: near } })).toMatchObject({
             type: 'answer', answer: { kind: 'unavailable', stage: 'proof', repeatedGroups: 1,
                 reason: { code: 'near-lane-differs', units: [{ number: 3, machines: [3] }] } },
         });
         const fed = structuredClone(source);
-        fed.belts.push({ id: 3, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1 }] });
+        fed.belts.push({ id: 3, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1 }, { ingredient: 'iron-plate', stack_size: 1 }] });
         fed.chests = [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: 'iron-plate', request_count: 100 }] }];
         fed.inserters.push({ id: 17, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 3 } });
         expect(await send({ type: 'query', requestId: 64, query: { kind: 'repeated-unit-conversion', config: fed } })).toMatchObject({
@@ -618,7 +618,7 @@ it('replays detailed activity through the real worker query without changing the
         inserters: [
             { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 1 },
             { source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 1 },
-        ], belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1, lane_end: { kind: 'infinite' } }] }],
+        ], belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1, lane_end: { kind: 'infinite' } }, { ingredient: '', stack_size: 1 }] }],
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: 'iron-gear-wheel', request_count: 1 }] }],
     } as Config;
     const before = JSON.stringify(config);
@@ -638,7 +638,7 @@ describe('a captured inserter kind, quality and filter mode', () => {
             { source: pickup, sink: { type: 'machine', id: 1 }, prototype: 'stack-inserter', quality: 'legendary', stack_size: 16, ...input },
             { source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, prototype: 'fast-inserter', quality: 'normal', stack_size: 4, ...output },
         ],
-        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4, lane_end: { kind: 'infinite' } }] }],
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4, lane_end: { kind: 'infinite' } }, { ingredient: '', stack_size: 4 }] }],
         chests: [{ id: 1, type: 'infinity-chest', remove_unfiltered_items: true }],
     });
     /** Open the file, save the build and reload it the way the page does */
@@ -1037,9 +1037,9 @@ describe('inserters that take from a belt into chests (#650)', () => {
             { id: 5, source: { type: 'belt', id: 3, pickup_length: 1 }, sink: { type: 'chest', id: 3 } },
         ],
         belts: [
-            { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4, lane_end: { kind: 'infinite' } }] },
-            { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: 'steel-plate', stack_size: 4, lane_end: { kind: 'infinite' } }] },
-            { id: 3, type: 'turbo-transport-belt', lanes: [{ ingredient: 'stone', stack_size: 4, lane_end: { kind: 'infinite' } }] },
+            { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4, lane_end: { kind: 'infinite' } }, { ingredient: '', stack_size: 4 }] },
+            { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: 'steel-plate', stack_size: 4, lane_end: { kind: 'infinite' } }, { ingredient: '', stack_size: 4 }] },
+            { id: 3, type: 'turbo-transport-belt', lanes: [{ ingredient: 'stone', stack_size: 4, lane_end: { kind: 'infinite' } }, { ingredient: '', stack_size: 4 }] },
         ],
         chests: [
             { id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
@@ -1204,14 +1204,14 @@ describe('live advice on a gear assembler, which does not block', () => {
             { id: 1, source: { type: 'belt', id: 1, pickup_length: 1 }, sink: { type: 'machine', id: 1 } },
             { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } },
         ],
-        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size, lane_end: { kind: 'infinite' } }] }],
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size, lane_end: { kind: 'infinite' } }, { ingredient: '', stack_size }] }],
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
     } as Config);
     it('keeps a qualified pickup in check evidence and names it in the generated clock', async () => {
         const config = ConfigSchema.parse({
             ...gears({ stack_size: 2, item: 'iron-gear-wheel/uncommon' }),
             machines: [{ id: 1, recipe: 'iron-gear-wheel', recipe_quality: 'uncommon', use_recipe_quality: true, crafting_speed: 1, productivity: 0 }],
-            belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate/uncommon', stack_size: 2, lane_end: { kind: 'infinite' } }] }],
+            belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate/uncommon', stack_size: 2, lane_end: { kind: 'infinite' } }, { ingredient: '', stack_size: 2 }] }],
         });
         expect(await coverageOf(config)).toMatchObject({ pickupsNotTested: [{ item: 'iron-plate/uncommon' }] });
         expect(await send({ type: 'validate', requestId: 64, config })).toMatchObject({ type: 'validated' });
@@ -1254,7 +1254,7 @@ describe('live advice on a gear assembler, which does not block', () => {
         // the live answer carries the engine's data, which the site words; it blocks nothing
         const fed = gears();
         const marked = { ...fed, inserters: [fed.inserters[0], { ...fed.inserters[1], sink: { type: 'belt', id: 2, drop_capture: { status: 'side-loaded', tiles: 3 } } }],
-            belts: [...fed.belts, { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 4 }] }] } as Config;
+            belts: [...fed.belts, { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 4 }, { ingredient: 'iron-gear-wheel', stack_size: 4 }] }] } as Config;
         const live = await coverageOf(marked);
         expect(live.sideLoadedDrops).toEqual([{ inserter_id: 2, tiles: 3 }]);
         expect(listed(live, marked.machines).map(({ text, blocksGeneration }) => ({ text, blocksGeneration })))
@@ -1267,7 +1267,7 @@ describe('live advice on a gear assembler, which does not block', () => {
     ])('reports the %s fallback as information in Build check', async (_case, reason) => {
         const fed = gears();
         const marked = { ...fed, inserters: [fed.inserters[0], { ...fed.inserters[1], sink: { type: 'belt', id: 2, drop_capture: { status: 'side-loaded', tiles: 3 } } }],
-            belts: [...fed.belts, { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 4 }] }],
+            belts: [...fed.belts, { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 4 }, { ingredient: 'iron-gear-wheel', stack_size: 4 }] }],
             output_lines: { fallbacks: [{ inserter: 2, copy: 1, entity: null, rule: 'drop-no-rule', reason }] } } as Config;
         const live = await coverageOf(marked);
         expect(live.sideLoadedDrops).toEqual([]);
@@ -1343,10 +1343,10 @@ describe(SHARED_PLAN, () => {
         const [clock] = primary!.alternatives;
         expect(clock.checkedLanes?.line).toMatchObject({ run_with_copies: true, copies: 5, plain_output_belts: 2 });
         expect(clock.checkedLanes?.rows.map(row => [row.belt_id, row.lane, row.state.kind])).toEqual([
-            [1, 1, 'rate_fits'], [2, 1, 'rate_fits'], [3, 1, 'holds'], [3, 2, 'holds'], [4, 1, 'holds'], [4, 2, 'holds']]);
+            [1, 1, 'rate_fits'], [1, 2, 'rate_fits'], [2, 1, 'rate_fits'], [2, 2, 'rate_fits'], [3, 1, 'holds'], [3, 2, 'holds'], [4, 1, 'holds'], [4, 2, 'holds']]);
         // the coal lanes are one per copy: in the list of lanes, with no row
         expect(clock.assumptions.lanes?.map(lane => [lane.belt_id, lane.lane, lane.role, lane.sharing])).toEqual([
-            [1, 1, 'output', 'shared'], [2, 1, 'output', 'shared'], [3, 1, 'input', 'shared'], [3, 2, 'input', 'shared'], [4, 1, 'input', 'shared'],
+            [1, 1, 'output', 'shared'], [1, 2, 'output', 'shared'], [2, 1, 'output', 'shared'], [2, 2, 'output', 'shared'], [3, 1, 'input', 'shared'], [3, 2, 'input', 'shared'], [4, 1, 'input', 'shared'],
             [4, 2, 'input', 'shared'], [5, 1, 'input', 'per_copy'], [5, 2, 'input', 'per_copy'], [6, 1, 'input', 'per_copy'], [6, 2, 'input', 'per_copy']]);
         // the machine each inserter that puts into one puts into, by the inserter's number: what a build of one copy names its inserters with
         const expected = config.inserters.flatMap((inserter, index) => inserter.sink.type === 'machine' ? [[inserter.id ?? index + 1, inserter.sink.id]] : []);
@@ -1361,7 +1361,7 @@ describe('a build that states no lane end', () => {
         const [belt] = sample.belts;
         const lane = { ...belt.lanes[0] };
         delete lane.lane_end;
-        const unstated: Config = { ...sample, belts: [{ ...belt, lanes: [lane] }] };
+        const unstated: Config = { ...sample, belts: [{ ...belt, lanes: [lane, belt.lanes[1]] }] };
         const loaded = formDataToConfig(readSavedConfig(serializeConfig(configToFormData(unstated)))!);
         const { primary } = await primaryOf(loaded);
         expect(primary?.alternatives.map(it => [it.beltLabel, it.backedUpBelts, it.replayReadsConfig])).toEqual([['backed-up', true, true]]);
@@ -1379,9 +1379,9 @@ describe("a clock's replay", () => {
             { source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 3 } },
         ],
         belts: [
-            { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4, lane_end: { kind: 'infinite' } }] },
-            { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: 'copper-plate', stack_size: 4 }] },
-            { id: 3, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 4 }] },
+            { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4, lane_end: { kind: 'infinite' } }, { ingredient: '', stack_size: 4 }] },
+            { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: 'copper-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] },
+            { id: 3, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 4 }, { ingredient: 'iron-gear-wheel', stack_size: 4 }] },
         ],
     } as Config;
     const clock = { simulationDurationTicks: 100, terminalSwingCount: 2, clockWindows: {}, fuelView: null } as unknown as ClockAlternativeView;
@@ -1393,7 +1393,7 @@ describe("a clock's replay", () => {
 
     it('gives each lane of a clock of this engine the end its generation gave it, whatever belt the clock was made for', async () => {
         const generation = await endsOf(mixed);
-        expect(generation).toEqual([['infinite'], ['dead_end'], ['infinite']]);
+        expect(generation).toEqual([['infinite', 'infinite'], ['dead_end', 'dead_end'], ['infinite', 'infinite']]);
         for (const made_for of [{ beltLabel: 'moving', backedUpBelts: false }, { beltLabel: 'backed-up', backedUpBelts: true }]) {
             const request = timelineRequestFor(mixed, { ...clock, ...made_for, replayReadsConfig: true }, 'clock');
             expect(await endsOf(request!.config)).toEqual(generation);
@@ -1402,7 +1402,7 @@ describe("a clock's replay", () => {
 
     it('gives a clock kept before the belt it was made for on every lane, a lane that states its end too', async () => {
         const request = timelineRequestFor(mixed, { ...clock, beltLabel: 'backed-up', backedUpBelts: true }, 'clock');
-        expect(await endsOf(request!.config)).toEqual([['dead_end'], ['dead_end'], ['dead_end']]);
+        expect(await endsOf(request!.config)).toEqual([['dead_end', 'dead_end'], ['dead_end', 'dead_end'], ['dead_end', 'dead_end']]);
     });
 });
 
@@ -1526,7 +1526,7 @@ describe('a setpoint named by a recipe, as the picker stores it', () => {
             ],
             belts: [
                 { id: 1, type: 'transport-belt', lanes: [{ ingredient: 'jelly', stack_size: 1 }, { ingredient: 'jelly', stack_size: 1 }] },
-                { id: 2, type: 'transport-belt', lanes: [{ ingredient: 'jellynut-seed', stack_size: 1 }] },
+                { id: 2, type: 'transport-belt', lanes: [{ ingredient: 'jellynut-seed', stack_size: 1 }, { ingredient: 'jellynut-seed', stack_size: 1 }] },
                 supply(3, 'jellynut'), supply(4, 'nutrients'),
             ],
             chests: [] } as unknown as Config;
@@ -1696,10 +1696,8 @@ describe('a pasted blueprint', () => {
 
         const reopened = readSavedConfig(serializeConfig(configToFormData(config)));
         const source = reopened?.inserters.find(arm => arm.id === supported?.id)?.source;
-        expect(source).toMatchObject({ pickup_layout: 'bend-left-open-side', pickup_lane_lines: [2], near_lane: 1 });
+        expect(source).toMatchObject({ pickup_layout: 'bend-left-open-side', pickup_lane_lines: [1, 2], near_lane: 1 });
         if (!source) throw new Error('The saved bend source is missing');
-        expect(withPhysicalBendLine(source, 1)).toMatchObject({ pickup_layout: 'bend-left-open-side', pickup_lane_lines: [1], near_lane: 1 });
-        expect(withPhysicalBendLine(source, 1).pickup_capture).toBeUndefined();
         expect(withPickupType(source, 'side-straight').pickup_lane_lines).toBeUndefined();
         const stale = reopened?.inserters.find(arm => arm.id === refused?.id)?.source;
         if (!stale) throw new Error('The saved refused source is missing');
@@ -1922,7 +1920,8 @@ const withLane = (form: ConfigFormData, lane: 0 | 1, edit: (it: ConfigFormData['
 describe('the lane roles query', () => {
     it('gives each lane the engine\'s role', async () => {
         expect(await send({ type: 'query', requestId: 7, query: { kind: 'lane-roles', config: formDataToConfig(automationForm()) } })).toMatchObject({ type: 'answer', answer: [
-            { belt_id: 1, lane: 1, role: 'input' }, { belt_id: 1, lane: 2, role: 'input' }, { belt_id: 2, lane: 1, role: 'output' }] });
+            { belt_id: 1, lane: 1, role: 'input' }, { belt_id: 1, lane: 2, role: 'input' }, { belt_id: 2, lane: 1, role: 'output' },
+            { belt_id: 2, lane: 2, role: 'output' }] });
     });
 
     it('fails, so that the page shows no role, where a machine has no recipe yet', async () => {

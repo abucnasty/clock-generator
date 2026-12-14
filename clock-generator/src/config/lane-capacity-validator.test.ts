@@ -20,7 +20,7 @@ const BELTS = [
 ] as const;
 const STACKS = [1, 2, 3, 4];
 
-const belt = (id: number, lanes: [string] | [string, string], type: Belt['type'] = 'turbo-transport-belt', stack_size = 4): Belt =>
+const belt = (id: number, lanes: [string, string], type: Belt['type'] = 'turbo-transport-belt', stack_size = 4): Belt =>
     ({ id, type, lanes: lanes.map(ingredient => ({ ingredient, stack_size })) as Belt['lanes'] });
 
 const inserter = (id: number, source: Inserter['source'], sink: Inserter['sink']): Inserter => ({ id, source, sink });
@@ -30,23 +30,27 @@ const moving = (belt: Belt): Belt => ({ ...belt, lanes: belt.lanes.map(lane => (
 
 /**
  * Gear assemblers (2 iron plates a gear) fed from belt 1 (or an infinity chest) and dropping onto belt 2: the plates taken are twice the gears
- * a second, the gears dropped the target. Fast enough for any target here.
+ * a second, the gears dropped the target. Fast enough for any target here. With no `output`, belt 2 is an either-lane belt: gears on lane 1,
+ * lane 2 empty, and each drop at a spot that names no lane (the old one-lane belt), so `drop_lane` is not read there.
  */
 const gears = (parts: { items_per_second: number; copies?: number; machines?: number; input?: Belt | 'chest'; output?: Belt; drop_lane?: 1 | 2;
     side?: Side | ((machine: number) => Side | undefined) }): Config => {
     const machines = Array.from({ length: parts.machines ?? 1 }, (_, index) => index + 1);
     const chest = parts.input === 'chest';
     const sideOf = (machine: number) => typeof parts.side === 'function' ? parts.side(machine) : parts.side;
+    const either_lane = parts.output === undefined;
+    const drop = (id: number) => either_lane ? { drop: { position: id } }
+        : parts.drop_lane === undefined ? {} : { drop: { lane: parts.drop_lane, position: id } };
     return {
         setpoint: { item: 'iron-gear-wheel', items_per_second: parts.items_per_second, copies: parts.copies ?? 1 },
         machines: machines.map(id => ({ id, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed: 1000 })),
-        belts: [...(chest ? [] : [moving(parts.input as Belt | undefined ?? belt(1, ['iron-plate']))]), parts.output ?? belt(2, ['iron-gear-wheel'])],
+        belts: [...(chest ? [] : [moving(parts.input as Belt | undefined ?? belt(1, ['iron-plate', '']))]), parts.output ?? belt(2, ['iron-gear-wheel', ''])],
         ...(chest ? { chests: [{ id: 1, type: 'infinity-chest' as const, item_filter: [{ item_name: 'iron-plate', request_count: 100 }] }] } : {}),
         inserters: machines.flatMap(id => [
             inserter(2 * id - 1, { type: chest ? 'chest' : 'belt', id: 1 }, { type: 'machine', id }),
             {
                 ...inserter(2 * id, { type: 'machine', id }, {
-                    type: 'belt', id: 2, ...(parts.drop_lane === undefined ? {} : { drop: { lane: parts.drop_lane, position: id } }),
+                    type: 'belt', id: 2, ...drop(id),
                     ...(sideOf(id)?.belt_direction === undefined ? {} : { belt_direction: sideOf(id)!.belt_direction }),
                     ...(sideOf(id)?.drop_capture === undefined ? {} : { drop_capture: sideOf(id)!.drop_capture }),
                 }),
@@ -79,8 +83,8 @@ const issuesOf = (config: Config) => laneCapacityIssues(config).map(({ kind, bel
 describe('what a lane carries', () => {
     it.each(BELTS.flatMap(([type, speed]) => STACKS.map(stack => [type, speed, stack] as const)))(
         '%s at stack %i carries half its %i items a second times the stack on a lane', (type, speed, stack) => {
-            // the take off lane 1 of the input belt, and both sides of the one-lane output belt the gears drop onto
-            const loads = laneLoads(gears({ items_per_second: 1, input: belt(1, ['iron-plate'], type, stack), output: belt(2, ['iron-gear-wheel'], type, stack) }));
+            // the take off lane 1 of the input belt, and both sides of the output belt with gears on both lanes the gears drop onto
+            const loads = laneLoads(gears({ items_per_second: 1, input: belt(1, ['iron-plate', ''], type, stack), output: belt(2, ['iron-gear-wheel', 'iron-gear-wheel'], type, stack) }));
             expect(loads.map(load => [load.belt_id, load.kind, load.lanes, load.capacity_per_second.toDecimal()])).toEqual([
                 [1, 'take', [1], speed / 2 * stack],
                 [2, 'drop', [1, 2], speed * stack],
@@ -91,7 +95,7 @@ describe('what a lane carries', () => {
 describe('takes from a lane', () => {
     describe.each(BELTS.flatMap(([type, speed]) => STACKS.map(stack => [type, stack, speed / 2 * stack] as const)))(
         '%s at stack %i (%d a second a lane)', (type, stack, capacity) => {
-            const config = (takes: number) => gears({ items_per_second: takes / 2, input: belt(1, ['iron-plate'], type, stack) });
+            const config = (takes: number) => gears({ items_per_second: takes / 2, input: belt(1, ['iron-plate', ''], type, stack) });
 
             it('passes at capacity and just under it', () => {
                 expect(laneCapacityIssues(config(capacity))).toEqual([]);
@@ -120,7 +124,7 @@ describe('takes from a lane', () => {
             machines: [{ id: 1, recipe: 'electronic-circuit', productivity: 0, crafting_speed: 1000 }],
             belts: [
                 { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4, lane_end: { kind: 'infinite' } }, { ingredient: 'copper-cable', stack_size: cable_stack, lane_end: { kind: 'infinite' } }] },
-                belt(2, ['electronic-circuit']),
+                belt(2, ['electronic-circuit', 'electronic-circuit']),
             ],
             inserters: [inserter(1, { type: 'belt', id: 1 }, { type: 'machine', id: 1 }), inserter(2, { type: 'machine', id: 1 }, { type: 'belt', id: 2 })],
         });
@@ -164,7 +168,7 @@ describe('drops onto a lane', () => {
             });
         });
 
-    it('reads a belt that lists one lane as both lanes for its drops, since a drop can land on either side', () => {
+    it('reads an either-lane belt as both lanes for its drops, since a drop can land on either side', () => {
         const config = (drops: number) => gears({ items_per_second: drops, machines: 2, input: 'chest' });
         expect(laneCapacityIssues(config(120))).toEqual([]);
         expect(issuesOf(config(241))).toEqual([
@@ -219,7 +223,7 @@ describe('copies', () => {
     it('holds the takes against a stated supply rate, and the takes of one copy against a lane that is per copy', () => {
         const fed = (lane: Record<string, unknown>, copies: number) => {
             const config = gears({ items_per_second: copies * 48, copies });
-            return { ...config, belts: config.belts.map(it => it.id !== 1 ? it : { ...it, lanes: [{ ...it.lanes[0], ...lane }] }) } as Config;
+            return { ...config, belts: config.belts.map(it => it.id !== 1 ? it : { ...it, lanes: [{ ...it.lanes[0], ...lane }, it.lanes[1]] }) } as Config;
         };
         expect(sharedLaneSupplyIssues(fed({ sharing: 'per_copy' }, 3))).toEqual([]);
         expect(sharedLaneSupplyIssues(fed({ supply_rate: 100 }, 1))).toEqual([]);
@@ -249,10 +253,10 @@ describe('copies', () => {
         expect(laneSharedByCopiesWarning(own)).toBeNull();
     });
 
-    it('warns of the drops of the copies onto a belt that states one lane, per copy: nothing says its other side is', () => {
+    it('warns of the drops of the copies onto an either-lane belt, per copy: nothing says its other side is', () => {
         // 3 copies of a unit that drops 100 gears a second onto belt 2, whose drops can land on both sides, of 240
         const config = gears({ items_per_second: 3 * 100, copies: 3, input: 'chest' });
-        const own = { ...config, belts: config.belts.map(it => it.id !== 2 ? it : { ...it, lanes: [{ ...it.lanes[0], sharing: 'per_copy' as const }] }) } as Config;
+        const own = { ...config, belts: config.belts.map(it => it.id !== 2 ? it : { ...it, lanes: [{ ...it.lanes[0], sharing: 'per_copy' as const }, it.lanes[1]] }) } as Config;
         for (const build of [config, own]) {
             expect(lanesSharedByCopies(build).map(issue => [issue.kind, issue.belt_id, issue.lanes, issue.items_per_second])).toEqual([['drop', 2, [1, 2], 100]]);
         }
@@ -263,12 +267,12 @@ describe('copies', () => {
     });
 });
 
-describe('the side a drop lands on, on a belt that lists one lane', () => {
+describe('the side a drop lands on, on an either-lane belt', () => {
     /** The warning's lanes: belt, lanes, inserters, a copy's drop to two decimals, what the lanes carry */
     const warned = (config: Config) => lanesSharedByCopies(config).map(issue =>
         [issue.belt_id, issue.lanes, issue.inserter_ids, Math.round(issue.items_per_second * 100) / 100, issue.capacity_per_second]);
     const perCopy = (config: Config): Config => ({ ...config, belts: config.belts.map(it => it.id !== 2 ? it
-        : { ...it, lanes: [{ ...it.lanes[0], sharing: 'per_copy' as const }] }) } as Config);
+        : { ...it, lanes: [{ ...it.lanes[0], sharing: 'per_copy' as const }, it.lanes[1]] }) } as Config);
 
     it('warns when the copies drop more onto one side than a lane carries', () => {
         // 3 copies of a unit that drops 53.33 gears a second, all on the right side: 160 on a lane of 120
@@ -276,7 +280,7 @@ describe('the side a drop lands on, on a belt that lists one lane', () => {
         expect(laneSharedByCopiesWarning(gears({ items_per_second: 160, copies: 3, input: 'chest', side: RIGHT_SIDE }))).toBe(
             'If the 3 copies share the iron gear wheel lane (lane 1 of belt 2), they drop 1.33 times what it carries (3 × 53.33 = 160 a second, of 120). '
             + 'This is only a warning. If each copy has a lane of its own, set the lane to per copy.');
-        // the left side lands on lane 2, which the belt does not list: the warning names the belt's one lane
+        // the left side lands on lane 2, which the belt leaves empty: the warning names lane 1, where the belt lists its item
         expect(warned(gears({ items_per_second: 160, copies: 3, input: 'chest', side: LEFT_SIDE }))).toEqual([[2, [1], [2], 53.33, 120]]);
     });
 
@@ -303,17 +307,14 @@ describe('the side a drop lands on, on a belt that lists one lane', () => {
         }
     });
 
-    it('reads the side, not a stated drop lane, on a belt that lists one lane', () => {
-        // a stated drop is on lane 1 of a belt that lists one lane, whichever side it is on
+    it('reads the side on an either-lane belt, whose drops name no lane', () => {
+        // the drops onto an either-lane belt name no lane, whichever side they are on (`drop_lane` is not read)
         const drop_lane = 1;
         expect(warned(gears({ items_per_second: 160, copies: 3, input: 'chest', side: LEFT_SIDE, drop_lane }))).toEqual([[2, [1], [2], 53.33, 120]]);
         expect(warned(gears({ items_per_second: 160, copies: 3, input: 'chest', side: RIGHT_SIDE, drop_lane }))).toEqual([[2, [1], [2], 53.33, 120]]);
         expect(warned(gears({ items_per_second: 210, copies: 3, machines: 2, input: 'chest', drop_lane,
             side: machine => machine === 1 ? RIGHT_SIDE : LEFT_SIDE }))).toEqual([]);
         expect(warned(gears({ items_per_second: 160, copies: 3, input: 'chest', drop_lane }))).toEqual([]);
-        // lane 2 is not a lane of the belt, which the build refuses before the lanes are read
-        expect(() => lanesSharedByCopies(gears({ items_per_second: 160, copies: 3, input: 'chest', side: LEFT_SIDE, drop_lane: 2 })))
-            .toThrow('Inserter 2 drops on lane 2 of belt 2, which has 1');
     });
 
     it('does not read the side on a belt that lists two lanes, or where the configuration states its output belt', () => {
@@ -325,7 +326,7 @@ describe('the side a drop lands on, on a belt that lists one lane', () => {
         expect(warned(stated)).toEqual([]);
     });
 
-    it('takes a lane that is per copy as both sides of a belt that lists one lane', () => {
+    it('takes a lane that is per copy as both sides of an either-lane belt', () => {
         expect(warned(perCopy(gears({ items_per_second: 160, copies: 3, input: 'chest', side: RIGHT_SIDE })))).toEqual([]);
         expect(warned(perCopy(gears({ items_per_second: 160, copies: 3, input: 'chest', side: LEFT_SIDE })))).toEqual([]);
         expect(warned(perCopy(gears({ items_per_second: 2 * 160, copies: 3, machines: 2, input: 'chest',
@@ -369,25 +370,25 @@ describe('the side a drop lands on, on a belt that lists one lane', () => {
     });
 
     describe('on the utility science 320 sample', () => {
-        it('warns of the lanes of belts 3 and 4, belt 3 first', async () => {
+        // belt 3 lists its item on both lanes and its drops name no spot: they are read as both lanes, 160 of 240
+        it('warns of the lane of belt 4', async () => {
             const config = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
-            expect(warned(config)).toEqual([[3, [1], [11, 18, 19], 53.33, 120], [4, [1], [1, 4, 13], 53.33, 120]]);
+            expect(warned(config)).toEqual([[4, [1], [1, 4, 13], 53.33, 120]]);
             expect(laneSharedByCopiesWarning(config)).toBe(
-                'If the 3 copies share the utility science pack lane (lane 1 of belt 3), they drop 1.33 times what it carries (3 × 53.33 = 160 a second, of 120). '
-                + 'If the 3 copies share the utility science pack lane (lane 1 of belt 4), they drop 1.33 times what it carries (3 × 53.33 = 160 a second, of 120). '
+                'If the 3 copies share the utility science pack lane (lane 1 of belt 4), they drop 1.33 times what it carries (3 × 53.33 = 160 a second, of 120). '
                 + 'This is only a warning. If each copy has a lane of its own, set the lane to per copy.');
         });
 
-        it('gives the Build check the inserters of both belts', async () => {
+        it('gives the Build check the inserters of belt 4', async () => {
             // the live editor's chips are the inserters of the issues, each once, in order
             const config = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
-            expect([...new Set(lanesSharedByCopies(config).flatMap(issue => issue.inserter_ids))].sort((a, b) => a - b)).toEqual([1, 4, 11, 13, 18, 19]);
+            expect([...new Set(lanesSharedByCopies(config).flatMap(issue => issue.inserter_ids))].sort((a, b) => a - b)).toEqual([1, 4, 13]);
         });
     });
 });
 
 describe('lanes exactly full', () => {
-    it('says so of the lanes the drops of the copies fill exactly, here both lanes of a belt that lists one', () => {
+    it('says so of the lanes the drops of the copies fill exactly, here both lanes of an either-lane belt', () => {
         // 2 copies of a unit that drops 120 gears a second on a belt of 2 x 120
         const config = gears({ items_per_second: 240, copies: 2 });
         expect(lanesExactlyFull(config).map(issue => [issue.kind, issue.belt_id, issue.lanes, issue.items_per_second, issue.capacity_per_second])).toEqual([['drop', 2, [1, 2], 120, 240]]);
@@ -464,7 +465,7 @@ describe('where it runs', () => {
 describe('the feed of a lane that is per copy', () => {
     it('is what the inserters of one copy take from it, and none is told for a lane the copies share', () => {
         const config = gears({ items_per_second: 3 * 48, copies: 3 });
-        const own = { ...config, belts: config.belts.map(it => it.id !== 1 ? it : { ...it, lanes: [{ ...it.lanes[0], sharing: 'per_copy' as const }] }) } as Config;
+        const own = { ...config, belts: config.belts.map(it => it.id !== 1 ? it : { ...it, lanes: [{ ...it.lanes[0], sharing: 'per_copy' as const }, it.lanes[1]] }) } as Config;
         expect(onePerCopyFeeds(config)).toEqual([]);
         expect(onePerCopyFeeds(own)).toEqual([{ belt_id: 1, lanes: [1], inserter_ids: [1], items_per_second: 96 }]);
         expect(describeOnePerCopyFeed(onePerCopyFeeds(own)[0])).toBe('Lane 1 of belt 1 is per copy. The lane of each copy needs a supply rate '
@@ -475,7 +476,7 @@ describe('the feed of a lane that is per copy', () => {
 describe('the rates a lane states', () => {
     const stated = (lane: Record<string, unknown>) => {
         const config = gears({ items_per_second: 10 });
-        return { ...config, belts: config.belts.map(it => it.id !== 1 ? it : { ...it, lanes: [{ ...it.lanes[0], ...lane }] }) } as Config;
+        return { ...config, belts: config.belts.map(it => it.id !== 1 ? it : { ...it, lanes: [{ ...it.lanes[0], ...lane }, it.lanes[1]] }) } as Config;
     };
 
     it('refuses a supply rate above what the lane can carry, and lets one at it through', () => {
@@ -491,7 +492,7 @@ describe('the rates a lane states', () => {
     it('refuses a lane end beside a consumption rate: the consumption rate states what leaves the end of an export lane', () => {
         const config = gears({ items_per_second: 10 });
         const exported = (lane: Record<string, unknown>) => ConfigSchema.safeParse({ ...config, belts: config.belts.map(it => it.id !== 2 ? it
-            : { ...it, strategy: 'export', lanes: [{ ...it.lanes[0], consumption_per_second: 5, ...lane }] }) });
+            : { ...it, strategy: 'export', lanes: [{ ...it.lanes[0], consumption_per_second: 5, ...lane }, it.lanes[1]] }) });
         expect(exported({}).success).toBe(true);
         const refused = exported({ lane_end: { kind: 'dead_end' } });
         expect(refused.success).toBe(false);

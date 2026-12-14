@@ -4,7 +4,7 @@ type Source = InserterFormData['source'];
 
 /**
  * The items on the two lanes of the belt an inserter takes from, when they are two different items it could choose
- * between; null for any other source (a machine, a chest, a belt with one lane, both lanes the same, a lane left empty).
+ * * between; null for any other source (a machine, a chest, both lanes the same, a lane left empty).
  */
 export function nearLaneItems(source: Source, belts: BeltFormData[]): string[] | null {
     if (source.type !== 'belt') return null;

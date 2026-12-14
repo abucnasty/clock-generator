@@ -32,6 +32,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Changed
 
+- contracts: a belt has exactly two lanes; `sink.drop.lane` may be left out, for a drop on either lane
 - execution: distinguish discrete repeat states and support opt-in whole-bin judging and orbit-sized loss holds
 - simulation: hold an empty hand while its producer’s fluid output is full
 - build: the core builds with Rust 1.100.1

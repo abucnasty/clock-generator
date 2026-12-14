@@ -202,7 +202,7 @@ export interface DrillNode {
     readonly energy: EnergyFacts;
 }
 
-/** One side of a belt, "belt:2/lane:1"; `entity` is the belt. A belt that lists one lane has a second side too */
+/** One side of a belt, "belt:2/lane:1"; `entity` is the belt */
 export interface LaneNode {
     readonly key: string;
     readonly kind: "lane";

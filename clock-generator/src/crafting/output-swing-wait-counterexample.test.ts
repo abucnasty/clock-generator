@@ -16,7 +16,7 @@ it("can judge zero wait on shared buffers whose downstream inserters miss free-c
             productivity: 0, position: { x: (id - 1) * 4, y: 0 } })),
         chests: copies.map(id => ({ id, type: "infinity-chest", position: { x: (id - 1) * 4, y: -3 },
             item_filter: [{ item_name: "copper-plate", request_count: 100 }] })),
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: item, stack_size: 4 }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: item, stack_size: 4 }, { ingredient: item, stack_size: 4 }] }],
         inserters: [
             ...copies.map(id => ({ ...inserter, id, position: { x: (id - 1) * 4, y: -2 },
                 source: { type: "chest", id }, sink: { type: "machine", id } })),

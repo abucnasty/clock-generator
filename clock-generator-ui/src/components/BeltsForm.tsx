@@ -66,7 +66,7 @@ function BeltsFormComponent({
         value: string | number | undefined
     ) => {
         const belt = belts[beltIndex];
-        const newLanes = [...belt.lanes] as [BeltLaneFormData] | [BeltLaneFormData, BeltLaneFormData];
+        const newLanes = [...belt.lanes] as [BeltLaneFormData, BeltLaneFormData];
         newLanes[laneIndex] = { ...newLanes[laneIndex], [field]: value };
         onUpdate(beltIndex, { lanes: newLanes });
     };

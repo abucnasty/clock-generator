@@ -4,6 +4,7 @@ import type { OutputLinesEvidence } from "./plan/core-result";
 import type { Config } from "../config/schema";
 import { recipeForItemTransfers } from "../config/output-transfer";
 import { heaviestLoad, laneLoads, laneLoadsWithSides, outputLinesLoads } from "../config/lane-capacity-validator";
+import { isEitherLaneBelt } from "../entities/inserter/inserter";
 import { carriedItemsOf, laneFactsOfConfig } from "../entities/traits/build-traits";
 import { beltLaneFactsOf, LaneEnd, LaneSharing } from "../entities/traits/lane-facts";
 import type { LaneRole } from "../entities/traits/lane-role";
@@ -354,12 +355,12 @@ function copiesAtFullJoin(losses: readonly SharedLaneLoss[], sum = false): (Copy
 
 /**
  * The copies' together on a lane, from the targets' takes and drops of one copy (laneLoads) times the copies. The drops
- * onto a belt that lists one lane are read by their sides (laneLoadsWithSides): the side that is fullest for what it carries,
- * given as the belt's one lane.
+ * onto a belt whose drops name no lane are read by their sides (laneLoadsWithSides): the side that is fullest for what it
+ * carries, given as the belt's lane 1.
  */
 function togetherOf(config: Config, lane: BuildLane, loads: ReturnType<typeof laneLoads> | null, side_loads: ReturnType<typeof laneLoads> | null): LaneTogether | null {
     const kind = lane.role === "output" ? "drop" : "take";
-    const one_lane = kind === "drop" && config.belts.find(belt => belt.id === lane.belt_id)?.lanes.length === 1;
+    const one_lane = kind === "drop" && isEitherLaneBelt(config.inserters, lane.belt_id);
     const from = one_lane ? side_loads : loads;
     if (from === null) return null;
     const of_belt = from.filter(load => load.kind === kind && load.belt_id === lane.belt_id && (one_lane || load.lanes.includes(lane.lane)));

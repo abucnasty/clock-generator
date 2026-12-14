@@ -450,8 +450,8 @@ fn lane_args(config: &Config, row: &LaneRow) -> Res<SharedLaneArgs> {
             None => return Err(format!("belt {} lane {}: a shared lane whose end its role gives (laneRolesOf, not ported)", row.belt_id, row.lane)),
         };
         let belt_speed = belt_speed_of(&belt.kind)?;
-        // laneStackFor: a belt that lists one lane has the second at the same stack size
-        let capacity_stack = belt.lanes[(row.lane as usize).min(belt.lanes.len()) - 1].stack_size;
+        // laneStackFor: the lane's own stack size
+        let capacity_stack = belt.lanes[row.lane as usize - 1].stack_size;
         let stack_size = lane_config.stack_size;
         // the lines run to a dead end only: a lane with another end runs as one line, whatever entrances it states
         let cuts_tiles = if infinite { None } else { line_ends_of(row, lane_config.underground_entrances.as_deref())? };

@@ -16,7 +16,7 @@ const science: Config = {
         { id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1000 },
         { id: 2, recipe: "automation-science-pack", productivity: 0, crafting_speed: 10000 },
     ],
-    belts: [belt(2, [lane("iron-gear-wheel", { lane_end: { kind: "infinite" } })])],
+    belts: [belt(2, [lane("iron-gear-wheel", { lane_end: { kind: "infinite" } }), lane("iron-gear-wheel", { lane_end: { kind: "infinite" } })])],
     chests: [infinityChest(1, ["iron-plate", "copper-plate"]), infinityChest(2, ["iron-gear-wheel"]), infinityChest(3, ["automation-science-pack"])],
     inserters: [
         ...[1, 2, 3, 4, 5].map(id => inserter(id, { type: "chest", id: 1 }, { type: "machine", id: 1 })),
@@ -39,14 +39,17 @@ describe("C5: a belt carries at most its ceiling", () => {
     it("241 science packs a second take 241 gears off belt 2: refused", () => {
         const { rules, issues, texts } = feasibilityOfConfig(withTarget(science, 241));
         expect(rules).toEqual(["C5"]);
-        expect(issues[0]).toMatchObject({ nodes: ["belt:2/lane:1#iron-gear-wheel"], need: 241, capacity: 240 });
+        expect(issues[0]).toMatchObject({ nodes: ["belt:2/lane:1#iron-gear-wheel", "belt:2/lane:2#iron-gear-wheel"], need: 241, capacity: 240 });
         expect(texts[0]).toMatchInlineSnapshot(`"Belt 2 carries at most 240 a second of iron gear wheel, and inserters 10, 11 and 12 must take 241 a second off it. Lower the target, or take the item from more lanes."`);
     });
 
-    it("the planned split puts every drop on lane 1, 240 a second on a side of 120, and the lane check would refuse; "
+    it("the planned split puts every take on lane 1 of an either-lane belt, 240 a second on a side of 120, and the lane check would refuse; "
         + "the pass holds a drop to its belt, as the game may put it on either side", () => {
-        expect(laneCapacityIssues(science).map(issue => [issue.kind, issue.lanes, issue.items_per_second, issue.capacity_per_second]))
+        // the gears on lane 1 only, dropped at spots that name no lane: the drops may land on either side
+        const one_side = { ...science, belts: [belt(2, [lane("iron-gear-wheel", { lane_end: { kind: "infinite" } }), lane("")])],
+            inserters: science.inserters.map(it => [6, 7, 8].includes(it.id ?? 0) ? { ...it, sink: { type: "belt", id: 2, drop: { position: it.id } } } : it) } as Config;
+        expect(laneCapacityIssues(one_side).map(issue => [issue.kind, issue.lanes, issue.items_per_second, issue.capacity_per_second]))
             .toEqual([["take", [1], 240, 120]]);
-        expect(feasibilityOfConfig(science).issues).toEqual([]);
+        expect(feasibilityOfConfig(one_side).issues).toEqual([]);
     });
 });

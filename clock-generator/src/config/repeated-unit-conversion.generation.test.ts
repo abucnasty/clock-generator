@@ -23,8 +23,8 @@ function gearUnits(fed: boolean): Config {
         setpoint: { item: 'iron-gear-wheel', items_per_second: 3.5, copies: 0.5 },
         machines, inserters,
         belts: [
-            { id: 1, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1, lane_end: { kind: 'dead_end' } }] },
-            { id: 2, type: 'transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 1 }] },
+            { id: 1, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1, lane_end: { kind: 'dead_end' } }, { ingredient: '', stack_size: 1 }] },
+            { id: 2, type: 'transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 1 }, { ingredient: 'iron-gear-wheel', stack_size: 1 }] },
         ],
         chests: fed ? [chest(1), chest(2)] : [], overrides: { check_start_dependence: false, kick_start_items: 0 },
     } as Config;

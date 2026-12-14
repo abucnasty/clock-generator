@@ -30,7 +30,7 @@ function jellynutBuild(setpoint_recipe: string, counts?: "made" | "destroyed"): 
         ],
         belts: [
             { id: 1, type: "transport-belt", lanes: [{ ingredient: "jelly", stack_size: 1 }, { ingredient: "jelly", stack_size: 1 }] },
-            { id: 2, type: "transport-belt", lanes: [{ ingredient: "jellynut-seed", stack_size: 1 }] },
+            { id: 2, type: "transport-belt", lanes: [{ ingredient: "jellynut-seed", stack_size: 1 }, { ingredient: "jellynut-seed", stack_size: 1 }] },
             supply(3, "jellynut"),
             supply(4, "nutrients"),
         ],

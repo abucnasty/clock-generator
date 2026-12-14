@@ -20,7 +20,9 @@
     {
       "key": "belt:1/lane:2",
       "kind": "lane",
-      "ports": []
+      "ports": [
+        "belt:1/lane:2#accumulator"
+      ]
     },
     {
       "key": "belt:2/lane:1",
@@ -32,7 +34,9 @@
     {
       "key": "belt:2/lane:2",
       "kind": "lane",
-      "ports": []
+      "ports": [
+        "belt:2/lane:2#accumulator"
+      ]
     },
     {
       "key": "machine:1",
@@ -274,6 +278,8 @@
   ],
   "components": [],
   "order": [
+    "belt:1/lane:2#accumulator",
+    "belt:2/lane:2#accumulator",
     "machine:3",
     "machine:6",
     "machine:4",

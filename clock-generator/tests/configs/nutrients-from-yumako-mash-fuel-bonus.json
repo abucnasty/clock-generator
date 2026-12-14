@@ -62,6 +62,10 @@
           "ingredient": "yumako-mash",
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
+        },
+        {
+          "ingredient": "",
+          "stack_size": 4
         }
       ]
     },
@@ -69,6 +73,10 @@
       "id": 2,
       "type": "turbo-transport-belt",
       "lanes": [
+        {
+          "ingredient": "nutrients",
+          "stack_size": 4
+        },
         {
           "ingredient": "nutrients",
           "stack_size": 4
@@ -83,6 +91,10 @@
           "ingredient": "nutrients",
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
+        },
+        {
+          "ingredient": "",
+          "stack_size": 4
         }
       ]
     }

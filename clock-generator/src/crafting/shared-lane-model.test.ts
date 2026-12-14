@@ -22,7 +22,7 @@ function rowConfig(setpoint: Partial<Config["setpoint"]>, lane: Record<string, u
             { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, position: { x: 0.5, y: 0.5 } },
             { id: 2, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 2 }, position: { x: 12.5, y: 0.5 } },
         ],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "advanced-circuit", stack_size: 4, ...lane }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "advanced-circuit", stack_size: 4, ...lane }, { ingredient: "", stack_size: 4 }] }],
         chests: [],
     }) as Config;
 }
@@ -122,7 +122,7 @@ function gearConfig(lane: Record<string, unknown>, copies = 1): Config {
             { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, position: { x: 0.5, y: 0.5 } },
             { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16, position: { x: 1.5, y: -4 } },
         ],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4, ...lane }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4, ...lane }, { ingredient: "", stack_size: 4 }] }],
         chests: [{ type: "buffer-chest", id: 1, storage_size: 48, item_filter: "iron-gear-wheel" }],
     }) as Config;
 }
@@ -254,7 +254,7 @@ describe("a lane with belt path positions", () => {
             ConfigSchema.safeParse({ ...config, setpoint: { ...config.setpoint, copies }, inserters: [{ ...one, source, sink }] });
         const valid = parse({ ...one.source, path_position: { 1: 0 } });
         expect(valid.success && valid.data.inserters[0].source).toMatchObject({ path_position: { 1: 0 } });
-        for (const path_position of [{}, { 3: 0 }, { 1: -1 }, { 1: Infinity }, { 2: 0 }, { 1: null }]) {
+        for (const path_position of [{}, { 3: 0 }, { 1: -1 }, { 1: Infinity }, { 1: null }]) {
             expect(parse({ ...one.source, path_position }).success, JSON.stringify(path_position)).toBe(false);
         }
         expect(parse({ ...one.source, path_position: { 1: 1 } }, one.sink, 2).success).toBe(false);

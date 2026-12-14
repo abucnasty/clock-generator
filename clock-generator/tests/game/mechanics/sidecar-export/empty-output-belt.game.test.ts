@@ -126,7 +126,7 @@ end)
         // on the tick it is built, the inserter has no targets from the game, and the export finds them on its tiles
         expect(report.build_tick).toMatchObject({ drop_target_set: false, pickup_target_set: false,
             inserters: [{ source: { type: "machine" }, sink: { type: "belt" } }],
-            belts: [{ lanes: [{ ingredient: "iron-gear-wheel" }] }] });
+            belts: [{ lanes: [{ ingredient: "" }, { ingredient: "iron-gear-wheel" }] }] });
     } finally {
         fs.rmSync(scratch, { recursive: true, force: true });
     }

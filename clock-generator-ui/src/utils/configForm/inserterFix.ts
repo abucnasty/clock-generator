@@ -8,7 +8,6 @@ import {
     BELT_FORM_DEFAULT_TYPE,
     beltBufferItemOf,
     type BeltFormData,
-    type BeltLaneFormData,
     type ConfigFormData,
     type InfinityChestFormData,
     type InserterFormData,
@@ -76,7 +75,7 @@ function hasItemConnection(config: ConfigFormData, issue: InserterCoverageIssue,
 
 /** Why an offered repair cannot change this build's imported geometry. */
 export function inserterFixProblem(config: Pick<ConfigFormData, 'inserters' | 'belts'>, fix: InserterFixOption, issue?: InserterCoverageIssue): string | null {
-    const beltId = fix.type === 'add_lane_to_existing_belt' ? fix.belt_id
+    const beltId = fix.type === 'fill_empty_lane' ? fix.belt_id
         : fix.type === 'existing_connection' && fix.endpoint_type === 'belt' && issue?.kind === 'missing_output_inserter' ? fix.endpoint_id : null;
     return beltId !== null && config.belts.some(belt => belt.id === beltId)
         && hasImportedBeltDrops(config.inserters, beltId)
@@ -123,22 +122,17 @@ export function applyInserterFix(
         };
     }
 
-    // ── add lane to existing belt (input only, no new inserter needed) ─
-    if (fix.type === 'add_lane_to_existing_belt') {
+    // ── the item on the empty lane of a belt that feeds the machine (input only, no new inserter needed) ─
+    if (fix.type === 'fill_empty_lane') {
         const beltIdx = prev.belts.findIndex((b) => b.id === fix.belt_id);
-        if (beltIdx === -1 || prev.belts[beltIdx].lanes.length >= 2) return prev;
+        const empty = beltIdx === -1 ? -1 : prev.belts[beltIdx].lanes.findIndex(lane => lane.ingredient === '');
+        if (empty === -1) return prev;
         const belt = prev.belts[beltIdx];
-        const laneStackSize = belt.lanes[0]?.stack_size ?? BELT_FORM_DEFAULT_STACK_SIZE;
-        const updatedBelt: BeltFormData = {
-            ...belt,
-            lanes: [
-                belt.lanes[0],
-                { ingredient: fix.item_name, stack_size: laneStackSize },
-            ] as [BeltLaneFormData, BeltLaneFormData],
-        };
+        const lanes = [...belt.lanes] as BeltFormData['lanes'];
+        lanes[empty] = { ...lanes[empty], ingredient: fix.item_name };
         return {
             ...prev,
-            belts: prev.belts.map((b, i) => (i === beltIdx ? updatedBelt : b)),
+            belts: prev.belts.map((b, i) => (i === beltIdx ? { ...belt, lanes } : b)),
         };
     }
 
@@ -152,7 +146,11 @@ export function applyInserterFix(
             id: newBeltId,
             _uuid: crypto.randomUUID(),
             type: inferBeltType(prev),
-            lanes: [{ ingredient: fix.item_name, stack_size: BELT_FORM_DEFAULT_STACK_SIZE }] as [BeltLaneFormData],
+            // a belt the machine takes from carries the item on lane 1; one it drops onto, on both lanes (no drop spot)
+            lanes: [
+                { ingredient: fix.item_name, stack_size: BELT_FORM_DEFAULT_STACK_SIZE },
+                { ingredient: issue.kind === 'missing_input_inserter' ? '' : fix.item_name, stack_size: BELT_FORM_DEFAULT_STACK_SIZE },
+            ],
         };
         const newInserter: InserterFormData = issue.kind === 'missing_input_inserter'
             ? { id: nextId(prev, 'inserters'), _uuid: crypto.randomUUID(), source: { type: 'belt', id: newBeltId }, sink: { type: 'machine', id: issue.machine_id }, stack_size: stackSize }

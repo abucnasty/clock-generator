@@ -8,6 +8,7 @@ import { GAP, LOADER_TAKE_POSITION, STEP } from "../../entities/belt/join/join-r
 import { outputInserterIdsOf, outputLineDropKey, outputLineOf, type OutputLineDrop } from "../../entities/belt/join/output-line";
 import { laneKey } from "../../entities/traits/lane";
 import type { OutputLane } from "../../data-types/planner-facts";
+import { dropSpotLaneOf } from "../../entities/inserter/inserter";
 
 /** Until a stack can clear the landing reach, a side load, split or loader cannot shorten a hand's free cadence. */
 function retainsDrops(layout: JoinLayout, drop: OutputLineDrop): boolean {
@@ -113,7 +114,7 @@ export function beltOutputOf(config: Config) {
         // to round the hand. A lane with pickups can have independent upstream supply and nearer outlets.
         if (lanes.length === 0 && sink.drop !== undefined && !unfixed_belts.has(belt.id) && !picked_belts.has(belt.id)
             && !can_route && !belt.lanes.some(lane => lane.supply_rate !== undefined)) {
-            const lane = sink.drop.lane;
+            const lane = dropSpotLaneOf(sink.drop);
             lanes = [{
                 key: laneKey(belt.id, lane), speed, belt: belt.id, lane,
                 stack: Math.min(laneStackFor(belt, lane), max_stack),

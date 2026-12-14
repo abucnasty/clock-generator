@@ -48,7 +48,9 @@
     {
       "key": "belt:3/lane:2",
       "kind": "lane",
-      "ports": []
+      "ports": [
+        "belt:3/lane:2#utility-science-pack"
+      ]
     },
     {
       "key": "machine:1",
@@ -169,6 +171,7 @@
     "belt:1/lane:2#flying-robot-frame",
     "belt:2/lane:1#low-density-structure",
     "belt:2/lane:2#processing-unit",
+    "belt:3/lane:2#utility-science-pack",
     "machine:1",
     "belt:3/lane:1#utility-science-pack",
     "sink"

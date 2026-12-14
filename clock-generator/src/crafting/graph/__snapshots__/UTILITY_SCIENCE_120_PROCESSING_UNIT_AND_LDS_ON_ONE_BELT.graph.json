@@ -34,7 +34,9 @@
     {
       "key": "belt:2/lane:2",
       "kind": "lane",
-      "ports": []
+      "ports": [
+        "belt:2/lane:2#utility-science-pack"
+      ]
     },
     {
       "key": "belt:3/lane:1",
@@ -148,6 +150,7 @@
   "order": [
     "belt:1/lane:1#flying-robot-frame",
     "belt:1/lane:2#flying-robot-frame",
+    "belt:2/lane:2#utility-science-pack",
     "belt:3/lane:1#low-density-structure",
     "belt:3/lane:2#processing-unit",
     "machine:1",
