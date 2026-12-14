@@ -130,6 +130,37 @@ export interface TighteningGroupProposal {
     replace?: WindowRange[];
     /** Later openings of a one-window group from a machine into a machine, screened after the usual sweep */
     late_open_cands?: WindowRange[][];
+    /** Whole-group opening probes, screened after `cands` */
+    opening_probes?: WindowRange[][];
+}
+
+/**
+ * Whether late openings can change what the groups screen: an opening probe anywhere, or late openings on two or more groups
+ * (the late sweep needs two).
+ */
+export function hasLateOpenings(groups: readonly TighteningGroupProposal[]): boolean {
+    const probes = (group: TighteningGroupProposal): boolean =>
+        (group.opening_probes?.length ?? 0) > 0 || (group.fallback?.some(probes) ?? false);
+    return groups.some(probes) || groups.filter(group => (group.late_open_cands?.length ?? 0) > 0).length >= 2;
+}
+
+function lateOpeningsOf({ opening_probes, late_open_cands, fallback, ...group }: TighteningGroupProposal,
+    use: boolean): TighteningGroupProposal {
+    return {
+        ...group,
+        cands: use ? [...group.cands, ...(opening_probes ?? [])] : group.cands,
+        ...(fallback !== undefined && { fallback: fallback.map(it => lateOpeningsOf(it, use)) }),
+        ...(use && late_open_cands !== undefined && { late_open_cands }),
+    };
+}
+
+/**
+ * The groups with their opening probes screened after their cuts and their late openings kept, or with neither. Without them,
+ * a group left with nothing to screen is dropped, as `proposeTightenedWindows` drops one.
+ */
+export function withLateOpenings(groups: readonly TighteningGroupProposal[], use: boolean): TighteningGroupProposal[] {
+    const edited = groups.map(group => lateOpeningsOf(group, use));
+    return use ? edited : edited.filter(group => group.cands.length > 0 || (group.fallback?.length ?? 0) > 0);
 }
 
 interface ProposeTightenedWindowsInput {
@@ -302,7 +333,8 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
         || Number(sleep_first.has(b)) - Number(sleep_first.has(a)) || enabledTicks(a) - enabledTicks(b);
     const sorted = cands.sort(byTicks);
 
-    // Whole-group opening probes come after the sorted cuts, so the order of those does not change.
+    // Whole-group opening probes, kept apart: the tightener screens them after the sorted cuts in one of its two branches.
+    const opening_probes: WindowRange[][] = [];
     if (group.allowOpen) {
         const uniform_sleep = windows.every((_, index) => min_sleep[index] > 0 && !has_carry[index]);
         const probes = [max_open, max_open.map(cut => Math.floor(cut / 2)), max_open.map(cut => Math.floor(cut / 4)),
@@ -314,7 +346,7 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
             const key = JSON.stringify(ranges);
             if (seen.has(key)) return;
             seen.add(key);
-            sorted.push(ranges);
+            opening_probes.push(ranges);
         };
         for (const probe of probes) {
             const opens = probe.map((open, index) => open > 0 && open < windows[index].ticks ? open : 0);
@@ -334,7 +366,7 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
         ids, cands: [...options.values()].sort(byTicks).slice(0, cap), replace: rangesOf([windows[index]], period),
     }]);
     return { ids, cands: sorted, ...(fallback.length > 0 && { fallback }),
-        ...(late_open_cands.length > 0 && { late_open_cands }) };
+        ...(late_open_cands.length > 0 && { late_open_cands }), ...(opening_probes.length > 0 && { opening_probes }) };
 }
 
 export function proposeTightenedWindows({ config, selected, stock, check }: ProposeTightenedWindowsInput): TighteningGroupProposal[] {
@@ -412,7 +444,8 @@ export function proposeTightenedWindows({ config, selected, stock, check }: Prop
                 proposalsOf({ ...group, members: [member] }, period, ghost_windows, false));
             proposal.fallback = [...(proposal.fallback ?? []), ...individuals];
         }
-        return proposal.cands.length > 0 || proposal.fallback?.length || proposal.late_open_cands?.length ? [proposal] : [];
+        return proposal.cands.length > 0 || proposal.fallback?.length || proposal.late_open_cands?.length || proposal.opening_probes?.length
+            ? [proposal] : [];
     });
 }
 
@@ -510,6 +543,12 @@ interface TightenVerifiedClockInput {
     original?: SerializableClockWindows;
     /** Takes or refuses a confirmed clock; `counted_before` are the counters of the clock the pass started from */
     accept?: (result: BlueprintGenerationResult, confirmed?: RecordedCapture, counted_before?: InserterCounters) => boolean;
+    /** Screen late openings and opening probes (default: yes) */
+    late_openings?: boolean;
+    /** Told when the proposals hold late openings or opening probes that could change what is screened */
+    onLateOpenings?: () => void;
+    /** Told of the run of the clock as built that this pass captured, when it captured one */
+    onCapture?: (captured: RecordedCapture) => void;
 }
 
 /**
@@ -601,7 +640,8 @@ export function editedGroupsHoldMargin(config: Config, windows: SerializableCloc
 }
 
 /** Rebuild a clock only after the narrower windows pass their own full confirmation. */
-export function tightenVerifiedClock({ config, selected, options, logger, recorded, original, accept }: TightenVerifiedClockInput): BlueprintGenerationResult | null {
+export function tightenVerifiedClock({ config, selected, options, logger, recorded, original, accept, late_openings = true, onLateOpenings,
+    onCapture }: TightenVerifiedClockInput): BlueprintGenerationResult | null {
     const { period, clock_windows } = selected;
     const proven = original ?? clock_windows;
     const screen_phases = screenPhasesOf(period);
@@ -617,9 +657,12 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
         [build, toMap(windows), period, logger, phases, undefined, FREE_RUNNING_CHECK_TICKS, undefined, observed, "wake-ups", swings] as const;
     const capture = recorded ?? runAsBuiltCheck(...input(clock_windows, 1), "long-run");
     if (capture.stock === undefined || !capture.check.holds) return null;
+    if (recorded === undefined) onCapture?.({ stock: capture.stock, check: capture.check });
     // a narrower clock keeps the deciders of the clock it starts from: two inserters that share one get the same windows
     const deciders = deciderGroupsOf(clock_windows, selected.wired_inserters, selected.unplanned_inserter_clocks);
-    const groups = proposeTightenedWindows({ config: planned, selected, stock: capture.stock, check: capture.check });
+    const proposed = proposeTightenedWindows({ config: planned, selected, stock: capture.stock, check: capture.check });
+    if (hasLateOpenings(proposed)) onLateOpenings?.();
+    const groups = withLateOpenings(proposed, late_openings);
     const baseline_cost = costKey(capture.check.wake_ups ?? { wake_ups_per_minute: selected.wake_ups });
     const belt = beltInputs(config);
     const room = laneHandRoomTicks(createEntityRegistryFromConfig(config));
@@ -704,19 +747,45 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
  * Tightens the selected clock, then once more from the clock the first pass accepted, reading the stock its confirmation
  * recorded. `acceptOf` takes or refuses each confirmed clock against the clock that pass started from; `nextOf` gives the
  * input of the next pass from an accepted clock (undefined: none). A pass that finds nothing keeps the clock before it.
+ *
+ * Late openings can win a first pass that the second can then only narrow, ending above the clock the passes reach without
+ * them. So the passes run without late openings first; where some pass proposed late openings, they run again with them, from
+ * the same capture, and the clock with fewer wake-ups is kept (on a tie, the one without).
  */
 export function tightenInPasses<T>(input: Omit<TightenVerifiedClockInput, "recorded" | "original" | "accept">,
     acceptOf: (result: BlueprintGenerationResult, selected: TightenSelectedInput, counted_before?: InserterCounters) => T | null,
     nextOf: (accepted: T) => TightenSelectedInput | undefined): T | null {
+    let late = false;
+    let captured: RecordedCapture | undefined;
+    const without = passesOf(input, acceptOf, nextOf, { late_openings: false, onLateOpenings: () => { late = true; },
+        onCapture: capture => { captured ??= capture; } });
+    if (!late) return without?.value ?? null;
+    let with_late: { value: T; wake_ups?: number } | null = null;
+    try {
+        with_late = passesOf(input, acceptOf, nextOf, { late_openings: true }, captured);
+    } catch (error) {
+        if (!(error instanceof EntityRouteError)) throw error;
+    }
+    if (without === null || with_late === null) return (without ?? with_late)?.value ?? null;
+    const wakeUpsOf = ({ value, wake_ups }: { value: T; wake_ups?: number }) => nextOf(value)?.wake_ups ?? wake_ups ?? 0;
+    return wakeUpsOf(with_late) < wakeUpsOf(without) ? with_late.value : without.value;
+}
+
+/** The passes of `tightenInPasses` with these late-opening settings: the clock accepted last and its confirmed wake-ups */
+function passesOf<T>(input: Omit<TightenVerifiedClockInput, "recorded" | "original" | "accept">,
+    acceptOf: (result: BlueprintGenerationResult, selected: TightenSelectedInput, counted_before?: InserterCounters) => T | null,
+    nextOf: (accepted: T) => TightenSelectedInput | undefined,
+    late: Pick<TightenVerifiedClockInput, "late_openings" | "onLateOpenings" | "onCapture">,
+    first?: RecordedCapture): { value: T; wake_ups?: number } | null {
     const original = input.selected.clock_windows;
     let selected = input.selected;
-    let recorded: RecordedCapture | undefined;
-    let accepted: T | null = null;
+    let recorded = first;
+    let accepted: { value: T; wake_ups?: number } | null = null;
     for (let pass = 0; pass < MAX_TIGHTEN_PASSES; pass++) {
         let found: { value: T; confirmed?: RecordedCapture } | undefined;
         const from = selected;
         try {
-            tightenVerifiedClock({ ...input, selected: from, recorded, original, accept: (result, confirmed, counted_before) => {
+            tightenVerifiedClock({ ...input, ...late, selected: from, recorded, original, accept: (result, confirmed, counted_before) => {
                 const value = acceptOf(result, from, counted_before);
                 if (value === null) return false;
                 found = { value, confirmed };
@@ -726,7 +795,7 @@ export function tightenInPasses<T>(input: Omit<TightenVerifiedClockInput, "recor
             if (pass === 0 || !(error instanceof EntityRouteError)) throw error;
         }
         if (found === undefined) break;
-        accepted = found.value;
+        accepted = { value: found.value, wake_ups: found.confirmed?.check.wake_ups?.wake_ups_per_minute };
         if (pass + 1 >= MAX_TIGHTEN_PASSES || found.confirmed === undefined) break;
         const next = nextOf(found.value);
         if (next === undefined) break;

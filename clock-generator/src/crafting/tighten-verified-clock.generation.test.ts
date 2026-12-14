@@ -38,7 +38,8 @@ it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, 
     const confirmed = checks.mock.calls.filter(it => it[4] === trials.FULL_CHECK_START_PHASES);
     const captures = checks.mock.calls.filter(it => it.at(-1) === "long-run");
     checks.mockRestore();
-    expect(confirmed.length).toBeLessThanOrEqual(MAX_TIGHTEN_CONFIRMS * MAX_TIGHTEN_PASSES);
+    // a clock with late openings runs its passes twice, without them and with them, each pass with its own limit
+    expect(confirmed.length).toBeLessThanOrEqual(2 * MAX_TIGHTEN_CONFIRMS * MAX_TIGHTEN_PASSES);
     expect(confirmed.every(it => it[7] === undefined)).toBe(true);
     // the second pass reads the stock of the first pass's confirmation
     expect(captures.length).toBeLessThanOrEqual(1);
@@ -49,8 +50,8 @@ it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, 
         result: { clock_windows: worker.result.clock_windows },
     });
     if (name === "accumulator") {
-        // the first pass narrows, the second reaches no wake-ups
-        expect(confirmed).toHaveLength(MAX_TIGHTEN_PASSES);
+        // the first pass narrows, the second reaches no wake-ups; it has opening probes, so the passes run without and with them
+        expect(confirmed).toHaveLength(2 * MAX_TIGHTEN_PASSES);
         expect(captures).toHaveLength(1);
         expect(worker.assessment.wake_ups_per_minute).toBe(0);
         expect(worker.description).toBe(selected.description);
@@ -65,7 +66,7 @@ it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, 
             expect(runTightenSelectedTask(config, task.input, options)).toBeNull();
             const refused = reject.mock.calls.filter(args => args[4] === trials.FULL_CHECK_START_PHASES);
             expect(refused.length).toBeGreaterThan(0);
-            expect(refused.length).toBeLessThanOrEqual(MAX_TIGHTEN_CONFIRMS);
+            expect(refused.length).toBeLessThanOrEqual(2 * MAX_TIGHTEN_CONFIRMS);
         } finally {
             reject.mockRestore();
         }
@@ -104,6 +105,8 @@ it.each([
     [ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, 0],
     [ConfigPaths.AUTOMATION_SCIENCE_240, 70],
     [ConfigPaths.ELECTRIC_FURNACE_20, 25 / 6],
+    // late openings would win the first pass and leave the second short of this; the passes without them reach it
+    [ConfigPaths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED, 1407.375],
 ])("preserves verified wake-up counts on %s", async (file, expected) => {
     const config = await loadConfigFromFile(file);
     const generated = generateClockAlternatives(config, options);

@@ -13,7 +13,7 @@ import type { InserterHandSeries, StockRecording } from "./machine-stock";
 import type { InserterCounters } from "./inserter-counters";
 import { clockWindowsOf, rangesOfWindowPart, windowRangesOf } from "./timetable";
 import * as unclocked from "./plan/unclocked-run";
-import { canCloseWindow, proposeTightenedWindows, editedGroupsHoldMargin, marginOf, screenTightening, tightenInPasses, tightenVerifiedClock,
+import { canCloseWindow, hasLateOpenings, withLateOpenings, proposeTightenedWindows, editedGroupsHoldMargin, marginOf, screenTightening, tightenInPasses, tightenVerifiedClock,
     MAX_TIGHTEN_PASSES } from "./tighten-verified-clock";
 import { replaceAlternativeInRuns, type TightenSelectedInput } from "./tighten-selected-task";
 
@@ -343,8 +343,7 @@ describe("stock-guided proposals", () => {
         expect(cands).toContainEqual([{ start: 9, end: 13 }, { start: 25, end: 29 }]);
         expect(cands).toContainEqual([{ start: 1, end: 9 }, { start: 17, end: 25 }]);
         expect(cands).toContainEqual([{ start: 9, end: 13 }, windows[1]]);
-        // the whole-group opening probes come after the sorted cuts
-        const ticks = cands.slice(0, -4).map(ranges => ranges.reduce((sum, range) => sum + range.end - range.start + 1, 0));
+        const ticks = cands.map(ranges => ranges.reduce((sum, range) => sum + range.end - range.start + 1, 0));
         expect(ticks).toEqual([...ticks].sort((a, b) => a - b));
         expect(fallback?.every(group => group.ids.length === 1)).toBe(true);
         expect(fallback?.length).toBeGreaterThan(0);
@@ -392,11 +391,12 @@ describe("stock-guided proposals", () => {
         expect(groups).toEqual(await proposals({ cycles: 2 }));
     });
 
-    it("appends whole-group opening probes after the sorted cuts", async () => {
-        const [{ ids: [id], cands }] = await proposals();
+    it("keeps whole-group opening probes apart from the sorted cuts", async () => {
+        const [{ ids: [id], cands, opening_probes }] = await proposals();
         expect(id).toBe(ids[0]);
+        for (const probe of opening_probes ?? []) expect(cands).not.toContainEqual(probe);
         // the leave-one variants of the half and quarter openings, then a uniform 12-tick sleep cut and its leave-one variant
-        expect(cands.slice(-4)).toEqual([
+        expect(opening_probes).toEqual([
             [{ start: 5, end: 13 }, windows[1]],
             [{ start: 3, end: 13 }, windows[1]],
             [{ start: 13, end: 13 }, { start: 29, end: 29 }],
@@ -513,6 +513,38 @@ describe("late openings and carry backoff", () => {
         expect(screen.mock.calls[0][0]).toEqual({ [a]: A, [b]: B });
         expect(screen.mock.calls[1][0]).toEqual({ [a]: A });
         expect(screen.mock.calls[2][0]).toEqual({ [a]: LA });
+    });
+
+    it("screens opening probes after the cuts and keeps late openings in one branch, and neither in the other", () => {
+        const cut = [{ start: 0, end: 4 }];
+        const probe = [{ start: 3, end: 5 }];
+        const late = [{ start: 5, end: 5 }];
+        const groups = [
+            { ids: ["inserter:1"], cands: [cut], opening_probes: [probe], late_open_cands: [late],
+                fallback: [{ ids: ["inserter:1"], cands: [], opening_probes: [probe] }] },
+            { ids: ["inserter:2"], cands: [], opening_probes: [probe] },
+        ];
+        expect(withLateOpenings(groups, true)).toEqual([
+            { ids: ["inserter:1"], cands: [cut, probe], late_open_cands: [late], fallback: [{ ids: ["inserter:1"], cands: [probe] }] },
+            { ids: ["inserter:2"], cands: [probe] },
+        ]);
+        // without them, a group with nothing left to screen is dropped
+        expect(withLateOpenings(groups, false)).toEqual([
+            { ids: ["inserter:1"], cands: [cut], fallback: [{ ids: ["inserter:1"], cands: [] }] },
+        ]);
+    });
+
+    it("tells late openings that could change the screening: any opening probe, or late openings on two groups", () => {
+        const cut = [{ start: 0, end: 4 }];
+        const late = [{ start: 5, end: 5 }];
+        expect(hasLateOpenings([{ ids: ["inserter:1"], cands: [cut] }])).toBe(false);
+        expect(hasLateOpenings([{ ids: ["inserter:1"], cands: [cut], late_open_cands: [late] }])).toBe(false);
+        expect(hasLateOpenings([
+            { ids: ["inserter:1"], cands: [cut], late_open_cands: [late] },
+            { ids: ["inserter:2"], cands: [cut], late_open_cands: [late] },
+        ])).toBe(true);
+        expect(hasLateOpenings([{ ids: ["inserter:1"], cands: [cut], fallback: [{ ids: ["inserter:1"], cands: [], opening_probes: [cut] }] }]))
+            .toBe(true);
     });
 
     it("screens no late openings when only one group has them", () => {
@@ -642,7 +674,7 @@ describe("tiered fallback", () => {
 });
 
 /** A machine-fed input of the automation science build whose windows open on a two-tick sleep and close asleep. */
-async function machineInput(period: number) {
+async function machineInput(period: number, opening_sleep = 2) {
     const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
     const index = config.inserters.findIndex(it => it.source.type === "machine");
     const inserter_id = config.inserters[index].id ?? index + 1;
@@ -653,8 +685,10 @@ async function machineInput(period: number) {
             const phase = tick % period;
             const window = ranges.find(it => it.start <= phase && phase <= it.end);
             series.factorio_state[tick] = window === undefined ? State.DISABLED_BY_CONTROL_BEHAVIOR
-                : phase < window.start + 2 || phase === window.end ? State.WAITING_FOR_SOURCE_ITEMS : State.WORKING;
-            if (window !== undefined && (phase === window.start + 2 || phase === window.start + 3)) series.held[tick] = 1;
+                : phase < window.start + opening_sleep || phase === window.end ? State.WAITING_FOR_SOURCE_ITEMS : State.WORKING;
+            if (window !== undefined && (phase === window.start + opening_sleep || phase === window.start + opening_sleep + 1)) {
+                series.held[tick] = 1;
+            }
             if (held_at.includes(phase)) series.held[tick] = 1;
         }
         return { ticks: series.held.length, machines: [], inserters: [series] };
@@ -727,8 +761,9 @@ describe("short-period screening", () => {
 describe("second stock pass", () => {
     const period = 32;
     const original = [{ start: 1, end: 12 }, { start: 17, end: 28 }];
-    const run = async (accepts: (selected: TightenSelectedInput, pass: number) => boolean, next_wake_ups?: number) => {
-        const fixture = await machineInput(period);
+    // with no sleep at the opening there are no opening probes: the passes run once, without late openings
+    const run = async (accepts: (selected: TightenSelectedInput, pass: number) => boolean, next_wake_ups?: number, opening_sleep = 0) => {
+        const fixture = await machineInput(period, opening_sleep);
         const { config, id, inserter_id, stockFor, checkOf, selectedOf, ledger } = fixture;
         const costOf = (ranges: readonly { start: number; end: number }[]) => 5 * enabledOf(ranges);
         const confirmed: StockRecording[] = [];
@@ -750,6 +785,7 @@ describe("second stock pass", () => {
         }) as unknown as ReturnType<typeof unclocked.exportClock>);
         const first = selectedOf(original, costOf(original));
         const passes: TightenSelectedInput[] = [];
+        const accepted: { clock_windows: SerializableClockWindows; selected: TightenSelectedInput }[] = [];
         const nextOf = vi.fn((accepted: { clock_windows: SerializableClockWindows }) => {
             const ranges = accepted.clock_windows[id];
             return selectedOf(ranges, next_wake_ups ?? costOf(ranges));
@@ -757,9 +793,11 @@ describe("second stock pass", () => {
         try {
             const result = tightenInPasses({ config, selected: first, options: {}, logger: quiet }, (made, selected) => {
                 if (!passes.includes(selected)) passes.push(selected);
-                return accepts(selected, passes.indexOf(selected)) ? { clock_windows: made.clock_windows, selected } : null;
+                if (!accepts(selected, passes.indexOf(selected))) return null;
+                accepted.push({ clock_windows: made.clock_windows, selected });
+                return accepted.at(-1)!;
             }, nextOf);
-            return { result, first, passes, nextOf, confirmed, replay: replay.mock.calls, stocks: ledger.mock.calls.map(it => it[0]), id };
+            return { result, first, passes, nextOf, confirmed, replay: replay.mock.calls, stocks: ledger.mock.calls.map(it => it[0]), id, accepted };
         } finally {
             for (const spy of [replay, margin, plan, clock, exported, ledger]) spy.mockRestore();
         }
@@ -798,6 +836,18 @@ describe("second stock pass", () => {
         expect(passes).toHaveLength(2);
         expect(stocks).toHaveLength(2);
         expect(result?.selected).toBe(first);
+    });
+
+    it("runs the passes again with opening probes, from the same capture, and keeps the clock with fewer wake-ups", async () => {
+        const { result, replay, stocks, accepted, id } = await run(() => true, undefined, 2);
+        expect(captures(replay)).toHaveLength(1);
+        // two passes without the probes, two with them
+        expect(stocks).toHaveLength(4);
+        const fewest = Math.min(...accepted.map(it => enabledOf(it.clock_windows[id])));
+        expect(enabledOf(result!.clock_windows[id])).toBe(fewest);
+        // here both reach the same windows, and a tie keeps the clock without the probes, accepted first
+        expect(accepted.filter(it => enabledOf(it.clock_windows[id]) === fewest)).toHaveLength(2);
+        expect(result).toBe(accepted.find(it => enabledOf(it.clock_windows[id]) === fewest));
     });
 });
 
