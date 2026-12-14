@@ -306,8 +306,8 @@ export interface LossTrial {
     plan_index: number;
     /**
      * Where in the window cycle the item went: ticks from the start of the trials, in their bin. The trials start at a
-     * tick the clock counts 1 (execution/loss.rs; so on every run of four samples, 2026-11-14), so this is the tick of the
-     * window cycle from 0. The item is gone from the tick after.
+     * tick the clock counts 1 (clock_counts_one_at of execution/loss.rs; so on every run of four samples, 2026-11-14), so
+     * this is the tick of the window cycle from 0. The item is gone from the tick after.
      */
     cut_at: number;
     /** Where in the window cycle it came back */
