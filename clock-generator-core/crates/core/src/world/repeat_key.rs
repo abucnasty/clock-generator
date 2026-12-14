@@ -182,11 +182,7 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey) ->
             items.sort_unstable();
             items
         };
-        let cells = match &c.kind {
-            ContainerKind::Slots { slots, .. } => Some(slots.as_slice()),
-            ContainerKind::Weight(w) => Some(w.slots.as_slice()),
-            _ => None,
-        };
+        let cells = c.slots();
         let slots = match cells {
             Some([]) if matches!(c.kind, ContainerKind::Weight(_)) => Some(vec![None]),
             Some(slots) => Some(slots.iter().map(|s| s.item.map(|i| (i, word(f64::from(s.count))))).collect()),
