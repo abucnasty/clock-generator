@@ -100,6 +100,21 @@ pub struct Ends {
     pub item: Option<usize>,
 }
 
+/// join-model.ts `land`'s rule: where a side loader's stack, `head` along its line, lands on the receiving lane among the
+/// stacks `near` (ascending): a step before `point` plus `head`, then a gap behind each stack within a gap ahead of the
+/// spot that stands at or behind the spot or the point; None past `point + GAP - 1`. One pass in ascending order is the
+/// TypeScript's passes until nothing moves: the spot only grows, so a stack passed once is never met again
+fn side_load_spot(point: i64, head: i64, near: &[i64]) -> Option<i64> {
+    debug_assert!(near.is_sorted(), "the receiving lane's stacks out of order");
+    let mut spot = point - STEP + head;
+    for &position in near {
+        if spot - GAP < position && (position <= spot || position <= point) {
+            spot = position + GAP;
+        }
+    }
+    (spot <= point + GAP - 1).then_some(spot)
+}
+
 /// join-model.ts `insert`: after the stacks at smaller positions, and at an equal one after the smaller ids
 fn insert(line: &mut JoinLine, stack: JoinStack) {
     let stacks = &mut line.stacks;
@@ -221,21 +236,8 @@ impl OutputBelt {
     /// join-model.ts `land`
     fn land(&mut self, sender: usize, stack: JoinStack) -> bool {
         let (receiver, point) = self.lines[sender].side.expect("a sender");
-        let mut spot = point - STEP + stack.position;
-        let near = self.receiving_lane(receiver, spot - GAP, point + GAP - 1);
-        let mut moved = true;
-        while moved {
-            moved = false;
-            for &position in &near {
-                if spot - GAP < position && (position <= spot || position <= point) {
-                    spot = position + GAP;
-                    moved = true;
-                }
-            }
-        }
-        if spot > point + GAP - 1 {
-            return false;
-        }
+        let near = self.receiving_lane(receiver, point - STEP + stack.position - GAP, point + GAP - 1);
+        let Some(mut spot) = side_load_spot(point, stack.position, &near) else { return false };
         let mut line = receiver;
         while spot >= self.lines[line].length && !self.lines[line].ups.is_empty() {
             spot -= self.lines[line].length;
@@ -589,19 +591,8 @@ impl OutputBelt {
             if let Some((receiver, point)) = line.side {
                 // the landing of the sender's head (where a refused head stands, at 0) among the receiving lane's held stacks alone
                 let head = line.stacks.first().map_or(0, |s| s.position);
-                let mut spot = point - STEP + head;
-                let near: Vec<i64> = self.receiving_stacks(receiver, spot - GAP, point + GAP - 1).into_iter().filter(|s| held(s.1)).map(|s| s.0).collect();
-                let mut moved = true;
-                while moved {
-                    moved = false;
-                    for &position in &near {
-                        if spot - GAP < position && (position <= spot || position <= point) {
-                            spot = position + GAP;
-                            moved = true;
-                        }
-                    }
-                }
-                if spot > point + GAP - 1 {
+                let near: Vec<i64> = self.receiving_stacks(receiver, point - STEP + head - GAP, point + GAP - 1).into_iter().filter(|s| held(s.1)).map(|s| s.0).collect();
+                if side_load_spot(point, head, &near).is_none() {
                     l = receiver;
                     continue;
                 }
@@ -939,6 +930,36 @@ mod tests {
     fn a_side_loaded_stack_lands_a_gap_behind_each_receiving_stack_it_meets() {
         for &(point, head, near, landing) in SIDE_LOAD_CASES {
             assert_eq!(side_load_spot_by_passes(point, head, near), landing, "point {point}, head {head}, near {near:?}");
+            assert_eq!(side_load_spot(point, head, near), landing, "point {point}, head {head}, near {near:?}");
         }
+    }
+
+    /// One pass gives what passes until nothing moves give, for every ascending run of up to four receiving stacks on a
+    /// grid of 8 across the window a caller asks (a gap before the first spot to `point + GAP - 1`), duplicates included
+    #[test]
+    fn one_side_load_pass_lands_where_repeated_passes_land() {
+        fn runs(grid: &[i64], from: usize, run: &mut Vec<i64>, each: &mut dyn FnMut(&[i64])) {
+            each(run);
+            if run.len() == 4 {
+                return;
+            }
+            for i in from..grid.len() {
+                run.push(grid[i]);
+                runs(grid, i, run, each);
+                run.pop();
+            }
+        }
+        let mut checked = 0;
+        for point in [0, 256] {
+            for head in [0, 16, 31, 32, 64, 95, 96] {
+                let grid: Vec<i64> = (point - STEP + head - GAP..=point + GAP - 1).step_by(8).collect();
+                runs(&grid, 0, &mut vec![], &mut |near: &[i64]| {
+                    assert_eq!(side_load_spot(point, head, near), side_load_spot_by_passes(point, head, near), "point {point}, head {head}, near {near:?}");
+                    checked += 1;
+                });
+            }
+        }
+        // C(n + 4, 4) runs of up to four from a grid of n: n = 20, 18, 17, 16, 12, 9 and 8 by head, at each point
+        assert_eq!(checked, 2 * (10_626 + 7_315 + 5_985 + 4_845 + 1_820 + 715 + 495));
     }
 }
