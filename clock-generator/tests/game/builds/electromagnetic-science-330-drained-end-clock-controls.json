@@ -4,10 +4,10 @@
     "generated-moving-one-copy": {
       "recorded": {
         "pr": 0,
-        "commit": "bd4cd91c182de9e0719e9fc1be34c9e2ed9f6d5f",
-        "frozen_head": "bd4cd91c182de9e0719e9fc1be34c9e2ed9f6d5f",
+        "commit": "c40336dcae639899d06b48cc317907bd5d0ce9e2",
+        "frozen_head": "c40336dcae639899d06b48cc317907bd5d0ce9e2",
         "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
-        "clock_sha256": "11138f5e66536d4fac6d785a9d5db2061451ac436340ec713c63e69f23d1e951",
+        "clock_sha256": "480209b34bd011ddf21ac47b68ca378e7c3c512f20cb9c049680d9e1b5ea71b0",
         "clock_basis": "capture"
       },
       "native": {
@@ -17,7 +17,7 @@
         "period": 2112,
         "window": 3600,
         "expected": 1800,
-        "steady": 5712,
+        "steady": 6600,
         "baseline": {
           "ticks": 3600,
           "total": 1801,
@@ -30,19 +30,19 @@
             "ticks": 2112,
             "items": 1056,
             "expected": 1056,
-            "stock_start": 12,
-            "stock_end": 12,
+            "stock_start": 33,
+            "stock_end": 33,
             "net": 1056
           }
         },
         "disturbances": [],
         "stock": {
           "lowest": 0,
-          "end": 36,
+          "end": 2,
           "holds": true
         },
         "result": "holds",
-        "ended": 9312
+        "ended": 10200
       },
       "generation": {
         "period": 2112,
@@ -54,7 +54,7 @@
           "rate": 330,
           "supply": "backed_up"
         },
-        "clock_sha256": "11138f5e66536d4fac6d785a9d5db2061451ac436340ec713c63e69f23d1e951"
+        "clock_sha256": "480209b34bd011ddf21ac47b68ca378e7c3c512f20cb9c049680d9e1b5ea71b0"
       }
     }
   }

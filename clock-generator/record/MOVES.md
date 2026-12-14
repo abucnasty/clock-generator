@@ -8,6 +8,16 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## feature: tighten enable windows in a second pass
+
+- config-ACCUMULATOR_320 — The selected clock `coordinated_sources` uses narrower enable windows on `inserter:10`, `inserter:5`, `inserter:7`, `inserter:9`. Wake-ups fall from 29.630 to 0.000 per minute per copy.
+- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED — The selected clock `coordinated_sources` uses narrower enable windows on `inserter:6`, `inserter:7`. Wake-ups fall from 1705.500 to 1407.375 per minute per copy.
+- config-ELECTROMAGNETIC_SCIENCE_330 — The selected clock `takt_batches_observed` uses narrower enable windows on `inserter:1`, `inserter:2`, `inserter:3`. Wake-ups fall from 146.591 to 68.182 per minute per copy.
+- config-ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END — The selected clock `coordinated_sources` uses narrower enable windows on `inserter:4`. Wake-ups fall from 63.750 to 60.000 per minute per copy.
+- config-IRON_PLATE_80_CAR_CHEST — The selected clock `coordinated_sources` uses narrower enable windows on `inserter:1`, `inserter:2`. Wake-ups fall from 59.375 to 49.375 per minute per copy.
+- config-PROCESSING_UNIT_80_CIRCUIT_EXPORT — The selected clock `coordinated_sources` uses narrower enable windows on `inserter:11`, `inserter:12`, `inserter:21`, `inserter:22`. Wake-ups fall from 2730.000 to 2422.500 per minute per copy.
+- variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP — The selected clock `coordinated_sources` uses narrower enable windows on `inserter:11`, `inserter:12`, `inserter:21`, `inserter:22`. Wake-ups fall from 2730.000 to 2422.500 per minute per copy.
+
 ## perf: defer swing counts whose wake-ups the long run cannot count
 
 - config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED — The selected clock `coordinated_sources` is unchanged at 1705.500 wake-ups per minute per copy. The list drops `takt_batches_observed_swings_2`, `takt_batches_observed_swings_3`: their window cycles (48,400 and 72,600 ticks) are too long for the long run to count wake-ups, so they rank below the stable clock with counted wake-ups and are no longer made.
