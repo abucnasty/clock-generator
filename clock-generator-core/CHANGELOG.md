@@ -62,3 +62,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - planning: an oversized whole-swing output cycle reaches the duration check for count backoff
 - execution: check sampled recovery on complete output counter cycles and report each copy's counts
 - belts: inserters other than the stack inserter place one item a drop at the belt's ticks
+
+### Removed
+
+- contracts: remove the unsent run options `planning_key_counts`, `growing_control_key` and `read_tick_span`
