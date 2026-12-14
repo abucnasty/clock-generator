@@ -468,6 +468,55 @@ describe('the machines that are not clocked', () => {
 
 });
 
+describe('the note on dropped circuit conditions', () => {
+    /**
+     * `count` rows of a chest, an inserter with a circuit condition and a machine, four tiles apart; the inserters of the
+     * rows in `spoiled` also take spoiled items first, which gives each of them a note of its own after its circuit note
+     */
+    const enabledRows = (count: number, spoiled: readonly number[] = []) => Array.from({ length: count }, (_, row) => {
+        const x = row * 4 + 1.5;
+        return [
+            { entity_number: row * 3 + 1, name: 'wooden-chest', position: { x, y: 0.5 } },
+            { entity_number: row * 3 + 2, name: 'inserter', position: { x, y: 1.5 }, direction: 0, ...(spoiled.includes(row) && { spoil_priority: 'spoiled-first' }),
+                control_behavior: { circuit_enabled: true, circuit_condition: { first_signal: { type: 'item', name: 'iron-plate' }, comparator: '>', constant: 0 } } },
+            { entity_number: row * 3 + 3, name: 'assembling-machine-2', position: { x, y: 3.5 }, recipe: 'iron-gear-wheel' },
+        ];
+    }).flat();
+    const enableLines = (container: HTMLElement) => [...container.querySelectorAll('[data-note="circuit:enable"]')];
+
+    it('says once how many inserters lost their circuit condition, where the first of their notes stood', () => {
+        const pasted = workerAnswerOfEntities(enabledRows(5, [0, 2]));
+        expect(pasted.notes.filter(note => note.code === 'circuit:enable')).toHaveLength(5);
+        const { container } = show(<BlueprintNotes pasted={pasted} />);
+        const lines = enableLines(container);
+        expect(lines).toHaveLength(1);
+        expect(lines[0].textContent).toBe('Dropped the circuit conditions from 5 inserters upon import. The generated clock controls them.');
+        // one inserter icon, with its quality badge
+        expect([...lines[0].querySelectorAll('img')].map(icon => icon.getAttribute('alt'))).toEqual(['inserter', '']);
+        // the engine's notes: circuit 2, spoiled 2, circuit 5, circuit 8, spoiled 8, circuit 11, circuit 14
+        expect(pasted.notes.map(note => note.code)).toEqual(['circuit:enable', 'inserter:spoiled-first', 'circuit:enable', 'circuit:enable',
+            'inserter:spoiled-first', 'circuit:enable', 'circuit:enable']);
+        expect([...container.querySelectorAll('[data-note]')].map(line => line.getAttribute('data-note')))
+            .toEqual(['circuit:enable', 'inserter:spoiled-first', 'inserter:spoiled-first']);
+    });
+
+    it('shows a plain inserter icon when the inserters differ in type', () => {
+        const rows = enabledRows(3).map(entity => entity.entity_number === 2 ? { ...entity, name: 'fast-inserter' } : entity);
+        const { container } = show(<BlueprintNotes pasted={workerAnswerOfEntities(rows)} />);
+        const lines = enableLines(container);
+        expect(lines).toHaveLength(1);
+        expect(lines[0].textContent).toBe('Dropped the circuit conditions from 3 inserters upon import. The generated clock controls them.');
+        expect([...lines[0].querySelectorAll('img')].map(icon => icon.getAttribute('alt'))[0]).toBe('inserter');
+        expect(lines[0].querySelector('img[alt="fast-inserter"]')).toBeNull();
+    });
+
+    it('says it in the singular for one inserter', () => {
+        const { container } = show(<BlueprintNotes pasted={workerAnswerOfEntities(enabledRows(1))} />);
+        expect(enableLines(container).map(line => line.textContent))
+            .toEqual(['Dropped the circuit condition from 1 inserter upon import. The generated clock controls it.']);
+    });
+});
+
 describe('the Paste from Factorio guide', () => {
     it('says how to copy a blueprint, and leads to no mod', () => {
         show(<PasteFromFactorioDialog prompt={null} promptId={0} onSubmit={vi.fn()} onClose={vi.fn()} />);

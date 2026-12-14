@@ -327,7 +327,7 @@ describe('a pasted blueprint', () => {
             expect(slotsOf(dialog).getByText('please check')).toBeDefined();
             expect(slot(dialog, /Filter 1: iron-plate/)).toBeDefined();
             expect(slot(dialog, /Filter 2: Stone/i)).toBeDefined();
-            expect(within(dialog).getByText('Dropped the circuit condition of inserter 1. The generated clock controls it.')).toBeDefined();
+            expect(within(dialog).getByText('Dropped the circuit condition from 1 inserter upon import. The generated clock controls it.')).toBeDefined();
             expect(cause()).toBeNull();
             await pickItem(dialog, /Filter 1: iron-plate/, /copper-ore/);
             clearSlot(dialog, /Filter 2: Stone/i);

@@ -302,16 +302,27 @@ export function BlueprintNotes({ pasted, shownAsCauses }: { pasted: PastedBluepr
     const notes = pasted.notes.filter(note => note.code !== GROUPED_NOTE && !shownAsCauses?.has(note)
         && !(note.code === 'circuit:filters' && entityOf.get(note.entity_number)?.circuit_filters !== undefined));
     if (notes.length === 0) return null;
+    // the inserters whose circuit condition was dropped get one line, where the first of their notes stands
+    const enables = notes.filter(note => note.code === 'circuit:enable');
+    const enabled = new Set(enables.map(note => note.entity_number)).size;
+    const shown = notes.filter(note => note.code !== 'circuit:enable' || note === enables[0]);
+    // its icon is the inserters' own where they all share a type and quality, else a plain inserter
+    const enableEntities = enables.map(note => entityOf.get(note.entity_number));
+    const first = enableEntities[0];
+    const sameKind = first !== undefined && enableEntities.every(e => e?.name === first.name && e?.quality === first.quality);
+    const enableIcon: ImportEntity | undefined = enables.length === 0 ? undefined
+        : sameKind ? first : { entity_number: enables[0].entity_number, name: 'inserter' };
     return <Alert severity="info" icon={false} role="region" aria-label={NOTES_HEADING}>
         <Typography variant="subtitle2">{NOTES_HEADING}</Typography>
         <Box component="ul" sx={{ pl: 2.5, my: 0 }}>
-            {notes.map((note, index) => <NoteLine key={`${index}|${note.entity_number}|${note.code}|${note.lane ?? ''}|${note.field ?? ''}`} note={note}
-                entity={note.subject_name === undefined ? entityOf.get(note.entity_number) : { entity_number: note.entity_number, name: note.subject_name }} />)}
+            {shown.map((note, index) => <NoteLine key={`${index}|${note.entity_number}|${note.code}|${note.lane ?? ''}|${note.field ?? ''}`} note={note} enabled={enabled}
+                entity={note.code === 'circuit:enable' ? enableIcon : note.subject_name === undefined ? entityOf.get(note.entity_number) : { entity_number: note.entity_number, name: note.subject_name }} />)}
         </Box>
     </Alert>;
 }
 
-function NoteLine({ note, entity }: { note: ImportNote; entity: ImportEntity | undefined }) {
+/** `enabled`: how many inserters the one circuit-condition line stands for */
+function NoteLine({ note, entity, enabled }: { note: ImportNote; entity: ImportEntity | undefined; enabled: number }) {
     const { itemLabel } = useGameNames();
     const { duplicate } = note;
     if (duplicate !== undefined) {
@@ -327,7 +338,7 @@ function NoteLine({ note, entity }: { note: ImportNote; entity: ImportEntity | u
         <Typography variant="body2" component="span">
             {entity && <Box component="span" sx={{ verticalAlign: 'middle', mr: 0.5, display: 'inline-flex' }}>
                 <WithQuality quality={entity.quality} size={18}><FactorioIcon name={entity.name} size={18} /></WithQuality></Box>}
-            {note.code === 'circuit:enable' ? circuitEnableNote(entity?.row?.id ?? note.entity_number) : `${entityName(entity, itemLabel)}: ${noteText(note)}`}
+            {note.code === 'circuit:enable' ? circuitEnableNote(enabled) : `${entityName(entity, itemLabel)}: ${noteText(note)}`}
         </Typography>
         {note.please_check && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" sx={{ ml: 1 }} />}
     </Box>;
