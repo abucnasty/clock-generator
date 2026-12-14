@@ -11,7 +11,7 @@ import fs from 'fs';
 import type { Config } from '../../../src/config/schema';
 import { OpenRange } from '../../../src/data-types';
 import { EntityId } from '../../../src/entities';
-import { deciderBuildOrder } from '../../../src/crafting/decider-order';
+import { deciderBuildOrder, witnessDeciderBuildOrder } from '../../../src/crafting/decider-order';
 import type { ClockAlternativesResult } from '../../../src/crafting/generate-blueprint';
 import { entityRouteProblems } from '../../../src/crafting/generate-blueprint-test-helpers';
 import { withoutOutsideSupply } from '../../../src/config/outside-supply';
@@ -90,7 +90,8 @@ function deciderOrder(registry: ReturnType<typeof createEntityRegistryFromConfig
     if (deciders === undefined) return null;
     const windows = new Map(Object.entries(alternative.result.clock_windows).map(([key, ranges]) =>
         [key, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
-    const derived = deciderBuildOrder(windows, registry);
+    // a takt output witness's blueprint builds one decider per arm, in the order of the arms' numbers
+    const derived = alternative.result.output_witness?.feed_gates !== undefined ? witnessDeciderBuildOrder(windows, registry) : deciderBuildOrder(windows, registry);
     const built = new Map<string, number>();
     for (const decider of deciders) {
         decider.inserter_ids.forEach(id => built.set(EntityId.forInserter(id).id, decider.entity_number));

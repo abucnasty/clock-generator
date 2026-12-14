@@ -32,7 +32,7 @@ import { CLOCK_STARTS, ClockStart, StartDependence, StartOutcome, cycleOf, start
 import { plannedWithFractionalSwings, usesEqualOutputShares } from "./sequence/cycle/output-cycle";
 import { movingPickupPhaseStarts } from "./moving-pickup-phase-starts";
 import { canonicalVerificationJson } from "./verification-signature";
-import { DeciderOrder, deciderBuildOrder, reversedDeciderOrder } from "./decider-order";
+import { DeciderOrder, deciderBuildOrder, reversedDeciderOrder, witnessDeciderBuildOrder, witnessDeciderOrderOn } from "./decider-order";
 import { withChestDrillWindows } from "./chest-drill-windows";
 import type { FullOutputChest } from "./full-output-chests";
 import { ExportedItem, ExportShortfall, exportShortfallOfBins, exportShortfallsOfRun, exportedItemsOf } from "./export-delivery";
@@ -2104,7 +2104,7 @@ export function buildAsBuiltConfig(
     }
     // the order the blueprint builds the deciders in, which decides which of two windows that open together goes first
     const settled = new Map(Array.from(inserter_clocks, ([key, clock]) => [key, (clock.own_clock ? fuel_clocks?.get(key) : undefined) ?? clock] as const));
-    const built = deciderBuildOrder(clocked, entity_registry, settled);
+    const built = witnessDeciderOrderOn() ? witnessDeciderBuildOrder(clocked, entity_registry) : deciderBuildOrder(clocked, entity_registry, settled);
     const decider_build_order = decider_order === "reversed" ? reversedDeciderOrder(built) : built;
 
     const asBuiltControl = (entity_key: string): EnableControlOverrideConfig => {

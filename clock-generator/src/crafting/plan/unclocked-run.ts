@@ -46,7 +46,7 @@ import { InventoryTransferHistory } from "../sequence/inventory-transfer-history
 type EntityEnableControlOverrideMap = Map<string, EnableControlOverrideConfig>;
 import { OutputCyclePlan, plannedWithFractionalSwings, usesEqualOutputShares } from "../sequence/cycle/output-cycle";
 import { TakerOrder } from "../taker-order";
-import { DeciderOrder } from "../decider-order";
+import { DeciderOrder, withWitnessDeciderOrder } from "../decider-order";
 import { FullOutputChest } from "../full-output-chests";
 import { ExportShortfall } from "../export-delivery";
 import { Logger, defaultLogger } from "../../common/logger";
@@ -1521,10 +1521,12 @@ export function checkedClock(
             ? { run: extras.verified.run, long_run_ticks: FREE_RUNNING_CHECK_TICKS } : undefined;
         const input = [config, windows, window_cycle, logger, AS_BUILT_START_PHASES, report, long_run_ticks,
             passed, false, "loop-windows", swings] as const;
+        // a takt output witness's blueprint builds one decider per arm, in the order of the arms' numbers
+        const witness = extras.witness_program !== undefined;
         // the identical check may have run for the room's trial on exactly these windows (see clockOfPlan)
         const as_built_run = clock.as_built_run !== null && windows === clock.windows ? clock.as_built_run
-            : discard_after_long_run === undefined ? runAsBuiltCheck(...input, extras.through ?? "starts")
-                : runAsBuiltCheck(...input, discard_after_long_run);
+            : withWitnessDeciderOrder(witness, () => discard_after_long_run === undefined ? runAsBuiltCheck(...input, extras.through ?? "starts")
+                : runAsBuiltCheck(...input, discard_after_long_run));
         if (as_built_run === null) {
             // A discarded retry can still fail to export. Give the caller that error without publishing a partial check.
             exportClock(plan, clock, windows, options);
@@ -1533,8 +1535,8 @@ export function checkedClock(
         let kept_run = as_built_run;
         // also where the clock does not hold without them: the windows of a loop can make it hold
         if (options.loop_windows !== false) {
-            const looped = trialWithLoopWindows(config, windows, window_cycle, as_built_run, AS_BUILT_START_PHASES, logger, options.on_progress_detail,
-                false, options.loop_windows !== "out-of-loop", swings);
+            const looped = withWitnessDeciderOrder(witness, () => trialWithLoopWindows(config, windows, window_cycle, as_built_run, AS_BUILT_START_PHASES,
+                logger, options.on_progress_detail, false, options.loop_windows !== "out-of-loop", swings));
             if (looped !== null) {
                 kept_run = looped;
                 windows = looped.windows;
