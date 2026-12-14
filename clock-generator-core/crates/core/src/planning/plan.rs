@@ -1892,6 +1892,30 @@ mod tests {
             }
         }
     }
+
+    /// belt.test.ts "every belt speed, belt stack 1 to 4, tick 0 to 499 and amount 0 to 249": the stacks of the first 16
+    /// ticks, then each speed repeats every 8 ticks
+    #[test]
+    fn belt_drop_ticks_every_speed_stack_and_amount() {
+        for (speed, first) in [(15.0, "1100000010000000"), (30.0, "1100100010001000"), (45.0, "1110010010100100"), (60.0, "1110101010101010")] {
+            let drops = |tick: usize| first.as_bytes()[if tick < 16 { tick } else { 8 + tick % 8 }] == b'1';
+            for stack in 1..=4 {
+                let (mut ticks, mut dropped) = (0, 0);
+                for amount in 0..250 {
+                    while dropped < amount {
+                        dropped += if drops(ticks) { stack } else { 0 };
+                        ticks += 1;
+                    }
+                    let got = belt_drop_ticks(speed, stack as f64, amount as f64);
+                    assert_eq!(got, Ok(ticks as f64), "speed {speed} stack {stack} amount {amount}");
+                }
+            }
+        }
+        assert_eq!(belt_drop_ticks(60.0, 4.0, -1.0), Ok(0.0));
+        for speed in [0.0, 7.5, f64::NAN, f64::INFINITY] {
+            assert!(belt_drop_ticks(speed, 4.0, 4.0).is_err(), "speed {speed}");
+        }
+    }
 }
 
 /// everyInputLaneIsDeadEnd (lane-ends.ts) over the lane facts (lane-facts.ts laneFactsOf, lane-role.ts laneRolesOf):
@@ -2175,34 +2199,23 @@ fn main_amount_per_tick(m: &PlanMachine) -> Res<f64> {
 }
 
 /// Belt.dropDuration (belt.ts durationToDropItemAmount): ticks to drop `amount` onto a lane of `belt_stack` at a belt
-/// speed (15, 30, 45 or 60): a burst of 3 drops (2 where a drop takes 4 ticks or more), then a drop every 120 / speed ticks
+/// speed (15, 30, 45 or 60): a burst of 3 drops on ticks 0 to 2 (2 at 30 or slower), then drop n on tick
+/// floor(n * 120 / speed), from the first n past the burst
 pub fn belt_drop_ticks(speed: f64, belt_stack: f64, amount: f64) -> Res<f64> {
-    // ticksPerTile (480 / speed) over the 4 places of a tile
-    let interval = Fraction::of(480.0, speed)?.div(&parse(4.0)?)?;
-    let burst = if interval.to_decimal() < 4.0 { 3.0 } else { 2.0 };
-    let first_regular_n = parse(burst)?.div(&interval)?.to_decimal().ceil();
-    let first_regular_tick = parse(first_regular_n)?.mul(&interval)?.to_decimal().floor();
-    let dropped_at = |tick: f64| -> Res<f64> {
-        if tick < burst {
-            return Ok(belt_stack);
-        }
-        if tick < first_regular_tick {
-            return Ok(0.0);
-        }
-        let approx = parse(tick)?.div(&interval)?.to_decimal();
-        let mut n = approx.floor();
-        while n <= approx.ceil() + 1.0 {
-            if n >= first_regular_n && parse(n)?.mul(&interval)?.to_decimal().floor() == tick {
-                return Ok(belt_stack);
-            }
-            n += 1.0;
-        }
-        Ok(0.0)
-    };
-    let (mut left, mut ticks) = (amount, 0.0);
-    while left > 0.0 {
-        left -= dropped_at(ticks)?;
-        ticks += 1.0;
+    if !(speed.is_finite() && speed > 0.0 && speed.fract() == 0.0) {
+        return Err(format!("a belt speed of {speed}"));
     }
-    Ok(ticks)
+    if !(belt_stack > 0.0) {
+        return Err(format!("a belt stack of {belt_stack}"));
+    }
+    if !(amount > 0.0) {
+        return Ok(0.0);
+    }
+    let drops = (amount / belt_stack).ceil();
+    let burst = if speed > 30.0 { 3.0 } else { 2.0 };
+    if drops <= burst {
+        return Ok(drops);
+    }
+    let first_regular_n = (burst * speed / 120.0).ceil();
+    Ok(1.0 + ((first_regular_n + drops - burst - 1.0) * 120.0 / speed).floor())
 }

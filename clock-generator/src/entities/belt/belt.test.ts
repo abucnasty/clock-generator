@@ -304,6 +304,29 @@ describe("Belt", () => {
             expect(duration.ticks).toBe(1)
         })
     })
+
+    describe("every belt speed, belt stack 1 to 4, tick 0 to 499 and amount 0 to 249", () => {
+        // the stacks of the first 16 ticks (the traces above); after them each speed repeats every 8 ticks
+        const first_ticks: [BeltSpeed, string][] = [
+            [BeltSpeed.TRANSPORT_BELT, "1100000010000000"],
+            [BeltSpeed.FAST_TRANSPORT_BELT, "1100100010001000"],
+            [BeltSpeed.EXPRESS_TRANSPORT_BELT, "1110010010100100"],
+            [BeltSpeed.TURBO_TRANSPORT_BELT, "1110101010101010"],
+        ]
+        test.each(first_ticks)("speed %i", (belt_speed, first) => {
+            const drops = (tick: number) => first[tick < 16 ? tick : 8 + tick % 8] === "1"
+            for (const stack of [1, 2, 3, 4] as BeltStackSize[]) {
+                for (let tick = 0; tick < 500; tick++) {
+                    expect(Belt.amountToDropAtTick(belt_speed, stack, tick), `stack ${stack} tick ${tick}`).toBe(drops(tick) ? stack : 0)
+                }
+                let [ticks, dropped] = [0, 0]
+                for (let amount = 0; amount < 250; amount++) {
+                    for (; dropped < amount; ticks++) dropped += drops(ticks) ? stack : 0
+                    expect(Belt.dropDuration(belt_speed, stack, amount).ticks, `stack ${stack} amount ${amount}`).toBe(ticks)
+                }
+            }
+        })
+    })
 })
 
 describe("Belt.fromConfig", () => {
