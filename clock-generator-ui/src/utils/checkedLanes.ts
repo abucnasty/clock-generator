@@ -1,5 +1,5 @@
 import { withOtherClocks } from 'clock-generator/light';
-import type { BuildLane, CheckedLaneRow, CheckedLanes, CheckedLaneState, ClockInsight, Config, LaneNotCheckedReason } from 'clock-generator/browser';
+import type { BuildLane, CheckedLaneRow, CheckedLanes, CheckedLaneState, ClockInsight, LaneNotCheckedReason } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '../worker/types';
 import { entityLabel, nameInSentence } from './entityLabel';
 import type { InserterNamer } from './inserterNames';
@@ -242,15 +242,6 @@ export function withOtherClocksOf(alternatives: ClockAlternativeView[], selected
         .map(it => it.checked_lanes === it.view.checkedLanes ? it.view : { ...it.view, checkedLanes: it.checked_lanes as CheckedLanes });
 }
 
-/**
- * The clock's description as its help shows it: where the page shows the clock's cause, without the sentences the engine
- * gives on the same loss (`sharedLaneLossNote`, the exact text the description holds)
- */
-export function descriptionShown(clock: Pick<ClockAlternativeView, 'description' | 'checkedLanes' | 'sharedLaneLossNote'>): string {
-    const note = clock.sharedLaneLossNote;
-    return clock.checkedLanes?.cause && note ? clock.description.replace(` ${note}`, '') : clock.description;
-}
-
 /** The column of the drop spacing note that says how far apart the copies stand, where it has a figure for no row */
 const COPY_GAP_COLUMN = 'Tiles between copies';
 
@@ -272,13 +263,4 @@ export function insightsShown(clock: Pick<ClockAlternativeView, 'insights' | 'ch
         .map(row => `shared-lane-not-checked-${row.belt_id}-${row.lane}`));
     const kept = notChecked.size === 0 ? clock.insights : clock.insights.filter(insight => !notChecked.has(insight.id));
     return clock.copies === 1 ? kept.map(withoutCopyGap) : kept;
-}
-
-/**
- * The first sentence of what a saved run assumed: "Made for 9 copies of your build." for a clock kept before the engine gave
- * the build's lanes (for a clock that gives them the card's Makes says "all 9 copies", and Diagnostics what was checked); no word of the belts either way
- */
-export function madeForLead(saved: Pick<Config, 'setpoint'> | null, clock: Pick<ClockAlternativeView, 'assumptions'>): string {
-    if (saved === null) return 'These results are for a saved build whose metadata is unavailable.';
-    return givesLanes(clock) ? '' : CHECKED_LANES_COPY.madeFor(saved.setpoint.copies);
 }

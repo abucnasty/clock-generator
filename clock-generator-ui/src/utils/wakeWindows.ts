@@ -142,41 +142,6 @@ export function coverage(windows: readonly WakeWindow[], window_cycle_ticks: num
     return Math.min(1, ticks / window_cycle_ticks);
 }
 
-/** One bar of a track: a segment of a window, or several windows too narrow to tell apart, merged */
-interface DrawnBar {
-    /** The window it draws; the first of them for merged windows */
-    windowIndex: number;
-    merged: boolean;
-    start: number;
-    end: number;
-}
-
-/**
- * The bars of a track, in tick order. Windows shorter than `minTicks` (under a pixel wide) that lie within `minTicks` of
- * each other are drawn as one solid bar, so a clock with thousands of windows stays cheap to draw; the selected window
- * (`keep`) is never merged. Only the drawing merges: the windows and their text are unchanged.
- */
-export function barsToDraw(windows: readonly WakeWindow[], minTicks: number, keep: number | null): DrawnBar[] {
-    const pieces = windows.flatMap((window, windowIndex) => window.segments.map(segment => ({
-        windowIndex,
-        merged: false,
-        start: segment.start,
-        end: segment.end,
-    }))).sort((a, b) => a.start - b.start);
-    const tiny = (bar: DrawnBar) => bar.windowIndex !== keep && bar.end - bar.start + 1 < minTicks;
-    const bars: DrawnBar[] = [];
-    for (const piece of pieces) {
-        const previous = bars[bars.length - 1];
-        if (previous && tiny(previous) && tiny(piece) && piece.start - previous.end - 1 < minTicks) {
-            previous.merged = true;
-            previous.end = piece.end;
-        } else {
-            bars.push(piece);
-        }
-    }
-    return bars;
-}
-
 const ID_PATTERN = /^(inserter|drill):(\d+)$/;
 const LABEL_KINDS: Record<string, LabelKind> = {
     machine: 'machine',
@@ -293,97 +258,7 @@ export function buildWakeWindowRows(alternative: WakeWindowSource, options: read
     return rows.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'inserter' ? -1 : 1) || a.number - b.number);
 }
 
-/** The rows' wake-ups added up: the clock table's figure. Null when an inserter has no count */
-export function sumWakeUps(rows: readonly WakeWindowRow[]): number | null {
-    let sum = 0;
-    for (const row of rows) {
-        if (row.kind !== 'inserter') {
-            continue;
-        }
-        if (row.wakeUpsPerMinute === null) {
-            return null;
-        }
-        sum += row.wakeUpsPerMinute;
-    }
-    return sum;
-}
-
 /** Whether the engine counted the clock's wake-ups: it does only over a long run of a clock that held */
 export function wakeUpsCounted(alternative: Pick<ClockAlternativeView, 'asBuilt'>): boolean {
     return alternative.asBuilt?.wake_ups !== undefined;
-}
-
-/** The inserter woken most, when any was woken at all; the first in order on a tie */
-export function mostWokenRowId(rows: readonly WakeWindowRow[]): string | null {
-    let best: WakeWindowRow | null = null;
-    for (const row of rows) {
-        if (row.wakeUpsPerMinute !== null && row.wakeUpsPerMinute > 0 && (best === null || row.wakeUpsPerMinute > best.wakeUpsPerMinute!)) {
-            best = row;
-        }
-    }
-    return best?.id ?? null;
-}
-
-/**
- * Tick marks of the axis at a step of 1, 2 or 5 times a power of ten, so there are at most `maxMarks`, 0 included.
- * The end of the window cycle is labelled separately, so no mark is placed on or past it.
- */
-export function axisTicks(window_cycle_ticks: number, maxMarks: number): number[] {
-    if (!(window_cycle_ticks > 0) || maxMarks <= 1) {
-        return [0];
-    }
-    // the marks below the window cycle at a step; a step of the window cycle or more leaves only 0, so the search ends
-    const marksAt = (step: number) => Array.from({ length: Math.ceil(window_cycle_ticks / step) }, (_, index) => index * step);
-    for (let power = 1; ; power *= 10) {
-        for (const factor of [1, 2, 5]) {
-            const step = factor * power;
-            if (Math.ceil(window_cycle_ticks / step) <= maxMarks) {
-                return marksAt(step);
-            }
-        }
-    }
-}
-
-/** The tick under a point of the track, `fraction` of the way along it */
-export function tickAtFraction(fraction: number, window_cycle_ticks: number): number {
-    return Math.min(window_cycle_ticks, Math.max(0, fraction * window_cycle_ticks));
-}
-
-/**
- * The window nearest a point of the track, in ticks, if it is within `toleranceTicks`. A window of ticks 3 to 5
- * covers 3 up to (not including) 6 on the track.
- */
-export function nearestWindowIndex(windows: readonly WakeWindow[], tick: number, toleranceTicks: number): number | null {
-    let bestIndex: number | null = null;
-    let bestDistance = Infinity;
-    for (const [index, window] of windows.entries()) {
-        for (const segment of window.segments) {
-            const distance = tick < segment.start ? segment.start - tick : tick > segment.end + 1 ? tick - segment.end - 1 : 0;
-            if (distance < bestDistance) {
-                bestIndex = index;
-                bestDistance = distance;
-            }
-        }
-    }
-    return bestDistance <= toleranceTicks ? bestIndex : null;
-}
-
-/**
- * The window a key selects: the next or previous one, stopping at the ends, or the first or last. From no selection,
- * next and first select the first window, previous and last the last one. Null when the row has no windows.
- */
-export function stepWindow(current: number | null, count: number, key: 'next' | 'previous' | 'first' | 'last'): number | null {
-    if (count <= 0) {
-        return null;
-    }
-    switch (key) {
-        case 'first':
-            return 0;
-        case 'last':
-            return count - 1;
-        case 'next':
-            return current === null ? 0 : Math.min(current + 1, count - 1);
-        case 'previous':
-            return current === null ? count - 1 : Math.max(current - 1, 0);
-    }
 }

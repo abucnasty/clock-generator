@@ -1,7 +1,6 @@
 import { exactRateUnits } from 'clock-generator/light';
 import type { SetpointRate } from 'clock-generator/light';
 import { copiesProblem } from './copiesProblem';
-import { rateVerbs, type TargetCounts } from './targetCounts';
 
 /**
  * How a number reads on the page, and the words that go with the numbers of the target output and the clocks table.
@@ -117,25 +116,8 @@ export function itemsPerSecondHelper(itemsPerSecond: SetpointRate, copies: numbe
     return `Total for all ${copies} copies (${formatNumberText(itemsPerSecond / copies, { locale })}/s each)`;
 }
 
-/** Under Copies */
-export const COPIES_HELPER = "Describe only one copy. Copies may be partial, such as 0.5 or 2.25.";
-
-/** A non-breaking space: the headers below wrap before their brackets, never inside them */
+/** A non-breaking space: a duration's seconds never wrap inside their brackets */
 const NBSP = ' ';
-
-/** Clocks table header of the wake-ups, which are counted on one copy */
-export const WAKE_UPS_HEADER = `Wakeups/min (1${NBSP}copy)`;
-/** Clocks table header of what one copy's clock-only run moved in a window cycle */
-export const OUTPUT_PER_WINDOW_CYCLE_HEADER = `Output per window cycle (1${NBSP}copy)`;
-
-/**
- * Clocks table header of the rate, which is the total for all the copies the clocks were made for, and says what the
- * clock makes (or destroys, for a target that counts the item destroyed)
- */
-export function makesHeader(copies: number, counts?: TargetCounts): string {
-    const verb = rateVerbs(counts).title;
-    return copies !== 1 && !copiesProblem(copies) ? `${verb} (items/s,${NBSP}all${NBSP}${copies}${NBSP}copies)` : `${verb} (items/s)`;
-}
 
 /** A stretch of time as Results prints every one: "240 ticks (4 s)", "1.5 ticks (0.03 s)" */
 export function durationText(ticks: number, locale?: Intl.LocalesArgument): string {

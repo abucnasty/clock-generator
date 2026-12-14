@@ -7,21 +7,15 @@ import {
     SUMMARY_COPY,
     attemptResultOf,
     outputTermOf,
-    clockBadges,
     signalsText,
-    differenceFromRecommended,
-    foldedMakes,
     makesText,
     recoversOf,
-    lossLimitText,
-    minutesAndSecondsText,
     oscillationWords,
-    pickNameMeaning,
     statusOf,
     wakeUpsText,
     type SummaryClock,
 } from './clockSummary';
-import { AUTOMATION_240, ELECTROMAGNETIC_330_TWO_SWINGS, viewOf, viewsOf, ELECTROMAGNETIC_330 } from '../test/checkedLanesFixtures';
+import { AUTOMATION_240, viewOf, ELECTROMAGNETIC_330 } from '../test/checkedLanesFixtures';
 import { shownRateOf, type RatedClock } from './shownRate';
 
 const TARGET = 240;
@@ -65,9 +59,6 @@ function clock(id: string, options: ClockOptions = {}): SummaryClock {
     };
 }
 
-/** The chips beside a clock's name, as their words */
-const nameOf = (clocks: SummaryClock[], id: string) => clockBadges(clocks, clocks.findIndex(it => it.id === id)).map(badge => badge.text);
-
 describe('sampled starts remain separate from rate and recovery', () => {
     it('names a target-rate dependent clock and retains its evaluated recovery and actual sample counts', () => {
         const dependent = clock('dependent', { verdict: 'unstable', meets_target_rate: false });
@@ -76,7 +67,6 @@ describe('sampled starts remain separate from rate and recovery', () => {
             start_dependence: { verdict: 'start-dependent', expected_output_items: 240,
                 starts: ['cold', 'ascending'].map((id, i) => ({ id, label: id, reaches_target: i === 0,
                     output_items_per_window_cycle: i === 0 ? 240 : 120, cycle: null, off_bins: null, span_items: null, long_run_keeps_up: i === 0 })) } };
-        expect(nameOf([dependent], 'dependent')).toEqual([SUMMARY_COPY.startDependent]);
         expect(statusOf(dependent)).toEqual({ kind: 'start-dependent', text: 'Start-dependent' });
         expect(recoversOf(dependent)).toMatchObject({ kind: 'yes', value: SUMMARY_COPY.recoversYes });
         expect(rateWarningOf(dependent)).toContain('some sampled starts');
@@ -91,75 +81,7 @@ describe('sampled starts remain separate from rate and recovery', () => {
         // the loss trials' baseline missed its output: no cause, so no verdict on recovery
         const baseline = clock('baseline', { verdict: 'no recovery', meets_target_rate: false, loss: { broken_by: [] } });
         expect(recoversOf(baseline)).toMatchObject({ value: SUMMARY_COPY.recoversUnavailable, detail: SUMMARY_COPY.recoversBaselineUnavailableDetail });
-        expect(nameOf([baseline], 'baseline')).toEqual([SUMMARY_COPY.error]);
         expect(statusOf(baseline)).toEqual({ kind: 'error', text: 'Error', detail: SUMMARY_COPY.errorBaselineMissed });
-        expect(differenceFromRecommended(baseline, clock('recommended'))).toBe('Recovery results are unavailable for this clock.');
-    });
-});
-
-describe('clockBadges', () => {
-    const { fewestWakeUps, fewestDeciders, stable } = SUMMARY_COPY;
-
-    // the chips asked of each clock, by id: the recommended clock has its own chip, so none for what it has fewest of
-    it('marks only the clocks eligible for each badge', () => {
-        const cases: [string, SummaryClock[], Record<string, string[]>][] = [
-            ['gives the fewest-wakeups chip to a tied clock that is not the recommended one, not to the recommended one',
-                [clock('a', { wake_ups_per_minute: 8.0001 }), clock('b', { wake_ups_per_minute: 8 })], { a: [stable], b: [stable, fewestWakeUps] }],
-            ['gives only Stable to a clock with more wakeups',
-                [clock('a', { wake_ups_per_minute: 12 }), clock('b', { wake_ups_per_minute: 8 })], { a: [stable], b: [stable] }],
-            ['gives the fewest-deciders chip to a clock with more wakeups but the fewest deciders',
-                [clock('a', { wake_ups_per_minute: 8, window_count: 6, deciders: 10 }), clock('b', { wake_ups_per_minute: 12, window_count: 3, deciders: 6 })],
-                { b: [stable, fewestDeciders], a: [stable] }],
-            ['does not give Fewest deciders to a clock that only ties the recommended clock', [
-                clock('a', { wake_ups_per_minute: 8, window_count: 6, deciders: 4 }),
-                clock('b', { wake_ups_per_minute: 12, window_count: 6, deciders: 4 }),
-                clock('c', { wake_ups_per_minute: 15, window_count: 3, deciders: 6 }),
-            ], { a: [stable], b: [stable], c: [stable] }],
-            ['does not give Fewest deciders to a clock that only ties a clock tied for the fewest wakeups', [
-                clock('a', { wake_ups_per_minute: 8.0001, window_count: 6, deciders: 8 }),
-                clock('b', { wake_ups_per_minute: 8, window_count: 6, deciders: 4 }),
-                clock('c', { wake_ups_per_minute: 15, window_count: 6, deciders: 4 }),
-            ], { a: [stable], b: [stable, fewestWakeUps], c: [stable] }],
-            ['gives Fewest deciders to a clock that has fewer than the recommended clock and every clock with the fewest wakeups', [
-                clock('a', { wake_ups_per_minute: 8, window_count: 6, deciders: 5 }),
-                clock('b', { wake_ups_per_minute: 12, window_count: 6, deciders: 4 }),
-                clock('c', { wake_ups_per_minute: 15, window_count: 6, deciders: 4 }),
-            ], { b: [stable, fewestDeciders], c: [stable, fewestDeciders] }],
-            ['says a clock that has no recovery, or underproduces, so', [
-                clock('a'),
-                clock('b', { verdict: 'no recovery', meets_target_rate: false }),
-                clock('c', { verdict: 'unstable', meets_target_rate: false, holds_expected_output: false }),
-            ], { b: [SUMMARY_COPY.noRecovery], c: [SUMMARY_COPY.underproduces] }],
-            ['says that a clock off the setpoint underproduces or overproduces, before its verdict', [
-                clock('a'),
-                clock('below', { verdict: 'unstable', meets_target_rate: false, rate_off_target: -48 }),
-                clock('above', { meets_target_rate: false, rate_off_target: 12.5 }),
-            ], { below: [SUMMARY_COPY.underproduces], above: [SUMMARY_COPY.overproduces] }],
-            ['does not say a rate less than half a hundredth off', [clock('a', { rate_off_target: -0.004 })], { a: [stable] }],
-            ['gives a clock with a deadlock risk that meets the target the status the rule gives, as the Status column does', [
-                clock('a', { verdict: 'no recovery', deadlock: true, wake_ups_per_minute: 6 }),
-                clock('b', { verdict: 'stable', deadlock: true, wake_ups_per_minute: 9, window_count: 5 }),
-            ], { a: [SUMMARY_COPY.noRecovery], b: [stable] }],
-            ['says No recovery, never Stable, of a clock with no recovery', [clock('a', { verdict: 'no recovery' })], { a: [SUMMARY_COPY.noRecovery] }],
-            ['says Stable of a rounded clock that runs fast and meets the target', [clock('a', { rate_off_target: 0.24, runs_fast: 0.001 })], { a: [stable] }],
-            ['says Error, not Stable, of a clock that meets the target whose recovery gave no answer, as the Status column does',
-                [clock('a', { loss: null })], { a: [SUMMARY_COPY.error] }],
-        ];
-        for (const [, clocks, names] of cases) {
-            expect(Object.fromEntries(Object.keys(names).map(id => [id, nameOf(clocks, id)]))).toEqual(names);
-        }
-    });
-
-    it('is empty for an index with no clock', () => {
-        expect(clockBadges([], 0)).toEqual([]);
-    });
-
-    it('gives the status chip what outputTermOf gives, with what is said beside it', () => {
-        expect(clockBadges([clock('below', { verdict: 'unstable', meets_target_rate: false, rate_off_target: -48 })], 0))
-            .toEqual([{ kind: 'status', status: 'underproduces', text: 'Underproduces', detail: 'makes 192/s of 240/s' }]);
-        expect(clockBadges([withLoss(clock('a', { verdict: 'unstable' }), 'belt_gaps')], 0))
-            .toEqual([{ kind: 'status', status: 'underproduces', text: 'Underproduces', detail: 'Missed pickups due to belt gaps' }]);
-        expect(clockBadges([clock('a')], 0)).toEqual([{ kind: 'status', status: 'stable', text: 'Stable' }]);
     });
 });
 
@@ -216,6 +138,11 @@ describe('outputTermOf', () => {
     it('says the rate with the verb of a target that counts the item destroyed', () => {
         const destroyed = { ...clock('a', { meets_target_rate: false, rate_off_target: -40 }), counts: 'destroyed' as const };
         expect(outputTermOf(destroyed).detail).toBe('destroys 200/s of 240/s');
+    });
+    it('says no rate beside a clock with no enable windows whose rate was not checked', () => {
+        const base = clock('fluid', { verdict: 'unstable', meets_target_rate: false, rate_off_target: -48, no_enable_windows: true, wake_ups_per_minute: null });
+        const unchecked: SummaryClock = { ...base, assessment: { ...base.assessment, product_kind: 'fluid' }, asBuilt: null };
+        expect(outputTermOf(unchecked).detail).toBeUndefined();
     });
 });
 
@@ -277,11 +204,9 @@ describe('Oscillates: a clock whose long run makes the expected output on averag
         expect(statusOf(withLoss(oscillating(facts))).kind).toBe('underproduces');
     });
 
-    it('uses the same status in the Oscillates chip and table, with the reason when available', () => {
-        const clocks = [clock('r'), oscillating(oscillation(repeatOf([[1, 432], [17, 144]])))];
-        expect(clockBadges(clocks, 1)).toEqual([{ kind: 'status', status: 'oscillates', text: 'Oscillates',
-            detail: 'makes 432 then 144 items a window cycle, 288 expected · repeats every 26 window cycles' }]);
-        expect(differenceFromRecommended(clocks[1], clocks[0])).toBe(SUMMARY_COPY.differsOscillates);
+    it('says Oscillates with the reason when available', () => {
+        expect(statusOf(oscillating(oscillation(repeatOf([[1, 432], [17, 144]]))))).toEqual({ kind: 'oscillates', text: 'Oscillates',
+            detail: 'makes 432 then 144 items a window cycle, 288 expected · repeats every 26 window cycles' });
 
         const plain = { ...clock('a', { verdict: 'unstable' }), asBuilt: { holds: false, actual_output_items: 288, start_phases_checked: 1 }, expectedOutputItems: 288 };
         expect(statusOf(plain)).toEqual({ kind: 'underproduces', text: 'Underproduces' });
@@ -303,37 +228,6 @@ describe('REASON_WORDS', () => {
         expect(REASON_WORDS.target_full).not.toBe('');
         // a loss with no diagnostic: the chip stands alone
         expect(REASON_WORDS.unknown).toBe('');
-    });
-});
-
-describe('pickNameMeaning', () => {
-    const decidersAndWakeUps = () => [
-        clock('a', { wake_ups_per_minute: 8, window_count: 6, deciders: 10 }),
-        clock('b', { wake_ups_per_minute: 12, window_count: 3, deciders: 6 }),
-    ];
-    const meaning = (clocks: SummaryClock[], id: string) => pickNameMeaning(clocks, clocks.findIndex(it => it.id === id));
-    /** The pick's reason for the clock with the fewest deciders of these contenders */
-    const reason = (contenders: string) => `Fewest deciders of the clocks that ${contenders}. This is the least wiring to do by hand.`;
-    const recover = 'keep making 240/s and go back to it after a stop';
-
-    // what is said of clock b
-    it('explains why a clock was picked', () => {
-        const cases: [string, SummaryClock[], string][] = [
-            ['says what Fewest deciders is for, in the words of the pick\'s reason',
-                [clock('a', { wake_ups_per_minute: 8, deciders: 10, beltLabel: '' }), clock('b', { wake_ups_per_minute: 12, deciders: 6, beltLabel: '' })], reason(recover)],
-            ['names no belt, as the reason does not', decidersAndWakeUps(), reason(recover)],
-            ['says the clocks that hold the rate on a build with a deadlock risk, as the reason does',
-                [clock('a', { wake_ups_per_minute: 8, deciders: 10, deadlock: true }), clock('b', { wake_ups_per_minute: 12, deciders: 6, deadlock: true })],
-                reason('hold 240/s')],
-        ];
-        for (const [, clocks, expected] of cases) {
-            expect(meaning(clocks, 'b')).toBe(expected);
-        }
-    });
-
-    it('has nothing to say of a clock without the chip', () => {
-        expect(meaning(decidersAndWakeUps(), 'a')).toBe('');
-        expect(meaning([clock('a', { wake_ups_per_minute: 8, window_count: 6 }), clock('b', { wake_ups_per_minute: 12, window_count: 3 })], 'b')).toBe('');
     });
 });
 
@@ -366,27 +260,6 @@ describe('recoversOf', () => {
         expect(recoversOf(untried).detail).toContain(`: ${reason}.`);
 
         expect(recoversOf(clock('a', { verdict: 'unstable' }))).toMatchObject({ kind: 'not-tested', value: SUMMARY_COPY.recoversNotTested });
-    });
-});
-
-describe('lossLimitText', () => {
-    const names: Record<string, string> = { nutrients: 'Nutrients', 'iron-bacteria': 'Iron bacteria' };
-    const itemLabel = (id: string) => names[id] ?? id;
-    const limited = (ticks: number, item: string, verdict: 'stable' | 'no recovery' = 'stable') => clock('a', { verdict, loss: { loss_limit: { ticks, item } } });
-
-    it('names the tested spoilable item that limits recovery, when there is one', () => {
-        expect(lossLimitText(limited(13500, 'nutrients'), itemLabel)).toBe(SUMMARY_COPY.recoversLossLimit('3 min 45 s', 'nutrients'));
-        expect(lossLimitText(limited(2700, 'iron-bacteria', 'no recovery'), itemLabel)).toBe(SUMMARY_COPY.recoversLossLimit('45 s', 'iron bacteria'));
-
-        expect(lossLimitText(clock('a'), itemLabel)).toBeNull();
-        expect(lossLimitText(clock('b', { loss: null }), itemLabel)).toBeNull();
-    });
-
-    it('formats recovery duration in minutes and seconds', () => {
-        const cases = [[2700, '45 s'], [10800, '3 min'], [40500, '11 min 15 s'], [750, '12.5 s']] satisfies [unknown, unknown, ...unknown[]][];
-        for (const [ticks, text] of cases) {
-            expect(minutesAndSecondsText(ticks)).toBe(text);
-        }
     });
 });
 
@@ -427,46 +300,6 @@ describe('makesText and wakeUpsText', () => {
     });
 });
 
-describe('differenceFromRecommended', () => {
-    const recommended = clock('r', { wake_ups_per_minute: 10 });
-    const offRate = { verdict: 'unstable', meets_target_rate: false, rate_off_target: -48, wake_ups_per_minute: 30 } as const;
-    /** The wake-ups sentence, with the count and its time or times spelled out */
-    const wakes = (howMany: string) => `It wakes inserters ${howMany} a minute than the recommended clock.`;
-
-    it('explains relevant changes from the recommended clock', () => {
-        const cases: [string, SummaryClock, string][] = [
-            ['says the rate first', clock('s', offRate), `${SUMMARY_COPY.differsRate('192', '240')} ${wakes('20 more times')}`],
-            ['says that a clock at the setpoint underproduces', withLoss(clock('s', { verdict: 'unstable' })), SUMMARY_COPY.differsUnderproduces],
-            ['says that the shared lanes of a clock were not checked', notChecked(clock('s', { verdict: 'unstable' }), 'missing_feature'), SUMMARY_COPY.differsNoLaneCheck],
-            ['says that a clock at the setpoint overproduces',
-                { ...clock('s', { verdict: 'unstable' }), asBuilt: { actual_output_items: 352 } as never, expectedOutputItems: 336 }, SUMMARY_COPY.differsOverproduces],
-            // one time, not one times
-            ['says one more wakeup', clock('s', { wake_ups_per_minute: 11 }), wakes('1 more time')],
-            ['says fewer wakeups', clock('s', { wake_ups_per_minute: 4 }), wakes('6 fewer times')],
-            ['says nothing of wakeups that round to the same', clock('s', { wake_ups_per_minute: 10.2 }), SUMMARY_COPY.differsNothing],
-            ['says nothing of uncounted wakeups', clock('s', { wake_ups_per_minute: null }), SUMMARY_COPY.differsNothing],
-            ['says when it does not recover', clock('s', { verdict: 'no recovery' }), SUMMARY_COPY.differsNoRecovery],
-        ];
-        for (const [, selected, expected] of cases) {
-            expect(differenceFromRecommended(selected, recommended)).toBe(expected);
-        }
-    });
-
-    it('keeps to two sentences', () => {
-        const selected = clock('s', { ...offRate, verdict: 'no recovery' });
-        expect(differenceFromRecommended(selected, recommended).match(/\./g)?.length).toBe(2);
-    });
-
-    it('shows a checked fluid rate and omits an unchecked No clock rate', () => {
-        const base = clock('fluid', { ...offRate, no_enable_windows: true, wake_ups_per_minute: null });
-        const unchecked: SummaryClock = { ...base, assessment: { ...base.assessment, product_kind: 'fluid' }, asBuilt: null };
-        const checked: SummaryClock = { ...unchecked, asBuilt: { holds: false, actual_output_items: 192, start_phases_checked: 1 } };
-        expect(outputTermOf(unchecked).detail).toBeUndefined();
-        expect(differenceFromRecommended(unchecked, recommended)).toBe(SUMMARY_COPY.differsNothing);
-        expect(differenceFromRecommended(checked, recommended)).toBe('This one makes 192 fluid/s, not 240 fluid/s.');
-    });
-});
-
 describe('signalsText', () => {
     it('gives the measured signal count when one is available', () => {
         const counted = clock('a');
@@ -477,22 +310,6 @@ describe('signalsText', () => {
         uncounted.assessment = { ...uncounted.assessment, signals_per_minute: null };
         expect(signalsText(uncounted)).toEqual({ value: SUMMARY_COPY.wakeUpsNotCounted, sub: '' });
         expect(signalsText(clock('b'))).toEqual({ value: SUMMARY_COPY.wakeUpsNotCounted, sub: '' });
-    });
-});
-
-describe('foldedMakes', () => {
-    const folded = SUMMARY_COPY.foldedMakes(3, '240');
-
-    it('folds only clocks with a common measured rate', () => {
-        const cases: [string, SummaryClock[], string | null][] = [
-            ['folds 3 or more clocks that make the same rate into one line', [clock('a'), clock('b'), clock('c')], folded],
-            ['keeps the column for two clocks', [clock('a'), clock('b')], null],
-            ['keeps the column when one clock differs at the second decimal', [clock('a'), clock('b'), clock('c', { rate_off_target: -0.01 })], null],
-            ['folds clocks that differ only past the second decimal', [clock('a'), clock('b', { rate_off_target: 0.001 }), clock('c', { rate_off_target: -0.002 })], folded],
-        ];
-        for (const [, clocks, expected] of cases) {
-            expect(foldedMakes(clocks)).toBe(expected);
-        }
     });
 });
 
@@ -511,11 +328,14 @@ describe('statusOf: the one status the chip, the Status column and the full tabl
                 clock('a', { verdict: 'unstable', meets_target_rate: false, rate_off_target: -48 }), { kind: 'underproduces', text: 'Underproduces', detail: 'makes 192/s of 240/s' }],
             ['says that a clock whose verdict is unstable overproduces above the setpoint',
                 clock('a', { verdict: 'unstable', meets_target_rate: false, rate_off_target: 10 }), { kind: 'overproduces', text: 'Overproduces', detail: 'makes 250/s of 240/s' }],
+            ['is Stable for a rate less than half a hundredth off', clock('a', { rate_off_target: -0.004 }), { kind: 'stable', text: 'Stable' }],
             ['is Stable for a rounded clock that runs fast and meets the target, as for any clock that meets it',
                 clock('a', { rate_off_target: 0.24, runs_fast: 0.001 }), { kind: 'stable', text: 'Stable' }],
             ['says that a stable clock above the setpoint that does not meet the target overproduces',
                 clock('a', { meets_target_rate: false, rate_off_target: 12.5, stable_above_target: true }), { kind: 'overproduces', text: 'Overproduces', detail: 'makes 252.5/s of 240/s' }],
             ['says that a clock whose verdict is unstable underproduces at the target rate too', withLoss(clock('b', { verdict: 'unstable' })), { kind: 'underproduces', text: 'Underproduces' }],
+            ['gives the engine\'s reason beside Underproduces', withLoss(clock('a', { verdict: 'unstable' }), 'belt_gaps'),
+                { kind: 'underproduces', text: 'Underproduces', detail: 'Missed pickups due to belt gaps' }],
             ['says No lane check, not Underproduces, of a clock whose shared lanes the generator cannot check yet',
                 notChecked(clock('b', { verdict: 'unstable' }), 'missing_feature'), { kind: 'no-lane-check', text: 'No lane check', detail: 'the generator cannot do this check at this time' }],
             ['says No lane check, not Underproduces, of a clock whose check of the shared lanes stopped with an error',
@@ -540,17 +360,10 @@ describe('statusOf: the one status the chip, the Status column and the full tabl
         }
     });
 
-    it('gives the same status in the chip and table, including start dependence', () => {
+    it('says Start-dependent before the rate off the setpoint', () => {
         const dependent = clock('a', { verdict: 'unstable', meets_target_rate: false, rate_off_target: -48 });
         dependent.assessment = { ...dependent.assessment, start_dependence: { verdict: 'start-dependent', expected_output_items: 240, starts: [] } };
         expect(statusOf(dependent)).toEqual({ kind: 'start-dependent', text: 'Start-dependent' });
-
-        const clocks = [clock('a'), clock('b', { verdict: 'no recovery' }), untried(clock('c'), 'stopped'),
-            clock('d', { verdict: 'unstable', meets_target_rate: false, rate_off_target: -48 })];
-        expect(clocks.map((_, i) => clockBadges(clocks, i)[0])).toEqual(clocks.map(it => {
-            const { kind, ...status } = statusOf(it);
-            return { kind: 'status', status: kind, ...status };
-        }));
     });
 });
 
@@ -583,34 +396,18 @@ describe('the rate of a clock with a loss on a shared lane: what all the copies 
     /** The same clock from an older result, which has no rate of the copies */
     const older = (view: SummaryClock): SummaryClock => ({ ...view, checkedLanes: { ...view.checkedLanes!, copies_made: undefined } });
 
-    it('shows the copies\' measured rate in the summary and the recommendation comparison', () => {
+    it('shows the copies\' measured rate in the summary', () => {
         expect(makesText(takt, 9)).toEqual({ value: '234.07/s', sub: 'all 9 copies' });
         expect(makesText(stable, 9)).toEqual({ value: '240/s', sub: 'all 9 copies' });
-
-        expect(differenceFromRecommended(takt, stable)).toBe(`${SUMMARY_COPY.differsRate('234.07', '240')} It wakes inserters 109 fewer times a minute than the recommended clock.`);
-        expect(differenceFromRecommended(viewOf(AUTOMATION_240, 'euclidean_swings'), stable)).toBe(`${SUMMARY_COPY.differsRate('238.77', '240')} It wakes inserters 301 fewer times a minute than the recommended clock.`);
     });
 
-    it('keeps clocks with different rates out of the folded line: electromagnetic science 330 with 2 swings', () => {
-        const views = viewsOf(ELECTROMAGNETIC_330_TWO_SWINGS);
-        // every clock has a loss; the clock-only runs all make 330/s
-        expect(views.every(view => view.assessment.items_per_second === 330 && (view.assessment.shared_lane_losses?.length ?? 0) > 0)).toBe(true);
-        expect(foldedMakes(views)).toBeNull();
-        // the three with the same rate at two decimals fold
-        const same = views.filter(view => view.checkedLanes!.copies_made!.items_per_second.toFixed(2) === '318.59');
-        expect(same.length).toBe(3);
-        expect(foldedMakes(same)).toBe(SUMMARY_COPY.foldedMakes(3, '318.59'));
-    });
-
-    it('does not change the status, the words beside it or the term the differs sentence leaves out', () => {
+    it('does not change the status or the words beside it', () => {
         expect(outputTermOf(takt)).toEqual({ term: SUMMARY_COPY.underproduces, detail: REASON_WORDS.target_full });
         expect(statusOf(takt)).toEqual({ kind: 'underproduces', text: SUMMARY_COPY.underproduces, detail: REASON_WORDS.target_full });
     });
 
     it('uses the clock-only rate when there is no applicable measurement from the copies', () => {
         expect(makesText(older(takt), 9).value).toBe('240/s');
-        expect(differenceFromRecommended(older(takt), stable)).toBe('It wakes inserters 109 fewer times a minute than the recommended clock. It underproduces.');
-        expect(foldedMakes(viewsOf(ELECTROMAGNETIC_330_TWO_SWINGS).map(older))).toBe(SUMMARY_COPY.foldedMakes(6, '330'));
 
         expect(makesText(viewOf(AUTOMATION_240, 'pitch_pickups'), 9).value).toBe('240/s');
         expect(makesText(viewOf(AUTOMATION_240, 'takt_batches_observed_swings_4'), 9).value).toBe('180/s');

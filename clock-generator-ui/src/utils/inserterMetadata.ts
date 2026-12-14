@@ -39,19 +39,6 @@ export function inserterTimingLabels(inserter: Pick<InserterFormData, 'prototype
     return { type: title(inserter.prototype ?? 'stack-inserter'), quality: `${title(inserter.quality ?? 'legendary')} quality` };
 }
 
-/** Read-only type and quality, with the engine's defaults when the import did not supply them. */
-export function inserterMetadataText(inserter: Pick<InserterFormData, 'prototype' | 'quality'>): string {
-    const labels = inserterTimingLabels(inserter);
-    return `${labels.type} · ${labels.quality}`;
-}
-
-export function inserterStackSizeHelp(inserter: Pick<InserterFormData, 'prototype' | 'stack_size'>): string | undefined {
-    if (inserter.stack_size !== undefined) return undefined;
-    const size = effectiveInserterStackSize(inserter);
-    return Number.isFinite(size) ? `Automatic: ${size} items, with all capacity research.`
-        : 'Automatic capacity is unavailable for this inserter type. Check the build for details.';
-}
-
 /** Inserter `id` of a list: the row whose id it is, else the row at its place where ids were left out (`id ?? index + 1`) */
 export function inserterNumbered<T extends { id?: number }>(rows: readonly T[] | undefined, id: number): T | undefined {
     return rows?.find((row, index) => (row.id ?? index + 1) === id);

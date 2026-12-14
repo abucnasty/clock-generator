@@ -3,7 +3,6 @@ import type { ClockAlternativeView } from '../worker/types';
 import { DEFAULT_JUDGED_START, startNameOf, type JudgedStart } from './judgedStart';
 import { formatNumberText } from './numberText';
 import { lossesOf, notTriedOf } from './rateWarning';
-import { fewestDecidersReason, recommendedIndexOf } from './recommendedClock';
 import { shownRateOf } from './shownRate';
 import { rateVerbs, type TargetCounts } from './targetCounts';
 
@@ -84,25 +83,8 @@ export const SUMMARY_COPY = {
     recoversNotTestedDetail: 'No usable recovery result is available for this clock.',
     recoversNotTriedDetail: (reason: string) => `Recovery could not be tried in the simulator: ${reason.replace(/\.$/, '')}.`,
     recoversBaselineUnavailableDetail: 'Recovery is unavailable: the undisturbed baseline for the loss trials did not hold its expected output.',
-    recoversLossLimit: (duration: string, item: string) =>
-        `Checked for losses up to ${duration}. A longer loss spoils the ${item} in the build, and no clock brings it back.`,
     // on the card, where no clocked inserter picks up from a belt
     beltLineNone: 'No inserter on the clock picks up from a belt.',
-    // how a selected clock differs from the recommended one
-    differsRate: (rate: string, target: string, counts?: TargetCounts, fluid = false) => {
-        const unit = fluid ? ' fluid/s' : '/s';
-        return `This one ${rateVerbs(counts).third} ${rate}${unit}, not ${target}${unit}.`;
-    },
-    differsMoreWakeUps: (n: number) => `It wakes inserters ${n} more ${n === 1 ? 'time' : 'times'} a minute than the recommended clock.`,
-    differsFewerWakeUps: (n: number) => `It wakes inserters ${n} fewer ${n === 1 ? 'time' : 'times'} a minute than the recommended clock.`,
-    differsNoRecovery: 'It does not go back to its rate after a supply stop or an output blockage.',
-    differsUnderproduces: 'It underproduces.',
-    differsOverproduces: 'It overproduces.',
-    differsOscillates: 'Its output is uneven.',
-    differsNoLaneCheck: 'The lanes its copies share were not checked.',
-    differsNothing: 'It is not the recommended clock.',
-    // the compare table
-    foldedMakes: (count: number, rate: string, counts?: TargetCounts) => `All ${count} clocks ${rateVerbs(counts).base} ${rate}/s.`,
 };
 
 /**
@@ -135,12 +117,6 @@ export const isOffTarget = (clock: Pick<SummaryClock, 'ranking'>) => Math.abs(cl
 export function rateNotChecked(clock: Pick<SummaryClock, 'ranking' | 'asBuilt'>): boolean {
     return clock.ranking.no_enable_windows === true && clock.asBuilt === null;
 }
-
-/** Wake-ups as the selection compares them: to a thousandth */
-const wakeUpsKey = (wakeUps: number | null) => wakeUps === null ? null : Math.round(wakeUps * 1000);
-
-/** A clock the chips compare: it meets the target rate (by the selection's rule) */
-const isContender = (clock: SummaryClock) => clock.ranking.meets_target_rate;
 
 /**
  * The loss of a clock whose shared lanes were not checked (kind `not_checked`), where it is its only loss on them: the
@@ -279,60 +255,6 @@ export function statusOf(clock: Pick<SummaryClock, 'verdict' | 'ranking' | 'asse
     return { kind: 'stable', text: SUMMARY_COPY.stable };
 }
 
-/** A chip beside a clock's name: its status, or what it has fewest of */
-interface ClockBadge {
-    kind: 'status' | 'fewest-wakeups' | 'fewest-deciders';
-    text: string;
-    /** Beside the status: what statusOf says beside it */
-    detail?: string;
-    /** The status's kind (statusOf), on the status chip */
-    status?: ClockStatus['kind'];
-}
-
-/**
- * The chips beside the name of a clock, against the other clocks of its generation. Its status chip first (statusOf); a clock
- * that is not Stable has only that. Beside Stable: "Fewest wakeups" on a clock that ties the fewest
- * without being the recommended one (the recommended clock has its own chip and reason), and "Fewest deciders" on a clock with
- * fewer deciders than the recommended clock and the fewest-wakeups clocks have, when the clocks do not all have the same number.
- */
-export function clockBadges(clocks: SummaryClock[], index: number): ClockBadge[] {
-    const clock = clocks[index];
-    if (!clock) {
-        return [];
-    }
-    const { kind, ...status } = statusOf(clock);
-    const badges: ClockBadge[] = [{ kind: 'status', status: kind, ...status }];
-    if (kind !== 'stable') return badges;
-    if (!isContender(clock)) return badges;
-    const recommended = recommendedIndexOf(clocks);
-    const contenders = clocks.filter(isContender);
-    const wakeUps = wakeUpsKey(clock.ranking.wake_ups_per_minute);
-    const counted = contenders.map(it => wakeUpsKey(it.ranking.wake_ups_per_minute)).filter(it => it !== null);
-    const fewestWakeUps = Math.min(...counted);
-    if (wakeUps !== null && wakeUps === fewestWakeUps && index !== recommended) {
-        badges.push({ kind: 'fewest-wakeups', text: SUMMARY_COPY.fewestWakeUps });
-    }
-    // the fewest decider combinators of clocks that do not all have the same number, and fewer than the clocks with the
-    // fewest wakeups and the recommended one have: a clock that only ties them has no chip for it
-    const deciders = contenders.map(it => it.deciders);
-    const fewest = Math.min(...deciders);
-    if (clock.deciders === fewest && fewest < Math.max(...deciders)) {
-        const toBeat = clocks.filter((it, at) => at === recommended || (isContender(it) && wakeUpsKey(it.ranking.wake_ups_per_minute) === fewestWakeUps));
-        if (toBeat.every(it => fewest < it.deciders)) {
-            badges.push({ kind: 'fewest-deciders', text: SUMMARY_COPY.fewestDeciders });
-        }
-    }
-    return badges;
-}
-
-/**
- * What the chip Fewest deciders means, for a clock that has it: it is the one with the least wiring to do by hand.
- * Empty for any other clock (the pick's own reason says what Fewest wakeups means).
- */
-export function pickNameMeaning(clocks: SummaryClock[], index: number): string {
-    return clockBadges(clocks, index).some(badge => badge.kind === 'fewest-deciders') ? fewestDecidersReason(clocks[index]) : '';
-}
-
 /** Whether the build goes back to its rate by itself after a supply stop or an output blockage: a word, an icon's kind and a sentence */
 export function recoversOf(clock: Pick<SummaryClock, 'verdict' | 'assessment'>): {
     kind: 'yes' | 'no' | 'not-tested';
@@ -346,26 +268,6 @@ export function recoversOf(clock: Pick<SummaryClock, 'verdict' | 'assessment'>):
     const notTried = notTriedReasonOf(clock);
     return { kind: 'not-tested', value: clock.assessment.holds ? SUMMARY_COPY.recoversUnavailable : SUMMARY_COPY.recoversNotTested,
         detail: notTried !== undefined ? SUMMARY_COPY.recoversNotTriedDetail(notTried) : SUMMARY_COPY.recoversNotTestedDetail };
-}
-
-/** A stretch of time as the loss limit says it: "3 min 45 s", "3 min", "45 s" */
-export function minutesAndSecondsText(ticks: number): string {
-    const seconds = Math.round(ticks / 6) / 10;
-    const minutes = Math.floor(seconds / 60);
-    const rest = seconds - minutes * 60;
-    if (minutes === 0) return `${formatNumberText(rest)} s`;
-    return rest === 0 ? `${minutes} min` : `${minutes} min ${formatNumberText(rest)} s`;
-}
-
-/**
- * For a build whose items spoil, the losses its clocks were checked for, in a sentence ("Checked for losses up to 45 s. A
- * longer loss spoils the iron bacteria in the build, …"); null for any other build, or a clock whose losses were not tried
- */
-export function lossLimitText(clock: Pick<SummaryClock, 'assessment'>, itemLabel: (id: string) => string): string | null {
-    const limit = clock.assessment.disturbance_trial?.loss_limit;
-    if (!limit) return null;
-    const name = itemLabel(limit.item);
-    return SUMMARY_COPY.recoversLossLimit(minutesAndSecondsText(limit.ticks), name.charAt(0).toLowerCase() + name.slice(1));
 }
 
 /**
@@ -428,59 +330,4 @@ export function signalsText(clock: Pick<SummaryClock, 'assessment'>): { value: s
         return { value: SUMMARY_COPY.wakeUpsNotCounted, sub: '' };
     }
     return { value: SUMMARY_COPY.wakeUps(Math.round(perMinute)), sub: SUMMARY_COPY.oneCopy };
-}
-
-/**
- * What sets a selected clock apart from the recommended one, in at most two sentences: its rate (shownRateOf, where it is
- * off the setpoint), its wake-ups (when both were counted), its belt, then whether it recovers.
- */
-export function differenceFromRecommended(selected: SummaryClock, recommended: SummaryClock): string {
-    const sentences: string[] = [];
-    if (isStartDependent(selected)) sentences.push('It depends on how it is started.');
-    // the rate it shows off the setpoint: its own, or on a loss on a shared lane what all the copies made
-    const rateDiffers = Math.abs(shownRateOf(selected) - targetOf(selected)) >= MIN_OFF_TARGET;
-    if (rateDiffers && !rateNotChecked(selected)) {
-        sentences.push(SUMMARY_COPY.differsRate(rateText(shownRateOf(selected)), rateText(targetOf(selected)), selected.counts, selected.assessment.product_kind === 'fluid'));
-    }
-    // at the setpoint, a clock that underproduces or overproduces beside a stable recommended clock (off it, the rate says so)
-    const selectedTerm = outputTermOf(selected).term;
-    const termDiffers = !rateDiffers && selectedTerm !== SUMMARY_COPY.stable && outputTermOf(recommended).term === SUMMARY_COPY.stable;
-    const mine = selected.assessment.wake_ups_per_minute;
-    const theirs = recommended.assessment.wake_ups_per_minute;
-    if (mine !== null && theirs !== null) {
-        const more = Math.round(mine) - Math.round(theirs);
-        if (more > 0) {
-            sentences.push(SUMMARY_COPY.differsMoreWakeUps(more));
-        } else if (more < 0) {
-            sentences.push(SUMMARY_COPY.differsFewerWakeUps(-more));
-        }
-    }
-    const selectedRecovery = recoversOf(selected);
-    const recommendedRecovery = recoversOf(recommended);
-    if (selectedRecovery.kind === 'no' && recommendedRecovery.kind !== 'no') {
-        sentences.push(SUMMARY_COPY.differsNoRecovery);
-    } else if (selectedRecovery.kind === 'not-tested' && selected.assessment.holds && recommendedRecovery.kind !== 'not-tested') {
-        sentences.push('Recovery results are unavailable for this clock.');
-    } else if (termDiffers) {
-        sentences.push(selectedTerm === SUMMARY_COPY.overproduces ? SUMMARY_COPY.differsOverproduces
-            : selectedTerm === SUMMARY_COPY.oscillates ? SUMMARY_COPY.differsOscillates
-                : selectedTerm === SUMMARY_COPY.noLaneCheck ? SUMMARY_COPY.differsNoLaneCheck : SUMMARY_COPY.differsUnderproduces);
-    }
-    return sentences.length === 0 ? SUMMARY_COPY.differsNothing : sentences.slice(0, 2).join(' ');
-}
-
-/** Fewer rows than this keep the Makes column: one or two rows read as easily as a sentence */
-const FOLD_MIN_ROWS = 3;
-
-/**
- * "All 5 clocks make 240/s." when 3 or more clocks shown make the same rate at two decimals (the rate each shows,
- * shownRateOf), so the compare table can leave out a column that says the same on every row; null when they differ, or
- * there are too few to fold.
- */
-export function foldedMakes(clocks: Pick<SummaryClock, 'assessment' | 'checkedLanes' | 'counts'>[]): string | null {
-    if (clocks.length < FOLD_MIN_ROWS) {
-        return null;
-    }
-    const rates = new Set(clocks.map(clock => shownRateOf(clock).toFixed(2)));
-    return rates.size === 1 ? SUMMARY_COPY.foldedMakes(clocks.length, rateText(shownRateOf(clocks[0])), clocks[0].counts) : null;
 }

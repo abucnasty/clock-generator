@@ -1,26 +1,5 @@
 import { expect, it } from 'vitest';
-import type { TimelineEntity, TimelineSeries } from 'clock-generator/browser';
-import { signalsForTimelinePause, timelineSignalVisible, timelineStateLabel, timelineStateStyle } from './timelinePresentation';
-const entity = { id: 'machine:1', type: 'machine', items: [], signals: [] } as TimelineEntity;
-const output: TimelineSeries = { id: 'output:iron-plate', label: 'Output', group: 'inventory', unit: 'items', ticks: [0], values: [0] };
-it('reveals output and fuel evidence without dropping the user’s existing signal choices', () => {
-    const outputGroups = signalsForTimelinePause(['hand', 'progress'], 'full_output');
-    expect(outputGroups).toEqual(expect.arrayContaining(['hand', 'progress', 'state', 'inventory', 'transfers', 'buffers']));
-    expect(timelineSignalVisible(entity, output, 'activity', outputGroups)).toBe(true);
-    const fuel = { ...output, id: 'fuel', group: 'fuel' as const };
-    expect(timelineSignalVisible(entity, fuel, 'activity', signalsForTimelinePause([], 'no_fuel'))).toBe(true);
-    expect(signalsForTimelinePause([], 'waiting_for_space_in_destination')).toContain('buffers');
-    expect(signalsForTimelinePause(['inventory'], 'item_ingredient_shortage')).not.toContain('buffers');
-    expect(signalsForTimelinePause(['inventory'], 'item_ingredient_shortage')).not.toContain('fuel');
-});
-it('aligns the inspector with visible chart signals, including the products-made total', () => {
-    const groups = ['state', 'inventory', 'transfers'] as const;
-    expect(timelineSignalVisible(entity, output, 'activity', groups)).toBe(false);
-    expect(timelineSignalVisible(entity, { ...output, id: 'input:iron-plate' }, 'activity', groups)).toBe(true);
-    expect(timelineSignalVisible(entity, { ...output, id: 'produced', group: 'production' }, 'activity', groups)).toBe(true);
-    expect(timelineSignalVisible(entity, { ...output, id: 'craft', group: 'progress' }, 'activity', groups)).toBe(false);
-    expect(timelineSignalVisible(entity, output, 'states', ['buffers'])).toBe(false);
-});
+import { timelineStateLabel, timelineStateStyle } from './timelinePresentation';
 it('uses calm state names and non-color cues consistently', () => {
     expect(timelineStateLabel('item_ingredient_shortage')).toBe('Waiting for ingredients');
     expect(timelineStateLabel('full_output')).toBe('Output buffer full');

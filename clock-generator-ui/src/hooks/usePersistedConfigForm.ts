@@ -157,7 +157,7 @@ export function readSavedConfig(stored: string): ConfigFormData | null {
             }
             // forms saved before ids were renumbered on delete carry a UI-only `next_ids`; it is no longer used
             delete parsed.next_ids;
-            // the format is of the saved text, tested at the door (`readSavedBuild`, the worker's check); the form has none
+            // the format is of the saved text, tested at the door (`withSavedFormat`, the worker's check); the form has none
             delete parsed.format;
             if (typeof parsed.setpoint.items_per_second !== 'number' && !isRatePair(parsed.setpoint.items_per_second)) return null;
             return canonicalRate(parsed) as ConfigFormData;
@@ -178,7 +178,7 @@ interface StoredConfig {
 }
 
 /** `form`, read from the saved `text`, as the worker's 'saved-config' check takes it: with the `format` the text holds */
-function withSavedFormat(text: string, form: ConfigFormData): unknown {
+export function withSavedFormat(text: string, form: ConfigFormData): unknown {
     let format: unknown;
     try {
         format = (JSON.parse(text) as { format?: unknown }).format;
@@ -186,12 +186,6 @@ function withSavedFormat(text: string, form: ConfigFormData): unknown {
         format = undefined;
     }
     return format === undefined ? form : { format, ...form };
-}
-
-/** A saved build's text as the worker's 'saved-config' check takes it; null if it is not a build (`readSavedConfig`) */
-export function readSavedBuild(stored: string): unknown {
-    const form = readSavedConfig(stored);
-    return form === null ? null : withSavedFormat(stored, form);
 }
 
 /** A saved build that is not read for its format, as Your configurations lists it */

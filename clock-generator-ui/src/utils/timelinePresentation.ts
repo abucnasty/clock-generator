@@ -1,5 +1,3 @@
-import type { TimelineEntity, TimelineSeries } from 'clock-generator/browser';
-import type { TimelineInspection, TimelineSignalGroup } from './timelineInspection';
 import type { ItemChartStyle } from '../theme/beltCharts';
 
 const STATE_LABELS: Record<string, string> = {
@@ -33,21 +31,4 @@ export function timelineStateStyle(state: string): ItemChartStyle {
     if (value.includes('full') || value.includes('space')) return { color: '#CC79A7', pattern: 'dots' };
     if (value.includes('shortage') || value.includes('waiting') || value === 'no_fuel') return { color: '#F0E442', pattern: 'diagonal' };
     return { color: '#707070', pattern: 'solid' };
-}
-
-export function timelineSignalVisible(entity: TimelineEntity, series: TimelineSeries, view: TimelineInspection['view'], groups: readonly TimelineSignalGroup[]): boolean {
-    if (view === 'windows') return false;
-    if (view === 'flow') return ['state', 'hand'].includes(series.group) || series.id === 'produced' || series.id === 'craft';
-    if (view === 'states') return series.group === 'state';
-    if (view === 'transfers') return ['state', 'hand'].includes(series.group) || series.id === 'produced';
-    if (series.id === 'produced' && groups.includes('transfers')) return true;
-    return groups.includes(entity.type === 'machine' && series.id.startsWith('output:') ? 'buffers' : series.group);
-}
-
-/** Keep existing choices, adding only the evidence required by this pause. */
-export function signalsForTimelinePause(groups: readonly TimelineSignalGroup[], state: string): TimelineSignalGroup[] {
-    const needed: TimelineSignalGroup[] = ['state', 'inventory', 'transfers'];
-    if (state === 'full_output' || state === 'waiting_for_space_in_destination') needed.push('buffers');
-    if (state === 'no_fuel') needed.push('fuel');
-    return [...new Set([...groups, ...needed])];
 }

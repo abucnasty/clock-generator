@@ -1,14 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-    COPIES_HELPER,
-    OUTPUT_PER_WINDOW_CYCLE_HEADER,
     TICK_DECIMALS,
-    WAKE_UPS_HEADER,
     durationText,
     formatNumberText,
     itemsPerSecondHelper,
     machineNodeCraftLine,
-    makesHeader,
     maxRateLabel,
     shownNumberText,
     sentenceFigure,
@@ -139,30 +135,6 @@ describe('itemsPerSecondHelper', () => {
         expect(itemsPerSecondHelper(0, 5, locale)).toBe('Total for the build');
         expect(itemsPerSecondHelper(NaN, 2, locale)).toBe('Total for the build');
         expect(itemsPerSecondHelper(10, 0, locale)).toBe('Total for the build');
-    });
-});
-
-describe('the clocks table headers', () => {
-    it('are the plan\'s words, with non-breaking spaces inside the brackets', () => {
-        expect(WAKE_UPS_HEADER).toBe('Wakeups/min (1\u00a0copy)');
-        expect(OUTPUT_PER_WINDOW_CYCLE_HEADER).toBe('Output per window cycle (1\u00a0copy)');
-    });
-
-    it('labels total output for fractional and whole copies', () => {
-        const cases = [
-            [11, '(items/s,\u00a0all\u00a011\u00a0copies)'],
-            [1, '(items/s)'],
-            [0.5, '(items/s,\u00a0all\u00a00.5\u00a0copies)'],
-        ] satisfies [unknown, unknown, ...unknown[]][];
-        for (const [copies, unit] of cases) {
-            expect(makesHeader(copies)).toBe(`Makes ${unit}`);
-        }
-    });
-});
-
-describe('COPIES_HELPER', () => {
-    it('says what a copy is and what the clock is made for', () => {
-        expect(COPIES_HELPER).toBe("Describe only one copy. Copies may be partial, such as 0.5 or 2.25.");
     });
 });
 

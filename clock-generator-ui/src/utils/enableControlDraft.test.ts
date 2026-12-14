@@ -8,7 +8,7 @@ import {
     enableControlOverrideChanged,
     type EnableControlDraft,
 } from './enableControlDraft';
-import { CONDITIONAL_CHIP_MAX_CHARS, ENABLE_CHIP_MAX_CHARS, describeEnableRule, enableChipAriaLabel, enableChipTooltip } from './enableRuleLabel';
+import { CONDITIONAL_CHIP_MAX_CHARS, ENABLE_CHIP_MAX_CHARS, describeEnableRule } from './enableRuleLabel';
 import { InserterConfigSchema } from 'clock-generator/browser';
 import { effectiveInserterStackSize } from './inserterMetadata';
 import { defaultAmount, isDefaultRuleSet, replacedCount, templateRule, templatesFor, type RuleTemplateId } from './ruleTemplates';
@@ -273,8 +273,8 @@ describe('ticksText', () => {
     });
 });
 
-describe('accessible Enable rule labels', () => {
-    it('includes the visible text in the edit action and keeps the full rule in the tooltip', () => {
+describe('Enable rule chips', () => {
+    it('keeps the chip within its limit and the full rule in the summary', () => {
         const longClocked: EnableControlOverride = {
             mode: 'CLOCKED', ranges: [{ start: 1234567890, end: 12345678901234 }, { start: 1, end: 2 }],
         };
@@ -286,22 +286,13 @@ describe('accessible Enable rule labels', () => {
             const description = describeEnableRule(override);
             const limit = override?.mode === 'CONDITIONAL' ? CONDITIONAL_CHIP_MAX_CHARS : ENABLE_CHIP_MAX_CHARS;
             expect(description.chip.length).toBeLessThanOrEqual(limit);
-            expect(enableChipAriaLabel('Inserter 3', description)).toBe(`${description.chip}, Inserter 3. Edit rule`);
         }
 
         const shortened = describeEnableRule(longClocked);
         expect(shortened.chip).toHaveLength(ENABLE_CHIP_MAX_CHARS);
         expect(shortened.chip).toMatch(/…$/);
-        expect(enableChipTooltip('inserter', shortened)).toBe('Clocked 1234567890–12345678901234, 1–2 ticks');
-        expect(enableChipTooltip('inserter', describeEnableRule({ mode: 'ALWAYS' }, { forcedAlways: true }))).toBe('Always on (set by Exclude from LCM)');
-    });
-
-    it('explains Auto for both kinds of entity without hiding the rule editor', () => {
-        const description = describeEnableRule(undefined);
-        expect(enableChipAriaLabel('Drill 2', description)).toBe('Enable: Auto, Drill 2. Edit rule');
-        for (const entity of ['inserter', 'drill'] as const) {
-            expect(enableChipTooltip(entity, description))
-                .toBe(`Auto: the generator decides when this ${entity} runs. You don't need to change it. Click to set your own rule.`);
-        }
+        expect(shortened.summary).toBe('Clocked 1234567890–12345678901234, 1–2 ticks');
+        expect(describeEnableRule({ mode: 'ALWAYS' }, { forcedAlways: true }).summary).toBe('Always on (set by Exclude from LCM)');
+        expect(describeEnableRule(undefined).chip).toBe('Enable: Auto');
     });
 });
