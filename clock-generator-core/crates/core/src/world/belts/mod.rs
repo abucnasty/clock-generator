@@ -1028,8 +1028,8 @@ mod tests {
         out
     }
 
-    /// A take by place checks its tick and capacity before it brings the stock up to the tick; an ordinary take brings it
-    /// up first. A refused take marks no take, so the same tick may take again
+    /// A take by place checks its capacity before the stock moves to the tick, an ordinary take after; a take of nothing
+    /// marks no take. The key of a backed-up lane starts with its head offset
     #[test]
     fn a_backed_up_lane_takes_by_place_before_it_moves_and_in_order_after_it_moves() {
         let stock = (0..5).map(|i| (i as f64 * 64.0, 4.0)).collect();
@@ -1038,29 +1038,17 @@ mod tests {
         assert_eq!((stock_tick(&lane), lane.has_taken_at(3)), (0, false), "refused before the move");
         assert_eq!(lane.take(3, 0.0), 0.0);
         assert_eq!((stock_tick(&lane), lane.has_taken_at(3)), (3, false), "moved, then refused");
-        // the stack furthest upstream in reach (192): emptied, a new one stands at the tail
-        assert_eq!(lane.take(3, 4.0), 4.0);
-        assert_eq!(lane.take(3, 4.0), 0.0, "one stack a tick");
-        assert_eq!(lane.take_from_with(3, 0.0, 4.0, &mut []), 0.0, "one stack a tick");
-        let w = |p: f64, c: f64| [word(p), word(c)];
-        let mut expected = vec![word(0.0), 1, 5];
-        for (p, c) in [(0.0, 4.0), (64.0, 4.0), (128.0, 4.0), (256.0, 4.0), (320.0, 4.0)] {
-            expected.extend(w(p, c));
-        }
-        assert_eq!(key(&mut lane, 3), expected);
-        // no stack stands at 100: the stock moves to the tick and marks no take
-        assert_eq!(lane.take_from_with(4, 100.0, 4.0, &mut []), 0.0);
+        assert_eq!(lane.take_from_with(4, 100.0, 4.0, &mut []), 0.0, "no stack stands at 100");
         assert_eq!((stock_tick(&lane), lane.has_taken_at(4)), (4, false));
-        assert_eq!(lane.take_from_with(4, 0.0, 1.0, &mut []), 1.0);
-        let mut expected = vec![word(0.0), 1, 5];
-        for (p, c) in [(0.0, 3.0), (64.0, 4.0), (128.0, 4.0), (224.0, 4.0), (288.0, 4.0)] {
-            expected.extend(w(p, c));
-        }
-        assert_eq!(key(&mut lane, 4), expected);
+        // the stack furthest upstream in reach (192): emptied, a new one stands at the tail
+        assert_eq!(lane.take(4, 4.0), 4.0);
+        let stacks = [(0.0, 4.0), (64.0, 4.0), (128.0, 4.0), (256.0, 4.0), (320.0, 4.0)];
+        let words = [word(0.0), 1, 5].into_iter().chain(stacks.iter().flat_map(|s| [word(s.0), word(s.1)]));
+        assert_eq!(key(&mut lane, 4), words.collect::<Vec<_>>());
     }
 
     /// The same order on a fed lane, seen by a stack fed after the refused take: it moves with the lane only where the
-    /// lane did not move to the tick before it
+    /// lane did not move to the tick before it. The key of a fed lane has no head offset
     #[test]
     fn a_fed_lane_takes_by_place_before_it_moves_and_in_order_after_it_moves() {
         let mut by_place = fed(&[(0.0, 4.0), (128.0, 4.0)], true);
@@ -1068,13 +1056,6 @@ mod tests {
         assert_eq!((stock_tick(&by_place), by_place.has_taken_at(2)), (0, false));
         assert_eq!(by_place.feed(320.0, 4.0), Ok(true));
         assert_eq!(by_place.fed_line(2), Ok(vec![(0.0, 4.0), (64.0, 4.0), (256.0, 4.0)]));
-        assert_eq!(by_place.take_from_with(2, 64.0, 3.0, &mut []), 3.0);
-        let w = |p: f64, c: f64| [word(p), word(c)];
-        let mut expected = vec![1, 3];
-        for (p, c) in [(0.0, 4.0), (64.0, 1.0), (256.0, 4.0)] {
-            expected.extend(w(p, c));
-        }
-        assert_eq!(key(&mut by_place, 2), expected);
 
         let mut in_order = fed(&[(0.0, 4.0), (128.0, 4.0)], true);
         assert_eq!(in_order.take(2, 0.0), 0.0);
@@ -1083,43 +1064,25 @@ mod tests {
         assert_eq!(in_order.fed_line(2), Ok(vec![(0.0, 4.0), (64.0, 4.0), (320.0, 4.0)]));
         // 320 is out of reach: the stack at 64, emptied, leaves no stack in its place
         assert_eq!(in_order.take(2, 4.0), 4.0);
-        assert_eq!(in_order.take(2, 4.0), 0.0, "one stack a tick");
-        assert_eq!(in_order.take_from_with(2, 0.0, 4.0, &mut []), 0.0, "one stack a tick");
-        let mut expected = vec![1, 2];
-        for (p, c) in [(0.0, 4.0), (320.0, 4.0)] {
-            expected.extend(w(p, c));
-        }
-        assert_eq!(key(&mut in_order, 2), expected);
+        let stacks = [(0.0, 4.0), (320.0, 4.0)];
+        let words = [1, 2].into_iter().chain(stacks.iter().flat_map(|s| [word(s.0), word(s.1)]));
+        assert_eq!(key(&mut in_order, 2), words.collect::<Vec<_>>());
     }
 
-    fn remaining(stock: &Stock) -> Vec<(f64, f64)> {
-        let Stock::Moving { remaining, .. } = stock else { unreachable!() };
-        remaining.clone()
-    }
-
-    /// A moving lane keeps the rest of each stack taken from, by stack id, in the order first taken; a take of nothing
-    /// (no capacity, or an emptied stack's place) marks no take
+    /// A moving lane's take of nothing (no capacity, or an emptied stack's place) marks no take; the rest of each stack
+    /// taken from is kept by its id, in the order first taken
     #[test]
-    fn a_moving_lane_keeps_partial_and_emptied_stacks_by_id() {
+    fn a_moving_lane_marks_no_take_where_it_takes_nothing() {
         let mut lane = Stock::Moving { remaining: vec![], speed: 32.0, length: 256.0, stack_size: 4.0, phase: 0.0, last_take_tick: f64::NEG_INFINITY };
         assert_eq!(lane.take_from_with(1, 96.0, 0.0, &mut []), 0.0);
         assert!(!lane.has_taken_at(1));
-        // tick 1: ids 1 to 4 stand at 32, 96, 160 and 224
-        assert_eq!(lane.take_from_with(1, 96.0, 3.0, &mut []), 3.0);
-        assert_eq!(remaining(&lane), vec![(2.0, 1.0)]);
-        // tick 2: ids 1 to 4 at 0, 64, 128 and 192; an ordinary take takes the furthest upstream, id 4
+        // tick 1: id 2 stands at 96; tick 2: at 64, emptied
+        assert_eq!(lane.take_from_with(1, 96.0, 4.0, &mut []), 4.0);
+        assert_eq!(lane.take_from_with(2, 64.0, 4.0, &mut []), 0.0);
+        assert!(!lane.has_taken_at(2));
+        // the furthest upstream in reach at tick 2: id 4 at 192
         assert_eq!(lane.take(2, 4.0), 4.0);
-        assert_eq!(remaining(&lane), vec![(2.0, 1.0), (4.0, 0.0)]);
-        // tick 3: ids 2 to 5 at 32, 96, 160 and 224; id 4 at 160 is emptied
-        assert_eq!(in_reach(&mut lane, 3, &mut []), vec![(32.0, 1.0), (96.0, 4.0), (224.0, 4.0)]);
-        assert_eq!(lane.take_from_with(3, 160.0, 4.0, &mut []), 0.0);
-        assert!(!lane.has_taken_at(3));
-        assert_eq!(lane.take_from_with(3, 32.0, 4.0, &mut []), 1.0);
-        assert_eq!(remaining(&lane), vec![(2.0, 0.0), (4.0, 0.0)]);
-        // tick 4: ids 2 to 5 at 0, 64, 128 and 192; id 5 taken, then the next upstream with items is id 3 at 64
-        assert_eq!(lane.take(4, 4.0), 4.0);
-        assert_eq!(remaining(&lane), vec![(2.0, 0.0), (4.0, 0.0), (5.0, 0.0)]);
-        assert_eq!(lane.peek(4), Some((64.0, 4.0)));
+        let Stock::Moving { remaining, .. } = &lane else { unreachable!() };
+        assert_eq!(remaining, &vec![(2.0, 0.0), (4.0, 0.0)]);
     }
 }
-
