@@ -5,7 +5,7 @@
 //! `inventory`.
 #![forbid(unsafe_code)]
 
-use crate::world::{Item, SlotCell, SlotFilter};
+use crate::world::{Item, SlotCell};
 
 /// The rocket inventory's slots and weight (SlotInventoryState, growing, with a weight limit), and what the build puts
 /// in and takes out (as the slot chest's `put_in` and `gives`)
@@ -48,23 +48,7 @@ impl WeightSlots {
         let room = self.room_for(item);
         assert!(amount <= room, "No room for {amount} of item {item}: {room} fit");
         SlotCell::check_amount("add", item, amount)?;
-        let stack = self.stack_sizes[item];
-        let mut left = amount;
-        for slot in self.slots.iter_mut() {
-            if left > 0.0 && slot.item == Some(item) {
-                slot.fill(item, stack, &mut left);
-            }
-        }
-        for slot in self.slots.iter_mut() {
-            if left > 0.0 && slot.item.is_none() {
-                slot.fill(item, stack, &mut left);
-            }
-        }
-        while left > 0.0 {
-            self.slots.push(SlotCell { filter: SlotFilter::Free, item: None, count: 0 });
-            let last = self.slots.len() - 1;
-            self.slots[last].fill(item, stack, &mut left);
-        }
+        crate::world::container::slot_add(&mut self.slots, self.stack_sizes[item], item, amount, true);
         self.used += self.weight_of(item) * amount;
         Ok(())
     }

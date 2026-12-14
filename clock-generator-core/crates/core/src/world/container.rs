@@ -99,8 +99,8 @@ fn slot_room_for(slots: &[SlotCell], stack: u32, item: Item) -> f64 {
 }
 
 /// SlotInventoryState.addQuantity's slots: those filtered to the item, then unfiltered ones holding it, then empty
-/// unfiltered ones, each in slot order
-fn slot_add(slots: &mut [SlotCell], stack: u32, item: Item, amount: f64) {
+/// unfiltered ones, each in slot order; a growing inventory (a rocket's) then pushes new slots
+pub(crate) fn slot_add(slots: &mut Vec<SlotCell>, stack: u32, item: Item, amount: f64, grow: bool) {
     let mut left = amount;
     for slot in slots.iter_mut() {
         if left > 0.0 && slot.filter.is(item) {
@@ -116,6 +116,11 @@ fn slot_add(slots: &mut [SlotCell], stack: u32, item: Item, amount: f64) {
         if left > 0.0 && slot.filter.is_free() && slot.item.is_none() {
             slot.fill(item, stack, &mut left);
         }
+    }
+    while grow && left > 0.0 {
+        let mut slot = SlotCell { filter: SlotFilter::Free, item: None, count: 0 };
+        slot.fill(item, stack, &mut left);
+        slots.push(slot);
     }
 }
 
@@ -139,130 +144,105 @@ impl Container {
         }
     }
 
-    /// `getAvailableSpace()` without an item: a slot storage the most room of its fullness items (the items put into it,
-    /// else those it gives; `Math.max(0, ...)`, slot-storage.ts 43-51 and 105-107)
-    fn available_space(&self) -> f64 {
+    /// The physical slots of a slot or weight storage (a car, tank, wagon or rocket silo)
+    pub fn slots(&self) -> Option<&[SlotCell]> {
+        match &self.kind {
+            ContainerKind::Slots { slots, .. } | ContainerKind::Weight(crate::silo::WeightSlots { slots, .. }) => Some(slots),
+            ContainerKind::Constant | ContainerKind::Single { .. } => None,
+        }
+    }
+
+    /// A slot or weight storage's room for the item, its gate aside: its slots' room (slot-storage.ts 43-49), or the
+    /// rocket's by weight (weight-storage.ts 59-61)
+    fn unblocked_item_room(&self, item: Item) -> f64 {
+        match &self.kind {
+            ContainerKind::Slots { slots, stack_sizes, .. } => slot_room_for(slots, stack_sizes[item], item),
+            ContainerKind::Weight(w) => w.room_for(item),
+            ContainerKind::Constant | ContainerKind::Single { .. } => unreachable!("room of an item in a container without slots"),
+        }
+    }
+
+    /// `getAvailableSpace(item?)`: 0 while its gate refuses anything (read before the item's stack or weight); a
+    /// constant one unlimited, a buffer chest its room for its own item whatever is asked (constant-storage.ts 46-48,
+    /// single-item-storage.ts 40-42); a slot or weight storage its room for the item, or without one the most room of
+    /// its fullness items (the items put in, else those it gives; slot-storage.ts 43-51 and 105-107, weight-storage.ts
+    /// 48-57)
+    fn room(&self, item: Option<Item>) -> f64 {
         if !self.refused.is_empty() {
             return 0.0;
         }
         match &self.kind {
             ContainerKind::Constant => f64::INFINITY,
             ContainerKind::Single { item, capacity } => capacity - self.inventory.get(*item),
-            ContainerKind::Slots { slots, stack_sizes, put_in, gives } => {
-                let fullness = if put_in.is_empty() { gives } else { put_in };
-                fullness.iter().fold(0.0, |most, &item| libm::fmaximum(most, slot_room_for(slots, stack_sizes[item], item)))
-            }
-            // weight-storage.ts 48-57: the most room of the items put in, else of those it gives
-            ContainerKind::Weight(w) => {
-                let fullness = if w.put_in.is_empty() { &w.gives } else { &w.put_in };
-                fullness.iter().fold(0.0, |most, &item| libm::fmaximum(most, w.room_for(item)))
-            }
+            ContainerKind::Slots { put_in, gives, .. }
+            | ContainerKind::Weight(crate::silo::WeightSlots { put_in, gives, .. }) => match item {
+                Some(item) => self.unblocked_item_room(item),
+                None => {
+                    let fullness = if put_in.is_empty() { gives } else { put_in };
+                    fullness.iter().fold(0.0, |most, &item| libm::fmaximum(most, self.unblocked_item_room(item)))
+                }
+            },
         }
     }
 
     /// `isEmpty()`: a constant one where its inventory totals 0 (InventoryState.isEmpty), a buffer chest where it holds
-    /// nothing of its item (SingleItemStorage), a slot storage where its totals are at or below 0 (SlotStorage)
+    /// nothing of its item (SingleItemStorage), a slot or weight storage where its totals are at or below 0 (SlotStorage,
+    /// weight-storage.ts 63-65)
     pub fn is_empty(&self) -> bool {
         match self.kind {
             ContainerKind::Constant => self.inventory.records.iter().map(|r| r.1).sum::<f64>() == 0.0,
             ContainerKind::Single { item, .. } => self.inventory.get(item) <= 0.0,
-            ContainerKind::Slots { .. } => self.inventory.records.iter().fold(0.0, |sum, r| sum + r.1) <= 0.0,
-            // the rocket inventory's total (weight-storage.ts 63-65): every item of the build goes into it
-            ContainerKind::Weight(_) => self.inventory.records.iter().fold(0.0, |sum, r| sum + r.1) <= 0.0,
+            ContainerKind::Slots { .. } | ContainerKind::Weight(_) => self.inventory.records.iter().fold(0.0, |sum, r| sum + r.1) <= 0.0,
         }
     }
 
     /// `getCurrentQuantity()` without an item: a buffer chest what it holds of its item (single-item-storage.ts 36-38);
-    /// a constant or slot storage its totals, the records summed in their order from 0 (`getTotalQuantity`)
+    /// any other its totals, the records summed in their order from 0 (`getTotalQuantity`)
     pub fn current_total(&self) -> f64 {
         match self.kind {
             ContainerKind::Single { item, .. } => self.inventory.get(item),
-            ContainerKind::Constant | ContainerKind::Slots { .. } => self.inventory.records.iter().fold(0.0, |sum, r| sum + r.1),
-            ContainerKind::Weight(_) => self.inventory.records.iter().fold(0.0, |sum, r| sum + r.1),
+            ContainerKind::Constant | ContainerKind::Slots { .. } | ContainerKind::Weight(_) => {
+                self.inventory.records.iter().fold(0.0, |sum, r| sum + r.1)
+            }
         }
     }
 
     pub fn is_full(&self) -> bool {
-        match self.kind {
-            ContainerKind::Constant => !self.refused.is_empty(),
-            ContainerKind::Single { .. } | ContainerKind::Slots { .. } => self.available_space() <= 0.0,
-            ContainerKind::Weight(_) => self.available_space() <= 0.0,
-        }
+        self.room(None) <= 0.0
     }
 
-    /// `getAvailableSpace(item)`: a slot storage 0 while its gate refuses anything, else its slots' room for the item
-    /// (slot-storage.ts 43-49); a constant or buffer chest ignores the item (`getAvailableSpace()`, constant-storage.ts
-    /// 46-48, single-item-storage.ts 40-42)
+    /// `getAvailableSpace(item)`
     pub fn space_for(&self, item: Item) -> f64 {
-        match &self.kind {
-            ContainerKind::Slots { slots, stack_sizes, .. } => {
-                if self.refused.is_empty() { slot_room_for(slots, stack_sizes[item], item) } else { 0.0 }
-            }
-            ContainerKind::Weight(w) => {
-                if self.refused.is_empty() { w.room_for(item) } else { 0.0 }
-            }
-            _ => self.available_space(),
-        }
+        self.room(Some(item))
     }
 
-    /// `isFull(item)`: a slot storage by the room of the item (none while its gate refuses anything); a constant or
-    /// buffer chest ignores the item (`isFull()`)
+    /// `isFull(item)`
     pub fn is_full_for(&self, item: Item) -> bool {
-        match &self.kind {
-            ContainerKind::Slots { slots, stack_sizes, .. } => {
-                let space = if self.refused.is_empty() { slot_room_for(slots, stack_sizes[item], item) } else { 0.0 };
-                space <= 0.0
-            }
-            // weight-storage.ts 59-61
-            ContainerKind::Weight(w) => {
-                let space = if self.refused.is_empty() { w.room_for(item) } else { 0.0 };
-                space <= 0.0
-            }
-            _ => self.is_full(),
-        }
+        self.room(Some(item)) <= 0.0
     }
 
-    /// `acceptsHand(held, carried)`: a slot storage by the held item, else by any carried item not full (slot-storage.ts
-    /// 75-85); a constant or buffer chest by `isFull()`
+    /// `acceptsHand(held, carried)`: a slot or weight storage by the held item, else by any carried item not full
+    /// (slot-storage.ts 75-85, weight-storage.ts 82-92); a constant or buffer chest by `isFull()`
     pub fn accepts_hand(&self, held: Option<Item>, carried: &[Item]) -> bool {
-        match self.kind {
-            ContainerKind::Slots { .. } => match held {
-                Some(item) => !self.is_full_for(item),
-                None => carried.iter().any(|&item| !self.is_full_for(item)),
-            },
-            // weight-storage.ts 82-92
-            ContainerKind::Weight(_) => match held {
-                Some(item) => !self.is_full_for(item),
-                None => carried.iter().any(|&item| !self.is_full_for(item)),
-            },
-            _ => !self.is_full(),
+        if self.slots().is_none() {
+            return !self.is_full();
+        }
+        match held {
+            Some(item) => !self.is_full_for(item),
+            None => carried.iter().any(|&item| !self.is_full_for(item)),
         }
     }
 
-    /// `accepts(item, held, PLACER)`: a slot storage as much as its slots have room for (slot-storage.ts 66-68), any
-    /// other as `accepts`
+    /// `accepts(item, held, PLACER)`: as much as it has room for of the item (slot-storage.ts 66-68, weight-storage.ts
+    /// 72-74)
     pub fn accepts_item(&self, item: Item, held: f64) -> f64 {
-        match &self.kind {
-            ContainerKind::Slots { slots, stack_sizes, .. } => {
-                let space = if self.refused.is_empty() { slot_room_for(slots, stack_sizes[item], item) } else { 0.0 };
-                libm::fminimum(held, libm::fmaximum(0.0, space))
-            }
-            // weight-storage.ts 72-74
-            ContainerKind::Weight(w) => {
-                let space = if self.refused.is_empty() { w.room_for(item) } else { 0.0 };
-                libm::fminimum(held, libm::fmaximum(0.0, space))
-            }
-            _ => self.accepts(held),
-        }
+        libm::fminimum(held, libm::fmaximum(0.0, self.room(Some(item))))
     }
 
     /// MixedStorage.nextPickupItem: the item of the last slot holding one that `allowed` lets through
     pub fn slot_items_last_first(&self) -> Vec<Item> {
-        match &self.kind {
-            ContainerKind::Slots { slots, .. } => slots.iter().rev().filter_map(|s| s.item).collect(),
-            ContainerKind::Weight(w) => w.items_last_first(),
-            _ => panic!("a mixed pickup from a container without slots"),
-        }
+        let slots = self.slots().expect("a mixed pickup from a container without slots");
+        slots.iter().rev().filter_map(|s| s.item).collect()
     }
 
     pub fn has(&self, item: Item) -> bool {
@@ -271,22 +251,18 @@ impl Container {
 
     /// From a hand or a placer alike: all that is held, while its gate refuses nothing
     pub fn accepts(&self, held: f64) -> f64 {
-        libm::fminimum(held, libm::fmaximum(0.0, self.available_space()))
+        libm::fminimum(held, libm::fmaximum(0.0, self.room(None)))
     }
 
     pub(super) fn check_insert(&self, item: Item, amount: f64) -> Result<(), String> {
-        if matches!(self.kind, ContainerKind::Slots { .. } | ContainerKind::Weight(_)) {
-            SlotCell::check_amount("add", item, amount)?;
+        match self.slots() {
+            Some(_) => SlotCell::check_amount("add", item, amount),
+            None => Ok(()),
         }
-        Ok(())
     }
 
     pub(super) fn check_take(&self, item: Item, amount: f64) -> Result<(), String> {
-        match &self.kind {
-            ContainerKind::Slots { slots, .. } => SlotCell::check_take(slots, item, amount),
-            ContainerKind::Weight(w) => SlotCell::check_take(&w.slots, item, amount),
-            _ => Ok(()),
-        }
+        self.slots().map_or(Ok(()), |slots| SlotCell::check_take(slots, item, amount))
     }
 
     pub fn insert(&mut self, item: Item, amount: f64) -> Result<(), String> {
@@ -295,7 +271,7 @@ impl Container {
             let room = slot_room_for(slots, stack_sizes[item], item);
             assert!(amount <= room, "No room for {amount} of item {item}: {room} fit");
             SlotCell::check_amount("add", item, amount)?;
-            slot_add(slots, stack_sizes[item], item, amount);
+            slot_add(slots, stack_sizes[item], item, amount, false);
         }
         // the rocket inventory's slots and weight, in the same call as the counted write of its totals below
         if let ContainerKind::Weight(w) = &mut self.kind {
@@ -306,17 +282,19 @@ impl Container {
     }
 
     pub fn take(&mut self, item: Item, amount: f64) -> Result<(), String> {
-        if let ContainerKind::Slots { slots, .. } = &mut self.kind {
-            assert!(amount >= 0.0, "Cannot remove negative amount: {amount}");
+        if self.slots().is_some() {
             let current = self.inventory.get(item);
             assert!(current >= amount, "Insufficient inventory: have {current}, need {amount} of item {item}");
-            SlotCell::check_take(slots, item, amount)?;
-            SlotCell::remove(slots, item, amount);
         }
-        if let ContainerKind::Weight(w) = &mut self.kind {
-            let current = self.inventory.get(item);
-            assert!(current >= amount, "Insufficient inventory: have {current}, need {amount} of item {item}");
-            w.remove(item, amount)?;
+        match &mut self.kind {
+            ContainerKind::Slots { slots, .. } => {
+                assert!(amount >= 0.0, "Cannot remove negative amount: {amount}");
+                SlotCell::check_take(slots, item, amount)?;
+                SlotCell::remove(slots, item, amount);
+            }
+            // the rocket inventory's slots and weight
+            ContainerKind::Weight(w) => w.remove(item, amount)?,
+            ContainerKind::Constant | ContainerKind::Single { .. } => {}
         }
         self.inventory.remove(item, amount);
         Ok(())
@@ -416,6 +394,102 @@ mod tests {
         assert!(chest.is_full());
         chest.take(0, 100.0).unwrap();
         assert!(!chest.has(0));
+    }
+
+    fn of(kind: ContainerKind, records: Vec<(Item, f64)>, refused: Vec<Item>) -> Container {
+        Container { kind, inventory: Inventory { records, constant: false, writes: 0 }, withheld: vec![], refused }
+    }
+
+    /// An infinity chest has room for any item until its gate refuses anything; an empty hand that carries nothing is
+    /// accepted by it alone (no carried item to ask)
+    #[test]
+    fn a_constant_chest_ignores_the_item_and_refuses_all_once_its_gate_refuses() {
+        let mut chest = of(ContainerKind::Constant, vec![], vec![]);
+        assert!(!chest.is_full());
+        assert_eq!(chest.space_for(7), f64::INFINITY);
+        assert!(!chest.is_full_for(7));
+        assert_eq!(chest.accepts_item(7, 10.0), 10.0);
+        assert!(chest.accepts_hand(None, &[]));
+        chest.refused.push(3);
+        assert!(chest.is_full());
+        assert_eq!(chest.space_for(7), 0.0);
+        assert!(chest.is_full_for(7));
+        assert_eq!(chest.accepts_item(7, 10.0), 0.0);
+        assert!(!chest.accepts_hand(None, &[]));
+    }
+
+    /// A buffer chest answers for its own item whatever item is asked, and an empty hand that carries nothing by its room
+    #[test]
+    fn a_buffer_chest_answers_any_item_by_the_room_of_its_own() {
+        let mut chest = buffer_chest(100.0);
+        chest.insert(0, 40.0).unwrap();
+        assert_eq!(chest.space_for(9), 60.0);
+        assert!(!chest.is_full_for(9));
+        assert_eq!(chest.accepts_item(9, 100.0), 60.0);
+        assert!(chest.accepts_hand(None, &[]));
+        assert!(chest.accepts_hand(Some(9), &[]));
+        chest.insert(0, 60.0).unwrap();
+        assert!(chest.is_full_for(9));
+        assert!(!chest.accepts_hand(None, &[]));
+    }
+
+    /// A refusing gate answers no room before the item's stack or weight is read: an item past the build's items, or one
+    /// without a weight, does not panic
+    #[test]
+    fn a_refusing_slot_or_weight_container_has_no_room_for_an_item_it_does_not_know() {
+        let slots = of(
+            ContainerKind::Slots {
+                slots: vec![SlotCell { filter: SlotFilter::Free, item: None, count: 0 }],
+                stack_sizes: vec![50],
+                put_in: vec![0],
+                gives: vec![0],
+            },
+            vec![(0, 0.0)],
+            vec![0],
+        );
+        let weight = of(
+            ContainerKind::Weight(crate::silo::WeightSlots {
+                slots: vec![],
+                stack_sizes: vec![50, 100],
+                weights: vec![Some(65536.0), None],
+                lift: 1_000_000.0 * 65536.0,
+                used: 0.0,
+                put_in: vec![0],
+                gives: vec![0],
+                slot_cap: 0,
+            }),
+            vec![(0, 0.0)],
+            vec![0],
+        );
+        for (chest, unknown) in [(&slots, 5), (&weight, 1), (&weight, 5)] {
+            assert_eq!(chest.space_for(unknown), 0.0);
+            assert!(chest.is_full_for(unknown));
+            assert_eq!(chest.accepts_item(unknown, 10.0), 0.0);
+            assert!(!chest.accepts_hand(Some(unknown), &[]));
+            assert!(chest.is_full());
+        }
+    }
+
+    /// `isEmpty()`: an infinity chest by totals equal to 0 (InventoryState.isEmpty), a slot or weight storage by totals at
+    /// or below 0, so a negative total is empty only for the latter
+    #[test]
+    fn a_negative_total_is_empty_for_slot_and_weight_storage_not_for_a_constant_chest() {
+        let negative = || vec![(0, -1.0)];
+        let slots = ContainerKind::Slots { slots: vec![], stack_sizes: vec![50], put_in: vec![], gives: vec![] };
+        let weight = ContainerKind::Weight(crate::silo::WeightSlots {
+            slots: vec![],
+            stack_sizes: vec![50],
+            weights: vec![Some(65536.0)],
+            lift: 65536.0,
+            used: 0.0,
+            put_in: vec![],
+            gives: vec![],
+            slot_cap: 0,
+        });
+        assert!(!of(ContainerKind::Constant, negative(), vec![]).is_empty());
+        assert!(of(ContainerKind::Constant, vec![(0, 0.0)], vec![]).is_empty());
+        assert!(of(slots, negative(), vec![]).is_empty());
+        assert!(of(weight, negative(), vec![]).is_empty());
     }
 
     // The recorded car's item order, with copper-only slots 1 and 4 of a six-slot trunk.
