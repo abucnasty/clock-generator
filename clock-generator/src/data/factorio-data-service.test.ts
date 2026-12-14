@@ -138,6 +138,20 @@ describe("a result's chance in the 2.1 data", () => {
         const items = ["processing-unit", "electronic-circuit", "plastic-bar", "advanced-circuit", "copper-cable"];
         expect([...items].sort((a, b) => rank(a) - rank(b)))
             .toEqual(["plastic-bar", "copper-cable", "electronic-circuit", "advanced-circuit", "processing-unit"]);
-        expect(() => rank("no-such-item")).toThrow("Item no-such-item has no place in the game data's inventory order");
+        expect(() => rank("no-such-item")).toThrow(`Item "no-such-item" (normal quality) has no place in the item order`);
+    });
+
+    it("names a missing item by its English name and quality", () => {
+        expect(() => FactorioDataService.findItemOrThrow("my-mod-item"))
+            .toThrow(`Item "my-mod-item" (normal quality) is not in the game data`);
+        expect(() => FactorioDataService.findItemOrThrow("my-mod-item/uncommon"))
+            .toThrow(`Item "my-mod-item" (uncommon quality) is not in the game data`);
+        // a fluid has an English name but no item prototype
+        expect(() => FactorioDataService.findItemOrThrow("water")).toThrow(`Item "Water" (normal quality) is not in the game data`);
+        expect(() => FactorioDataService.findItemOrThrow("")).toThrow("An item with no name is not in the game data");
+        expect(() => FactorioDataService.itemWeightOrThrow("my-mod-item/rare"))
+            .toThrow(`Item "my-mod-item" (rare quality) has no weight in the game data`);
+        expect(() => FactorioDataService.itemInventoryRankOrThrow("my-mod-item/epic"))
+            .toThrow(`Item "my-mod-item" (epic quality) has no place in the item order`);
     });
 });

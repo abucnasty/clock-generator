@@ -201,6 +201,38 @@ describe('belt-fed rocket cargo', () => {
         ]);
     });
 
+    it('checks a build whose belt has an empty lane beside the silo', async () => {
+        const lane = (ingredient: string) => ({ ingredient, stack_size: 4, lane_end: { kind: 'dead_end' } });
+        const config = ConfigSchema.parse({
+            setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+            machines: [{ id: 1, recipe: 'iron-gear-wheel', prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 }],
+            belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [lane('iron-plate'), lane('')] }],
+            inserters: [
+                { id: 1, source: { type: 'belt', id: 1, pickup_length: 1, near_lane: 1, pickup_layout: 'side-straight' },
+                    sink: { type: 'machine', id: 1 }, prototype: 'fast-inserter', stack_size: 2 },
+                { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 3 }, prototype: 'fast-inserter', stack_size: 1 },
+            ],
+            chests: [{ id: 3, type: 'rocket-silo', recipe_quality: 'normal' }],
+        });
+        expect(await send({ type: 'validate', requestId: 334, config })).toMatchObject({ type: 'validated' });
+    });
+
+    it('names an unknown item and its quality when a buffer chest is filtered to it', async () => {
+        const config = ConfigSchema.parse({
+            setpoint: { item: 'iron-plate', items_per_second: 1, copies: 1 },
+            machines: [],
+            belts: [],
+            chests: [
+                { id: 1, type: 'infinity-chest', item_filter: [{ item_name: 'iron-plate', request_count: 100 }] },
+                { id: 2, type: 'buffer-chest', storage_size: 1, item_filter: 'my-mod-item/uncommon', prototype: 'steel-chest' },
+            ],
+            inserters: [{ id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'chest', id: 2 }, stack_size: 1 }],
+        });
+        expect(await send({ type: 'validate', requestId: 335, config })).toMatchObject({
+            type: 'validation-failed', message: expect.stringContaining('"my-mod-item" (uncommon quality)'),
+        });
+    });
+
     it('accepts plate in live coverage', async () => {
         expect(await coverageOf(silo('normal', 'iron-plate'))).toMatchObject({ refusal: null, refusal_inserters: [] });
     });

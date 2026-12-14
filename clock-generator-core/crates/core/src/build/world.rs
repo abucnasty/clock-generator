@@ -961,3 +961,51 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
     };
     Ok((world, labels))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::world_of;
+    use crate::build::build_of;
+    use crate::config::{config_of_value, FactorioGameData, RadiusTable};
+    use serde_json::{json, Value};
+
+    const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json");
+
+    fn game_data() -> FactorioGameData {
+        serde_json::from_str(&std::fs::read_to_string(DATA).expect("the game data")).expect("the game data's JSON")
+    }
+
+    /// One turbo belt with iron plates on lane 1 and nothing on lane 2, picked from into chest 3
+    fn empty_lane_build(sink: Value, filters: &[&str]) -> Value {
+        json!({
+            "setpoint": {"item": "iron-plate", "items_per_second": 1, "copies": 1},
+            "machines": [],
+            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [
+                {"ingredient": "iron-plate", "stack_size": 4, "lane_end": {"kind": "dead_end"}},
+                {"ingredient": "", "stack_size": 4, "lane_end": {"kind": "dead_end"}}
+            ]}],
+            "chests": [sink],
+            "inserters": [{"id": 7, "source": {"type": "belt", "id": 1, "near_lane": 1, "pickup_length": 1, "pickup_layout": "side-straight"},
+                "sink": {"type": "chest", "id": 3}, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16, "filters": filters}],
+        })
+    }
+
+    fn world_error(value: Value) -> Option<String> {
+        let data = game_data();
+        let config = config_of_value(value).expect("the build parses");
+        let build = build_of(&config, &data).expect("the build prepares");
+        world_of(&build, &data, &RadiusTable::builtin(), false).err()
+    }
+
+    #[test]
+    fn a_rocket_silo_beside_an_empty_lane_builds_its_world() {
+        let silo = json!({"id": 3, "type": "rocket-silo", "recipe_quality": "normal"});
+        assert_eq!(world_error(empty_lane_build(silo, &["iron-plate"])), None);
+    }
+
+    #[test]
+    fn a_cargo_wagon_beside_an_empty_lane_builds_its_world() {
+        let wagon = json!({"id": 3, "type": "cargo-wagon", "quality": "normal"});
+        assert_eq!(world_error(empty_lane_build(wagon, &["copper-plate"])), None);
+    }
+}

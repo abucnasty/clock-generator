@@ -193,3 +193,26 @@ pub(crate) fn recipe_items(data: &FactorioGameData, recipe: &str, quality: Optio
 pub(crate) fn mined_item(data: &FactorioGameData, resource: &str) -> Option<String> {
     data.entry("resource", resource).and_then(|r| r["minable"]["result"].as_str()).map(str::to_string)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::FactorioGameData;
+
+    const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json");
+
+    fn game_data() -> FactorioGameData {
+        serde_json::from_str(&std::fs::read_to_string(DATA).expect("the game data")).expect("the game data's JSON")
+    }
+
+    #[test]
+    fn a_missing_item_is_named_with_its_quality() {
+        let data = game_data();
+        assert_eq!(data.stack_size("my-mod-item"), Err(r#"Item "my-mod-item" (normal quality) is not in the game data"#.to_owned()));
+        assert_eq!(data.stack_size("my-mod-item/uncommon"), Err(r#"Item "my-mod-item" (uncommon quality) is not in the game data"#.to_owned()));
+        // a fluid has an English name but no item prototype
+        assert_eq!(data.stack_size("water"), Err(r#"Item "Water" (normal quality) is not in the game data"#.to_owned()));
+        assert_eq!(data.stack_size(""), Err("An item with no name is not in the game data".to_owned()));
+        assert_eq!(data.rank("my-mod-item"), Err(r#"Item "my-mod-item" (normal quality) has no place in the item order"#.to_owned()));
+        assert_eq!(data.rank("my-mod-item/rare"), Err(r#"Item "my-mod-item" (rare quality) has no place in the item order"#.to_owned()));
+    }
+}
