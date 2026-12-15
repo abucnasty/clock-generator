@@ -270,7 +270,8 @@ export function BlueprintSetpointRow({ setpoint, onSetpointChange, itemNames, ch
         <FormControlLabel control={<Checkbox checked={checked && setpoint.item !== null} onChange={onToggle} disabled={setpoint.item === null || locked}
             slotProps={{ input: { 'aria-describedby': describedBy } }} />} label="Setpoint" sx={{ mr: 0 }} />
         {!fixedItem && <ItemPickerField label="Setpoint item" inputAriaLabel="Setpoint item" value={setpoint.item} options={itemNames} allowFluids
-            onChange={item => onSetpointChange({ ...setpoint, item: item })} sx={{ width: 240, minWidth: 200 }} />}
+            onChange={item => onSetpointChange({ ...setpoint, item })}
+            sx={{ flex: '1 1 300px', width: 'auto', minWidth: 200, maxWidth: 320 }} />}
         <PasteRateField setpoint={setpoint} fluid={fluid} onSetpointChange={onSetpointChange} onBad={badRate} />
         <PasteCopiesField setpoint={setpoint} disabled={copiesLocked} onSetpointChange={onSetpointChange} onBad={badCopies} />
     </Box>;

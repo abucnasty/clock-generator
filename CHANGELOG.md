@@ -45,6 +45,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: drills and the paste's drill question offer only solid resources, at normal quality
 - ui: a belt row names its strategy only when it is not Normal
 - ui: item fields show the full item name after its quality pip
+- ui: long setpoint item names fit on one line
 - ui: the paste dialog's setpoint rate takes 2, 2.5 or 16/7 and keeps the fraction
 - ui: the paste dialog's copies take partial builds such as 0.5 and 2.25
 - ui: the paste dialog keeps Import off, saying why, for a bad setpoint rate or copies

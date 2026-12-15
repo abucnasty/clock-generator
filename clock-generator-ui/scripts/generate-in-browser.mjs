@@ -12,6 +12,7 @@ import { inflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { createServer, preview } from 'vite';
+import { encodeBlueprintFileBrowser } from 'clock-generator/browser';
 import { readCommittedJson } from '../../clock-generator/tests/committed-data.cjs';
 
 // one machine and two inserters, so quick, and its generation runs the as-built check that read process.env
@@ -343,6 +344,81 @@ async function numberFieldsAlignAt(browser, url) {
         } finally {
             await page.close();
         }
+    }
+    return errors;
+}
+
+/** The setpoint row in the actual Factorio paste dialog fits science pack names and wraps cleanly on a phone. */
+async function pasteSetpointItemFitsAt(browser, url, serverName) {
+    const errors = [];
+    const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
+    page.setDefaultTimeout(TIMEOUT_MS);
+    page.on('pageerror', (error) => errors.push(`page: ${error.message}`));
+    const blueprint = encodeBlueprintFileBrowser({ blueprint: {
+        item: 'blueprint', version: 562949954076673, entities: [
+            { entity_number: 1, name: 'assembling-machine-3', position: { x: 0.5, y: 0.5 }, recipe: 'automation-science-pack', recipe_quality: 'uncommon' },
+            { entity_number: 2, name: 'fast-inserter', position: { x: 0.5, y: 2.5 }, direction: 0 },
+            { entity_number: 3, name: 'steel-chest', position: { x: 0.5, y: 3.5 } },
+        ],
+    } });
+    try {
+        await page.goto(url);
+        await page.locator('#intro-card').getByRole('button', { name: 'Paste from Factorio' }).click();
+        const pasteDialog = page.getByRole('dialog', { name: 'Paste from Factorio' });
+        await pasteDialog.getByRole('textbox', { name: 'Paste the blueprint here' }).fill(blueprint);
+        await pasteDialog.getByRole('button', { name: 'Continue' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Confirm Import from Factorio' });
+        await dialog.waitFor();
+        const row = dialog.getByRole('group', { name: 'Setpoint', exact: true });
+        const field = row.getByRole('button', { name: 'Setpoint item' });
+        await field.waitFor({ state: 'visible' });
+        const measure = () => field.evaluate((textarea) => {
+            const style = getComputedStyle(textarea);
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            if (!context) throw new Error('Canvas text measurement is unavailable');
+            context.font = style.font;
+            const names = ['Automation science pack', 'Electromagnetic science pack', 'Cryogenic science pack'];
+            const textWidths = names.map(name => context.measureText(name).width);
+            const contentWidth = textarea.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+            const fieldWidth = textarea.closest('.MuiFormControl-root')?.getBoundingClientRect().width ?? null;
+            return { value: textarea.value, title: textarea.closest('.MuiInputBase-root')?.title ?? '', textWidths, contentWidth, fieldWidth };
+        });
+        const control = field.locator('xpath=ancestor::div[contains(@class, "MuiFormControl-root")]');
+        await control.evaluate(element => { element.style.width = '240px'; element.style.minWidth = '200px'; element.style.flex = '0 1 240px'; });
+        const before = await measure();
+        if (before.textWidths[0] <= before.contentWidth) {
+            errors.push(`the 240 px paste item field did not reproduce the wrap: ${JSON.stringify(before)}`);
+        }
+        if (process.env.SETPOINT_WIDTH_SHOTS) {
+            const name = serverName.replaceAll(/[^a-z0-9]+/gi, '-').toLowerCase();
+            await row.screenshot({ path: `${process.env.SETPOINT_WIDTH_SHOTS}/paste-setpoint-before-${name}.png` });
+        }
+        await control.evaluate(element => { element.style.removeProperty('width'); element.style.removeProperty('min-width'); element.style.removeProperty('flex'); });
+        if (process.env.SETPOINT_WIDTH_SHOTS) {
+            const name = serverName.replaceAll(/[^a-z0-9]+/gi, '-').toLowerCase();
+            await row.screenshot({ path: `${process.env.SETPOINT_WIDTH_SHOTS}/paste-setpoint-after-${name}.png` });
+        }
+        const fit = await measure();
+        if (fit.value !== 'Automation science pack' || fit.title !== 'Uncommon automation science pack'
+            || fit.fieldWidth < 300 || fit.textWidths.some(width => width > fit.contentWidth)) {
+            errors.push(`the paste setpoint item wraps at 900 px: ${JSON.stringify(fit)}`);
+        }
+        await page.setViewportSize({ width: 390, height: 900 });
+        const [rateBox, copiesBox, dimensions] = await Promise.all([
+            row.getByRole('textbox', { name: 'Items per Second' }).boundingBox(),
+            row.getByRole('spinbutton', { name: 'Copies' }).boundingBox(),
+            page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth })),
+        ]);
+        const narrow = { ...dimensions, rate: rateBox ? rateBox.x + rateBox.width : null, copies: copiesBox ? copiesBox.x + copiesBox.width : null };
+        if (narrow.document > narrow.viewport || narrow.rate === null || narrow.copies === null
+            || narrow.rate > narrow.viewport || narrow.copies > narrow.viewport) {
+            errors.push(`the setpoint fields overflow at 390 px: ${JSON.stringify(narrow)}`);
+        }
+    } catch (error) {
+        errors.push(await failure(page, error));
+    } finally {
+        await page.close();
     }
     return errors;
 }
@@ -1314,6 +1390,14 @@ try {
                 } else {
                     console.log(`The result text names the ${cold ? 'cold' : 'backpressure'} start in a browser on ${name}${took(start)}`);
                 }
+            }
+            start = Date.now();
+            const itemWidthErrors = await pasteSetpointItemFitsAt(browser, server.resolvedUrls.local[0], name);
+            if (itemWidthErrors.length > 0) {
+                console.error(`The setpoint item does not fit in a browser on ${name}${took(start)}:\n${itemWidthErrors.map((error) => `  ${error}`).join('\n')}`);
+                failed = true;
+            } else {
+                console.log(`Paste setpoint item names fit at 900 and 390 px in a browser on ${name}${took(start)}`);
             }
             start = Date.now();
             const alignErrors = await numberFieldsAlignAt(browser, server.resolvedUrls.local[0]);
