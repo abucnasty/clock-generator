@@ -162,8 +162,8 @@ function chestDrillsOf(config: Config): ChestDrillConfig[] {
  * cycle's ticks. The plan is made without a run of the build (one output swing a cycle fixes its units, and the rate is
  * the same for any count), as the at-target rates of the machines are.
  */
-function takerRates(config: Config, registry: ReadableEntityRegistry): Map<string, Map<string, Fraction>> {
-    const rates = new Map<string, Map<string, Fraction>>();
+function takerRates(config: Config, registry: ReadableEntityRegistry): Map<string, ItemMap<Fraction>> {
+    const rates = new Map<string, ItemMap<Fraction>>();
     const cycle = OutputCyclePlan.forRates(TargetProductionRate.fromConfig(config.setpoint), registry, config);
     for (const transfer of cycle.entity_transfer_map.values()) {
         if (!Entity.isInserter(transfer.entity)) {
@@ -177,7 +177,7 @@ function takerRates(config: Config, registry: ReadableEntityRegistry): Map<strin
 }
 
 /** Why nothing can time the drill, so that it stays always enabled; null when windows can be made for it */
-function alwaysEnabledBecause(plan: ChestDrillPlan, registry: ReadableEntityRegistry, rates: Map<string, Map<string, Fraction>>): ChestDrillWhy | null {
+function alwaysEnabledBecause(plan: ChestDrillPlan, registry: ReadableEntityRegistry, rates: Map<string, ItemMap<Fraction>>): ChestDrillWhy | null {
     const chest_key = plan.chest.entity_id.id;
     const other_drill = registry.getAll().filter(Entity.isDrill).find(drill => drill.entity_id.id !== plan.drill.entity_id.id
         && drill.sink_id.id === chest_key && sameItem(drill.item.name, plan.item));

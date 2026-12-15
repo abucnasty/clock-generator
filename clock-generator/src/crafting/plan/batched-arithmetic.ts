@@ -93,7 +93,7 @@ function swingOf(inserter: Inserter, registry: ReadableEntityRegistry): WalkSwin
     let pickup = animation.pickup.ticks;
     const source = registry.getEntityByIdOrThrow(inserter.source.entity_id);
     if (Entity.isBelt(source)) {
-        const lanes = source.lanes.filter(lane => inserter.filtered_items.has(lane.ingredient_name));
+        const lanes = source.lanes.filter(lane => lane.ingredient_name !== null && inserter.filtered_items.has(lane.ingredient_name));
         const lane_stack = Math.min(...(lanes.length > 0 ? lanes : source.lanes).map(lane => lane.stack_size));
         pickup = Math.max(pickup, Math.ceil(inserter.metadata.stack_size / lane_stack));
     }

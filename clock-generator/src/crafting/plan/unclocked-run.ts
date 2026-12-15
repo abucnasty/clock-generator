@@ -45,7 +45,7 @@ import { mainProductRateOf, traitsOf } from "../../entities/traits/traits-of";
 import { CraftingMargin, RandomAmountMargin, randomAmountMargins } from "../random-margins";
 import { EXHAUST_CHECK_WINDOW_CYCLES, ExhaustPlan } from "../exhaust";
 import { assertSeparateResultHands } from "../planner/exhaust";
-import { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
+import { InventoryTransferHistory, windowHistoryOf, type WindowTransferHistory } from "../sequence/inventory-transfer-history";
 type EntityEnableControlOverrideMap = Map<string, EnableControlOverrideConfig>;
 import { OutputCyclePlan, plannedWithFractionalSwings, usesEqualOutputShares } from "../sequence/cycle/output-cycle";
 import { TakerOrder } from "../taker-order";
@@ -991,7 +991,7 @@ export interface UnclockedRun {
      * The items each inserter or drill moves, by entity id: they keep the inserters outside the plan (a fuel or by-product
      * inserter) with identical windows from being deduplicated into one combinator when they carry different items.
      */
-    item_names: Map<string, string>;
+    item_names: Map<string, ItemRef[]>;
     /** The EntityId of every entity, the history's own where it has one: the blueprint looks up swing counts by EntityId identity */
     entity_ids: Map<string, EntityId>;
     /** The options the kept planning run was made with, to run the same planning again over more window cycles */
@@ -1024,7 +1024,7 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
     }
     // item names keep inserters outside the plan with identical windows from being deduplicated into one combinator
     const item_names = new Map(Array.from(final_history.entries(), ([entity_id, transfers]) =>
-        [entity_id.id, Array.from(new ItemSet(transfers.map(t => t.item_name))).sort(compareItems).join(",")] as const
+        [entity_id.id, Array.from(new ItemSet(transfers.map(t => t.item_name))).sort(compareItems)] as const
     ));
     // an inserter with a clock of its own takes the items it carries from the inserter: its transfers are not always in
     // the history, and its own name would keep inserters with the same windows from being merged into one combinator
@@ -1032,7 +1032,7 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
         ...fuelOnlyInserters(entity_registry),
         ...byProductOnlyInserters(entity_registry),
     ]) {
-        item_names.set(inserter.entity_id.id, Array.from(inserter.filtered_items).sort(compareItems).join(","));
+        item_names.set(inserter.entity_id.id, Array.from(inserter.filtered_items).sort(compareItems));
     }
     const trial_config = withTrialWiring(config, (windows, clocks) => {
         const { output_cycle_plan, entity_registry } = run;
@@ -1247,7 +1247,7 @@ interface ClockExportExtras {
     search?: SearchReport;
     derived_clock_windows?: TimeStudyWindowsReport;
     /** Item names for the blueprint in place of the plan's: identical windows and items share one combinator */
-    item_names?: ReadonlyMap<string, string>;
+    item_names?: ReadonlyMap<string, ItemRef[]>;
     /** In place of the clock's: observed windows are what the inserters did, fuel hands included, so they have none */
     fuel_hand_room_ticks?: Record<string, number>;
     /** The inserters the strategy that made the windows left without one, with its reason */
@@ -1393,15 +1393,12 @@ function windowTransferHistory(
     windows: ReadonlyMap<string, OpenRange[]>,
     entity_ids: ReadonlyMap<string, EntityId>,
     inserter_clocks: ReadonlyMap<string, InserterClock>,
-    item_names: ReadonlyMap<string, string>,
-): InventoryTransferHistory {
-    return InventoryTransferHistory.removeDuplicateEntities(new InventoryTransferHistory(new Map(
-        Array.from(windows, ([key, ranges]) => [
-            entity_ids.get(key)!,
-            // Planned arms can share a combinator regardless of what they carry. An arm on a separate clock groups by item.
-            ranges.map(tick_range => ({ item_name: inserter_clocks.has(key) ? item_names.get(key) ?? key : "", tick_range, amount: 0 })),
-        ]),
-    )));
+    item_names: ReadonlyMap<string, ItemRef[]>,
+): WindowTransferHistory {
+    const ranges = new Map([...windows].map(([key, values]) => [entity_ids.get(key)!, values]));
+    // Planned arms can share a combinator regardless of what they carry. A separate clock groups by item.
+    const separateItems = new Map([...inserter_clocks.keys()].map(key => [key, item_names.get(key)]));
+    return windowHistoryOf(ranges, separateItems);
 }
 
 /** The fuel clocks an exported clock settles on, with the plan of the fuel they keep up and the view of it being consumed */
@@ -1532,7 +1529,7 @@ export function checkedClock(
     const long_run_ticks = longRunTicksOf(plan);
     let clock_only_run: ClockOnlyRun | undefined;
     let loop_windows: BlueprintGenerationResult["loop_windows"];
-    let item_names: ReadonlyMap<string, string> | undefined;
+    let item_names: ReadonlyMap<string, ItemRef[]> | undefined;
     if (options.verify_as_built ?? false) {
         const report = (n: number, total: number) => options.on_progress_detail?.(`Checking clock-only output, clock start ${n}/${total}`);
         // a confirmed search pick ran the same unshifted run, pickup phase starts and long run on these windows

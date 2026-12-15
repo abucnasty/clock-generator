@@ -51,7 +51,7 @@ export function exportedItemsOf(registry: ReadableEntityRegistry, output_inserte
     for (const belt of registry.getAll().filter(Entity.isBelt)) {
         const rates = new ItemMap<number>();
         for (const lane of belt.lanes) {
-            if (lane.consumption_per_second) {
+            if (lane.ingredient_name !== null && lane.consumption_per_second) {
                 rates.set(lane.ingredient_name, (rates.get(lane.ingredient_name) ?? 0) + lane.consumption_per_second);
             }
         }

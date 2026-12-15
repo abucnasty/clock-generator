@@ -67,7 +67,7 @@ export function matchRecordingToConfig(recording: Recording, config: Config): En
     const config_belt_keys = new Map(configBeltLanes.map(([id, lanes]) => [id, beltKey(lanes)]));
     const recorded_belt_keys = new Map(recording.config.belts.map(b => [b.id, beltKey(b.lanes)]));
     const config_belt_items = new Map(configBeltLanes.map(([id, lanes]) => [id, beltItems(lanes)]));
-    const recorded_belt_items = new Map(recording.configBeltLanes.map(([id, lanes]) => [id, beltItems(lanes)]));
+    const recorded_belt_items = new Map(recording.config.belts.map(b => [b.id, beltItems(b.lanes)]));
     // what the build's own inserters drop on each belt, by what they are set to take
     const dropped_on_belt = new Map<number, Set<string>>();
     recording.config.inserters.forEach(inserter => {

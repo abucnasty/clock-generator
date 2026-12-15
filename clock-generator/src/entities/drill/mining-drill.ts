@@ -65,7 +65,6 @@ export function drillMiningSpeed(spec: MiningDrillSpec, speed_bonus: number): nu
 export function drillCraftingRate(
     spec: MiningDrillSpec,
     resource: Resource,
-    item: ItemRef,
     speed_bonus: number
 ): CraftingRate {
 
@@ -103,7 +102,8 @@ function createFromConfig(config: MiningDrillConfig): MiningDrill {
         productivity,
         id: config.id,
         type: config.type,
-        resource: resource,
+        resource,
+        item,
         crafting_rate: crafting_rate,
         production_rate: production_rate,
         sink_id: config.target.type === "belt" ? EntityId.forBelt(config.target.id)

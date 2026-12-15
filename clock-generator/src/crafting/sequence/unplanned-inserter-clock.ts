@@ -216,7 +216,7 @@ function fuelClockFor(
         : largestDivisorAtMost(shared_clock_ticks, burn_interval_ticks, swing_ticks) ?? burn_interval_ticks;
     return clockEvery(
         inserter, "fuel", interval_ticks, pickupTicks(inserter, entity_registry, slot.fuel.item_name), null, index,
-        () => `${items_in_slot_at_a_window} ${slot.fuel.item_name} in the fuel slot of ${machine.entity_id.id}`,
+        () => `${items_in_slot_at_a_window} ${slot.fuel.item_name.name} in the fuel slot of ${machine.entity_id.id}`,
     );
 }
 
@@ -229,7 +229,7 @@ const FUEL_DELIVERY_SPARE_TICKS = 2;
  * fuel at the next, and burns on until that hand arrives: in game a biochamber whose fuel clock left 5 ticks was 17
  * ticks from running out.
  */
-export function fuelDeliveryTicks(inserter: Inserter, entity_registry: ReadableEntityRegistry, fuel_item_name: string): number {
+export function fuelDeliveryTicks(inserter: Inserter, entity_registry: ReadableEntityRegistry, fuel_item_name: ItemRef): number {
     return pickupTicks(inserter, entity_registry, fuel_item_name) + WINDOW_SLACK_TICKS
         + inserter.animation.rotation.ticks + inserter.animation.drop.ticks + FUEL_DELIVERY_SPARE_TICKS;
 }

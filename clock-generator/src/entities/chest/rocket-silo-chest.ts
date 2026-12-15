@@ -70,7 +70,7 @@ function fromConfig(config: RocketSiloConfig, items_put_in: readonly ItemName[] 
     const crafting_speed = config.crafting_speed ?? prototype.crafting_speed;
     const overload = OverloadMultiplier.fromCraftingSpeed(crafting_speed, recipe.energy_required);
     const input_limits = new ItemMap<AutomatedInsertionLimit>(recipe.ingredients.map(ingredient => {
-        const name = itemRef(ingredient.name, recipe_quality);
+        const name = itemRef(ingredient.name.name, recipe_quality);
         return [name, AutomatedInsertionLimit.fromIngredient({ ...ingredient, name }, overload)];
     }));
     for (const content of config.contents ?? []) {

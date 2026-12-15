@@ -1,4 +1,4 @@
-import { ItemSet, sameItem } from "../data/item-ref";
+import { ItemMap, ItemSet, sameItem } from "../data/item-ref";
 import { type ItemRef } from "../data/item-ref";
 import { outputLinesEvidenceOf, queuedHandsOf, type OutputLinesEvidence, type OutputLinesRouting } from "./plan/core-result";
 import { windowCycleTicks, type WindowCycle } from "../common/subtick-window-cycle";
@@ -322,9 +322,9 @@ export interface MissedSwingStops {
     /** Of them, those that show neither */
     neither: number;
     /** The items whose lanes the empty reaches were on */
-    lane_items: string[];
+    lane_items: ItemRef[];
     /** The items whose lanes the copy before's gaps were on */
-    gap_items: string[];
+    gap_items: ItemRef[];
 }
 
 /**
@@ -623,7 +623,7 @@ function endsSentence(loss: Omit<SharedLaneLoss, "text">, build: BuildToName): s
 }
 
 /** "misses 3 of its 65 swings with iron gear wheel in 65 window cycles", with the swings that carry fewer items where there are */
-function missedSwings(loss: Omit<SharedLaneLoss, "text">, item: ItemRef): string {
+function missedSwings(loss: Omit<SharedLaneLoss, "text">, item: string): string {
     const fewer = loss.short_swings > 0 ? `, and ${counted(loss.short_swings)} of the swings it makes ${loss.short_swings === 1 ? "carries" : "carry"} fewer items,` : "";
     return `misses ${counted(Math.max(0, loss.alone_swings - loss.swings))} of its ${counted(loss.alone_swings)} swings with ${item}${fewer} in ${loss.window_cycles} window cycles.`;
 }
@@ -758,13 +758,14 @@ function spacingOf(config: Config, row: LaneRow): CopySpacing {
 function loggedRunOf(under: Config, reading: number, layout: SharedLaneLayout, alone: AloneRun, clock_windows: Map<string, OpenRange[]>,
     window_cycle_ticks: number, window_cycles: number, first_cycle: number, end_cycle: number): LoggedRun {
     const from = cycleStart(first_cycle, window_cycle_ticks), to = cycleStart(end_cycle, window_cycle_ticks);
-    const claimed_stacks = layout.rows.filter(row => row.copies > 1).map(row => {
+    const claimed_stacks = layout.rows.filter(row => row.copies > 1).flatMap(row => {
         const belt = under.belts.find(it => it.id === row.belt_id)!;
         const item = belt.lanes[row.lane - 1].ingredient;
+        if (item === null) return [];
         const ids = [...new Set(row.takers.map(taker => taker.inserter_id))];
         const phases = new Map(ids.map(id => [id, pickupPhasesOf(alone.recorders.get(id)?.pickups ?? [], item, from, to, window_cycle_ticks)] as const));
-        return claimedStacksOf({ row, item, spacing: spacingOf(under, row), tiles_per_tick: tilesPerTickOf(beltSpeedOf(belt.type)), window_cycle_ticks, phases,
-            takers_without_windows: ids.filter(id => (clock_windows.get(id) ?? []).length === 0) });
+        return [claimedStacksOf({ row, item, spacing: spacingOf(under, row), tiles_per_tick: tilesPerTickOf(beltSpeedOf(belt.type)), window_cycle_ticks, phases,
+            takers_without_windows: ids.filter(id => (clock_windows.get(id) ?? []).length === 0) })];
     });
     const flow = layout.rows[0]?.flow ?? { x: 0, y: 0 };
     return { reading, flow: [flow.x, flow.y], window_cycles, first_cycle, end_cycle, losses: 0, claimed_stacks };
@@ -1677,18 +1678,21 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
         // the fast check, for each item of each belt: the lanes that carry it, their supply summed
         const pickups = new Map([...alone.recorders].filter(([id]) => taker_ids.includes(id)).map(([id, recorder]) => [id, recorder.pickups]));
         const from_tick = cycleStart(Math.ceil(alone.last_tick / 2 / window_cycle_ticks), window_cycle_ticks);
-        const groups = new Map<string, { rows: LaneRow[]; supply: Fraction; item: ItemRef }>();
+        const groups = new Map<number, ItemMap<{ rows: LaneRow[]; supply: Fraction; item: ItemRef }>>();
         for (const row of layouts[0].rows) {
             const item = under.belts.find(belt => belt.id === row.belt_id)!.lanes[row.lane - 1].ingredient;
-            const key = `${row.belt_id}/${item}`;
-            const group = groups.get(key) ?? { rows: [], supply: fraction(0), item };
+            if (item === null) continue;
+            const byItem = groups.get(row.belt_id) ?? new ItemMap<{ rows: LaneRow[]; supply: Fraction; item: ItemRef }>();
+            const group = byItem.get(item) ?? { rows: [], supply: fraction(0), item };
             group.rows.push(row);
             group.supply = group.supply.add(fractionOf(facts.of(row.belt_id, row.lane).supply_rate));
-            groups.set(key, group);
+            byItem.set(item, group);
+            groups.set(row.belt_id, byItem);
         }
-        fast_check_passes &&= [...groups.values()].every(group => refillsInTime(group.rows, group.supply, pickups, group.item, clock_windows, window_cycle_ticks, from_tick, alone.last_tick));
+        const groupRows = [...groups.values()].flatMap(items => [...items.values()]);
+        fast_check_passes &&= groupRows.every(group => refillsInTime(group.rows, group.supply, pickups, group.item, clock_windows, window_cycle_ticks, from_tick, alone.last_tick));
         if (for_log) {
-            const logged = forLog(() => readingForLog(under, reading, [...groups.values()], alone, pickups, clock_windows, window_cycle_ticks, from_tick), log_errors);
+            const logged = forLog(() => readingForLog(under, reading, groupRows, alone, pickups, clock_windows, window_cycle_ticks, from_tick), log_errors);
             if (logged !== undefined) readings_log.push(logged);
         }
         first.push({ reading, under, taker_ids, alone, runs: layouts.map(layout => ({ layout,

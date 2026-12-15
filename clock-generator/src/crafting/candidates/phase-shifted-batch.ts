@@ -304,7 +304,7 @@ export function phaseShiftedBatchClock(config: Config, options: GenerateClockOpt
     );
     const report = shifted === null ? undefined : {
         ...shifted.search,
-        moved: shifted.search.moved!.map(it => ({ ...it, item_names: (plan.item_names.get(it.entity_id.id) ?? "").split(",").filter(Boolean) })),
+        moved: shifted.search.moved!.map(it => ({ ...it, item_names: plan.item_names.get(it.entity_id.id) ?? [] })),
     };
     return checkedClock(plan, clock, shifted?.windows ?? clock.windows, options,
         { search: report, verified: shifted === null ? undefined : { windows: shifted.windows, run: shifted.verified } });

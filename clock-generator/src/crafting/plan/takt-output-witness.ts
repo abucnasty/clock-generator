@@ -1,5 +1,4 @@
-import { sameItem } from "../../data/item-ref";
-import { type ItemRef } from "../../data/item-ref";
+import { compareItems, ItemMap, ItemSet, sameItem, type ItemRef } from "../../data/item-ref";
 import type { Config } from "../../config/schema";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { Duration, OpenRange, TICKS_PER_SECOND } from "../../data-types";
@@ -12,7 +11,7 @@ import type { AlwaysOnReason } from "../enable-control-router";
 import { exportedItemsOf, exportShortfallsOfRun } from "../export-delivery";
 import { graphOf } from "../feasibility/assert-feasible";
 import { CodedError, reasonOf } from "../maker-log";
-import type { InserterHandSeries, MachineStockSeries, StockRecording } from "../machine-stock";
+import { stockSeriesOf, type InserterHandSeries, type ItemStockSeries, type MachineStockSeries, type StockRecording } from "../machine-stock";
 import { inserterEnds } from "../inserter-counters";
 import { wakeUpsOfStock } from "../wake-ups";
 import {
@@ -30,7 +29,7 @@ import { AS_BUILT_START_PHASES, runClockOnBuild, startShiftsOf, withExportedWiri
 import { cyclicUnion } from "./takt-window-room";
 import { checkTaktWitnessLedger, type WitnessOutputAllowance } from "./takt-output-hands";
 import { checkedClock, clockBeltOf, fractionalStartOf, fractionalSwingsOf, setFractionalStart, SIMULATION_BUDGET_TICKS } from "./unclocked-run";
-import type { BlueprintGenerationResult, GenerateClockOptions, MachineStartStock, TrialRun, UnclockedRun } from "./unclocked-run";
+import type { BlueprintGenerationResult, GenerateClockOptions, ItemQuantity, MachineStartStock, TrialRun, UnclockedRun } from "./unclocked-run";
 
 const SETTLED_BINS = 40;
 const SETTLED_MARGIN_BINS = 12;
@@ -51,12 +50,12 @@ export interface WitnessSummary {
 
 interface StockBoundary {
     machines: Record<string, {
-        inputs: Record<string, number>;
-        outputs: Record<string, number>;
+        inputs: ItemQuantity[];
+        outputs: ItemQuantity[];
         crafting_progress: number;
         bonus_progress: number;
     }>;
-    hands: Record<string, { item: ItemRef; held: number }>;
+    hands: Record<string, { item: ItemRef | null; held: number }>;
 }
 
 /** A reference output schedule and the data needed to qualify its supply windows or output-only fallback. */
@@ -66,7 +65,7 @@ export interface Witness {
     output_witness: WitnessSummary;
     qualifyOutputOnly: () => BlueprintGenerationResult;
     terminal: ReadonlyMap<string, { effective: Uint8Array; ledger: WitnessOutputAllowance }>;
-    feeds: ReadonlyMap<string, ReadonlySet<string>>;
+    feeds: ReadonlyMap<string, ItemSet>;
     settled_boundaries: readonly [StockBoundary, StockBoundary, StockBoundary];
     compiled?: BlueprintGenerationResult;
 }
@@ -160,7 +159,7 @@ function openingsOf(bits: Uint8Array): number[] {
     return openings;
 }
 
-function upstreamItems(edges: readonly GraphEdge[], machines: ReadonlySet<string>): Map<string, Set<string>> {
+function upstreamItems(edges: readonly GraphEdge[], machines: ReadonlySet<string>): Map<string, ItemSet> {
     const incoming = new Map<string, GraphEdge[]>();
     for (const edge of edges) {
         if (edge.lands_in === null || edge.terminal !== null) continue;
@@ -168,13 +167,13 @@ function upstreamItems(edges: readonly GraphEdge[], machines: ReadonlySet<string
         links.push(edge);
         incoming.set(edge.to, links);
     }
-    const feeds = new Map<string, Set<string>>();
+    const feeds = new Map<string, ItemSet>();
     const visited = new Set(machines);
     const pending = [...machines];
     for (let index = 0; index < pending.length; index++) {
         for (const edge of incoming.get(pending[index]) ?? []) {
             if (edge.via === "inserter") {
-                const items = feeds.get(edge.entity) ?? new Set<string>();
+                const items = feeds.get(edge.entity) ?? new ItemSet();
                 items.add(edge.item);
                 feeds.set(edge.entity, items);
             }
@@ -189,13 +188,13 @@ function upstreamItems(edges: readonly GraphEdge[], machines: ReadonlySet<string
 }
 
 function activeFeeds(stock: StockRecording, outputs: ReadonlySet<string>, auxiliary: ReadonlySet<string>,
-    allowed: ReadonlyMap<string, ReadonlySet<string>>, shift?: number) {
-    const feeds = new Map<string, Set<string>>();
+    allowed: Witness["feeds"], shift?: number) {
+    const feeds = new Map<string, ItemSet>();
     for (const arm of stock.inserters) {
         const id = arm.inserter_id;
         if (outputs.has(id) || auxiliary.has(id)) continue;
-        const items = new Set<string>();
-        arm.held_item.forEach((item, tick) => { if (arm.held[tick] > 0) items.add(item); });
+        const items = new ItemSet();
+        arm.held_item.forEach((item, tick) => { if (item !== null && arm.held[tick] > 0) items.add(item); });
         if (items.size === 0) continue;
         if ([...items].some(item => allowed.get(id)?.has(item) !== true)) {
             return witnessRefusal(`${id} moved an item outside the verified supply routes.`, { inserter: id, shift });
@@ -206,8 +205,8 @@ function activeFeeds(stock: StockRecording, outputs: ReadonlySet<string>, auxili
 }
 
 function boundaryAt(stock: StockRecording, index: number): StockBoundary {
-    const quantities = (series: Record<string, number[]>) =>
-        Object.fromEntries(Object.entries(series).map(([item, values]) => [item, values[index]]));
+    const quantities = (rows: readonly ItemStockSeries[]): ItemQuantity[] =>
+        rows.map(({ item, series }) => ({ item, quantity: series[index] }));
     return {
         machines: Object.fromEntries(stock.machines.map(row => [row.machine_id, {
             inputs: quantities(row.inputs), outputs: quantities(row.outputs),
@@ -416,12 +415,13 @@ function nativeMatches(run: TrialRun, masks: ReadonlyMap<string, Uint8Array>, ma
 
 function handEvidence(arm: InserterHandSeries, first: number, period: number) {
     const ticks = new Set<number>();
-    const bins = [new Map<string, { picked: number; landed: number }>(), new Map<string, { picked: number; landed: number }>()];
+    const bins = [new ItemMap<{ picked: number; landed: number }>(), new ItemMap<{ picked: number; landed: number }>()];
     for (let i = 0; i < 2 * period; i++) {
         const index = first + i;
         const change = arm.held[index] - arm.held[index - 1];
         if (change === 0) continue;
         const item = arm.held_item[change > 0 ? index : index - 1];
+        if (item === null) continue;
         const bin = bins[Math.floor(i / period)];
         const counts = bin.get(item) ?? { picked: 0, landed: 0 };
         if (change > 0) {
@@ -436,11 +436,12 @@ function handEvidence(arm: InserterHandSeries, first: number, period: number) {
 
 function unblockedTicks(ownTicks: ReadonlySet<number>, machine: SerializableMachineFacts, stock: MachineStockSeries,
     first: number, period: number): Set<number> | null {
-    const outputs = machine.outputs?.filter(output => output.output_block_size !== null) ?? [];
-    if (outputs.length === 0 || outputs.some(output => stock.outputs[output.item_name] === undefined)) return null;
+    const outputs = machine.outputs?.filter(output => output.output_block_size !== null)
+        .map(output => ({ block: output.output_block_size!, series: stockSeriesOf(stock.outputs, output.item_name) })) ?? [];
+    if (outputs.length === 0 || outputs.some(output => output.series === undefined)) return null;
     const ticks = new Set(ownTicks);
     for (let i = 0; i < 2 * period; i++) {
-        if (outputs.every(output => stock.outputs[output.item_name][first + i] < output.output_block_size!)) ticks.add(i % period);
+        if (outputs.every(output => output.series![first + i] < output.block)) ticks.add(i % period);
     }
     return ticks;
 }
@@ -467,7 +468,7 @@ function draftFeeds(witness: Witness, graph: PlannerGraph, reference: TrialRun,
         if (items === undefined || witness.plan.run.always_enabled_by_config.has(id) || cyclic.has(sink) || cyclic.has(arm.source.entity_id.id)) return [];
         const incoming = routes.filter(edge => edge.entity === id && items.has(edge.item));
         if (incoming.some(edge => edge.to !== sink || edge.from_ports.some(port => cyclic.has(port)))
-            || [...items].some(item => incoming.filter(edge => edge.item === item).length !== 1)) return [];
+            || [...items].some(item => incoming.filter(edge => sameItem(edge.item, item)).length !== 1)) return [];
         const own = evidence.get(id);
         const machine = facts.get(sink);
         const stock = stockByMachine.get(sink);
@@ -477,10 +478,10 @@ function draftFeeds(witness: Witness, graph: PlannerGraph, reference: TrialRun,
         if (terminal === undefined) {
             // Reconcile the ingredient demand with all observed suppliers to this machine, including split hands.
             const amounts = [...items].flatMap(item => {
-                const suppliers = routes.filter(edge => edge.to === sink && edge.item === item);
+                const suppliers = routes.filter(edge => edge.to === sink && sameItem(edge.item, item));
                 const hand = handSizeFor(arm, item);
-                const ingredient = machine.inputs.find(input => input.item_name === item);
-                const inventory = stock.inputs[item];
+                const ingredient = machine.inputs.find(input => sameItem(input.item_name, item));
+                const inventory = stockSeriesOf(stock.inputs, item);
                 if (ingredient === undefined || inventory === undefined || suppliers.some(edge => edge.hand !== hand)) return [NaN];
                 return [0, 1].map(bin => {
                     const before = grid.first + bin * period - 1;
@@ -535,7 +536,12 @@ function terminalSupplyOf(witness: Witness) {
     const terminalMachines = new Set(inserters.filter(arm => witness.terminal.has(arm.entity_id.id))
         .map(arm => arm.source.entity_id.id));
     const intermediateMachines = new Set<string>();
-    const terminalInputs = new Map<string, IntermediateInput & { producers: Set<string> }>();
+    const terminalInputs = new Map<string, ItemMap<IntermediateInput & { producers: Set<string> }>>();
+    const pairsAt = (sink: string) => {
+        const pairs = terminalInputs.get(sink) ?? new ItemMap<IntermediateInput & { producers: Set<string> }>();
+        terminalInputs.set(sink, pairs);
+        return pairs;
+    };
     for (const arm of inserters) {
         const source = registry.getEntityById(arm.source.entity_id);
         const sink = registry.getEntityById(arm.sink.entity_id);
@@ -545,10 +551,10 @@ function terminalSupplyOf(witness: Witness) {
         if (!terminalMachines.has(sink.entity_id.id)) continue;
         for (const { item_name: item } of source.outputs) {
             if (!arm.filtered_items.has(item) || !sink.inputs.has(item)) continue;
-            const key = `${sink.entity_id.id}:${item}`;
-            const pair = terminalInputs.get(key) ?? { sink: sink.entity_id.id, item, producers: new Set<string>() };
+            const pairs = pairsAt(sink.entity_id.id);
+            const pair = pairs.get(item) ?? { sink: sink.entity_id.id, item, producers: new Set<string>() };
             pair.producers.add(source.entity_id.id);
-            terminalInputs.set(key, pair);
+            pairs.set(item, pair);
         }
     }
     for (const arm of inserters) {
@@ -558,13 +564,13 @@ function terminalSupplyOf(witness: Witness) {
         const sink = registry.getEntityById(sinkId);
         if (sink === null || !Entity.isMachine(sink)) continue;
         for (const item of items) {
-            const key = `${sinkId.id}:${item}`;
-            if (sink.inputs.has(item) && !terminalInputs.has(key)) {
-                terminalInputs.set(key, { sink: sinkId.id, item, producers: new Set<string>() });
+            const pairs = pairsAt(sinkId.id);
+            if (sink.inputs.has(item) && !pairs.has(item)) {
+                pairs.set(item, { sink: sinkId.id, item, producers: new Set<string>() });
             }
         }
     }
-    return { intermediateMachines, terminalInputs: [...terminalInputs.values()] };
+    return { intermediateMachines, terminalInputs: [...terminalInputs.values()].flatMap(pairs => [...pairs.values()]) };
 }
 
 function zeroInventoryRun(values: readonly number[] | undefined, from: number, to: number, referenceMax = 0) {
@@ -579,17 +585,21 @@ function zeroInventoryRun(values: readonly number[] | undefined, from: number, t
 }
 
 function referenceZeroRuns(stock: StockRecording, from: number, to: number, pairs: readonly IntermediateInput[]) {
-    return new Map(pairs.map(({ sink, item }) => {
-        const values = stock.machines.find(row => row.machine_id === sink)?.inputs[item];
-        return [`${sink}:${item}`, zeroInventoryRun(values, from, to).maxRun];
-    }));
+    const limits = new Map<string, ItemMap<number>>();
+    for (const { sink, item } of pairs) {
+        const values = stockSeriesOf(stock.machines.find(row => row.machine_id === sink)?.inputs, item);
+        const byItem = limits.get(sink) ?? new ItemMap<number>();
+        byItem.set(item, zeroInventoryRun(values, from, to).maxRun);
+        limits.set(sink, byItem);
+    }
+    return limits;
 }
 
 export function intermediateStarvation(stock: StockRecording, from: number, to: number,
-    pairs: readonly IntermediateInput[], referenceMaxZero: ReadonlyMap<string, number>) {
+    pairs: readonly IntermediateInput[], referenceMaxZero: ReadonlyMap<string, ItemMap<number>>) {
     for (const pair of pairs) {
-        const values = stock.machines.find(row => row.machine_id === pair.sink)?.inputs[pair.item];
-        const referenceMax = referenceMaxZero.get(`${pair.sink}:${pair.item}`) ?? 0;
+        const values = stockSeriesOf(stock.machines.find(row => row.machine_id === pair.sink)?.inputs, pair.item);
+        const referenceMax = referenceMaxZero.get(pair.sink)?.get(pair.item) ?? 0;
         const { maxRun, firstStarvedTick } = zeroInventoryRun(values, from, to, referenceMax);
         if (firstStarvedTick !== undefined) return { ...pair, maxRun, referenceMax, firstStarvedTick };
     }
@@ -616,7 +626,7 @@ function failedFeed(run: TrialRun, drafts: readonly FeedDraft[], masks: Readonly
     if (maskPhase === null) return null;
     const begin = span?.begin ?? (native ? 1 : grid!.first);
     const end = span?.end ?? Math.min(begin + period, stock.ticks);
-    let firstMiss: { opening: number; sink: string; product: string; close: number } | undefined;
+    let firstMiss: { opening: number; sink: string; product: ItemRef; close: number } | undefined;
     for (const [id, { effective, ledger }] of witness.terminal) {
         const hand = stock.inserters.find(row => row.inserter_id === id);
         const arm = witness.plan.run.entity_registry.getEntityByIdOrThrow(witness.plan.entity_ids.get(id)!);
@@ -640,7 +650,7 @@ function failedFeed(run: TrialRun, drafts: readonly FeedDraft[], masks: Readonly
     if (firstMiss === undefined) return null;
     const { opening, sink, product, close } = firstMiss;
     const machine = stock.machines.find(row => row.machine_id === sink);
-    const output = machine?.outputs[product];
+    const output = stockSeriesOf(machine?.outputs, product);
     if (machine === undefined || output === undefined) return null;
     let nextCraft = opening;
     while (nextCraft < Math.min(stock.ticks, close + period) && output[nextCraft] <= output[opening - 1]) nextCraft++;
@@ -652,7 +662,7 @@ function failedFeed(run: TrialRun, drafts: readonly FeedDraft[], masks: Readonly
         for (let i = opening; i < Math.min(nextCraft + 1, stock.ticks); i++) {
             if (hand.held[i - 1] <= hand.held[i]) continue;
             const item = hand.held_item[i - 1];
-            if (machine.inputs[item]?.[opening - 1] !== 0) continue;
+            if (item === null || stockSeriesOf(machine.inputs, item)?.[opening - 1] !== 0) continue;
             let cutoff = opening - 1;
             while (cutoff > Math.max(1, opening - period) && (bits[maskPhase(cutoff)] || !bits[maskPhase(cutoff - 1)])) cutoff--;
             if (!bits[maskPhase(cutoff)]) return { draft, phase: maskPhase(cutoff) };
@@ -667,7 +677,7 @@ interface SupplyInputs {
     outputMasks: ReadonlyMap<string, Uint8Array>;
     drafts: FeedDraft[];
     terminalInputs: readonly IntermediateInput[];
-    referenceMaxZero: ReadonlyMap<string, number>;
+    referenceMaxZero: ReadonlyMap<string, ItemMap<number>>;
     drainedCycles: number;
     drainedStock: Record<string, MachineStartStock> | undefined;
     referenceWakes: number;
@@ -699,9 +709,10 @@ function prepareSupplyInputs(witness: Witness, graph: PlannerGraph, reference: T
     const drainedCycles = DRAINED_WARMUP_BINS + drainedSettledBins + 1;
     const drainedStock = (intermediateMachines.size > 0 || terminalInputs.length > 0) && drainedCycles * period < SIMULATION_BUDGET_TICKS
         ? Object.fromEntries<MachineStartStock>(Object.entries(witness.settled_boundaries[1].machines).map(([id, row]) => {
-            const items = { ...row.outputs, ...row.inputs };
+            const merged = new ItemMap([...row.outputs, ...row.inputs].map(({ item, quantity }) => [item, quantity]));
+            const items = [...merged].sort(([a], [b]) => compareItems(a, b)).map(([item, quantity]) => ({ item, quantity }));
             return [id, intermediateMachines.size === 0 || intermediateMachines.has(id)
-                ? { items: Object.fromEntries(Object.keys(items).map(item => [item, 0])), crafting_progress: 0, bonus_progress: 0 }
+                ? { items: items.map(({ item }) => ({ item, quantity: 0 })), crafting_progress: 0, bonus_progress: 0 }
                 : { items, crafting_progress: Math.max(0, row.crafting_progress), bonus_progress: Math.max(0, row.bonus_progress) }];
         })) : undefined;
     const referenceWakes = wakeUpsOfStock({ ...grid.stock, ticks: referenceEnd }, inserterEnds(config), grid.first).wake_ups_per_minute;

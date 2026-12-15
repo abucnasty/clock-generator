@@ -1,4 +1,3 @@
-import { ItemSet } from "../data/item-ref";
 import { ItemSet, type ItemRef } from "../data/item-ref";
 import { rateText } from "../config/setpoint-rate";
 import { gcdNumberSigned } from "../data-types/fraction";
@@ -10,7 +9,7 @@ import { ConstantCombinatorEntity } from "../blueprints/entity/constant-combinat
 import { Duration, OpenRange } from "../data-types";
 import { ReadableEntityRegistry, Inserter, EntityId, Entity } from "../entities";
 import { InventoryTransfer } from "./sequence/inventory-transfer";
-import { InventoryTransferHistory } from "./sequence/inventory-transfer-history";
+import type { WindowTransferHistory } from "./sequence/inventory-transfer-history";
 import { OutputCyclePlan } from "./sequence/cycle/output-cycle";
 import { InserterClock } from "./sequence/unplanned-inserter-clock";
 import {
@@ -62,7 +61,7 @@ interface WindowCycleText {
 }
 
 function createDeciderCombinatorForTransfers(
-    inventory_transfers: InventoryTransfer[],
+    inventory_transfers: readonly Pick<InventoryTransfer, "tick_range">[],
     entity_id: EntityId,
     entity_registry: ReadableEntityRegistry,
     cycle: OutputCyclePlan,
@@ -402,7 +401,7 @@ export function createSignalPerInserterBlueprint(
     total_duration: Duration,
     /** The whole number of crafting cycles the window cycle is made of (the recipe LCM), which the swings of a cycle are multiplied by */
     cycles_in_window_cycle: number,
-    history: InventoryTransferHistory,
+    history: WindowTransferHistory,
     entityRegistry: ReadableEntityRegistry,
     subtick_clock?: SubtickClock,
     use_modulo: boolean = false,

@@ -379,7 +379,7 @@ export function walkMachineStock(input: StockWalkInput): StockWalk {
             for (const arm of filler_arms) stepFiller(arm, position);
             stepMachine(position);
             record.output_stock.push(stock.output);
-            for (const it of machine.inputs) record.input_stock[it.item_name].push(quantities.get(it.item_name) ?? 0);
+            for (const { item, series } of record.input_stock) series.push(quantities.get(item) ?? 0);
             now++;
         }
         // a new window cycle starts the parts of the quota again

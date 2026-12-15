@@ -20,11 +20,11 @@ import { wakeUpsCountOf } from "./wake-ledger";
 interface LaneName {
     belt_id: number;
     lane: number;
-    item: ItemRef;
+    item: ItemRef | null;
 }
 
 const laneNameOf = (config: Config, belt_id: number, lane: number): LaneName =>
-    ({ belt_id, lane, item: config.belts.find(belt => belt.id === belt_id)?.lanes[lane - 1]?.ingredient ?? "" });
+    ({ belt_id, lane, item: config.belts.find(belt => belt.id === belt_id)?.lanes[lane - 1]?.ingredient ?? null });
 
 /** The `job` event: the copies, where they stand, the lanes they share and the lanes whose end is not known */
 export function jobEvent(config: Config): MakerLogEvent {

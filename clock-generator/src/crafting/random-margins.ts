@@ -2,6 +2,7 @@ import { type ItemRef } from "../data/item-ref";
 import { amountVariance, EntityId, Inserter, Machine, ReadableEntityRegistry, yieldOf } from "../entities";
 import type { ExcessLoss } from "./disturbance-trial";
 import type { Ingredient } from "../data";
+import { ItemMap } from "../data/item-ref";
 import { OpenRange } from "../data-types";
 import { fraction } from "../data-types/fraction";
 import { rotateRanges } from "./clock";
@@ -96,7 +97,7 @@ function binomialPmf(trials: number, chance: number): { from: number; probabilit
  * The distribution of what `rolls` rolls of a result give, as counts with their probabilities, for the three binomial
  * shapes of excessAtLevel; for any other shape a normal amount of the same mean and variance, in whole items
  */
-export function countDistribution(result: Ingredient, rolls: number): { counts: number[]; probabilities: number[] } {
+export function countDistribution(result: Ingredient<string | ItemRef>, rolls: number): { counts: number[]; probabilities: number[] } {
     const { amount, chance, extra } = yieldOf(result);
     const trials = Math.ceil(rolls - 1e-9);
     const scaled = (pmf: { from: number; probabilities: number[] }, times: number, plus: number) =>
@@ -129,7 +130,7 @@ export function countDistribution(result: Ingredient, rolls: number): { counts: 
  * of extras) or there is no extra (the amount times a binomial of chances), and its quantile is the binomial's. Every
  * result of the game data is one of these; for any other the excess is RANDOM_MARGIN_SIGMAS standard deviations.
  */
-export function excessAtLevel(result: Ingredient, rolls: number, level: number = RANDOM_MARGIN_LEVEL): number {
+export function excessAtLevel(result: Ingredient<string | ItemRef>, rolls: number, level: number = RANDOM_MARGIN_LEVEL): number {
     const { amount, chance, extra } = yieldOf(result);
     const trials = Math.ceil(rolls - 1e-9);
     const mean = trials * chance * (amount + extra);
@@ -240,7 +241,7 @@ export function rollsPerCraft(machine: Machine): number {
  * The fewest ticks over which `spare_per_tick` spare crafts cover the excess of what comes back at `level`, at
  * `rolls_per_tick` rolls of each result that comes back; null where none up to MAX_COVER_TICKS does
  */
-function ticksToCover(back: Ingredient[], rolls_per_tick: number, spare_per_tick: number, level: number): number | null {
+function ticksToCover(back: Ingredient<ItemRef>[], rolls_per_tick: number, spare_per_tick: number, level: number): number | null {
     if (spare_per_tick <= 0) {
         return null;
     }
@@ -310,9 +311,9 @@ export function randomAmountMargins(
         const crafts = craftsPerWindowCycle(plan, machine, registry, cycles);
         const rolls = crafts * rollsPerCraft(machine);
         let variance_back = 0;
-        const back: Ingredient[] = [];
+        const back: Ingredient<ItemRef>[] = [];
         // what comes back a craft on average, by item
-        const back_per_craft = new Map<string, number>();
+        const back_per_craft = new ItemMap<number>();
         for (const output of machine.outputs) {
             const variance = amountVariance(output.ingredient) * rolls;
             const takers = resultTakersOf(machine, output.item_name, registry);

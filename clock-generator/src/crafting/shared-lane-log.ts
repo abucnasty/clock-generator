@@ -54,7 +54,7 @@ function exactOf(value: number): Fraction | null {
 export interface JobLaneLoad {
     belt_id: number;
     lanes: number[];
-    items: ItemRef[];
+    items: (ItemRef | null)[];
     /** Whether each lane of it is per copy: each copy has a lane of its own, and the load is one copy's */
     per_copy: boolean;
     copies: number;
@@ -75,7 +75,7 @@ export function jobLaneLoadsOf(config: Config): JobLaneLoad[] {
         const per_copy = load.lanes.every(lane => facts.lanesOf(load.belt_id)[lane - 1]?.sharing === "per_copy");
         const belt = config.belts.find(it => it.id === load.belt_id)!;
         const value = supply.getNumerator === 0 ? null : load.items_per_second.multiply(copies).divide(supply);
-        return { belt_id: load.belt_id, lanes: [...load.lanes], items: load.lanes.map(lane => belt.lanes[lane - 1]?.ingredient ?? ""), per_copy,
+        return { belt_id: load.belt_id, lanes: [...load.lanes], items: load.lanes.map(lane => belt.lanes[lane - 1]?.ingredient ?? null), per_copy,
             copies: config.setpoint.copies, items_per_second: load.items_per_second.toDecimal(), supply_per_second: supply.toDecimal(),
             load: value === null ? Number.POSITIVE_INFINITY : value.toDecimal(), against_one: value === null ? "above" as const : againstOne(value) };
     });

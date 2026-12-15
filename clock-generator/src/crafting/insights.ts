@@ -95,7 +95,7 @@ function entityNamer(machines: readonly MachineToName[], build: BuildToName): (e
 /** A sentence's first letter upper case */
 const capital = capitalized;
 /** An item or a recipe as a sentence writes it (entity-name.ts, textWords); a table cell keeps the id */
-const itemInText = (id: string) => textWords().item(id);
+const itemInText = (id: ItemRef) => textWords().item(id);
 const recipeInText = (id: string) => textWords().recipe(id);
 const ticksList = (ticks: number[]) => ticks.length === 0 ? "never" : ticks.join(", ");
 
@@ -208,7 +208,7 @@ function insertionLimitsInsight(result: BlueprintGenerationResult, entities: Com
             + "cannot have them back to back once the machine holds the limit or more.",
         table: {
             columns: ["Machine", "Ingredient", "Per craft", "Insertion limit", "Brought by", "Per hand", "Hands each window cycle"],
-            rows: rows.map(it => [it.machine.cell, it.item, `${it.per_craft}`, `${it.limit}`, it.inserter.cell, `${it.hand}`, `${round(it.hands, 2)}`]),
+            rows: rows.map(it => [it.machine.cell, itemInText(it.item), `${it.per_craft}`, `${it.limit}`, it.inserter.cell, `${it.hand}`, `${round(it.hands, 2)}`]),
         },
     };
 }
@@ -244,7 +244,7 @@ function loopingRecipeInsight(result: BlueprintGenerationResult, entities: Compa
             + `prepared state. A real build needs its own initial ${itemInText(example.item)}; this seed assumption does not establish recovery after it is lost.`,
         table: {
             columns: ["Machine", "Recipe", "Item", "In per craft", "Cold trial seed"],
-            rows: rows.map(it => [it.machine.cell, it.recipe, it.item, `${round(it.per_craft, 2)}`, `${it.started_with}`]),
+            rows: rows.map(it => [it.machine.cell, it.recipe, itemInText(it.item), `${round(it.per_craft, 2)}`, `${it.started_with}`]),
         },
     };
 }
@@ -287,7 +287,7 @@ function outputHandInsight(result: BlueprintGenerationResult, entities: CompactE
             + "crafting, and the swing completes in a later enable window. It does mean drops need not line up one to one with enable windows.",
         table: {
             columns: ["Machine", "Item", "Taken by", "Hand", "Per craft", "Crafts per hand", "Ticks per hand"],
-            rows: rows.map(it => [it.machine.cell, it.item, it.inserter.cell, `${it.hand}`, `${round(it.per_craft, 2)}`, `${round(it.crafts)}`, `${round(it.ticks)}`]),
+            rows: rows.map(it => [it.machine.cell, itemInText(it.item), it.inserter.cell, `${it.hand}`, `${round(it.per_craft, 2)}`, `${round(it.crafts)}`, `${round(it.ticks)}`]),
         },
     };
 }

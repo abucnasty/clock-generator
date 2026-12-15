@@ -1208,7 +1208,7 @@ export function drillResourceOf(options: Pick<BuildOptions, "drill_resource" | "
     if (mined.size > 1) {
         throw new Error(`The config's drills mine ${Array.from(mined).sort(compareItems).join(", ")}: the harness puts one resource under its drills, so pass drill_resource`);
     }
-    return mined.size === 1 ? Array.from(mined)[0] : undefined;
+    return mined.size === 1 ? Array.from(mined)[0].name : undefined;
 }
 
 /**

@@ -1,5 +1,5 @@
 import { type ItemRef } from "../data/item-ref";
-import { RuleCountGroup, RuleCountRun } from "./rule-count";
+import { sameRuleCountGroup, type RuleCountGroup, type RuleCountRun } from "./rule-count";
 import { TrueStartStanding, worseStanding } from "./true-start-standing";
 
 /**
@@ -88,7 +88,7 @@ export function ruleCallOf(w: number, count: RuleCount = "true starts"): RuleCal
 export interface RuleRemovalGroup {
     key: string;
     role: string;
-    items: ItemRef;
+    items: ItemRef[];
     recipes: string;
     inserters_unwired: number;
     inserters_clocked: number;
@@ -136,16 +136,12 @@ export interface RuleRemoval {
  */
 export function removedBetween(unwired_run: RuleCountRun, clocked_run: RuleCountRun, count: RuleCount = "true starts"): RuleRemoval {
     const wakeUpsOf = (group: RuleCountGroup) => count === "true starts" ? group.true_wake_ups : group.wake_ups;
-    const by_key = (run: RuleCountRun) => new Map<string, RuleCountGroup>(run.groups.map(group => [group.key, group]));
-    const unwired = by_key(unwired_run);
-    const clocked = by_key(clocked_run);
-    const keys = [...new Set([...unwired.keys(), ...clocked.keys()])];
+    const compared = unwired_run.groups.map(a => ({ a, b: clocked_run.groups.find(b => sameRuleCountGroup(a, b)) }));
+    const added = clocked_run.groups.filter(b => !unwired_run.groups.some(a => sameRuleCountGroup(a, b)));
     let removed_per_minute = 0;
     let newly_wired_inserters = 0;
     const groups: RuleRemovalGroup[] = [];
-    for (const key of keys) {
-        const a = unwired.get(key);
-        const b = clocked.get(key);
+    for (const { a, b } of [...compared, ...added.map(b => ({ a: undefined, b }))]) {
         const a_rate = a === undefined || a.inserters === 0 ? 0 : wakeUpsOf(a) / unwired_run.minutes;
         const b_rate = b === undefined || b.inserters === 0 ? 0 : wakeUpsOf(b) / clocked_run.minutes;
         removed_per_minute += a_rate - b_rate;
@@ -160,7 +156,7 @@ export function removedBetween(unwired_run: RuleCountRun, clocked_run: RuleCount
         }
         const w_removed = newly_wired ? w_unwired - w_clocked : null;
         groups.push({
-            key, role: named.role, items: named.items, recipes: named.recipes,
+            key: named.key, role: named.role, items: named.items, recipes: named.recipes,
             inserters_unwired: a?.inserters ?? 0, inserters_clocked: b?.inserters ?? 0, wired_unwired, wired_clocked,
             newly_wired, w_unwired, w_clocked, w_removed,
             call: w_removed === null ? null : ruleCallOf(w_removed, count),

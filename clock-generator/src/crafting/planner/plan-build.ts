@@ -15,7 +15,8 @@ import type { PlannerGraph } from "../../data-types/planner-graph";
 import type { ReadableEntityRegistry } from "../../entities";
 import { feasibilityOf, graphOf, type Feasibility } from "../feasibility/assert-feasible";
 import { TargetProductionRate } from "../target-production-rate";
-import { compositionOf, transferKeyOf } from "./composition";
+import { compositionOf } from "./composition";
+import { ItemMap } from "../../data/item-ref";
 import { GroupShape, groupsOf } from "./groups";
 import { CycleArithmetic, plannedWindowCyclesOf } from "./window-cycles";
 import { exhaustDecisionOf } from "./exhaust";
@@ -50,9 +51,14 @@ export function planBuild(facts: PlannerFacts, graph: PlannerGraph, feasibility:
     const { unbounded_sources, groups } = groupsOf(facts, graph);
     const exhaust: ExhaustDecision | null = cycle === null || cycle.config.setpoint.counts !== "destroyed" ? null
         : exhaustDecisionOf(TargetProductionRate.fromConfig(cycle.config.setpoint), cycle.registry, cycle.config, cycle.config.overrides ?? {});
-    const group_of = new Map<string, number>();
+    const group_of = new Map<string, ItemMap<number>>();
     const edge = new Map(graph.edges.map(it => [it.key, it]));
-    groups.forEach((group, at) => group.edges.forEach(key => group_of.set(transferKeyOf(edge.get(key)!.entity, edge.get(key)!.item), at)));
+    groups.forEach((group, at) => group.edges.forEach(key => {
+        const { entity, item } = edge.get(key)!;
+        const items = group_of.get(entity) ?? new ItemMap<number>();
+        items.set(item, at);
+        group_of.set(entity, items);
+    }));
     const window_cycles = cycle === null ? null : plannedWindowCyclesOf(cycle, groups, group_of, exhaust);
     return {
         schema: 1,

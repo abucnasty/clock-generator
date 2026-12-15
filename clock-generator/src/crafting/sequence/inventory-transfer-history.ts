@@ -1,3 +1,4 @@
+import { ItemMap, type ItemRef } from "../../data/item-ref";
 import { computeSimulationMode, SimulationMode } from "./simulation-mode";
 import { InventoryTransfer } from "./inventory-transfer";
 import { Duration, MapExtended, OpenRange } from "../../data-types";
@@ -128,7 +129,7 @@ function mergeOverlappingRanges(original: ReadonlyMap<EntityId, InventoryTransfe
 
     original.forEach((ranges, entityId) => {
 
-        const by_item: Map<string, InventoryTransfer[]> = new Map()
+        const by_item = new ItemMap<InventoryTransfer[]>()
 
         ranges.forEach(it => {
             const transfers = by_item.get(it.item_name)
@@ -211,18 +212,48 @@ function correctNegativeOffsets(original: ReadonlyMap<EntityId, InventoryTransfe
  */
 function deduplicateEntityTransfers(
     transfers: ReadonlyMap<EntityId, InventoryTransfer[]>,
-    merged_entities: Map<string, EntityId[]> = new Map(),
+    merged_entities: Map<string, EntityId[]>,
 ): Map<EntityId, InventoryTransfer[]> {
-    const result: Map<EntityId, InventoryTransfer[]> = new Map();
+    const items = new ItemMap<number>();
+    return deduplicateTransfers(transfers, (list) => list.map(({ item_name, tick_range }) => {
+        const index = items.get(item_name) ?? items.size;
+        items.set(item_name, index);
+        return [index, tick_range.start_inclusive, tick_range.end_inclusive];
+    }), merged_entities);
+}
+
+export interface WindowTransferHistory {
+    getAllTransfers(): ReadonlyMap<EntityId, readonly Pick<InventoryTransfer, "tick_range">[]>;
+    merged_entities: ReadonlyMap<string, EntityId[]>;
+}
+
+export function windowHistoryOf(windows: ReadonlyMap<EntityId, OpenRange[]>,
+    separateItems: ReadonlyMap<string, readonly ItemRef[] | undefined>): WindowTransferHistory {
+    const items = new ItemMap<number>();
+    const merged_entities = new Map<string, EntityId[]>();
+    const deduplicated = deduplicateTransfers(windows, (ranges, id) => {
+        const carried = separateItems.get(id.id);
+        const group = carried?.map(item => {
+            const index = items.get(item) ?? items.size;
+            items.set(item, index);
+            return index;
+        }).sort((a, b) => a - b);
+        const key = group ?? (separateItems.has(id.id) ? id.id : null);
+        return ranges.map(range => [key, range.start_inclusive, range.end_inclusive]);
+    }, merged_entities);
+    const transfers = new Map([...deduplicated].map(([id, ranges]) => [id, ranges.map(tick_range => ({ tick_range }))]));
+    return { getAllTransfers: () => transfers, merged_entities };
+}
+
+function deduplicateTransfers<T>(transfers: ReadonlyMap<EntityId, T[]>, signatureRows: (values: T[], id: EntityId) => readonly unknown[],
+    merged_entities: Map<string, EntityId[]>): Map<EntityId, T[]> {
+    const result = new Map<EntityId, T[]>();
 
     const seenTransferSignatures: Map<string, EntityId> = new Map();
 
     transfers.forEach((transferList, entityId) => {
         // create a signature for the transfer list
-        const signature = transferList
-            .map(transfer => `${transfer.item_name}:${transfer.tick_range.start_inclusive}-${transfer.tick_range.end_inclusive}`)
-            .sort() // sort to ensure order doesn't matter
-            .join("|");
+        const signature = JSON.stringify(signatureRows(transferList, entityId).map(row => JSON.stringify(row)).sort());
 
         if (!seenTransferSignatures.has(signature)) {
             seenTransferSignatures.set(signature, entityId);

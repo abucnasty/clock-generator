@@ -22,7 +22,7 @@ import { OutputCyclePlan, plannedTerminalSwingCount, usesMachineOutputShares } f
 import { OutputShareAllocationError } from "../sequence/cycle/output-shares";
 import { FractionalSwingsRefusedError, fractionalSwingsWholeAt } from "../sequence/cycle/swing-distribution";
 import { TargetProductionRate } from "../target-production-rate";
-import { CycleMeasure, cycleMeasureOf } from "./composition";
+import { CycleMeasure, cycleMeasureOf, type TransferGroups } from "./composition";
 import type { GroupShape } from "./groups";
 
 /** Time-Study Windows re-simulate the build hundreds of times; above this window cycle (a high LCM) that takes minutes */
@@ -168,7 +168,7 @@ function outputSwingsOf(cycle: OutputCyclePlan, registry: ReadableEntityRegistry
 export function plannedWindowCyclesOf(
     input: CycleArithmetic,
     groups: readonly GroupShape[],
-    group_of: ReadonlyMap<string, number>,
+    group_of: TransferGroups,
     exhaust: ExhaustDecision | null,
 ): PlannedWindowCycles {
     const pass = activeOutputSwingPass(input.config);
@@ -181,7 +181,7 @@ export function plannedWindowCyclesOf(
 function listWindowCycles(
     input: CycleArithmetic,
     groups: readonly GroupShape[],
-    group_of: ReadonlyMap<string, number>,
+    group_of: TransferGroups,
     exhaust: ExhaustDecision | null,
     pass?: OutputSwingPass,
 ): PlannedWindowCycles {

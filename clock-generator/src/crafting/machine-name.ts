@@ -30,7 +30,7 @@ export interface MachineWords {
  */
 export function machineNameInText(machine: MachineToName, machines: readonly MachineToName[], words?: MachineWords): string {
     const alike = machines.filter(it => it.prototype === machine.prototype && it.recipe === machine.recipe).length > 1;
-    const text = textWords({ item: words?.kind, recipe: words?.recipe });
+    const text = textWords({ item: words === undefined ? undefined : value => words.kind(typeof value === "string" ? value : value.name), recipe: words?.recipe });
     const recipe = text.recipe(machine.recipe);
     if (machine.prototype === undefined) {
         return `${alike ? `machine ${machine.id}` : "machine"} that makes ${recipe}`;

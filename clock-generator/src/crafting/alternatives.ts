@@ -516,7 +516,7 @@ function primaryDefinition(config: Config, options: GenerateClockOptions, report
  */
 function movedNamed(moved: readonly { entity_id: { type: string; number: number }; item_names: readonly ItemRef[] }[], build: ReturnType<typeof buildToNameOf>): string {
     const inserters = moved.filter(it => it.entity_id.type === "inserter").map(it => it.entity_id.number);
-    const items = (ids: readonly string[]) => ids.map(textWords().item).join(", ");
+    const items = (ids: readonly ItemRef[]) => ids.map(textWords().item).join(", ");
     const named = insertersInSentence(inserters, build).text;
     const parts = /(^|and |, )inserters? \d/.test(named) || inserters.length === 0
         ? moved.filter(it => it.entity_id.type === "inserter").map(it => `inserter ${it.entity_id.number}: ${items(it.item_names)}`)

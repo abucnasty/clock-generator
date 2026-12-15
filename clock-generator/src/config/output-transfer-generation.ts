@@ -1,3 +1,4 @@
+import type { ItemRef } from '../data/item-ref';
 import type { Config } from './schema';
 import { deriveOutputTransfers } from './output-transfer';
 import { Entity, type ReadableEntityRegistry } from '../entities';
@@ -6,11 +7,11 @@ export interface OutputTransferGenerationIssue {
     code: 'no-accepted-results' | 'multiple-accepted-results';
     machine_id: number;
     target_machine_id: number;
-    accepted_items: string[];
+    accepted_items: ItemRef[];
     message: string;
 }
 
-function issueFor(machine_id: number, target_machine_id: number, accepted_items: string[]): OutputTransferGenerationIssue | undefined {
+function issueFor(machine_id: number, target_machine_id: number, accepted_items: ItemRef[]): OutputTransferGenerationIssue | undefined {
     if (accepted_items.length === 1) return undefined;
     const code = accepted_items.length === 0 ? 'no-accepted-results' : 'multiple-accepted-results';
     const message = code === 'no-accepted-results'

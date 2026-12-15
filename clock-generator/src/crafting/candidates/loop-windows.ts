@@ -114,7 +114,7 @@ function droppedPerTick(stock: StockRecording, inserter_ids: ReadonlySet<string>
 /** The windows `loopInserterWindows` proposes for an inserter that takes out of a loop */
 export interface OutOfLoopWindows {
     windows: OpenRange[];
-    item_name: ItemRef;
+    items: ItemRef[];
     /** For windows placed one a hand: the ticks of a slot, over which they may be moved together; they open at its start */
     phase_slot?: number;
 }
@@ -206,7 +206,7 @@ export function loopInserterWindows(
                 const windows = OpenRange.reduceRanges(Array.from({ length: hands }, (_, k) => OpenRange.wrappedFromStartAndDuration(Math.round(k * slot), length, window_cycle_ticks)).flat());
                 logger.log(`Loop enable windows of ${inserter.entity_id.id}: ${sink_id} is under its output block in ${stretches} stretch${stretches === 1 ? "" : "es"} for its ${hands} hands, `
                     + `so ${length} ticks of every ${slot}, as long as ${sink_id} takes to draw a hand of each of its inserters under its insertion limit`);
-                result.set(inserter.entity_id.id, { windows, item_name: Array.from(inserter.filtered_items).sort(compareItems).join(","), phase_slot: slot });
+                result.set(inserter.entity_id.id, { windows, items: Array.from(inserter.filtered_items).sort(compareItems), phase_slot: slot });
                 continue;
             }
             const windows = lengths.length === 0 ? null : underBlockWindows(map, min_disabled_ticks, Math.max(...lengths));
@@ -216,7 +216,7 @@ export function loopInserterWindows(
             }
             logger.log(`Loop enable windows of ${inserter.entity_id.id}: ${Math.max(...lengths)} ticks of each stretch ${sink_id} was under its output block, `
                 + `off for ${windows.shortest_off_ticks} to ${windows.longest_off_ticks} ticks at a time`);
-            result.set(inserter.entity_id.id, { windows: windows.windows, item_name: Array.from(inserter.filtered_items).sort(compareItems).join(",") });
+            result.set(inserter.entity_id.id, { windows: windows.windows, items: Array.from(inserter.filtered_items).sort(compareItems) });
         }
     }
     return result;
@@ -292,8 +292,8 @@ export function inLoopInserterWindows(
     from_loop: ReadonlySet<string>,
     stock: StockRecording,
     logger: Logger,
-): Map<string, { windows: OpenRange[]; item_name: ItemRef; rule: InLoopRule }> {
-    const result = new Map<string, { windows: OpenRange[]; item_name: ItemRef; rule: InLoopRule }>();
+): Map<string, { windows: OpenRange[]; items: ItemRef[]; rule: InLoopRule }> {
+    const result = new Map<string, { windows: OpenRange[]; items: ItemRef[]; rule: InLoopRule }>();
     const registry = createEntityRegistryFromConfig(config);
     const always_enabled_by_config = alwaysEnabledByConfig(config);
     // the loops: the composite nodes of the planner graph, each with its own inserters in the order of the build
@@ -358,7 +358,7 @@ export function inLoopInserterWindows(
                 OpenRange.wrappedFromStartAndDuration(phase + Math.round(k * window_cycle_ticks / hands), length, span)).flat());
         }
         logger.log(`Loop enable windows of ${id} (${rule}): ${placed.map(range => `${range.start_inclusive}-${range.end_inclusive}`).join(", ")}`);
-        result.set(id, { windows: placed, item_name: Array.from(inserter.filtered_items).sort(compareItems).join(","), rule });
+        result.set(id, { windows: placed, items: Array.from(inserter.filtered_items).sort(compareItems), rule });
     }
     return result;
 }

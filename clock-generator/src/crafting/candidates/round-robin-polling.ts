@@ -1,4 +1,4 @@
-import { sameItem } from "../../data/item-ref";
+import { ItemMap, sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { composedPeriod, exactCycleLcm } from "../../config/setpoint-rate";
 import type { Config } from "../../config";
@@ -286,7 +286,7 @@ interface Taker {
     /** Items the taker moves a window cycle */
     items: number;
     /** Of them, the items of each item it carries */
-    items_of: ReadonlyMap<string, number>;
+    items_of: ItemMap<number>;
     window_ticks: number;
     /** Takes a machine's product into a chest that others take from: a taker of that machine, whose hand the machine does not hold ready */
     drain?: boolean;
@@ -474,7 +474,7 @@ function roundRobinPollingStructure(
             const cycle = inserter.animation.total.ticks;
             let count = 0;
             let items = 0;
-            const items_of = new Map<string, number>();
+            const items_of = new ItemMap<number>();
             let more_room_than_a_hand_over = false;
             for (const item of carried) {
                 const input = machine.getInsertableInput(item.item_name);
@@ -506,7 +506,7 @@ function roundRobinPollingStructure(
             const carried = transfers.get(inserter.entity_id.id)?.item_transfers ?? [];
             if (carried.length === 0) refuse(`${inserter.entity_id.id} carries nothing in the plan`);
             const hands = carried.reduce((sum, item) => sum + wholeHands(item.transfer_count.toDecimal(), recipe_lcm), 0);
-            takers.push({ inserter, source: source.entity_id, sink: sink.entity_id, items: 0, items_of: new Map(), drain: true,
+            takers.push({ inserter, source: source.entity_id, sink: sink.entity_id, items: 0, items_of: new ItemMap<number>(), drain: true,
                 window_ticks: hands * inserter.animation.total.ticks + WINDOW_MARGIN_TICKS });
         } else {
             if (!sinks.has(source.entity_id.id)) refuse(`${inserter.entity_id.id} takes ${source.entity_id.id}, which nothing is put into, to ${sink.entity_id.id}`);

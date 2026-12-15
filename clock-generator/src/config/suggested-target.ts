@@ -283,7 +283,7 @@ function machinesRateOf(product: ItemRef, machines: readonly MachineConfiguratio
         ? pastedMachineFacts(machine)?.outputs?.find(output => sameItem(output.item_name, product))?.rate_per_second ?? 0 : 0), 0);
     return machines.reduce((sum, machine) => {
         const facts = pastedMachineFacts(machine);
-        return sum + (sameItem(facts?.output_item, product) ? facts.output_rate_per_second : 0);
+        return sum + (facts !== null && sameItem(facts.output_item, product) ? facts.output_rate_per_second : 0);
     }, 0);
 }
 

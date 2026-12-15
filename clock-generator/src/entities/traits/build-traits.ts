@@ -242,7 +242,7 @@ function endsOf(config: Config) {
 }
 
 /** The items each inserter of the config carries (carriedItems), by its place in the config's list, from the game data */
-export function carriedItemsOf(config: Config, view: InserterEndView = endsOf(config).view): CarriedItemsOf {
+export function carriedItemsOf(config: Config, view: InserterEndView = endsOf(config).view): (index: number) => ItemSet {
     const carried = config.inserters.map(inserter => carriedItems(inserter, view));
     return index => carried[index] ?? new ItemSet();
 }

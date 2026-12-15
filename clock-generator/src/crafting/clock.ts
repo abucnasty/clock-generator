@@ -145,14 +145,14 @@ export function laneHandRoomTicks(entity_registry: ReadableEntityRegistry): Map<
         if (!Entity.isBelt(source)) {
             continue;
         }
-        const taken = source.lanes.filter(lane => entity.filtered_items.has(lane.ingredient_name));
+        const taken = source.lanes.filter(lane => lane.ingredient_name !== null && entity.filtered_items.has(lane.ingredient_name));
         const side_pickup = (entity.pickup_layout ?? "side-straight").startsWith("side-");
         if (side_pickup && taken.length === 2 && sameItem(taken[0].ingredient_name, taken[1].ingredient_name)) {
             continue;
         }
         // the lanes of the items it takes; of a belt none of whose items it takes, every lane (its nominal hand)
         const lanes = taken.length > 0 ? taken : source.lanes;
-        room.set(entity.entity_id.id, Math.max(...lanes.map(lane => stacksOf(handSizeFor(entity, lane.ingredient_name), lane.stack_size))));
+        room.set(entity.entity_id.id, Math.max(...lanes.map(lane => stacksOf(lane.ingredient_name === null ? entity.metadata.stack_size : handSizeFor(entity, lane.ingredient_name), lane.stack_size))));
     }
     return room;
 }

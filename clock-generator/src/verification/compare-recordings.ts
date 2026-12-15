@@ -314,8 +314,8 @@ export function buildDifferences(recording: Recording, match: EntityMatch, confi
         const far_item = lanes[2 - near_lane]?.ingredient;
         const entity = registry.getEntityByIdOrThrow(EntityId.forInserter(config_id));
         const taken = Entity.isInserter(entity) ? Array.from(entity.filtered_items) : [];
-        if (near_item && far_item && near_item !== far_item && taken.some(entry => sameItem(entry, near_item)) && taken.findIndex(entry => sameItem(entry, far_item)) >= 0
-            && taken.findIndex(entry => sameItem(entry, far_item)) < taken.findIndex(entry => sameItem(entry, near_item))) {
+        if (near_item && far_item && near_item !== far_item && taken.some(entry => entry.name === near_item) && taken.findIndex(entry => entry.name === far_item) >= 0
+            && taken.findIndex(entry => entry.name === far_item) < taken.findIndex(entry => entry.name === near_item)) {
             differences.push(`${label} is nearest to the lane of ${near_item} in the recorded build and takes it before ${far_item}; `
                 + `the config has it take ${far_item} first. Set near_lane on its source to the lane of ${near_item}.`);
         }

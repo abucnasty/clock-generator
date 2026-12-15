@@ -427,7 +427,7 @@ export function repeatedUnitStructure(source: RepeatedUnitSource): RepeatedUnitS
         const multiplicity = multiplicityOf(groupedUnits(source, analysis));
         if (multiplicity <= 1) return null;
         return {
-            units: orderedComponents(analysis).map(component => unitMembers(config, component)),
+            units: orderedComponents(analysis).map(component => unitMembers(source, component)),
             splits: Array.from({ length: multiplicity - 1 }, (_, i) => i + 2).filter(split => multiplicity % split === 0),
         };
     } catch (error) {

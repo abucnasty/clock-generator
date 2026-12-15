@@ -1,4 +1,4 @@
-import { ItemSet, sameItem } from "../../data/item-ref";
+import { ItemMap, ItemSet, sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 /**
  * The demand of a crafting cycle as balance equations over the planner graph (synchronous dataflow's `Γq = 0`): what

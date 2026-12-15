@@ -1896,7 +1896,7 @@ export function trialWithLoopWindows(
     stock?: StockRecording;
     windows: Map<string, OpenRange[]>;
     loop_windows: NonNullable<BlueprintGenerationResult["loop_windows"]>;
-    item_names: Map<string, string>;
+    item_names: Map<string, ItemRef[]>;
 } | null {
     const window_cycle_ticks = windowCycleTicks(window_cycle);
     if (typeof window_cycle !== "number") swings = { ...swings, exact_window_cycle: window_cycle };
@@ -1909,7 +1909,7 @@ export function trialWithLoopWindows(
         && (!run.check.holds || check.start_phases_checked === run.check.start_phases_checked);
     const checkOf = (candidate: Map<string, OpenRange[]>, what: string) => runAsBuiltCheck(config, candidate, window_cycle, logger, start_phases,
         (n, total) => report?.(`Checking the enable windows ${what}, clock start ${n}/${total}`), LOOP_WINDOW_CHECK_TICKS, undefined, pickup_phase_cycles, "wake-ups", swings);
-    let kept: (AsBuiltRun & { windows: Map<string, OpenRange[]>; item_names: Map<string, string>; in_loop_ids: string[] }) | null = null;
+    let kept: (AsBuiltRun & { windows: Map<string, OpenRange[]>; item_names: Map<string, ItemRef[]>; in_loop_ids: string[] }) | null = null;
     const out_of_loop = placedOutOfLoopWindows(config, windows, loopInserterWindows(config, window_cycle_ticks, run.stock, logger),
         window_cycle_ticks, Math.min(start_phases, AS_BUILT_START_PHASES), logger, pickup_phase_cycles, swings);
     if (out_of_loop.size > 0) {
@@ -1922,7 +1922,7 @@ export function trialWithLoopWindows(
         logger.log(`Loop enable windows: ${passes ? "kept" : "dropped, the as-built check with them does not pass as without"}`);
         if (passes) {
             kept = { ...looped_run, windows: looped_windows, in_loop_ids: [],
-                item_names: new Map(Array.from(out_of_loop, ([inserter_id, it]) => [inserter_id, it.item_name])) };
+                item_names: new Map(Array.from(out_of_loop, ([inserter_id, it]) => [inserter_id, it.items])) };
         }
     }
     if (in_loop) {
@@ -1941,7 +1941,7 @@ export function trialWithLoopWindows(
             logger.log(`Loop enable windows of the loop's own inserters: ${why === null ? "kept" : `dropped, ${why}`}`);
             if (why === null) {
                 kept = { ...own_run, windows: with_own, in_loop_ids: Array.from(own.keys()),
-                    item_names: new Map([...(kept?.item_names ?? []), ...Array.from(own, ([inserter_id, it]) => [inserter_id, it.item_name] as const)]) };
+                    item_names: new Map([...(kept?.item_names ?? []), ...Array.from(own, ([inserter_id, it]) => [inserter_id, it.items] as const)]) };
             }
         }
     }

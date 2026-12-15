@@ -1,3 +1,4 @@
+import type { ItemRef } from "../data/item-ref";
 import { BeltSpeed, Entity, Inserter, ReadableEntityRegistry } from "../entities";
 import type { BeltLineTakers } from "./wake-ups";
 
@@ -33,8 +34,10 @@ export function beltLinesOf(registry: ReadableEntityRegistry): Map<string, BeltL
 }
 
 /** The lane index a belt-fed inserter takes its stacks from: the first, nearest first, with an item it carries */
-function takenLaneOf(inserter: Inserter, lane_items: readonly string[]): number | undefined {
+function takenLaneOf(inserter: Inserter, lane_items: readonly (ItemRef | null)[]): number | undefined {
     const order = inserter.near_lane === 2 ? [1, 0] : [0, 1];
-    return order.find(index => index < lane_items.length
-        && (inserter.filtered_items.size === 0 || inserter.filtered_items.has(lane_items[index])));
+    return order.find(index => {
+        const item = lane_items[index];
+        return item != null && (inserter.filtered_items.size === 0 || inserter.filtered_items.has(item));
+    });
 }

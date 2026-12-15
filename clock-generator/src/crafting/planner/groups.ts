@@ -42,7 +42,7 @@ function unboundedSourcesOf(facts: PlannerFacts, graph: PlannerGraph, arcs: read
     return graph.nodes.flatMap(graph_node => graph_node.kind !== "container" && graph_node.kind !== "lane" ? []
         : graph_node.ports.filter(port => taken.has(port)).flatMap((port): UnboundedSource[] => {
             const facts_node = node.get(nodeOf(port));
-            const item = port.slice(port.indexOf("#") + 1);
+            const item = graph.edges.find(edge => edge.from_ports.includes(port))?.item;
             if (facts_node?.kind === "container" && facts_node.storage.constant_supply && facts_node.storage.gives.some(entry => sameItem(entry, item))
                 && !in_loop.has(port)) {
                 return [{ vertex: port, kind: "infinity-supply" }];
