@@ -1,3 +1,4 @@
+import { itemRef, withConfigFormat } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import { build } from '../test/fixtures';
 import { DEFAULT_DISPLAY_PREFERENCES, DISPLAY_PREFERENCES_KEY, readDisplayPreferences, writeDisplayPreferences } from './displayPreferences';
@@ -19,7 +20,7 @@ import {
     readIndex,
     removeBuild,
     renameBuild,
-    setBuildRecipe,
+    setBuildItem,
     TAB_BUILD_KEY,
     touchBuild,
     UNTITLED_BUILD,
@@ -53,9 +54,9 @@ function fakeStorage(entries: Record<string, string> = {}, { full = false } = {}
     return { storage, map, writes };
 }
 
-const savedForm = (recipe: string) => JSON.stringify(build({ setpoint: { item: recipe, items_per_second: 1, copies: 1 } }));
+const savedForm = (name: string) => JSON.stringify(withConfigFormat(build({ setpoint: { item: itemRef(name), items_per_second: 1, copies: 1 } })));
 
-const meta = (id: string, more: Partial<BuildMeta> = {}): BuildMeta => ({ id, name: null, recipe: '', createdAt: 1, openedAt: 1, ...more });
+const meta = (id: string, more: Partial<BuildMeta> = {}): BuildMeta => ({ id, name: null, item: null, createdAt: 1, openedAt: 1, ...more });
 const indexOf = (...builds: BuildMeta[]): LibraryIndex => ({ version: 1, builds });
 const idsOf = (index: LibraryIndex) => index.builds.map((build) => build.id);
 
@@ -88,7 +89,7 @@ describe('openLibrary: migration', () => {
             const { storage, map, writes } = fakeStorage(text === undefined ? {} : { [LEGACY_BUILD_KEY]: text });
             const library = openLibrary(storage, null, 100);
             expect(library.activeId).toBe('default');
-            expect(library.index.builds).toEqual([meta('default', { recipe, createdAt: 100, openedAt: 100 })]);
+            expect(library.index.builds).toEqual([meta('default', { item: recipe ? itemRef(recipe) : null, createdAt: 100, openedAt: 100 })]);
             expect(writes).toEqual([LIBRARY_KEY]);
             expect(JSON.parse(map.get(LIBRARY_KEY)!)).toEqual(library.index);
             expect(map.get(LEGACY_BUILD_KEY)).toBe(text);
@@ -113,7 +114,7 @@ describe('openLibrary: migration', () => {
     });
 
     it('leaves an index that exists alone', () => {
-        const index = indexOf(meta('default', { recipe: 'iron-gear-wheel' }), meta('abc', { openedAt: 5 }));
+        const index = indexOf(meta('default', { item: itemRef('iron-gear-wheel') }), meta('abc', { openedAt: 5 }));
         const { storage, writes } = fakeStorage({ [LIBRARY_KEY]: JSON.stringify(index) });
         const library = openLibrary(storage, null, 100);
         expect(library.index).toEqual(index);
@@ -131,7 +132,7 @@ describe('openLibrary: migration', () => {
             'clock-generator-config.backup': '{old',
         });
         const library = openLibrary(storage, null, 100);
-        expect(library.index.builds.map((build) => [build.id, build.recipe])).toEqual([
+        expect(library.index.builds.map((build) => [build.id, build.item?.name])).toEqual([
             ['default', 'iron-gear-wheel'],
             ['abc', 'electronic-circuit'],
             ['def', 'logistic-science-pack'],
@@ -141,11 +142,11 @@ describe('openLibrary: migration', () => {
     });
 
     it('reads an index of a newer version for what it knows, and never writes it', () => {
-        const text = JSON.stringify({ version: 2, builds: [{ ...meta('abc', { recipe: 'iron-gear-wheel' }), colour: 'red' }], folders: [] });
+        const text = JSON.stringify({ version: 2, builds: [{ ...meta('abc', { item: itemRef('iron-gear-wheel') }), colour: 'red' }], folders: [] });
         const { storage, writes } = fakeStorage({ [LIBRARY_KEY]: text });
         const library = openLibrary(storage, null, 100);
         expect(library.writable).toBe(false);
-        expect(library.index.builds).toEqual([meta('abc', { recipe: 'iron-gear-wheel' })]);
+        expect(library.index.builds).toEqual([meta('abc', { item: itemRef('iron-gear-wheel') })]);
         expect(writes).toEqual([]);
     });
 
@@ -197,7 +198,7 @@ describe('edits of the index', () => {
         expect(idsOf(removeBuild(index, 'a'))).toEqual(['b']);
         expect(renameBuild(index, 'b', null).builds[1].name).toBeNull();
         expect(touchBuild(index, 'a', 50).builds[0].openedAt).toBe(50);
-        expect(setBuildRecipe(index, 'a', 'iron-gear-wheel').builds[0].recipe).toBe('iron-gear-wheel');
+        expect(setBuildItem(index, 'a', itemRef('iron-gear-wheel')).builds[0].item).toEqual(itemRef('iron-gear-wheel'));
     });
 
     it('gives the same object when nothing changes', () => {
@@ -206,7 +207,7 @@ describe('edits of the index', () => {
         expect(renameBuild(index, 'b', 'Gears')).toBe(index);
         expect(renameBuild(index, 'zzz', 'Gears')).toBe(index);
         expect(touchBuild(index, 'a', 3)).toBe(index);
-        expect(setBuildRecipe(index, 'a', '')).toBe(index);
+        expect(setBuildItem(index, 'a', null)).toBe(index);
     });
 
     it('finds the most recently opened build, leaving one out', () => {
@@ -238,12 +239,12 @@ describe('cleanName', () => {
 
 describe('buildTitles', () => {
     it('names a build after its recipe in sentence case, or its own name, or Untitled build', () => {
-        const titles = buildTitles([meta('a', { recipe: 'logistic-science-pack' }), meta('b', { name: 'Gear test', recipe: 'iron-gear-wheel' }), meta('c')]);
+        const titles = buildTitles([meta('a', { item: itemRef('logistic-science-pack') }), meta('b', { name: 'Gear test', item: itemRef('iron-gear-wheel') }), meta('c')]);
         expect([...titles.values()]).toEqual(['Logistic science pack', 'Gear test', UNTITLED_BUILD]);
     });
 
     it("uses the game's names when given", () => {
-        const titles = buildTitles([meta('a', { recipe: 'logistic-science-pack' })], (id) => (id === 'logistic-science-pack' ? 'Logistic Science Pack' : id));
+        const titles = buildTitles([meta('a', { item: itemRef('logistic-science-pack') })], (item) => (item.name === 'logistic-science-pack' ? 'Logistic Science Pack' : item.name));
         expect(titles.get('a')).toBe('Logistic Science Pack');
     });
 
@@ -252,7 +253,7 @@ describe('buildTitles', () => {
             meta('later', { createdAt: 30 }),
             meta('first', { createdAt: 10 }),
             meta('middle', { createdAt: 20 }),
-            meta('gear', { recipe: 'iron-gear-wheel', createdAt: 5 }),
+            meta('gear', { item: itemRef('iron-gear-wheel'), createdAt: 5 }),
             meta('named', { name: 'Iron gear wheel', createdAt: 6 }),
         ]);
         expect(titles.get('first')).toBe(UNTITLED_BUILD);

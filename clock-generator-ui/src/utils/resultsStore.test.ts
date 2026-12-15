@@ -1,3 +1,4 @@
+import { itemRef } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import type { ClockAlternativeView } from '../worker/types';
 import { MAX_KEPT, type KeptResults } from './resultsCache';
@@ -5,7 +6,7 @@ import { createMemoryResultsStore, openResultsStore } from './resultsStore';
 
 /** A clock whose histories hold `entries` transfers and as many transitions */
 function clock(id: string, entries = 0): ClockAlternativeView {
-    const transfers = Array.from({ length: entries }, (_, i) => ({ item_name: 'iron-plate', start_tick: i, end_tick: i + 1, amount: 1 }));
+    const transfers = Array.from({ length: entries }, (_, i) => ({ item_name: itemRef('iron-plate'), start_tick: i, end_tick: i + 1, amount: 1 }));
     return {
         id,
         label: id,
@@ -14,7 +15,7 @@ function clock(id: string, entries = 0): ClockAlternativeView {
         stateTransitionHistory: { total_duration_ticks: 60, entities: [], reasons: [] },
         clockWindows: {},
         fuelView: null,
-        assumptions: { kickStarts: [{ machineId: 'machine:1', item: 'pentapod-egg', items: 37 }], outputDrops: [],
+        assumptions: { kickStarts: [{ machineId: 'machine:1', item: itemRef('pentapod-egg'), items: 37 }], outputDrops: [],
             overrides: { kick_start_items: 37, check_start_dependence: false }, machineFuel: [] },
         assessment: { holds: true, items_per_second: 1, wake_ups_per_minute: 1,
             disturbance_trial: null, start_dependence: null },
@@ -23,7 +24,7 @@ function clock(id: string, entries = 0): ClockAlternativeView {
 
 function results(key: string, { stopped = false, clocks = [clock('a')] } = {}): KeptResults {
     return {
-        generatedFor: { key, recipe: 'r', itemsPerSecond: 1, generatedAt: 0 },
+        generatedFor: { key, item: itemRef('r'), itemsPerSecond: 1, generatedAt: 0 },
         generationAssumptions: { startDependenceRequested: false, complete: !stopped },
         alternatives: clocks,
         pickRule: null,
