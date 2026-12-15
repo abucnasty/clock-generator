@@ -123,7 +123,7 @@ it('copies the exact configuration file text and confirms the copy', async () =>
     const user = userEvent.setup();
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
     const notify = vi.fn(() => 1);
-    props = { ...props, config: { setpoint: { item: 'iron-plate', items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [], chests: [] } as never };
+    props = { ...props, config: { setpoint: { item: fixtureItem('iron-plate'), items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [], chests: [] } };
     render(<MessageActionsContext.Provider value={{ notify, dismiss: vi.fn(), announceMessage: vi.fn(), announce: vi.fn() }}>
         <ConfigImportExport {...props} />
     </MessageActionsContext.Provider>);
@@ -150,7 +150,7 @@ it('copies the exact configuration file text and confirms the copy', async () =>
 it('shows a plain error when copying the configuration fails', async () => {
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
     const notify = vi.fn(() => 1);
-    props = { ...props, config: { setpoint: { item: 'iron-plate', items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [], chests: [] } as never };
+    props = { ...props, config: { setpoint: { item: fixtureItem('iron-plate'), items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [], chests: [] } };
     const user = userEvent.setup();
     render(<MessageActionsContext.Provider value={{ notify, dismiss: vi.fn(), announceMessage: vi.fn(), announce: vi.fn() }}>
         <ConfigImportExport {...props} />
@@ -259,14 +259,35 @@ describe('a pasted blueprint', () => {
         expect(panel.queryByText(NO_TARGET_NOTE)).not.toBeNull();
     });
 
-    it('names the refinery’s fluid and explains why its setpoint starts empty', async () => {
-        Render(data.names);
+    it('explains why a refinery starts without a setpoint and clears the note when one is picked', async () => {
+        const { user } = Render(data.names);
         await pasteText(encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities: [
             { entity_number: 1, name: 'oil-refinery', position: { x: 0.5, y: 0.5 }, recipe: 'basic-oil-processing' },
         ] } } as never));
         const panel = within(await dialogOpen());
         expect(panel.getByRole<HTMLInputElement>('button', { name: 'Setpoint item' }).value).toBe('');
-        expect(panel.getByText('Basic oil processing uses fluid inputs. This recipe’s petroleum gas can’t be counted yet. Choose an item made by another section.')).toBeDefined();
+        const note = 'The simulator can’t run basic oil processing yet. Leave its section out.';
+        expect(panel.getByText(note)).toBeDefined();
+        await pickItem(user, panel.getByRole('button', { name: 'Setpoint item' }), 'iron plate', 'Iron plate');
+        expect(panel.queryByText(note)).toBeNull();
+    });
+
+    it('clears the fluid note when the user picks an item from another machine', async () => {
+        const { user } = Render(data.names);
+        await pasteText(encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities: [
+            { entity_number: 1, name: 'oil-refinery', position: { x: 0.5, y: 0.5 }, recipe: 'basic-oil-processing' },
+            { entity_number: 2, name: 'assembling-machine-3', position: { x: 6.5, y: 0.5 }, recipe: 'iron-gear-wheel' },
+        ] } } as never));
+        const panel = within(await dialogOpen());
+        const recipeNote = 'The simulator can’t run basic oil processing yet. Leave its section out.';
+        const fluidNote = 'Basic oil processing uses fluid inputs. This recipe’s petroleum gas can’t be counted yet. Leave its section out.';
+        expect(await panel.findByText(recipeNote)).toBeDefined();
+        const field = () => panel.getByRole('button', { name: 'Setpoint item' });
+        await pickItem(user, field(), 'petroleum gas', 'Petroleum gas');
+        expect(await panel.findByText(fluidNote)).toBeDefined();
+        await pickItem(user, field(), 'iron gear wheel', 'Iron gear wheel');
+        expect(await panel.findByText(recipeNote)).toBeDefined();
+        expect(panel.queryByText(fluidNote)).toBeNull();
     });
 
     describe('circuit settings in a paste', () => {

@@ -69,7 +69,7 @@ export type LaneFlow = {
     /** True where the lane waits on a drill's question: its items are the takers' candidates and no question is asked for it */
     waiting: boolean;
     /** Where the lane was read: the pieces inserters take from, or the whole line when none does */
-    read_at: "pickup-pieces" | "whole-line";
+    read_at: "pickup-pieces" | "whole-line" | "outlet";
     /** Present, and true, where a drop of an arm at a wired circuit-recipe machine reaches the lane: what it drops is not read */
     unread_drop?: true;
     /** Present when the ore from a drill with an open question reaches this lane. */
@@ -807,6 +807,10 @@ export function flowsOf(
     }
     const readLines = geometry.lines.filter((l) => touched.has(l.first));
     const outletOf = new Map(readLines.map(line => [line.first, mergedOutlet(world, line)]));
+    const laneReadPieces = (line: BuildGeometry["lines"][number]) => {
+        const outlet = outletOf.get(line.first);
+        return outlet === undefined ? line.pieces : [outlet];
+    };
     const dropLaneAtOutlet = new Map<number, 1 | 2>();
     for (const drop of geometry.drops) {
         const line = lineOfPiece.get(drop.piece);
@@ -1425,8 +1429,8 @@ export function flowsOf(
         const mixedLanes: MixedLaneCause[] = [];
         for (const line of readLines) {
             const pickupPieces = line.pickups.map((p) => p.piece);
-            const outlet = outletOf.get(line.first);
-            const dropPieces = outlet === undefined ? line.pieces : [outlet];
+            const dropPieces = laneReadPieces(line);
+            const dropReadAt = dropPieces === line.pieces ? "whole-line" : "outlet";
             const waiting = waitsForDrill(line);
             const pickupArms = lineTakers.get(line.first) ?? [];
             const takers = new ItemSet();
@@ -1443,7 +1447,7 @@ export function flowsOf(
             for (const l of [1, 2] as const) {
                 const key = `lane-item:${line.first}:${l}`;
                 const mixed = new Map<string, { items: ItemSet; pieces: number[] }>();
-                for (const piece of line.pieces) {
+                for (const piece of dropPieces) {
                     const known = provenFeeds.get(laneKey(piece, l));
                     if (known === undefined || known.size < 2) continue;
                     const byItem = new Map<string, ItemRef[]>();
@@ -1470,14 +1474,14 @@ export function flowsOf(
                     return set;
                 };
                 const atPick = union(pickupPieces);
-                const readAt: LaneFlow["read_at"] = atPick.size > 0 ? "pickup-pieces" : "whole-line";
+                const readAt: LaneFlow["read_at"] = atPick.size > 0 ? "pickup-pieces" : dropReadAt;
                 const droppedAt = (pieces: readonly number[]) => {
                     const set = new ItemSet();
                     for (const p of pieces) for (const x of dropped.get(laneKey(p, l)) ?? []) set.add(x);
                     return set;
                 };
-                const readPieces = atPick.size > 0 ? pickupPieces : line.pieces;
-                const unreadDrop = line.pieces.some((p) => wiredReach.has(laneKey(p, l)));
+                const readPieces = atPick.size > 0 ? pickupPieces : dropPieces;
+                const unreadDrop = dropPieces.some((p) => wiredReach.has(laneKey(p, l)));
                 let items: ItemSet;
                 let source: LaneSource;
                 let wait = false;
@@ -1496,7 +1500,7 @@ export function flowsOf(
                     return unreadFed.has(pieceLane) || drillReach.has(pieceLane);
                 });
                 // A wired drop from another line or sharing this lane with a known drop already needs an answer.
-                const askWiredFeed = line.pieces.some((p) => wiredReachOther.has(laneKey(p, l))) || (unreadDrop && found.size > 0);
+                const askWiredFeed = dropPieces.some((p) => wiredReachOther.has(laneKey(p, l))) || (unreadDrop && found.size > 0);
                 const askWired = askWiredFeed || (unreadDrop && pickupArms.length > 0);
                 const feeds = (p: number) => knownFeeds.get(laneKey(p, l));
                 if (answer !== undefined && fuels.size > 0) {
@@ -1562,8 +1566,8 @@ export function flowsOf(
                         wait = waiting;
                     }
                 }
-                const unsettled = source === "other-lane" && (waiting || line.pieces.some((p) => unreadFed.has(laneKey(p, l))));
-                const awaitsDrillOre = line.pieces.some((p) => drillReach.has(laneKey(p, l)));
+                const unsettled = source === "other-lane" && (waiting || dropPieces.some((p) => unreadFed.has(laneKey(p, l))));
+                const awaitsDrillOre = dropPieces.some((p) => drillReach.has(laneKey(p, l)));
                 const row: LaneFlow = { line: line.first, lane: l, items: sortedOf(items), source, waiting: wait, read_at: readAt, ...(unreadDrop && { unread_drop: true as const }),
                     ...(unsettled && { unsettled: true as const }), ...(awaitsDrillOre && { awaits_drill_ore: true as const }) };
                 lanes.push(row);
@@ -1588,7 +1592,7 @@ export function flowsOf(
             const line = lineAt.get(piece);
             if (line === undefined) return false;
             return ([1, 2] as const).some((l) => !applied.has(`lane-item:${line.first}:${l}`) && !filled.has(`lane-item:${line.first}:${l}`)
-                && (unreadFed.has(laneKey(piece, l)) || line.pieces.some((p) => wiredReach.has(laneKey(p, l)))));
+                && (unreadFed.has(laneKey(piece, l)) || laneReadPieces(line).some((p) => wiredReach.has(laneKey(p, l)))));
         };
         const open = [...latched.keys()].filter((n) => beltArmsInto(n).some((ins) => openLines.has(lineAt.get(ins.source!.entity_number)?.first ?? -1)
             || unreadAt(ins.source!.entity_number)));

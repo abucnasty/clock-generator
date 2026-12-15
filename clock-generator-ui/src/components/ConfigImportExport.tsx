@@ -484,6 +484,11 @@ export function ConfigImportExport({
     const importedCopies = (selectedSelections.target ? selectedIncoming?.fill?.values.copies : undefined) ?? currentTarget.copies;
     const fluidProducts = pendingImport?.blueprint?.pasted.fluid_products ?? [];
     const pasted = pendingImport?.blueprint?.pasted;
+    const pasteSetpointRefusal = pasted?.setpoint_refusal;
+    const showPasteSetpointRefusal = pasteSetpointRefusal !== undefined && (
+        !pendingImport?.fill || pasteSetpointRefusal.code !== 'unsupported-fluid-recipe'
+        || pasted?.machines.some(machine => machine.recipe !== pasteSetpointRefusal.recipe)
+    );
     // the items the paste names, each once: their qualities are picked in the item picker's quality row
     const fileItems = [
         ...(pasted?.questions.flatMap(question => question.candidates) ?? []),
@@ -1387,8 +1392,8 @@ export function ConfigImportExport({
                                         {maximumTargetNote(pendingImport.fill.source)}
                                     </Typography>}
                                 </>}
-                                {!pendingImport.fill && (pasted?.setpoint_refusal || currentTarget.item === null) && <Typography variant="body2" color="text.secondary" sx={{ ml: 4 }}>
-                                    {pasted?.setpoint_refusal ? setpointRefusalWords(pasted.setpoint_refusal, names) : NO_TARGET_NOTE}
+                                {!blueprintAskOut && (showPasteSetpointRefusal || (!pendingImport.fill && currentTarget.item === null)) && <Typography variant="body2" color="text.secondary" sx={{ ml: 4 }}>
+                                    {showPasteSetpointRefusal ? setpointRefusalWords(pasteSetpointRefusal, names) : NO_TARGET_NOTE}
                                 </Typography>}
                             </Box>
                         ) : (

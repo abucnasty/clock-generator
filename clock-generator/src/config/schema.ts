@@ -15,7 +15,7 @@ import {
 import { MachineStatus } from "../state/entity-status";
 import { COPIES_DECIMAL_ERROR, isShortDecimalCopies } from "./copies-value";
 import { reasonString } from "./setpoint-refusal";
-import { refusalOfFluidSetpoint, refusalOfSetpoint, unsupportedFluidOutputOf } from "./setpoint-check";
+import { refusalOfFluidSetpoint, refusalOfSetpoint, unsupportedFluidRefusalOf } from "./setpoint-check";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { ITEM_QUALITIES, itemRef, ItemSet, sameItem, recipeItemQuality, type ItemQuality, type ItemRef } from "../data/item-ref";
 import { machinePlacesResults } from "./machine-prototype";
@@ -1025,7 +1025,7 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
             const recipe = invalidItem && counts !== "destroyed" && recipes.includes(item.name)
                 ? FactorioDataService.findRecipe(item.name) : undefined;
             const reason = invalidItem
-                ? unsupportedFluidOutputOf(recipe) ?? { code: "not-an-item-or-fluid" as const, name: item.name }
+                ? unsupportedFluidRefusalOf(recipe, item) ?? { code: "not-an-item-or-fluid" as const, name: item.name }
                 : refusalOfFluidSetpoint(item, counts, recipes, config.fluid_topology)
                     ?? (counts === "destroyed" ? null : refusalOfSetpoint(item, config.machines));
             if (reason !== null) {

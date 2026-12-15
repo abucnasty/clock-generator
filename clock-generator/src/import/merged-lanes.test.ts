@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, it } from "vitest";
 import { importBlueprint, type ImportInputs } from "./index";
+import { FactorioDataService } from "../data/factorio-data-service";
 import type { FactorioData } from "../data/factorio-data-types";
 import { itemRef } from "../data/item-ref";
 import { ConfigSchema } from "../config/schema";
@@ -16,14 +17,18 @@ const belt = (x: number, y: number, direction: number) => at("turbo-transport-be
 const arm = (x: number, y: number, direction: number) => at("stack-inserter", x, y, direction, { quality: "legendary" });
 const foundry = (x: number, y: number, recipe: string) => at("foundry", x, y, 0, { recipe });
 
+// The two foundries drop onto opposite incoming lanes. Each branch side-loads onto a separate lane of belt 9.
+const merge = [
+    foundry(0.5, -1.5, "casting-iron-gear-wheel"), arm(0.5, 0.5, 0),
+    belt(0.5, 1.5, 4), belt(1.5, 1.5, 8),
+    foundry(0.5, 6.5, "casting-steel"), arm(0.5, 4.5, 8),
+    belt(0.5, 3.5, 4), belt(1.5, 3.5, 0),
+    belt(1.5, 2.5, 4),
+];
+
 function paste(withPipe = false, prototypes = data) {
-    // The two foundries drop onto opposite incoming lanes. Each branch side-loads onto a separate lane of belt 9.
-    const entities = [
-        foundry(0.5, -1.5, "casting-iron-gear-wheel"), arm(0.5, 0.5, 0),
-        belt(0.5, 1.5, 4), belt(1.5, 1.5, 8),
-        foundry(0.5, 6.5, "casting-steel"), arm(0.5, 4.5, 8),
-        belt(0.5, 3.5, 4), belt(1.5, 3.5, 0),
-        belt(1.5, 2.5, 4), at("turbo-splitter", 2.5, 3, 4),
+    return importEntities([
+        ...merge, at("turbo-splitter", 2.5, 3, 4),
         belt(3.5, 2.5, 4), belt(4.5, 2.5, 4),
         arm(4.5, 1.5, 8), at("assembling-machine-3", 4.5, -0.5, 0, { recipe: "engine-unit" }),
         arm(4.5, -2.5, 8), at("infinity-chest", 4.5, -3.5, 0, { infinity_settings: { remove_unfiltered_items: true } }),
@@ -32,9 +37,13 @@ function paste(withPipe = false, prototypes = data) {
         }),
         ...(withPipe ? [foundry(-3.5, -1.5, "casting-pipe"), arm(-3.5, 0.5, 0),
             ...[-3.5, -2.5, -1.5, -0.5].map(x => belt(x, 1.5, 4))] : []),
-    ].map((entity, index) => ({ ...entity, entity_number: index + 1 }));
-    const text = "0" + deflateSync(JSON.stringify({ blueprint: { entities } })).toString("base64");
-    const build = importBlueprint(text, { research, answers: {} }, prototypes);
+    ], {}, prototypes);
+}
+
+function importEntities(placed: ReturnType<typeof at>[], inputs: Partial<ImportInputs> = {}, prototypes = data, wires: number[][] = []) {
+    const entities = placed.map((entity, index) => ({ ...entity, entity_number: index + 1 }));
+    const text = "0" + deflateSync(JSON.stringify({ blueprint: { entities, wires } })).toString("base64");
+    const build = importBlueprint(text, { research, answers: {}, ...inputs }, prototypes);
     if (build.kind !== "build") throw new Error(build.problem);
     return build;
 }
@@ -86,4 +95,45 @@ it("offers both products that reach the ambiguous lane and settles the other lan
         ["lane-item:3:1", [itemRef("iron-gear-wheel"), itemRef("pipe")]],
         ["lane-item:11:1", [itemRef("iron-gear-wheel"), itemRef("pipe")]],
     ]);
+});
+
+it("keeps the cut's output lane and its terminal on the side of the merged outlet that the drop reaches", () => {
+    const item = itemRef("iron-gear-wheel");
+    const build = importEntities([...merge, belt(2.5, 2.5, 4)], { product: item });
+    expect(build.selection).toMatchObject({
+        product: item, units: [1], lanes: [
+            { line: 3, lane: 1, role: "drops", item, target: true, terminal_lanes: [{ lane: 1 }] },
+        ],
+    });
+});
+
+it("keeps a co-product route that starts on a different physical lane from its merged outlet lane", () => {
+    const gear = data.recipe["casting-iron-gear-wheel"];
+    const prototypes: FactorioData = { ...data, recipe: { ...data.recipe, "casting-iron-gear-wheel": {
+        ...gear, results: [...gear.results, { type: "item", name: "copper-cable", amount: 1 }],
+    } } };
+    const branch = [...merge];
+    branch[1] = at("stack-inserter", 0.5, 0.5, 0, {
+        quality: "legendary", use_filters: true, filters: [{ index: 1, name: "copper-cable" }],
+    });
+    const entities = [...branch, belt(2.5, 2.5, 4),
+        at("assembling-machine-3", 9.5, 0.5, 0, { recipe: "copper-cable" }),
+    ];
+    FactorioDataService.initialize(prototypes);
+    try {
+        const build = importEntities(entities, {}, prototypes);
+        expect(build.products).toContainEqual({ item: itemRef("copper-cable"), units: [1, 11] });
+    } finally {
+        FactorioDataService.initialize(data);
+    }
+});
+
+it("does not let an unread wired drop on one branch unsettle the other outlet lane", () => {
+    const branch = [...merge];
+    branch[0] = at("foundry", 0.5, -1.5, 0, { recipe: "casting-iron-gear-wheel", control_behavior: { set_recipe: true } });
+    const build = importEntities([...branch, belt(2.5, 2.5, 4), at("constant-combinator", 2.5, -1.5)], {}, data, [[11, 1, 1, 1]]);
+    expect(build.notes).toContainEqual(expect.objectContaining({ entity_number: 1, code: "circuit:wired-recipe" }));
+    expect(build.questions).toEqual([]);
+    const beltId = build.layout.lines.find(line => line.first === 3)?.belt;
+    expect(build.belts.find(belt => belt.id === beltId)?.lanes.map(lane => lane.ingredient)).toContainEqual(itemRef("steel-plate"));
 });

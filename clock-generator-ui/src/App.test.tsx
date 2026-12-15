@@ -448,6 +448,40 @@ describe('the Build check after an inserter edit', { timeout: 20_000 }, () => {
     });
 });
 
+it.each([
+    ['iron-gear-wheel', 'The simulator can’t run basic oil processing yet. Leave its section out.'],
+    ['petroleum-gas', 'Basic oil processing uses fluid inputs. This recipe’s petroleum gas can’t be counted yet. Leave its section out.'],
+])('explains the oil refinery refusal in Build check for %s', async (name, message) => {
+    validate = validateBuild;
+    const { container } = render(<MessageProvider><App /></MessageProvider>);
+    await act(async () => {});
+    const config = {
+        format: 2, setpoint: { item: fixtureItem(name), items_per_second: 1, copies: 1 },
+        machines: [
+            { id: 1, recipe: 'basic-oil-processing', prototype: 'oil-refinery', crafting_speed: 1, productivity: 0 },
+            { id: 2, recipe: 'iron-gear-wheel', prototype: 'assembling-machine-3', crafting_speed: 1, productivity: 0 },
+        ],
+        belts: [],
+        inserters: [
+            { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 2 } },
+            { id: 2, source: { type: 'machine', id: 2 }, sink: { type: 'chest', id: 2 } },
+        ],
+        chests: [
+            { id: 1, type: 'infinity-chest', item_filter: [{ item_name: fixtureItem('iron-plate'), request_count: 100 }] },
+            { id: 2, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
+        ],
+    };
+    await act(async () => {
+        const file = new File([JSON.stringify(config)], 'oil-and-gears.json');
+        fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
+    });
+    const header = within(document.querySelector('header')!);
+    fireEvent.click(header.getByLabelText('More options'));
+    await act(async () => { fireEvent.click(within(screen.getByRole('menu')).getByText('Check only')); });
+    const panel = within(await screen.findByRole('region', { name: 'Build check' }));
+    expect(await panel.findByRole('group', { name: `Item: ${message}` })).toBeDefined();
+});
+
 describe('qualified items', { timeout: 20_000 }, () => {
     const normal = { name: 'iron-plate', quality: 'normal' } as const;
     const uncommon = { name: 'iron-plate', quality: 'uncommon' } as const;

@@ -96,13 +96,16 @@ function productRoutes(
     const hands = new Map(flows.drop_hands.map(hand => [hand.inserter, hand.items]));
     const pickups = new Set(geometry.pickups.filter(pickup => pickup.near_lane.value !== null && pickup.near_lane.basis === "game"
         && pickup.problem.value === null).map(pickup => pickup.inserter));
-    const beltDrop = (arm: number, item: ItemRef) => {
+    const beltDrop = (arm: number, item: ItemRef): { piece: BeltPiece; lane: 1 | 2 } | undefined => {
         const drop = drops.get(arm);
         if (drop === undefined || drop.line.basis !== "game" || hands.get(arm)?.length !== 1 || !sameItem(hands.get(arm)?.[0], item)) return undefined;
-        const lane = flows.lanes.find(lane => lane.line === beltLine.get(drop.piece) && lane.lane === drop.line.value);
+        const physicalLane = drop.line.value;
+        if (physicalLane !== 1 && physicalLane !== 2) return undefined;
+        const outletLane = flows.drop_lane_at_outlet?.get(arm) ?? physicalLane;
+        const lane = flows.lanes.find(lane => lane.line === beltLine.get(drop.piece) && lane.lane === outletLane);
         if (lane?.source === "drops" && !lane.waiting && !lane.unread_drop && lane.items.length === 1 && sameItem(lane.items[0], item)) {
             const piece = world.piece(drop.piece);
-            if (piece !== undefined) return { piece, lane: lane.lane };
+            if (piece !== undefined) return { piece, lane: physicalLane };
         }
         return undefined;
     };

@@ -30,11 +30,13 @@ export function modeledFluidProducts(topology: FluidTopology | undefined): ItemR
  * - `not-counted-yet`: the item is an output of a recipe of the build that the engine does not count yet; `choice` is the
  *   output it counts, where there is one.
  * - `no-countable-output`: the name is a recipe with no item result, so no setpoint can count anything of it.
- * - `unsupported-fluid-output`: the recipe converts fluid inputs into an unsupported fluid product.
+ * - `unsupported-fluid-output`: the setpoint names a fluid made by an unsupported recipe.
+ * - `unsupported-fluid-recipe`: a fluid conversion in the build prevents simulation.
  */
 export type SetpointReason =
     | { code: "not-counted-yet"; item: ItemRef; choice?: ItemRef }
     | { code: "no-countable-output"; recipe: string }
+    | { code: "unsupported-fluid-recipe"; recipe: string }
     | { code: "unsupported-fluid-output"; recipe: string; item: ItemRef }
     | { code: "not-an-item-or-fluid"; name: string };
 
@@ -48,6 +50,7 @@ export function setpointReasonOf(value: unknown): SetpointReason | undefined {
             return { code: value.code, item: value.item, ...(choice !== undefined && { choice }) };
         }
         case "no-countable-output":
+        case "unsupported-fluid-recipe":
             return "recipe" in value && typeof value.recipe === "string" ? { code: value.code, recipe: value.recipe } : undefined;
         case "unsupported-fluid-output":
             return "recipe" in value && typeof value.recipe === "string" && "item" in value && isItemRef(value.item)
@@ -64,7 +67,8 @@ export function reasonString(reason: SetpointReason, itemLabel = itemLabelInErro
     switch (reason.code) {
         case "not-counted-yet":
             return `not-counted-yet: ${itemLabel(reason.item)}${reason.choice === undefined ? "" : ` choice=${itemLabel(reason.choice)}`}`;
-        case "no-countable-output": return `no-countable-output: recipe=${reason.recipe}`;
+        case "no-countable-output":
+        case "unsupported-fluid-recipe": return `${reason.code}: recipe=${reason.recipe}`;
         case "unsupported-fluid-output": return `unsupported-fluid-output: recipe=${reason.recipe} ${itemLabel(reason.item)}`;
         case "not-an-item-or-fluid": return `not-an-item-or-fluid: "${reason.name}"`;
     }

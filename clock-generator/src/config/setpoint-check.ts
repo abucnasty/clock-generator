@@ -9,12 +9,15 @@ import type { Recipe } from "../data/factorio-data-types";
 
 type MachineRecipe = Pick<MachineConfiguration, "recipe" | "recipe_quality" | "use_recipe_quality">;
 
-/** A fluid-only recipe the engine cannot count because its output depends on fluid input. */
-export function unsupportedFluidOutputOf(recipe: Recipe | null | undefined): SetpointReason | undefined {
-    if (!recipe || !Array.isArray(recipe.results) || recipe.results.length !== 1 || recipe.results[0].type !== "fluid"
+/** A fluid-only conversion the engine cannot run. Name the fluid only when it is the setpoint. */
+export function unsupportedFluidRefusalOf(recipe: Recipe | null | undefined, item: ItemRef | null): SetpointReason | undefined {
+    if (!recipe || !Array.isArray(recipe.results) || recipe.results.length === 0 || recipe.results.some(result => result.type !== "fluid")
         || !Array.isArray(recipe.ingredients) || !recipe.ingredients.some(input => input.type === "fluid")
         || setpointOutputOfRecipe(recipeWithItemQuality(recipe)).kind !== "none") return undefined;
-    return { code: "unsupported-fluid-output", recipe: recipe.name, item: itemRef(recipe.results[0].name) };
+    if (item && recipe.results.some(result => sameItem(itemRef(result.name), item))) {
+        return { code: "unsupported-fluid-output", recipe: recipe.name, item };
+    }
+    return { code: "unsupported-fluid-recipe", recipe: recipe.name };
 }
 
 /** `setpointOutputOf`, read once for each recipe of one check */
@@ -79,7 +82,7 @@ export function refusalOfFluidSetpoint(item: ItemRef, counts: TargetCounts | und
         }
         if (!sameItem(fluid, item) || counts === "destroyed"
             || (!modeled && recipes.some(other => Array.isArray(other.ingredients) && other.ingredients.some(input => input.type === "fluid" && input.name === item.name)))) {
-            return unsupportedFluidOutputOf(recipe) ?? { code: "no-countable-output", recipe: recipe.name };
+            return unsupportedFluidRefusalOf(recipe, item) ?? { code: "no-countable-output", recipe: recipe.name };
         }
     }
     return null;
