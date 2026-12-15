@@ -165,6 +165,7 @@ interface ProposeTightenedWindowsInput {
 
 const enabledTicks = (ranges: readonly WindowRange[]): number =>
     ranges.reduce((sum, range) => sum + range.end - range.start + 1, 0);
+const BASE_WINDOW_CUTS = 4;
 const closeSlack = ({ carry, after_pickup, sleep }: ReturnType<typeof closingCut>) => Math.max(carry, after_pickup, sleep);
 const minOrZero = (values: (number | undefined)[]): number => {
     const observed = values.filter(value => value !== undefined);
@@ -233,6 +234,7 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
         ? repeatPeriodOf(windows, period) : period;
     const separate = can_edit_windows ? windows.map(() => new Map<string, WindowRange[]>()) : [];
     const classes = can_edit_windows ? repeatClassesOf(windows, period, per_window.uniform ? repeat : period) : [];
+    // Lifted windows stay together. If they have no common repeat, there is no repeat class for a uniform opening delay.
     const can_delay = can_edit_windows && (!per_window.must_repeat || (repeat < period
         && per_window.service_periods.every(service => service > 0 && period % service === 0 && service % repeat === 0)));
     const delayed_repeat = can_delay && per_window.must_repeat && !per_window.uniform;
@@ -275,25 +277,18 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
     // the opening delays of each window, screened after its usual per-window cuts so they never push one of those out
     const delays = separate.map(() => new Map<string, WindowRange[]>());
     const sleep_first = new Set<WindowRange[]>();
-    const backoffs = new Set<WindowRange[]>();
-    // A carry step shared with an ordinary cut keeps that ordinary origin, regardless of insertion order.
-    const remember = (options: Map<string, WindowRange[]>, key: string, ranges: WindowRange[], gentle: boolean, backoff: boolean) => {
-        const existing = options.get(key);
-        if (existing !== undefined) {
-            if (!backoff) backoffs.delete(existing);
-            return false;
-        }
+    const remember = (options: Map<string, WindowRange[]>, key: string, ranges: WindowRange[], gentle: boolean) => {
+        if (options.has(key)) return false;
         options.set(key, ranges);
         if (gentle) sleep_first.add(ranges);
-        if (backoff) backoffs.add(ranges);
         return true;
     };
-    const add = (edited: ClockWindow[], collect = true, gentle = false, backoff = false) => {
+    const add = (edited: ClockWindow[], collect = true, gentle = false) => {
         if (edited.some(window => window.ticks <= 0)) return;
         const ranges = rangesOf(edited, period);
         if (ranges.length === 0 || clockWindowsOf(ranges, period).length !== windows.length) return;
         const key = JSON.stringify(ranges);
-        if (remember(seen, key, ranges, gentle, backoff)) {
+        if (remember(seen, key, ranges, gentle)) {
             cands.push(ranges);
         }
         if (!collect) return;
@@ -306,20 +301,20 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
                 const proposed = windows[index].ticks - open - edited[index].ticks;
                 if (open >= windows[index].ticks || proposed < 0) return;
                 const cut = Math.min(...classes[index].map(other => safeClose(other, open, proposed)));
-                addAlike(index, classes[index], open, cut, gentle, separate, backoff);
+                addAlike(index, classes[index], open, cut, gentle, separate);
                 return;
             }
             const one = rangesOf(windows.map((window, i) => i === index ? edited[i] : window), period);
             if (clockWindowsOf(one, period).length === windows.length) {
                 const part = rangesOf([edited[index]], period);
                 const key = JSON.stringify(part);
-                remember(options, key, part, gentle, backoff);
+                remember(options, key, part, gentle);
             }
         });
     };
     /** One per-window edit made alike on every window of the class of `index` */
     const addAlike = (index: number, indices: readonly number[], open: number, cut: number,
-        gentle: boolean, into: Map<string, WindowRange[]>[], backoff = false) => {
+        gentle: boolean, into: Map<string, WindowRange[]>[]) => {
         if (open === 0 && cut === 0) return;
         const members = new Set(indices);
         const edited = windows.map((window, i) => members.has(i) ? { start: mod(window.start + open, period), ticks: window.ticks - open - cut } : window);
@@ -327,7 +322,7 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
         if (clockWindowsOf(rangesOf(edited, period), period).length !== windows.length) return;
         const part = rangesOf(indices.map(i => edited[i]), period);
         const key = JSON.stringify(part);
-        remember(into[index], key, part, gentle, backoff);
+        remember(into[index], key, part, gentle);
     };
     const edit = (opens: number[], closes: number[]) => windows.map((window, index) => ({
         start: mod(window.start + opens[index], period),
@@ -354,7 +349,7 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
         add(edit(opens, zero));
     }
     for (const closes of [max_close, plus_one, min_close, half_close]) add(edit(zero, closes));
-    for (const closes of carry_backoffs) if (closes.some(Boolean)) add(edit(zero, closes), true, false, true);
+    const carry_position = cands.length;
     add(edit(zero, max_close.map(cut => Math.min(cut, 1))));
     if (shared_ghost && !ghost_first) add(ghost);
 
@@ -366,8 +361,21 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
         }
     }
 
+    const byTicks = (a: WindowRange[], b: WindowRange[]) =>
+        Number(b === preferred) - Number(a === preferred)
+        || Number(sleep_first.has(b)) - Number(sleep_first.has(a)) || enabledTicks(a) - enabledTicks(b);
+    // The same generator has now emitted all of base's cuts with the extra steps off. Base allows four
+    // per-window cuts on one-cycle orbits only. Reserve those slots before adding any new candidates.
+    const base_window_cuts = !per_window?.uniform
+        ? separate.map(options => [...options.values()].sort(byTicks).slice(0, BASE_WINDOW_CUTS)) : [];
+    const base_cuts = new Set([...cands, ...base_window_cuts.flat()]);
+    const base_whole_count = cands.length;
+    for (const closes of carry_backoffs) if (closes.some(Boolean)) add(edit(zero, closes));
+    // Retain the order of distinct whole-group carry steps when two cuts leave the same number of ticks.
+    cands.splice(carry_position, 0, ...cands.splice(base_whole_count));
+
     // A one-window group from a machine into a machine can open as late as its last tick: screened after the usual sweep.
-    const late_open_seen = new Set([JSON.stringify(rangesOf(windows, period))]);
+    const late_open_seen = new Set([JSON.stringify(original_ranges)]);
     const late_open_cands: WindowRange[][] = [];
     const addLate = (edited: ClockWindow[]) => {
         if (edited.some(window => window.ticks <= 0)) return;
@@ -376,9 +384,7 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
         const key = JSON.stringify(ranges);
         if (late_open_seen.has(key)) return;
         late_open_seen.add(key);
-        late_open_cands.push(ranges);
-        const usual = seen.get(key);
-        if (usual === undefined || backoffs.has(usual)) ranges.forEach(range => slice_three.add(range));
+        late_open_cands.push(seen.get(key) ?? ranges);
     };
     if (group.allowOpen && group.machine_to_machine && windows.length === 1) {
         const W = windows[0].ticks;
@@ -409,18 +415,31 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
         });
     }
 
-    const byTicks = (a: WindowRange[], b: WindowRange[]) =>
-        Number(b === preferred) - Number(a === preferred)
-        || Number(sleep_first.has(b)) - Number(sleep_first.has(a)) || enabledTicks(a) - enabledTicks(b);
     const sorted = cands.sort(byTicks);
 
+    const original_ends = new Map(original_ranges.map(range => [range.start, range.end]));
+    const tagExtras = (candidates: readonly WindowRange[][]) => {
+        for (const ranges of candidates) {
+            if (base_cuts.has(ranges)) continue;
+            for (const range of ranges) {
+                if (original_ends.get(range.start) !== range.end) slice_three.add(range);
+            }
+        }
+    };
+    tagExtras(sorted);
+    tagExtras(late_open_cands);
+
     // A carried hand longer than 16 ticks keeps more per-window cuts, so the stepped backoffs are screened.
-    const cap = closing.some(list => list.some(it => it.carry > 16)) ? 8 : 4;
+    const cap = closing.some(list => list.some(it => it.carry > 16)) ? 8 : BASE_WINDOW_CUTS;
     const fallback = separate.flatMap<TighteningGroupProposal>((options, index) => {
-        const usual = [...options.values()].sort(byTicks).slice(0, cap);
+        const base = base_window_cuts[index] ?? [];
+        const extras = base.length === cap ? [] : [...options.values()].filter(part => !base_cuts.has(part))
+            .sort(byTicks).slice(0, cap - base.length);
+        const usual = [...base, ...extras];
         const screened = new Set(usual.map(part => JSON.stringify(part)));
         const later = [...delays[index].entries()].filter(([key]) => !screened.has(key)).map(([, part]) => part).sort(byTicks);
-        later.flat().forEach(range => slice_three.add(range));
+        tagExtras(extras);
+        tagExtras(later);
         if (delayed_repeat) return [
             ...(usual.length === 0 ? [] : [{ ids, cands: usual, replace: rangesOf(classes[index].map(i => windows[i]), period) }]),
             ...(later.length === 0 ? [] : [{ ids, cands: later, replace: rangesOf(delay_classes[index].map(i => windows[i]), period), after_usual: true as const }]),
@@ -428,11 +447,6 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
         return usual.length + later.length === 0 ? []
             : [{ ids, cands: [...usual, ...later], replace: rangesOf(classes[index].map(i => windows[i]), period) }];
     });
-    for (const ranges of backoffs) {
-        for (const range of ranges) {
-            if (!original_ranges.some(original => original.start === range.start && original.end === range.end)) slice_three.add(range);
-        }
-    }
     return { ids, cands: sorted, ...(fallback.length > 0 && { fallback }),
         ...(late_open_cands.length > 0 && { late_open_cands }) };
 }

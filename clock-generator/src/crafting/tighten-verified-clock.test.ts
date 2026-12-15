@@ -1,13 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
-import { acceptsTightenedClock, tightenSelectedInputOf, type ClockAlternative } from "./alternatives";
+import { acceptsTightenedClock, runTightenSelectedTask, tightenSelectedInputOf, type ClockAlternative } from "./alternatives";
 import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
+import { ConfigSchema } from "../config/schema";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { fuelRoomTicks, laneHandRoomTicks, type SerializableClockWindows } from "./clock";
 import { TestConfigPaths } from "../../tests/configs/paths";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { splitRepeatingRanges } from "./blueprint";
-import { OpenRange } from "../data-types";
+import { blueprintFileFor } from "./blueprint-export";
+import { encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
+import { Duration, OpenRange } from "../data-types";
 import { FactorioInserterState as State } from "../state/factorio-state-names";
 import * as trials from "./trial";
 import * as wakeLedger from "./wake-ledger";
@@ -318,7 +321,7 @@ describe("stock-guided proposals", () => {
     const proposals = async (opts: {
         lifted?: boolean; cycles?: number; drill?: boolean; wrapped?: boolean; sleep_at_close?: boolean;
         window_count?: number; mixed_closes?: boolean; metered?: boolean; ranges?: typeof windows;
-        staggered?: boolean; metered_input?: boolean; metered_output?: boolean;
+        staggered?: boolean; metered_input?: boolean; metered_output?: boolean; opening_delay?: number;
     } = {}, slice_three?: WeakSet<{ start: number; end: number }>) => {
         const base = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
         const chest_id = 1;
@@ -331,7 +334,7 @@ describe("stock-guided proposals", () => {
             : opts.wrapped ? [{ start: 0, end: 5 }, { start: 26, end: 31 }] : windows);
         const span = opts.window_count === undefined ? period : 16 * opts.window_count;
         const stock = { ticks: span * 3, machines: [], inserters: ids.map((id, index) =>
-            seriesOf(id, index === 0 && opts.window_count === undefined ? 8 : 6, ranges, span,
+            seriesOf(id, opts.opening_delay ?? (index === 0 && opts.window_count === undefined ? 8 : 6), ranges, span,
                 opts.sleep_at_close ?? false, opts.mixed_closes ?? false)) };
         const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
             from_tick: span, to_tick: stock.ticks, ticks: 2 * span, wake_ups: 2, wake_ups_per_minute: 2,
@@ -465,7 +468,7 @@ describe("stock-guided proposals", () => {
         const groups = await proposals({ cycles: 2 });
         expect(groups.map(group => group.ids)).toEqual([ids]);
         const fallback = groups[0].fallback ?? [];
-        expect((await proposals({ cycles: 2, metered: true }))[0].fallback).toEqual(fallback);
+        expect(await proposals({ cycles: 2, metered: true })).toEqual(groups);
         // the two windows repeat every 16 ticks: one per-window proposal replaces both
         expect(fallback.map(proposal => proposal.replace)).toEqual([windows]);
         for (const cand of fallback[0].cands) {
@@ -476,6 +479,19 @@ describe("stock-guided proposals", () => {
         // A one-cycle group with no service decisions can edit one window at a time.
         const one_cycle = (await proposals())[0].fallback?.filter(proposal => proposal.replace !== undefined) ?? [];
         expect(one_cycle.map(proposal => proposal.replace)).toEqual([[windows[0]], [windows[1]]]);
+    });
+
+    it("tags the usual multi-cycle cut that introduces a mod-16 clock", async () => {
+        const ranges = [{ start: 8, end: 13 }, { start: 26, end: 29 }];
+        const slice_three = new WeakSet<{ start: number; end: number }>();
+        const [group] = await proposals({ cycles: 2, ranges, opening_delay: 2 }, slice_three);
+        const first = group.fallback?.find(it => it.replace?.[0].start === 8);
+        const cut = first?.cands.slice(0, 4).find(([window]) => window.start === 10 && window.end === 13);
+        expect(cut).toBeDefined();
+        const modulusOf = (windows: typeof ranges) => splitRepeatingRanges(windows.map(it => OpenRange.from(it.start, it.end)), 32)?.modulus;
+        expect(modulusOf(ranges)).toBeUndefined();
+        expect(modulusOf([...cut!, ranges[1]])).toBe(16);
+        expect(cut!.every(range => slice_three.has(range))).toBe(true);
     });
 
     it("finds the windows that repeat each service interval", () => {
@@ -653,13 +669,16 @@ describe("late openings and carry backoff", () => {
     });
 
     it("keeps eight per-window cuts when a hand is carried more than 16 ticks", async () => {
-        const [{ fallback }] = await propose("inserter:6", 200, carry_windows, carried);
+        const slice_three = new WeakSet<Ranges[number]>();
+        const [{ fallback }] = await propose("inserter:6", 200, carry_windows, carried, slice_three);
         const per_window = fallback?.filter(proposal => proposal.replace !== undefined) ?? [];
         // eight usual cuts, then the opening delays
         for (const proposal of per_window) {
             const [window] = proposal.replace!;
             expect(proposal.cands.length).toBeGreaterThan(8);
             expect(proposal.cands.length).toBeLessThanOrEqual(8 + 5);
+            expect(proposal.cands.slice(0, 4).flat().every(range => !slice_three.has(range))).toBe(true);
+            expect(proposal.cands.slice(4, 8).flat().every(range => slice_three.has(range))).toBe(true);
             expect(proposal.cands.slice(8).every(([range]) => range.end === window.end && range.start > window.start)).toBe(true);
         }
     });
@@ -821,6 +840,97 @@ async function machineInput(period: number, opening_sleep = 2) {
 }
 
 const enabledOf = (ranges: readonly { start: number; end: number }[]) => ranges.reduce((sum, it) => sum + it.end - it.start + 1, 0);
+
+it.each([true, false])("refuses an added modulo combinator on pass two through the worker task (blueprint sent: %s)", sendsBlueprint => {
+    const period = 32;
+    const [a, b, c] = ["inserter:1", "inserter:2", "inserter:3"];
+    const config = ConfigSchema.parse({
+        setpoint: { item: "electronic-circuit", items_per_second: 2, copies: 1 },
+        belts: [],
+        machines: [{ id: 1, recipe: "electronic-circuit", prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }],
+        inserters: [
+            { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 1, filters: ["iron-plate"] },
+            { id: 2, source: { type: "chest", id: 2 }, sink: { type: "machine", id: 1 }, stack_size: 3, filters: ["copper-cable"] },
+            { id: 3, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 3 }, stack_size: 1, filters: ["electronic-circuit"] },
+        ],
+        chests: [
+            { id: 1, type: "infinity-chest", item_filter: [{ item_name: "iron-plate", request_count: 192 }] },
+            { id: 2, type: "infinity-chest", item_filter: [{ item_name: "copper-cable", request_count: 192 }] },
+            { id: 3, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
+        ],
+    });
+    const options = { logger: quiet, fuel_consumption_view: false };
+    const model = unclocked.unclockedRun(config, options);
+    const clock = unclocked.clockOfPlan(model, { lane_hand_room: "never" });
+    const plan = { ...model, run: { ...model.run, duration: Duration.ofTicks(period) } };
+    const baseline = {
+        [a]: [{ start: 1, end: 6 }, { start: 17, end: 23 }],
+        [b]: [{ start: 8, end: 13 }, { start: 26, end: 29 }],
+        [c]: [0, 8, 16, 24].map(start => ({ start, end: start + 1 })),
+    };
+    // Pass one takes the extra four-tick opening delay, preserving the modulo count. Pass two can make an
+    // ordinary cut that creates a 16-tick repeat on b. The earlier extra edit still subjects the clock to the gate.
+    const first = { ...baseline, [a]: [{ start: 5, end: 6 }, baseline[a][1]] };
+    const second = { ...first, [b]: [{ start: 10, end: 13 }, baseline[b][1]] };
+    const rangesOf = (windows: SerializableClockWindows) =>
+        new Map(Object.entries(windows).map(([id, ranges]) => [id, ranges.map(it => OpenRange.from(it.start, it.end))]));
+    const original = unclocked.exportClock(plan, clock, rangesOf(baseline), options);
+    const count = original.modulo_blueprint!.entities.length;
+    expect(unclocked.exportClock(plan, clock, rangesOf(first), options).modulo_blueprint!.entities).toHaveLength(count);
+    expect(unclocked.exportClock(plan, clock, rangesOf(second), options).modulo_blueprint!.entities).toHaveLength(count + 1);
+
+    const strategy = { id: "takt_batches", tuning_method: "observed", output_swings: 1, routing: { router: "direct" },
+        settings: { output_count: { kind: "output_swings", count: 1 }, window_cycle: [], belt_pickups: [] } } as const;
+    const selected = {
+        id: "takt_batches_observed", maker: "swings-1", label: "", description: "", verdict: "stable", strategy,
+        period, clock_windows: baseline, wake_ups: 30, as_built_holds: true, wired_inserters: [1, 2, 3],
+        belt: original.belt,
+        used_lcm: original.used_lcm, used_terminal_swing_count: original.used_terminal_swing_count,
+        fuel_hand_room_ticks: original.fuel_hand_room_ticks, disturbance_trial: null, shared_lane_losses: undefined,
+        ...(sendsBlueprint && { baseline_blueprint: encodeBlueprintFileBrowser(blueprintFileFor(original)) }),
+    } as unknown as TightenSelectedInput;
+    const stockOf = (id: string, windows: SerializableClockWindows): StockRecording => {
+        const series = { ...trace(Array<number>(3 * period).fill(0)), inserter_id: id };
+        for (let tick = 0; tick < series.held.length; tick++) {
+            const position = tick % period;
+            const range = windows[id].find(it => it.start <= position && position <= it.end);
+            if (range === undefined) series.factorio_state[tick] = State.DISABLED_BY_CONTROL_BEHAVIOR;
+            else if (position === range.start + 2) series.held[tick] = 1;
+        }
+        return { ticks: series.held.length, machines: [], inserters: [series] };
+    };
+    const counters = { ticks: period, wired_inserters: 3, unwired_inserters: 0, copies: 1, deciders: null,
+        inserters: [a, b, c].map(inserter_id => ({ inserter_id, switch_ons_per_minute: 100 })) } as InserterCounters;
+    const makePlan = vi.spyOn(unclocked, "unclockedRun").mockReturnValue(plan);
+    const planClock = vi.spyOn(unclocked, "clockOfPlan").mockReturnValue(clock);
+    const exporter = vi.spyOn(unclocked, "exportClock");
+    const recovery = vi.spyOn(trials, "disturbanceTrialVerdictOf").mockReturnValue({ disturbance_trial: null });
+    const shifts = vi.spyOn(trials, "runClockOnBuild").mockReturnValue({ stability_check: { holds: true } } as ReturnType<typeof trials.runClockOnBuild>);
+    const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockImplementation(stock => ({
+        from_tick: period, to_tick: stock.ticks, ticks: 2 * period, wake_ups: 1, wake_ups_per_minute: 150,
+        rows: stock.inserters.map(({ inserter_id }) => ({ inserter_id, input: { machine: 1, inserter: 0 }, output: { machine: 0, inserter: 0 },
+            ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 } })),
+    }));
+    const byWindows = new Map([baseline, first, second].map((windows, index) => [JSON.stringify(windows), index]));
+    const replay = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation((_config, candidate) => {
+        const windows = windowRangesOf(candidate);
+        const stage = byWindows.get(JSON.stringify(windows));
+        return { result: original, check: { holds: stage !== undefined, actual_output_items: original.stability_check.expected_output_items,
+            start_phases_checked: 1, first_judged_tick: period, long_run_cycle_window_cycles: stage === 0 ? 2 : 1, counters,
+            wake_ups: { ticks: period, wake_ups_per_minute: 30 - 10 * (stage ?? 0), uncounted_per_minute: { "arm away": 0 },
+                inserters: [], true_starts_unknown: [] } },
+        stock: stockOf(stage === 0 ? a : b, windows) };
+    });
+    try {
+        const tightened = runTightenSelectedTask(config, selected, options)?.alternatives[0];
+        expect(exporter.mock.results.map(it => it.value.clock_windows)).toEqual([first, second]);
+        expect(tightened?.result.clock_windows).toEqual(first);
+        const baseOnly = runTightenSelectedTask(config, { ...selected, clock_windows: first, wake_ups: 20 }, options)?.alternatives[0];
+        expect(baseOnly?.result.clock_windows).toEqual(second);
+    } finally {
+        for (const spy of [replay, ledger, shifts, recovery, exporter, planClock, makePlan]) spy.mockRestore();
+    }
+});
 
 describe("short-period screening", () => {
     it.each([[20, 20], [24, 24], [25, trials.AS_BUILT_START_PHASES], [32, trials.AS_BUILT_START_PHASES]])(
