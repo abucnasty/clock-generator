@@ -30,7 +30,7 @@ export interface BuildValidationIssue extends Problem {
      * 'import': an advisory about entities the paste left out.
      * 'copies': the note that the build holds several identical copies, which it is clocked as.
      */
-    source: 'field' | 'coverage' | 'chest' | 'engine' | 'calibration' | 'lanes' | 'drop' | 'machine' | 'refusal' | 'copies' | 'import';
+    source: 'field' | 'coverage' | 'chest' | 'engine' | 'calibration' | 'lanes' | 'drop' | 'machine' | 'refusal' | 'copies' | 'import' | 'splitter';
     fieldTarget?: FocusTarget;
     /** The sentence that opens the problems of one refusal, shown once above them */
     lead?: string;
@@ -138,6 +138,7 @@ interface Input {
     /** The live drops marked as side-loading onto another belt: a known limit, never blocking */
     sideLoadedDrops?: readonly SideLoadedDropFact[];
     outputLineFallbacks?: readonly OutputLineFallbackFact[];
+    splitterRouteNote?: string;
     groundInserters?: readonly GroundInserterNote[];
     /** The live note for drops that fill the lanes of a belt exactly: a note, never blocking */
     lanesExactlyFull?: string | null;
@@ -220,6 +221,9 @@ export function buildValidationIssues(input: Input): BuildValidationIssue[] {
         add({ id, text: advisoryLine(advisory), severity, blocksGeneration: false, source, advisory, target: { kind: 'validation-issue', id } });
     if (input.pickupsNotTested?.length) {
         advise('belt-pickup-not-tested', 'warning', 'calibration', { kind: 'pickup-not-tested', pickups: [...input.pickupsNotTested] });
+    }
+    if (input.splitterRouteNote) {
+        advise('splitter-route-unchecked', 'warning', 'splitter', { kind: 'splitter-route-unchecked', text: input.splitterRouteNote });
     }
     if (input.laneSharedByCopies) {
         advise('lanes-shared-by-copies', 'warning', 'lanes',

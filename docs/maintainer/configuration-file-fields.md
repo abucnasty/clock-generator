@@ -140,6 +140,11 @@ after the engine reads the file: a field with a default is required, but a confi
 | `inserters[].source{type=belt}.path_position.1` | number ≥ 0 | no |  |
 | `inserters[].source{type=belt}.path_position.2` | number ≥ 0 | no |  |
 | `inserters[].source{type=belt}.pickup_lane_lines` | array of `1` or `2` | no | The physical lines of the bend, in the configured lanes’ order. |
+| `inserters[].source{type=belt}.splitter_feeds` | array of objects | no | Inserters whose drops on an upstream belt can reach this pickup lane through splitters. |
+| `inserters[].source{type=belt}.splitter_feeds[].inserter` | integer > 0 | yes |  |
+| `inserters[].source{type=belt}.splitter_feeds[].belt` | integer > 0 | yes |  |
+| `inserters[].source{type=belt}.splitter_feeds[].lane` | `1` or `2` | yes |  |
+| `inserters[].source{type=belt}.splitter_feeds[].item` | string, not empty | yes |  |
 | `inserters[].source{type=belt}.front_end_supply` | one of `kept_fed`, `moving`, `drained` | no | Supply at a straight front pickup: both lanes are full and standing at opening and stay fed (kept_fed), are under-fed and moving (moving), or drain (drained). |
 | `inserters[].source{type=belt}.pickup_supply` | any, see schema.ts | no | Not supported: the generator refuses a side-loaded pickup. |
 | `inserters[].source{type=belt}.pickup_merge` | any, see schema.ts | no | Not supported: the generator refuses a side-loaded pickup. |
