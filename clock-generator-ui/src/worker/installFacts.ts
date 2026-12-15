@@ -1,6 +1,6 @@
 import type { BlueprintGenerationResult } from 'clock-generator/browser';
-import { combinatorLetters, type CombinatorLetter } from 'clock-generator/light';
-import { firstLineOf, itemsInWiringLine, wiringItemKey, wiringRowKey } from '../utils/installSteps';
+import { combinatorLetters, ItemSet, type CombinatorLetter, type ItemRef } from 'clock-generator/light';
+import { firstLineOf, itemsInWiringLine, wiringItemOf, wiringRowKey } from '../utils/installSteps';
 
 type BlueprintEntity = BlueprintGenerationResult['blueprint']['entities'][number];
 
@@ -24,7 +24,7 @@ export interface ClockInstallFacts {
      */
     lines: Record<string, string>;
     /** Output signals by group, where the first line could not name all of them */
-    outputItemsByGroup?: Record<string, string[]>;
+    outputItemsByGroup?: Record<string, ItemRef[]>;
     /**
      * The letter, colour and tag shape of each combinator whose first line ends in one, by `wiringRowKey`: the rule the
      * generator gives that line (`combinatorLetters`), run on the rows above. A combinator of a clock from before the letters
@@ -76,7 +76,7 @@ export function installFactsOf(
     const wiring = ordered(result.schedule.inserter_combinators.map(combinator => combinator.inserter_ids));
     // each combinator's line is the first of its description: the schedule names the entity of an inserter's combinator
     const lines: Record<string, string> = {};
-    const outputItemsByGroup: Record<string, string[]> = {};
+    const outputItemsByGroup: Record<string, ItemRef[]> = {};
     const keep = (kind: 'inserter' | 'drill', ids: number[], entity: BlueprintEntity | undefined) => {
         const description = entity?.player_description;
         if (description !== undefined && description !== '' && ids.length > 0) {
@@ -84,9 +84,15 @@ export function installFactsOf(
             const line = firstLineOf(description);
             lines[key] = line;
             const outputs = entity?.control_behavior?.decider_conditions?.outputs ?? [];
-            const items = [...new Set(outputs.flatMap(({ signal }) => signal.type === 'item' ? [wiringItemKey(signal)] : []))];
-            const namedItems = itemsInWiringLine(line);
-            if (items.some(item => !namedItems.includes(item))) outputItemsByGroup[key] = items;
+            const items = new ItemSet();
+            for (const { signal } of outputs) {
+                if (signal.type !== 'item') continue;
+                const item = wiringItemOf(signal);
+                if (item !== null) items.add(item);
+            }
+            const namedItems = new ItemSet(itemsInWiringLine(line));
+            const outputItems = [...items];
+            if (outputItems.some(item => !namedItems.has(item))) outputItemsByGroup[key] = outputItems;
         }
     };
     for (const combinator of result.schedule.inserter_combinators) {

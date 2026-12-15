@@ -1,4 +1,5 @@
 import type { CombinatorLetter } from 'clock-generator/browser';
+import type { ItemRef } from 'clock-generator/light';
 import type { ClockInstallFacts } from '../worker/installFacts';
 import { itemsInWiringLine, wiringRowKey } from './installSteps';
 
@@ -11,7 +12,7 @@ export interface LayoutCombinator {
     ids: number[];
     letter: CombinatorLetter;
     /** Output item signals, with the description as a fallback for earlier clocks */
-    items: string[];
+    items: ItemRef[];
 }
 
 /**
