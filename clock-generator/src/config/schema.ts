@@ -75,7 +75,16 @@ export const RecipeRefSchema: z.ZodType<RecipeRef, { name: string; quality?: Ite
  * holds a stack of its product, a biochamber burns nutrients, any other crafting machine stops at its overload
  * multiplier; `entities/machine/machine-rule.ts`). That rule is internal: no config field names or sets it.
  */
-export const MachineConfigurationSchema = z.strictObject({
+export const MachineConfigurationSchema = z.preprocess((input, ctx) => {
+    if (typeof input === "object" && input !== null) {
+        for (const key of ["recipe_quality", "use_recipe_quality"]) {
+            if (Object.prototype.hasOwnProperty.call(input, key)) {
+                ctx.addIssue({ code: "custom", path: [key], message: "Set the quality in the machine's recipe." });
+            }
+        }
+    }
+    return input;
+}, z.object({
     id: z.number().int().positive().describe("The number that identifies the machine in the configuration."),
     recipe: RecipeRefSchema.describe("The recipe and quality that the machine makes."),
     productivity: z.number().min(0).describe("The productivity bonus of the machine, in percent."),
@@ -114,7 +123,7 @@ export const MachineConfigurationSchema = z.strictObject({
     })], { error: issue => (issue.input as { type?: unknown } | undefined)?.type === "belt"
         ? "Machines that place their results, including recyclers, cannot target a belt." : undefined
     }).optional().describe("The machine or chest into which a machine that puts its own results, such as a recycler, puts them."),
-});
+}));
 
 export type MachineConfiguration = z.infer<typeof MachineConfigurationSchema>;
 

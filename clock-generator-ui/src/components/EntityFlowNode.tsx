@@ -1,4 +1,3 @@
-import { ItemIcon } from './ItemIcon';
 import { useTheme } from '@mui/material/styles';
 import { Box, Chip, Typography } from '@mui/material';
 import { productKindOf } from '../utils/fluids';

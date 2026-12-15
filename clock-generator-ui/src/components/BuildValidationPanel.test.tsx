@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { itemRef as fixtureItem } from 'clock-generator/light';
+import { itemRef as fixtureItem, recipeRef } from 'clock-generator/light';
 import { screen, waitFor, within, render } from '@testing-library/react';
 import { BeltPickupSinkError, type InserterCoverageIssue, type OutputTransferSummary, type SerializableMachineFacts } from 'clock-generator/browser';
 import { describe, expect, it, vi } from 'vitest';
@@ -449,7 +449,7 @@ it('offers receiver removal in Other options and invokes the existing chest upda
 
 it('keeps a belt repair labeled by belt number when its contents have quality', () => {
     const item = fixtureItem('iron-plate', 'uncommon');
-    const issue: InserterCoverageIssue = { kind: 'missing_input_inserter', machine_id: 7, recipe: 'iron-gear-wheel',
+    const issue: InserterCoverageIssue = { kind: 'missing_input_inserter', machine_id: 7, recipe: recipeRef('iron-gear-wheel'),
         item_name: item, fix_options: [{ type: 'existing_connection', endpoint_type: 'belt', endpoint_id: 2, item_name: item }] };
     show(<MissingInserterAlert issues={[issue]} onApplyFix={() => {}}
         belts={[belt(2, { lanes: [{ ingredient: item, stack_size: 1 }, { ingredient: null, stack_size: 1 }] })]} />,
@@ -461,7 +461,7 @@ it('keeps a belt repair labeled by belt number when its contents have quality', 
 
 it('uses a pip and keeps the full hover name in the missing inputs and outputs', () => {
     const item = fixtureItem('iron-plate', 'uncommon');
-    const issue = { machine_id: 7, recipe: 'iron-gear-wheel', item_name: item, fix_options: [] };
+    const issue = { machine_id: 7, recipe: recipeRef('iron-gear-wheel'), item_name: item, fix_options: [] };
     show(<MissingInserterAlert issues={[
         { ...issue, kind: 'missing_input_inserter' },
         { ...issue, kind: 'missing_output_inserter' },
@@ -477,7 +477,7 @@ it('uses a pip and keeps the full hover name in the missing inputs and outputs',
 
 it('offers to put a missing ingredient on the empty lane of a belt that feeds the machine', async () => {
     const fix = { type: 'fill_empty_lane', belt_id: 2, item_name: fixtureItem('copper-cable') };
-    const issue = { kind: 'missing_input_inserter', machine_id: 7, recipe: 'electronic-circuit', item_name: fixtureItem('copper-cable'),
+    const issue = { kind: 'missing_input_inserter', machine_id: 7, recipe: recipeRef('electronic-circuit'), item_name: fixtureItem('copper-cable'),
         fix_options: [fix] } as unknown as InserterCoverageIssue;
     const onApplyFix = vi.fn();
     render(<MissingInserterAlert issues={[issue]} onApplyFix={onApplyFix} />);
