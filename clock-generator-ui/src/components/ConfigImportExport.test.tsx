@@ -1291,6 +1291,30 @@ describe('a pasted blueprint', () => {
         expect(drills.queryByText('2 of the 2 read are not imported: 1 left out: what it drops into is left out, 1 left out: it drops into nothing the site reads.')).not.toBeNull();
     });
 
+    it("opens a Layout lane's item picker inside the paste dialog by keyboard, and Escape gives the focus back to Another item there", async () => {
+        const at = (entity_number: number, name: string, x: number, y: number, more = {}) => ({ entity_number, name, position: { x, y }, ...more });
+        const text = encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities: [
+            ...Array.from({ length: 10 }, (_, i) => at(i + 1, 'turbo-transport-belt', 0.5, i + 0.5, { direction: 8 })),
+            at(20, 'stack-inserter', 1.5, 2.5, { direction: 12 }), at(21, 'biochamber', 3.5, 2.5, { recipe: 'jellynut-processing' }),
+        ] } } as never);
+        const { user } = Render();
+        await pasteText(text);
+        const dialog = await dialogOpen();
+        // a focus on a lane question selects its belt, and the Layout opens that belt's lane editor
+        const question = await vi.waitFor(() => dialog.querySelector<HTMLElement>('[data-question^="lane-item:"]')!);
+        act(() => question.querySelector<HTMLElement>('[aria-haspopup="dialog"]')!.focus());
+        const another = await vi.waitFor(() => within(dialog).getAllByRole('button', { name: /^Another item for lane/ })[0]);
+        act(() => another.focus());
+        await user.keyboard('{Enter}');
+        const picker = await screen.findByRole('dialog', { name: /^Choose an item for Another item for lane/ });
+        await vi.waitFor(() => expect(picker.contains(document.activeElement)).toBe(true));
+        await user.keyboard('{Escape}');
+        await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: /^Choose an item for Another item for lane/ })).toBeNull());
+        expect(screen.getByRole('dialog', { name: 'Confirm Import from Factorio' })).toBe(dialog);
+        await vi.waitFor(() => expect(document.activeElement).toBe(another));
+        expect(dialog.contains(document.activeElement)).toBe(true);
+    });
+
     it('shows and applies the lowered molten iron setpoint read by the WASM worker', async () => {
         const send = await answerWithRealWorker();
         seedProfiles('ore-melting', [{ id: 'ore-melting', name: molten.research.profile, template: null, bonuses: molten.research.bonuses }]);
@@ -1502,6 +1526,41 @@ describe('a pasted blueprint', () => {
         const config = formDataToConfig(vi.mocked(props.onApplyPaste).mock.calls[0]![0]);
         expect(config.setpoint.items_per_second).toEqual({ numerator: 16, denominator: 7 });
         expect(parseConfigFromJson(JSON.stringify(config)).setpoint.items_per_second).toEqual({ numerator: 16, denominator: 7 });
+    });
+
+    it("keeps Import off for a paste rate past the exact precision, until the rate or Copies is corrected", async () => {
+        await answerWithRealWorker();
+        seedProfiles('lava-melting', [{ id: 'lava-melting', name: lava.research.profile, template: null, bonuses: lava.research.bonuses }]);
+        const user = userEvent.setup();
+        render(<GameNamesContext.Provider value={data.names!}><ConfigImportExport {...props} /></GameNamesContext.Provider>);
+        await pasteText(encodeBlueprintFileBrowser({ blueprint: lava.blueprint } as never));
+        const dialog = await dialogOpen();
+        const row = () => within(within(dialog).getByRole('group', { name: 'Setpoint' }));
+        const rate = () => row().getByRole<HTMLInputElement>('textbox', { name: /^Items per second$/i });
+        const copies = () => row().getByRole<HTMLInputElement>('textbox', { name: /^Copies/ });
+        const precision = 'This rate exceeds the supported precision. Change the rate or Copies.';
+        await typeInto(user, copies(), '1');
+        await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        // both operands read, but a tick's share of the rate needs a denominator past the exact limit
+        await typeInto(user, rate(), '1/9007199254740991');
+        expect(row().getByText(precision)).toBeDefined();
+        await vi.waitFor(() => expect(apply().disabled).toBe(true));
+        expect(within(dialog).getAllByText("Correct the setpoint's rate.").length).toBeGreaterThan(0);
+        await typeInto(user, rate(), '16/7');
+        await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        expect(row().queryByText(precision)).toBeNull();
+        // a rate exact for one copy and not for two: Copies corrects it
+        await typeInto(user, rate(), '1/150000000000000');
+        await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        await typeInto(user, copies(), '2');
+        expect(row().getByText(precision)).toBeDefined();
+        await vi.waitFor(() => expect(apply().disabled).toBe(true));
+        await typeInto(user, copies(), '1');
+        await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        expect(row().queryByText(precision)).toBeNull();
+        await user.click(apply());
+        const config = formDataToConfig(vi.mocked(props.onApplyPaste).mock.calls[0]![0]);
+        expect(config.setpoint).toMatchObject({ items_per_second: { numerator: 1, denominator: 150000000000000 }, copies: 1 });
     });
 
     it("takes partial copies such as 0.5 and 2.25 in the paste dialog, explains a bad count and keeps it, and imports the count", async () => {

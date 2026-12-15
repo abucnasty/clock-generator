@@ -496,6 +496,51 @@ describe('qualified items', { timeout: 20_000 }, () => {
         expect(saved().setpoint.item).toBe('iron-ore/uncommon');
     });
 
+    it('offers items and, for an item made, fluids as the Setpoint, never a resource, and gives a fluid its unit by its kind', async () => {
+        answerQuery = async query => query.kind === 'lookups' || query.kind === 'config-file'
+            ? queryWorker(query) : new Promise(() => {});
+        const { container } = render(<MessageProvider><App /></MessageProvider>);
+        await act(async () => {});
+        const config = {
+            format: 1, setpoint: { item: normal, items_per_second: 1, copies: 1 },
+            machines: [{ id: 1, recipe, prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 }],
+            belts: [], inserters: [], chests: [],
+        };
+        await act(async () => {
+            fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [new File([JSON.stringify(config)], 'plates.json')] } });
+        });
+        const setpoint = within(container.querySelector<HTMLElement>('[data-build-anchor="target"]')!);
+        const itemField = () => setpoint.getByRole<HTMLInputElement>('button', { name: TARGET_ITEM_NAME });
+        const saved = () => JSON.parse(localStorage.getItem(buildKey(sessionStorage.getItem(TAB_BUILD_KEY)!))!);
+        /** What a search of the open Item picker finds, by name */
+        const found = async (search: string) => {
+            const picker = screen.getByRole('dialog');
+            await act(async () => { fireEvent.change(within(picker).getByRole('textbox', { name: 'Search items' }), { target: { value: search } }); });
+            return within(within(picker).getByRole('group', { name: 'Choose an item' })).queryAllByRole('button').map(tile => tile.getAttribute('aria-label'));
+        };
+        await act(async () => { fireEvent.click(itemField()); });
+        // the vents and geysers are resources, neither an item nor a fluid
+        expect(await found('fluorine vent')).not.toContain('Fluorine vent');
+        expect(await found('sulfuric acid geyser')).not.toContain('Sulfuric acid geyser');
+        expect(await found('molten iron')).toContain('Molten iron');
+        await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Molten iron' })); });
+        await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Apply' })); });
+        expect(saved().setpoint.item).toBe('molten-iron');
+        // no machine of the build makes it: the unit is still the fluid's
+        expect(setpoint.getByRole('textbox', { name: 'Fluid per Second' })).toBeDefined();
+
+        // an item destroyed is never a fluid: the fluid goes, and the picker offers none
+        fireEvent.mouseDown(setpoint.getByRole('combobox', { name: 'Counts' }), { button: 0 });
+        await act(async () => { fireEvent.click(screen.getByRole('option', { name: 'Items destroyed' })); });
+        expect(saved().setpoint).toMatchObject({ item: '', counts: 'destroyed' });
+        expect(itemField().value).toBe('');
+        expect(setpoint.getByRole('textbox', { name: 'Items per Second' })).toBeDefined();
+        await act(async () => { fireEvent.click(itemField()); });
+        expect(within(screen.getByRole('dialog')).queryByRole('tab', { name: 'Fluids' })).toBeNull();
+        expect(await found('molten iron')).not.toContain('Molten iron');
+        expect(await found('fluorine vent')).not.toContain('Fluorine vent');
+    });
+
     it('returns on-demand worker facts for the opted-in recipe without qualifying a legacy label', async () => {
         const params = { recipe, crafting_speed: 1, productivity: 0, recipe_quality: 'uncommon' as const };
         const qualified = await queryWorker({ kind: 'machine-facts', params: { ...params, use_recipe_quality: true } });

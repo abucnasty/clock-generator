@@ -1588,6 +1588,22 @@ describe('a setpoint named by a recipe, as the picker stores it', () => {
         expect((await ask({ kind: 'config-file', config: none })).setpoint.item).toBe('');
     });
 
+    it('restores a saved draft, a file or a share link whose setpoint names neither an item nor a fluid with an empty Item field', async () => {
+        for (const item of ['foobar', 'foobar/uncommon', 'fluorine-vent']) {
+            const unknown = { format: 1, ...jellynut('jelly'), setpoint: { item, items_per_second: 1, copies: 1 } };
+            const saved = await ask({ kind: 'saved-config', config: unknown });
+            expect(saved.problem).toBeNull();
+            expect((saved.form as Config).setpoint.item, item).toBe('');
+            expect((await ask({ kind: 'config-file', config: unknown })).setpoint.item, item).toBe('');
+        }
+        // a known item at a quality, and a fluid, open as they were saved
+        for (const item of ['jelly/uncommon', 'molten-iron']) {
+            const known = { format: 1, ...jellynut('jelly'), setpoint: { item, items_per_second: 1, copies: 1 } };
+            expect(((await ask({ kind: 'saved-config', config: known })).form as Config).setpoint.item).toBe(item);
+            expect((await ask({ kind: 'config-file', config: known })).setpoint.item).toBe(item);
+        }
+    });
+
     const seedReason = { code: 'not-counted-yet', item: 'jellynut-seed', choice: 'jelly' };
     const technical = 'not-counted-yet: item=jellynut-seed choice=jelly';
 

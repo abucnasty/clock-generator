@@ -36,6 +36,14 @@ describe('the item+quality picker', () => {
         expect(described).toContain('Uncommon automation science pack');
     });
 
+    it('describes an icon-only field by its item and quality, on the control a keyboard reaches', () => {
+        show(<ItemPickerField label="Item" inputAriaLabel="Item" iconOnly value={uncommonOre} options={options} onChange={vi.fn()} />, { names: gameNames });
+        const item = screen.getByRole<HTMLInputElement>('button', { name: 'Item' });
+        expect(item.value).toBe('');
+        const described = (item.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent ?? '');
+        expect(described).toContain('Uncommon iron ore');
+    });
+
     it('shows a normal item by its name, with no pip', () => {
         field({ name: 'iron-ore', quality: 'normal' });
         const item = screen.getByRole<HTMLInputElement>('button', { name: 'Ingredient, Belt 1, lane 1' });
@@ -99,6 +107,30 @@ describe('the item+quality picker', () => {
         expect(tabs(dialog)).toEqual(['Intermediate products']);
         expect(within(dialog).getAllByRole('button', { name: 'Iron ore' })).toHaveLength(1);
     });
+});
+
+it('forces normal quality when the pick moves from uncommon ore to a block marker of the catalog, and gives the quality back after', async () => {
+    const onApply = vi.fn();
+    const { user } = show(<FilterItemPicker anchor={document.body} label="Choose a slot filter" itemNames={['no-item', 'iron-ore']}
+        lockedNames={['no-item']} initialItem={uncommonOre} onClose={() => {}} onApply={onApply} />, { names: gameNames });
+    const dialog = screen.getByRole('dialog');
+    expect(quality(dialog).getByRole('radio', { name: 'Uncommon' }).getAttribute('aria-checked')).toBe('true');
+    // no priority tab: the marker's tile is the catalog's own
+    expect(within(dialog).queryByRole('tab', { name: 'Block slots' })).toBeNull();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Search items' }), 'no item');
+    await user.click(within(dialog).getByRole('button', { name: 'No item' }));
+    expect(quality(dialog).getByRole('radio', { name: 'Normal' }).getAttribute('aria-checked')).toBe('true');
+    expect(quality(dialog).getByRole<HTMLButtonElement>('radio', { name: 'Uncommon' }).disabled).toBe(true);
+    expect(within(dialog).getByText('Block markers have no quality')).toBeDefined();
+    await user.clear(within(dialog).getByRole('textbox', { name: 'Search items' }));
+    await user.type(within(dialog).getByRole('textbox', { name: 'Search items' }), 'iron ore');
+    await user.click(within(dialog).getByRole('button', { name: 'Iron ore' }));
+    expect(quality(dialog).getByRole('radio', { name: 'Uncommon' }).getAttribute('aria-checked')).toBe('true');
+    await user.clear(within(dialog).getByRole('textbox', { name: 'Search items' }));
+    await user.type(within(dialog).getByRole('textbox', { name: 'Search items' }), 'no item');
+    await user.click(within(dialog).getByRole('button', { name: 'No item' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    expect(onApply).toHaveBeenCalledExactlyOnceWith({ name: 'no-item', quality: 'normal' }, 1);
 });
 
 it('locks a block marker to normal quality', async () => {

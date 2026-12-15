@@ -93,6 +93,29 @@ function draw(pasted: PastedBlueprint, props: { answers?: Record<string, string>
 const row = (container: HTMLElement, key: string) => container.querySelector<HTMLElement>(`[data-question="${key}"]`);
 const view = (container: HTMLElement) => container.querySelector('svg[aria-label="The layout of the build"]');
 
+it('asks what a drill mines among the solid resources at normal quality only', async () => {
+    const onAnswer = vi.fn();
+    const game = JSON.parse(factorioData) as FactorioData;
+    const { user } = show(<BlueprintImportPanel pasted={pastedOf({ drill: true, questions: [drillQuestion()] })} profiles={PROFILES} profileId="none"
+        onProfileChange={() => {}} answers={{}} onAnswer={onAnswer} itemNames={[...ITEMS, 'iron-ore', 'copper-ore', 'stone']}
+        minedItemNames={['coal', 'copper-ore', 'iron-ore', 'stone']} />, { names: game.names });
+    await user.click(screen.getByRole('button', { name: 'Drill 2 mines' }));
+    const picker = screen.getByRole('dialog');
+    const tiles: string[] = [];
+    for (const tab of within(picker).getAllByRole('tab')) {
+        await user.click(tab);
+        tiles.push(...within(within(picker).getByRole('group', { name: 'Choose an item' })).getAllByRole('button').map(tile => tile.getAttribute('aria-label')!));
+    }
+    // the ores the blueprint names first, then the solid resources: no plate, no belt
+    expect([...new Set(tiles)].sort()).toEqual(['Coal', 'Copper ore', 'Iron ore', 'Stone']);
+    const quality = within(within(picker).getByRole('radiogroup', { name: 'Quality' }));
+    expect(quality.getByRole<HTMLButtonElement>('radio', { name: 'Rare' }).disabled).toBe(true);
+    expect(within(picker).getByText('Drills mine normal quality')).toBeDefined();
+    await user.click(within(picker).getAllByRole('button', { name: 'Iron ore' })[0]);
+    await user.click(within(picker).getByRole('button', { name: 'Apply' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('drill-ore:300', 'iron-ore');
+});
+
 describe('the layout view of the import dialog', () => {
     it('opens a drawing for ground inserters even without questions or an explicit request', () => {
         const groundInserters = [
