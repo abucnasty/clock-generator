@@ -1649,12 +1649,11 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
     }
     if !whole_fits {
         // exhaustFeasible: false where the feed cycle is not whole ticks or the room is not known (whole hands then)
-        for m in &machines {
+        if let Some(m) = machines.first() {
             let known = m.target.as_ref().is_some_and(|t| b.slot_chests.iter().any(|c| &c.key == t));
-            if cycle_ticks.fract() != 0.0 || !known {
-                break;
+            if cycle_ticks.fract() == 0.0 && known {
+                return Err(format!("{}: windows of results that come too rarely for whole hands (exhaustPlan, not ported)", m.key));
             }
-            return Err(format!("{}: windows of results that come too rarely for whole hands (exhaustPlan, not ported)", m.key));
         }
     }
     let total_duration_ticks = ticks_per_hand.mul(&parse(whole_hands)?)?;
