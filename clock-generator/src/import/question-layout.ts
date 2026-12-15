@@ -51,6 +51,8 @@ export type QuestionLayoutParts = {
     /** The inserters and chests that the lists hold, after the ones left out for a chest with no slot */
     keptInserters: readonly InserterId[];
     keptChests: readonly ChestId[];
+    /** Supply inserters the cut can leave out even when a lane is still open. */
+    omittedInserters?: ReadonlySet<number>;
 };
 
 /** A line with an open lane, as a belt row of its own: the item of each lane, empty where the lane is asked */
@@ -132,7 +134,7 @@ export function questionLayoutOf(parts: QuestionLayoutParts): QuestionLayout {
     let nextId = keptInserters.reduce((most, i) => Math.max(most, i.id), 0);
     const heldInserters: InserterId[] = [];
     for (const end of [...geometry.ends].sort((a, b) => a.inserter - b.inserter)) {
-        if (keptNumbers.has(end.inserter)) continue;
+        if (keptNumbers.has(end.inserter) || parts.omittedInserters?.has(end.inserter)) continue;
         const source = endOf(end.source);
         const sink = endOf(end.sink);
         if (source === null || sink === null || !(source.open || sink.open)) continue;

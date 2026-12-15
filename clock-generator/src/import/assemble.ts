@@ -606,7 +606,8 @@ function assemble(
 
     const answers = inputs.answers ?? {};
     const flowsInputs: FlowsInputs = { answers,
-        ...(cut && { supplyItems: cut.supplyItems, requesterBlockers: cut.requesterBlockers, outsideFeedKeys: cut.outsideFeedKeys, feedConflicts: cut.feedConflicts }),
+        ...(cut && { supplyItems: cut.supplyItems, requesterBlockers: cut.requesterBlockers, outsideFeedKeys: cut.outsideFeedKeys,
+            feedConflicts: cut.feedConflicts, findUnusedSupplies: true }),
         ...(inputs.setpoint?.item !== undefined && { setpoint: { item: inputs.setpoint.item } }) };
     const geometry: BuildGeometry = geometryOf(world, entities, geometryData);
     const flows = flowsOf(world, geometry, entities, flowsInputs, flowsData, inserterFilters);
@@ -615,9 +616,12 @@ function assemble(
     }
     const speeds: SpeedResult = speedsOf(entities, world, speedData);
     const ids: BuildIds = idsOf(world, entities, geometry, flows, idsData);
-    const cutLanes = cut === undefined ? [] : cutLaneRoles(geometry, flows, entities, data, cut.selectedInserters, inserterFilters);
+    // The drop still describes the pasted lane. It does not become a config row or an export of the cut.
+    const unusedSupplies = new Set(flows.unused_supplies);
+    const selectedInserters = new Set([...(cut?.selectedInserters ?? [])].filter(inserter => !unusedSupplies.has(inserter)));
+    const cutLanes = cut === undefined ? [] : cutLaneRoles(geometry, flows, entities, data, selectedInserters, inserterFilters);
     const suppliedLanes = cut === undefined ? new Set<string>()
-        : suppliedCutLanes(geometry, flows, entities, data, cut.selectedInserters, inserterFilters);
+        : suppliedCutLanes(geometry, flows, entities, data, selectedInserters, inserterFilters);
     // the inserters that empty a lane into a voiding chest: left out, and the lane they empty is asked the rate it exports at (a line whose item is still asked may give either lane)
     const throttles = throttlesOf(world, geometry, entities, (first) => {
         const line = ids.lines.find((l) => l.line === first);
@@ -814,12 +818,14 @@ function assemble(
         notes.add("chest:throttle", t.chest);
     }
     const keptInserters = ids.inserters.filter((i) => {
+        if (unusedSupplies.has(i.entity_number)) return false;
         if (atNoSlots(i.source)) leaveOut(LEFT_OUT_INSERTER_NOTES.pickup, i.entity_number);
         else if (atNoSlots(i.sink)) leaveOut(LEFT_OUT_INSERTER_NOTES.drop, i.entity_number);
         return !atNoSlots(i.source) && !atNoSlots(i.sink) && !throttleInserters.has(i.entity_number);
     });
     // a chest that no inserter touches (a sink that a loader fills, say), nor a drill or a machine's own results fill: the clock has no use for it
-    const touched = new Set(geometry.ends.flatMap((e) => [e.source, e.sink]).filter((end) => end?.target === "chest").map((end) => end!.entity_number));
+    const touched = new Set(geometry.ends.filter(e => !unusedSupplies.has(e.inserter))
+        .flatMap((e) => [e.source, e.sink]).filter((end) => end?.target === "chest").map((end) => end!.entity_number));
     const filledIds = new Set([...ids.drills.map((d) => d.target), ...ids.machines.map((m) => m.result_target)].filter((t) => t?.type === "chest").map((t) => t!.id));
     const filled = new Set(ids.chests.filter((c) => filledIds.has(c.id)).map((c) => c.entity_number));
     // a chest already left out keeps its one note
@@ -1172,7 +1178,7 @@ function assemble(
     const outputFirsts = [...new Set(geometry.drops.map((d) => lineOfPiece.get(d.piece)).filter((n): n is number => n !== undefined))].sort(byNumber);
     const output_lines: OutputLine[] = outputFirsts.map((first) => ({ first, pieces: [...lineOf.get(first)!.pieces] }));
     // the lines, the drills and the inserters by number, and the rows the open questions keep out of the lists: built by the code of the written rows, with notes of no list
-    const numbered = questionLayoutOf({ world, geometry, flows, ids, places, entityOf, keptInserters, keptChests });
+    const numbered = questionLayoutOf({ world, geometry, flows, ids, places, entityOf, keptInserters, keptChests, omittedInserters: unusedSupplies });
     // what the ids leave out gets its note at each ask, also while a question is open, unless an open question holds it back.
     // A drill can be waiting even when its target has no row to draw in the layout.
     const heldInserters = new Set(numbered.held.inserters.map((i) => i.entity_number));

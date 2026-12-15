@@ -54,6 +54,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: the paste dialog keeps Import off, saying why, for a bad setpoint rate or copies
 
 ### Fixed
+- ui: pasted sections leave out supply inserters whose items the section does not take
 - ui: keep the timeline controls in place during playback
 - ui: show item quality pips in entity selectors, build views, and clock results
 - simulation: group output belt swing notes by reason and name inserters whose joins are full
