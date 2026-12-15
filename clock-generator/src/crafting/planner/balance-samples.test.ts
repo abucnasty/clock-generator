@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ConfigPaths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import type { Config } from "../../config/schema";
+import { itemLabel } from "../../data/item-ref";
 import { Duration } from "../../data-types/duration";
 import Fraction, { fraction } from "../../data-types/fraction";
 import type { MachineNode } from "../../data-types/planner-facts";
@@ -29,7 +30,7 @@ const MADE_SWINGS = [fraction(1), fraction(2), fraction(3), fraction(7, 3), frac
 function linesOf(map: EntityTransferCountMap): string[] {
     return map.entries_array().map(([id, it]) => [
         id.id,
-        it.item_transfers.map(transfer => `${transfer.item_name} ${transfer.transfer_count}`).join(", "),
+        it.item_transfers.map(transfer => `${itemLabel(transfer.item_name)} ${transfer.transfer_count}`).join(", "),
         `total ${it.total_transfer_count}`,
         ...(it.needed_transfer_count === undefined ? [] : [`needed ${it.needed_transfer_count}`]),
         `hand ${it.stack_size}`,
