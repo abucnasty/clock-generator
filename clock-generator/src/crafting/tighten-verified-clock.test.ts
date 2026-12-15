@@ -305,12 +305,13 @@ describe("stock-guided proposals", () => {
         series.factorio_state.fill(State.DISABLED_BY_CONTROL_BEHAVIOR);
         for (const window of clockWindowsOf(ranges, span)) {
             for (let open = span + window.start; open + window.ticks < series.held.length; open += span) {
-                series.factorio_state.fill(State.WAITING_FOR_SOURCE_ITEMS, open, open + delay);
-                series.factorio_state.fill(State.WORKING, open + delay, open + window.ticks);
-                series.held.fill(1, open + delay, open + delay + 2);
+                const off = open + window.ticks;
+                const pickup = open + Math.min(delay, window.ticks - 1);
+                series.factorio_state.fill(State.WAITING_FOR_SOURCE_ITEMS, open, pickup);
+                series.factorio_state.fill(State.WORKING, pickup, off);
+                series.held.fill(1, pickup, Math.min(pickup + 2, off));
                 if (sleep_at_close) series.factorio_state[open + window.ticks - 1] = State.WAITING_FOR_SOURCE_ITEMS;
                 if (mixed_closes) {
-                    const off = open + window.ticks;
                     if (open < 2 * span) series.held.fill(1, off - 3, off + 1);
                     else series.factorio_state.fill(State.WAITING_FOR_SOURCE_ITEMS, off - 2, off);
                 }
@@ -494,6 +495,35 @@ describe("stock-guided proposals", () => {
         expect(cut!.every(range => slice_three.has(range))).toBe(true);
     });
 
+    it.each([
+        { kind: "P4 delay", delay: 1, sleep: false, retained: { start: 0, end: 0 } },
+        { kind: "usual opening cut", delay: 8, sleep: false, retained: { start: 0, end: 0 } },
+        { kind: "usual closing cut", delay: 1, sleep: true, retained: { start: 24, end: 31 } },
+    ])("tags a multi-cycle $kind that leaves one segment of a wrapped window", async ({ kind, delay, sleep, retained }) => {
+        const ranges = [{ start: 0, end: 0 }, { start: 2, end: 9 }, { start: 16, end: 16 }, { start: 24, end: 31 }];
+        expect(clockWindowsOf(ranges, period)).toContainEqual({ start: 24, ticks: 9 });
+        const slice_three = new WeakSet<{ start: number; end: number }>();
+        const [group] = await proposals({ cycles: 2, ranges, opening_delay: delay, sleep_at_close: sleep }, slice_three);
+        const wrapped = group.fallback?.find(it => it.replace?.some(range => range.start === 24));
+        const index = wrapped?.cands.findIndex(part => part.length === 1
+            && part[0].start === retained.start && part[0].end === retained.end) ?? -1;
+        expect(index).toBeGreaterThanOrEqual(0);
+        if (kind === "P4 delay") {
+            expect(index).toBeGreaterThanOrEqual(4);
+            const modulusOf = (windows: typeof ranges) =>
+                splitRepeatingRanges(windows.map(it => OpenRange.from(it.start, it.end)), period)?.modulus;
+            expect(modulusOf(ranges)).toBeUndefined();
+            expect(modulusOf([retained, ranges[1], ranges[2]])).toBe(16);
+            const stillWrapped = wrapped!.cands.find(part =>
+                part.length === 2 && part[0].start === 0 && part[0].end === 0 && part[1].start === 28);
+            expect(stillWrapped).toBeDefined();
+            expect(stillWrapped!.every(range => slice_three.has(range))).toBe(true);
+        } else {
+            expect(index).toBeLessThan(4);
+        }
+        expect(slice_three.has(wrapped!.cands[index][0])).toBe(true);
+    });
+
     it("finds the windows that repeat each service interval", () => {
         expect(repeatClassesOf([{ start: 1, ticks: 13 }, { start: 17, ticks: 13 }], 32)).toEqual([[0, 1], [0, 1]]);
         expect(repeatClassesOf([{ start: 1, ticks: 13 }, { start: 17, ticks: 12 }], 32)).toEqual([[0], [1]]);
@@ -583,6 +613,14 @@ describe("late openings and carry backoff", () => {
             [{ start: 10, end: 13 }], [{ start: 8, end: 13 }], [{ start: 7, end: 13 }],
         ]);
         expect(group.late_open_cands?.flat().filter(range => slice_three.has(range)).map(range => range.start)).toEqual([13, 12, 11, 10, 8]);
+    });
+
+    it("tags a late opening that leaves only the head of a wrapped window", async () => {
+        const slice_three = new WeakSet<Ranges[number]>();
+        const [group] = await propose("inserter:6", 32, [{ start: 0, end: 0 }, { start: 24, end: 31 }], early_hand, slice_three);
+        const delayed = group.late_open_cands?.find(part => part.length === 1 && part[0].start === 0);
+        expect(delayed).toEqual([{ start: 0, end: 0 }]);
+        expect(slice_three.has(delayed![0])).toBe(true);
     });
 
     it("proposes no late openings for an inserter that puts onto a belt or for a group of more windows", async () => {
@@ -1073,7 +1111,10 @@ describe("late openings in the passes", () => {
     const period = 32;
     const original: SerializableClockWindows = { "inserter:6": [{ start: 1, end: 13 }], "inserter:8": [{ start: 17, end: 29 }] };
 
-    it("runs both branches from the same capture and keeps the usual branch on a tie", async () => {
+    it.each([
+        { outcome: "keeps the usual branch on a tie", late_cost: 50 },
+        { outcome: "keeps the late branch when it saves more wake-ups", late_cost: 25 },
+    ])("runs both branches from the same capture and $outcome", async ({ late_cost }) => {
         const config = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
         const ids = Object.keys(original);
         const stockFor = (windows: SerializableClockWindows): StockRecording => ({ ticks: 3 * period, machines: [], inserters: ids.map(id => {
@@ -1088,7 +1129,8 @@ describe("late openings in the passes", () => {
             return series;
         }) });
         const enabled = (windows: SerializableClockWindows) => ids.reduce((sum, id) => sum + enabledOf(windows[id]), 0);
-        const costOf = (windows: SerializableClockWindows) => Math.max(50, 5 * enabled(windows));
+        const costOf = (windows: SerializableClockWindows) =>
+            ids.some(id => windows[id][0].start === original[id][0].end) ? late_cost : Math.max(50, 5 * enabled(windows));
         const checkOf = (windows: SerializableClockWindows) => ({ holds: true, actual_output_items: 16, start_phases_checked: 1,
             first_judged_tick: period, wake_ups: { ticks: period, wake_ups_per_minute: costOf(windows), uncounted_per_minute: { "arm away": 0 },
                 inserters: [], true_starts_unknown: [] } });
@@ -1134,8 +1176,8 @@ describe("late openings in the passes", () => {
             expect(usual).toBeDefined();
             expect(late).toBeDefined();
             expect(costOf(usual.clock_windows)).toBe(50);
-            expect(costOf(late.clock_windows)).toBe(50);
-            expect(result).toBe(usual);
+            expect(costOf(late.clock_windows)).toBe(late_cost);
+            expect(result).toBe(late_cost < 50 ? late : usual);
         } finally {
             for (const spy of [replay, margin, plan, clock, exported, ledger]) spy.mockRestore();
         }

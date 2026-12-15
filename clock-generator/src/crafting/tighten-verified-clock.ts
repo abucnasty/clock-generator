@@ -417,12 +417,17 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
 
     const sorted = cands.sort(byTicks);
 
-    const original_ends = new Map(original_ranges.map(range => [range.start, range.end]));
+    const original_ticks = new Map(windows.map(window => [window.start, window.ticks]));
     const tagExtras = (candidates: readonly WindowRange[][]) => {
         for (const ranges of candidates) {
             if (base_cuts.has(ranges)) continue;
+            // Cutting a wrapped window can leave a range identical to one of its original pieces.
+            // Compare whole windows, then tag the range objects that screening will actually copy.
+            const changed_starts = new Set(clockWindowsOf(ranges, period)
+                .filter(window => original_ticks.get(window.start) !== window.ticks)
+                .flatMap(window => rangesOfWindowPart(window, 0, window.ticks - 1, period).map(range => range.start)));
             for (const range of ranges) {
-                if (original_ends.get(range.start) !== range.end) slice_three.add(range);
+                if (changed_starts.has(range.start)) slice_three.add(range);
             }
         }
     };
