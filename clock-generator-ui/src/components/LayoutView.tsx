@@ -142,6 +142,7 @@ interface LegendProps {
 }
 
 function Legend({ unitOutline, partTints = null, layout, regions, belts, combinators, selectedCombinator, onSelectCombinator, editable, docked, brief = false }: LegendProps) {
+    const { itemLabel } = useGameNames();
     const regionNumbers = regions === null ? [] : unitOutline ? unitOutline.frames.map(frame => frame.unit) : Array.from({ length: regions.count }, (_, index) => index + 1);
     const machinesIn = (region: number) => [...(regions?.of ?? [])].flatMap(([key, number]) => number === region && key.startsWith('machine:') ? [Number(key.slice('machine:'.length))] : []).sort((a, b) => a - b);
     return (
@@ -155,10 +156,12 @@ function Legend({ unitOutline, partTints = null, layout, regions, belts, combina
             {regions !== null && !regions.namedBelts && partTints === null && <Typography variant="caption"><Swatch colour={regionColour(0)} />{unitOutline ? 'Outside the groups' : 'Between the regions'}</Typography>}
             {unitOutline?.beltLabel && <Typography variant="caption"><Box component="span" sx={{ display: 'inline-block', width: 14, height: 14, border: '3px solid #ff6b5e', verticalAlign: 'text-bottom', mr: 0.75 }} />{unitOutline.beltLabel}</Typography>}
             {combinators.length === 0 && regions !== null && regions.twins.size > 0 && <Typography variant="caption">=N: the matching inserter of another region</Typography>}
-            {combinators.map(combinator => (
-                <Tooltip key={`combinator-${combinator.key}`} title={switchesText(combinator)} describeChild>
+            {combinators.map(combinator => {
+                const switches = switchesText(combinator);
+                const qualifiedItems = combinator.items.filter(item => item.quality !== 'normal').map(itemLabel);
+                return <Tooltip key={`combinator-${combinator.key}`} title={[switches, ...qualifiedItems].join(' · ')} describeChild>
                     <Typography variant="caption" component="button" type="button" onClick={() => onSelectCombinator(combinator)}
-                        aria-pressed={selectedCombinator === combinator} aria-description={switchesText(combinator)} data-layout-combinator={combinator.letter.letter}
+                        aria-pressed={selectedCombinator === combinator} aria-description={switches} data-layout-combinator={combinator.letter.letter}
                         sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, border: 0, p: 0, bgcolor: 'transparent', color: 'inherit', font: 'inherit', cursor: 'pointer', textAlign: 'left',
                             fontWeight: selectedCombinator === combinator ? 700 : undefined }}>
                         <CombinatorTag letter={combinator.letter} />
@@ -166,8 +169,8 @@ function Legend({ unitOutline, partTints = null, layout, regions, belts, combina
                         {combinator.items.map((item, index) => <ItemIcon key={index} item={item} size={16} />)}
                         {combinator.summary}
                     </Typography>
-                </Tooltip>
-            ))}
+                </Tooltip>;
+            })}
             {layout.belts.filter(belt => belt.tiles > 0).map(belt => (
                 <Typography variant="caption" key={`belt-${belt.id}`} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
                     <Swatch colour={beltColour(belt.id)} />{entityLabel('belt', belt.id)}
