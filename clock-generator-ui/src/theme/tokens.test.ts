@@ -127,7 +127,7 @@ describe('timing colours', () => {
 
 describe('belt-charts identity', () => {
     it('keeps every plotted brand hue visible on the actual black plotting surface', () => {
-        const styles = itemChartStyles(Array.from({ length: 28 }, (_, index) => String(index).padStart(2, '0')));
+        const styles = itemChartStyles(Array.from({ length: 28 }, (_, index) => ({ name: String(index).padStart(2, '0'), quality: "normal" })));
         expect(BELT_CHART.background).toBe('#000000');
         expect(contrastRatio(BELT_CHART.muted, BELT_CHART.background)).toBeGreaterThanOrEqual(4.5);
         for (const { color } of styles.values()) expect(contrastRatio(color, BELT_CHART.background)).toBeGreaterThanOrEqual(3);

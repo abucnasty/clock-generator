@@ -1,3 +1,4 @@
+import { ItemSet, type ItemRef } from 'clock-generator/light';
 import { entityListLabel } from './entityLabel';
 
 export function selectionLabel(ids: number[]): string {
@@ -34,6 +35,6 @@ export function commonValue<R, T>(rows: readonly R[], pick: (row: R) => T): T | 
     return rows.every(row => JSON.stringify(canonical(pick(row))) === key) ? value : null;
 }
 
-export function itemsUnion(lists: string[][]): string[] {
-    return [...new Set(lists.flat().filter(Boolean))];
+export function itemsUnion(lists: ItemRef[][]): ItemRef[] {
+    return [...new ItemSet(lists.flat())];
 }

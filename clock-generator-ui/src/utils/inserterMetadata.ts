@@ -1,3 +1,4 @@
+import { sameItem } from 'clock-generator/light';
 import { sentenceStart } from './entityLabel';
 import { qualityLabel } from './machinePrototype';
 import type { BeltFormData, InserterFormData } from './configForm/formData';
@@ -82,4 +83,3 @@ export function endpointUpdate(inserter: InserterFormData, side: 'source' | 'sin
     if (endpointEditProblem(inserter, side, endpoint)) return {};
     return { [side]: endpoint };
 }
-import { sameItem } from 'clock-generator/light';

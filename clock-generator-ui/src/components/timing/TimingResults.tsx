@@ -4,6 +4,7 @@ import { Cancel, CheckCircle, Close, ExpandLess, ExpandMore, Pause, PlayArrow, R
 import { HANDS_TEXT } from '../../utils/targetCounts';
 import { useHeldOrder } from '../../hooks/useHeldOrder';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ItemRef } from "clock-generator/light";
 import type { Config, SharedLaneCause } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '../../worker/types';
 import { useGameNames } from '../../hooks/useGameNames';
@@ -364,7 +365,7 @@ export function TimingResults(props: TimingResultsProps) {
     const windowsView = view === 'windows' || view === 'cycles';
     const split = windowsView && allRows.some(row => row.bars.some(bar => bar.idle));
     const unrecorded = (view === 'activity' || view === 'transfers') && allRows.some(row => row.recordedEnd !== undefined && row.recordedEnd < domain.end);
-    const item = (key: string, style: ItemChartStyle, label: string, icon?: string) => <Box component="li" key={key} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.45 }}>
+    const item = (key: string, style: ItemChartStyle, label: string, icon?: ItemRef) => <Box component="li" key={key} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.45 }}>
         {swatch('none', timingPaint(style))}{icon && <FactorioIcon name={icon} size={13} alt="" />}<Typography variant="caption" sx={{ color: 'var(--studio-label)', fontSize: 11.5 }}>{label}</Typography></Box>;
     const sample = shownItems[0]?.[1];
     const legend = <Box component="ul" aria-label={view === 'activity' ? 'State legend' : 'Item legend'} sx={{
@@ -375,7 +376,7 @@ export function TimingResults(props: TimingResultsProps) {
             ? [...new Set([...(recA?.entities ?? []), ...(recB?.entities ?? [])].filter(entity => entity.type === 'inserter' || entity.type === 'machine' || entity.type === 'drill').flatMap(entity => entity.signals.find(signal => signal.id === 'state')?.values.map(String) ?? []))].map(state =>
                 item(state, timelineStateStyle(state), timelineStateLabel(state)))
             : <>
-                {shownItems.map(([id, style]) => item(id, style, itemLabel(id), id))}
+                {shownItems.map(([ref, style], index) => item(`item-${index}`, style, itemLabel(ref), ref))}
                 {windowsView && sample && <Box component="li" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.45 }} data-legend-enabled="">
                     {swatch('none', timingPaint(sample))}{split && swatch('none', timingPaint(sample, true))}
                     <Typography variant="caption" sx={{ color: 'var(--studio-quiet)', fontSize: 11.5 }}>

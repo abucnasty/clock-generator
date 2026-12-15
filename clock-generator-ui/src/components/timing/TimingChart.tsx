@@ -237,7 +237,7 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
                             {group.sinks[0] && <EndIcon end={group.sinks[0]} />}
                             <Typography variant="body2" sx={{ fontWeight: 700, fontSize: extra >= 10 ? 15 : 13, color: 'var(--studio-title)', whiteSpace: 'nowrap' }}>{group.title.split(' → ')[1]}</Typography>
                         </> : <>
-                            {group.items.slice(0, 3).map(item => <FactorioIcon key={item} name={item} size={15} alt="" />)}
+                            {group.items.slice(0, 3).map((item, index) => <FactorioIcon key={index} name={item} size={15} alt="" />)}
                             <Typography variant="body2" sx={{ fontWeight: 700, fontSize: extra >= 10 ? 15 : 13, color: 'var(--studio-title)', whiteSpace: 'nowrap' }}>{group.title}</Typography>
                         </>}
                         <Typography variant="caption" sx={{ fontFamily: MONO, fontSize: extra >= 10 ? 13 : 11.5, color: 'var(--studio-quiet)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: 1, minWidth: 40 }} title={spanLabel} data-group-span="">
@@ -335,7 +335,7 @@ function RowLabel({ row, indent, inserters }: { row: TimingRow; indent?: boolean
         {row.kind === 'inserter' ? <InserterChipIcon size={15} value={inserterNumbered(inserters, row.number)} />
             : <FactorioIcon name={icon} size={15} alt="" />}
         <Typography variant="body2" sx={{ whiteSpace: 'nowrap', fontSize: 12.5, fontWeight: 600, color: row.kind === 'machine' ? 'var(--studio-quiet)' : 'var(--studio-text)' }}>{row.label}</Typography>
-        {row.items.slice(0, 3).map(item => <FactorioIcon key={item} name={item} size={15} alt="" />)}
+        {row.items.slice(0, 3).map((item, index) => <FactorioIcon key={index} name={item} size={15} alt="" />)}
     </Box>;
 }
 

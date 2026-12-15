@@ -1,3 +1,4 @@
+import { sameItem } from 'clock-generator/light';
 import { ArrowDownward, ArrowUpward } from '@mui/icons-material';
 import {
     Box,
@@ -271,4 +272,3 @@ function InsertersFormComponent({
 }
 
 export const InsertersForm = memo(InsertersFormComponent);
-import { sameItem } from 'clock-generator/light';

@@ -1,3 +1,4 @@
+import type { ItemRef } from "clock-generator/light";
 import { Delete } from '@mui/icons-material';
 import { Box, IconButton } from '@mui/material';
 import type { TargetType } from 'clock-generator/browser';
@@ -24,7 +25,7 @@ interface ConditionRowProps {
     condition: Condition;
     onChange: (condition: Condition) => void;
     onDelete: () => void;
-    availableItems: string[];
+    availableItems: ItemRef[];
     sourceType: SourceSinkType;
     sinkType: SourceSinkType;
     canDelete: boolean;

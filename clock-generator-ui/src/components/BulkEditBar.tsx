@@ -16,8 +16,8 @@ interface BulkEditBarProps {
     selected: InserterFormData[];
     filtersOnly?: boolean;
     total: number;
-    priorityIds: string[];
-    availableItems: string[];
+    priorityIds: ItemRef[];
+    availableItems: ItemRef[];
     itemNames: string[];
     onSelectAll: () => void;
     onClear: () => void;

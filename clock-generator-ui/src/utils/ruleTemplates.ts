@@ -1,3 +1,4 @@
+import type { ItemRef } from "clock-generator/light";
 /**
  * The Conditional rule's quick templates: which fit an inserter's two ends, and the rule each makes from the item and
  * amount the player picks. Pure; `QuickTemplateSelect` asks for those and confirms before it replaces anything.
@@ -63,7 +64,7 @@ export function templatesFor(sourceType: EndType, sinkType: EndType): RuleTempla
  * The rule a template makes. The latched drain is the repo's own electromagnetic-science sample: on at `amount` of the
  * item in the source, off again once the source holds less than its output block (decided 2026-10-14)
  */
-export function templateRule(id: RuleTemplateId, { item, amount }: { item: string; amount: number }): { ruleSet: RuleSet; release?: RuleSet } {
+export function templateRule(id: RuleTemplateId, { item, amount }: { item: ItemRef | null; amount: number }): { ruleSet: RuleSet; release?: RuleSet } {
     switch (id) {
         case 'source-output-full':
             return {
@@ -77,6 +78,7 @@ export function templateRule(id: RuleTemplateId, { item, amount }: { item: strin
                 },
             };
         case 'destination-below-limit':
+            if (item === null) throw new Error('Choose an item for the insertion limit');
             return {
                 ruleSet: {
                     operator: RuleOperator.AND,
@@ -88,6 +90,7 @@ export function templateRule(id: RuleTemplateId, { item, amount }: { item: strin
                 },
             };
         case 'latched-output-drain':
+            if (item === null) throw new Error('Choose an item for the output drain');
             return {
                 ruleSet: {
                     operator: RuleOperator.AND,

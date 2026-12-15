@@ -1,3 +1,4 @@
+import type { ItemRef } from "clock-generator/light";
 /**
  * An enable rule in plain words, as the rule editor shows it while it is edited, and what of it reaches the blueprint.
  * Pure: items are named by the `itemLabel` the caller passes (2.8 a's in-game names).
@@ -79,10 +80,10 @@ const END_NAMES: Record<EntityReference, { the: string; whose: string }> = {
     [EntityReference.SINK]: { the: 'the destination', whose: "the destination's" },
 };
 
-type ItemLabel = (id: string) => string;
+type ItemLabel = (item: ItemRef) => string;
 
 function valueText(value: ValueReference, itemLabel: ItemLabel): string {
-    const item = (id: string | undefined) => (id ? nameInSentence(itemLabel(id)) : RULE_COPY.noItem);
+    const item = (id: ItemRef | null | undefined) => (id ? nameInSentence(itemLabel(id)) : RULE_COPY.noItem);
     switch (value.type) {
         case ValueReferenceType.CONSTANT:
             return `${value.value}`;

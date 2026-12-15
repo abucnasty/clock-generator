@@ -1,3 +1,4 @@
+import type { ItemRef } from "clock-generator/light";
 import { Add, AddCircleOutline } from '@mui/icons-material';
 import { Box, Button, Paper, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { 
@@ -20,7 +21,7 @@ type SourceSinkType = typeof TargetType[keyof typeof TargetType];
 interface RuleSetEditorProps {
     ruleSet: RuleSet;
     onChange: (ruleSet: RuleSet) => void;
-    availableItems: string[];
+    availableItems: ItemRef[];
     sourceType: SourceSinkType;
     sinkType: SourceSinkType;
     depth?: number;

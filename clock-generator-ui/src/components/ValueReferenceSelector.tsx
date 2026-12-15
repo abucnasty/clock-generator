@@ -1,3 +1,4 @@
+import type { ItemRef } from 'clock-generator/light';
 import { NumberField } from './NumberField';
 import {
     Box,
@@ -27,7 +28,7 @@ type SourceSinkType = typeof TargetType[keyof typeof TargetType];
 interface ValueReferenceSelectorProps {
     value: ValueReference;
     onChange: (value: ValueReference) => void;
-    availableItems: string[];
+    availableItems: ItemRef[];
     sourceType: SourceSinkType;
     sinkType: SourceSinkType;
     compact?: boolean;
@@ -169,7 +170,7 @@ export function ValueReferenceSelector({
             {needsItemName(value.type) && 'item_name' in value && (
                 <ItemPickerField
                     value={value.item_name ?? null}
-                    options={availableItems}
+                    options={[...new Set(availableItems.map(item => item.name))]}
                     onChange={(newValue) => onChange({ ...value, item_name: newValue } as ValueReference)}
                     label="Item"
                     sx={{ width: value.item_name ? 80 : itemSelectorWidth, flexShrink: 0 }}
@@ -183,7 +184,7 @@ export function ValueReferenceSelector({
             {value.type === ValueReferenceType.HAND_QUANTITY && (
                 <ItemPickerField
                     value={value.item_name ?? null}
-                    options={availableItems}
+                    options={[...new Set(availableItems.map(item => item.name))]}
                     onChange={(newValue) => onChange({ ...value, item_name: newValue || undefined })}
                     label="Item (optional)"
                     sx={{ width: value.item_name ? 80 : itemSelectorWidth, flexShrink: 0 }}

@@ -1,3 +1,4 @@
+import { compareItems, isItemRef, ItemMap, ItemSet, sameItem, type ItemRef } from 'clock-generator/light';
 import { entityLabel } from '../../utils/entityLabel';
 /** Timing rows from programmed enable windows and the selected simulation recording. */
 import type { Config, TimelineRecording } from 'clock-generator/browser';
@@ -48,7 +49,7 @@ export interface TimingRow {
     kind: RowKind;
     number: number;
     label: string;
-    items: string[];
+    items: ItemRef[];
     /** A machine's recipe */
     recipe?: string;
     source?: End;
@@ -83,7 +84,7 @@ const idOf = (id: string | undefined) => id ? { type: id.split(':')[0], id: Numb
 const drillEnd = (id: number): End => ({ type: 'drill', id, key: 'drill' });
 
 /** Inserters and drills of the build in number order (inserters first), with their items, ends and windows */
-function baseRows(config: Config | null | undefined, clock: ClockAlternativeView, recording: TimelineRecording | null = null, known?: Map<string, string[]>): TimingRow[] {
+function baseRows(config: Config | null | undefined, clock: ClockAlternativeView, recording: TimelineRecording | null = null, known?: Map<string, ItemRef[]>): TimingRow[] {
     const W = Math.ceil(clock.simulationDurationTicks);
     const entities = new Map(clock.stateTransitionHistory.entities.map(entity => [entity.entity_id, entity]));
     const ids = new Set<string>([
@@ -96,7 +97,7 @@ function baseRows(config: Config | null | undefined, clock: ClockAlternativeView
         entity.entity_id, [...new ItemSet(entity.transfers.map(transfer => transfer.item_name))],
     ]));
     const recorded = new Map((recording?.entities ?? []).map(entity => [entity.id, entity]));
-    const itemsOf = (id: string, fallback: string[]) => {
+    const itemsOf = (id: string, fallback: ItemRef[]) => {
         const items = recorded.get(id)?.items ?? entities.get(id)?.items ?? known?.get(id);
         return items?.length ? [...items] : fallback;
     };
@@ -137,19 +138,19 @@ function baseRows(config: Config | null | undefined, clock: ClockAlternativeView
 }
 
 /** One colour per item for every view and every clock: from the clocks' histories, then the build's belts and filters */
-export function itemStylesOf(clocks: ClockAlternativeView[], config?: Config | null): Map<string, ItemChartStyle> {
+export function itemStylesOf(clocks: ClockAlternativeView[], config?: Config | null): ItemMap<ItemChartStyle> {
     return itemChartStyles([
         ...clocks.flatMap(clock => clock.stateTransitionHistory.entities.flatMap(entity => entity.items)),
         ...(config?.belts ?? []).flatMap(belt => belt.lanes.map(lane => lane.ingredient)),
         ...clocks.flatMap(clock => clock.transferHistory?.entities.flatMap(entity => entity.transfers.map(transfer => transfer.item_name)) ?? []),
         ...(config?.inserters ?? []).flatMap(inserter => inserter.filter_mode === 'blacklist' ? [] : inserter.filters ?? []),
         ...(config?.drills?.configs ?? []).map(drill => drill.mined_item_name),
-    ].filter(Boolean));
+    ].filter(isItemRef));
 }
 
 /** What each inserter and drill carries, from any clock's history (the build is the same for every clock) */
-export function knownItemsOf(clocks: ClockAlternativeView[]): Map<string, string[]> {
-    const out = new Map<string, string[]>();
+export function knownItemsOf(clocks: ClockAlternativeView[]): Map<string, ItemRef[]> {
+    const out = new Map<string, ItemRef[]>();
     for (const clock of clocks) for (const entity of clock.stateTransitionHistory.entities) if (entity.items.length && !out.has(entity.entity_id)) out.set(entity.entity_id, [...entity.items]);
     return out;
 }
@@ -157,7 +158,7 @@ export function knownItemsOf(clocks: ClockAlternativeView[]): Map<string, string
 const GREY: ItemChartStyle = { color: 'var(--studio-neutral)', pattern: 'diagonal' };
 
 /** One hand load of an inserter in the recording: its pickups, then its drops */
-interface Load { start: number; end: number; item?: string; picked: number; dropped: number }
+interface Load { start: number; end: number; item?: ItemRef; picked: number; dropped: number }
 
 /**
  * The hand loads of an inserter or drill, from the recording's pickup and drop events: a load starts at a pickup that
@@ -183,7 +184,7 @@ function loadsOf(recording: TimelineRecording, id: string): Load[] {
 }
 
 /** The recorded swings of an inserter or drill, each in its item's colour */
-function swingBars(recording: TimelineRecording, id: string, styles: Map<string, ItemChartStyle>, itemLabel: (id: string) => string): Bar[] {
+function swingBars(recording: TimelineRecording, id: string, styles: ItemMap<ItemChartStyle>, itemLabel: (item: ItemRef) => string): Bar[] {
     return loadsOf(recording, id).map(load => {
         const what = load.item ? itemLabel(load.item) : 'items';
         const text = load.dropped && load.picked ? `${load.dropped} ${what} swung`
@@ -197,8 +198,8 @@ function swingBars(recording: TimelineRecording, id: string, styles: Map<string,
  * the item the inserter carries; with the recording, a window splits along the time axis by the item of its swings,
  * solid where a swing is, paler where the inserter is on without one.
  */
-export function rowsOf(view: TimingView, config: Config | null | undefined, clock: ClockAlternativeView, styles: Map<string, ItemChartStyle>,
-    recording: TimelineRecording | null, itemLabel: (id: string) => string, known?: Map<string, string[]>): TimingRow[] {
+export function rowsOf(view: TimingView, config: Config | null | undefined, clock: ClockAlternativeView, styles: ItemMap<ItemChartStyle>,
+    recording: TimelineRecording | null, itemLabel: (item: ItemRef) => string, known?: Map<string, ItemRef[]>): TimingRow[] {
     const W = Math.ceil(clock.simulationDurationTicks);
     const rows = baseRows(config, clock, recording, known).map((row): TimingRow => {
         const own = (row.items[0] && styles.get(row.items[0])) || GREY;
@@ -288,7 +289,7 @@ export interface RowGroup {
     title: string;
     sources: End[];
     sinks: End[];
-    items: string[];
+    items: ItemRef[];
     rows: TimingRow[];
 }
 
@@ -301,20 +302,22 @@ const windowsOfGroup = (group: RowGroup) => [...new Set(group.rows.map(row => ro
  * same kind of entity, whose sinks are the same kind and whose enable windows are the same merge: "Belts 1, 2 → Machines 1–4".
  * Machine rows (Activity) join the group of the first inserter that feeds them, else of the first that empties them.
  */
-export function groupRows(rows: TimingRow[], by: GroupBy, itemLabel: (id: string) => string): RowGroup[] {
+export function groupRows(rows: TimingRow[], by: GroupBy, itemLabel: (item: ItemRef) => string): RowGroup[] {
     const movers = rows.filter(row => row.kind !== 'machine');
     const machines = rows.filter(row => row.kind === 'machine');
     let groups: RowGroup[];
     if (by === 'none') groups = [{ key: 'all', title: '', sources: [], sinks: [], items: [], rows: [...movers] }];
     else {
+        const allItems = [...new ItemSet(movers.flatMap(row => row.items))].sort(compareItems);
+        const itemIndices = new ItemMap(allItems.map((item, index) => [item, index]));
         const byKey = new Map<string, RowGroup>();
         for (const row of movers) {
-            const key = by === 'route' ? `${row.source?.key ?? '?'}>${row.sink?.key ?? '?'}` : [...row.items].sort().join('+') || '?';
+            const key = by === 'route' ? `${row.source?.key ?? '?'}>${row.sink?.key ?? '?'}` : [...new ItemSet(row.items)].sort(compareItems).map(item => itemIndices.get(item)).join('+') || '?';
             const group = byKey.get(key) ?? { key, title: '', sources: [], sinks: [], items: [], rows: [] };
             group.rows.push(row);
             if (row.source) group.sources.push(row.source);
             if (row.sink) group.sinks.push(row.sink);
-            for (const item of row.items) if (!group.items.includes(item)) group.items.push(item);
+            for (const item of row.items) if (!group.items.some(entry => sameItem(entry, item))) group.items.push(item);
             byKey.set(key, group);
         }
         groups = [...byKey.values()].sort((a, b) => a.rows[0].number - b.rows[0].number);
@@ -327,7 +330,7 @@ export function groupRows(rows: TimingRow[], by: GroupBy, itemLabel: (id: string
                 like.rows = [...like.rows, ...group.rows].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'inserter' ? -1 : 1) || a.number - b.number);
                 like.sources.push(...group.sources);
                 like.sinks.push(...group.sinks);
-                for (const item of group.items) if (!like.items.includes(item)) like.items.push(item);
+                for (const item of group.items) if (!like.items.some(entry => sameItem(entry, item))) like.items.push(item);
             }
             groups = merged;
         }
@@ -378,4 +381,3 @@ export function onAt(config: Config | null | undefined, clock: ClockAlternativeV
         return normalizeWindows(raw, W).some(window => window.segments.some(segment => t >= segment.start && t <= segment.end));
     }).map(row => row.number);
 }
-import { ItemSet } from 'clock-generator/light';

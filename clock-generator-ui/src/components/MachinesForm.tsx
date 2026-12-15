@@ -1,3 +1,4 @@
+import { itemRef, ItemSet, type ItemRef } from 'clock-generator/light';
 import {
     Box,
     Button,
@@ -292,4 +293,3 @@ function MachineRow({ machine, index, recipeNames, build, rowFuels, getRecipeInf
 }
 
 export const MachinesForm = memo(MachinesFormComponent);
-import { itemRef, ItemSet, type ItemRef } from 'clock-generator/light';

@@ -1,4 +1,6 @@
-export interface FlowOutputItem { name: string; label: string }
+import type { ItemRef } from "clock-generator/light";
+
+export interface FlowOutputItem { name: ItemRef; label: string }
 
 /** Conservative line wrapping at 12px, shared by layout and the rendered cards. */
 function flowTextLines(text: string, width: number): number {

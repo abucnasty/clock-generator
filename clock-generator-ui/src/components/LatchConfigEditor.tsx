@@ -1,3 +1,4 @@
+import type { ItemRef } from "clock-generator/light";
 import {
     Box,
     Divider,
@@ -21,7 +22,7 @@ interface LatchConfigEditorProps {
     releaseCondition: RuleSet | undefined;
     onToggle: (enabled: boolean) => void;
     onReleaseChange: (release: RuleSet) => void;
-    availableItems: string[];
+    availableItems: ItemRef[];
     sourceType: SourceSinkType;
     sinkType: SourceSinkType;
     entityType: 'inserter' | 'drill';
