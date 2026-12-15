@@ -1,5 +1,5 @@
 import { Button } from '@mui/material';
-import type { ConfigFormatProblem } from 'clock-generator/light';
+import { configFormatMessage, type ConfigFormatProblem } from 'clock-generator/light';
 import { AppDialog } from './AppDialog';
 
 /** Why an opened file, a paste or a share link is not read: its format, or it is an export of the Sidecar mod */
@@ -8,10 +8,7 @@ export type RefusedKind = ConfigFormatProblem | 'sidecar';
 const MESSAGES: Record<RefusedKind, { title: string; lines: string[] }> = {
     old: {
         title: 'This configuration is no longer supported',
-        lines: [
-            'It was made by a version of the clock generator before 0.33.0. The clock generator is in beta, and 0.33.0 changed the configuration.',
-            'To make it again: copy your build as a blueprint in Factorio and paste it here.',
-        ],
+        lines: [configFormatMessage('old')],
     },
     sidecar: {
         title: 'Sidecar exports are no longer supported',
