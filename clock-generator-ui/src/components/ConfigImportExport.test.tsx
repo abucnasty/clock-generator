@@ -1577,6 +1577,31 @@ describe('a pasted blueprint', () => {
         expect(config.setpoint).toMatchObject({ items_per_second: { numerator: 1, denominator: 150000000000000 }, copies: 1 });
     });
 
+    it("imports a fraction refused at two copies once Copies is corrected to one, never the rate held before", async () => {
+        await answerWithRealWorker();
+        seedProfiles('lava-melting', [{ id: 'lava-melting', name: lava.research.profile, template: null, bonuses: lava.research.bonuses }]);
+        const user = userEvent.setup();
+        render(<GameNamesContext.Provider value={data.names!}><ConfigImportExport {...props} /></GameNamesContext.Provider>);
+        await pasteText(encodeBlueprintFileBrowser({ blueprint: lava.blueprint } as never));
+        const dialog = await dialogOpen();
+        const row = () => within(within(dialog).getByRole('group', { name: 'Setpoint' }));
+        const rate = () => row().getByRole<HTMLInputElement>('textbox', { name: /^Items per second$/i });
+        const copies = () => row().getByRole<HTMLInputElement>('textbox', { name: /^Copies/ });
+        const precision = 'This rate exceeds the supported precision. Change the rate or Copies.';
+        await typeInto(user, copies(), '2');
+        await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toMatchObject({ copies: 2 }));
+        // refused at two copies: the fraction stays in the field only
+        await typeInto(user, rate(), '1/150000000000000');
+        expect(row().getByText(precision)).toBeDefined();
+        await vi.waitFor(() => expect(apply().disabled).toBe(true));
+        await typeInto(user, copies(), '1');
+        await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        expect(rate().value).toBe('1/150000000000000');
+        await user.click(apply());
+        const config = formDataToConfig(vi.mocked(props.onApplyPaste).mock.calls[0]![0]);
+        expect(config.setpoint).toMatchObject({ items_per_second: { numerator: 1, denominator: 150000000000000 }, copies: 1 });
+    });
+
     it("takes partial copies such as 0.5 and 2.25 in the paste dialog, explains a bad count and keeps it, and imports the count", async () => {
         await answerWithRealWorker();
         seedProfiles('lava-melting', [{ id: 'lava-melting', name: lava.research.profile, template: null, bonuses: lava.research.bonuses }]);

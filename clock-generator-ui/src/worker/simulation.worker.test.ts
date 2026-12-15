@@ -1604,6 +1604,14 @@ describe('a setpoint named by a recipe, as the picker stores it', () => {
         }
     });
 
+    it('restores a saved fluid counted as destroyed with an empty Item field, as switching Counts does', async () => {
+        const destroyed = { format: 1, ...jellynut('jelly'), setpoint: { item: 'molten-iron', items_per_second: 1, copies: 1, counts: 'destroyed' } };
+        const saved = await ask({ kind: 'saved-config', config: destroyed });
+        expect(saved.problem).toBeNull();
+        expect((saved.form as Config).setpoint).toMatchObject({ item: '', counts: 'destroyed' });
+        expect((await ask({ kind: 'config-file', config: destroyed })).setpoint).toMatchObject({ item: '', counts: 'destroyed' });
+    });
+
     const seedReason = { code: 'not-counted-yet', item: 'jellynut-seed', choice: 'jelly' };
     const technical = 'not-counted-yet: item=jellynut-seed choice=jelly';
 
