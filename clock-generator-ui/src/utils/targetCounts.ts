@@ -47,10 +47,8 @@ export function rateVerbs(counts: TargetCounts | undefined): { title: string; th
  */
 export const HANDS_TEXT = {
     /** Check only's plan, the first sentence */
-    plan: (hands: number, cycleTicks: string) => `Each machine that destroys the item has ${swingCountText(hands, `brought in per ${cycleTicks}-tick output cycle`, 'hand')}, `
+    plan: (hands: number, cycleTicks: number) => `Each machine that destroys the item has ${swingCountText(hands, { kind: 'output cycle', ticks: cycleTicks }, 'hand')}, `
         + 'shared equally across the inserters that bring them in',
-    /** The output cycle navigator's sentence */
-    navigator: (hands: number, shown: string) => `Each machine that destroys the item has ${shown} ${hands === 1 ? 'hand' : 'hands'} brought in each output cycle.`,
     /** The compare table's column and its help */
     column: 'Hands brought in',
     columnHelp: 'Hands of the item brought into each machine that destroys it each output cycle, shared equally across the inserters '

@@ -21,11 +21,11 @@ import {
 import { markMachineOutputShares, markPlannedWithFractionalSwings, plannedTerminalSwingCount, plannedWithFractionalSwings,
     setPlannedTerminalSwingCount, usesEqualOutputShares, usesMachineOutputShares } from "../sequence/cycle/output-cycle";
 import { EntityTransferCountMap } from "../sequence/cycle/swing-counts";
-import { targetItemOf, targetMachinesOf } from "../sequence/cycle/target-ends";
+import { outputArmsOf, targetItemOf, targetMachinesOf } from "../sequence/cycle/target-ends";
 import { alwaysEnabledInserters, byProductOnlyInserters, fuelOnlyInserters } from "../sequence/unplanned-inserter-clock";
 import { withTickPurpose } from "../tick-ledger";
 import { AS_BUILT_START_PHASES, runClockOnBuild, startShiftsOf, withExportedWiring, type ClockTrialOptions } from "../trial";
-import { cyclicUnion, outputArmsOf } from "./takt-window-room";
+import { cyclicUnion } from "./takt-window-room";
 import { checkTaktWitnessLedger, type WitnessOutputAllowance } from "./takt-output-hands";
 import { checkedClock, clockBeltOf, fractionalStartOf, fractionalSwingsOf, setFractionalStart, SIMULATION_BUDGET_TICKS } from "./unclocked-run";
 import type { BlueprintGenerationResult, GenerateClockOptions, MachineStartStock, TrialRun, UnclockedRun } from "./unclocked-run";

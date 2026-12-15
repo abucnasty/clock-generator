@@ -39,13 +39,11 @@ export function targetItemOf(setpoint: { item: ItemName; counts?: TargetCounts }
     return { item: setpoint.item, counts: setpoint.counts ?? "made" };
 }
 
-/** The inserter ids where a clock counts its target, in one copy of the build. */
-export function targetInserterIdsOf(config: Config): string[] {
-    const registry = createEntityRegistryFromConfig(withoutOutsideSupply(config));
+/** The inserters where a clock counts the target. Without a registry, inspect one copy of the build. */
+export function outputArmsOf(config: Config, registry: Registry = createEntityRegistryFromConfig(withoutOutsideSupply(config))): Set<string> {
     const target = targetItemOf(config.setpoint);
-    const ids = targetMachinesOf(target, registry)
-        .flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id));
-    return [...new Set(ids)];
+    return new Set(targetMachinesOf(target, registry)
+        .flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
 }
 
 /**

@@ -162,7 +162,7 @@ function toRunView(run: ClockAlternativeRun | null, config: Config): ClockAltern
     const entityNames = clockGenerator.entityNamesInSentence(config);
     // every lane of the build once, which the rows of a clock's checked lanes are read with
     const lanes = clockGenerator.buildLanesOf(config);
-    const outputInserterIds = clockGenerator.isFluidSetpoint(config) ? [] : clockGenerator.targetInserterIdsOf(config);
+    const outputInserterIds = clockGenerator.isFluidSetpoint(config) ? [] : [...clockGenerator.outputArmsOf(config)];
     const alternatives: ClockAlternativeView[] = run.alternatives.map(({ result, ...alternative }) => {
         const tightenInput = clockGenerator.tightenSelectedInputOf({ ...alternative, result });
         return {

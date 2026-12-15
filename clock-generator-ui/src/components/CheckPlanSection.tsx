@@ -102,14 +102,14 @@ export function CheckPlanSection({
                     // not an alert: the check's result is read out once, from the workflow bar
                     <Alert severity="success" role="none" sx={{ mb: 1 }}>
                         {plan.counts === 'destroyed'
-                            ? HANDS_TEXT.plan(plan.output_swings_per_cycle, formatTicks(plan.cycle_ticks))
+                            ? HANDS_TEXT.plan(plan.output_swings_per_cycle, plan.cycle_ticks)
                             : <>
-                                Each output machine has {swingCountText(plan.output_swings_per_cycle, `per ${formatTicks(plan.cycle_ticks)}-tick output cycle`, 'output swing')},
+                                Each output machine has {swingCountText(plan.output_swings_per_cycle, { kind: 'output cycle', ticks: plan.cycle_ticks }, 'output swing')},
                                 {' '}shared equally across its output inserters</>}
                         , and the {plan.used_lcm === 1 ? 'window cycle time is' : 'clock repeats every'}{' '}
                         {formatTicks(plan.window_cycle_ticks)} ticks ({plan.used_lcm} output
                         cycle{plan.used_lcm === 1 ? '' : 's'}). Generating may still use fewer {plan.counts === 'destroyed' ? 'hands' : 'swings'}{' '}
-                        if this count does not hold the rate. Generate gives the swings their enable windows.
+                        if this count does not hold the rate. Generate shows when each enable window opens.
                     </Alert>
                 )}
                 <TransferPlanPanel

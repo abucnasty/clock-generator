@@ -274,7 +274,7 @@ function FuelTimeline({ fuel, run, inserters }: { fuel: FuelViewData; run: FuelR
                 <Typography key={inserter.inserter_id} id={`${summaryId}-inserter-${inserter.inserter_number}`} variant="body2" sx={{ mb: 1.5 }}>
                     {sentenceStart(entityInSentence('inserter', inserter.inserter_number, fuel.entityNames))} feeds {machineNamed(inserter.machine_number)}. Its fuel clock switches it on every {inserter.modulus} ticks,
                     from tick {inserter.window.start} to {inserter.window.end} of that clock.
-                    {' '}{swingCountText((run.swings[inserter.inserter_id] ?? []).length, `recorded over ${durationTicks} ticks`)}.
+                    {' '}{swingCountText((run.swings[inserter.inserter_id] ?? []).length, { kind: 'recording', ticks: durationTicks })}.
                     {' '}Fuel events lists their start, end and items.
                 </Typography>
             ))}

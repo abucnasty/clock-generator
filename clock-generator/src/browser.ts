@@ -430,5 +430,5 @@ export type { DropEligibility, OutputLinesPreflight, PlannedOutputLines } from "
 export type { CoreCall, RunBackend, RunCounts } from "./crafting/plan/run-backend";
 
 export { outputSwingLimitOf } from "./crafting/plan/output-swing-limit";
-export { targetInserterIdsOf } from "./crafting/sequence/cycle/target-ends";
+export { outputArmsOf } from "./crafting/sequence/cycle/target-ends";
 export type { JudgedOutputWait, OutputSwingListing, OutputSwingPass, OutputSwingReport } from "./crafting/output-swing-pass";

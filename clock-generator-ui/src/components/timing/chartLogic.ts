@@ -33,12 +33,12 @@ export interface CompareTags { a: string; b: string; periodA: number; periodB: n
 const isWhole = (value: number) => Math.abs(value - Math.round(value)) < 1e-9;
 
 export function recordedSwingText(row: TimingRow): string {
-    return row.recordedEnd === undefined ? '' : swingCountText(row.swingCount, `recorded over ${n(row.recordedEnd)} ticks`);
+    return row.recordedEnd === undefined ? '' : swingCountText(row.swingCount, { kind: 'recording', ticks: row.recordedEnd });
 }
 
 /**
  * What differs on a row between the selected clock (A) and the other (B), in words a reader can act on. Swings are
- * counted by transfer and windows by window, each over its own window cycle, then set over the longer cycle.
+ * counted over each recording. Enable windows are compared over the longer window cycle.
  */
 export function compareNote(view: TimingView, a: TimingRow, b: TimingRow, tags: CompareTags): string {
     const { a: A, b: B, periodA, periodB } = tags;
@@ -58,7 +58,7 @@ export function compareNote(view: TimingView, a: TimingRow, b: TimingRow, tags: 
         if (a.recordedEnd === undefined || b.recordedEnd === undefined || (na === 0 && nb === 0)) return '';
         if (na === nb && a.recordedEnd === b.recordedEnd) {
             const shift = (b.bars[0]?.start ?? 0) - (a.bars[0]?.start ?? 0);
-            const count = swingCountText(na, `in each ${n(a.recordedEnd)}-tick recording`);
+            const count = swingCountText(na, { kind: 'recording', ticks: a.recordedEnd, each: true });
             if (timingKey(a) === timingKey(b)) return count;
             return shift ? `${count}. ${B} starts ${Math.abs(shift)} ticks ${shift > 0 ? 'later' : 'earlier'}` : `${count}, with different spacing`;
         }

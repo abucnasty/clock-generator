@@ -256,7 +256,7 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
         expect(military[recommended].beltLabel).toBe('backed-up');
         results(military, recommended, recommended);
         const row = rowOf(military[recommended].id);
-        expect(row.querySelector('[data-rail-swings]')!.textContent).toBe('2 swings per output cycle');
+        expect(row.querySelector('[data-rail-swings]')!.textContent).toBe('2 swings per output cycle per output machine');
         expect(row.querySelector('[data-rail-counts]')!.textContent).toContain('634 wk');
         expect(row.getAttribute('aria-label')).toMatch(/^Rank 1:/);
         expect(document.querySelector('[data-clock-rail]')!.textContent).not.toMatch(/Backed up|Moving/);
@@ -299,7 +299,7 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
     it('shows the stable label alongside its mark and swings', () => {
         results(military, recommended, 0);
         const row = rowOf(military[0].id);
-        expect(row.querySelector('[data-rail-swings]')!.textContent).toBe('2 swings per output cycle');
+        expect(row.querySelector('[data-rail-swings]')!.textContent).toBe('2 swings per output cycle per output machine');
         expect(row.querySelector('[data-status-mark]')!.getAttribute('data-status-mark')).toBe('stable');
         expect(row.querySelector('[data-rail-status]')!.textContent).toBe('Stable');
     });
@@ -380,7 +380,7 @@ describe('model details in diagnostics', () => {
         const fold = (await diagnostics(user)).querySelector<HTMLDetailsElement>('[data-model-assumptions]')!;
         const backoff = fold.querySelector('[data-swing-backoff]')!;
         expect(backoff.textContent).toContain('Output Swing Backoff Triggered');
-        expect(backoff.textContent).toContain('Output swings per output cycle fell from 4 to 3 so the clock holds the rate');
+        expect(backoff.textContent).toContain('The clock holds the rate at 3 output swings per output cycle per output machine, down from 4.');
         expect(backoff.closest('.MuiAlert-root')).toBeNull();
         expect(document.querySelectorAll('[data-swing-backoff]')).toHaveLength(1);
         expect(fold.open).toBe(false);

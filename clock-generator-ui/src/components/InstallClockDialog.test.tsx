@@ -18,17 +18,18 @@ describe('the install dialog\'s line', () => {
 
     it('says swings and wakeups of a clock made for a belt, and no belt word', () => {
         expect(clock.beltLabel).toBe('backed-up');
-        expect(lineOf({ ...clock, cycleTicks: 120 })).toBe('2 swings per 120-tick output cycle · 634 wakeups/min');
+        expect(lineOf({ ...clock, cycleTicks: 120 })).toBe('2 swings per 120-tick output cycle per output machine · 634 wakeups/min');
     });
 
     it('says the same of a clock where no clocked inserter picks up from a belt', () => {
-        expect(lineOf({ ...clock, cycleTicks: 120, beltLabel: '', belt: undefined })).toBe('2 swings per 120-tick output cycle · 634 wakeups/min');
+        expect(lineOf({ ...clock, cycleTicks: 120, beltLabel: '', belt: undefined })).toBe('2 swings per 120-tick output cycle per output machine · 634 wakeups/min');
     });
 
     it('shows distinct enable windows alongside the output-cycle total', () => {
         lineOf(clock, {
             // One window wraps around the boundary. The feeder's window has a different count.
             outputInserterIds: ['inserter:1'],
+            cycleTicks: 120,
             simulationDurationTicks: 120,
             install: { book: false, wiring: [[1], [2]], drills: [], lines: {} },
             clockWindows: {
@@ -36,7 +37,7 @@ describe('the install dialog\'s line', () => {
                 'inserter:2': [{ start: 10, end: 14 }],
             },
         });
-        expect(screen.getByText('2 enable windows per output inserter in each 120-tick window cycle')).toBeTruthy();
+        expect(screen.getByText('2 enable windows per output inserter in each output cycle')).toBeTruthy();
     });
 });
 

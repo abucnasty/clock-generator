@@ -29,9 +29,12 @@ export function SwingBackoffReportDisplay({ report, shows }: SwingBackoffReportD
     }
     const allAttempts: SwingAttemptResult[] = [report.initial_attempt, ...report.attempts];
 
-    const summaryText = isSuccess
-        ? `Output swings per output cycle fell from ${report.initial_terminal_swing_count} to ${stableCount} so the clock holds the rate`
-        : `No swing count held the rate. The clock uses the initial ${swingCountText(report.initial_terminal_swing_count)}.`;
+    const outputCycle = { kind: 'output cycle' } as const;
+    const initial = swingCountText(report.initial_terminal_swing_count, outputCycle, 'output swing');
+    const stable = stableCount === null ? null : swingCountText(stableCount, outputCycle, 'output swing');
+    const summaryText = stable
+        ? `The clock holds the rate at ${stable} per output machine, down from ${report.initial_terminal_swing_count}.`
+        : `No swing count held the rate. The clock uses the initial ${initial} per output machine.`;
 
     const details = (
         <Button color="inherit" size="small" onClick={() => setOpen(true)}>
@@ -61,12 +64,12 @@ export function SwingBackoffReportDisplay({ report, shows }: SwingBackoffReportD
                 <Typography variant="body2" sx={{ mb: 2 }}>
                     {isSuccess ? (
                         <>
-                            The clock started with <strong>{swingCountText(report.initial_terminal_swing_count)}</strong>.
-                            {' '}It holds the rate at <strong>{swingCountText(stableCount)}</strong>.
+                            The clock started with <strong>{initial}</strong>.
+                            {' '}It holds the rate at <strong>{stable}</strong>.
                         </>
                     ) : (
                         <>
-                            The clock still uses the initial <strong>{swingCountText(report.initial_terminal_swing_count)}</strong>.
+                            The clock still uses the initial <strong>{initial}</strong>.
                             {' '}None of the counts tried held the rate.
                             Consider adjusting your build or disabling swing backoff in
                             Advanced.

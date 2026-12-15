@@ -54,13 +54,10 @@ const SETTING_LINES: Record<string, string> = {
         + 'A harmonic is a whole multiple of a base frequency. Source: J. O. Smith III, Spectral Audio Signal Processing, "Periodic Signals" (https://ccrma.stanford.edu/~jos/sasp/Periodic_Signals.html).',
 };
 
-/** The chip of a setting and its help. Use the same counts as the rest of the UI. */
-function settingChip(chip: SettingChip, outputCount: number): ClockChip {
+/** The chip of a setting and its help. Use the label from the catalog. */
+function settingChip(chip: SettingChip): ClockChip {
     const id = `${chip.field}:${chip.value}`;
-    const label = chip.field !== 'output_count' ? chip.label : chip.value === 'output_swings'
-        ? swingCountText(outputCount, 'each output cycle', 'output swing')
-        : swingCountText(outputCount, 'brought in each output cycle', 'hand');
-    return { id, label, line: SETTING_LINES[id] ?? '' };
+    return { id, label: chip.label, line: SETTING_LINES[id] ?? '' };
 }
 
 /** The name of the clock's strategy; the engine's label for a clock kept before the strategy was carried */
@@ -101,7 +98,7 @@ export function clockChipsOf(clock: NamedClock): ClockChip[] {
     return [
         ...(row.tuning_method === null ? [] : [{ id: 'tuning_method', ...TUNING_METHOD_COPY[row.tuning_method] }]),
         { id: 'selection', ...SELECTION_COPY[row.selection] },
-        ...settings.map(chip => settingChip(chip, strategy.settings.output_count.count)),
+        ...settings.map(settingChip),
     ];
 }
 
@@ -135,5 +132,5 @@ export function pendingClockName(task: { id: string; label: string }): string {
     const known = names[task.id];
     if (known) return catalogRowOf(known).name;
     const swings = /^swings-(\d+)$/.exec(task.id);
-    return swings ? swingCountText(Number(swings[1]), 'each output cycle', 'output swing') : task.label;
+    return swings ? swingCountText(Number(swings[1]), { kind: 'output cycle' }, 'output swing') : task.label;
 }

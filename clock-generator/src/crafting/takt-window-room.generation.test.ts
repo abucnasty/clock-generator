@@ -16,11 +16,11 @@ import { copiesDisturbanceTrial } from "./shared-lane-trial";
 import type { ExportedItem } from "./export-delivery";
 import { currentRunBackend } from "./plan/run-backend";
 import { checkedClock, clockOfPlan, clockOfWindows, runBuild, unclockedRun, windowsFromHistory, type BuildRun, type GenerateClockOptions, type UnclockedRun } from "./plan/unclocked-run";
-import { targetInsertersOf, targetItemOf, targetMachinesOf } from "./sequence/cycle/target-ends";
+import { outputArmsOf, targetInsertersOf, targetItemOf, targetMachinesOf } from "./sequence/cycle/target-ends";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { AS_BUILT_START_PHASES, disturbanceTrialVerdictOf, runClockOnBuild, startShiftsOf } from "./trial";
 import {
-    armSetsOf, cellsByCycle as stepCellsByCycle, cycleOfIndex, cycleVerdictOf, discoveryRunOf, dutyOf, handRestOf, handsOfStock, keptClockRefusal, outputArmsOf, outputOfCycle, sameCyclesThrough, settledTaktClock, steadyCycleOf as stepSteadyCycleOf, TAKT_WINDOW_ROOM_LOG, taktWindowRoomApplies, taktWindowRoomClock,
+    armSetsOf, cellsByCycle as stepCellsByCycle, cycleOfIndex, cycleVerdictOf, discoveryRunOf, dutyOf, handRestOf, handsOfStock, keptClockRefusal, outputOfCycle, sameCyclesThrough, settledTaktClock, steadyCycleOf as stepSteadyCycleOf, TAKT_WINDOW_ROOM_LOG, taktWindowRoomApplies, taktWindowRoomClock,
     type ArmSets,
 } from "./plan/takt-window-room";
 import { cycleAmountsOf, cycleExportShortfalls, exportsOf, type RecordedSpan } from "./plan/takt-cycle-exports";

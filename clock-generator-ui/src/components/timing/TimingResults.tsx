@@ -91,7 +91,7 @@ function factValues(clock: ClockAlternativeView) {
 }
 
 const FACTS: [keyof ReturnType<typeof factValues>, string][] = [
-    ['rate', 'Makes, all copies'], ['period', 'Window cycle'], ['wakeups', 'Wakeups, one copy'], ['signals', 'Signals, one copy'], ['recovery', 'Recovery'], ['swings', 'Output-cycle count'],
+    ['rate', 'Makes, all copies'], ['period', 'Window cycle'], ['wakeups', 'Wakeups, one copy'], ['signals', 'Signals, one copy'], ['recovery', 'Recovery'], ['swings', 'Swings per output cycle'],
 ];
 
 const STATUS_PILL = {
@@ -160,7 +160,7 @@ function ClockHeader({ a, b, showText, onShowText, onInstall, onDiagnostics, dia
         }}>
             {facts.map(([key, label], i) => <Box key={key} sx={{ px: 1.15, py: 0.45, borderLeft: i ? '1px solid var(--studio-rule)' : undefined, minWidth: 0 }}>
                 <Box data-fact={va[key] !== null ? key : undefined} data-header-swings={key === 'swings' && va[key] !== null ? '' : undefined}>
-                    <Typography component="dt" sx={LABEL}>{label}</Typography>
+                    <Typography component="dt" sx={LABEL}>{key === 'swings' && a.clock.counts === 'destroyed' ? 'Hands per output cycle' : label}</Typography>
                     {va[key] !== null && <Typography component="dd" title={key === 'recovery' ? recoveryDetail(a.clock) : undefined}
                         sx={{ ...VALUE, m: 0, mt: 0.1, ...(key === 'swings' && { fontSize: 12 }) }}>{b && tagOf(a)}{va[key]}</Typography>}
                 </Box>

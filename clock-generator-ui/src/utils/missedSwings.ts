@@ -1,6 +1,7 @@
 import type { MissedSwingCause, MissedSwings, SharedLaneCause } from 'clock-generator/browser';
 import type { InserterNamer } from './inserterNames';
 import { formatNumberText } from './numberText';
+import { swingQuantityText } from './swingCounts';
 
 /**
  * The pictures of the missed swings of a clock that is not stable on a lane its copies share: their words and the marks
@@ -83,10 +84,10 @@ export const MISSED_SWINGS_COPY = {
     copyRow: (copy: number) => `Copy ${figure(copy)}`,
     rowMissed: (missed: number, swings: number) => `${figure(missed)} of ${figure(swings)} missed`,
     laneCaptionTwo: 'Each cell is one window cycle. A grey cell is a window cycle with every swing made.',
-    joinCaptionTwo: (gives: number) => `Each cell is one window cycle of ${figure(gives)} output swings. A marked cell is a window cycle with fewer.`,
+    joinCaptionTwo: (gives: number) => `Each cell is one window cycle of ${swingQuantityText(gives, 'output swing')}. A marked cell is a window cycle with fewer.`,
     laneTip: (windowCycle: number, missed: number, swings: number, cause: MissedSwingCause, copyBefore: number | null) =>
-        `Window cycle ${figure(windowCycle)}: ${figure(missed)} of its ${figure(swings)} ${swings === 1 ? 'swing' : 'swings'} missed. ${CAUSE_WORDS[cause].tip(copyBefore)}`,
-    joinTip: (windowCycle: number, made: number, gives: number) => `Window cycle ${figure(windowCycle)}: ${figure(made)} of its ${figure(gives)} swings made.`,
+        `Window cycle ${figure(windowCycle)}: ${figure(missed)} of its ${swingQuantityText(swings)} missed. ${CAUSE_WORDS[cause].tip(copyBefore)}`,
+    joinTip: (windowCycle: number, made: number, gives: number) => `Window cycle ${figure(windowCycle)}: ${figure(made)} of its ${swingQuantityText(gives)} made.`,
     joinLegend: 'fewer output swings made',
     joinLabel: 'fewer',
     legendCount: (words: string, count: number) => `${words} (${figure(count)})`,

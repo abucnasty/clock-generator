@@ -162,10 +162,9 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
                 </Tooltip>}
             </Box>
 
-            {swings && <Typography component="div" sx={{ fontSize: 11, color: 'var(--studio-quiet)' }} data-rail-swings="">
+            {swings && <Typography component="div" noWrap title={swings} sx={{ fontSize: 11, color: 'var(--studio-quiet)' }} data-rail-swings="">
                 {swings}
             </Typography>}
-            {windows && <Typography component="div" sx={{ fontSize: 11, color: 'var(--studio-quiet)' }}>{windows}</Typography>}
 
             {/* Status and rate on left, wakeups and signals on right */}
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.5, mt: compact ? 0.2 : 0.35, minWidth: 0 }} data-rail-facts="">
