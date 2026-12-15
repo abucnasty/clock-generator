@@ -32,6 +32,7 @@ import { SetpointForm } from './SetpointForm';
 import { TARGET_ITEM_NAME } from '../utils/a11yLabels';
 import { GameNamesContext } from '../hooks/useGameNames';
 import { workerAnswerOf } from '../test/madeBuild';
+import { MessageActionsContext } from '../hooks/useMessages';
 
 const validate = vi.hoisted(() => vi.fn());
 vi.mock('../hooks/useDisplayPreferences', () => ({ useDisplayPreferences: () => ({ scheme: 'dark', setScheme: vi.fn() }) }));
@@ -102,6 +103,57 @@ it('shows the Research profiles item after Copy share link when given its prop, 
     await user.click(screen.getByRole('menuitem', { name: 'Research profiles…' }));
     expect(onOpenResearchProfiles).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('menu')).toBeNull();
+});
+
+it('copies the exact configuration file text and confirms the copy', async () => {
+    const blobs: Blob[] = [];
+    class MockURL extends URL {}
+    Object.assign(MockURL, { createObjectURL: (blob: Blob) => { blobs.push(blob); return 'blob:saved'; }, revokeObjectURL: vi.fn() });
+    vi.stubGlobal('URL', MockURL);
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    const notify = vi.fn(() => 1);
+    props = { ...props, config: { setpoint: { item: 'iron-plate', items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [], chests: [] } as never };
+    render(<MessageActionsContext.Provider value={{ notify, dismiss: vi.fn(), announceMessage: vi.fn(), announce: vi.fn() }}>
+        <ConfigImportExport {...props} />
+    </MessageActionsContext.Provider>);
+    try {
+        await user.click(screen.getByRole('button', { name: 'More options' }));
+        const names = screen.getAllByRole('menuitem').map(item => item.textContent);
+        expect(names.indexOf('Copy configuration')).toBe(names.indexOf('Save configuration file') + 1);
+        await user.click(screen.getByRole('menuitem', { name: 'Copy configuration' }));
+
+        expect(writeText).toHaveBeenCalledTimes(1);
+        expect(notify).toHaveBeenCalledWith({ severity: 'success', text: 'Configuration copied.' });
+
+        await user.click(screen.getByRole('button', { name: 'More options' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Save configuration file' }));
+        const savedText = await blobs[0].text();
+        expect(writeText).toHaveBeenCalledWith(savedText);
+    } finally {
+        vi.unstubAllGlobals();
+        anchorClick.mockRestore();
+        writeText.mockRestore();
+    }
+});
+
+it('shows a plain error when copying the configuration fails', async () => {
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
+    const notify = vi.fn(() => 1);
+    props = { ...props, config: { setpoint: { item: 'iron-plate', items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [], chests: [] } as never };
+    const user = userEvent.setup();
+    render(<MessageActionsContext.Provider value={{ notify, dismiss: vi.fn(), announceMessage: vi.fn(), announce: vi.fn() }}>
+        <ConfigImportExport {...props} />
+    </MessageActionsContext.Provider>);
+    try {
+        await user.click(screen.getByRole('button', { name: 'More options' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Copy configuration' }));
+        await act(async () => { await Promise.resolve(); });
+        expect(notify).toHaveBeenCalledWith({ severity: 'error', text: 'Could not copy the configuration. Check your clipboard permissions and try again.' });
+    } finally {
+        writeText.mockRestore();
+    }
 });
 
 // ---------------------------------------------------------------- a pasted blueprint

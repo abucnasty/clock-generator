@@ -12,6 +12,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ## [Unreleased]
 
 ### Added
+- ui: copy configuration files from More options
 - ui: scrub Flow replay by tick, compare two clocks on shared timelines, edit beside the layout
 - generation: set a fluid or molten metal rate, or a lava foundry's stone, as the setpoint
 - generation: offer clocks with timed outputs and supply inserters when other clocks fall short
