@@ -1,6 +1,5 @@
 import { ItemMap, sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
-import type { Config } from "../../config";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { LaneCapacityError, SharedLaneSupplyError } from "../../config/errors";
 import { OpenRange } from "../../data-types";
