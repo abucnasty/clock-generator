@@ -66,7 +66,7 @@ import { ConfigFlowDiagram } from './components/ConfigFlowDiagram';
 import { BuildPanel, type BuildSection, type BuildView } from './components/BuildPanel';
 import { VISUALLY_HIDDEN } from './utils/visuallyHidden';
 import { LayoutView } from './components/LayoutView';
-import { FactorioIcon } from './components/FactorioIcon';
+import { ItemIcon } from './components/ItemIcon';
 import { formatNumberText } from './utils/numberText';
 import { advancedSetCount } from './utils/advancedSummary';
 import { ChangelogDialog } from './components/ChangelogDialog';
@@ -1211,7 +1211,7 @@ function App() {
         ? formatNumberText(config.setpoint.items_per_second)
         : rateText(config.setpoint.items_per_second);
     const setpointSummary = config.setpoint.item ? <>
-        <FactorioIcon name={config.setpoint.item} size={16} alt="" />
+        <ItemIcon item={config.setpoint.item} size={16} alt="" titled />
         <Box component="span" sx={VISUALLY_HIDDEN}>{itemName(gameNames, config.setpoint.item)} </Box>
         <Typography component="span" sx={{ fontSize: 12.5, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--studio-title)' }}>
             {targetRate}{fluidSetpoint ? ' fluid/s' : '/s'}

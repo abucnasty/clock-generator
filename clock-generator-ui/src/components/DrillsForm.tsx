@@ -21,8 +21,9 @@ import { PanelSection } from './Panel';
 import { ItemPickerField } from './ItemPickerField';
 import { MINED_NO_QUALITY } from '../utils/minedItems';
 import { SortableList } from './SortableList';
-import { entityLabel, nameInSentence, settingsSlotId } from '../utils/entityLabel';
+import { entityLabel, settingsSlotId } from '../utils/entityLabel';
 import { BUTTON_NAMES, SELECT_NAMES } from '../utils/a11yLabels';
+import { GameName } from './GameName';
 import { useGameNames } from '../hooks/useGameNames';
 import { DRILL_TYPES, entityTypeLabel } from './entityTypes';
 import { EntityTypeField } from './EntityFields';
@@ -86,12 +87,12 @@ function DrillRow({ drill, index, count, minedItemNames, build, getRecipeInfo, o
                 {outputTransfer?.results.some(result => result.coverage === 'missing') && <Button color="warning" size="small" onClick={() => openTab('Output Routes')}>Output needs a route</Button>}
                 {!outputTransfersLoading && (!outputTransfer || outputTransfer.status === 'unavailable') && <Button color="inherit" size="small" onClick={() => openTab('Output Routes')}>Output routes unavailable</Button>}
             </Box>} tabs={[
-                { label: 'Input Routes', content: <Typography variant="body2">This drill mines {(drill.mined_item_name && nameInSentence(itemLabel(drill.mined_item_name))) || 'its selected resource'} from the resource patch. No item input connections are configured.</Typography> },
+                { label: 'Input Routes', content: <Typography variant="body2">This drill mines {drill.mined_item_name ? <GameName id={drill.mined_item_name} iconSize={16} inSentence /> : 'its selected resource'} from the resource patch. No item input connections are configured.</Typography> },
                 { label: 'Output Routes', content: <OutputTransferPanel summary={outputTransfer} chests={build.chests} inserters={build.inserters} belts={build.belts}
                     fallbackItems={drill.mined_item_name ? [drill.mined_item_name] : []} loading={outputTransfersLoading} /> },
                 { label: 'Machine Facts', content: <Box>
                     <Typography variant="body2">Drill type: {itemLabel(drill.type)}</Typography>
-                    <Typography variant="body2">Mined resource: {drill.mined_item_name === null ? 'Not selected' : itemLabel(drill.mined_item_name)}</Typography>
+                    <Typography variant="body2">Mined resource: {drill.mined_item_name === null ? 'Not selected' : <GameName id={drill.mined_item_name} iconSize={16} />}</Typography>
                     <Typography variant="body2">Mining speed bonus: {formatNumberText(speedBonusPercent(drill.speed_bonus))}%</Typography>
                     <Typography variant="body2">Productivity: {formatNumberText(drill.productivity)}%</Typography>
                 </Box> },

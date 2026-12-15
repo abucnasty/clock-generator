@@ -16,7 +16,7 @@ interface FactorioIconProps {
     titled?: boolean;
     /** The name is a recipe's: some, like filling a barrel, have a picture apart from the item of that name */
     recipe?: boolean;
-    /** For ItemIcon: add the pip to the sprite when it loads. */
+    /** For ItemIcon: add the quality pip to the sprite or fallback. */
     withQuality?: boolean;
     /** Shown in place of the picture when the item has no icon; nothing by default */
     fallback?: React.ReactNode;
@@ -40,7 +40,14 @@ export function FactorioIcon({ name, size = 24, alt, titled = false, recipe = fa
             aria-hidden={alt === '' ? true : undefined} sx={{ width: size, height: size, flexShrink: 0 }} />;
     }
     const iconPath = factorioIconPath(prototype, recipe);
-    if (iconPath === null || failedPath === iconPath) return <>{fallback}</>;
+    const quality = withQuality && isItemRef(name) && name.quality !== 'normal' ? name.quality : undefined;
+    if (iconPath === null || failedPath === iconPath) {
+        if (quality === undefined) return <>{fallback}</>;
+        return <WithQuality size={size} quality={quality}>
+            <Box component="span" role={alt === '' ? undefined : 'img'} aria-label={alt === '' ? undefined : alt ?? label}
+                title={titled ? nameWithId(label, prototype) : undefined}>{fallback}</Box>
+        </WithQuality>;
+    }
 
     const sprite = (
         <Box
@@ -60,6 +67,6 @@ export function FactorioIcon({ name, size = 24, alt, titled = false, recipe = fa
         />
     );
     return withQuality && isItemRef(name)
-        ? <WithQuality size={size} quality={name.quality === 'normal' ? undefined : name.quality}>{sprite}</WithQuality>
+        ? <WithQuality size={size} quality={quality}>{sprite}</WithQuality>
         : sprite;
 }

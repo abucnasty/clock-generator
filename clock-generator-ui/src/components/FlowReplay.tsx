@@ -1,9 +1,8 @@
-import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
-import { isItemRef } from 'clock-generator/light';
+import { isItemRef, type ItemRef } from 'clock-generator/light';
 import { Box, Button, Checkbox, FormControlLabel, LinearProgress, Typography } from '@mui/material';
 import { Pause, PlayArrow, SkipNext, SkipPrevious } from '@mui/icons-material';
 import { useTheme } from '@mui/material/styles';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Controls, ReactFlow, ReactFlowProvider, useReactFlow, useStore, type Node, type NodeProps, type EdgeMarker, type Viewport } from '@xyflow/react';
 import type { Config, TimelineEvent, TimelineRecording } from 'clock-generator/browser';
 import { buildFlowGraph, type EntityNodeData, type InserterNodeData, type DrillNodeData, ENTITY_NODE_WIDTH, INSERTER_NODE_WIDTH, INSERTER_NODE_CHIP_WIDTH, DRILL_NODE_WIDTH } from '../utils/buildFlowGraph';
@@ -20,6 +19,7 @@ import { themeTokens } from '../theme/runtimeTokens';
 import { useMeasuredFlowNodes } from '../hooks/useMeasuredFlowNodes';
 import { useGameNames } from '../hooks/useGameNames';
 import { formatNumberText } from '../utils/numberText';
+import { GameName } from './GameName';
 import { FactorioIcon } from './FactorioIcon';
 import { ItemIcon } from './ItemIcon';
 import { InserterChipIcon } from './NoteLine';
@@ -55,8 +55,6 @@ function ReplayNode({ data }: NodeProps<Node<ReplayData>>) {
     const role = entity?.entityType === 'belt' ? 'blue' : entity?.entityType === 'chest' ? 'green' : 'orange';
     const color = ins ? tokens.control.border : tokens.role[role].main;
     const snapshot = data.snapshot;
-    const heldItem = snapshot.handItem;
-    const handLabel = (item: string) => `Holding ${number(snapshot.hand ?? 0)} ${nameInSentence(item)}`;
     const stateStyle = snapshot.state ? timelineStateStyle(snapshot.state) : null;
     const width = ins ? ins.enableChip ? INSERTER_NODE_CHIP_WIDTH : INSERTER_NODE_WIDTH : drill ? DRILL_NODE_WIDTH : ENTITY_NODE_WIDTH;
     if (compact) {
@@ -81,7 +79,10 @@ function ReplayNode({ data }: NodeProps<Node<ReplayData>>) {
                 <Typography variant="subtitle2" sx={{ fontSize: 13, whiteSpace: 'nowrap', color: ins ? tokens.text.primary : flowNodeTitleColor(tokens, role) }}>{label}</Typography>
             </Box>
             <Typography variant="caption" noWrap component="div" sx={{ height: 15, lineHeight: 1.25 }}>
-                {entity?.machineParams?.recipe ? recipeLabel(entity.machineParams.recipe) : entity?.sublabel ?? entity?.filterIcons?.map(itemLabel).join(', ') ?? (drill?.minedItem ? itemLabel(drill.minedItem) : 'Recorded swings')}
+                {entity?.machineParams?.recipe ? recipeLabel(entity.machineParams.recipe)
+                    : entity?.sublabel ?? (entity?.filterIcons ? entity.filterIcons.map((item, index) => <Fragment key={index}>
+                        {index > 0 && ', '}<GameName id={item} iconSize={13} />
+                    </Fragment>) : drill?.minedItem ? <GameName id={drill.minedItem} iconSize={13} /> : 'Recorded swings')}
             </Typography>
             <Box sx={{ display: 'flex', alignItems: 'start', gap: 0.5, height: 30 }}>
                 {stateStyle && <Box aria-hidden sx={{ width: 12, height: 12, mt: 0.5, flexShrink: 0, border: `1px solid ${tokens.control.border}`, ...timingPaint(stateStyle) }} />}
@@ -95,15 +96,12 @@ function ReplayNode({ data }: NodeProps<Node<ReplayData>>) {
                 '& img': { flexShrink: 0 },
                 '& .MuiTypography-root': { minWidth: 0, lineHeight: 1.25, display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2, overflow: 'hidden', overflowWrap: 'anywhere' },
             }}>
-                {ins ? <>{heldItem && <ItemIcon item={heldItem} size={20} alt="" />}
-                    <Typography variant="caption" title={snapshot.hand ? handLabel(heldItem ? itemLabel(heldItem) : 'items') : undefined}>
-                        {snapshot.hand && heldItem && heldItem.quality !== 'normal' ? <>
-                            <span aria-hidden>{handLabel(itemLabel(heldItem.name))}</span>
-                            <Box component="span" sx={VISUALLY_HIDDEN}>{handLabel(itemLabel(heldItem))}</Box>
-                        </> : snapshot.hand ? handLabel(heldItem ? itemLabel(heldItem) : 'items') : 'Empty hand'}
-                    </Typography></>
-                    : snapshot.produced !== undefined ? <Typography variant="caption">{number(snapshot.produced)} made since tick 0</Typography>
-                    : <Typography variant="caption">{snapshot.inventory.slice(0, 2).map(stock => `${isItemRef(stock.value) ? itemLabel(stock.value) : stock.value} ${stock.item ? itemLabel(stock.item) : stock.unit}`).join(' · ')}</Typography>}
+                {ins ? <Typography variant="caption">
+                    <HoldingLabel hand={snapshot.hand} item={snapshot.handItem} />
+                </Typography> : snapshot.produced !== undefined ? <Typography variant="caption">{number(snapshot.produced)} made since tick 0</Typography>
+                    : <Typography variant="caption">{snapshot.inventory.slice(0, 2).map((stock, index) => <Fragment key={index}>
+                        {index > 0 && ' · '}<StockLabel stock={stock} />
+                    </Fragment>)}</Typography>}
             </Box>
             <Typography variant="caption" component="div" title={data.effects.map(effect => `${effect.kind}: ${number(effect.amount)} ${effect.item ? nameInSentence(itemLabel(effect.item)) : 'items'}`).join('; ')} sx={{ fontWeight: 700, lineHeight: 1.2, height: 18, display: 'flex', alignItems: 'start', overflow: 'hidden' }}>
                 {data.effects.length ? data.effects.slice(0, 2).map((effect, index) => <Box component="span" key={index} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, mr: 0.5 }}>{effect.item && <ItemIcon item={effect.item} size={14} titled />}{`${effect.kind === 'produce' ? '+' : effect.kind === 'pickup' ? '↑' : '↓'}${number(effect.amount)}`}</Box>) : ' '}
@@ -112,6 +110,16 @@ function ReplayNode({ data }: NodeProps<Node<ReplayData>>) {
         <FlowNodeHandles data={data} />
     </>;
 }
+function HoldingLabel({ hand, item }: { hand: number | undefined; item: ItemRef | null }) {
+    if (!hand) return 'Empty hand';
+    return <>Holding {number(hand)} {item ? <GameName id={item} iconSize={16} inSentence /> : 'items'}</>;
+}
+
+function StockLabel({ stock }: { stock: FlowReplaySnapshot['inventory'][number] }) {
+    return <>{isItemRef(stock.value) ? <GameName id={stock.value} iconSize={13} /> : stock.value}{' '}
+        {stock.item ? <GameName id={stock.item} iconSize={stock.item.quality === 'normal' ? undefined : 13} /> : stock.unit}</>;
+}
+
 const nodeTypes = { entityNode: ReplayNode, inserterNode: ReplayNode, drillNode: ReplayNode };
 
 interface FlowReplayProps {
@@ -313,12 +321,12 @@ function ReplayContent({ config, recording, tick, inspection, cycleTicks, onTick
                 detailId.replace(':', ' ').replace(/^./, c => c.toUpperCase()),
                 detail.state && timelineStateLabel(detail.state),
                 detail.enabled !== undefined && (detail.enabled ? 'Circuit enabled' : 'Circuit disabled'),
-                detail.hand !== undefined && (detail.hand ? `Holding ${number(detail.hand)} ${detail.handItem ? nameInSentence(itemLabel(detail.handItem)) : 'items'}` : 'Empty hand'),
+                detail.hand !== undefined && <HoldingLabel hand={detail.hand} item={detail.handItem} />,
                 detail.craft !== undefined && `Craft ${number(detail.craft)}%`,
                 detail.produced !== undefined && `${number(detail.produced)} made`,
                 detailId.startsWith('belt:') && 'Belt contents not recorded',
-                ...detail.inventory.slice(0, 2).map(stock => `${isItemRef(stock.value) ? itemLabel(stock.value) : stock.value} ${stock.item ? itemLabel(stock.item) : stock.unit}`),
-            ].filter(Boolean).join(' · ') : 'Select an entity to inspect this tick · Zoom for full labels'}
+                ...detail.inventory.slice(0, 2).map(stock => <StockLabel stock={stock} />),
+            ].filter(Boolean).map((part, index) => <Fragment key={index}>{index > 0 && ' · '}{part}</Fragment>) : 'Select an entity to inspect this tick · Zoom for full labels'}
         </Box>
         {sharedTransport && legendOpen && <AppDialog title="Flow legend" closeButton onClose={() => setLegendOpen(false)}>
             <Typography sx={{ mb: 1 }}>I · Inserter · M · Machine · B · Belt · C · Chest · D · Drill</Typography>

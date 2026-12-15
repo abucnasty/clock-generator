@@ -198,7 +198,7 @@ function Legend({ unitOutline, partTints = null, layout, regions, belts, combina
  * the diagram's edit dialog, and the view itself changes nothing.
  */
 export function LayoutView({ machines, inserters, belts, chests, drills, notClocked, groundInserters, orbits, selection, onSelectionChange, install = null, height = 640, zoomSlot, laneEditor = null, unitOutline = null, partTints = null, box, taken = null, edit, playback = null }: LayoutViewProps) {
-    const { recipeLabel, itemLabel } = useGameNames();
+    const { recipeLabel } = useGameNames();
     const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests, notClocked, groundInserters }, tileSizeOf), [machines, drills, inserters, belts, chests, notClocked, groundInserters]);
     const tints = useMemo(() => unitOutline ?? regionTintsOf(orbits), [orbits, unitOutline]);
     // the fill is the part's where parts are given, else the tints' own
@@ -229,9 +229,9 @@ export function LayoutView({ machines, inserters, belts, chests, drills, notCloc
         ...machines.map(machine => [`machine:${machine.id}`, { title: entityLabel('machine', machine.id), id: machine.id, icon: machine.recipe, recipe: true,
             corner: machineIconName(machine), detail: machine.recipe ? recipeLabel(machine.recipe) : undefined }] as const),
         ...drills.map(drill => [`drill:${drill.id}`, { title: entityLabel('drill', drill.id), id: drill.id, icon: drill.mined_item_name ?? undefined,
-            corner: drill.type, detail: drill.mined_item_name === null ? undefined : itemLabel(drill.mined_item_name) }] as const),
+            corner: drill.type }] as const),
         ...chests.map(chest => [`chest:${chest.id}`, { title: chestLabel(chest), id: chest.id, icon: chestTypeIcon(chest.type) }] as const),
-    ]), [machines, drills, chests, recipeLabel, itemLabel]);
+    ]), [machines, drills, chests, recipeLabel]);
 
     // the lane editor: the selected belt's tile that its editor stands beside
     const [anchor, setAnchor] = useState<SVGGElement | null>(null);

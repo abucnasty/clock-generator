@@ -4,6 +4,7 @@ import { useId, useState } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
 import type { BeltFormData, InserterFormData } from '../hooks/useConfigForm';
 import { nearLaneItems, withNearLane } from '../utils/nearLane';
+import { GameName } from './GameName';
 import { ItemIcon } from './ItemIcon';
 import { SelectField } from './SelectField';
 
@@ -37,7 +38,7 @@ function LaneText({ lane, item }: { lane: number; item: ItemRef }) {
             <Box component="span" aria-hidden sx={{ display: 'flex', flexShrink: 0 }}>
                 <ItemIcon item={item} size={18} alt="" />
             </Box>
-            <Box component="span" title={text} sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{text}</Box>
+            <Box component="span" title={text} sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Lane {lane}: <GameName id={item} withQualityPip /></Box>
         </Box>
     );
 }

@@ -78,9 +78,9 @@ export function MachineProductionSummary({ facts, targetRate, atTarget = false }
 }
 
 function CountedIcon({ name, quantity }: { name: ItemRef; quantity: string }) {
-    return <Box component="span" aria-hidden sx={{ display: 'inline-grid', minWidth: 28, height: 34, justifyItems: 'center' }}>
+    return <Box component="span" aria-hidden sx={{ display: 'inline-grid', minWidth: 28, height: 42, justifyItems: 'center' }}>
         <Box component="span" sx={{ gridArea: '1 / 1', alignSelf: 'start', display: 'flex' }}>
-            <ItemIcon item={name} size={20} alt="" />
+            <ItemIcon item={name} size={28} alt="" />
         </Box>
         <Typography component="span" sx={{ gridArea: '1 / 1', alignSelf: 'end', zIndex: 1, color: '#fff', fontSize: 11, fontWeight: 700, lineHeight: '13px', whiteSpace: 'nowrap', bgcolor: '#1a1a1a', px: '2px', borderRadius: '3px' }}>
             {quantity}

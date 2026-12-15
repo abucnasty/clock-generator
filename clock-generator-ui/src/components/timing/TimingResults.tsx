@@ -27,7 +27,8 @@ import { TickScrubberRuler } from '../TickScrubberRuler';
 import { AppDialog } from '../AppDialog';
 import { ClockDiagnostics } from '../ClockDiagnostics';
 import { ClockStatusMark } from '../ClockStatusMark';
-import { FactorioIcon } from '../FactorioIcon';
+import { GameName } from '../GameName';
+import { ItemIcon } from '../ItemIcon';
 import { ClockRail } from './ClockRail';
 import { LayoutDock } from './LayoutDock';
 import { FlowReplay } from '../FlowReplay';
@@ -366,8 +367,13 @@ export function TimingResults(props: TimingResultsProps) {
     const windowsView = view === 'windows' || view === 'cycles';
     const split = windowsView && allRows.some(row => row.bars.some(bar => bar.idle));
     const unrecorded = (view === 'activity' || view === 'transfers') && allRows.some(row => row.recordedEnd !== undefined && row.recordedEnd < domain.end);
-    const item = (key: string, style: ItemChartStyle, label: string, icon?: ItemRef) => <Box component="li" key={key} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.45 }}>
-        {swatch('none', timingPaint(style))}{icon && <FactorioIcon name={icon} size={13} alt="" />}<Typography variant="caption" sx={{ color: 'var(--studio-label)', fontSize: 11.5 }}>{label}</Typography></Box>;
+    const item = (key: string, style: ItemChartStyle, label: string | ItemRef) => <Box component="li" key={key} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.45 }}>
+        {swatch('none', timingPaint(style))}
+        {isItemRef(label) && <ItemIcon item={label} size={13} alt="" />}
+        <Typography variant="caption" sx={{ color: 'var(--studio-label)', fontSize: 11.5 }}>
+            {isItemRef(label) ? <GameName id={label} withQualityPip /> : label}
+        </Typography>
+    </Box>;
     const sample = shownItems[0]?.[1];
     const legend = <Box component="ul" aria-label={view === 'activity' ? 'State legend' : 'Item legend'} sx={{
         listStyle: 'none', m: 0, px: 1.15, py: 0.4, bgcolor: 'var(--studio-ruler)', borderBottom: '1px solid var(--studio-rule)',
@@ -377,7 +383,7 @@ export function TimingResults(props: TimingResultsProps) {
             ? [...new Set([...(recA?.entities ?? []), ...(recB?.entities ?? [])].filter(entity => entity.type === 'inserter' || entity.type === 'machine' || entity.type === 'drill').flatMap(entity => entity.signals.find(signal => signal.id === 'state')?.values.filter((value): value is string => !isItemRef(value) && typeof value === 'string') ?? []))].map(state =>
                 item(state, timelineStateStyle(state), timelineStateLabel(state)))
             : <>
-                {shownItems.map(([ref, style], index) => item(`item-${index}`, style, itemLabel(ref), ref))}
+                {shownItems.map(([ref, style], index) => item(`item-${index}`, style, ref))}
                 {windowsView && sample && <Box component="li" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.45 }} data-legend-enabled="">
                     {swatch('none', timingPaint(sample))}{split && swatch('none', timingPaint(sample, true))}
                     <Typography variant="caption" sx={{ color: 'var(--studio-quiet)', fontSize: 11.5 }}>
@@ -428,7 +434,11 @@ export function TimingResults(props: TimingResultsProps) {
                 <ButtonBase title={`${group.title} · Inserters ${rangesText(group.rows.map(row => row.number))}`} onMouseEnter={point} onFocus={point} onMouseLeave={() => setHover(null)} onBlur={() => setHover(null)} data-flow-group=""
                     sx={{ px: 0.75, py: 0.25, bgcolor: 'var(--studio-group)', border: 1, borderColor: pointed ? HOVER : 'var(--studio-control)', borderRadius: '4px', gap: 0.5, '&:focus-visible': { outline: `2px solid ${HOVER}` },
                         [down]: { maxWidth: '100%', flexWrap: 'wrap', justifyContent: 'flex-start', textAlign: 'left' } }}>
-                    <Typography variant="body2" sx={{ fontWeight: 700, fontSize: 12, whiteSpace: 'nowrap', [down]: { whiteSpace: 'normal' } }}>{group.title}</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 700, fontSize: 12, whiteSpace: 'nowrap', [down]: { whiteSpace: 'normal' } }}>
+                        {groupBy === 'item' && group.items.length ? group.items.map((item, index) => <span key={index}>
+                            {index > 0 && ' + '}<GameName id={item} iconSize={15} />
+                        </span>) : group.title}
+                    </Typography>
                     <Typography variant="caption" sx={{ display: B ? 'none' : 'inline', color: 'var(--studio-quiet)', fontFamily: MONO, fontSize: 11, whiteSpace: 'nowrap', [down]: { whiteSpace: 'normal' } }}>{spansText(group.rows.flatMap(row => row.note ? [] : row.bars), 2) || group.rows[0]?.note?.toLowerCase()} · {group.rows.length === 1 ? 'Inserter' : 'Inserters'} {rangesText(group.rows.map(row => row.number))}</Typography>
                 </ButtonBase>
             </Box>;

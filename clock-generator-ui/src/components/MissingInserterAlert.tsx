@@ -1,4 +1,4 @@
-import { isItemRef, sameItem, type ItemRef } from 'clock-generator/light';
+import { sameItem, type ItemRef } from 'clock-generator/light';
 import { Alert, AlertTitle, Box, Button, Menu, MenuItem, Stack, Typography } from '@mui/material';
 import { memo, useId, useMemo, useState } from 'react';
 import type { InserterCoverageIssue, InserterFixOption, OutputTransferSummary } from 'clock-generator/browser';
@@ -9,7 +9,7 @@ import { chestLabel, entityLabel, nameInSentence } from '../utils/entityLabel';
 import { coverageIssueElementId } from '../utils/firstProblem';
 import { entitySelectorDetail } from '../utils/entitySelector';
 import { EntityBadge } from './EntityBadge';
-import { FactorioIcon } from './FactorioIcon';
+import { ItemIcon } from './ItemIcon';
 import { GameName } from './GameName';
 import { entityOptionsOf, findOption, type EntityOption } from '../utils/inserterOptions';
 import { RouteBadge, ContentIcons } from './RouteIdentity';
@@ -63,7 +63,7 @@ function repairLabel({ issue, fix }: Repair): string {
 }
 
 const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, fixUnavailable, focusTargets = true, options, chests = [], belts, inserters = [], outputTransfers, onEnableRemoval }: Props & { options: EntityOption[] }) {
-    const { itemLabel } = useGameNames();
+    const { itemLabel, plainItemLabel } = useGameNames();
     const [menu, setMenu] = useState<{ anchor: HTMLElement; choices: Repair[]; label: string; includeReceiverRepairs: boolean } | null>(null);
     const menuId = useId();
     const choices = useMemo(() => {
@@ -104,7 +104,7 @@ const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, 
         const endpoint = endpointOf(repair);
         if (!endpoint) return repairLabel(repair);
         const label = endpoint.type === 'belt' ? endpoint.label
-            : entitySelectorDetail(endpoint, item => itemLabel(isItemRef(item) ? item.name : item)) ?? endpoint.label;
+            : entitySelectorDetail(endpoint, plainItemLabel) ?? endpoint.label;
         return <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
             <Typography component="span" variant="body2" sx={{ flexShrink: 0 }}>Connect {input ? 'from' : 'to'}</Typography>
             <RouteBadge option={endpoint} />
@@ -123,8 +123,8 @@ const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, 
             <Typography variant="caption" sx={{ color: 'text.secondary' }}>{input ? 'In' : 'Out'}</Typography>
             {issues.map(issue => <Box key={coverageIssueElementId(issue)} id={focusTargets ? coverageIssueElementId(issue) : undefined} tabIndex={focusTargets ? -1 : undefined}
                 sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, minWidth: 0, '&:focus': { outline: '2px solid', outlineColor: 'error.main', outlineOffset: 2 } }}>
-                <FactorioIcon name={issue.item_name} size={20} alt="" />
-                <Typography variant="body2"><GameName id={issue.item_name} /></Typography>
+                <ItemIcon item={issue.item_name} size={20} alt="" />
+                <Typography variant="body2"><GameName id={issue.item_name} withQualityPip /></Typography>
                 {issue.is_fuel && <Typography variant="caption">(fuel)</Typography>}
             </Box>)}
         </Box>

@@ -87,7 +87,6 @@ export function ProductPicker({ pasted, answers, onAnswer, requested, onSelect, 
     withinSection?: boolean;
     onSelect: (item: ItemRef | null) => void;
 }) {
-    const { itemLabel } = useGameNames();
     const heading = withinSection ? 'Product to clock' : 'Section to clock';
     const selected = sameItem(pasted.selection?.product, requested) ? requested : null;
     const selectedIndex = pasted.products?.findIndex(product => sameItem(product.item, selected)) ?? -1;
@@ -97,12 +96,16 @@ export function ProductPicker({ pasted, answers, onAnswer, requested, onSelect, 
         <RadioGroup aria-label={heading} value={selectedIndex} onChange={(_, value) => onSelect(pasted.products?.[Number(value)]?.item ?? null)}>
             {pasted.products?.map((product, index) => <FormControlLabel key={index} value={index} control={<Radio size="small" />}
                 disabled={product.unavailable !== undefined}
-                label={<span><Swatch part={index + 1} />{itemLabel(product.item)}
+                label={<Box component="span" sx={{ display: 'inline-flex', gap: 0.5, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <Swatch part={index + 1} /><ItemIcon item={product.item} size={20} alt="" />
+                    <GameName id={product.item} withQualityPip />
                     {product.unavailable !== undefined && <Typography component="span" variant="caption" sx={{ ml: 1 }}>{PRODUCT_UNAVAILABLE[product.unavailable]}</Typography>}
-                </span>} />)}
+                </Box>} />)}
         </RadioGroup>
         {requested !== null && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            {selected !== null && <Typography variant="body2" role="status" data-part-status="">Selected product: {itemLabel(selected)}.</Typography>}
+            {selected !== null && <Typography variant="body2" role="status" data-part-status="" sx={{ display: 'inline-flex', gap: 0.5, alignItems: 'center' }}>
+                Selected product: <ItemIcon item={selected} size={20} alt="" /><span><GameName id={selected} withQualityPip />.</span>
+            </Typography>}
             <Button size="small" onClick={() => onSelect(null)}>{withinSection ? 'Clear product selection' : 'Clear selection'}</Button>
         </Box>}
         {selected !== null && <CutLanes lanes={pasted.selection?.lanes ?? []} questions={pasted.questions} answers={answers} onAnswer={onAnswer} />}

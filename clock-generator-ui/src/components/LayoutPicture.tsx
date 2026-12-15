@@ -218,8 +218,11 @@ function SvgIcon({ name, recipe = false, x, y, size, fallback = null }: {
 }) {
     const [failedPath, setFailedPath] = useState<string | null>(null);
     const iconPath = name === undefined ? null : factorioIconPath(name, recipe);
-    if (iconPath === null || failedPath === iconPath) return <>{fallback}</>;
     const quality = !recipe && isItemRef(name) && name.quality !== 'normal' ? name.quality : undefined;
+    if (iconPath === null || failedPath === iconPath) return <>
+        {fallback}
+        {quality !== undefined && <WithQuality quality={quality} size={size} svgPosition={{ x, y }}>{null}</WithQuality>}
+    </>;
     const sprite = (
         <image
             key={iconPath}
@@ -237,6 +240,8 @@ function SvgIcon({ name, recipe = false, x, y, size, fallback = null }: {
 }
 
 function BoxLabel({ box, name }: { box: LayoutBox; name: BoxName }) {
+    const { plainItemLabel } = useGameNames();
+    const detail = isItemRef(name.icon) ? plainItemLabel(name.icon) : name.detail;
     // a marker has no box of its own: its label is one tile around it
     const small = box.freeFacing || box.unsized;
     const span = small ? 1 : box.width, spanHeight = small ? 1 : box.height;
@@ -254,9 +259,9 @@ function BoxLabel({ box, name }: { box: LayoutBox; name: BoxName }) {
                 x={left + (width - iconSize) / 2}
                 y={top + (height - iconSize) / 2}
                 size={iconSize}
-                fallback={name.detail ? (
+                fallback={detail ? (
                     <text x={left + width / 2} y={top + height / 2} textAnchor="middle" dominantBaseline="central" fontSize={9.5} fill={INK}>
-                        {name.detail}
+                        {detail}
                     </text>
                 ) : null}
             />
@@ -422,6 +427,7 @@ function LayoutPictureComponent({ docked, layout, marks, names, tints, outline =
     const tintOf = (kind: string, id: number) => tints?.of.get(`${kind}:${id}`);
     const marked = (samePlace: readonly unknown[]) => samePlace.length > 0;
     const selected = selection === null || combinators === null ? undefined : combinators.get(`${selection.kind}:${selection.id}`);
+    const { itemLabel } = useGameNames();
     // the editor of a belt is anchored on its first tile
     const anchorTile = lanes?.anchorBelt == null ? undefined : layout.beltTiles.find(tile => tile.beltId === lanes.anchorBelt);
     return (
@@ -435,9 +441,12 @@ function LayoutPictureComponent({ docked, layout, marks, names, tints, outline =
             {layout.boxes.map(box => {
                 const key = `${box.kind}:${box.id}`;
                 const name: BoxName = names.get(key) ?? { title: entityLabel(box.kind, box.id), id: box.id, icon: box.name };
+                const item = isItemRef(name.icon) ? itemLabel(name.icon) : undefined;
+                const detail = item ?? name.detail;
+                const described = item ? [item, description].filter(Boolean).join('. ') : description;
                 return (
-                    <Pickable key={key} label={name.title} description={description} selected={isSelected(box.kind, box.id)} onPick={() => onSelect(box.kind, box.id)} onPoint={point(box.kind, box.id)}>
-                        <title>{name.detail ? `${name.title}: ${name.detail}` : name.title}</title>
+                    <Pickable key={key} label={name.title} description={described} selected={isSelected(box.kind, box.id)} onPick={() => onSelect(box.kind, box.id)} onPoint={point(box.kind, box.id)}>
+                        <title>{detail ? `${name.title}: ${detail}` : name.title}</title>
                         <Footprint box={box} tint={tintOf(box.kind, box.id)} selected={isSelected(box.kind, box.id)} />
                         <BoxLabel box={box} name={name} />
                         {marked(box.samePlace) && <Rect x={box.x} y={box.y} width={Math.min(box.width, 1.2) + 0.2} height={Math.min(box.height, 1.2) + 0.2} fill="none" stroke={WARNING} strokeWidth={2} strokeDasharray="3 2" data-same-place />}

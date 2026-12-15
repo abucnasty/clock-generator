@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { Box, IconButton, Paper, Popper, Typography } from '@mui/material';
 import { Close } from '@mui/icons-material';
-import { useGameNames } from '../hooks/useGameNames';
 import { ANOTHER_ITEM } from '../utils/blueprintPaste';
 import { entityLabel } from '../utils/entityLabel';
 import type { LaneEditor, LaneEditorBelt, LaneEditorLane } from '../utils/layoutLanes';
+import { GameName } from './GameName';
 import { ItemIcon } from './ItemIcon';
 import { ItemPickerField, ItemPickerSuggestions } from './ItemPickerField';
 import { LaneRateField } from './LaneFactFields';
@@ -21,16 +21,15 @@ interface LayoutLanePopoverProps {
 }
 
 function LaneEditorRow({ beltId, lane, marked, editor }: { beltId: number; lane: LaneEditorLane; marked: boolean; editor: LaneEditor }) {
-    const { itemLabel } = useGameNames();
     const { candidates } = lane;
     return (
         <Box data-lane-editor={lane.id} data-marked={marked ? '' : undefined}
             sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mb: 1, p: 0.5, borderRadius: 1, border: '2px solid', borderColor: marked ? 'secondary.main' : 'transparent' }}>
-            <Typography variant="body2" sx={{ fontWeight: 700 }}>Lane {lane.id} ({lane.side} of travel)</Typography>
+            {candidates !== null && <Typography variant="body2" sx={{ fontWeight: 700 }}>Lane {lane.id} ({lane.side} of travel)</Typography>}
             {candidates === null ? (
                 <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
                     {lane.item && <ItemIcon item={lane.item} size={20} alt="" />}
-                    <Typography variant="body2">{lane.item ? itemLabel(lane.item) : 'No item'}</Typography>
+                    <Typography variant="body2">Lane {lane.id}: {lane.item ? <GameName id={lane.item} withQualityPip /> : 'No item'} <Typography component="span" variant="caption">({lane.side} of travel)</Typography></Typography>
                 </Box>
             ) : (
                 <Box sx={{ display: 'flex', gap: 0.25, alignItems: 'center', flexWrap: 'wrap' }}>

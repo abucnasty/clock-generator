@@ -21,8 +21,13 @@ function own(table: Record<string, string>, id: string): string | undefined {
 
 /** The name of an item at its quality. Prototype names are used for entity labels. */
 export function itemName(names: GameNames, item: ItemRef | string): string {
-    const prototypeName = (name: string) => own(names.item, name) ?? name;
-    return isItemRef(item) ? itemLabel(item, prototypeName) : prototypeName(item);
+    return isItemRef(item) ? itemLabel(item, name => plainItemName(names, name)) : plainItemName(names, item);
+}
+
+/** The game name of an item without its quality. */
+export function plainItemName(names: GameNames, item: ItemRef | string): string {
+    const name = isItemRef(item) ? item.name : item;
+    return own(names.item, name) ?? name;
 }
 
 /** The name of a recipe id, else of the item of that id, else the id itself */

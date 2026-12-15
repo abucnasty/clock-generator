@@ -118,7 +118,7 @@ export function InputRoutesPanel({ machineId, build, getRecipeInfo, inputs, tran
         })}
         {unassigned.length > 0 && <Box sx={{ mt: 1 }}><Typography variant="body2" sx={{ fontWeight: 600 }}>Unassigned configured connections</Typography>
             {unassigned.map((route, index) => <Box key={`${route.inserterId}-${index}`} sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
-                <Typography variant="body2" color="text.secondary">{route.item ? `${itemLabel(route.item)} · ` : ''}{route.label}: {route.detail}</Typography>
+                <Typography variant="body2" color="text.secondary">{route.item && <><GameName id={route.item} iconSize={16} /> · </>}{route.label}: {route.detail}</Typography>
                 {route.inserterId !== undefined && onEditInserter && <Button size="small" sx={{ minHeight: 26, p: 0 }} onClick={() => onEditInserter(route.inserterId!)} aria-label={`Edit ${entityLabel('inserter', route.inserterId)}`}><ArrowForward sx={{ fontSize: 14, mr: 0.25 }} />{entityLabel('inserter', route.inserterId)}</Button>}
             </Box>)}</Box>}
     </Box>;

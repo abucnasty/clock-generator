@@ -1,5 +1,4 @@
 import { Autocomplete, Box, TextField, Typography, type SxProps, type Theme } from '@mui/material';
-import { isItemRef, type ItemRef } from 'clock-generator/light';
 import { Check } from '@mui/icons-material';
 import { useState, type ReactNode } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
@@ -20,20 +19,19 @@ export function EntitySelector<T extends EntitySelectorOption>({ options, value,
     namedChoice?: { label: string; selected: boolean; onSelect: () => void };
     sx?: SxProps<Theme>;
 }) {
-    const { itemLabel } = useGameNames();
+    const { itemLabel, plainItemLabel } = useGameNames();
     const [search, setSearch] = useState<string>();
-    const plainItem = (item: ItemRef | string) => itemLabel(isItemRef(item) ? item.name : item);
     const fieldLabel = (option: T, label: typeof itemLabel) => {
         const detail = option.belt ? undefined : entitySelectorDetail(option, label);
         return detail ? `${option.label} - ${detail}` : option.label;
     };
     const title = value ? [fieldLabel(value, itemLabel), value.belt?.lanes.map((lane, i) => `Lane ${i + 1}: ${lane.ingredient ? itemLabel(lane.ingredient) : 'empty'}`).join(' · ')].filter(Boolean).join(' — ') : undefined;
-    const choiceLabel = (option: T | NonNullable<typeof namedChoice>) => 'type' in option ? fieldLabel(option, plainItem) : option.label;
+    const choiceLabel = (option: T | NonNullable<typeof namedChoice>) => 'type' in option ? fieldLabel(option, plainItemLabel) : option.label;
     const choiceKey = (option: T | NonNullable<typeof namedChoice>) => 'type' in option ? entitySelectorKey(option) : 'named-choice';
     return <Autocomplete<T | NonNullable<typeof namedChoice>, false, boolean> id={id} size="small" sx={sx}
         options={namedChoice ? [namedChoice, ...options] : [...options]} value={namedChoice?.selected ? namedChoice : value ?? null} readOnly={readOnly}
         onClose={() => setSearch(undefined)}
-        inputValue={search ?? (namedChoice?.selected ? namedChoice.label : value ? compactValue ? value.label : fieldLabel(value, plainItem) : '')}
+        inputValue={search ?? (namedChoice?.selected ? namedChoice.label : value ? compactValue ? value.label : fieldLabel(value, plainItemLabel) : '')}
         onInputChange={(_, text, reason) => setSearch(reason === 'input' ? text : undefined)}
         onChange={(_, option) => {
             if (option && 'type' in option) onChange(option);
@@ -66,7 +64,7 @@ export function EntitySelector<T extends EntitySelectorOption>({ options, value,
             }
             const disabled = disabledReason?.(option);
             const detail = disabled ?? entitySelectorDetail(option, itemLabel) ?? 'No items';
-            const visibleDetail = disabled ?? entitySelectorDetail(option, plainItem) ?? 'No items';
+            const visibleDetail = disabled ?? entitySelectorDetail(option, plainItemLabel) ?? 'No items';
             return <Box component="li" key={key} {...rest} aria-label={detail === visibleDetail ? undefined : `${option.label} ${detail}`} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <RouteBadge option={option} />
                 <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>

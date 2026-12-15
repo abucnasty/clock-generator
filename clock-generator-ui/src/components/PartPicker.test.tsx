@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { itemRef as fixtureItem } from 'clock-generator/light';
-import { cleanup, within } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { madeBuild, settledMadeBuild, workerAnswerOfEntities } from '../test/madeBuild';
 import { show } from '../test/fixtures';
@@ -192,6 +192,18 @@ describe('the cut lanes in section and product pickers', () => {
     const drill: PastedBlueprint['questions'][number] = {
         key: 'drill-ore:31', kind: 'drill-ore', subject: { label: 'Drill 1', entity_number: 31 }, candidates: ['iron-ore'],
     };
+
+    it('shows the same qualified product with pips in the choices and selected line', () => {
+        const item = fixtureItem('advanced-circuit', 'uncommon');
+        const pasted = { ...unit, products: [{ item, units: [100] }], selection: { ...unit.selection!, product: item } };
+        show(<ProductPicker pasted={pasted} requested={item} answers={{}} onAnswer={vi.fn()} onSelect={vi.fn()} />, { names: NAMES });
+        const choice = screen.getByRole('radio', { name: 'Uncommon advanced circuit' }).closest('label')!;
+        for (const row of [choice, screen.getByRole('status')]) {
+            expect.soft(row.querySelector('img[src$="/badge-uncommon.png"]')).not.toBeNull();
+            expect.soft(within(row).queryByText('Advanced circuit')?.getAttribute('aria-hidden')).toBe('true');
+            expect.soft(within(row).queryByTitle('Uncommon advanced circuit (advanced-circuit)')).not.toBeNull();
+        }
+    });
 
     it('distinguishes unanswered, empty and filled cut lanes in both pickers', () => {
         const cases = [

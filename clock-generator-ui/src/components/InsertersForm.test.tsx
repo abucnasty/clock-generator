@@ -348,6 +348,19 @@ describe("Stack size overrides", () => {
     });
 });
 
+it('shows a plain name and quality pip in the nearest-lane option', async () => {
+    const ore = fixtureItem('copper-ore', 'uncommon');
+    const value = inserter(2, { source: { type: 'belt', id: 1, near_lane: 1 } });
+    const qualifiedBelt = belt(1, { lanes: [{ ingredient: ore, stack_size: 1 }, mixedBelt.lanes[1]] });
+    const { user } = show(<InserterEditor value={value} label="Inserter 2" layout="stacked" machines={[]}
+        inserters={[value]} belts={[qualifiedBelt]} chests={[]} itemNames={['copper-ore']} getRecipeInfo={() => null} onChange={() => {}} />,
+        { names: names({ 'copper-ore': 'Copper ore' }) });
+    await user.click(screen.getByRole('combobox', { name: 'Nearest lane of the belt, Inserter 2' }));
+    const option = screen.getByRole('option', { name: 'Lane 1: Uncommon copper ore' });
+    expect(option.querySelector('img[src$="/badge-uncommon.png"]')).not.toBeNull();
+    expect(within(option).getByText('Copper ore').getAttribute('aria-hidden')).toBe('true');
+});
+
 it('shows qualified belt and chest contents in the Source picker', async () => {
     const ore = fixtureItem('copper-ore', 'uncommon');
     const value = inserter(2, { source: { type: 'chest', id: 1 } });

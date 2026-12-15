@@ -3,6 +3,7 @@ import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, 
 import { Alert, Box, Checkbox, Chip, FormControl, FormControlLabel, FormLabel, Typography } from '@mui/material';
 import type { GroundInserter, ImportEntity, ImportInputs, ImportNote, ImportQuestion, ImportSpeed } from 'clock-generator/browser';
 import { isItemRef, rateText, sameItem, type ItemRef, type SetpointRate } from 'clock-generator/light';
+import { GameName } from './GameName';
 import { useGameNames } from '../hooks/useGameNames';
 import {
     ANOTHER_ITEM, ANSWERED, duplicateNoteText, entitiesByNumber, entityName, FOUND_IN_BLUEPRINT, GROUPED_NOTE, leftOutRows, noteText, NOTES_HEADING, notReadText, numbersUsedText, outsideFeedText, PICK_AN_ITEM, PLEASE_CHECK, productivityText, questionText,
@@ -454,7 +455,7 @@ function QuestionRow({ question, entity, answer, onAnswer, itemNames, marked, op
             <ItemPickerSuggestions options={candidates} value={selected} onChange={onAnswer} />
         </Box>
         {question.suggested_fuel !== undefined && <Typography variant="caption" color="text.secondary">
-            {SUGGESTED_FUEL} · {itemLabel(question.suggested_fuel)}
+            {SUGGESTED_FUEL} · <GameName id={question.suggested_fuel} iconSize={16} />
         </Typography>}
         {/* the question is said once, on the row; the field's own name still says whose it is */}
         <ItemPickerField label={outside === undefined ? ANOTHER_ITEM : PICK_AN_ITEM} inputAriaLabel={text} value={selected} sx={{ width: 240, minWidth: 220 }}

@@ -10,6 +10,7 @@ import { chestLabel, nameInSentence } from '../utils/entityLabel';
 import { FilterItemPicker } from './FilterItemPicker';
 import { FilterSlotTrigger } from './FilterSlotTrigger';
 import { useFilterSlotPicker } from '../hooks/useFilterSlotPicker';
+import { GameName } from './GameName';
 import { ItemIcon } from './ItemIcon';
 import { ItemPickerField } from './ItemPickerField';
 import { themeTokens } from '../theme/runtimeTokens';
@@ -179,7 +180,7 @@ export function ContainerFilterGrid({ chest, itemNames, onChange }: Props) {
         {outside.length > 0 && <Box>
             <Typography variant="body2">Some filters are outside this inventory. Change the quality or remove them.</Typography>
             {outside.map((filter, index) => <Box key={index} sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                <Typography variant="caption">Slot {filter.slot}: {itemLabel(shownSlotFilter(filter))}</Typography>
+                <Typography variant="caption">Slot {filter.slot}: <GameName id={shownSlotFilter(filter)} iconSize={16} /></Typography>
                 <Button size="small" color="inherit" onClick={() => onChange(filters.filter(row => row !== filter))}>Remove filter for slot {filter.slot}</Button>
             </Box>)}
         </Box>}

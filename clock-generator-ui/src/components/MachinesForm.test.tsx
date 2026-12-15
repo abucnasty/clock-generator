@@ -75,7 +75,7 @@ it('displays the current supplied fuel through stock and filter edits on the sam
         fireEvent.click(within(row).getByRole('button', { name: `Entity details for Machine ${id}` }));
     }
     expect(within(inferred).queryByText(/Imported fuel/)).toBeNull();
-    expect(within(explicit).getByText('Imported fuel (read-only): Coal.')).toBeDefined();
+    expect(within(explicit).getByText(/^Imported fuel/).textContent).toBe('Imported fuel (read-only): Coal.');
     for (const row of [inferred, explicit]) fireEvent.click(within(row).getByRole('tab', { name: 'Machine Facts' }));
     const coalAmount = amountPerCraft(explicit);
     expect(coalAmount).toBeTruthy();
