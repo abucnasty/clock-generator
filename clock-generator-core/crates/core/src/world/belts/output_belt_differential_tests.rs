@@ -1,5 +1,9 @@
 use super::*;
 
+fn new_line(length: i64) -> JoinLine {
+    JoinLine { length, feeds: None, end: End::None, side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: vec![], cap: 8 }
+}
+
 pub(super) struct Rng(pub(super) u64);
 
 impl Rng {
@@ -165,4 +169,94 @@ fn computed_movement_matches_the_tick_model() {
             }
         }
     }
+}
+
+/// A non-priority splitter input waits while the other output drains past `back - GAP`.
+#[test]
+fn splitter_gap_boundary_in_a_long_advance() {
+    let mut lines: Vec<JoinLine> = vec![new_line(256), new_line(1000), new_line(256), new_line(256)];
+    lines[0].end = End::Shut;
+    lines[1].end = End::Loader;
+    lines[2].end = End::Shut;
+    lines[3].end = End::Shut;
+    for _ in 0..4 {
+        let mut line = new_line(200);
+        line.splitter_input = Some((0, 0));
+        lines.push(line);
+    }
+    lines[5].splitter_input = Some((0, 1));
+    lines[7].splitter_input = Some((0, 1));
+    for (i, position) in [0, 64, 128, 192].into_iter().enumerate() {
+        lines[0].stacks.push(JoinStack { id: 100 + i as i64, position });
+    }
+    lines[1].stacks.push(JoinStack { id: 200, position: 999 });
+    lines[6].stacks.push(JoinStack { id: 300, position: 0 });
+    let splitters = vec![JoinSplitter {
+        inputs: [[4, 5], [6, 7]], outputs: [[0, 2], [1, 3]], input_priority: 0, output_priority: 0,
+    }];
+    let mut belt = OutputBelt {
+        done: 0, resting: false, next_id: 1, put: vec![], put_cap: 0, order: vec![0, 1, 2, 3, 4, 5, 6, 7], lines, splitters,
+        drops: vec![], ends: Ends { loaders: vec![1], ..Ends::default() }, hands: Default::default(),
+    };
+    let mut oracle = belt.clone();
+    for tick in [2, 3, 40, 100] {
+        belt.advance_to(tick);
+        oracle.advance_tick_oracle(tick);
+        assert_same(&belt, &oracle, 0);
+    }
+
+    // A priority input may wait for a stack near the end of its output even when the
+    // input's natural lane length is longer than the output lane.
+    let mut priority_lines: Vec<JoinLine> = (0..8).map(|_| new_line(200)).collect();
+    priority_lines[0].length = 100;
+    priority_lines[0].end = End::Shut;
+    priority_lines[0].stacks.push(JoinStack { id: 400, position: 64 });
+    priority_lines[1].length = 100;
+    priority_lines[1].end = End::Loader;
+    priority_lines[2].end = End::Shut;
+    priority_lines[3].end = End::Shut;
+    priority_lines[4].length = 64;
+    for input in [4, 5, 6, 7] {
+        priority_lines[input].splitter_input = Some((0, usize::from(input == 5 || input == 7)));
+    }
+    priority_lines[4].stacks.push(JoinStack { id: 401, position: 0 });
+    let mut priority_belt = OutputBelt {
+        done: 0, resting: false, next_id: 1, put: vec![], put_cap: 0, order: vec![0, 1, 2, 3, 4, 5, 6, 7],
+        lines: priority_lines,
+        splitters: vec![JoinSplitter {
+            inputs: [[4, 5], [6, 7]], outputs: [[0, 2], [1, 3]], input_priority: 0, output_priority: 0,
+        }],
+        drops: vec![], ends: Ends { loaders: vec![1], ..Ends::default() }, hands: Default::default(),
+    };
+    let mut priority_oracle = priority_belt.clone();
+    priority_belt.advance_to(3);
+    priority_oracle.advance_tick_oracle(3);
+    assert_same(&priority_belt, &priority_oracle, 1);
+}
+
+#[test]
+fn evidence_first_hold_matches_the_tick_model_during_a_long_advance() {
+    let mut lines = vec![new_line(512), new_line(1000)];
+    lines[0].end = End::Shut;
+    lines[1].side = Some((0, 200));
+    lines[0].senders.push(1);
+    for (i, position) in [0, 64, 128, 192, 256].into_iter().enumerate() {
+        lines[0].stacks.push(JoinStack { id: 100 + i as i64, position });
+    }
+    lines[1].stacks.push(JoinStack { id: 200, position: 0 });
+    let mut belt = OutputBelt {
+        done: 0, resting: false, next_id: 1, put: vec![], put_cap: 1, order: vec![0, 1], lines, splitters: vec![],
+        drops: vec![(0, 1, 640)], ends: Ends { loaders: vec![0], ..Ends::default() }, hands: Default::default(),
+    };
+    belt.hands.add_drop(0, 1);
+    belt.record_evidence(&[(0, 10, 0)]);
+    let mut oracle = belt.clone();
+    assert!(belt.try_place_held(0, 0, 5, 4.0, 4.0));
+    assert!(oracle.try_place_held(0, 0, 5, 4.0, 4.0));
+    for tick in [6, 7, 300, 2000] {
+        belt.advance_to(tick);
+        oracle.advance_tick_oracle(tick);
+        assert_same(&belt, &oracle, 640);
+    }
+    assert!(belt.hands.evidence.as_ref().unwrap().records[0].held.is_some());
 }
