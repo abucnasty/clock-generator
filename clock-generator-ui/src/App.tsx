@@ -18,7 +18,8 @@ import {
 } from '@mui/material';
 import { Abc, Code, FullscreenExit, LocalCafe } from '@mui/icons-material';
 import type { ChestType, Config, InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
-import { fluidSetpointProductOf, modeledFluidProducts, rateText, type SetpointOutput } from 'clock-generator/light';
+import { fluidSetpointProductOf, modeledFluidProducts, rateText, refusalOfPickIn, type SetpointOutput } from 'clock-generator/light';
+import { minedItemNamesOf } from './utils/minedItems';
 import { useSimulationWorker } from './hooks/useSimulationWorker';
 import { useStartupTimeout } from './hooks/useStartupTimeout';
 import { useConfigForm, type BuildMutationSnapshot } from './hooks/useConfigForm';
@@ -118,7 +119,7 @@ import {
     LOADED_OTHER_TAB_MESSAGE,
     NEW_BUILD_ANNOUNCEMENT,
     openedBuildAnnouncement,
-    recipeTitle,
+    itemTitle,
     renamedAnnouncement,
     renameBuild,
     UNTITLED_BUILD,
@@ -265,7 +266,7 @@ function App() {
     const handleBuildByHand = useCallback(() => {
         // the card goes first: focus then moves to the recipe, which takes its place at the top
         flushSync(() => buildByHand());
-        focusProblemTarget({ kind: 'target-recipe' });
+        focusProblemTarget({ kind: 'target-item' });
     }, [buildByHand]);
     const handleReset = useCallback(() => {
         resetConfig();
@@ -419,6 +420,7 @@ function App() {
     const staleFor = resultsAreStale ? generatedFor : null;
     // what changed since the clocks on screen were made, for the stale banner and the Copy-old dialog
     const recipeLabel = useCallback((id: string) => recipeName(gameNames, id), [gameNames]);
+    const itemLabel = useCallback((id: string) => itemName(gameNames, id), [gameNames]);
     const staleChanges = useMemo(
         () => (staleFor ? buildChangesText(JSON.parse(staleFor.key) as Config, engineConfig, 3, recipeLabel, (id) => itemName(gameNames, id)) : []),
         [staleFor, engineConfig, recipeLabel, gameNames],
@@ -603,10 +605,13 @@ function App() {
             configuredOutputs: outputs, machineRecipes: [...outputs.keys()],
         };
     }, [config.machines, getRecipeInfo]);
-    const recipeOutputOf = useCallback((recipe: string) => configuredOutputs.has(recipe)
-        ? configuredOutputs.get(recipe) ?? null : getRecipeInfo(recipe)?.output ?? null, [configuredOutputs, getRecipeInfo]);
+    const recipeOutputOf = useCallback((recipe: string) => configuredOutputs.get(recipe) ?? null, [configuredOutputs]);
     const fluidSetpoint = targetCounts === 'made' && machineRecipes.some(recipe =>
         fluidSetpointProductOf(recipeOutputOf(recipe)) === config.setpoint.item);
+    // a setpoint item the machines make, but not as the output the engine counts, is refused with the one it counts
+    const setpointReason = targetCounts === 'made' ? refusalOfPickIn(config.setpoint.item, machineRecipes, recipeOutputOf) : null;
+    // what a drill can mine: the resources that are items
+    const minedItemNames = useMemo(() => minedItemNamesOf(resourceNames, itemNames), [resourceNames, itemNames]);
     // what keeps the build from being clocked, and so where Generate goes instead
     const validationIssues = useMemo(() => buildValidationIssues({
         fieldProblems: problemsOf({
@@ -912,6 +917,7 @@ function App() {
         onEditInserter: editOutputInserter,
         recipeNames,
         itemNames: itemNamesComposite,
+        minedItemNames,
         getRecipeInfo,
         onPatchMachine: patchMachine,
         onUpdateInserter: updateInserter,
@@ -1031,23 +1037,23 @@ function App() {
     }, [clearForBuildChange]);
 
     // ---- Your builds
-    const titles = useMemo(() => buildTitles(library.builds, recipeLabel), [library.builds, recipeLabel]);
+    const titles = useMemo(() => buildTitles(library.builds, itemLabel), [library.builds, itemLabel]);
     /** The title a build has, or would have with `extra` in the list (one just made or renamed) */
     const titleOf = useCallback((id: string, extra?: BuildMeta) => {
         if (!extra) return titles.get(id) ?? UNTITLED_BUILD;
         const rows = [...library.builds.filter((build) => build.id !== extra.id), extra];
-        return buildTitles(rows, recipeLabel).get(id) ?? UNTITLED_BUILD;
-    }, [titles, library.builds, recipeLabel]);
+        return buildTitles(rows, itemLabel).get(id) ?? UNTITLED_BUILD;
+    }, [titles, library.builds, itemLabel]);
     const currentTitle = titleOf(library.currentId);
     const switcherBuilds = useMemo(() => [...library.builds]
         .sort((a, b) => b.openedAt - a.openedAt)
         .map((build) => ({
             id: build.id,
             title: titles.get(build.id) ?? UNTITLED_BUILD,
-            secondary: build.name !== null && build.recipe !== '' ? recipeTitle(build.recipe, recipeLabel) : null,
+            secondary: build.name !== null && build.recipe !== '' ? itemTitle(build.recipe, itemLabel) : null,
             // a saved build that is not read for its format: listed with Download and Remove, never opened
             refused: library.refused.get(build.id) ?? null,
-        })), [library.builds, library.refused, titles, recipeLabel]);
+        })), [library.builds, library.refused, titles, itemLabel]);
     // Download of a refused build: its saved text as it is, as a file named after it
     const handleDownloadRefused = useCallback((id: string) => {
         const refused = library.refused.get(id);
@@ -1095,7 +1101,7 @@ function App() {
     const handleRenameBuild = useCallback(() => setRenaming((state) => ({ key: state.key + 1, open: true })), []);
     const closeRename = useCallback(() => setRenaming((state) => ({ ...state, open: false })), []);
     // the field starts from the name shown; left as the recipe's name, the build stays named after its recipe
-    const automaticName = library.currentMeta.recipe === '' ? UNTITLED_BUILD : recipeTitle(library.currentMeta.recipe, recipeLabel);
+    const automaticName = library.currentMeta.recipe === '' ? UNTITLED_BUILD : itemTitle(library.currentMeta.recipe, itemLabel);
     const handleRenameSave = useCallback((text: string) => {
         const typed = cleanName(text);
         const name = typed === automaticName ? null : typed;
@@ -1167,7 +1173,7 @@ function App() {
     }
     const sharedReplacesBlank = blankBuild && library.currentMeta.name === null;
     const sharedTitle = (build: SharedBuild) => build.name
-        ?? (build.config.setpoint.item === '' ? UNTITLED_BUILD : recipeTitle(build.config.setpoint.item, recipeLabel));
+        ?? (build.config.setpoint.item === '' ? UNTITLED_BUILD : itemTitle(build.config.setpoint.item, itemLabel));
     const handleOpenShared = useCallback(() => {
         const build = shared.accept();
         if (!build) return;
@@ -1175,7 +1181,7 @@ function App() {
         const previous = library.currentMeta;
         const replaceId = sharedReplacesBlank ? previous.id : undefined;
         const title = build.name
-            ?? (build.config.setpoint.item === '' ? UNTITLED_BUILD : recipeTitle(build.config.setpoint.item, recipeLabel));
+            ?? (build.config.setpoint.item === '' ? UNTITLED_BUILD : itemTitle(build.config.setpoint.item, itemLabel));
         // the build the link added, which its Undo takes out again (none when it took the empty build's place)
         const added: { id?: string } = {};
         const complete = offerUndoOfBuild(sharedOpenedMessage(title), {
@@ -1185,7 +1191,7 @@ function App() {
         added.id = library.addBuild(configToFormData(build.config), build.name, { replaceId }).id;
         forgetBuild(added.id);
         handleBuildSwitched((back) => complete?.(back ? ANNOUNCEMENTS.itsClocksBack : undefined));
-    }, [saveDeparture, forgetBuild, shared, library, sharedReplacesBlank, recipeLabel, offerUndoOfBuild, handleBuildSwitched]);
+    }, [saveDeparture, forgetBuild, shared, library, sharedReplacesBlank, itemLabel, offerUndoOfBuild, handleBuildSwitched]);
 
     // Generate with the slower searches, checked first as Generate is: for this run only, or, kept on, by turning the
     // switch on in the form (one the check does not read, so it stays current)
@@ -1364,18 +1370,18 @@ function App() {
                             }}>
                             <Box sx={{ minWidth: 0 }}>
                             <SetpointForm key={library.currentId}
-                                recipe={config.setpoint.item}
+                                item={config.setpoint.item}
                                 itemsPerSecond={config.setpoint.items_per_second}
                                 copies={config.setpoint.copies}
                                 counts={targetCounts}
                                 machinesMax={machinesMax}
-                                recipeNames={recipeNames}
-                                destroyedItemNames={destroyedItemNames}
-                                recipeOutputOf={recipeOutputOf}
-                                eligibleOutputs={eligibleOutputs}
-                                machineRecipes={machineRecipes}
+                                itemNames={itemNamesComposite}
+                                madeItems={eligibleOutputs}
+                                usedItems={destroyedItemNames}
+                                fluid={fluidSetpoint}
+                                reason={setpointReason}
                                 modeledFluid={modeledFluidProducts(engineConfig.fluid_topology).includes(engineConfig.setpoint.item)}
-                                onRecipeChange={(recipe) => updateSetpoint('item', recipe)}
+                                onItemChange={(item) => updateSetpoint('item', item)}
                                 onItemsPerSecondChange={(value) => updateSetpoint('items_per_second', value)}
                                 onCountsChange={(counts) => updateSetpoint('counts', counts === 'made' ? undefined : counts)}
                                 onCopiesChange={(value) => updateSetpoint('copies', value)}
@@ -1500,7 +1506,7 @@ function App() {
                                 <Box data-section="drills" hidden={configView === 'list' && section !== 'all' && section !== 'machines'}>
                                 <DrillsForm
                                     drills={drillConfigs}
-                                    resourceNames={resourceNames}
+                                    minedItemNames={minedItemNames}
                                     machines={config.machines}
                                     belts={config.belts}
                                     chests={config.chests}
@@ -1681,7 +1687,7 @@ function App() {
             <OpenSharedBuildDialog
                 open={shared.pending !== null}
                 title={sharedShown ? sharedTitle(sharedShown) : ''}
-                summary={sharedShown ? sharedBuildSummary(sharedShown.config, recipeLabel, { withRecipe: sharedShown.name !== null }) : ''}
+                summary={sharedShown ? sharedBuildSummary(sharedShown.config, itemLabel, { withItem: sharedShown.name !== null }) : ''}
                 placeNote={sharedPlaceNote(sharedReplacesBlank, currentTitle)}
                 onOpen={handleOpenShared}
                 onCancel={shared.cancel}

@@ -131,18 +131,3 @@ export function searchIds(query: string, ids: readonly string[], label: (id: str
     }
     return tiers.flat();
 }
-
-/**
- * What a typed entry stores: an id as it is; text equal (as normalized) to exactly one id or one id's name, that id;
- * anything else as typed, so the engine still says the recipe is unknown. Empty or blank input gives ''.
- */
-export function resolveTyped(input: string, ids: readonly string[], label: (id: string) => string): string {
-    const typed = input.trim();
-    if (typed === '' || ids.includes(typed)) return typed;
-    const normalized = normalizeForSearch(typed);
-    const byId = ids.filter((id) => normalizeForSearch(id) === normalized);
-    if (byId.length === 1) return byId[0];
-    const byName = ids.filter((id) => normalizeForSearch(label(id)) === normalized);
-    if (byName.length === 1) return byName[0];
-    return typed;
-}

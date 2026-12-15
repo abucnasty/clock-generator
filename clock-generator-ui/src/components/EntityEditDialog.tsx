@@ -38,7 +38,9 @@ import { FactorioIcon } from './FactorioIcon';
 import { DrillTargetField } from './DrillTargetField';
 import type { DrillTargetBuild } from '../utils/drillTarget';
 import { OutputChestAlert } from './OutputChestAlert';
-import { ItemSelector } from './ItemSelector';
+import { ItemPickerField } from './ItemPickerField';
+import { keyOfRef, refOfKey } from '../utils/itemBridge';
+import { MINED_NO_QUALITY } from '../utils/minedItems';
 import { useCraftingMachines, useMachineRecipeOptions } from '../hooks/useCraftingMachines';
 import { placesResults, recipePatch } from '../utils/machinePrototype';
 import { ResultTargetField } from './ResultTargetField';
@@ -72,6 +74,8 @@ export interface EntityEditDialogProps {
     onEditInserter?: (id: number) => void;
     recipeNames: string[];
     itemNames: string[];
+    /** The resources a drill can mine: those that are items */
+    minedItemNames: string[];
     getRecipeInfo: RecipeLookup;
     /** Saves a machine's edited fields as one edit; a field set to undefined is removed */
     onPatchMachine: (index: number, patch: Partial<MachineFormData>) => void;
@@ -98,7 +102,7 @@ function DrillEditSection({
     entityIndex,
     build,
     getRecipeInfo,
-    itemNames,
+    minedItemNames,
     outputTransfer,
     outputTransferLoading,
     onEditInserter,
@@ -108,7 +112,7 @@ function DrillEditSection({
     entityIndex: number;
     build: DrillTargetBuild;
     getRecipeInfo: (name: string) => RecipeInfo | null;
-    itemNames: string[];
+    minedItemNames: string[];
     outputTransfer: OutputTransferSummary | null;
     outputTransferLoading: boolean;
     onEditInserter?: (id: number) => void;
@@ -121,13 +125,9 @@ function DrillEditSection({
                 inputAriaLabel={SELECT_NAMES.drillType} nameOf={value => entityTypeLabel(value, itemLabel)}
                 onChange={type => onUpdate(entityIndex, { type: type as DrillFormData['type'] })} sx={{ width: '100%' }} />
 
-            <ItemSelector
-                value={drill.mined_item_name || null}
-                options={itemNames}
-                onChange={(newValue) => onUpdate(entityIndex, { mined_item_name: newValue || '' })}
-                label="Mined Resource"
-                freeSolo
-            />
+            <ItemPickerField value={refOfKey(drill.mined_item_name)} options={minedItemNames} label="Mined Resource"
+                inputAriaLabel={`Mined Resource, ${entityLabel('drill', drill.id)}`} clearable={false} noQuality={MINED_NO_QUALITY}
+                onChange={value => { if (value) onUpdate(entityIndex, { mined_item_name: keyOfRef(value) }); }} />
 
             <NumberField
                 label="Mining speed bonus (%)"
@@ -160,6 +160,7 @@ export function EntityEditDialog({
     drills,
     recipeNames,
     itemNames,
+    minedItemNames,
     getRecipeInfo,
     onPatchMachine,
     onUpdateInserter,
@@ -410,9 +411,9 @@ export function EntityEditDialog({
                     {machineEntity && (
                         <Box sx={{ p: 2 }}>
                             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                                <ItemSelector kind="recipe" options={machineRecipes.options} searchOnlyIds={machineRecipes.searchOnly} value={machineEntity.recipe || null}
+                                <ItemPickerField kind="recipe" options={machineRecipes.options} searchOnlyIds={machineRecipes.searchOnly} value={machineEntity.recipe || null}
                                     onChange={value => updateDraft(entityIndex, recipePatch(machineEntity, value || '', craftingMachines))}
-                                    label="Recipe" placeholder="Search recipes..." freeSolo />
+                                    label="Recipe" inputAriaLabel="Recipe" allowCustom />
                                 <RecipeNotMadeNote machine={machineEntity} sx={{ mt: -1 }} />
                                 <OutputTransferPanel
                                     summary={routesMatchDraft
@@ -484,7 +485,7 @@ export function EntityEditDialog({
                             entityIndex={entityIndex}
                             build={drillTargetBuild}
                             getRecipeInfo={getRecipeInfo}
-                            itemNames={itemNames}
+                            minedItemNames={minedItemNames}
                             outputTransfer={entity && JSON.stringify((draft as DrillFormData).target) === JSON.stringify((entity as DrillFormData).target)
                                 && (draft as DrillFormData).mined_item_name === (entity as DrillFormData).mined_item_name
                                 ? outputTransfers?.find(transfer => transfer.source.type === 'drill' && transfer.source.id === entityId) ?? null : null}

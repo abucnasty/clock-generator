@@ -16,7 +16,9 @@ import type { PastedBlueprint } from '../worker/types';
 import { FactorioIcon } from './FactorioIcon';
 import { FilterSlotSelector } from './FilterSlotSelector';
 import { WithQuality } from './QualityBadge';
-import { ItemSelector } from './ItemSelector';
+import { ItemPickerField } from './ItemPickerField';
+import { ItemIcon } from './ItemIcon';
+import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { PartPicker, ProductPicker } from './PartPicker';
 import { partTintsOf } from '../utils/partTints';
 import { entityAtPicture, outlineToWhole, pictureKeyOf, toWholeRow } from '../utils/selectionIds';
@@ -217,8 +219,8 @@ export function BlueprintSetpointRow({ setpoint, onSetpointChange, itemNames, ch
     return <Box role="group" aria-label="Setpoint" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
         <FormControlLabel control={<Checkbox checked={checked && setpoint.item !== ''} onChange={onToggle} disabled={setpoint.item === '' || locked}
             slotProps={{ input: { 'aria-describedby': describedBy } }} />} label="Setpoint" sx={{ mr: 0 }} />
-        {!fixedItem && <ItemSelector label="Setpoint item" value={setpoint.item === '' ? null : setpoint.item} options={[...itemNames]} size="small" minWidth={200}
-            onChange={item => onSetpointChange({ ...setpoint, item: item ?? '' })} />}
+        {!fixedItem && <ItemPickerField label="Setpoint item" inputAriaLabel="Setpoint item" value={refOfKey(setpoint.item)} options={itemNames} allowFluids
+            onChange={item => onSetpointChange({ ...setpoint, item: keyOfRef(item) })} sx={{ width: 240, minWidth: 200 }} />}
         <NumberField label={fluid ? 'Fluid per Second' : 'Items per second'} size="small" min={0} sx={{ width: 120 }}
             value={typeof setpoint.items_per_second === 'number' ? setpoint.items_per_second : setpoint.items_per_second.numerator / setpoint.items_per_second.denominator}
             onValueCommitted={(value: number | null) => { if (value !== null && value > 0) onSetpointChange({ ...setpoint, items_per_second: value }); }} />
@@ -400,17 +402,17 @@ function QuestionRow({ question, entity, answer, onAnswer, itemNames, marked, op
         <Box sx={{ display: 'flex', gap: 0.25 }}>
             {question.candidates.slice(0, 8).map(item => <IconButton key={item} size="small" aria-label={itemLabel(item)} aria-pressed={answer === item}
                 onClick={() => onAnswer(item)} sx={answer === item ? { outline: '2px solid', outlineColor: 'secondary.main' } : undefined}>
-                <FactorioIcon name={item} size={20} alt="" />
+                <ItemIcon item={refOfKey(item)!} size={20} alt="" />
             </IconButton>)}
         </Box>
         {question.suggested_fuel !== undefined && <Typography variant="caption" color="text.secondary">
             {SUGGESTED_FUEL} · {itemLabel(question.suggested_fuel)}
         </Typography>}
         {/* the question is said once, on the row; the field's own name still says whose it is */}
-        <ItemSelector label={outside === undefined ? ANOTHER_ITEM : PICK_AN_ITEM} inputAriaLabel={text} value={answer ?? null} size="small" minWidth={220}
-            priority={{ label: question.reason === 'fuel' ? POSSIBLE_ITEMS : FOUND_IN_BLUEPRINT, ids: question.candidates }}
-            options={[...new Set([...question.candidates, ...itemNames])]}
-            onChange={value => { if (value !== null) onAnswer(value); }} />
+        <ItemPickerField label={outside === undefined ? ANOTHER_ITEM : PICK_AN_ITEM} inputAriaLabel={text} value={refOfKey(answer ?? '')} sx={{ width: 240, minWidth: 220 }}
+            priority={{ label: question.reason === 'fuel' ? POSSIBLE_ITEMS : FOUND_IN_BLUEPRINT, items: question.candidates.flatMap(item => refOfKey(item) ?? []) }}
+            options={[...new Set([...question.candidates, ...itemNames])]} clearable={false}
+            onChange={value => { if (value !== null) onAnswer(keyOfRef(value)); }} />
         {answered && !conflict && <Typography variant="caption" color="text.secondary">{ANSWERED}</Typography>}
         {conflict && <Typography role="alert" variant="body2" color="error" sx={{ flexBasis: '100%' }}>
             {laneFeedConflictText(conflict, itemLabel)}

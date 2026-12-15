@@ -1,6 +1,6 @@
 import { canonicalRate, rateText, withConfigFormat } from 'clock-generator/light';
 import type { Config } from 'clock-generator/browser';
-import { cleanName, recipeTitle } from './buildLibrary';
+import { cleanName, itemTitle } from './buildLibrary';
 import { formatNumberText } from './numberText';
 import { countOf } from './undoSnapshot';
 
@@ -137,9 +137,9 @@ export function shareLinkNotice(length: number): 'ok' | 'long' | 'too-long' {
 
 /**
  * "Logistic science pack at 240/s · 11 copies · 1 machine, 3 inserters, 2 belts", leaving out what there is none of.
- * Without `withRecipe` it starts at the rate, for a build already named after its recipe in the line above.
+ * Without `withItem` it starts at the rate, for a build already named after its setpoint item in the line above.
  */
-export function sharedBuildSummary(config: Config, recipeLabel: (id: string) => string, { withRecipe = true } = {}): string {
+export function sharedBuildSummary(config: Config, itemLabel: (id: string) => string, { withItem = true } = {}): string {
     const { item, items_per_second, copies, counts: targetCounts } = config.setpoint;
     const counts = [
         [config.machines.length, 'machine', 'machines'],
@@ -150,7 +150,7 @@ export function sharedBuildSummary(config: Config, recipeLabel: (id: string) => 
     ] as const;
     const rate = `${typeof items_per_second === 'number' ? formatNumberText(items_per_second) + '/s' : rateText(items_per_second) + ' items/s'}${targetCounts === 'destroyed' ? ' destroyed' : ''}`;
     const parts = [
-        withRecipe ? `${item === '' ? 'No target recipe' : recipeTitle(item, recipeLabel)} at ${rate}` : rate,
+        withItem ? `${item === '' ? 'No setpoint item' : itemTitle(item, itemLabel)} at ${rate}` : rate,
         countOf(copies, 'copy', 'copies'),
     ];
     const entities = counts.filter(([n]) => n > 0).map(([n, one, many]) => countOf(n, one, many));

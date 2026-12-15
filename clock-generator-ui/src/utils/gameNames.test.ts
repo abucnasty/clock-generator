@@ -10,7 +10,6 @@ import {
     nameWithId,
     normalizeForSearch,
     recipeName,
-    resolveTyped,
     searchIds,
 } from './gameNames';
 
@@ -158,33 +157,6 @@ describe('searchIds', () => {
         expect(input).toEqual(ids);
     });
 });
-
-describe('resolveTyped', () => {
-    const ids = Object.keys(NAMES.item);
-
-    it('resolves typed names and IDs and preserves unknown inputs', () => {
-        const cases = [
-            ['keeps an id', 'iron-plate', 'iron-plate'],
-            ['turns a name into its id', 'Iron plate', 'iron-plate'],
-            ['turns a name in any case and spacing into its id', 'iron plate ', 'iron-plate'],
-            ['turns an id in capitals into its id', 'IRON-PLATE', 'iron-plate'],
-            ['turns a name into its id', 'Tesla gun', 'teslagun'],
-            ['keeps an unknown entry as typed', 'foo', 'foo'],
-            ['keeps an unknown entry as typed', 'constructor', 'constructor'],
-            ['gives an empty string for empty input', '', ''],
-            ['gives an empty string for blank input', '   ', ''],
-        ] satisfies [unknown, unknown, unknown, ...unknown[]][];
-        for (const [, typed, stored] of cases) {
-            expect(resolveTyped(typed, ids, label)).toBe(stored);
-        }
-    });
-
-    it('keeps a name two ids share as typed', () => {
-        const twins = names({ 'wall-a': 'Wall', 'wall-b': 'Wall' });
-        expect(resolveTyped('Wall', ['wall-a', 'wall-b'], (id) => itemName(twins, id))).toBe('Wall');
-    });
-});
-
 describe('pickerIds', () => {
     it('leaves out mod and internal ids and the hidden ones, and keeps the order', () => {
         const ids = ['iron-plate', 'ee-a', 'rcalc-a', 'region-cloner_a', 'parameter-0', 'copper-plate', 'hidden-thing'];

@@ -2,17 +2,18 @@ import { SetpointRateField } from './SetpointRateField';
 import type { SetpointRate } from 'clock-generator/light';
 import { Box, ButtonBase, MenuItem, Paper, TextField, Typography } from '@mui/material';
 import { ExpandLess, ExpandMore, InfoOutlined, WarningAmber } from '@mui/icons-material';
-import { useId, useState, type ReactNode } from 'react';
-import { fluidSetpointProductOf, refusalOfPickIn, type SetpointOutput, type SetpointReason } from 'clock-generator/light';
+import { useId, useMemo, useState, type ReactNode } from 'react';
+import type { SetpointReason } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
 import { setpointRefusalWords } from '../utils/setpointRefusalText';
 import { nameQualifiedItemsInText } from '../utils/gameNames';
 import { COPY_OFFSET_MIN_TILES, copyOffsetOf, copyOffsetShown, SIDES, type CopyOffset, type Side } from '../utils/copyOffset';
 import { HelpButton } from './HelpButton';
 import { copiesProblem } from '../utils/copiesProblem';
-import { ItemSelector } from './ItemSelector';
+import { ItemPickerField } from './ItemPickerField';
+import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { NumberField } from './NumberField';
-import { TARGET_RECIPE_NAME } from '../utils/a11yLabels';
+import { TARGET_ITEM_NAME } from '../utils/a11yLabels';
 import { itemsPerSecondHelper } from '../utils/numberText';
 import { ELEMENT_IDS } from '../utils/firstProblem';
 import { SETPOINT_HEADING_ID } from '../utils/introCard';
@@ -21,26 +22,27 @@ import { COUNTS_CHOICES, COUNTS_TEXT, type TargetCounts } from '../utils/targetC
 import { FLUID_SETPOINT_CAPTION, MODELED_FLUID_SETPOINT_CAPTION } from '../utils/pasteTarget';
 
 interface SetpointFormProps {
-    recipe: string;
+    /** The item or fluid the setpoint counts, as the form keys it; "" for none */
+    item: string;
     itemsPerSecond: SetpointRate;
     /** Number of duplicate setups being modeled; may be fractional, such as 5.5, for a partial block */
     copies: number;
     /** What the rate counts: the item made and taken out, or the item brought in and destroyed */
     counts: TargetCounts;
-    /** The most the machines making (or destroying) the recipe's item can make, for the problem line under Items per Second; null while unknown */
+    /** The most the machines making (or destroying) the item can make, for the problem line under Items per Second; null while unknown */
     machinesMax: MachinesMax | null;
-    recipeNames: string[];
-    /** The items the build's machines take in, which a target that counts an item destroyed is chosen from */
-    destroyedItemNames?: string[];
-    /** What a setpoint counts for a recipe and what it offers to choose from (the engine's rule); null for a name that is no recipe the lookups know */
-    recipeOutputOf?: (recipe: string) => SetpointOutput | null;
-    /** Additional countable outputs supplied by the configured machines, with their item qualities. */
-    eligibleOutputs?: readonly string[];
-    /** The recipes of the build's machines, in order: a saved setpoint opens with the recipe of the first that makes its item */
-    machineRecipes?: readonly string[];
+    /** Every item the picker offers; a setpoint that counts an item made offers the fluids too */
+    itemNames: string[];
+    /** What the build's machines make, each at its quality: the first tab of the picker for an item made */
+    madeItems?: readonly string[];
+    /** What the build's machines take in, each at its quality: the first tab for an item destroyed */
+    usedItems?: readonly string[];
+    /** The setpoint counts a fluid */
+    fluid?: boolean;
     modeledFluid?: boolean;
-    /** Called with the item the setpoint counts: the output of the chosen recipe, or the output chosen of its several */
-    onRecipeChange: (recipe: string) => void;
+    /** What the engine says of the item chosen, where it refuses it */
+    reason?: SetpointReason | null;
+    onItemChange: (item: string) => void;
     onItemsPerSecondChange: (value: SetpointRate) => void;
     onCountsChange: (counts: TargetCounts) => void;
     onCopiesChange: (value: number) => void;
@@ -56,18 +58,18 @@ interface SetpointFormProps {
 }
 
 export function SetpointForm({
-    recipe,
+    item,
     itemsPerSecond,
     copies,
     counts,
     machinesMax,
-    recipeNames,
-    destroyedItemNames = [],
-    recipeOutputOf = () => null,
-    eligibleOutputs = [],
-    machineRecipes = [],
+    itemNames,
+    madeItems = [],
+    usedItems = [],
+    fluid = false,
     modeledFluid = false,
-    onRecipeChange,
+    reason = null,
+    onItemChange,
     onItemsPerSecondChange,
     onCountsChange,
     onCopiesChange,
@@ -80,47 +82,16 @@ export function SetpointForm({
     const spacingNoteId = useId();
     const [noteOpen, setNoteOpen] = useState(false);
     const shown = copyOffsetShown(copyOffset);
-    const { itemLabel, names } = useGameNames();
-    const refusalText = (reason: SetpointReason) => nameQualifiedItemsInText(names, setpointRefusalWords(reason));
-    // What the user picked, kept while the item it was picked at is still the setpoint's: a recipe that saved no item (refused)
-    // and an output that was refused leave the item as it was
-    const [pick, setPick] = useState<{ recipe: string; choice: string | null; item: string; reason: SetpointReason | null } | null>(null);
+    const { names } = useGameNames();
     const made = counts === 'made';
-    const live = made && pick !== null && pick.item === recipe ? pick : null;
-    const ofMachines = made && live === null ? machineRecipes.find(name => {
-        const output = recipeOutputOf(name);
-        return output?.kind === 'output' && (output.item === recipe || output.fluid_choice === recipe
-            || (eligibleOutputs.includes(recipe) && output.choices.includes(recipe)));
-    }) : undefined;
-    const shownRecipe = live?.recipe ?? ofMachines ?? recipe;
-    const output = live !== null || ofMachines !== undefined ? recipeOutputOf(shownRecipe) : null;
-    const fluid = fluidSetpointProductOf(output) === recipe;
-    const choices = output?.kind === 'output' && output.choices.length > 1 ? output.choices : null;
-    const chooseRecipe = (name: string | null) => {
-        const picked = name ?? '';
-        const found = picked === '' || !made ? null : recipeOutputOf(picked);
-        if (found === null) { setPick(null); onRecipeChange(picked); return; }
-        if (found.kind === 'none') { setPick({ recipe: picked, choice: null, item: recipe, reason: { code: 'no-countable-output', recipe: picked } }); return; }
-        setPick({ recipe: picked, choice: found.item, item: found.item, reason: null });
-        onRecipeChange(found.item);
-    };
-    const chooseOutput = (item: string) => {
-        const reason = eligibleOutputs.includes(item) && choices?.includes(item)
-            ? null : refusalOfPickIn(item, [shownRecipe], recipeOutputOf);
-        setPick({ recipe: shownRecipe, choice: item, item: reason === null ? item : recipe, reason });
-        if (reason === null) onRecipeChange(item);
-    };
-    // a setpoint that holds a refused item (a saved build, a file, a paste) shows the words as a pick would
-    const held: SetpointReason | null = made && live === null && ofMachines === undefined
-        ? refusalOfPickIn(recipe, machineRecipes, recipeOutputOf)
-            ?? (recipeOutputOf(recipe)?.kind === 'none' ? { code: 'no-countable-output', recipe } : null)
-        : null;
-    const recipeReason = held ?? (live?.reason?.code === 'no-countable-output' ? live.reason : null);
+    const priority = useMemo(() => {
+        const items = (made ? madeItems : usedItems).flatMap(key => refOfKey(key) ?? []);
+        return items.length > 0 ? { label: made ? 'Made by this build' : 'Used by this build', items } : undefined;
+    }, [made, madeItems, usedItems]);
     // The worker supplies the spacing assessment as prose. Only the crowded case rules out every spacing.
     const spacingWarning = copyOffsetNote?.includes('no spacing of the copies fits')
         ? 'No spacing fits — hands wait for room'
         : copyOffsetNote?.includes('wait for room') ? 'Hands wait for room at this spacing' : null;
-    const outputReason = live?.reason?.code === 'not-counted-yet' ? live.reason : null;
     return (
         // the heading is focused by script when the intro card or a dialog that held the focus goes
         <Paper component="section" variant="outlined" data-build-anchor="target" aria-labelledby={SETPOINT_HEADING_ID}
@@ -134,24 +105,19 @@ export function SetpointForm({
                 '@container setpoint (min-width: 780px)': { gridTemplateColumns: 'auto minmax(0, 1fr) 156px 185px 104px' } }}>
                 <Typography component="h2" variant="subtitle1" id={SETPOINT_HEADING_ID} tabIndex={-1}
                     sx={{ fontWeight: 700, alignSelf: 'center', scrollMarginTop: 120, gridColumn: '1 / -1', '@container setpoint (min-width: 780px)': { gridColumn: 'auto' } }}>Setpoint</Typography>
-                <ItemSelector
-                    // an item destroyed is no recipe's product (scrap is mined): it is chosen from what the machines take in
-                    kind={counts === 'destroyed' ? 'item' : 'recipe'}
-                    inputId={ELEMENT_IDS.targetRecipe}
+                <ItemPickerField
+                    inputId={ELEMENT_IDS.targetItem}
                     sx={{ minWidth: 0, gridColumn: '1 / -1', '@container setpoint (min-width: 780px)': { gridColumn: 'auto' } }}
-                    minWidth={0}
-                    dropdownMinWidth={300}
-                    size="small"
-                    options={counts === 'destroyed' ? destroyedItemNames : recipeNames}
-                    value={shownRecipe || null}
-                    onChange={chooseRecipe}
-                    errorText={recipeReason ? refusalText(recipeReason) : undefined}
-                    label="Recipe"
-                    placeholder="Search recipes..."
+                    options={itemNames}
+                    allowFluids={made}
+                    priority={priority}
+                    value={refOfKey(item)}
+                    onChange={value => onItemChange(keyOfRef(value))}
+                    errorText={reason ? nameQualifiedItemsInText(names, setpointRefusalWords(reason)) : undefined}
+                    label="Item"
                     required
-                    // the label says "Recipe" in every row: say whose it is
-                    inputAriaLabel={TARGET_RECIPE_NAME}
-                    freeSolo
+                    // the label says "Item" in every row: say whose it is
+                    inputAriaLabel={TARGET_ITEM_NAME}
                 />
                 <SetpointRateField value={itemsPerSecond} copies={copies} onChange={onItemsPerSecondChange} fluid={fluid}
                     capacity_problem={targetRateLineOf({ itemsPerSecond, copies, max: machinesMax, counts, fluid })} />
@@ -179,16 +145,6 @@ export function SetpointForm({
                     problem={copiesProblem(copies)}
                     preserveInputOnBlur={Boolean(copiesProblem(copies))}
                 />
-                {choices && (
-                    <TextField select size="small" label="Output" value={live?.choice ?? recipe} onChange={event => chooseOutput(event.target.value)}
-                        error={outputReason !== null} helperText={outputReason ? refusalText(outputReason) : undefined}
-                        sx={{ minWidth: 0, gridColumn: '1 / -1' }}>
-                        {choices.map(item => <MenuItem key={item} value={item}>{itemLabel(item)}</MenuItem>)}
-                    </TextField>
-                )}
-                {fluid && <Typography variant="body2" color="text.secondary" sx={{ gridColumn: '1 / -1' }}>
-                    {itemLabel(recipe)}
-                </Typography>}
             </Box>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 1, rowGap: 0.5, mt: 0.5 }}>
                 {showCopyOffset && onCopyOffsetChange && (

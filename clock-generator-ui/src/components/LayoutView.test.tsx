@@ -284,7 +284,7 @@ describe('playback and docked layout', () => {
 
         const edit: NonNullable<Parameters<typeof LayoutView>[0]['edit']> = {
             machines: form.machines, inserters: form.inserters, belts: form.belts, chests: form.chests, drills: [],
-            recipeNames: [], itemNames: [], getRecipeInfo: () => ({ ingredients: [], results: [] }),
+            recipeNames: [], itemNames: [], minedItemNames: [], getRecipeInfo: () => ({ ingredients: [], results: [] }),
             onPatchMachine: vi.fn(), onUpdateInserter: vi.fn(), onUpdateBelt: vi.fn(), onUpdateChest: vi.fn(), onSwitchChestType: vi.fn(), onUpdateDrill: vi.fn(),
             onDeleteMachine: vi.fn(), onDeleteInserter: vi.fn(), onDeleteBelt: vi.fn(), onDeleteChest: vi.fn(), onDeleteDrill: vi.fn(),
         };

@@ -5,8 +5,9 @@ import { useGameNames } from '../hooks/useGameNames';
 import { ANOTHER_ITEM } from '../utils/blueprintPaste';
 import { entityLabel } from '../utils/entityLabel';
 import type { LaneEditor, LaneEditorBelt, LaneEditorLane } from '../utils/layoutLanes';
-import { FactorioIcon } from './FactorioIcon';
-import { ItemSelector } from './ItemSelector';
+import { keyOfRef, refOfKey } from '../utils/itemBridge';
+import { ItemIcon } from './ItemIcon';
+import { ItemPickerField } from './ItemPickerField';
 import { NumberField } from './NumberField';
 
 interface LayoutLanePopoverProps {
@@ -29,7 +30,7 @@ function LaneEditorRow({ beltId, lane, marked, editor }: { beltId: number; lane:
             <Typography variant="body2" sx={{ fontWeight: 700 }}>Lane {lane.id} ({lane.side} of travel)</Typography>
             {candidates === null ? (
                 <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
-                    {lane.item && <FactorioIcon name={lane.item} size={20} alt="" />}
+                    {lane.item && <ItemIcon item={refOfKey(lane.item)!} size={20} alt="" />}
                     <Typography variant="body2">{lane.item ? itemLabel(lane.item) : 'No item'}</Typography>
                 </Box>
             ) : (
@@ -37,11 +38,12 @@ function LaneEditorRow({ beltId, lane, marked, editor }: { beltId: number; lane:
                     {candidates.slice(0, 8).map(item => (
                         <IconButton key={item} size="small" aria-label={`${itemLabel(item)} for lane ${lane.id}`} aria-pressed={lane.item === item}
                             onClick={() => editor.onEdit(beltId, lane.id, item)} sx={lane.item === item ? { outline: '2px solid', outlineColor: 'secondary.main' } : undefined}>
-                            <FactorioIcon name={item} size={20} alt="" />
+                            <ItemIcon item={refOfKey(item)!} size={20} alt="" />
                         </IconButton>
                     ))}
-                    <ItemSelector label={ANOTHER_ITEM} inputAriaLabel={`${ANOTHER_ITEM} for lane ${lane.id}`} value={lane.item} size="small" minWidth={170}
-                        options={[...new Set([...candidates, ...editor.itemNames])]} onChange={value => { if (value !== null) editor.onEdit(beltId, lane.id, value); }} />
+                    <ItemPickerField label={ANOTHER_ITEM} inputAriaLabel={`${ANOTHER_ITEM} for lane ${lane.id}`} value={refOfKey(lane.item ?? '')} sx={{ width: 170 }}
+                        disablePortal clearable={false} options={[...new Set([...candidates, ...editor.itemNames])]}
+                        onChange={value => { if (value !== null) editor.onEdit(beltId, lane.id, keyOfRef(value)); }} />
                 </Box>
             )}
             {lane.rate !== undefined && (

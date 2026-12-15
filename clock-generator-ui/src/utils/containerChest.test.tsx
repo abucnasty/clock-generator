@@ -160,7 +160,7 @@ describe('the fields of each type', () => {
         expect(screen.getByRole('group', { name: `Filtered slots, ${name}` }).textContent).toMatch(/^Filtered slots.*Shift \+ right-click copies/);
         expect(screen.getByRole('button', { name: 'Fill unfiltered slots' })).toBeDefined();
         expect(screen.getByRole('group', { name: 'Contents' })).toBeDefined();
-        expect(screen.queryAllByRole<HTMLInputElement>('combobox', { name: `Item of contents 1, ${name}` }).map(field => field.value)).toEqual(items);
+        expect(screen.queryAllByRole<HTMLInputElement>('button', { name: `Item of contents 1, ${name}` }).map(field => field.value)).toEqual(items);
         expect(screen.queryAllByRole('combobox', { name: `Quality, ${name}` }).map(field => field.textContent)).toEqual(quality);
     });
 

@@ -528,7 +528,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
             answerQuery = async query => query.kind === 'machine-facts' && query.params.prototype === editedPrototype ? pending : facts;
             const props = {
                 open: true, entityType: 'machine' as const, entityId: 1, onClose: vi.fn(),
-                machines: [row], belts: [], chests: [], inserters: [], recipeNames: [recipe], itemNames: [],
+                machines: [row], belts: [], chests: [], inserters: [], recipeNames: [recipe], itemNames: [], minedItemNames: [],
                 getRecipeInfo: (_: string, settings?: { use_recipe_quality?: boolean }) => settings?.use_recipe_quality
                     ? variantAvailable ? { ingredients: [], results: [uncommon] } : null : { ingredients: [], results: [normal] },
                 onPatchMachine: vi.fn(), onUpdateInserter: vi.fn(), onUpdateBelt: vi.fn(), onUpdateChest: vi.fn(), onSwitchChestType: vi.fn(),

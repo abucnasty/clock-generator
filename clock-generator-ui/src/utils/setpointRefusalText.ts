@@ -6,7 +6,7 @@ import type { SetpointReason } from 'clock-generator/light';
  */
 export function setpointRefusalWords(reason: SetpointReason): string {
     if (reason.code === 'not-counted-yet') {
-        return `${reason.item} is not counted yet; choose ${reason.choice ?? 'another recipe'}`;
+        return `${reason.item} is not counted yet; choose ${reason.choice ?? 'another item'}`;
     }
-    return `${reason.recipe} has no output a setpoint can count; choose another recipe`;
+    return `${reason.recipe} has no output a setpoint can count; choose another item`;
 }

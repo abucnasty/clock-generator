@@ -14,7 +14,8 @@ import {
     templatesFor,
     type RuleTemplate,
 } from '../utils/ruleTemplates';
-import { ItemSelector } from './ItemSelector';
+import { ItemPickerField } from './ItemPickerField';
+import { keyOfRef, refOfKey } from '../utils/itemBridge';
 
 type EndType = typeof TargetType[keyof typeof TargetType];
 
@@ -146,13 +147,13 @@ export function QuickTemplateSelect({
                     </Typography>
                     <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'flex-start' }}>
                         {chosen.needsItem && (
-                            <ItemSelector
-                                value={item || null}
+                            <ItemPickerField
+                                value={refOfKey(item)}
                                 options={availableItems}
-                                onChange={(value) => setItem(value ?? '')}
+                                onChange={(value) => setItem(keyOfRef(value))}
                                 label={STEP_COPY.item}
+                                inputAriaLabel={STEP_COPY.item}
                                 inputId={itemId}
-                                minWidth={0}
                                 sx={{ width: { xs: '100%', sm: 300 } }}
                                 errorText={tried ? itemProblem : undefined}
                             />

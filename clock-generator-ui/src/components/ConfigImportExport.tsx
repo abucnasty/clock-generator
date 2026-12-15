@@ -1,4 +1,5 @@
-import { canonicalRate, configFormatProblem, modeledFluidProducts, parseItemKey, rateText, withConfigFormat } from 'clock-generator/light';
+import { canonicalRate, configFormatProblem, modeledFluidProducts, rateText, withConfigFormat } from 'clock-generator/light';
+import { refOfKey } from '../utils/itemBridge';
 import { Check, Download, Upload, ContentPaste, MoreVert, RestartAlt, Science, MenuBook, Link, DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined, Tune } from '@mui/icons-material';
 import { Box, Button, Alert, Tooltip, FormControlLabel, Checkbox, Typography, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Divider, TextField, useMediaQuery, useTheme } from '@mui/material';
 import { useRef, useState, useCallback, useEffect, useImperativeHandle, type ReactNode, type Ref } from 'react';
@@ -458,18 +459,15 @@ export function ConfigImportExport({
     const importedCopies = (selectedSelections.target ? selectedIncoming?.fill?.values.copies : undefined) ?? currentTarget.copies;
     const fluidProducts = pendingImport?.blueprint?.pasted.fluid_products ?? [];
     const pasted = pendingImport?.blueprint?.pasted;
-    const qualifiedItems = new Set<string>();
-    const fileItemKeys = [
+    // the items the paste names, each once: their qualities are picked in the item picker's quality row
+    const fileItems = [
         ...(pasted?.questions.flatMap(question => question.candidates) ?? []),
         ...(pasted?.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient)) ?? []),
         ...(pasted?.inserters.flatMap(inserter => inserter.filters ?? []) ?? []),
         ...(pasted?.products?.map(product => product.item) ?? []),
         ...(pasted?.suggested_target._tag === 'Some' ? [pasted.suggested_target.value.target.item] : []),
-    ];
-    for (const item of fileItemKeys) {
-        if (item.includes('/') && parseItemKey(item) !== null) qualifiedItems.add(item);
-    }
-    const pasteItemNames = [...new Set([...itemNames, ...qualifiedItems])];
+    ].flatMap(key => refOfKey(key) ?? []);
+    const pasteItemNames = [...new Set([...itemNames, ...fileItems.map(item => item.name)])];
     const pasteSetpointItems = [...new Set([...pasteItemNames, ...fluidProducts])];
     const fluidSelected = displayedSetpoint !== undefined && fluidProducts.includes(displayedSetpoint.item);
     const modeledFluid = displayedSetpoint !== undefined && modeledFluidProducts(candidate?.fluid_topology

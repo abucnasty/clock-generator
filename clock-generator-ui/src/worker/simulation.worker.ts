@@ -1,4 +1,5 @@
 import { canonicalRate, Option, outputLineFallbackFact } from 'clock-generator/light';
+import itemPickerGroups from '../data/itemPickerGroups.json';
 import { missingDataSections, type InternalError } from '../utils/internalError';
 /**
  * Web Worker for running clock-generator simulation.
@@ -549,7 +550,7 @@ function savedConfig(config: unknown): EngineAnswers['saved-config'] {
     const { format: _format, ...form } = config as Record<string, unknown>;
     void _format;
     const result = parseFormConfig(clockGenerator.ConfigSchema, form);
-    return result.success ? { problem: null, form: canonicalRate(form) } : { problem: result.error.message, form };
+    return result.success ? { problem: null, form: canonicalRate(withSetpointItemOf(form)) } : { problem: result.error.message, form };
 }
 
 /**
@@ -563,15 +564,24 @@ function configFile(config: unknown): EngineAnswers['config-file'] {
     if (!result.success) {
         throw new clockGenerator.ConfigValidationError(result.error);
     }
-    return withSetpointNameOf(result.data, config);
+    return withSetpointItemOf(result.data);
 }
 
-/** The setpoint of an imported file as the file names it: the schema reads a recipe's name as its item, and the form keeps the name */
-function withSetpointNameOf(read: Config, file: unknown): Config {
-    const record = (value: unknown): Record<string, unknown> | undefined => typeof value === 'object' && value !== null ? value as Record<string, unknown> : undefined;
-    const given = record(file);
-    const name = record(given?.setpoint)?.item;
-    return typeof name === 'string' ? { ...read, setpoint: { ...read.setpoint, item: name } } : read;
+/** The fluids, which a setpoint can count */
+const FLUIDS = new Set(itemPickerGroups.find(group => group.id === 'fluids')?.items ?? []);
+
+/**
+ * A setpoint as the site's item picker holds it: one that names a recipe (as the recipe picker saved it) opens as the
+ * output its machines make, and one that names a recipe no machine makes, and no item or fluid, opens with no item.
+ */
+function withSetpointItemOf<T>(config: T): T {
+    const read = clockGenerator.readRecipeSetpointAsItem(config) as T;
+    const setpoint = (read as { setpoint?: { item?: unknown } }).setpoint;
+    const name = setpoint?.item;
+    if (typeof name !== 'string' || name === '' || name.includes('/') || FLUIDS.has(name)) return read;
+    const data = clockGenerator.FactorioDataService;
+    if (data.findRecipe(name) === null || data.getAllItemNames().includes(name)) return read;
+    return { ...read, setpoint: { ...setpoint, item: '' } };
 }
 
 /** The inserters a note on lanes is about, each once, in order; none where the lanes cannot be read, as the note then says nothing */

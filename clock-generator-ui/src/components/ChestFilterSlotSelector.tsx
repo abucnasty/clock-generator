@@ -1,8 +1,9 @@
 import { Box, Typography, ButtonBase, Tooltip } from '@mui/material';
 import { useRef, useState } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
-import { FactorioIcon } from './FactorioIcon';
+import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { FilterItemPicker } from './FilterItemPicker';
+import { ItemIcon } from './ItemIcon';
 import { insetSlotSx } from './insetSlot';
 
 interface ChestFilterSlot {
@@ -61,7 +62,7 @@ export function ChestFilterSlotSelector({ filters, itemNames, onFilterChange, on
                         onKeyDown={event => { if ((event.key === 'Delete' || event.key === 'Backspace') && filter?.item_name) { event.preventDefault(); clear(index); } }}
                         sx={slotStyles(Boolean(anchor) && active === index)}>
                         {filter?.item_name && <>
-                            <FactorioIcon name={filter.item_name} size={26} alt="" />
+                            <ItemIcon item={refOfKey(filter.item_name)!} size={26} alt="" />
                             {showQuantity && <Box component="span" aria-hidden sx={{ position: 'absolute', bottom: 0, right: 2, fontSize: 11, fontWeight: 700, lineHeight: 1.1, color: '#fff', bgcolor: '#1a1a1a', px: '2px', borderRadius: '3px' }}>{filter.quantity}</Box>}
                         </>}
                     </ButtonBase>
@@ -70,10 +71,10 @@ export function ChestFilterSlotSelector({ filters, itemNames, onFilterChange, on
         </Box>
         {filters.length > maxSlots && <Typography variant="caption" color="text.secondary">+{filters.length - maxSlots} more</Typography>}
         {anchor && active !== null && <FilterItemPicker anchor={anchor} label="Choose a chest filter"
-            initialItem={filters[active]?.item_name} initialQuantity={filters[active]?.quantity ?? 1}
+            initialItem={refOfKey(filters[active]?.item_name ?? '')} initialQuantity={filters[active]?.quantity ?? 1}
             quantityLabel={showQuantity ? quantityLabel : undefined} minQuantity={0} itemNames={itemNames} onClose={close}
             onClear={filters[active]?.item_name ? () => clear(active) : undefined}
-            onApply={(item, quantity) => { onFilterChange(active, { item_name: item, quantity }); close(); }} />}
+            onApply={(item, quantity) => { onFilterChange(active, { item_name: keyOfRef(item), quantity }); close(); }} />}
 
     </>;
 }

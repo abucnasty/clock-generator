@@ -54,7 +54,7 @@ const settle = page => page.evaluate(() => new Promise(resolve => requestAnimati
 
 /**
  * Waits until an import has replaced the build: a new message (`[data-message]`, remounted for each message, never the
- * announcer) that starts with `text`, no dialog open, `#target-recipe` matching `target`, no "Updating production…",
+ * announcer) that starts with `text`, no dialog open, `#target-item` matching `target`, no "Updating production…",
  * then two frames. An example and a file are read and parsed after the click returns, so a click before this lands
  * on the build that was there before. Throws at once on a new error message, or with `noDialog` on any dialog, instead
  * of waiting out the timeout.
@@ -67,7 +67,7 @@ async function waitForImport(page, before, text, target, what, noDialog) {
         const dialog = document.querySelector('[role="dialog"]');
         if (noDialog && dialog) return { error: `a dialog opened: ${dialog.textContent?.slice(0, 160)}` };
         return !!fresh && fresh.textContent.startsWith(text) && !dialog
-            && new RegExp(source, flags).test(document.getElementById('target-recipe')?.value ?? '')
+            && new RegExp(source, flags).test(document.getElementById('target-item')?.value ?? '')
             && !document.body.textContent.includes('Updating production…') && { error: null };
     }, { before, text, source: target.source, flags: target.flags, noDialog });
     const { error } = await outcome.jsonValue();
@@ -75,7 +75,7 @@ async function waitForImport(page, before, text, target, what, noDialog) {
     await settle(page);
 }
 
-/** Opens the example named by `example` (a pattern of its button, which also matches its target recipe) and waits until it is the build */
+/** Opens the example named by `example` (a pattern of its button, which also matches its setpoint item) and waits until it is the build */
 async function pickExample(page, example) {
     const before = await page.$('[data-message]');
     await page.getByRole('button', { name: 'Try an example' }).click();
@@ -83,7 +83,7 @@ async function pickExample(page, example) {
     await waitForImport(page, before, 'Example loaded: ', example, `loading the example ${example}`, false);
 }
 
-/** Opens `value` as the configuration file `name` and waits until it is the build (its target recipe matches `target`), then shows Configure */
+/** Opens `value` as the configuration file `name` and waits until it is the build (its setpoint item matches `target`), then shows Configure */
 async function importBuildFile(page, name, value, target) {
     const before = await page.$('[data-message]');
     await page.getByRole('button', { name: 'More options' }).click();
@@ -127,7 +127,7 @@ async function pageState(page) {
                 const attribute = (selector, name) => document.querySelector(selector)?.getAttribute(name) ?? null;
                 const advanced = [...document.querySelectorAll('.MuiAccordionSummary-root')].find(element => element.textContent.trim().startsWith('Advanced'));
                 return {
-                    targetRecipe: document.getElementById('target-recipe')?.value ?? null,
+                    targetItem: document.getElementById('target-item')?.value ?? null,
                     machineRowKey: document.getElementById('entity-machine-1')?.closest('[data-row-key]')?.getAttribute('data-row-key') ?? null,
                     dialogs: [...document.querySelectorAll('[role="dialog"]')].map(dialog => dialog.textContent?.trim().slice(0, 80)),
                     alerts: [...document.querySelectorAll('[role="alert"]')].map(alert => alert.textContent?.trim().slice(0, 120)),
