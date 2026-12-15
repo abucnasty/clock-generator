@@ -31,7 +31,7 @@ describe("a rocket silo with no rocket built or craft run", () => {
         ];
         expect(silo({contents}).getItemFilters()).toEqual([{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }, { name: "iron-gear-wheel", quality: "normal" }]);
         const config = {setpoint: {item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1},
-            machines: [{id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0}],
+            machines: [{id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, crafting_speed: 1, productivity: 0}],
             belts: [], inserters: [], chests: [{type: "rocket-silo", id: 1, contents}]};
         expect(() => askCorePart(config, [])).toThrow("a rocket silo's contents");
     });

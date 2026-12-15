@@ -11,8 +11,8 @@ import { quiet } from "./generate-blueprint-test-helpers";
 const SMALL_BUILD = JSON.stringify({
     setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 4, copies: 1 },
     machines: [
-        { id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 2, prototype: "assembling-machine-3" },
-        { id: 2, recipe: "copper-cable", productivity: 0, crafting_speed: 2, prototype: "electromagnetic-plant" },
+        { id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, productivity: 0, crafting_speed: 2, prototype: "assembling-machine-3" },
+        { id: 2, recipe: { name: "copper-cable", quality: 'normal' as const }, productivity: 0, crafting_speed: 2, prototype: "electromagnetic-plant" },
     ],
     belts: [
         { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }] },

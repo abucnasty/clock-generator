@@ -12,35 +12,35 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "casting-iron",
+      "recipe": { "name": "casting-iron", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 157.075,
       "prototype": "foundry"
     },
     {
       "id": 2,
-      "recipe": "logistic-science-pack",
+      "recipe": { "name": "logistic-science-pack", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 63.00781250000001,
       "prototype": "assembling-machine-3"
     },
     {
       "id": 3,
-      "recipe": "transport-belt",
+      "recipe": { "name": "transport-belt", "quality": "normal" },
       "productivity": 50,
       "crafting_speed": 186.75,
       "prototype": "foundry"
     },
     {
       "id": 4,
-      "recipe": "casting-iron-gear-wheel",
+      "recipe": { "name": "casting-iron-gear-wheel", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 157.075,
       "prototype": "foundry"
     },
     {
       "id": 5,
-      "recipe": "logistic-science-pack",
+      "recipe": { "name": "logistic-science-pack", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 63.00781250000001,
       "prototype": "assembling-machine-3"

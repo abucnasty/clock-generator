@@ -116,7 +116,7 @@ describe("hands in groups", () => {
     });
 
     it("is one group where the foundry can serve every taker at once", () => {
-        const fast = { ...config, machines: config.machines.map(machine => machine.recipe === "casting-iron" ? { ...machine, crafting_speed: machine.crafting_speed * 2 } : machine) };
+        const fast = { ...config, machines: config.machines.map(machine => machine.recipe.name === "casting-iron" ? { ...machine, crafting_speed: machine.crafting_speed * 2 } : machine) };
         const windows = windowsOf(fast)();
         for (const id of [3, 4, 5, 6]) expect(ranges(windows, `inserter:${id}`)).toEqual([[2, 43]]);
         for (const id of [1, 2, 7, 8]) expect(ranges(windows, `inserter:${id}`)).toEqual([[0, 0]]);
@@ -379,7 +379,7 @@ describe("takers of one machine that it cannot serve together", () => {
     });
 
     it("does not offer a way whose turns open while their plants hold their block: at 400% productivity 15 ticks make 11.2 packs", () => {
-        const faster = { ...config, machines: config.machines.map(it => it.recipe === "electromagnetic-science-pack" ? { ...it, productivity: 400 } : it) };
+        const faster = { ...config, machines: config.machines.map(it => it.recipe.name === "electromagnetic-science-pack" ? { ...it, productivity: 400 } : it) };
         const plan = unclockedRun({ ...faster, overrides: { ...faster.overrides, derive_clock_windows: false } }, { logger: quiet });
         const { entity_registry, swing_counts, recipe_lcm, duration } = plan.run;
         for (const feeder_offset of [16, 1]) {

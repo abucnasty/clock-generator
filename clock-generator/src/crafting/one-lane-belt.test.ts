@@ -19,7 +19,7 @@ const iron = (fields: Partial<Lane> = {}): Lane => ({ ingredient: { name: "iron-
 function configOf(lanes: Lane[], backed?: boolean): Config {
     const config = ConfigSchema.parse({
         setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
+        machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
         inserters: [{ id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 } }],
         belts: [{ id: 1, type: "transport-belt", lanes }],
     }) as Config;

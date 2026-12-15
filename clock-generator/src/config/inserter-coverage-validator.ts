@@ -77,7 +77,7 @@ function inserterCoversInputItem(
         const sourceMachine = machines.find((m) => m.id === source.id);
         if (!sourceMachine) return false;
         try {
-            const sourceRecipe = recipeForItemTransfers(sourceMachine);
+            const sourceRecipe = recipeForItemTransfers(sourceMachine.recipe);
             return sourceRecipe.results.some((r) => sameItem(r.name, itemName));
         } catch {
             return false;
@@ -145,7 +145,7 @@ function coverageForMachines(config: Config, checkedMachines: MachineConfigurati
     for (const machine of checkedMachines) {
         let recipe;
         try {
-            recipe = recipeForItemTransfers(machine);
+            recipe = recipeForItemTransfers(machine.recipe);
         } catch {
             // Recipe not found in data — skip this machine
             continue;
@@ -164,7 +164,7 @@ function coverageForMachines(config: Config, checkedMachines: MachineConfigurati
                 ) ||
                 drills.some((drill) => drillCoversInputItem(drill, machine.id, itemName)) ||
                 machines.some(source => source.result_target?.type === 'machine' && source.result_target.id === machine.id
-                    && recipeForItemTransfers(source).results.some(result => sameItem(result.name, itemName)));
+                    && recipeForItemTransfers(source.recipe).results.some(result => sameItem(result.name, itemName)));
 
             if (!covered) {
                 const fixOptions: InserterFixOption[] = [];
@@ -187,7 +187,7 @@ function coverageForMachines(config: Config, checkedMachines: MachineConfigurati
                     if (other.id === machine.id || alreadyConnected('machine', other.id)) continue;
                     let otherRecipe;
                     try {
-                        otherRecipe = recipeForItemTransfers(other);
+                        otherRecipe = recipeForItemTransfers(other.recipe);
                     } catch {
                         continue;
                     }
@@ -259,7 +259,7 @@ function coverageForMachines(config: Config, checkedMachines: MachineConfigurati
                 for (const other of machines) {
                     if (other.id === machine.id || alreadyConnected('machine', other.id)) continue;
                     try {
-                        const needs = recipeForItemTransfers(other).ingredients.some(item => sameItem(item.name, itemName));
+                        const needs = recipeForItemTransfers(other.recipe).ingredients.some(item => sameItem(item.name, itemName));
                         if (needs || sameItem(machineFuelOf(other, config), itemName))
                             fixOptions.push({ type: 'existing_connection', endpoint_type: 'machine', endpoint_id: other.id, item_name: itemName });
                     } catch { /* Unknown recipes cannot be offered as destinations. */ }
@@ -348,7 +348,7 @@ export function createInserterCoverageValidator(): (config: Config) => InserterC
 export function assertInserterCoverage(config: Config): void {
     if (FactorioDataService.isAvailable()) {
         const fluid_refusal = refusalOfFluidSetpoint(config.setpoint.item, config.setpoint.counts,
-            config.machines.map(machine => machine.recipe), config.fluid_topology);
+            config.machines.map(machine => machine.recipe.name), config.fluid_topology);
         if (fluid_refusal !== null) throw new Error(reasonString(fluid_refusal));
     }
     assertInsertersInScope(config);

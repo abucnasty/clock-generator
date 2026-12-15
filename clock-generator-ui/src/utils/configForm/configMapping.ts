@@ -59,8 +59,6 @@ export function configToFormData(imported: Config, prototypeSource?: MachineForm
             ...(m.prototype !== undefined && { prototype: m.prototype }),
             ...(m.prototype !== undefined && prototypeSource !== undefined && { _prototype_source: prototypeSource }),
             ...(m.quality !== undefined && { quality: m.quality }),
-            ...(m.recipe_quality !== undefined && { recipe_quality: m.recipe_quality }),
-            ...(m.use_recipe_quality !== undefined && { use_recipe_quality: m.use_recipe_quality }),
             ...(m.position !== undefined && { position: m.position }),
             ...(m.direction !== undefined && { direction: m.direction }),
             ...(m.mirror !== undefined && { mirror: m.mirror }),
@@ -189,8 +187,8 @@ export function formDataToConfig(form: ConfigFormData): Config {
     const machines = new Map(config.machines.map(machine => [machine.id, machine]));
     const layoutMatches = topology?.machines.every(profile => {
         const row = machines.get(profile.machine_id);
-        return row?.recipe === profile.recipe && row.prototype === profile.prototype && (row.quality ?? 'normal') === profile.quality
-            && (row.recipe_quality ?? 'normal') === profile.recipe_quality
+        return row?.recipe?.name === profile.recipe && row.prototype === profile.prototype && (row.quality ?? 'normal') === profile.quality
+            && (row.recipe.quality) === profile.recipe_quality
             && row.position?.x === profile.position.x && row.position?.y === profile.position.y
             // Older saved builds give the orientation only in the topology profile.
             && (row.direction ?? profile.direction) === profile.direction && (row.mirror ?? profile.mirror) === profile.mirror;

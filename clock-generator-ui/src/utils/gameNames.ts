@@ -1,4 +1,4 @@
-import { isItemRef, itemLabel, type ItemRef } from 'clock-generator/light';
+import { isItemRef, isRecipeRef, itemLabel, recipeLabel, type ItemRef, type RecipeRef } from 'clock-generator/light';
 
 /**
  * The in-game English names of items and recipes, and the search over them. The names come from the `names` key of
@@ -31,8 +31,9 @@ export function plainItemName(names: GameNames, item: ItemRef | string): string 
 }
 
 /** The name of a recipe id, else of the item of that id, else the id itself */
-export function recipeName(names: GameNames, id: string): string {
-    return own(names.recipe, id) ?? itemName(names, id);
+export function recipeName(names: GameNames, id: string | RecipeRef): string {
+    const nameOf = (name: string) => own(names.recipe, name) ?? itemName(names, name);
+    return isRecipeRef(id) ? recipeLabel(id, nameOf) : nameOf(id);
 }
 
 /** The name of an icon's id, which is an item or a recipe: the item's, else the recipe's, else the id */

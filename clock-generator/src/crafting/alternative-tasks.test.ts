@@ -186,7 +186,7 @@ describe("the primary window cycle limit for observed windows", () => {
     it("keeps a fluid setpoint on the fluid-only path", async () => {
         const config = await parseConfig(JSON.stringify({
             setpoint: { item: { name: "water", quality: "normal" }, items_per_second: 10, copies: 1 },
-            machines: [{ id: 1, recipe: "ice-melting", prototype: "chemical-plant", crafting_speed: 1, productivity: 0 }],
+            machines: [{ id: 1, recipe: { name: "ice-melting", quality: 'normal' as const }, prototype: "chemical-plant", crafting_speed: 1, productivity: 0 }],
             inserters: [{ id: 1, prototype: "bulk-inserter", quality: "normal", stack_size: 1,
                 source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, filters: [{ name: "ice", quality: "normal" }] }],
             chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: { name: "ice", quality: "normal" }, request_count: 50 }] }],

@@ -57,7 +57,7 @@ it('replaces only coverage errors that enabling removal on the existing route fi
     const empty: ChestFormData = { id: 4, _uuid: 'chest-4', type: ChestType.INFINITY_CHEST, item_filter: [] };
     const routes = [route(1, null, 4)];
     const warnings = outputChestIssues([empty], routes, []);
-    const issue: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 1, recipe: 'iron-gear-wheel', item_name: { name: "iron-gear-wheel", quality: "normal" }, fix_options: [] };
+    const issue: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, item_name: { name: "iron-gear-wheel", quality: "normal" }, fix_options: [] };
     expect(coverageHandledByChestIssue(issue, warnings, routes)).toBe(true);
     expect(coverageHandledByChestIssue({ ...issue, machine_id: 2 }, warnings, routes)).toBe(false);
     expect(coverageHandledByChestIssue({ ...issue, kind: 'missing_input_inserter' }, warnings, routes)).toBe(false);

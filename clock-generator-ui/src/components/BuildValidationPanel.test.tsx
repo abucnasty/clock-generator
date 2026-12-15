@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { itemRef as fixtureItem } from 'clock-generator/light';
+import { itemRef as fixtureItem, recipeRef } from 'clock-generator/light';
 import { screen, waitFor, within, render } from '@testing-library/react';
 import { BeltPickupSinkError, type InserterCoverageIssue, type OutputTransferSummary, type SerializableMachineFacts } from 'clock-generator/browser';
 import { describe, expect, it, vi } from 'vitest';
@@ -21,7 +21,7 @@ import { OutputChestAlert } from './OutputChestAlert';
 
 // an infinity chest at the end of the line that removes nothing
 const chest = infinityChest(7, { remove_unfiltered_items: false });
-const missingOutput: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 7, recipe: 'processing-unit-recycling',
+const missingOutput: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 7, recipe: { name: 'processing-unit-recycling', quality: 'normal' as const },
     item_name: { name: "advanced-circuit", quality: "normal" }, fix_options: [] };
 // what the machine's output facts ask for before coverage has settled
 const requested = { kind: 'missing_output_inserter' as const, machine_id: 7, item_name: fixtureItem('advanced-circuit') };
@@ -356,8 +356,8 @@ describe("Belt-fed infinity chest repairs", () => {
 
     /** Machine 2, a recycler of copper cable, places its results into chest 1, which takes none of them */
     const recycler = (form: ConfigFormData): ConfigFormData => ({ ...form,
-        machines: [...form.machines, machine(2, { recipe: 'copper-cable-recycling', result_target: { type: 'chest', id: 1 } })] });
-    const rejected: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 2, recipe: 'copper-cable-recycling', item_name: { name: "copper-cable", quality: "normal" }, fix_options: [] };
+        machines: [...form.machines, machine(2, { recipe: { name: 'copper-cable-recycling', quality: 'normal' as const }, result_target: { type: 'chest', id: 1 } })] });
+    const rejected: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 2, recipe: { name: 'copper-cable-recycling', quality: 'normal' as const }, item_name: { name: "copper-cable", quality: "normal" }, fix_options: [] };
     const transfer: OutputTransferSummary = { source: { type: 'machine', id: 2 }, mechanism: 'result-placement', status: 'known', physical_target: { type: 'chest', id: 1 },
         results: [{ item_name: { name: "copper-cable", quality: "normal" }, direct: 'rejected', coverage: 'missing', inserters: [] }] };
     const ENABLE = /Enable “Also remove unfiltered items” on Chest 1/;
@@ -427,7 +427,7 @@ describe("Check failures", () => {
 });
 
 it('offers receiver removal in Other options and invokes the existing chest update without adding an inserter', async () => {
-    const issue: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 7, recipe: 'processing-unit-recycling', item_name: { name: "electronic-circuit", quality: "normal" },
+    const issue: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 7, recipe: { name: 'processing-unit-recycling', quality: 'normal' as const }, item_name: { name: "electronic-circuit", quality: "normal" },
         fix_options: [{ type: 'review_filters', inserter_id: 4, item_name: { name: "electronic-circuit", quality: "normal" } }] };
     const transfer: OutputTransferSummary = { source: { type: 'machine', id: 7 }, mechanism: 'result-placement', status: 'known', physical_target: { type: 'chest', id: 3 },
         results: [{ item_name: issue.item_name, direct: 'rejected', coverage: 'missing', inserters: [] }] };
@@ -449,7 +449,7 @@ it('offers receiver removal in Other options and invokes the existing chest upda
 
 it('keeps a belt repair labeled by belt number when its contents have quality', () => {
     const item = fixtureItem('iron-plate', 'uncommon');
-    const issue: InserterCoverageIssue = { kind: 'missing_input_inserter', machine_id: 7, recipe: 'iron-gear-wheel',
+    const issue: InserterCoverageIssue = { kind: 'missing_input_inserter', machine_id: 7, recipe: recipeRef('iron-gear-wheel'),
         item_name: item, fix_options: [{ type: 'existing_connection', endpoint_type: 'belt', endpoint_id: 2, item_name: item }] };
     show(<MissingInserterAlert issues={[issue]} onApplyFix={() => {}}
         belts={[belt(2, { lanes: [{ ingredient: item, stack_size: 1 }, { ingredient: null, stack_size: 1 }] })]} />,
@@ -461,7 +461,7 @@ it('keeps a belt repair labeled by belt number when its contents have quality', 
 
 it('uses a pip and keeps the full hover name in the missing inputs and outputs', () => {
     const item = fixtureItem('iron-plate', 'uncommon');
-    const issue = { machine_id: 7, recipe: 'iron-gear-wheel', item_name: item, fix_options: [] };
+    const issue = { machine_id: 7, recipe: recipeRef('iron-gear-wheel'), item_name: item, fix_options: [] };
     show(<MissingInserterAlert issues={[
         { ...issue, kind: 'missing_input_inserter' },
         { ...issue, kind: 'missing_output_inserter' },
@@ -477,7 +477,7 @@ it('uses a pip and keeps the full hover name in the missing inputs and outputs',
 
 it('offers to put a missing ingredient on the empty lane of a belt that feeds the machine', async () => {
     const fix = { type: 'fill_empty_lane', belt_id: 2, item_name: fixtureItem('copper-cable') };
-    const issue = { kind: 'missing_input_inserter', machine_id: 7, recipe: 'electronic-circuit', item_name: fixtureItem('copper-cable'),
+    const issue = { kind: 'missing_input_inserter', machine_id: 7, recipe: recipeRef('electronic-circuit'), item_name: fixtureItem('copper-cable'),
         fix_options: [fix] } as unknown as InserterCoverageIssue;
     const onApplyFix = vi.fn();
     render(<MissingInserterAlert issues={[issue]} onApplyFix={onApplyFix} />);

@@ -82,7 +82,12 @@ const NOUN: Record<string, string> = {
 
 function endOf(entity_id: EntityId, registry: ReadableEntityRegistry, show_recipe: boolean): End {
     const entity = registry.getEntityById(entity_id);
-    const recipe = entity !== null && Entity.isMachine(entity) ? ` [recipe=${entity.metadata.recipe.name}]` : "";
+    let recipe = "";
+    if (entity !== null && Entity.isMachine(entity)) {
+        const { name, quality } = entity.metadata.recipe;
+        const quality_tag = quality === "normal" ? "" : `,quality=${quality}`;
+        recipe = ` [recipe=${name}${quality_tag}]`;
+    }
     const icon = entity === null ? null : prototypeOf(entity);
     if (icon !== null) {
         const text = `[entity=${icon}]${show_recipe ? recipe : ""}`;

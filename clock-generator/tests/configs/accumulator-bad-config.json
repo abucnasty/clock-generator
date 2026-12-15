@@ -8,7 +8,7 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "accumulator",
+      "recipe": { "name": "accumulator", "quality": "normal" },
       "productivity": 50,
       "crafting_speed": 50,
       "prototype": "electromagnetic-plant"

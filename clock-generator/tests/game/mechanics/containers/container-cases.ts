@@ -31,7 +31,7 @@ const inserterEntity = (x: number, y: number, direction: number, filter?: string
     quality: "legendary", ...(filter ? {use_filters: true, filters: [{index: 1, name: filter}]} : {})});
 /** A machine for the config to have; it is not built and nothing feeds it */
 const idle = {setpoint: {item: fixtureItem('iron-gear-wheel'), items_per_second: 1, copies: 1},
-    machines: [{id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0}], belts: []};
+    machines: [{id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, crafting_speed: 1, productivity: 0}], belts: []};
 
 /** Inserters into a silo stand on its north edge (the silo spans -4 to 5), their supplies north of them */
 function siloSink(name: string, items: string[], recipe_quality?: string): ContainerMechanicCase {
@@ -74,7 +74,7 @@ function infinitySource(name: string, items: string[]): ContainerMechanicCase {
             filters: items.map((item, index) => ({name: item, count: 100, mode: "exactly", index: index + 1}))}},
         inserterEntity(0.5, -1.5, 0), {name: "assembling-machine-3", position: {x: 0.5, y: 0.5}, recipe: "advanced-circuit"}],
         config: {setpoint: {item: fixtureItem('advanced-circuit'), items_per_second: 1, copies: 1}, belts: [],
-            machines: [{id: 1, recipe: "advanced-circuit", crafting_speed: 1.25, productivity: 0}],
+            machines: [{id: 1, recipe: { name: "advanced-circuit", quality: 'normal' as const }, crafting_speed: 1.25, productivity: 0}],
             chests: [{type: "infinity-chest", id: 10, item_filter: items.map(name => ({item_name: fixtureItem(name), request_count: 100}))}],
             inserters: [{id: 1, source: {type: "chest", id: 10}, sink: {type: "machine", id: 1}, stack_size: 16}]},
         probe: {infinity: true},

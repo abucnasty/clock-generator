@@ -16,7 +16,7 @@ const drop = { ...beltSink, drop: { lane: 1, position: 0 } } as const;
 
 const gears: Config = {
     setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 20, copies: 1 },
-    machines: [{ id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1000 }],
+    machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, productivity: 0, crafting_speed: 1000 }],
     belts: [belt(1, [lane("iron-gear-wheel"), lane("iron-gear-wheel")])],
     chests: [infinityChest(1, ["iron-plate"])],
     inserters: [

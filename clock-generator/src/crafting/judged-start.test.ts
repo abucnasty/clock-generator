@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Config } from "../config/schema";
 import { OpenRange } from "../data-types";
-import { readControls } from "../../tests/game/builds/clock-controls";
+import { configOfLanePhaseControl, readControls, type LanePhaseConfig } from "../../tests/game/builds/clock-controls";
 import { runClockOnBuild } from "./trial";
 import { observeFills, type FillReport } from "./fill-report";
 import { withTickPurpose } from "./tick-ledger";
@@ -13,7 +13,7 @@ const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 
 // the over-the-hood turbo build of the lane phase controls: one machine, an output inserter and an input inserter that takes
 // from an independent moving lane (a turbo belt, whose stacks stand in the same place every 2 ticks)
-const { over_hood_turbo_trace: native } = readControls<{ over_hood_turbo_trace: { config: Config; period: number; terminal_swings: number;
+const { over_hood_turbo_trace: native } = readControls<{ over_hood_turbo_trace: { config: LanePhaseConfig; period: number; terminal_swings: number;
     clock_windows: Record<string, { start: number; end: number }[]> } }>("lane-phase-controls.json");
 
 const windowsOf = (...ids: string[]) => new Map(Object.entries(native.clock_windows).filter(([id]) => ids.includes(id))
@@ -21,7 +21,7 @@ const windowsOf = (...ids: string[]) => new Map(Object.entries(native.clock_wind
 const BOTH = windowsOf("inserter:1", "inserter:2");
 
 const configOf = (judged_start?: "cold" | "backpressure", belt_type?: string): Config => ({
-    ...native.config,
+    ...configOfLanePhaseControl(native.config),
     ...(belt_type !== undefined && { belts: native.config.belts.map(belt => ({ ...belt, type: belt_type })) as Config["belts"] }),
     overrides: { ...native.config.overrides, terminal_swing_count: native.terminal_swings, ...(judged_start !== undefined && { judged_start }) },
 });

@@ -18,7 +18,7 @@ import {
 /** A form that can be turned into a config: a recipe, a rate and one machine */
 const form = (): ConfigFormData => build({
     setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 240, copies: 1 },
-    machines: [machine(1, { recipe: 'electronic-circuit' })],
+    machines: [machine(1, { recipe: { name: 'electronic-circuit', quality: 'normal' as const } })],
 });
 
 const config = (): Config => formDataToConfig(form());

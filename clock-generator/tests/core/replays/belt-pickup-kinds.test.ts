@@ -299,7 +299,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
         /** A gear assembler fed by the inserter, with no filter, from a moving turbo belt of the two items; it takes iron plates only */
         const machineFed = (prototype: string, quality: string, items: [string, string] = ["iron-plate", "copper-plate"], fields: object = {}): Config => ConfigSchema.parse({
             setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-            machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
+            machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
             belts: [{ id: 1, type: "turbo-transport-belt", lanes: items.map(name => ({ ingredient: itemRef(name), stack_size: 4, lane_end: { kind: "infinite" } })) }],
             inserters: [
                 { id: 1, source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" }, sink: { type: "machine", id: 1 }, prototype, quality, ...fields },
@@ -338,7 +338,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
 
         test("a static blacklist preserves the near-lane order and leaves an all-excluded arm idle", () => {
             const made = machineFed("stack-inserter", "legendary", ["copper-cable", "iron-plate"]);
-            made.machines[0].recipe = "electronic-circuit";
+            made.machines[0].recipe = { name: "electronic-circuit", quality: 'normal' };
             made.setpoint.item = { name: "electronic-circuit", quality: "normal" };
             const arm = made.inserters[0];
             const items = () => {
@@ -434,7 +434,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
         test.each([false, true])("a static blacklist controls the nutrients route through a buffer: %s", throughBuffer => {
             const made = ConfigSchema.parse({
                 setpoint: { item: { name: "jelly", quality: "normal" }, items_per_second: 1, copies: 1 },
-                machines: [{ id: 1, recipe: "jellynut-processing", prototype: "biochamber", crafting_speed: 2, productivity: 0 }],
+                machines: [{ id: 1, recipe: { name: "jellynut-processing", quality: 'normal' as const }, prototype: "biochamber", crafting_speed: 2, productivity: 0 }],
                 belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "nutrients", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 4 }] }],
                 chests: [
                     { id: 2, type: "infinity-chest", item_filter: [{ item_name: { name: "jellynut", quality: "normal" }, request_count: 100 }] },
@@ -524,7 +524,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
             // a legendary fast inserter with hand 4 on a fast belt of belt stack 1 runs with each supply on both lanes
             const fed = (lanes: object[]) => ConfigSchema.parse({
                 setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-                machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
+                machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
                 belts: [{ id: 1, type: "fast-transport-belt", lanes: lanes.map(lane => ({ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, ...lane })) }],
                 inserters: [{ id: 1, source: { type: "belt", id: 1, near_lane: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", quality: "legendary", stack_size: 4 }],
             }) as Config;
@@ -547,7 +547,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
             const lane = (kind: string) => ({ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, lane_end: { kind } });
             const fed = (kinds: string[]) => ConfigSchema.parse({
                 setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-                machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
+                machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
                 belts: [{ id: 1, type: "fast-transport-belt", lanes: kinds.map(lane) }],
                 inserters: [{ id: 1, source: { type: "belt", id: 1, near_lane: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", quality: "legendary", stack_size: 4 }],
             }) as Config;
@@ -573,7 +573,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
             const lanes = [0, 1].map(at => ({ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, ...(at === ordinary ? { lane_end: { kind: "infinite" } } : { consumption_per_second: 2 }) }));
             const made = ConfigSchema.parse({
                 setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-                machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
+                machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
                 belts: [{ id: 1, type: "turbo-transport-belt", strategy: "export", lanes }],
                 inserters: [
                     { id: 1, source: { type: "belt", id: 1, near_lane: 1 }, sink: { type: "machine", id: 1 }, prototype: "bulk-inserter", quality: "legendary", stack_size: 12 },
@@ -599,7 +599,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
         ] as const)("an export lane's end is infinite: %s", (_name, lanes, runs) => {
             const made = ConfigSchema.parse({
                 setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-                machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
+                machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
                 belts: [{ id: 1, type: "fast-transport-belt", strategy: "export", lanes: lanes.map(lane => ({ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, ...lane })) }],
                 inserters: [{ id: 1, source: { type: "belt", id: 1, near_lane: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", quality: "legendary", stack_size: 4 }],
             }) as Config;

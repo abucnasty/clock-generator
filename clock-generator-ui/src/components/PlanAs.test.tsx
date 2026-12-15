@@ -24,7 +24,7 @@ beforeEach(() => ask.mockReset());
 
 const source: Config = {
     setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 },
-    machines: Array.from({ length: 4 }, (_, i) => ({ id: i + 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 })),
+    machines: Array.from({ length: 4 }, (_, i) => ({ id: i + 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 })),
     inserters: Array.from({ length: 4 }, (_, i) => [
         { id: i * 2 + 1, source: { type: 'belt' as const, id: 1 }, sink: { type: 'machine' as const, id: i + 1 }, stack_size: 1, filters: [fixtureItem("iron-plate")] },
         { id: i * 2 + 2, source: { type: 'machine' as const, id: i + 1 }, sink: { type: 'belt' as const, id: 2 }, stack_size: 1, filters: [fixtureItem("iron-gear-wheel")] },
@@ -89,7 +89,7 @@ it('labels an individual refusal with the final attempted copies when the source
 it('preserves distinct research values through real contiguous composite maps and a later profile', () => {
     const config: Config = {
         setpoint: { item: fixtureItem("iron-plate"), items_per_second: 1, copies: 1 },
-        machines: Array.from({ length: 6 }, (_, i) => ({ id: i + 1, recipe: 'iron-plate', crafting_speed: i < 4 ? 1 : 2, productivity: 0, prototype: 'stone-furnace', fuel: fixtureItem("coal") })),
+        machines: Array.from({ length: 6 }, (_, i) => ({ id: i + 1, recipe: { name: 'iron-plate', quality: 'normal' as const }, crafting_speed: i < 4 ? 1 : 2, productivity: 0, prototype: 'stone-furnace', fuel: fixtureItem("coal") })),
         chests: [...Array.from({ length: 6 }, (_, i) => ({ id: i + 1, type: 'buffer-chest' as const, storage_size: 2, item_filter: fixtureItem("iron-plate") })),
             { id: 7, type: 'infinity-chest', item_filter: [{ item_name: fixtureItem("coal"), request_count: 50 }] }],
         drills: { configs: Array.from({ length: 6 }, (_, i) => ({ id: i + 1, type: 'electric-mining-drill' as const, mined_item_name: fixtureItem("iron-ore"),

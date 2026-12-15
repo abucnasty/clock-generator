@@ -398,8 +398,8 @@ describe("Round-Robin Polling with metered takers where a clock made before it i
 
 /** Two direct takers feed the same recipe. A drill or a recycler also places its result directly. */
 function placementConfiguration(
-    source: { recipe: string; prototype: string; crafting_speed: number; ingredients: string[]; result: string },
-    target: { recipe: string; prototype: string; crafting_speed: number },
+    source: { recipe: Config["machines"][number]["recipe"]; prototype: string; crafting_speed: number; ingredients: string[]; result: string },
+    target: { recipe: Config["machines"][number]["recipe"]; prototype: string; crafting_speed: number },
     output_swings: number,
     drill?: { item: string; targets: number[] },
     buffer_item?: string,
@@ -409,12 +409,12 @@ function placementConfiguration(
     const { ingredients, result, ...source_machine } = source;
     const target_ids = [2, 3];
     return ConfigSchema.parse({
-        setpoint: { item: itemRef(target.recipe), items_per_second: 40, copies: 1 },
+        setpoint: { item: itemRef(target.recipe.name), items_per_second: 40, copies: 1 },
         machines: [{ id: 1, ...source_machine, productivity: 0, result_target: buffer_item === undefined ? undefined : chest(3) },
             ...target_ids.map(id => ({ id, ...target, productivity: 0 }))],
         inserters: [...ingredients.map((item, index) => ({ id: index + 1, source: chest(1), sink: machine(1), filters: [itemRef(item)] })),
             ...target_ids.map(id => ({ id: id + 1, source: machine(1), sink: machine(id), filters: [itemRef(result)] })),
-            ...target_ids.map(id => ({ id: id + 3, source: machine(id), sink: chest(2), filters: [itemRef(target.recipe)] }))],
+            ...target_ids.map(id => ({ id: id + 3, source: machine(id), sink: chest(2), filters: [itemRef(target.recipe.name)] }))],
         drills: drill === undefined ? undefined : { configs: drill.targets.map(id => ({
             id: id - 1, type: "big-mining-drill", mined_item_name: itemRef(drill.item), speed_bonus: 8, productivity: 0, target: machine(id),
         })) },
@@ -426,14 +426,14 @@ function placementConfiguration(
 }
 
 describe("source and target placement on a metered route", () => {
-    const recycler = { recipe: "iron-gear-wheel-recycling", prototype: "recycler", crafting_speed: 16,
+    const recycler = { recipe: { name: "iron-gear-wheel-recycling", quality: 'normal' as const }, prototype: "recycler", crafting_speed: 16,
         ingredients: ["iron-gear-wheel"], result: "iron-plate" };
-    const sticks = { recipe: "iron-stick", prototype: "assembling-machine-3", crafting_speed: 5 };
+    const sticks = { recipe: { name: "iron-stick", quality: 'normal' as const }, prototype: "assembling-machine-3", crafting_speed: 5 };
     const shared_route = expect.objectContaining({ reason: { code: "metered_window_unproved", inserter: 3, cause: "shared_route" } });
 
     it("refuses when a mining drill supplies the same coal as a metered taker", () => {
-        const configuration = placementConfiguration({ recipe: "coal-synthesis", prototype: "chemical-plant", crafting_speed: 40,
-            ingredients: ["carbon", "sulfur"], result: "coal" }, { recipe: "plastic-bar", prototype: "chemical-plant", crafting_speed: 10 }, 2, { item: "coal", targets: [2] });
+        const configuration = placementConfiguration({ recipe: { name: "coal-synthesis", quality: 'normal' as const }, prototype: "chemical-plant", crafting_speed: 40,
+            ingredients: ["carbon", "sulfur"], result: "coal" }, { recipe: { name: "plastic-bar", quality: 'normal' as const }, prototype: "chemical-plant", crafting_speed: 10 }, 2, { item: "coal", targets: [2] });
         expect(() => meteredTakersClock(configuration, quiet)).toThrow(shared_route);
     });
 
@@ -448,8 +448,8 @@ describe("source and target placement on a metered route", () => {
     });
 
     it("keeps the brick takers when the drills supply iron ore to the same concrete machines", () => {
-        const configuration = placementConfiguration({ recipe: "stone-brick", prototype: "electric-furnace", crafting_speed: 96,
-            ingredients: ["stone"], result: "stone-brick" }, { recipe: "concrete", prototype: "assembling-machine-3", crafting_speed: 20 }, 10, { item: "iron-ore", targets: [2, 3] });
+        const configuration = placementConfiguration({ recipe: { name: "stone-brick", quality: 'normal' as const }, prototype: "electric-furnace", crafting_speed: 96,
+            ingredients: ["stone"], result: "stone-brick" }, { recipe: { name: "concrete", quality: 'normal' as const }, prototype: "assembling-machine-3", crafting_speed: 20 }, 10, { item: "iron-ore", targets: [2, 3] });
         const clock = meteredTakersClock(configuration, quiet);
         expect([clock.used_terminal_swing_count, clock.used_lcm, clock.stability_check.as_built?.holds]).toEqual([10, 1, true]);
     });

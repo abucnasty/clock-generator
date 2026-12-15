@@ -158,7 +158,7 @@ describe("the rule count of a recording of the game", () => {
         // iron gear wheels take 0.5 s: at crafting speed 9 a craft moves 0.3 a tick
         const with_speed = parseRecording({
             ...JSON.parse(JSON.stringify(recording)),
-            config: { inserters: [], belts: [], machines: [{ id: 7, recipe: "iron-gear-wheel", crafting_speed: 9, productivity: 50 }] },
+            config: { inserters: [], belts: [], machines: [{ id: 7, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, crafting_speed: 9, productivity: 50 }] },
             machines: [{ ...JSON.parse(JSON.stringify(recording.machines[0])), recipe: "iron-gear-wheel" }],
         });
         const input = ruleCountInputOfRecording(with_speed, () => false);

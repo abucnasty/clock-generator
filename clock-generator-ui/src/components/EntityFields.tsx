@@ -37,7 +37,7 @@ export function EntityTypeField<T extends string>({ label, value, options, nameO
 }
 
 export function MachineSettingsFields({ machine, onChange, onPatch, dialog = false, nutrients = false }: {
-    machine: MachineFormData; onChange: (field: keyof MachineFormData, value: string | number) => void;
+    machine: MachineFormData; onChange: (field: 'crafting_speed' | 'productivity' | 'energy_consumption_bonus', value: number) => void;
     /** Sets several fields at once (the machine and its source); undefined removes a field */
     onPatch: (patch: Partial<MachineFormData>) => void; dialog?: boolean;
     /** The machine burns nutrients (a biochamber), so its energy consumption counts */

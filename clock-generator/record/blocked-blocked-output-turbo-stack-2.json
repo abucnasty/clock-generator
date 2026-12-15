@@ -3,7 +3,7 @@
   "job": "blocked-blocked-output-turbo-stack-2",
   "group": "blocked",
   "name": "blocked-output-turbo-stack-2",
-  "config_sha256": "88fc54210ca69cbbee7462f53ec64612ae22d1471fde4f7c76000b32c5ea2f97",
+  "config_sha256": "c28ffdf329c263e14e7d7db6148b4b2afb2150e8d4b66316c1d5807813f24e0f",
   "job_results_sha256": "9042648eb20fbf11f9ba5371b53e49301b0f64399adacada626c444904220058",
   "selected": "takt_batches_observed",
   "selected_windows": {

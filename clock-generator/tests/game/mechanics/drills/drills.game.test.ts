@@ -116,11 +116,11 @@ export function drillConfig(variant: DrillCase, productivity: number, speed_bonu
     const disposal = {type: "infinity-chest", id: 10, item_filter: [], remove_unfiltered_items: true};
     if (variant.sink === "car") {
         return ConfigSchema.parse({setpoint: {item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1}, belts: [], drills, inserters,
-            machines: [{id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0}],
+            machines: [{id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, crafting_speed: 1, productivity: 0}],
             chests: [{type: "car", id: 1, slot_filters: Array.from({length: 78}, (_, index) => ({slot: index + 1, item: "copper-plate"}))}, disposal]});
     }
     return ConfigSchema.parse({setpoint: {item: variant.sink, items_per_second: 0.1, copies: 1}, belts: [], drills, inserters,
-        machines: [{id: 1, recipe: variant.sink, crafting_speed: 0.5, productivity: 0}], chests: inserters.length ? [disposal] : []});
+        machines: [{id: 1, recipe: { name: variant.sink, quality: 'normal' as const }, crafting_speed: 0.5, productivity: 0}], chests: inserters.length ? [disposal] : []});
 }
 
 interface Row {t: number; n: number; p: number; b: number; d: boolean; h?: number}

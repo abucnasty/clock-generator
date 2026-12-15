@@ -262,7 +262,7 @@ function ProfilesPanel({ recipeOptions, storage, newId }: { recipeOptions: strin
             </Box>)}
             {recipes.length === 0 && <Typography variant="body2" color="text.secondary">No recipe has research productivity.</Typography>}
             {!readOnly && (adding
-                ? <ItemPickerField kind="recipe" label="Recipe to add" inputAriaLabel="Recipe to add" value={null} options={recipeOptions.filter(recipe => !(recipe in bonuses.recipes))}
+                ? <ItemPickerField kind="recipe-name" label="Recipe to add" inputAriaLabel="Recipe to add" value={null} options={recipeOptions.filter(recipe => !(recipe in bonuses.recipes))}
                     onChange={addRecipe} sx={{ minWidth: 200 }} />
                 : <Box><Button onClick={() => setAdding(true)}>Add a recipe</Button></Box>)}
         </Box>

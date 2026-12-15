@@ -756,8 +756,7 @@ describe("clocks for an electronic circuit chain with recipe quality", () => {
             setpoint: { item: key("electronic-circuit"), items_per_second: 1, copies: 1 },
             belts: [],
             machines: ["copper-cable", "electronic-circuit"].map((recipe, index) => ({
-                id: index + 1, recipe, crafting_speed: 2, productivity: 0,
-                ...(qualified && { recipe_quality: "uncommon", use_recipe_quality: true }),
+                id: index + 1, recipe: { name: recipe, quality: qualified ? "uncommon" : "normal" }, crafting_speed: 2, productivity: 0,
             })),
             chests: [stock(1, "copper-plate"), stock(2, "iron-plate"), { id: 3, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
             inserters: [

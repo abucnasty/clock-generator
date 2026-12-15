@@ -16,7 +16,7 @@ export interface MachineFormData {
     /** Internal UUID used to track this entity in the UI (e.g. for drag-and-drop).
      *  Not related to the numeric `id` that ends up in exported configs. */
     _uuid: string;
-    recipe: string;
+    recipe: Config['machines'][number]['recipe'] | null;
     productivity: number;
     crafting_speed: number;
     /** Energy consumption effect in percent; only used by machines burning nutrients (biochambers). */
@@ -30,8 +30,6 @@ export interface MachineFormData {
     /** UI-only: where `prototype` came from, for its tooltip; none for a build file, a share link or an older saved build */
     _prototype_source?: 'sample' | 'hand' | 'recipe' | 'blueprint';
     quality?: Config['machines'][number]['quality'];
-    recipe_quality?: Config['machines'][number]['recipe_quality'];
-    use_recipe_quality?: Config['machines'][number]['use_recipe_quality'];
     /** Placement in the game, kept for the layout and fluid connections. */
     position?: Config['machines'][number]['position'];
     direction?: Config['machines'][number]['direction'];
@@ -374,7 +372,7 @@ export const createDefaultConfig = (): ConfigFormData => ({
         {
             id: 1,
             _uuid: crypto.randomUUID(),
-            recipe: '',
+            recipe: null,
             productivity: 0,
             crafting_speed: 1,
             quality: 'normal',

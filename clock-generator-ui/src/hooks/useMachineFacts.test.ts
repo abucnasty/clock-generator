@@ -8,9 +8,9 @@ import type { SerializableMachineFacts } from 'clock-generator/browser';
 const askEngine = vi.hoisted(() => vi.fn());
 vi.mock('../worker/engineClient', () => ({ askEngine }));
 
-const params = { recipe: 'iron-plate', crafting_speed: 1, productivity: 0 };
+const params = { recipe: { name: 'iron-plate', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 };
 const facts: SerializableMachineFacts = {
-    ...params, type: 'furnace', output_item: { name: "iron-plate", quality: "normal" }, output_per_craft: 1,
+    ...params, recipe: params.recipe.name, type: 'furnace', output_item: { name: "iron-plate", quality: "normal" }, output_per_craft: 1,
     output_rate_per_second: 2, output_block_size: 1, overload_multiplier: 1,
     ticks_per_craft: 30, ticks_per_bonus_craft: 0, insertion_duration_ticks: 1, inputs: [],
 };
@@ -38,28 +38,28 @@ beforeEach(async () => {
 });
 
 describe('shared machine facts cache', () => {
-    it('asks separately for normal, opted-in uncommon and label-only uncommon facts', async () => {
-        const qualified = { ...params, recipe_quality: 'uncommon' as const, use_recipe_quality: true };
-        const legacy = { ...params, recipe_quality: 'uncommon' as const };
+    it('asks separately for normal and uncommon recipes, independent of machine quality', async () => {
+        const qualified = { ...params, recipe: { ...params.recipe, quality: 'uncommon' as const } };
+        const labelled = { ...params, quality: 'uncommon' as const };
         const uncommonFacts = { ...facts, output_item: fixtureItem('iron-plate', 'uncommon') };
-        askEngine.mockResolvedValueOnce(facts).mockResolvedValueOnce(uncommonFacts).mockResolvedValueOnce(facts);
+        askEngine.mockResolvedValueOnce(facts).mockResolvedValueOnce(uncommonFacts);
         const normalResult = renderFacts();
         const uncommonResult = renderHook(() => hooks.useMachineFacts(qualified));
-        const legacyResult = renderHook(() => hooks.useMachineFacts(legacy));
-        const capacity = renderHook(() => hooks.useMachinesMax({ name: "iron-plate", quality: "uncommon" }, [{ ...qualified, id: 1 }, { ...legacy, id: 2 }]));
+        const labelledResult = renderHook(() => hooks.useMachineFacts(labelled));
+        const capacity = renderHook(() => hooks.useMachinesMax({ name: "iron-plate", quality: "uncommon" }, [{ ...qualified, id: 1 }, { ...labelled, id: 2 }]));
         await settle();
 
-        expect(askEngine.mock.calls).toEqual([params, qualified, legacy].map(params => [{ kind: 'machine-facts', params }]));
+        expect(askEngine.mock.calls).toEqual([params, qualified].map(params => [{ kind: 'machine-facts', params }]));
         expect(normalResult.result.current.facts?.output_item).toEqual({ name: "iron-plate", quality: "normal" });
         expect(uncommonResult.result.current.facts?.output_item).toEqual({ name: "iron-plate", quality: "uncommon" });
-        expect(legacyResult.result.current.facts?.output_item).toEqual({ name: "iron-plate", quality: "normal" });
+        expect(labelledResult.result.current.facts?.output_item).toEqual({ name: "iron-plate", quality: "normal" });
         expect(capacity.result.current).toEqual({ machineIds: [1], perCopy: 2 });
     });
 
     it('drops settled facts on a draft change and ignores a late answer for the previous draft', async () => {
         const older = deferred();
         const current = deferred();
-        const qualified = { ...params, recipe_quality: 'uncommon' as const, use_recipe_quality: true };
+        const qualified = { ...params, recipe: { ...params.recipe, quality: 'uncommon' as const } };
         askEngine.mockResolvedValueOnce(facts).mockReturnValueOnce(older.promise).mockReturnValueOnce(current.promise);
         const draft = renderHook(({ crafting_speed }) => hooks.useMachineFacts(
             crafting_speed === 1 ? params : { ...qualified, crafting_speed }), { initialProps: { crafting_speed: 1 } });

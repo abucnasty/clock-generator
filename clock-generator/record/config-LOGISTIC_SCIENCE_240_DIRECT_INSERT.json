@@ -3,7 +3,7 @@
   "job": "config-LOGISTIC_SCIENCE_240_DIRECT_INSERT",
   "group": "config",
   "name": "LOGISTIC_SCIENCE_240_DIRECT_INSERT",
-  "config_sha256": "acda8d4d90e1128f8c1c1dfefd66a949d93c95f834edef839242d7dac932aa0f",
+  "config_sha256": "b8bc456dd64e21f2dfb7d886201229452d9266e645aaefc2d22e80ad1b2be054",
   "job_results_sha256": "a08fd1fb5e891226eba68ce42504c301005782ae67171880751311f63e8c4261",
   "selected": "coordinated_sources",
   "selected_windows": {

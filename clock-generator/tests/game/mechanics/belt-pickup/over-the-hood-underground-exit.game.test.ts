@@ -53,7 +53,7 @@ for (const compact of [false, true]) for (const speed of BELT_SPEEDS) for (const
                 if (content === "same-item") lanes.forEach(lane => {lane.ingredient = { name: "accumulator", quality: "normal" };});
                 if (compact) {
                     config.setpoint.item = { name: "electronic-circuit", quality: "normal" };
-                    config.machines[0] = {...config.machines[0], recipe: "electronic-circuit", productivity: 0, crafting_speed: 70.765625};
+                    config.machines[0] = {...config.machines[0], recipe: { name: "electronic-circuit", quality: 'normal' as const }, productivity: 0, crafting_speed: 70.765625};
                     config.belts.find(belt => belt.id === 1)!.lanes[0].ingredient = { name: "electronic-circuit", quality: "normal" };
                     lanes.forEach(lane => {lane.ingredient = lane.ingredient?.name === "accumulator" ? { name: "iron-plate", quality: "normal" } : { name: "copper-cable", quality: "normal" };});
                 }

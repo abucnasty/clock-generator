@@ -24,7 +24,7 @@ describe('validateInserterCoverage', () => {
                     sameItem(i.item_name, itemRef('iron-plate')),
             );
             expect(issue).toBeDefined();
-            expect(issue?.recipe).toBe('accumulator');
+            expect(issue?.recipe).toEqual({ name: "accumulator", quality: "normal" });
         });
 
         it('reports a missing output inserter for accumulator on machine 1', async () => {
@@ -37,7 +37,7 @@ describe('validateInserterCoverage', () => {
                     sameItem(i.item_name, itemRef('accumulator')),
             );
             expect(issue).toBeDefined();
-            expect(issue?.recipe).toBe('accumulator');
+            expect(issue?.recipe).toEqual({ name: "accumulator", quality: "normal" });
         });
     });
 
@@ -53,7 +53,7 @@ describe('validateInserterCoverage', () => {
         const biochamberConfig = (extraInserters: object[]) => ({
             setpoint: { item: { name: "nutrients-from-yumako-mash", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: [
-                { id: 1, recipe: 'nutrients-from-yumako-mash', productivity: 0, crafting_speed: 2, prototype: 'biochamber' },
+                { id: 1, recipe: { name: 'nutrients-from-yumako-mash', quality: 'normal' as const }, productivity: 0, crafting_speed: 2, prototype: 'biochamber' },
             ],
             inserters: [
                 { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 2 },
@@ -81,7 +81,7 @@ describe('a belt that feeds the machine and has an empty lane', () => {
     // electronic circuits from iron plates on lane 1 of belt 1; the copper cable has no inserter
     const circuits = (second_lane: ItemRef | null): Config => ({
         setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: 'electronic-circuit', productivity: 0, crafting_speed: 1 }],
+        machines: [{ id: 1, recipe: { name: 'electronic-circuit', quality: 'normal' as const }, productivity: 0, crafting_speed: 1 }],
         belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: second_lane, stack_size: 4 }] }],
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
         inserters: [

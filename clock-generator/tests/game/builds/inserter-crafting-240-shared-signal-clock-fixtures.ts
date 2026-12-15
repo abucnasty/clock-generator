@@ -90,7 +90,7 @@ export const BACKED_UP_ALTERNATIVE = "round_robin_polling_swings_6";
 function machinesOfCopies(config: Config): string[] {
     const row = (machine: Config["machines"][number], speed = machine.crafting_speed) => `${machine.recipe} ${speed.toFixed(4)} ${machine.productivity}`;
     const copy = (gear_speed: number | null, fifth_speed: number | null) => config.machines.map(machine =>
-        machine.recipe === "iron-gear-wheel" && gear_speed !== null ? row(machine, gear_speed)
+        machine.recipe.name === "iron-gear-wheel" && gear_speed !== null ? row(machine, gear_speed)
             : machine.id === 5 && fifth_speed !== null ? row(machine, fifth_speed) : row(machine));
     return [...copy(null, null), ...copy(null, 86.1655), ...copy(40.3125, 86.1655)];
 }
@@ -132,7 +132,7 @@ export function assertOwnClockHardware(recording: Recording, config: Config): vo
     const recorded_machines = recording.config.machines as {id: number; recipe: string; crafting_speed: number; productivity: number}[];
     const machines = recorded_machines.map(({recipe, crafting_speed, productivity}) => `${recipe} ${crafting_speed.toFixed(4)} ${productivity}`).sort();
     expect(machines).toEqual([...machinesOfCopies(config), ...FOUNDRY_PART_MACHINES].sort());
-    const per_copy = inserterPairs(config.inserters, new Map(config.machines.map(machine => [machine.id, machine.recipe])));
+    const per_copy = inserterPairs(config.inserters, new Map(config.machines.map(machine => [machine.id, machine.recipe.name])));
     const expected: Record<string, number> = {...FOUNDRY_PART_INSERTERS};
     for (const [pair, count] of Object.entries(per_copy)) expected[pair] = (expected[pair] ?? 0) + count * COPIES;
     expect(inserterPairs(recording.inserters, new Map(recorded_machines.map(machine => [machine.id, machine.recipe])))).toEqual(expected);
@@ -142,7 +142,7 @@ export function assertOwnClockHardware(recording: Recording, config: Config): vo
 export function assertOneCopyHardware(recording: Recording, config: Config): void {
     const machines = (list: {recipe: string; crafting_speed: number; productivity: number}[]) =>
         list.map(({recipe, crafting_speed, productivity}) => `${recipe} ${crafting_speed.toFixed(4)} ${productivity}`).sort();
-    expect(machines(recording.config.machines as {recipe: string; crafting_speed: number; productivity: number}[])).toEqual(machines(config.machines));
+    expect(machines(recording.config.machines as {recipe: string; crafting_speed: number; productivity: number}[])).toEqual(machines(config.machines.map(machine => ({ ...machine, recipe: machine.recipe.name }))));
     const pairs = (inserters: {source: {type: string}; sink: {type: string}}[]) => {
         const counts: Record<string, number> = {};
         for (const {source, sink} of inserters) {

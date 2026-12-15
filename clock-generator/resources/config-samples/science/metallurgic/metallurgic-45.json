@@ -8,7 +8,7 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "carbon",
+      "recipe": { "name": "carbon", "quality": "normal" },
       "productivity": 200,
       "crafting_speed": 68.875,
       "prototype": "cryogenic-plant",
@@ -16,7 +16,7 @@
     },
     {
       "id": 2,
-      "recipe": "tungsten-carbide",
+      "recipe": { "name": "tungsten-carbide", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 40.3125,
       "prototype": "assembling-machine-3",
@@ -24,7 +24,7 @@
     },
     {
       "id": 3,
-      "recipe": "metallurgic-science-pack",
+      "recipe": { "name": "metallurgic-science-pack", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 180.75,
       "prototype": "foundry",
@@ -32,7 +32,7 @@
     },
     {
       "id": 4,
-      "recipe": "tungsten-plate",
+      "recipe": { "name": "tungsten-plate", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 191.481,
       "prototype": "foundry",

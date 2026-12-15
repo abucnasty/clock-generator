@@ -3,7 +3,7 @@ import { parseConfig } from "./loader";
 
 const config = (chest: Record<string, unknown>) => JSON.stringify({
     setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 },
-    machines: [{ id: 1, recipe: "iron-plate", productivity: 0, crafting_speed: 1 }],
+    machines: [{ id: 1, recipe: { name: "iron-plate", quality: 'normal' as const }, productivity: 0, crafting_speed: 1 }],
     inserters: [],
     belts: [],
     chests: [{ id: 1, ...chest }],

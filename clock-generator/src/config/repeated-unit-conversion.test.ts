@@ -14,7 +14,7 @@ import type { OutputLines, OutputLinesGraph } from './output-lines';
 function eightUnits(): Config {
     return {
         setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 3.5, copies: 0.5 },
-        machines: Array.from({ length: 8 }, (_, i) => ({ id: i + 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 })),
+        machines: Array.from({ length: 8 }, (_, i) => ({ id: i + 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 })),
         inserters: Array.from({ length: 8 }, (_, i) => [
             { id: 2 * i + 1, source: { type: 'belt' as const, id: 1, near_lane: 1 as const }, sink: { type: 'machine' as const, id: i + 1 }, stack_size: 1, filters: [{ name: "iron-plate", quality: "normal" }] },
             { id: 2 * i + 2, source: { type: 'machine' as const, id: i + 1 }, sink: { type: 'belt' as const, id: 2 }, stack_size: 1, filters: [{ name: "iron-gear-wheel", quality: "normal" }] },
@@ -150,8 +150,8 @@ describe('complete repeated-unit conversion', () => {
     it('proves translated pairs without a target and refuses a different ordered connection', () => {
         const source: RepeatedUnitSource = {
             machines: [1.5, 9.5].flatMap((x, index) => [
-                { id: 2 * index + 1, position: { x, y: 1.5 }, recipe: 'copper-cable', crafting_speed: 0.75, productivity: 0 },
-                { id: 2 * index + 2, position: { x, y: 5.5 }, recipe: 'electronic-circuit', crafting_speed: 0.75, productivity: 0 },
+                { id: 2 * index + 1, position: { x, y: 1.5 }, recipe: { name: 'copper-cable', quality: 'normal' as const }, crafting_speed: 0.75, productivity: 0 },
+                { id: 2 * index + 2, position: { x, y: 5.5 }, recipe: { name: 'electronic-circuit', quality: 'normal' as const }, crafting_speed: 0.75, productivity: 0 },
             ]),
             inserters: [1.5, 9.5].map((x, index) => ({
                 id: index + 1, position: { x, y: 3.5 }, source: { type: 'machine', id: 2 * index + 1 }, sink: { type: 'machine', id: 2 * index + 2 },
@@ -230,7 +230,7 @@ describe('complete repeated-unit conversion', () => {
         const speeds = [1, 1, 2, 1, 1, 2];
         return {
             setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-            machines: xs.map((x, i) => ({ id: i + 1, recipe: 'iron-gear-wheel', crafting_speed: speeds[i], productivity: 0, position: { x, y: 3 } })),
+            machines: xs.map((x, i) => ({ id: i + 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: speeds[i], productivity: 0, position: { x, y: 3 } })),
             inserters: xs.flatMap((x, i) => [
                 { id: 2 * i + 1, source: { type: 'belt' as const, id: 1 }, sink: { type: 'machine' as const, id: i + 1 }, position: { x, y: 1 } },
                 { id: 2 * i + 2, source: { type: 'machine' as const, id: i + 1 }, sink: { type: 'belt' as const, id: 2 }, position: { x: x + side[i], y: 5 } },
@@ -276,7 +276,7 @@ describe('complete repeated-unit conversion', () => {
     it('retains the complete composite GCD unit, internal buffers/drills, fuel, rules and nontrivial ID maps', () => {
         const source: Config = {
             setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 },
-            machines: Array.from({ length: 6 }, (_, i) => ({ id: i + 1, recipe: 'iron-plate', crafting_speed: i < 4 ? 1 : 2, productivity: 0, prototype: 'stone-furnace', fuel: { name: "coal", quality: "normal" } })),
+            machines: Array.from({ length: 6 }, (_, i) => ({ id: i + 1, recipe: { name: 'iron-plate', quality: 'normal' as const }, crafting_speed: i < 4 ? 1 : 2, productivity: 0, prototype: 'stone-furnace', fuel: { name: "coal", quality: "normal" } })),
             chests: [
                 ...Array.from({ length: 6 }, (_, i) => ({ id: i + 1, type: 'buffer-chest' as const, storage_size: 2, item_filter: { name: "iron-plate", quality: "normal" } })),
                 { id: 7, type: 'infinity-chest', item_filter: [{ item_name: { name: "coal", quality: "normal" as const }, request_count: 50 }] },
@@ -457,7 +457,7 @@ describe('complete repeated-unit conversion', () => {
     it('refuses units of a machine that places its results into a container', () => {
         // two ore voider cells side by side: each recycler places its returns into a car of its own
         const unit = (n: number) => ({
-            machine: { id: n, recipe: 'iron-ore-recycling', crafting_speed: 16.875, productivity: 0, prototype: 'recycler', result_target: { type: 'chest' as const, id: 2 * n } },
+            machine: { id: n, recipe: { name: 'iron-ore-recycling', quality: 'normal' as const }, crafting_speed: 16.875, productivity: 0, prototype: 'recycler', result_target: { type: 'chest' as const, id: 2 * n } },
             inserters: [
                 { id: 2 * n - 1, source: { type: 'chest' as const, id: 2 * n }, sink: { type: 'machine' as const, id: n }, stack_size: 16, filters: [{ name: "iron-ore", quality: "normal" }] },
                 { id: 2 * n, source: { type: 'chest' as const, id: 2 * n - 1 }, sink: { type: 'machine' as const, id: n }, stack_size: 16, filters: [{ name: "iron-ore", quality: "normal" }] },
@@ -640,7 +640,7 @@ describe('a split of the copies: the build as fewer units times more copies', ()
     it('keeps the refusals of a machine that places its results, an export belt and coupled drops, for a split too', () => {
         // two ore voider cells side by side, as above: each recycler places its returns into a car of its own
         const cell = (n: number) => ({
-            machine: { id: n, recipe: 'iron-ore-recycling', crafting_speed: 16.875, productivity: 0, prototype: 'recycler', result_target: { type: 'chest' as const, id: 2 * n } },
+            machine: { id: n, recipe: { name: 'iron-ore-recycling', quality: 'normal' as const }, crafting_speed: 16.875, productivity: 0, prototype: 'recycler', result_target: { type: 'chest' as const, id: 2 * n } },
             inserters: [
                 { id: 2 * n - 1, source: { type: 'chest' as const, id: 2 * n }, sink: { type: 'machine' as const, id: n }, stack_size: 16, filters: [{ name: "iron-ore", quality: "normal" }] },
                 { id: 2 * n, source: { type: 'chest' as const, id: 2 * n - 1 }, sink: { type: 'machine' as const, id: n }, stack_size: 16, filters: [{ name: "iron-ore", quality: "normal" }] },

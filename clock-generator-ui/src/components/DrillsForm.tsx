@@ -5,7 +5,7 @@ import { formatNumberText } from '../utils/numberText';
 import { TargetType } from 'clock-generator/light';
 import { useState, memo, useMemo } from 'react';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
-import type { RecipeInfo } from '../hooks/useSimulationWorker';
+import type { RecipeLookup } from '../worker/types';
 import type { DrillTargetBuild } from '../utils/drillTarget';
 import { DrillTargetField } from './DrillTargetField';
 import { useEntityRows } from '../hooks/useEntityRows';
@@ -43,7 +43,7 @@ interface DrillsFormProps {
     belts: BeltFormData[];
     chests: ChestFormData[];
     inserters: InserterFormData[];
-    getRecipeInfo?: (name: string) => RecipeInfo | null;
+    getRecipeInfo?: RecipeLookup;
     /** Adds a drill, and turns drills on in the build if they were not */
     onAdd: () => void;
     onUpdate: (index: number, updates: Partial<DrillFormData>) => void;

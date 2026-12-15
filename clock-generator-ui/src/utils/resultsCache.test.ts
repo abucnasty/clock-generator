@@ -192,7 +192,7 @@ function form(): ConfigFormData {
     let config = createDefaultConfig();
     config = edits.updateSetpoint(config, 'item', itemRef('logistic-science-pack'));
     config = edits.updateSetpoint(config, 'items_per_second', 240);
-    config = edits.updateMachine(config, 0, 'recipe', 'logistic-science-pack');
+    config = edits.updateMachine(config, 0, 'recipe', { name: 'logistic-science-pack', quality: 'normal' });
     config = edits.addInserter(edits.addInserter(config));
     return edits.updateInserter(config, 1, { stack_size: 12 });
 }

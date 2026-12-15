@@ -1,4 +1,4 @@
-import { compareItems, isItemRef, ItemMap, ItemSet, sameItem, type ItemRef } from 'clock-generator/light';
+import { compareItems, isItemRef, ItemMap, ItemSet, sameItem, recipeRef, type ItemRef, type RecipeRef } from 'clock-generator/light';
 import { entityLabel } from '../../utils/entityLabel';
 /** Timing rows from programmed enable windows and the selected simulation recording. */
 import type { Config, TimelineRecording } from 'clock-generator/browser';
@@ -39,7 +39,7 @@ export function barLabel(bar: Bar, own?: { start: number; end: number }): string
     return own && own.start !== bar.start ? `${bar.text}, ${ticks} (ticks ${own.start}–${own.end - 1} of its window cycle, repeated)` : `${bar.text}, ${ticks}`;
 }
 
-export interface End { type: string; id: number; key: string; recipe?: string }
+export interface End { type: string; id: number; key: string; recipe?: RecipeRef }
 
 export type RowKind = 'inserter' | 'drill' | 'machine';
 
@@ -51,7 +51,7 @@ export interface TimingRow {
     label: string;
     items: ItemRef[];
     /** A machine's recipe */
-    recipe?: string;
+    recipe?: RecipeRef;
     source?: End;
     sink?: End;
     bars: Bar[];
@@ -73,7 +73,7 @@ function endOf(config: Config | null | undefined, end: { type: string; id: numbe
     if (!end) return undefined;
     if (end.type === 'machine' || end.type === 'furnace') {
         const recipe = config?.machines?.find(machine => machine.id === end.id)?.recipe;
-        return { type: 'machine', id: end.id, key: `machine:${recipe ?? end.id}`, recipe };
+        return { type: 'machine', id: end.id, key: recipe ? `machine:${recipe.name}:${recipe.quality}` : `machine:${end.id}`, recipe };
     }
     return { type: end.type, id: end.id, key: `${end.type}:${end.id}` };
 }
@@ -238,7 +238,7 @@ export function rowsOf(view: TimingView, config: Config | null | undefined, cloc
     // the machines the inserters feed and empty: their recorded states, next to their inserters
     const machines = (recording?.entities ?? []).filter(entity => entity.type === 'machine').map((entity): TimingRow => {
         const number = Number(entity.id.split(':')[1]);
-        return activityRow({ id: entity.id, kind: 'machine', number, label: entityLabel('machine', number), items: [], recipe: entity.recipe,
+        return activityRow({ id: entity.id, kind: 'machine', number, label: entityLabel('machine', number), items: [], recipe: entity.recipe ? recipeRef(entity.recipe) : undefined,
             bars: [], repeats: false, windowsKey: 'machine', windowCount: 0, swingCount: 0 }, recording, W);
     });
     return [...rows, ...machines.sort((a, b) => a.number - b.number)];

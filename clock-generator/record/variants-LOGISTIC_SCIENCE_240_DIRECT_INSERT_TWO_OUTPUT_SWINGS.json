@@ -3,7 +3,7 @@
   "job": "variants-LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS",
   "group": "variants",
   "name": "LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS",
-  "config_sha256": "ed45f92de99ec7b210c8e0631dfaaaf9272a4a5d1d613f6479e26b9232366aad",
+  "config_sha256": "c6dfd7760493bc1e0edb966d20e58a3f8e5a9a16e1b557a7de8835073626bef7",
   "job_results_sha256": "5dd66982370c64a1ab5b283e0183f36d4ab2d22dad2db8944b8371a618ad2289",
   "selected": "coordinated_sources",
   "selected_windows": {

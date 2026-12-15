@@ -8,19 +8,19 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "military-science-pack",
+      "recipe": { "name": "military-science-pack", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 66.0253125
     },
     {
       "id": 2,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 57.8125
     },
     {
       "id": 3,
-      "recipe": "casting-iron",
+      "recipe": { "name": "casting-iron", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 112.244
     }

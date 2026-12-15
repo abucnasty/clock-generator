@@ -1,5 +1,5 @@
 /** A saved build written from the measured box profiles and the passive connections. */
-import { itemRef as fixtureItem } from '../../src/data/item-ref';
+import { itemRef as fixtureItem, recipeRef } from '../../src/data/item-ref';
 
 export function fluidRateHandConfig(metal: "iron" | "copper", copies = 1) {
     const copper = metal === "copper";
@@ -63,7 +63,7 @@ export function fluidRateHandConfig(metal: "iron" | "copper", copies = 1) {
     const casterArm = { x: casting.x + 3, y: casting.y };
     return {
         setpoint: { item: fixtureItem(fluid), items_per_second: 25 * copies, copies },
-        machines: [{ ...melter, id: 1 }, { ...caster, id: 2 }],
+        machines: [melter, caster].map(({ recipe, recipe_quality, ...machine }, index) => ({ ...machine, id: index + 1, recipe: recipeRef(recipe, recipe_quality) })),
         belts: [],
         inserters: [
             { ...bulk, id: 1, stack_size: 5, position: { x: -0.5, y: 3.5 }, direction: 8,

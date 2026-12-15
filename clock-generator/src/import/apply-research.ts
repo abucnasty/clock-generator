@@ -114,15 +114,15 @@ function plan(build: ResearchBuild, base: ResearchBase, bonuses: ResearchBonuses
     const total = data.inserter_research;
 
     const machineBase = byId(base.machines);
-    (build.machines as unknown as Row[]).forEach((machine, index) => {
-        const id = machine.id as number;
+    build.machines.forEach((machine, index) => {
+        const { id } = machine;
         const row = machineBase.get(id);
-        const recipe = machine.recipe as string;
+        const recipe = machine.recipe.name;
         if (row === undefined) return void outside.push({ kind: "machine", id, reason: "its id is not in the base" });
         if (row.recipe !== recipe) return void outside.push({ kind: "machine", id, reason: "its recipe differs from its base row" });
         if (data.recipe[recipe] === undefined) return void outside.push({ kind: "machine", id, reason: "its recipe is not in the data" });
         writes.push({
-            kind: "machine", id, actual: machine.productivity as number, absent: 0, expected: craftingTotal(data, recipe, row.productivity, bonuses),
+            kind: "machine", id, actual: machine.productivity, absent: 0, expected: craftingTotal(data, recipe, row.productivity, bonuses),
             put: next => { next.machines[index] = { ...next.machines[index], productivity: craftingTotal(data, recipe, row.productivity, bonuses) }; },
         });
     });

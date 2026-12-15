@@ -2,8 +2,8 @@ import { ArrowDropDown } from '@mui/icons-material';
 import { Box, FormControl, FormHelperText, IconButton, InputAdornment, InputLabel, OutlinedInput, Tooltip } from '@mui/material';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { useContext, useId, useState, type ReactNode } from 'react';
-import { SearchOnlyRecipesContext, useGameNames } from '../hooks/useGameNames';
-import { sameItem, type ItemRef } from 'clock-generator/light';
+import { NoQualityRecipesContext, SearchOnlyRecipesContext, useGameNames } from '../hooks/useGameNames';
+import { sameItem, type ItemRef, type RecipeRef } from 'clock-generator/light';
 import { FactorioIcon } from './FactorioIcon';
 import { FilterItemPicker } from './FilterItemPicker';
 import { ItemIcon } from './ItemIcon';
@@ -65,9 +65,19 @@ interface ItemFieldProps extends FieldProps {
     noQuality?: string;
 }
 
-/** A recipe or a machine by its id */
+/** A machine's recipe with its quality. */
+interface RecipeFieldProps extends FieldProps {
+    kind: 'recipe';
+    value: RecipeRef | null;
+    onChange: (value: RecipeRef | null) => void;
+    allowCustom?: boolean;
+    searchOnlyIds?: readonly string[];
+    lockedNames?: readonly string[];
+}
+
+/** A research recipe or a machine by its id */
 interface NameFieldProps extends FieldProps {
-    kind: 'recipe' | 'machine';
+    kind: 'recipe-name' | 'machine';
     value: string | null;
     onChange: (value: string | null) => void;
     allowCustom?: boolean;
@@ -75,31 +85,41 @@ interface NameFieldProps extends FieldProps {
     searchOnlyIds?: readonly string[];
 }
 
+function picksName(props: ItemFieldProps | RecipeFieldProps | NameFieldProps): props is NameFieldProps {
+    return props.kind === 'recipe-name' || props.kind === 'machine';
+}
+
 /** An inline field that opens the shared category picker: an item with its quality, a recipe or a machine. */
-export function ItemPickerField(props: ItemFieldProps | NameFieldProps) {
+export function ItemPickerField(props: ItemFieldProps | RecipeFieldProps | NameFieldProps) {
     const { label, inputAriaLabel, options, readOnly = false, placeholder, inputId, required, errorText, sx, size = 'small', iconOnly = false, icon, detailOf } = props;
     const generatedId = useId();
     const id = inputId ?? generatedId;
     const { itemLabel, recipeLabel } = useGameNames();
     const searchOnlyContext = useContext(SearchOnlyRecipesContext);
+    const noQualityRecipes = useContext(NoQualityRecipesContext);
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const close = () => setAnchor(null);
-    const named = props.kind === 'recipe' || props.kind === 'machine' ? props : null;
-    const itemProps = named === null ? props as ItemFieldProps : null;
-    // the entry as the picker holds it: a recipe or a machine at normal quality
-    const value: ItemRef | null = named ? named.value ? { name: named.value, quality: 'normal' } : null : itemProps!.value;
-    const choose = named ? CHOOSE[named.kind] : itemProps!.allowFluids ? CHOOSE.fluid : CHOOSE.item;
-    // the entry's whole name, with its quality ("Uncommon iron ore"): the tooltip and what a screen reader says
-    const shown = value === null ? '' : named?.kind === 'recipe' ? recipeLabel(value.name) : named ? itemLabel(value.name) : itemLabel(value);
-    // the name the field shows after the icon, whose pip gives the quality ("Iron ore")
-    const text = value === null ? '' : named ? shown : itemLabel(value.name);
+    const kind = props.kind ?? 'item';
+    const recipe = props.kind === 'recipe' || props.kind === 'recipe-name';
+    const named = picksName(props);
+    const itemProps = props.kind === undefined || props.kind === 'item' ? props : undefined;
+    const value: ItemRef | null = named
+        ? props.value ? { name: props.value, quality: 'normal' } : null
+        : props.value;
+    const choose = CHOOSE[recipe ? 'recipe' : kind === 'machine' ? 'machine' : itemProps?.allowFluids ? 'fluid' : 'item'];
+    // the tooltip and screen reader include the quality that the field shows as a pip
+    const shown = value === null ? '' : recipe ? recipeLabel(value) : itemLabel(value);
+    const text = value === null ? '' : recipe ? recipeLabel(value.name) : itemLabel(value.name);
     // the whole name with its quality describes the control, in an icon-only field too, whose text is empty
     const describedBy = [value ? `${id}-value` : null, errorText ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
-    const clearable = named ? named.kind !== 'machine' : itemProps!.clearable ?? true;
-    const offered = named && named.value && !options.includes(named.value) ? [named.value, ...options] : options;
-    const change = (next: ItemRef | null) => { if (named) named.onChange(next?.name ?? null); else itemProps!.onChange(next); };
-    const startIcon = value === null ? null : icon ?? (named ? <FactorioIcon name={value.name} recipe={named.kind === 'recipe'} size={20} alt="" />
-        : <ItemIcon item={value} size={20} alt={iconOnly ? shown : ''} />);
+    const clearable = kind !== 'machine' && (itemProps?.clearable ?? true);
+    const offered = kind !== 'item' && value && !options.includes(value.name) ? [value.name, ...options] : options;
+    const change = (next: ItemRef | null) => {
+        if (picksName(props)) props.onChange(next?.name ?? null);
+        else props.onChange(next);
+    };
+    const startIcon = value === null ? null : icon ?? (named ? <FactorioIcon name={value.name} recipe={recipe} size={20} alt="" />
+        : <ItemIcon item={value} recipe={recipe} size={20} alt={iconOnly ? shown : ''} />);
     const field = <FormControl size={size} required={required} error={Boolean(errorText)} sx={{ minWidth: 0, width: '100%', ...sx }}>
         <InputLabel htmlFor={id} shrink>{label}</InputLabel>
         {/* the field grows to more lines rather than cut the name off */}
@@ -116,11 +136,11 @@ export function ItemPickerField(props: ItemFieldProps | NameFieldProps) {
     </FormControl>;
     return <>
         {iconOnly && value ? <Tooltip title={shown} placement="top"><Box sx={{ minWidth: 0 }}>{field}</Box></Tooltip> : field}
-        {anchor && <FilterItemPicker anchor={anchor} label={`${choose} for ${inputAriaLabel}`} kind={named?.kind ?? 'item'} allowCustom={named?.allowCustom}
+        {anchor && <FilterItemPicker anchor={anchor} label={`${choose} for ${inputAriaLabel}`} kind={kind} allowCustom={recipe ? props.allowCustom : undefined}
             initialItem={value} itemNames={offered}
-            searchOnlyIds={named?.kind === 'recipe' ? named.searchOnlyIds ?? searchOnlyContext : undefined} detailOf={detailOf}
-            allowFluids={itemProps?.allowFluids} priority={itemProps?.priority} lockedNames={itemProps?.lockedNames} noQuality={itemProps?.noQuality}
-            clearLabel={named?.kind === 'recipe' ? 'Clear recipe' : 'Clear item'} onClose={close} onApply={item => { change(item); close(); }}
+            searchOnlyIds={recipe ? props.searchOnlyIds ?? searchOnlyContext : undefined} detailOf={detailOf}
+            allowFluids={itemProps?.allowFluids} priority={itemProps?.priority} lockedNames={props.kind === 'recipe' ? props.lockedNames ?? noQualityRecipes : itemProps?.lockedNames} noQuality={itemProps?.noQuality}
+            clearLabel={recipe ? 'Clear recipe' : 'Clear item'} onClose={close} onApply={item => { change(item); close(); }}
             onClear={value && clearable ? () => { change(null); close(); } : undefined} />}
     </>;
 }

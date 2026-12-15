@@ -22,7 +22,7 @@ fn landfill_rows(productivity: f64, margin: Option<i64>, expected: &[(i64, Craft
     }
     let mut world = world_from(json!({
         "setpoint": {"item": {"name": "landfill", "quality": "normal"}, "items_per_second": 1, "copies": 1},
-        "machines": [{"id": 1, "recipe": "landfill", "prototype": "assembling-machine-1",
+        "machines": [{"id": 1, "recipe": {"name": "landfill", "quality": "normal"}, "prototype": "assembling-machine-1",
                       "quality": "normal", "crafting_speed": 0.5, "productivity": 0}],
         "chests": [], "inserters": [], "belts": [],
         "drills": {"configs": [{
@@ -86,7 +86,7 @@ fn landfill_with_new_force_productivity() {
 fn grenade_config() -> Value {
     json!({
         "setpoint": {"item": {"name": "grenade", "quality": "normal"}, "items_per_second": 1, "copies": 1},
-        "machines": [{"id": 1, "recipe": "grenade", "prototype": "assembling-machine-1",
+        "machines": [{"id": 1, "recipe": {"name": "grenade", "quality": "normal"}, "prototype": "assembling-machine-1",
                       "quality": "normal", "crafting_speed": 0.5, "productivity": 0}],
         "chests": [{"id": 1, "type": "infinity-chest",
                     "item_filter": [{"item_name": {"name": "iron-plate", "quality": "normal"}, "request_count": 100}]}],
@@ -156,10 +156,10 @@ fn machine_output_only_receiver() {
     let mut world = world_from(json!({
         "setpoint": {"item": {"name": "iron-gear-wheel", "quality": "normal"}, "items_per_second": 1, "copies": 1},
         "machines": [
-            {"id": 1, "recipe": "iron-gear-wheel-recycling", "prototype": "recycler",
+            {"id": 1, "recipe": {"name": "iron-gear-wheel-recycling", "quality": "normal"}, "prototype": "recycler",
              "quality": "normal", "crafting_speed": 1, "productivity": 0,
              "result_target": {"type": "machine", "id": 2}},
-            {"id": 2, "recipe": "iron-gear-wheel", "prototype": "assembling-machine-1",
+            {"id": 2, "recipe": {"name": "iron-gear-wheel", "quality": "normal"}, "prototype": "assembling-machine-1",
              "quality": "normal", "crafting_speed": 0.5, "productivity": 0}
         ],
         "chests": [], "inserters": [], "belts": []

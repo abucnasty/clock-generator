@@ -23,7 +23,7 @@ describe("the military science sample", () => {
 
     it("is five copies of a mirrored pair, 9 tiles apart, at 240 a second", () => {
         expect(config.setpoint).toMatchObject({ item: { name: "military-science-pack", quality: "normal" }, items_per_second: 240, copies: 5, copy_offset: { x: 9, y: 0 } });
-        expect(config.machines.map(machine => machine.recipe))
+        expect(config.machines.map(machine => machine.recipe.name))
             .toEqual(["military-science-pack", "military-science-pack", "grenade", "grenade", "casting-iron"]);
         // one coal inserter for each grenade assembler, as built
         expect(config.inserters.filter(inserter => inserter.source.type === "belt" && [5, 6].includes(inserter.source.id))).toHaveLength(2);

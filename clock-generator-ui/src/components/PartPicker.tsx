@@ -1,3 +1,4 @@
+import { RecipeSet } from 'clock-generator/light';
 import { Box, Button, Checkbox, Chip, FormControlLabel, Radio, RadioGroup, Typography } from '@mui/material';
 import { formatNumberText } from '../utils/numberText';
 import type { ImportCutLane, ImportInputs, ImportPart, ImportUnit } from 'clock-generator/browser';
@@ -137,7 +138,10 @@ export function PartPicker({ pasted, answers, onAnswer, onSelect, counted = null
     const pickedPart = parts.findIndex(part => sameSet(part.units, taken));
     const value = taken.length === 0 ? WHOLE : pickedPart >= 0 ? `part:${parts[pickedPart].key}` : '';
     const partName = (part: ImportPart) => {
-        const recipes = [...new Set(unitsOf(part).flatMap(unit => unit.machines.map(number => machineOf(number)?.recipe ?? '')).filter(recipe => recipe !== ''))];
+        const recipes = [...new RecipeSet(unitsOf(part).flatMap(unit => unit.machines.flatMap(number => {
+            const recipe = machineOf(number)?.recipe;
+            return recipe ? [recipe] : [];
+        })))];
         const copies = part.copies === undefined ? '' : `${part.copies} copies, `;
         return `Section ${parts.indexOf(part) + 1}: ${copies}${machinesText(machineCount(part.units))}${recipes.length > 0 ? `, ${recipes.map(recipeLabel).join(', ')}` : ''}`;
     };

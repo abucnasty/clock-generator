@@ -2,9 +2,9 @@
 import { itemRef as fixtureItem } from "clock-generator/light";
 import { screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { itemRef, type ItemRef } from 'clock-generator/light';
+import { itemRef, sameRecipe, type ItemRef, type RecipeRef } from 'clock-generator/light';
 import { type Config, ConfigSchema, importBlueprint, type FactorioData, type ImportBuild, type ImportInputs } from 'clock-generator/browser';
-import type { RecipeInfo } from '../hooks/useSimulationWorker';
+import type { RecipeInfo } from '../worker/types';
 import { FilterSlotSelector } from '../components/FilterSlotSelector';
 import { containerChest, show } from '../test/fixtures';
 import { configToFormData } from './configForm/configMapping';
@@ -25,7 +25,7 @@ const recipes: Record<string, RecipeInfo> = {
     'lithium-plate': { ingredients: items('lithium'), results: items('lithium-plate') },
     'rocket-part': { ingredients: items('processing-unit', 'low-density-structure', 'rocket-fuel'), results: items('rocket-part') },
 };
-const recipeInfo = (name: string) => recipes[name] ?? null;
+const recipeInfo = ({ name }: RecipeRef) => recipes[name] ?? null;
 
 it('admits an item when the source and sink report separately decoded references', () => {
     const item = itemRef('iron-plate', 'uncommon');
@@ -33,9 +33,9 @@ it('admits an item when the source and sink report separately decoded references
     const source = form.machines[0];
     const sink = form.machines[1];
     const arm = { ...form.inserters[0], sink: { type: 'machine' as const, id: sink.id } };
-    const lookup = (recipe: string) => ({
-        ingredients: recipe === sink.recipe ? [{ ...item }] : [],
-        results: recipe === source.recipe ? [{ ...item }] : [],
+    const lookup = (recipe: RecipeRef) => ({
+        ingredients: sameRecipe(recipe, sink.recipe) ? [{ ...item }] : [],
+        results: sameRecipe(recipe, source.recipe) ? [{ ...item }] : [],
     }) satisfies RecipeInfo;
     expect(inferInserterItems(arm, form.machines, [], [], lookup)).toEqual([item]);
 });
@@ -45,8 +45,8 @@ function build(type: 'car' | 'tank' | 'cargo-wagon' | 'rocket-silo' = 'rocket-si
     return configToFormData({
         setpoint: { item: fixtureItem("lithium-plate"), items_per_second: 1, copies: 1 },
         machines: [
-            { id: 1, recipe: 'lithium', crafting_speed: 1, productivity: 0 },
-            { id: 2, recipe: 'lithium-plate', crafting_speed: 1, productivity: 0 },
+            { id: 1, recipe: { name: 'lithium', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 },
+            { id: 2, recipe: { name: 'lithium-plate', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 },
         ],
         belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: fixtureItem("copper-plate"), stack_size: 1 }, { ingredient: null, stack_size: 1 }] }],
         chests: [{ id: 1, type }],
@@ -58,13 +58,14 @@ function build(type: 'car' | 'tank' | 'cargo-wagon' | 'rocket-silo' = 'rocket-si
 }
 
 describe('automatic filters through containers', () => {
-    it('infers configured item keys, keeps fluid names and legacy labels, and distinguishes silo cargo', () => {
+    it('infers configured item keys, keeps fluids and normal recipes, and distinguishes silo cargo', () => {
         const form = build();
         const [source, sink] = form.machines;
-        source.recipe_quality = sink.recipe_quality = 'uncommon';
-        source.use_recipe_quality = sink.use_recipe_quality = true;
-        const configuredRecipeInfo = (name: string, settings?: { use_recipe_quality?: boolean; recipe_quality?: string }) => {
-            if (!settings?.use_recipe_quality) return recipeInfo(name);
+        source.recipe = fixtureItem('lithium', 'uncommon');
+        sink.recipe = fixtureItem('lithium-plate', 'uncommon');
+        const configuredRecipeInfo = (recipe: RecipeRef) => {
+            const { name, quality } = recipe;
+            if (quality === 'normal') return recipeInfo(recipe);
             if (name === 'lithium') return { ingredients: [itemRef('holmium-plate', 'uncommon'), itemRef('ammonia')], results: [itemRef('lithium', 'uncommon')] };
             if (name === 'lithium-plate') return { ingredients: [itemRef('lithium', 'uncommon')], results: [itemRef('lithium-plate', 'uncommon')] };
             return { ingredients: [itemRef('processing-unit', 'uncommon')], results: [itemRef('rocket-part', 'uncommon')] };
@@ -77,7 +78,7 @@ describe('automatic filters through containers', () => {
             itemRef('lithium', 'uncommon'), itemRef('holmium-plate', 'uncommon'), itemRef('ammonia'),
         ]);
         expect(inferInserterItems(form.inserters[1], form.machines, form.belts, form.chests, configuredRecipeInfo, form.inserters)).toEqual([itemRef('lithium', 'uncommon')]);
-        delete source.use_recipe_quality;
+        source.recipe = fixtureItem('lithium');
         expect(offered('machine', 1)).toEqual(items('lithium'));
 
         form.chests[0] = containerChest(1, 'rocket-silo', { recipe_quality: 'uncommon', contents: [
@@ -89,7 +90,7 @@ describe('automatic filters through containers', () => {
     it.each(['car', 'tank', 'cargo-wagon', 'rocket-silo'] as const)('follows incoming supply through an empty %s and shows it on its selector, without configured contents or filters', type => {
         const form = build(type);
         expect(inferInserterItems(form.inserters[1], form.machines, form.belts, form.chests, recipeInfo, form.inserters)).toEqual(items('lithium'));
-        const options = entityOptionsOf(form.machines, form.belts, form.chests, id => id,
+        const options = entityOptionsOf(form.machines, form.belts, form.chests, id => id.name,
             { inserters: form.inserters, getRecipeInfo: recipeInfo });
         expect(findOption(options, 'chest', 1)).toMatchObject({ icon: type, ingredientIcons: items('lithium') });
         expect(form.chests[0]).not.toHaveProperty('slot_filters');
@@ -98,7 +99,7 @@ describe('automatic filters through containers', () => {
 
     it('updates selector indicators when incoming routes change, and says when no items are known', () => {
         const form = build('car');
-        const option = () => findOption(entityOptionsOf(form.machines, form.belts, form.chests, id => id,
+        const option = () => findOption(entityOptionsOf(form.machines, form.belts, form.chests, id => id.name,
             { inserters: form.inserters, getRecipeInfo: recipeInfo }), 'chest', 1);
         expect(option()?.ingredientIcons).toEqual(items('lithium'));
         form.inserters[0].source = { type: 'belt', id: 1 };
@@ -179,7 +180,7 @@ describe('a container filled by drills', () => {
     // the car build: a big mining drill drops iron ore into a car, two inserters take it to two furnaces
     const car = () => configToFormData({
         setpoint: { item: fixtureItem("iron-plate"), items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: 'iron-plate', crafting_speed: 5, productivity: 0 }, { id: 2, recipe: 'iron-plate', crafting_speed: 5, productivity: 0 }],
+        machines: [{ id: 1, recipe: { name: 'iron-plate', quality: 'normal' as const }, crafting_speed: 5, productivity: 0 }, { id: 2, recipe: { name: 'iron-plate', quality: 'normal' as const }, crafting_speed: 5, productivity: 0 }],
         drills: { configs: [{ id: 1, type: 'big-mining-drill', mined_item_name: fixtureItem("iron-ore"), speed_bonus: 0, productivity: 0, target: { type: 'chest', id: 1 } }] },
         belts: [],
         inserters: [
@@ -189,7 +190,7 @@ describe('a container filled by drills', () => {
         chests: [{ id: 1, type: 'car' }, { id: 2, type: 'tank' }],
     } satisfies Config);
     const smelting: Record<string, RecipeInfo> = { 'iron-plate': { ingredients: items('iron-ore'), results: items('iron-plate') } };
-    const smeltingInfo = (name: string) => smelting[name] ?? null;
+    const smeltingInfo = ({ name }: RecipeRef) => smelting[name] ?? null;
 
     it("infers the drill's ore for the car's takers, as the engine counts it", () => {
         const form = car(), drills = form.drills!.configs;
@@ -206,7 +207,7 @@ describe('a container filled by drills', () => {
     it("shows the ore on the car's option, with or without the incoming routes, and not on another container", () => {
         const form = car(), drills = form.drills!.configs;
         for (const context of [{ inserters: form.inserters, getRecipeInfo: smeltingInfo, drills }, { drills }]) {
-            const options = entityOptionsOf(form.machines, form.belts, form.chests, id => id, context);
+            const options = entityOptionsOf(form.machines, form.belts, form.chests, id => id.name, context);
             expect(findOption(options, 'chest', 1)).toMatchObject({ icon: 'car', ingredientIcons: items('iron-ore') });
             expect(findOption(options, 'chest', 2)).toMatchObject({ sublabel: 'No items inferred', ingredientIcons: undefined });
         }
@@ -237,7 +238,7 @@ const craftingMachines: CraftingMachineData = {
     machines: Object.values(data.crafting_machine),
     recipeCategories: Object.fromEntries(Object.entries(data.recipe).map(([name, recipe]) => [name, recipe.categories])),
 };
-const getRecipeInfo = (name: string): RecipeInfo | null => {
+const getRecipeInfo = ({ name }: RecipeRef): RecipeInfo | null => {
     const recipe = data.recipe[name as keyof typeof data.recipe];
     const list = (value: unknown) => (Array.isArray(value) ? value as { name: string }[] : []);
     return recipe ? { ingredients: list(recipe.ingredients).map(i => itemRef(i.name)), results: list(recipe.results).map(r => itemRef(r.name)) } : null;

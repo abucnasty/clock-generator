@@ -44,7 +44,7 @@ it.each([
 
 const machineNode = { id: 'machine-1', data: {
     entityType: 'machine', entityId: 1, label: 'Machine 1', iconName: 'recycler', sublabel: 'scrap-recycling', detailed: true, nodeWidth: 340,
-    machineParams: { recipe: 'scrap-recycling', productivity: 300, crafting_speed: 0.5, prototype: 'recycler' },
+    machineParams: { recipe: { name: 'scrap-recycling', quality: 'normal' as const }, productivity: 300, crafting_speed: 0.5, prototype: 'recycler' },
 } } as Node<EntityNodeData>;
 const drawMachine = (...items: string[]) => draw(<EntityFlowNode {...nodeProps<EntityNode>(machineNode)} />, ...items);
 const outputCapacities = () => screen.getByRole('group', { name: 'Output capacities per machine' });

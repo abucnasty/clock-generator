@@ -9,7 +9,7 @@ import { quiet } from '../crafting/generate-blueprint-test-helpers';
  * plate lane ends dead, and with `fed` two inserters fill it from infinity chests that nothing drops into
  */
 function gearUnits(fed: boolean): Config {
-    const machines = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }));
+    const machines = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }));
     const inserters: Config['inserters'] = Array.from({ length: 8 }, (_, i) => [
         { id: 2 * i + 1, source: { type: 'belt' as const, id: 1, near_lane: 1 as const }, sink: { type: 'machine' as const, id: i + 1 }, stack_size: 1, filters: [{ name: "iron-plate", quality: "normal" as const }] },
         { id: 2 * i + 2, source: { type: 'machine' as const, id: i + 1 }, sink: { type: 'belt' as const, id: 2 }, stack_size: 1, filters: [{ name: "iron-gear-wheel", quality: "normal" as const }] },

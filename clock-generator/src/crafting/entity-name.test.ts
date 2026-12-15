@@ -130,7 +130,7 @@ function withoutGameData(test: () => void): void {
 
 describe("the words of a text", () => {
     const one = build({ belts: [{ id: 1, lanes: [{ name: "iron-gear-wheel", quality: "normal" }, { name: "copper-plate", quality: "normal" }] }], inserters: [{ id: 1, from: "belt", to: "machine", items: [{ name: "iron-gear-wheel", quality: "normal" }, { name: "copper-plate", quality: "normal" }] }] });
-    const machines = [{ id: 1, prototype: "biochamber", recipe: "rocket-fuel-from-jelly" }];
+    const machines = [{ id: 1, prototype: "biochamber", recipe: { name: "rocket-fuel-from-jelly", quality: 'normal' as const } }];
 
     it("are the game's names in a sentence where the game data is loaded, without the caller asking for them", () => {
         expect(textWords().item("iron-gear-wheel")).toBe("iron gear wheel");

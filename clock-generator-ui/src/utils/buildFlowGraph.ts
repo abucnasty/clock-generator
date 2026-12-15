@@ -34,11 +34,11 @@ const DRILL_NODE_HEIGHT = 56;
 const ARROW = { type: MarkerType.ArrowClosed, width: 24, height: 24, markerUnits: 'userSpaceOnUse' } as const;
 
 export type MachineNodeParams = {
-    recipe: string;
+    recipe: MachineFormData['recipe'];
     productivity: number;
     crafting_speed: number;
     prototype?: string;
-} & Pick<MachineFormData, 'recipe_quality' | 'use_recipe_quality' | 'fuel' | 'energy_consumption_bonus'>;
+} & Pick<MachineFormData, 'fuel' | 'energy_consumption_bonus'>;
 
 export type EntityNodeData = {
     entityType: 'machine' | 'belt' | 'chest';
@@ -194,10 +194,10 @@ function listText(items: ItemRef[] | undefined, label: (item: ItemRef) => string
 /** The game names the screen-reader labels say; the ids when no names are known */
 interface FlowLabels {
     itemLabel: (item: ItemRef | string) => string;
-    recipeLabel: (id: string) => string;
+    recipeLabel: (recipe: NonNullable<MachineFormData['recipe']>) => string;
 }
 
-const ID_LABELS: FlowLabels = { itemLabel: item => isItemRef(item) ? defaultItemLabel(item) : item, recipeLabel: (id) => id };
+const ID_LABELS: FlowLabels = { itemLabel: item => isItemRef(item) ? defaultItemLabel(item) : item, recipeLabel: defaultItemLabel };
 
 export function buildFlowGraph(
     machines: MachineFormData[],
@@ -259,7 +259,7 @@ export function buildFlowGraph(
     // --- Entity nodes ---
     machines.forEach(machine => {
         const id = flowNodeId('machine', machine.id);
-        const recipe = getRecipeInfo?.(machine.recipe, machine);
+        const recipe = machine.recipe ? getRecipeInfo?.(machine.recipe) : null;
         const outputNames = transferBySource.get(`machine:${machine.id}`)?.results.map(result => result.item_name) ?? recipe?.results ?? [];
         const details = machineDetailLayout(outputNames.map(item => itemLabel(item.name)), recipe?.ingredients.length ?? 5);
         const machineWidth = detailMode ? details.width : ENTITY_NODE_WIDTH;
@@ -278,15 +278,13 @@ export function buildFlowGraph(
                 entityType: 'machine',
                 entityId: machine.id,
                 label,
-                iconName: machine.recipe || 'assembling-machine-3',
-                sublabel: machine.recipe || undefined,
+                iconName: machine.recipe?.name ?? 'assembling-machine-3',
+                sublabel: machine.recipe ? recipeLabel(machine.recipe) : undefined,
                 machineParams: {
-                    recipe: machine.recipe || '',
+                    recipe: machine.recipe,
                     productivity: machine.productivity,
                     crafting_speed: machine.crafting_speed,
                     prototype: machine.prototype,
-                    recipe_quality: machine.recipe_quality,
-                    use_recipe_quality: machine.use_recipe_quality,
                     energy_consumption_bonus: machine.energy_consumption_bonus,
                     fuel: machine.fuel,
                 },

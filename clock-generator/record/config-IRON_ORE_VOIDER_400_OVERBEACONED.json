@@ -3,7 +3,7 @@
   "job": "config-IRON_ORE_VOIDER_400_OVERBEACONED",
   "group": "config",
   "name": "IRON_ORE_VOIDER_400_OVERBEACONED",
-  "config_sha256": "274426ec8f0a91f8c2fb92c208185561d81f232b383c734d21c8a996b5c3c4e5",
+  "config_sha256": "368925c522c9f05e10819d0f42ddad610b9052aa48c20851ae35eea96ee56d53",
   "job_results_sha256": "76d72185568213e0007bbe632293414f02850cf646e8ff69db81cda07428b032",
   "selected": "takt_batches_observed",
   "selected_windows": {

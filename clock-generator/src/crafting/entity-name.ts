@@ -1,4 +1,4 @@
-import { isItemRef, ItemSet, itemLabel, sameItem, type ItemRef } from "../data/item-ref";
+import { isItemRef, isRecipeRef, ItemSet, itemLabel, recipeLabel, sameItem, type ItemRef, type RecipeRef } from "../data/item-ref";
 /**
  * How a text about a result names a lane, a belt, an inserter, a chest and a drill: by its items, not by its number, as
  * machine-name.ts names a machine by its kind and recipe.
@@ -24,7 +24,7 @@ import { isItemRef, ItemSet, itemLabel, sameItem, type ItemRef } from "../data/i
 /** How a text writes the game's ids: an item, a fluid or an entity's kind (a prototype, "buffer-chest"), and a recipe */
 export interface TextWords {
     item: (id: string | ItemRef) => string;
-    recipe: (id: string) => string;
+    recipe: (id: string | RecipeRef) => string;
 }
 
 /** Where the game's names come from: nothing until the data service says how to read them (factorio-data-service.ts) */
@@ -51,7 +51,7 @@ export function hasGameWordsSource(source: () => TextWords | undefined): boolean
  * caller passes (the site's names in a sentence); else the ids.
  */
 export function textWords(passed: Partial<TextWords> = {}): TextWords {
-    return game_words() ?? { item: passed.item ?? itemWordsOfId, recipe: passed.recipe ?? (id => id) };
+    return game_words() ?? { item: passed.item ?? itemWordsOfId, recipe: passed.recipe ?? recipeWordsOfId };
 }
 
 /** Where an inserter takes from or drops to */
@@ -85,7 +85,11 @@ export interface NameOptions {
 }
 
 /** The ids as they are: what two names are compared on, whether they read the same */
-const IDS: TextWords = { item: itemWordsOfId, recipe: id => id };
+function recipeWordsOfId(id: string | RecipeRef): string {
+    return isRecipeRef(id) ? recipeLabel(id) : id;
+}
+
+const IDS: TextWords = { item: itemWordsOfId, recipe: recipeWordsOfId };
 
 function itemWordsOfId(id: string | ItemRef): string {
     return isItemRef(id) ? itemLabel(id) : id;

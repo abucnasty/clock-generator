@@ -13,8 +13,8 @@ const inserterWithFilters = (filters: string[], sink: { type: "belt" } | { type:
     const config = {
         setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [
-            { id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1 },
-            ...(sink.type === "machine" ? [{ id: 2, recipe: "transport-belt", productivity: 0, crafting_speed: 1 }] : []),
+            { id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, productivity: 0, crafting_speed: 1 },
+            ...(sink.type === "machine" ? [{ id: 2, recipe: { name: "transport-belt", quality: 'normal' as const }, productivity: 0, crafting_speed: 1 }] : []),
         ],
         inserters: [{ id: 1, source: { type: "machine", id: 1 }, sink: { type: sink.type, id: sink.type === "machine" ? 2 : 1 }, stack_size: 4, filters: filters.map(name => itemRef(name)) }],
         belts: sink.type === "belt" ? [{ id: 1, type: "transport-belt", lanes: [{ ingredient: itemRef("iron-gear-wheel"), stack_size: 4 }, { ingredient: null, stack_size: 4 }] }] : [],

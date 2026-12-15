@@ -1,4 +1,4 @@
-import { compareItems, ItemSet } from "clock-generator/light";
+import { compareItems, ItemSet, RecipeMap, type RecipeRef } from "clock-generator/light";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import {
@@ -98,7 +98,7 @@ import { createAppTheme } from './theme/theme';
 import { useResolvedColorScheme } from './hooks/useResolvedColorScheme';
 import { nextStepOf } from './utils/nextStep';
 import { itemName, nameIdsInText, type GameNames } from './utils/gameNames';
-import { GameNamesContext, SearchOnlyRecipesContext } from './hooks/useGameNames';
+import { GameNamesContext, NoQualityRecipesContext, SearchOnlyRecipesContext } from './hooks/useGameNames';
 import { CraftingMachinesContext } from './hooks/useCraftingMachines';
 import type { CraftingMachineData, LiveCoverage } from './worker/types';
 import { RuleTimingContext } from './components/RuleTimingContext';
@@ -142,15 +142,17 @@ function DisplayThemeProvider({ children }: { children: ReactNode }) {
 }
 
 /** The theme, the in-game names every picker and label reads, and the timing the rule editor checks a rule against */
-function PageProviders({ gameNames, searchOnlyRecipes, craftingMachines, ruleTiming, children }: { gameNames: GameNames; searchOnlyRecipes: string[]; craftingMachines: CraftingMachineData; ruleTiming: RuleTiming; children: ReactNode }) {
+function PageProviders({ gameNames, searchOnlyRecipes, noQualityRecipes, craftingMachines, ruleTiming, children }: { gameNames: GameNames; searchOnlyRecipes: string[]; noQualityRecipes: string[]; craftingMachines: CraftingMachineData; ruleTiming: RuleTiming; children: ReactNode }) {
     return (
         <DisplayPreferencesProvider>
             <DisplayThemeProvider>
                 <GameNamesContext value={gameNames}>
                     <SearchOnlyRecipesContext value={searchOnlyRecipes}>
-                        <CraftingMachinesContext value={craftingMachines}>
-                            <RuleTimingContext value={ruleTiming}>{children}</RuleTimingContext>
-                        </CraftingMachinesContext>
+                        <NoQualityRecipesContext value={noQualityRecipes}>
+                            <CraftingMachinesContext value={craftingMachines}>
+                                <RuleTimingContext value={ruleTiming}>{children}</RuleTimingContext>
+                            </CraftingMachinesContext>
+                        </NoQualityRecipesContext>
                     </SearchOnlyRecipesContext>
                 </GameNamesContext>
             </DisplayThemeProvider>
@@ -176,6 +178,7 @@ function App() {
         isRunning,
         progressStore,
         recipeNames,
+        noQualityRecipes,
         searchOnlyRecipes,
         resourceNames,
         itemNames,
@@ -578,10 +581,10 @@ function App() {
     const { destroyedItemNames, eligibleOutputs, configuredOutputs, machineRecipes } = useMemo(() => {
         const inputs = new ItemSet();
         const eligible = new ItemSet();
-        const outputs = new Map<string, SetpointOutput | null>();
+        const outputs = new RecipeMap<SetpointOutput | null>();
         for (const machine of config.machines) {
             if (!machine.recipe) continue;
-            const info = getRecipeInfo(machine.recipe, machine);
+            const info = getRecipeInfo(machine.recipe);
             info?.ingredients.forEach(item => inputs.add(item));
             const output = info?.output ?? null;
             const previous = outputs.get(machine.recipe);
@@ -603,7 +606,7 @@ function App() {
             configuredOutputs: outputs, machineRecipes: [...outputs.keys()],
         };
     }, [config.machines, getRecipeInfo]);
-    const recipeOutputOf = useCallback((recipe: string) => configuredOutputs.get(recipe) ?? null, [configuredOutputs]);
+    const recipeOutputOf = useCallback((recipe: RecipeRef) => configuredOutputs.get(recipe) ?? null, [configuredOutputs]);
     // The unit belongs to the product, even before a machine making it has been added.
     const fluidSetpoint = targetCounts === 'made' && config.setpoint.item !== null && FLUIDS.has(config.setpoint.item.name);
     // a setpoint item the machines make, but not as the output the engine counts, is refused with the one it counts
@@ -1223,7 +1226,7 @@ function App() {
 
     return (
         <BuildSectionsContext value={sectionContext}>
-        <PageProviders gameNames={gameNames} searchOnlyRecipes={searchOnlyRecipes} craftingMachines={craftingMachines} ruleTiming={ruleTiming}>
+        <PageProviders gameNames={gameNames} searchOnlyRecipes={searchOnlyRecipes} noQualityRecipes={noQualityRecipes} craftingMachines={craftingMachines} ruleTiming={ruleTiming}>
             <LiveBuildCoverage key={outputLinesKey} config={engineConfig} ready={isInitialized} onCoverage={onCoverage} />
             <CssBaseline />
             <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', '--footer-height': { xs: '56px', sm: '30px' } }}>

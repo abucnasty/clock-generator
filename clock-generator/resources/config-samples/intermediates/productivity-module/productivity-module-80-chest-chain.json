@@ -8,12 +8,11 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "plastic-bar",
+      "recipe": { "name": "plastic-bar", "quality": "normal" },
       "productivity": 300,
       "crafting_speed": 131.5375,
       "prototype": "cryogenic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -683.5,
         "y": -825.5
@@ -21,12 +20,11 @@
     },
     {
       "id": 2,
-      "recipe": "advanced-circuit",
+      "recipe": { "name": "advanced-circuit", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 100.0625,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -676,
         "y": -823
@@ -34,12 +32,11 @@
     },
     {
       "id": 3,
-      "recipe": "productivity-module",
+      "recipe": { "name": "productivity-module", "quality": "normal" },
       "productivity": 50,
       "crafting_speed": 135.0625,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -669,
         "y": -823
@@ -47,12 +44,11 @@
     },
     {
       "id": 4,
-      "recipe": "casting-copper-cable",
+      "recipe": { "name": "casting-copper-cable", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 157.075,
       "prototype": "foundry",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -683.5,
         "y": -820.5
@@ -60,12 +56,11 @@
     },
     {
       "id": 5,
-      "recipe": "electronic-circuit",
+      "recipe": { "name": "electronic-circuit", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 63.75,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -676,
         "y": -818
@@ -73,12 +68,11 @@
     },
     {
       "id": 6,
-      "recipe": "electronic-circuit",
+      "recipe": { "name": "electronic-circuit", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 63.75,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -669,
         "y": -818
@@ -86,12 +80,11 @@
     },
     {
       "id": 7,
-      "recipe": "casting-iron",
+      "recipe": { "name": "casting-iron", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 129,
       "prototype": "foundry",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -678.5,
         "y": -812.5
@@ -99,12 +92,11 @@
     },
     {
       "id": 8,
-      "recipe": "casting-copper-cable",
+      "recipe": { "name": "casting-copper-cable", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 92.38799999999999,
       "prototype": "foundry",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -672.5,
         "y": -812.5
@@ -112,12 +104,11 @@
     },
     {
       "id": 9,
-      "recipe": "casting-iron",
+      "recipe": { "name": "casting-iron", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 129,
       "prototype": "foundry",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -666.5,
         "y": -812.5

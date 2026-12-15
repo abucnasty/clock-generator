@@ -73,7 +73,7 @@ interface UseConfigFormResult {
     
     // Machines
     addMachine: () => void;
-    updateMachine: (index: number, field: keyof MachineFormData, value: string | number) => void;
+    updateMachine: <Field extends keyof MachineFormData>(index: number, field: Field, value: MachineFormData[Field]) => void;
     /** Sets several fields of a machine as one edit; a field set to undefined is removed */
     patchMachine: (index: number, patch: Partial<MachineFormData>) => void;
     removeMachine: (index: number) => void;

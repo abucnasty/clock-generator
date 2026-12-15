@@ -19,7 +19,7 @@ export const INTRO_STORAGE_KEY = 'clock-generator-intro-dismissed';
 /** Nothing entered yet: no target recipe, no machine with a recipe, and no inserters, belts, chests or drills */
 export function isBlankBuild(config: Pick<ConfigFormData, 'setpoint' | 'machines' | 'inserters' | 'belts' | 'chests' | 'drills'>): boolean {
     return config.setpoint.item === null
-        && config.machines.every((machine) => machine.recipe === '')
+        && config.machines.every((machine) => machine.recipe === null)
         && config.inserters.length === 0
         && config.belts.length === 0
         && config.chests.length === 0

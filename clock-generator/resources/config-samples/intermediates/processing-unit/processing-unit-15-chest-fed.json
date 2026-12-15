@@ -8,7 +8,7 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "processing-unit",
+      "recipe": { "name": "processing-unit", "quality": "normal" },
       "productivity": 300,
       "crafting_speed": 90.372,
       "prototype": "electromagnetic-plant"

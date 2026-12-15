@@ -18,7 +18,6 @@ describe("one group's clock on every repeated group of machines", () => {
         const config = structuredClone(await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS));
         config.machines.find(it => it.id === 3)!.crafting_speed = 185;
         config.machines.find(it => it.id === 4)!.crafting_speed = 148.7405;
-        for (const machine of config.machines) machine.recipe_quality = "uncommon";
         const generated = generate(config);
         const selected = selectedOf(generated);
         expect([selected.id, selected.maker, selected.verdict]).toEqual(["coordinated_sources", "per-branch", "stable"]);

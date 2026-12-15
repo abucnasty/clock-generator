@@ -8,7 +8,7 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "copper-cable",
+      "recipe": { "name": "copper-cable", "quality": "normal" },
       "prototype": "assembling-machine-3",
       "crafting_speed": 1.25,
       "productivity": 0

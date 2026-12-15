@@ -8,7 +8,7 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "rocket-fuel-from-jelly",
+      "recipe": { "name": "rocket-fuel-from-jelly", "quality": "normal" },
       "productivity": 300,
       "crafting_speed": 84.6655,
       "prototype": "biochamber",
@@ -16,7 +16,7 @@
     },
     {
       "id": 2,
-      "recipe": "jellynut-processing",
+      "recipe": { "name": "jellynut-processing", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 56.122,
       "prototype": "biochamber",
@@ -24,7 +24,7 @@
     },
     {
       "id": 3,
-      "recipe": "rocket-fuel-from-jelly",
+      "recipe": { "name": "rocket-fuel-from-jelly", "quality": "normal" },
       "productivity": 300,
       "crafting_speed": 84.6655,
       "prototype": "biochamber",

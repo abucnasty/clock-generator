@@ -19,8 +19,8 @@ const period = 240;
 const config = ConfigSchema.parse({
     setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 1, copies: 1 },
     machines: [
-        { id: 1, recipe: "electronic-circuit", productivity: 0, crafting_speed: 1, position: { x: 0, y: 0 } },
-        { id: 2, recipe: "copper-cable", productivity: 0, crafting_speed: 1, position: { x: 0, y: -4 } },
+        { id: 1, recipe: { name: "electronic-circuit", quality: 'normal' as const }, productivity: 0, crafting_speed: 1, position: { x: 0, y: 0 } },
+        { id: 2, recipe: { name: "copper-cable", quality: 'normal' as const }, productivity: 0, crafting_speed: 1, position: { x: 0, y: -4 } },
     ],
     inserters: [
         { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 1, position: { x: -2, y: 0 } },

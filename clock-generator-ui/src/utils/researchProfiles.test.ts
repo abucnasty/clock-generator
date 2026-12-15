@@ -447,7 +447,7 @@ describe('the templates', () => {
         for (const recipe of RESEARCHED_RECIPES) {
             const choice = { profile: 'All', template: TEMPLATES[1].id, bonuses: TEMPLATES[1].bonuses };
             for (const base of [0, 50]) {
-                const build = { machines: [{ id: 1, recipe, productivity: 0, crafting_speed: 1 }], inserters: [], belts: [] };
+                const build = { machines: [{ id: 1, recipe: { name: recipe, quality: 'normal' as const }, productivity: 0, crafting_speed: 1 }], inserters: [], belts: [] };
                 const rows = { machines: [{ id: 1, recipe, productivity: base }], drills: [], silos: [], inserters: [], belts: [] };
                 const result = applyResearch(build as unknown as ResearchBuild, rows, choice as never, DATA);
                 expect((result.build.machines as unknown as { productivity: number }[])[0].productivity).toBe(300);

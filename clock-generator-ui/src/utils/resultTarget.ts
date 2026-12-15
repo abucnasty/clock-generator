@@ -1,5 +1,5 @@
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from './configForm/formData';
-import type { RecipeInfo } from '../hooks/useSimulationWorker';
+import type { RecipeLookup } from '../worker/types';
 import { entityOptionsOf, type EntityOption } from './inserterOptions';
 
 /** The direct output target field of a machine that places its results itself: every text in one place */
@@ -31,8 +31,8 @@ interface ResultTargetOption extends EntityOption {
 /** What a machine can put its results into: the build's containers (chests, cars, tanks, cargo wagons, rocket silos), named as the drill Target picker names them */
 export function resultTargetOptions(
     build: ResultTargetBuild,
-    recipeLabel: (id: string) => string,
-    getRecipeInfo?: (name: string) => RecipeInfo | null,
+    recipeLabel: (recipe: NonNullable<MachineFormData['recipe']>) => string,
+    getRecipeInfo?: RecipeLookup,
 ): ResultTargetOption[] {
     return entityOptionsOf(build.machines, build.belts, build.chests, recipeLabel, { inserters: build.inserters, getRecipeInfo, drills: build.drills })
         .flatMap(option => option.type === 'chest' || option.type === 'machine' ? [{ ...option, type: option.type }] : []);

@@ -78,7 +78,7 @@ export function cutRegionConfig(config: Config, orbit: RegionOrbit, k: number): 
     const kept_entities = new Set([...mine, anchor_machine, ...unmatched.map(entityOf)]);
     const target = config.setpoint.item;
     const outside = config.machines.filter(machine => !any_region.has(`machine:${machine.id}`)
-        && recipeForItemTransfers(machine).results.some(result => sameItem(result.name, target)));
+        && recipeForItemTransfers(machine.recipe).results.some(result => sameItem(result.name, target)));
     if (outside.length > 0) return refuse("target_outside_regions", outside.map(machine => `machine:${machine.id}`).join(" "));
 
     const kept = new Set(orbit.regions[k].arms.filter(arm => arm.startsWith("inserter:")));

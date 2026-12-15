@@ -1,3 +1,4 @@
+import type { MachineFormData } from '../utils/configForm/formData';
 import { Check, Download, Upload, ContentPaste, MoreVert, RestartAlt, Science, MenuBook, Link, DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined, Tune, ContentCopy } from '@mui/icons-material';
 import { Box, Button, Alert, Tooltip, FormControlLabel, Checkbox, Typography, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Divider, TextField, useMediaQuery, useTheme } from '@mui/material';
 import { copiesText, formatRateText } from '../utils/numberText';
@@ -148,7 +149,7 @@ function withUnitOverrides(candidate: Config, keptOf: ReadonlyMap<number, number
  * The values typed under a unit plan, for the whole paste: each on the same machine of every unit like its kept one (the
  * same recipes in the same order), by entity number
  */
-function overridesInEveryCopy(plan: RepeatedUnitConversionPlan, typed: MachineOverrides, machines: readonly { id: number; recipe?: string }[],
+function overridesInEveryCopy(plan: RepeatedUnitConversionPlan, typed: MachineOverrides, machines: readonly { id: number; recipe: MachineFormData['recipe'] }[],
     numberOf: ReadonlyMap<number, number>): Record<number, MachineOverrides[number]> {
     const recipeOf = new Map(machines.map(machine => [machine.id, machine.recipe]));
     const idOf = new Map([...numberOf].map(([id, number]) => [number, id]));
@@ -487,7 +488,7 @@ export function ConfigImportExport({
     const pasteSetpointRefusal = pasted?.setpoint_refusal;
     const showPasteSetpointRefusal = pasteSetpointRefusal !== undefined && (
         !pendingImport?.fill || pasteSetpointRefusal.code !== 'unsupported-fluid-recipe'
-        || pasted?.machines.some(machine => machine.recipe !== pasteSetpointRefusal.recipe)
+        || pasted?.machines.some(machine => machine.recipe.name !== pasteSetpointRefusal.recipe)
     );
     // the items the paste names, each once: their qualities are picked in the item picker's quality row
     const fileItems = [

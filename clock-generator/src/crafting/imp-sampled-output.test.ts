@@ -47,7 +47,7 @@ describe("the archived imp plan's sampled output shortfall", () => {
     });
 
     it("preserves the recovered planning arithmetic and exact 96-tick clock", () => {
-        expect(sha(fixture.config)).toBe("ae6152a9304e6fb111f351963bf50009fcfe47813a344e0995b8d0a2aa140500");
+        expect(sha(fixture.config)).toBe("b276406a97a848d689ed446971f43f29b4a4a2ce9f13e729cd0d7737fbea96c6");
         expect(sha(fixture.clock_windows)).toBe("ba6f0240839f99ff3f285ba6d4d8edbd7841292cf0b720b7f4bc023637d5f09d");
         expect(fixture.used_lcm).toBe(1);
         expect(fixture.used_terminal_swing_count).toBe(1);

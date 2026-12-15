@@ -3,7 +3,7 @@
   "job": "config-GRENADE_240_FILLS_BELT_EXACTLY",
   "group": "config",
   "name": "GRENADE_240_FILLS_BELT_EXACTLY",
-  "config_sha256": "b81094415a321d31d353af67a8b539a6c118c0fa83eb0924a52b533910a6d071",
+  "config_sha256": "17b9d94963af9bb5e3f36d35a353363bf258713bb4de79c057952f9fe8577f01",
   "job_results_sha256": "93a9ac51aa5d5887e899bb6a374a5562c16cf15da089002b3983bfd2957483a1",
   "selected": "takt_batches_observed_region",
   "selected_windows": {

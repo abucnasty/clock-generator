@@ -16,8 +16,8 @@ There is one table for each top-level field. A field below another has the path 
 - `{2}` is the second variant of a union that has no such field.
 
 The type comes from the JSON Schema that zod makes of `ConfigSchema`. The type of a field that JSON Schema cannot
-show, such as a custom check or a transform, is "any, see schema.ts". "Required" is yes when the field must be in its object
-after the engine reads the file: a field with a default is required, but a configuration file can leave it out.
+show, such as a custom check or a transform, is "any, see schema.ts". "Required" is yes when the field must be in the file.
+The engine supplies the value of an omitted field with a default.
 
 ## setpoint
 
@@ -26,7 +26,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `setpoint` | object | yes | The setpoint: the product that the build must make, and the rate it must hold. The clock never changes it. |
 | `setpoint.item` | object | yes | The item or fluid that the setpoint counts. |
 | `setpoint.item.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `setpoint.item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `setpoint.item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `setpoint.items_per_second` | number > 0 or object | yes | The rate of the setpoint for all copies together, in items per second, as a positive number or a reduced fraction. For a fluid, the rate is fluid units per second across all copies. |
 | `setpoint.items_per_second.numerator` | integer > 0 | yes | A positive whole number, in lowest terms with the denominator. |
 | `setpoint.items_per_second.denominator` | integer > 0 | yes | The positive whole number that divides the numerator. |
@@ -42,17 +42,17 @@ after the engine reads the file: a field with a default is required, but a confi
 |---|---|---|---|
 | `machines` | array of objects | yes | The machines of the build. |
 | `machines[].id` | integer > 0 | yes | The number that identifies the machine in the configuration. |
-| `machines[].recipe` | string | yes | The name of the recipe that the machine makes. |
+| `machines[].recipe` | object | yes | The recipe and quality that the machine makes. |
+| `machines[].recipe.name` | string, not empty | yes | The prototype name of the recipe in the game data, for example "iron-gear-wheel". It cannot contain "/". |
+| `machines[].recipe.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the recipe; "normal" when left out. |
 | `machines[].productivity` | number ≥ 0 | yes | The productivity bonus of the machine, in percent. |
 | `machines[].crafting_speed` | number > 0 | yes | The crafting speed of the machine, with its modules and beacons. |
 | `machines[].energy_consumption_bonus` | number ≥ -80 | no | The change in energy consumption of the machine from modules and beacons, in percent. |
 | `machines[].fuel` | object | no | The name of the fuel item that the machine burns. Without it, the machine burns the first fuel, in the game data's order, that the build brings to it. |
 | `machines[].fuel.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `machines[].fuel.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `machines[].fuel.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `machines[].prototype` | string | no | The prototype name of the machine in the game data, for example "assembling-machine-3". |
 | `machines[].quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary` | no | The quality of the machine, for labels only: the crafting speed already includes it. |
-| `machines[].recipe_quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary` | no | The quality of the recipe. It changes the recipe's items only when use_recipe_quality is true. |
-| `machines[].use_recipe_quality` | boolean | no | Whether the recipe's item ingredients and products use the recipe quality. The default is false. |
 | `machines[].position` | object | no | Where the machine is in the game, in tiles, from the blueprint. |
 | `machines[].position.x` | number | yes | The x coordinate, in tiles. |
 | `machines[].position.y` | number | yes | The y coordinate, in tiles. |
@@ -72,7 +72,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `drills.configs[].type` | one of `electric-mining-drill`, `burner-mining-drill`, `big-mining-drill` | yes | The prototype name of the drill. |
 | `drills.configs[].mined_item_name` | object | yes | The name of the item that the drill mines. |
 | `drills.configs[].mined_item_name.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `drills.configs[].mined_item_name.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `drills.configs[].mined_item_name.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `drills.configs[].speed_bonus` | number | yes | The mining speed bonus of the drill, as the game gives it. |
 | `drills.configs[].productivity` | number ≥ 0 | yes | The mining productivity of the drill from research and modules, in percent. |
 | `drills.configs[].target` | one of 3 objects, by `type`: `machine`, `chest`, `belt` | yes | The machine, chest or belt that receives the drill's items. |
@@ -103,17 +103,17 @@ after the engine reads the file: a field with a default is required, but a confi
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].left{type=INVENTORY_ITEM}.entity` | one of `SOURCE`, `SINK` | yes | The end of the inserter that the value comes from: SOURCE or SINK. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].left{type=INVENTORY_ITEM}.item_name` | object | yes | The name of the item to count. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].left{type=INVENTORY_ITEM}.item_name.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].left{type=INVENTORY_ITEM}.item_name.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].left{type=INVENTORY_ITEM}.item_name.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].left{type=AUTOMATED_INSERTION_LIMIT}.entity` | one of `SOURCE`, `SINK` | yes | The end of the inserter that the value comes from: SOURCE or SINK. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].left{type=AUTOMATED_INSERTION_LIMIT}.item_name` | object | yes | The name of the item. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].left{type=AUTOMATED_INSERTION_LIMIT}.item_name.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].left{type=AUTOMATED_INSERTION_LIMIT}.item_name.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].left{type=AUTOMATED_INSERTION_LIMIT}.item_name.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].left{type=OUTPUT_BLOCK}.entity` | one of `SOURCE`, `SINK` | yes | The end of the inserter that the value comes from: SOURCE or SINK. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].left{type=CRAFTING_PROGRESS}.entity` | one of `SOURCE`, `SINK` | yes | The end of the inserter that the value comes from: SOURCE or SINK. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].left{type=BONUS_PROGRESS}.entity` | one of `SOURCE`, `SINK` | yes | The end of the inserter that the value comes from: SOURCE or SINK. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].left{type=HAND_QUANTITY}.item_name` | object | no | The name of the item to count; without it, all items in the hand count. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].left{type=HAND_QUANTITY}.item_name.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].left{type=HAND_QUANTITY}.item_name.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].left{type=HAND_QUANTITY}.item_name.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].left{type=MACHINE_STATUS}.entity` | one of `SOURCE`, `SINK` | yes | The end of the inserter that the value comes from: SOURCE or SINK. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].left{type=MACHINE_STATUS}.status` | one of `INGREDIENT_SHORTAGE`, `WORKING`, `OUTPUT_FULL`, `NO_FUEL` | yes | The machine status to compare with. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].operator` | one of `>`, `<`, `>=`, `<=`, `==`, `!=` | yes | The comparison operator. |
@@ -122,17 +122,17 @@ after the engine reads the file: a field with a default is required, but a confi
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].right{type=INVENTORY_ITEM}.entity` | one of `SOURCE`, `SINK` | yes | The end of the inserter that the value comes from: SOURCE or SINK. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].right{type=INVENTORY_ITEM}.item_name` | object | yes | The name of the item to count. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].right{type=INVENTORY_ITEM}.item_name.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].right{type=INVENTORY_ITEM}.item_name.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].right{type=INVENTORY_ITEM}.item_name.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].right{type=AUTOMATED_INSERTION_LIMIT}.entity` | one of `SOURCE`, `SINK` | yes | The end of the inserter that the value comes from: SOURCE or SINK. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].right{type=AUTOMATED_INSERTION_LIMIT}.item_name` | object | yes | The name of the item. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].right{type=AUTOMATED_INSERTION_LIMIT}.item_name.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].right{type=AUTOMATED_INSERTION_LIMIT}.item_name.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].right{type=AUTOMATED_INSERTION_LIMIT}.item_name.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].right{type=OUTPUT_BLOCK}.entity` | one of `SOURCE`, `SINK` | yes | The end of the inserter that the value comes from: SOURCE or SINK. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].right{type=CRAFTING_PROGRESS}.entity` | one of `SOURCE`, `SINK` | yes | The end of the inserter that the value comes from: SOURCE or SINK. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].right{type=BONUS_PROGRESS}.entity` | one of `SOURCE`, `SINK` | yes | The end of the inserter that the value comes from: SOURCE or SINK. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].right{type=HAND_QUANTITY}.item_name` | object | no | The name of the item to count; without it, all items in the hand count. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].right{type=HAND_QUANTITY}.item_name.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].right{type=HAND_QUANTITY}.item_name.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].right{type=HAND_QUANTITY}.item_name.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].right{type=MACHINE_STATUS}.entity` | one of `SOURCE`, `SINK` | yes | The end of the inserter that the value comes from: SOURCE or SINK. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.rules[].right{type=MACHINE_STATUS}.status` | one of `INGREDIENT_SHORTAGE`, `WORKING`, `OUTPUT_FULL`, `NO_FUEL` | yes | The machine status to compare with. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.latch` | object | no | Keeps the entity enabled after its rule set is true, until the release rule set is true. |
@@ -152,7 +152,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `inserters[].source` | one of 3 objects, by `type`: `belt`, `machine`, `chest` | yes | The belt, machine or chest from which the inserter takes items. |
 | `inserters[].source{type=belt}.id` | integer > 0 | yes | The id of the belt. |
 | `inserters[].source{type=belt}.near_lane` | `1` or `2` | no | The lane, 1 or 2, from which the inserter takes items first. |
-| `inserters[].source{type=belt}.pickup_length` | `0.5` or `1`, default `1` | yes | The length of belt from which the inserter can take items, in tiles: 1 on a straight belt, 0.5 at an underground belt end. |
+| `inserters[].source{type=belt}.pickup_length` | `0.5` or `1`, default `1` | no | The length of belt from which the inserter can take items, in tiles: 1 on a straight belt, 0.5 at an underground belt end. |
 | `inserters[].source{type=belt}.pickup_layout` | one of `side-straight`, `side-entrance`, `side-exit`, `front-entrance`, `front-exit`, `over-hood-exit`, `bend-right-upstream`, `front-straight-end`, `bend-right-open-side`, `bend-right-terminal`, `bend-left-upstream`, `bend-left-open-side`, `bend-left-terminal` | no | The layout of the belt at the pickup, which a manual underground pickup must have. |
 | `inserters[].source{type=belt}.path_position` | object | no | Pickup midpoints in tiles along the belt path, by configured lane. |
 | `inserters[].source{type=belt}.path_position.1` | number ≥ 0 | no |  |
@@ -164,7 +164,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `inserters[].source{type=belt}.splitter_feeds[].lane` | `1` or `2` | yes |  |
 | `inserters[].source{type=belt}.splitter_feeds[].item` | object | yes | The item that can reach this pickup through the splitter. |
 | `inserters[].source{type=belt}.splitter_feeds[].item.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `inserters[].source{type=belt}.splitter_feeds[].item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `inserters[].source{type=belt}.splitter_feeds[].item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `inserters[].source{type=belt}.front_end_supply` | one of `kept_fed`, `moving`, `drained` | no | Supply at a straight front pickup: both lanes are full and standing at opening and stay fed (kept_fed), are under-fed and moving (moving), or drain (drained). |
 | `inserters[].source{type=belt}.pickup_supply` | any, see schema.ts | no | Not supported: the generator refuses a side-loaded pickup. |
 | `inserters[].source{type=belt}.pickup_merge` | any, see schema.ts | no | Not supported: the generator refuses a side-loaded pickup. |
@@ -206,7 +206,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `inserters[].stack_size` | integer > 0 | no | The number of items that the hand holds; the default is what all research gives. |
 | `inserters[].filters` | array of objects | no | The items selected for a whitelist or excluded by a blacklist. |
 | `inserters[].filters[].name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `inserters[].filters[].quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `inserters[].filters[].quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `inserters[].filter_mode` | one of `whitelist`, `blacklist` | no | A whitelist (default) selects the listed items. On supported belt pickups, a static blacklist skips the listed items. An empty blacklist skips none. |
 | `inserters[].overrides` | object | no | Settings that replace what the generator chooses for this inserter. |
 | `inserters[].overrides.animation` | object | no | Settings that replace the movement times of the inserter. |
@@ -236,9 +236,9 @@ after the engine reads the file: a field with a default is required, but a confi
 | `belts[]{strategy=normal}.flow_direction` | `0` or `4` or `8` or `12` | no | The direction in which the belt flows along the row of copies: 0 north, 4 east, 8 south, 12 west. Without it, the check runs the items in the two directions along the copies. A direction across copy_offset, on a lane that the copies share, is refused. |
 | `belts[]{strategy=normal}.lanes` | array of exactly 2 | yes | The two lanes of the belt, the left lane in the direction of travel first. A lane with no item has a null ingredient. |
 | `belts[]{strategy=normal}.lanes[0]` | object | yes |  |
-| `belts[]{strategy=normal}.lanes[0].ingredient` | object or null, default `null` | yes | The item on the lane. Null or omitted when the lane is empty. |
+| `belts[]{strategy=normal}.lanes[0].ingredient` | object or null, default `null` | no | The item on the lane. Null or omitted when the lane is empty. |
 | `belts[]{strategy=normal}.lanes[0].ingredient.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `belts[]{strategy=normal}.lanes[0].ingredient.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `belts[]{strategy=normal}.lanes[0].ingredient.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `belts[]{strategy=normal}.lanes[0].stack_size` | integer > 0 | yes | The number of items in each stack on the lane. |
 | `belts[]{strategy=normal}.lanes[0].supply_rate` | number > 0 | no | The items per second that come onto the lane where it starts. Outside supply defaults to the lane's capacity. A drill-fed lane omits this field and gets all its stone from the drill. |
 | `belts[]{strategy=normal}.lanes[0].lane_end` | one of 3 objects, by `kind`: `dead_end`, `infinite`, `unknown` | no | The end of the lane. Without it, the role of the lane sets the end: an input or a buffer lane is a dead end, an output lane is an infinite end. |
@@ -246,9 +246,9 @@ after the engine reads the file: a field with a default is required, but a confi
 | `belts[]{strategy=normal}.lanes[0].supply_tiles` | number > 0 | no | The belt before copy 1's pickup, in tiles: from the middle of the first tile where the items come onto the lane to the middle of copy 1's pickup tile, along the flow. Without it, the items come onto the lane 1 tile before copy 1's pickup. |
 | `belts[]{strategy=normal}.lanes[0].underground_entrances` | array of number | no | The underground entrances of a lane that the copies share: the middle of each entrance that has an exit after it, in tiles along the lane from the middle of copy 1's pickup tile, upstream negative, from upstream to downstream. A stack waits one tick at an entrance as in the game. Read only on a shared lane with a dead end. Without it, the lane runs as one line. |
 | `belts[]{strategy=normal}.lanes[1]` | object | yes |  |
-| `belts[]{strategy=normal}.lanes[1].ingredient` | object or null, default `null` | yes | The item on the lane. Null or omitted when the lane is empty. |
+| `belts[]{strategy=normal}.lanes[1].ingredient` | object or null, default `null` | no | The item on the lane. Null or omitted when the lane is empty. |
 | `belts[]{strategy=normal}.lanes[1].ingredient.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `belts[]{strategy=normal}.lanes[1].ingredient.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `belts[]{strategy=normal}.lanes[1].ingredient.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `belts[]{strategy=normal}.lanes[1].stack_size` | integer > 0 | yes | The number of items in each stack on the lane. |
 | `belts[]{strategy=normal}.lanes[1].supply_rate` | number > 0 | no | The items per second that come onto the lane where it starts. Outside supply defaults to the lane's capacity. A drill-fed lane omits this field and gets all its stone from the drill. |
 | `belts[]{strategy=normal}.lanes[1].lane_end` | one of 3 objects, by `kind`: `dead_end`, `infinite`, `unknown` | no | The end of the lane. Without it, the role of the lane sets the end: an input or a buffer lane is a dead end, an output lane is an infinite end. |
@@ -260,9 +260,9 @@ after the engine reads the file: a field with a default is required, but a confi
 | `belts[]{strategy=export}.flow_direction` | `0` or `4` or `8` or `12` | no | The direction in which the belt flows along the row of copies: 0 north, 4 east, 8 south, 12 west. Without it, the check runs the items in the two directions along the copies. A direction across copy_offset, on a lane that the copies share, is refused. |
 | `belts[]{strategy=export}.lanes` | array of exactly 2 | yes | The two lanes of the belt, the left lane in the direction of travel first. A lane with no item has a null ingredient. |
 | `belts[]{strategy=export}.lanes[0]` | object | yes |  |
-| `belts[]{strategy=export}.lanes[0].ingredient` | object or null, default `null` | yes | The item on the lane. Null or omitted when the lane is empty. |
+| `belts[]{strategy=export}.lanes[0].ingredient` | object or null, default `null` | no | The item on the lane. Null or omitted when the lane is empty. |
 | `belts[]{strategy=export}.lanes[0].ingredient.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `belts[]{strategy=export}.lanes[0].ingredient.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `belts[]{strategy=export}.lanes[0].ingredient.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `belts[]{strategy=export}.lanes[0].stack_size` | integer > 0 | yes | The number of items in each stack on the lane. |
 | `belts[]{strategy=export}.lanes[0].supply_rate` | number > 0 | no | The items per second that come onto the lane where it starts. Outside supply defaults to the lane's capacity. A drill-fed lane omits this field and gets all its stone from the drill. |
 | `belts[]{strategy=export}.lanes[0].lane_end` | one of 3 objects, by `kind`: `dead_end`, `infinite`, `unknown` | no | The end of the lane. Without it, the role of the lane sets the end: an input or a buffer lane is a dead end, an output lane is an infinite end. |
@@ -271,9 +271,9 @@ after the engine reads the file: a field with a default is required, but a confi
 | `belts[]{strategy=export}.lanes[0].underground_entrances` | array of number | no | The underground entrances of a lane that the copies share: the middle of each entrance that has an exit after it, in tiles along the lane from the middle of copy 1's pickup tile, upstream negative, from upstream to downstream. A stack waits one tick at an entrance as in the game. Read only on a shared lane with a dead end. Without it, the lane runs as one line. |
 | `belts[]{strategy=export}.lanes[0].consumption_per_second` | number > 0 | no | The items per second that entities outside the configuration take off this lane. |
 | `belts[]{strategy=export}.lanes[1]` | object | yes |  |
-| `belts[]{strategy=export}.lanes[1].ingredient` | object or null, default `null` | yes | The item on the lane. Null or omitted when the lane is empty. |
+| `belts[]{strategy=export}.lanes[1].ingredient` | object or null, default `null` | no | The item on the lane. Null or omitted when the lane is empty. |
 | `belts[]{strategy=export}.lanes[1].ingredient.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `belts[]{strategy=export}.lanes[1].ingredient.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `belts[]{strategy=export}.lanes[1].ingredient.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `belts[]{strategy=export}.lanes[1].stack_size` | integer > 0 | yes | The number of items in each stack on the lane. |
 | `belts[]{strategy=export}.lanes[1].supply_rate` | number > 0 | no | The items per second that come onto the lane where it starts. Outside supply defaults to the lane's capacity. A drill-fed lane omits this field and gets all its stone from the drill. |
 | `belts[]{strategy=export}.lanes[1].lane_end` | one of 3 objects, by `kind`: `dead_end`, `infinite`, `unknown` | no | The end of the lane. Without it, the role of the lane sets the end: an input or a buffer lane is a dead end, an output lane is an infinite end. |
@@ -291,16 +291,16 @@ after the engine reads the file: a field with a default is required, but a confi
 | `chests[]{type=buffer-chest}.storage_size` | integer > 0 | yes | The number of slots of the chest. |
 | `chests[]{type=buffer-chest}.item_filter` | object | yes | The name of the one item that the chest holds. |
 | `chests[]{type=buffer-chest}.item_filter.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `chests[]{type=buffer-chest}.item_filter.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `chests[]{type=buffer-chest}.item_filter.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `chests[]{type=buffer-chest}.prototype` | string | no | The prototype name of the chest in the game data, for example "steel-chest". |
 | `chests[]{type=buffer-chest}.position` | object | no | Where the chest is in the game, in tiles, from the blueprint. |
 | `chests[]{type=buffer-chest}.position.x` | number | yes | The x coordinate, in tiles. |
 | `chests[]{type=buffer-chest}.position.y` | number | yes | The y coordinate, in tiles. |
 | `chests[]{type=infinity-chest}.id` | integer > 0 | yes | The number that identifies the chest in the configuration. |
-| `chests[]{type=infinity-chest}.item_filter` | array of objects, default `[]` | yes | The items that the chest supplies. |
+| `chests[]{type=infinity-chest}.item_filter` | array of objects, default `[]` | no | The items that the chest supplies. |
 | `chests[]{type=infinity-chest}.item_filter[].item_name` | object | yes | The name of the item that the chest supplies. |
 | `chests[]{type=infinity-chest}.item_filter[].item_name.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `chests[]{type=infinity-chest}.item_filter[].item_name.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `chests[]{type=infinity-chest}.item_filter[].item_name.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `chests[]{type=infinity-chest}.item_filter[].request_count` | integer ≥ 0 | yes | The number of items that the chest keeps. |
 | `chests[]{type=infinity-chest}.remove_unfiltered_items` | boolean | no | Whether the chest removes the items that are not in its filters. |
 | `chests[]{type=infinity-chest}.position` | object | no | Where the chest is in the game, in tiles, from the blueprint. |
@@ -311,7 +311,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `chests[]{type=car}.slot_filters[]{1}.slot` | integer > 0 | yes | The slot number, from 1. |
 | `chests[]{type=car}.slot_filters[]{1}.item` | object | yes | The only item that the slot takes. |
 | `chests[]{type=car}.slot_filters[]{1}.item.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `chests[]{type=car}.slot_filters[]{1}.item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `chests[]{type=car}.slot_filters[]{1}.item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `chests[]{type=car}.slot_filters[]{1}.blocked` | not allowed | no | Not used with item. |
 | `chests[]{type=car}.slot_filters[]{2}.slot` | integer > 0 | yes | The slot number, from 1. |
 | `chests[]{type=car}.slot_filters[]{2}.blocked` | `true` | yes | The slot takes no item. |
@@ -320,7 +320,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `chests[]{type=car}.contents[].slot` | integer > 0 | yes | The slot number, from 1. |
 | `chests[]{type=car}.contents[].item` | object | yes | The name of the item in the slot. |
 | `chests[]{type=car}.contents[].item.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `chests[]{type=car}.contents[].item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `chests[]{type=car}.contents[].item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `chests[]{type=car}.contents[].count` | integer > 0 | yes | The number of items in the slot, at most one stack. |
 | `chests[]{type=car}.storage_size` | any, see schema.ts | no | Not used: the game data gives the slots, and the generator refuses a configuration with this field. |
 | `chests[]{type=car}.position` | object | no | Where the entity is in the game, in tiles, from the blueprint. |
@@ -331,7 +331,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `chests[]{type=tank}.slot_filters[]{1}.slot` | integer > 0 | yes | The slot number, from 1. |
 | `chests[]{type=tank}.slot_filters[]{1}.item` | object | yes | The only item that the slot takes. |
 | `chests[]{type=tank}.slot_filters[]{1}.item.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `chests[]{type=tank}.slot_filters[]{1}.item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `chests[]{type=tank}.slot_filters[]{1}.item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `chests[]{type=tank}.slot_filters[]{1}.blocked` | not allowed | no | Not used with item. |
 | `chests[]{type=tank}.slot_filters[]{2}.slot` | integer > 0 | yes | The slot number, from 1. |
 | `chests[]{type=tank}.slot_filters[]{2}.blocked` | `true` | yes | The slot takes no item. |
@@ -340,7 +340,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `chests[]{type=tank}.contents[].slot` | integer > 0 | yes | The slot number, from 1. |
 | `chests[]{type=tank}.contents[].item` | object | yes | The name of the item in the slot. |
 | `chests[]{type=tank}.contents[].item.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `chests[]{type=tank}.contents[].item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `chests[]{type=tank}.contents[].item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `chests[]{type=tank}.contents[].count` | integer > 0 | yes | The number of items in the slot, at most one stack. |
 | `chests[]{type=tank}.storage_size` | any, see schema.ts | no | Not used: the game data gives the slots, and the generator refuses a configuration with this field. |
 | `chests[]{type=tank}.position` | object | no | Where the entity is in the game, in tiles, from the blueprint. |
@@ -351,7 +351,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `chests[]{type=cargo-wagon}.slot_filters[]{1}.slot` | integer > 0 | yes | The slot number, from 1. |
 | `chests[]{type=cargo-wagon}.slot_filters[]{1}.item` | object | yes | The only item that the slot takes. |
 | `chests[]{type=cargo-wagon}.slot_filters[]{1}.item.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `chests[]{type=cargo-wagon}.slot_filters[]{1}.item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `chests[]{type=cargo-wagon}.slot_filters[]{1}.item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `chests[]{type=cargo-wagon}.slot_filters[]{1}.blocked` | not allowed | no | Not used with item. |
 | `chests[]{type=cargo-wagon}.slot_filters[]{2}.slot` | integer > 0 | yes | The slot number, from 1. |
 | `chests[]{type=cargo-wagon}.slot_filters[]{2}.blocked` | `true` | yes | The slot takes no item. |
@@ -360,7 +360,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `chests[]{type=cargo-wagon}.contents[].slot` | integer > 0 | yes | The slot number, from 1. |
 | `chests[]{type=cargo-wagon}.contents[].item` | object | yes | The name of the item in the slot. |
 | `chests[]{type=cargo-wagon}.contents[].item.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `chests[]{type=cargo-wagon}.contents[].item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `chests[]{type=cargo-wagon}.contents[].item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `chests[]{type=cargo-wagon}.contents[].count` | integer > 0 | yes | The number of items in the slot, at most one stack. |
 | `chests[]{type=cargo-wagon}.storage_size` | any, see schema.ts | no | Not used: the game data gives the slots, and the generator refuses a configuration with this field. |
 | `chests[]{type=cargo-wagon}.position` | object | no | Where the entity is in the game, in tiles, from the blueprint. |
@@ -374,7 +374,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `chests[]{type=rocket-silo}.contents` | array of objects | no | The items that the rocket silo holds when the build starts. |
 | `chests[]{type=rocket-silo}.contents[].item` | object | yes | The name of the item. |
 | `chests[]{type=rocket-silo}.contents[].item.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `chests[]{type=rocket-silo}.contents[].item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `chests[]{type=rocket-silo}.contents[].item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `chests[]{type=rocket-silo}.contents[].count` | integer > 0 | yes | The number of items. |
 | `chests[]{type=rocket-silo}.storage_size` | any, see schema.ts | no | Not used: the game data gives the slots, and the generator refuses a configuration with this field. |
 | `chests[]{type=rocket-silo}.position` | object | no | Where the rocket silo is in the game, in tiles, from the blueprint. |
@@ -396,7 +396,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `overrides.derive_clock_windows` | boolean | no | Whether the generator finds the enable windows of other inserters from a run in which only the output inserters have a clock. |
 | `overrides.ignored_lcm_ingredients` | array of objects | no | The items that do not change the window cycle time; set each inserter that moves only these items to ALWAYS. |
 | `overrides.ignored_lcm_ingredients[].name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `overrides.ignored_lcm_ingredients[].quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
+| `overrides.ignored_lcm_ingredients[].quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 
 ## output_belt
 

@@ -1,6 +1,6 @@
 import { sameItem } from "../data/item-ref";
 import { type ItemRef } from "../data/item-ref";
-import { itemRef, recipeItemQuality } from "../data/item-ref";
+import { itemRef } from "../data/item-ref";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { Chest } from "../entities/chest/chest";
 import { itemsPutInto } from "../entities/chest/items-put-into";
@@ -24,7 +24,7 @@ function burnerOf(machine: Pick<MachineConfiguration, "prototype">) {
 function recipeResults(machine: MachineConfiguration | undefined): ItemRef[] {
     if (machine === undefined) return [];
     const recipe = FactorioDataService.findRecipe(machine.recipe);
-    return recipe === null ? [] : recipeWithItemQuality(recipe, recipeItemQuality(machine)).results.map(result => result.name);
+    return recipe === null ? [] : recipeWithItemQuality(recipe, machine.recipe.quality).results.map(result => result.name);
 }
 
 /** What a drill mines; nothing for a resource the data does not hold */

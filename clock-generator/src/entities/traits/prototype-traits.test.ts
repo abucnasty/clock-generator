@@ -27,7 +27,7 @@ describe("the traits of a crafting machine prototype", () => {
 
     it("equal the Energy trait's `fuel_modelled` and the Placement trait that the engine builds for a machine of the prototype", () => {
         // one machine of each prototype on one recipe: a machine that cannot make its recipe is only warned about
-        const machines = prototypes.map((prototype, index) => ({ id: index + 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0, prototype: prototype.name }));
+        const machines = prototypes.map((prototype, index) => ({ id: index + 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, crafting_speed: 1, productivity: 0, prototype: prototype.name }));
         const traits = buildTraits(ConfigSchema.parse({
             setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 }, machines, belts: [], inserters: [],
         }) as Config);

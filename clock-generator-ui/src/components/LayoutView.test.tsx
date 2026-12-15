@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { itemRef as fixtureItem } from 'clock-generator/light';
+import { itemRef as fixtureItem, recipeRef } from 'clock-generator/light';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { FactorioDataService, regionOrbitsOfConfig, type Config, type FoundOrbit } from 'clock-generator/browser';
@@ -134,7 +134,7 @@ describe('the pictures of the Layout view', () => {
         const boxX = Number(footprint.getAttribute('x')), boxY = Number(footprint.getAttribute('y'));
         const boxW = Number(footprint.getAttribute('width')), boxH = Number(footprint.getAttribute('height'));
         const images = [...box.querySelectorAll('image')];
-        expect(images.map(it => it.getAttribute('href'))).toEqual([`/icons/${machine.recipe}.png`, `/icons/${machine.prototype}.png`]);
+        expect(images.map(it => it.getAttribute('href'))).toEqual([`/icons/${machine.recipe?.name}.png`, `/icons/${machine.prototype}.png`]);
         for (const image of images) {
             const x = Number(image.getAttribute('x')), y = Number(image.getAttribute('y'));
             const w = Number(image.getAttribute('width')), h = Number(image.getAttribute('height'));
@@ -145,11 +145,11 @@ describe('the pictures of the Layout view', () => {
         }
         const badge = box.querySelector('[data-box-number]')!;
         expect(badge.textContent).toBe('3');
-        expect(box.querySelector('title')!.textContent).toBe(`Machine 3: ${machine.recipe}`);
+        expect(box.querySelector('title')!.textContent).toBe(`Machine 3: ${machine.recipe?.name}`);
     });
 
     it('falls back to SVG text inside the box when an icon fails to load', () => {
-        const form = build({ machines: [machine(1, { recipe: 'missing-recipe', position: { x: 2.5, y: 2.5 } })] });
+        const form = build({ machines: [machine(1, { recipe: { name: 'missing-recipe', quality: 'normal' as const }, position: { x: 2.5, y: 2.5 } })] });
         const { container } = draw(form);
         const box = within(container).getByRole('button', { name: 'Machine 1' });
         const image = box.querySelector('image[href="/icons/missing-recipe.png"]')!;
@@ -167,10 +167,19 @@ describe('the pictures of the Layout view', () => {
     });
 
     it('draws a barrel recipe with its recipe icon', () => {
-        const form = build({ machines: [machine(1, { recipe: 'water-barrel', position: { x: 2.5, y: 2.5 } })] });
+        const form = build({ machines: [machine(1, { recipe: { name: 'water-barrel', quality: 'normal' as const }, position: { x: 2.5, y: 2.5 } })] });
         const { container } = draw(form);
         const box = within(container).getByRole('button', { name: 'Machine 1' });
         expect(box.querySelector('image')?.getAttribute('href')).toBe('/icons/water-barrel-recipe.png');
+    });
+
+    it('draws the quality pip and names the qualified machine recipe on hover', () => {
+        const recipe = recipeRef('iron-gear-wheel', 'uncommon');
+        const form = build({ machines: [machine(1, { recipe, position: { x: 2.5, y: 2.5 } })] });
+        const { container } = draw(form);
+        const box = within(container).getByRole('button', { name: 'Machine 1' });
+        expect(box.querySelector('image[href$="/badge-uncommon.png"]')).not.toBeNull();
+        expect(box.querySelector('title')?.textContent).toBe('Machine 1: Uncommon iron-gear-wheel');
     });
 });
 

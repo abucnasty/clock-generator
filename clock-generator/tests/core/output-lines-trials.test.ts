@@ -5,7 +5,7 @@ import { planClockAlternatives } from "../../src/crafting/generate-blueprint";
 import { quiet } from "../../src/crafting/generate-blueprint-test-helpers";
 import { outputLinesOfRun } from "../../src/crafting/plan/core-result";
 import { currentRunBackend } from "../../src/crafting/plan/run-backend";
-import { itemRef } from "../../src/data/item-ref";
+import { itemRef, recipeRef } from "../../src/data/item-ref";
 import { coreMissing } from "./core-backend";
 
 type Request = { members?: Record<string, boolean> };
@@ -17,7 +17,7 @@ function gearBuild() {
     const sides = ["left", "right"] as const;
     return ConfigSchema.parse({
         setpoint: { item: gear, items_per_second: 2, copies: 1 },
-        machines: [{ id: 1, recipe: gear.name, prototype: "assembling-machine-3", crafting_speed: 3, productivity: 0 }],
+        machines: [{ id: 1, recipe: recipeRef(gear.name), prototype: "assembling-machine-3", crafting_speed: 3, productivity: 0 }],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: [lane(gear), lane(gear)] }],
         chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: plate, request_count: 100 }] }],
         inserters: [

@@ -3,7 +3,7 @@
   "job": "config-ELECTROMAGNETIC_SCIENCE_480",
   "group": "config",
   "name": "ELECTROMAGNETIC_SCIENCE_480",
-  "config_sha256": "6ce48315c9efb149c7203534c8670a49ba3cfaf636dcb19c08311808eefed573",
+  "config_sha256": "d80353b9f3ea93719f212e79a0e91e11c3f785d46b5c285c4da5a383c230f9b5",
   "job_results_sha256": "4e1babde79756a2b9976b82463b0e15681d784b806ae6ee494a95d0abbbb23b0",
   "selected": "takt_batches",
   "selected_windows": {

@@ -9,7 +9,7 @@ import { isDeadEnd } from "../entities/traits/lane-facts";
 function config(source: object) {
     return {
         setpoint: {item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1},
-        machines: [{id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0}],
+        machines: [{id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, crafting_speed: 1, productivity: 0}],
         inserters: [{id: 1, source: {type: "belt", id: 1, ...source}, sink: {type: "machine", id: 1}}],
         belts: [{id: 1, type: "turbo-transport-belt", lanes: [{ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: {kind: "infinite"}}, {ingredient: null, stack_size: 4}]}],
     };

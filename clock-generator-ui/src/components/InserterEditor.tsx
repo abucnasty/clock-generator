@@ -3,7 +3,7 @@ import { ArrowForward } from '@mui/icons-material';
 import { useCraftingMachines } from '../hooks/useCraftingMachines';
 import { memo, useMemo, useRef, type ReactNode } from 'react';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
-import type { RecipeInfo } from '../hooks/useSimulationWorker';
+import type { RecipeLookup } from '../worker/types';
 import { useGameNames } from '../hooks/useGameNames';
 import { useAnnounce } from '../hooks/useMessages';
 import { entityOptionsOf, findOption, type EntityOption } from '../utils/inserterOptions';
@@ -34,7 +34,7 @@ export interface InserterEditorProps {
     /** The drills: a container holds what the ones that drop into it mine */
     drills?: readonly DrillFormData[];
     itemNames: string[];
-    getRecipeInfo: (name: string) => RecipeInfo | null;
+    getRecipeInfo: RecipeLookup;
     onChange: (updates: Partial<InserterFormData>) => void;
     /** Caller-owned rule controls, rendered alongside the row's capacity and filters. */
     rowActions?: ReactNode;

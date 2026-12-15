@@ -25,7 +25,7 @@ test.each(fixture.initial)("Mechanics: the core's pickup from supplied inventori
     const stocks = fixture.interventions.find(i => i.stocks)!.stocks!.find(s => s.cell === cell.cell)!.slots;
     const config = {
         setpoint: { item: { name: "engine-unit", quality: "normal" }, items_per_second: 1, copies: 1 }, belts: [],
-        machines: [{ id: 2, recipe: "engine-unit", crafting_speed: 1.25, productivity: 0 }],
+        machines: [{ id: 2, recipe: { name: "engine-unit", quality: 'normal' as const }, crafting_speed: 1.25, productivity: 0 }],
         chests: [{ type: "car", id: 1, contents: stocks.map(s => ({ slot: s.slot, item: fixtureItem(s.name), count: s.count })),
             slot_filters: Array.from({ length: 32 }, (_, k) => ({ slot: 49 + k, blocked: true })) }],
         inserters: [{ id: 3, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 2 }, stack_size: 16, filters: [{ name: "iron-gear-wheel", quality: "normal" }] }],

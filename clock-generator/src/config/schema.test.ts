@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigSchema } from './schema';
+import { ConfigSchema, MachineConfigurationSchema } from './schema';
 import { itemRef } from '../data/item-ref';
 
 /**
@@ -8,7 +8,7 @@ import { itemRef } from '../data/item-ref';
  */
 const gears = (output: unknown[], drops: (Record<string, number> | undefined)[] = [undefined, undefined]) => ({
     setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 10, copies: 1 },
-    machines: [1, 2].map(id => ({ id, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed: 1000 })),
+    machines: [1, 2].map(id => ({ id, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, productivity: 0, crafting_speed: 1000 })),
     belts: [
         { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size: 4 }] },
         { id: 2, type: 'turbo-transport-belt', lanes: output },
@@ -98,5 +98,27 @@ describe('a drop that names no lane (an either-lane drop)', () => {
 
     it('keeps reading a drop that names its lane on a belt of two items as before', () => {
         expect(messagesOf(gears([lane('iron-gear-wheel'), lane('iron-gear-wheel')], [{ lane: 2, position: 3 }, { lane: 1, position: 6 }]))).toEqual([]);
+    });
+});
+
+describe("format 2 machine recipes", () => {
+    const machine = { id: 1, productivity: 0, crafting_speed: 1 };
+
+    it("reads a qualified recipe and writes the normal default explicitly", () => {
+        for (const quality of ["normal", "uncommon"] as const) {
+            const recipe = { name: "iron-gear-wheel", ...(quality === "uncommon" && { quality }) };
+            expect(MachineConfigurationSchema.parse({ ...machine, recipe }).recipe).toEqual({ name: recipe.name, quality });
+        }
+    });
+
+    it.each(["iron-gear-wheel", { name: "" }, { name: "iron-gear-wheel/normal" },
+        { name: "iron-gear-wheel", quality: "mythic" }, { name: "iron-gear-wheel", extra: true },
+    ])("refuses %j as the machine recipe", recipe => {
+        expect(MachineConfigurationSchema.safeParse({ ...machine, recipe }).success).toBe(false);
+    });
+
+    it.each([{ recipe_quality: "uncommon" }, { use_recipe_quality: true }])("refuses a machine with the removed field %j", legacy => {
+        const recipe = { name: "iron-gear-wheel", quality: "uncommon" };
+        expect(MachineConfigurationSchema.safeParse({ ...machine, recipe, ...legacy }).success).toBe(false);
     });
 });

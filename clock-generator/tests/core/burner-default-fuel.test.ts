@@ -20,7 +20,7 @@ import { coreAddonFile } from "./core-backend";
  */
 const chestFed = (stock: readonly string[], fuel?: string): Config => ConfigSchema.parse({
     setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 0.1, copies: 1 },
-    machines: [{ id: 1, recipe: "iron-plate", crafting_speed: 1, productivity: 0, prototype: "stone-furnace", ...(fuel && { fuel: itemRef(fuel) }) }],
+    machines: [{ id: 1, recipe: { name: "iron-plate", quality: 'normal' as const }, crafting_speed: 1, productivity: 0, prototype: "stone-furnace", ...(fuel && { fuel: itemRef(fuel) }) }],
     belts: [],
     chests: [
         { type: "infinity-chest", id: 1, item_filter: stock.map(name => ({ item_name: itemRef(name), request_count: name === "iron-ore" ? 100 : 50 })) },
@@ -34,7 +34,7 @@ const chestFed = (stock: readonly string[], fuel?: string): Config => ConfigSche
 /** A steel furnace on iron plates: ore from one belt, coal from another, the plates out on a third (src/crafting/burner-fuel.test.ts) */
 const beltFed = (fuel?: string, machine = 1): Config => ConfigSchema.parse({
     setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 0.3, copies: 1 },
-    machines: [{ id: machine, recipe: "iron-plate", productivity: 0, crafting_speed: 2, prototype: "steel-furnace", ...(fuel && { fuel: itemRef(fuel) }) }],
+    machines: [{ id: machine, recipe: { name: "iron-plate", quality: 'normal' as const }, productivity: 0, crafting_speed: 2, prototype: "steel-furnace", ...(fuel && { fuel: itemRef(fuel) }) }],
     inserters: [
         { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: machine }, stack_size: 1 },
         { id: 2, source: { type: "machine", id: machine }, sink: { type: "belt", id: 2 }, stack_size: 1 },
@@ -78,7 +78,9 @@ const chestCases = [
 ] as const;
 
 type FuelReference = Record<"inferred" | "explicit" | "high" | "supplied" | "named", ReturnType<typeof fieldsOf>> & {
-    refused: ReturnType<typeof thrownBy>["value"];
+    refused: Omit<ReturnType<typeof thrownBy>["value"], "issues"> & {
+        issues: (Omit<InserterCoverageError["issues"][number], "recipe"> & { recipe: string })[];
+    };
     planningFuel: BuildRun["fuel_levels"];
 };
 const reference = decodeCorpus(readFileSync(path.join(__dirname, "burner-reference.json"), "utf8")) as FuelReference;
@@ -148,5 +150,8 @@ test("a burner supplied no fuel: the core refuses it by name and TypeScript's ow
     expect(reference.refused.issues).toMatchObject([{ kind: "missing_input_inserter", machine_id: 1, recipe: "iron-plate", item_name: { name: "wood", quality: "normal" }, is_fuel: true }]);
     expect(reference.refused.message).toBe(`Missing inserter coverage (1 issue):\n  - ${REFUSAL}`);
     expect(cored.error).toBeInstanceOf(InserterCoverageError);
-    expect(cored.value).toEqual(reference.refused);
+    expect(cored.value).toEqual({
+        ...reference.refused,
+        issues: reference.refused.issues.map(issue => ({ ...issue, recipe: { name: issue.recipe, quality: "normal" } })),
+    });
 });

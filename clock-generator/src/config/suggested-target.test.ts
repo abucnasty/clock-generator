@@ -1,4 +1,4 @@
-import { itemRef as fixtureItem } from "../data/item-ref";
+import { itemRef as fixtureItem, recipeRef } from "../data/item-ref";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -18,7 +18,7 @@ function machines(...inputs: MachineInput[]): MachineConfiguration[] {
 
 /** An assembling machine 2 with no modules */
 function assembler(recipe: string, crafting_speed = 0.75, productivity = 0): MachineInput {
-    return { recipe, crafting_speed, productivity };
+    return { recipe: { name: recipe, quality: 'normal' as const }, crafting_speed, productivity };
 }
 
 /** What the site's machine facts show as the output rate of this machine */
@@ -114,6 +114,14 @@ describe("inferSuggestedTarget", () => {
             .toBeCloseTo(factsRate(slow) + factsRate(fast), 10);
     });
 
+    it("suggests only the faster quality of the same recipe at its own rate", () => {
+        const normal = assembler("iron-gear-wheel");
+        const uncommon = { ...assembler("iron-gear-wheel", 1.25), recipe: recipeRef("iron-gear-wheel", "uncommon") };
+        const expected = O.some({ item: fixtureItem("iron-gear-wheel", "uncommon"), items_per_second: factsRate(uncommon), copies: 1 });
+        expect(inferSuggestedTarget(machines(normal, uncommon))).toEqual(expected);
+        expect(inferSuggestedTarget(machines(uncommon, normal))).toEqual(expected);
+    });
+
     it("skips an intermediate product for the one that consumes it", () => {
         const belt = assembler("transport-belt");
         expect(inferSuggestedTarget(machines(assembler("iron-gear-wheel"), belt))).toEqual(
@@ -158,7 +166,7 @@ describe("inferSuggestedTarget", () => {
     });
 
     it("counts the part of a product productivity ignores as the machine facts do, and a recipe consuming its own product is final", () => {
-        const egg: MachineInput = { recipe: "pentapod-egg", crafting_speed: 2, productivity: 50, prototype: "biochamber" };
+        const egg: MachineInput = { recipe: { name: "pentapod-egg", quality: 'normal' as const }, crafting_speed: 2, productivity: 50, prototype: "biochamber" };
         const suggested = O.toNullable(inferSuggestedTarget(machines(egg)));
         expect(suggested).toEqual({ item: { name: "pentapod-egg", quality: "normal" }, items_per_second: factsRate(egg), copies: 1 });
         // (2 - 1) * 1.5 + 1 eggs per 15 s craft at speed 2

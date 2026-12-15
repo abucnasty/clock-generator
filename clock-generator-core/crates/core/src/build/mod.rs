@@ -15,7 +15,7 @@ use crate::fraction::Fraction;
 use crate::game_data::{mined_item, recipe_items, recipe_of, FactorioGameData, Recipe};
 use crate::contracts::config::ChestFilters;
 use crate::export::item_label_in_error;
-use crate::{ItemRef, Quality};
+use crate::{ItemRef, RecipeRef};
 use crate::serialization::OrderedJsonValue;
 use crate::world::SlotCell;
 use serde_json::Value;
@@ -25,8 +25,7 @@ type Res<T> = Result<T, String>;
 
 struct Machine {
     id: String,
-    /// The config's recipe name (`metadata.recipe.name`)
-    recipe_name: String,
+    recipe_ref: RecipeRef,
     crafting_speed: f64,
     productivity: f64,
     recipe: Recipe,
@@ -148,7 +147,7 @@ fn machine_of(data: &FactorioGameData, m: &MachineConfig, supplied: impl Fn(&Ite
         Some(t) if t.member("type") == "chest" => chest_target = Some(t.member("id").as_u64().ok_or(format!("{id}: a result target {t}"))?),
         Some(t) => return Err(format!("{id}: a result target {t}")),
     }
-    let recipe = recipe_of(data, &m.recipe, configured_recipe_quality(m))?;
+    let recipe = recipe_of(data, &m.recipe)?;
     if !(m.crafting_speed > 0.0) {
         return Err(format!("{id}: crafting speed {}", m.crafting_speed));
     }
@@ -190,7 +189,7 @@ fn machine_of(data: &FactorioGameData, m: &MachineConfig, supplied: impl Fn(&Ite
     };
     Ok(Machine {
         id,
-        recipe_name: m.recipe.clone(),
+        recipe_ref: m.recipe.clone(),
         crafting_speed: m.crafting_speed,
         productivity: m.productivity,
         recipe,
@@ -204,10 +203,6 @@ fn machine_of(data: &FactorioGameData, m: &MachineConfig, supplied: impl Fn(&Ite
         self_ingredients,
         looping,
     })
-}
-
-fn configured_recipe_quality(machine: &MachineConfig) -> Option<Quality> {
-    machine.use_recipe_quality.unwrap_or(false).then(|| machine.recipe_quality.unwrap_or_default())
 }
 
 struct Chest {
@@ -265,7 +260,7 @@ fn silo_chest_of(data: &FactorioGameData, id: &str, c: &ChestConfig) -> Res<Slot
     let recipe = prototype["fixed_recipe"].as_str().ok_or(format!("{id}: no fixed_recipe"))?;
     let quality = c.recipe_quality.unwrap_or_default();
     data.entry("quality", quality.as_str()).ok_or(format!("{} is not a quality of the game data", quality.as_str()))?;
-    let input_items = recipe_of(data, recipe, Some(quality))?.ingredients.into_iter().map(|(item, _)| item).collect();
+    let input_items = recipe_of(data, &RecipeRef { name: recipe.to_owned(), quality })?.ingredients.into_iter().map(|(item, _)| item).collect();
     Ok(SlotChest { filters: vec![], contents: vec![], put_in: vec![], silo: Some(SiloParts { lift_weight, input_items }) })
 }
 
@@ -1121,7 +1116,7 @@ fn fuel_reaches_machine(config: &Config, data: &FactorioGameData, machine: u64, 
         }
         let source = arm.source.id;
         let outputs = |id| config.machines.iter().find(|m| m.id == id)
-            .map(|m| recipe_items(data, &m.recipe, configured_recipe_quality(m))).unwrap_or_default();
+            .map(|m| recipe_items(data, &m.recipe)).unwrap_or_default();
         let mined = |d: &DrillConfig| mined_item(data, &d.mined_item_name);
         match arm.source.kind.as_str() {
             "belt" => return config.belts.iter().any(|b| b.id == source && b.lanes.iter().any(|lane| lane.ingredient.as_ref() == Some(item))),
@@ -1194,7 +1189,7 @@ pub fn build_for_run(config: &Config, data: &FactorioGameData) -> Res<Build> {
     let build = build_of(config, data)?;
     for (id, machine) in &build.machines {
         if let Some(burner) = machine.burner.as_ref().filter(|b| !b.supplied) {
-            return Err(format!("Machine {id} ({}): missing input inserter for {}", machine.recipe_name, item_label_in_error(data, &burner.item)));
+            return Err(format!("Machine {id} ({}): missing input inserter for {}", machine.recipe_ref.name, item_label_in_error(data, &burner.item)));
         }
     }
     Ok(build)
@@ -1316,11 +1311,11 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
             machine.recipe.fluid_byproduct.as_ref().filter(|o| config.setpoint.item == o.name)
         };
         if fluid.is_some_and(|fluid| made_target != Some(&fluid.name) || m.result_target.is_some()
-            || (fluid_layout.is_none() && config.machines.iter().any(|other| data.entry("recipe", &other.recipe)
+            || (fluid_layout.is_none() && config.machines.iter().any(|other| data.entry("recipe", &other.recipe.name)
                 .and_then(|r| r["ingredients"].as_array()).is_some_and(|ingredients|
                     ingredients.iter().any(|i| i["type"] == "fluid" && i["name"] == fluid.name.name)))))
         {
-            return Err(format!("recipe {}: no item product", m.recipe));
+            return Err(format!("recipe {}: no item product", m.recipe.name));
         }
         Ok((m.id, machine))
     }).collect::<Res<Vec<_>>>()?;
@@ -1494,7 +1489,7 @@ impl Build {
                 .iter()
                 .map(|(_, m)| PlanMachine {
                     key: m.id.clone(),
-                    recipe: m.recipe_name.clone(),
+                    recipe: m.recipe_ref.clone(),
                     productivity: m.productivity,
                     crafting_speed: m.crafting_speed,
                     energy_required: m.recipe.energy_required,
@@ -1574,6 +1569,7 @@ impl Build {
 
 #[cfg(test)]
 mod tests {
+    use crate::Quality;
     use serde_json::json;
     use super::*;
     use crate::config::{config_of_input, config_of_value, RadiusTable};
@@ -1689,8 +1685,8 @@ mod tests {
         json!({
             "setpoint": {"item": gear, "items_per_second": 1, "copies": 1},
             "machines": [{
-                "id": 1, "recipe": "iron-gear-wheel", "prototype": "assembling-machine-3",
-                "crafting_speed": 1, "productivity": 0, "recipe_quality": "uncommon"
+                "id": 1, "recipe": {"name": "iron-gear-wheel", "quality": gear.quality}, "prototype": "assembling-machine-3",
+                "crafting_speed": 1, "productivity": 0
             }],
             "belts": [],
             "chests": [
@@ -1709,7 +1705,7 @@ mod tests {
 
     #[test]
     fn machine_and_chest_load_uncommon_gear_as_cargo_at_normal_weight() {
-        let run = |plate: &ItemRef, gear: &ItemRef, qualified: bool, from_chest: bool| {
+        let run = |plate: &ItemRef, gear: &ItemRef, from_chest: bool| {
             let mut fixture = gear_config(plate, gear, false);
             fixture["chests"][1] = json!({"id": 2, "type": "rocket-silo"});
             if from_chest {
@@ -1717,8 +1713,6 @@ mod tests {
                 fixture["chests"][0]["item_filter"] = json!([{"item_name": gear, "request_count": 50}]);
                 fixture["inserters"].as_array_mut().unwrap().remove(0);
                 fixture["inserters"][0]["source"] = json!({"type": "chest", "id": 1});
-            } else {
-                fixture["machines"][0]["use_recipe_quality"] = json!(qualified);
             }
             let (mut world, _, _, _) = gear_trial(fixture).expect("gear cargo prepares");
             let item = world.items.iter().position(|name| name == gear).unwrap();
@@ -1733,8 +1727,8 @@ mod tests {
         };
         for from_chest in [false, true] {
             assert_eq!(
-                run(&uncommon("iron-plate"), &uncommon("iron-gear-wheel"), true, from_chest),
-                run(&ItemRef::normal("iron-plate"), &ItemRef::normal("iron-gear-wheel"), false, from_chest),
+                run(&uncommon("iron-plate"), &uncommon("iron-gear-wheel"), from_chest),
+                run(&ItemRef::normal("iron-plate"), &ItemRef::normal("iron-gear-wheel"), from_chest),
             );
         }
     }
@@ -1749,8 +1743,7 @@ mod tests {
             let fixture = json!({
                 "setpoint": {"item": item, "items_per_second": 0.05, "copies": 1},
                 "belts": [],
-                "machines": [{"id": 1, "recipe": "low-density-structure", "crafting_speed": 1, "productivity": 0,
-                    "recipe_quality": quality, "use_recipe_quality": true}],
+                "machines": [{"id": 1, "recipe": {"name": "low-density-structure", "quality": quality}, "crafting_speed": 1, "productivity": 0}],
                 "chests": [
                     {"id": 1, "type": "infinity-chest", "item_filter": ingredients.iter().map(|name|
                         json!({"item_name": make_item(name), "request_count": 100})).collect::<Vec<_>>()},
@@ -1809,8 +1802,7 @@ mod tests {
 
     #[test]
     fn direct_gear_trial_keeps_item_quality() {
-        let mut fixture = gear_config(&uncommon("iron-plate"), &uncommon("iron-gear-wheel"), true);
-        fixture["machines"][0]["use_recipe_quality"] = json!(true);
+        let fixture = gear_config(&uncommon("iron-plate"), &uncommon("iron-gear-wheel"), true);
         check_gear_trial(fixture, &uncommon("iron-plate"), &uncommon("iron-gear-wheel"), &ItemRef::normal("iron-gear-wheel"));
     }
 
@@ -1823,7 +1815,6 @@ mod tests {
     #[test]
     fn mixed_gear_config_keeps_item_quality_per_machine() {
         let mut fixture = gear_config(&uncommon("iron-plate"), &uncommon("iron-gear-wheel"), true);
-        fixture["machines"][0]["use_recipe_quality"] = json!(true);
         let mut legacy = gear_config(&ItemRef::normal("iron-plate"), &ItemRef::normal("iron-gear-wheel"), false);
         legacy["machines"][0]["id"] = json!(2);
         legacy["chests"][1]["id"] = json!(3);
@@ -1863,7 +1854,7 @@ mod tests {
 
     fn assert_gear_recipe_refusal(data: Value, quality: &str, expected: &str) {
         let data = serde_json::from_value(data).expect("mock game data");
-        assert_eq!(recipe_of(&data, "iron-gear-wheel", Some(serde_json::from_value(json!(quality)).unwrap())).err().as_deref(), Some(expected));
+        assert_eq!(recipe_of(&data, &RecipeRef { name: "iron-gear-wheel".to_owned(), quality: serde_json::from_value(json!(quality)).unwrap() }).err().as_deref(), Some(expected));
     }
 
     #[test]
@@ -1885,12 +1876,12 @@ mod tests {
     #[test]
     fn refuses_an_unknown_recipe_quality() {
         let mut fixture = gear_config(&ItemRef::normal("iron-plate"), &ItemRef::normal("iron-gear-wheel"), false);
-        fixture["machines"][0]["recipe_quality"] = json!("unknown");
+        fixture["machines"][0]["recipe"]["quality"] = json!("unknown");
         assert!(config_of_value(fixture).err().unwrap().contains("unknown variant `unknown`"));
     }
 
     #[test]
-    fn refuses_non_normal_quality_when_recipe_quality_is_disabled() {
+    fn refuses_non_normal_quality_when_the_recipe_disallows_quality() {
         let mut data = mock_gear_data();
         data["recipe"]["iron-gear-wheel"]["allow_quality"] = json!(false);
         assert_gear_recipe_refusal(data, "uncommon", "recipe iron-gear-wheel: quality is disabled");
@@ -1908,7 +1899,7 @@ mod tests {
     /// A stone furnace making iron plates from an infinity chest of `stock`, through an inserter of `filters`, its plates
     /// taken to a second infinity chest; `fuel` the machine's fuel member
     fn furnace_config(fuel: Option<&str>, stock: &[&str], filters: Option<&[&str]>) -> Config {
-        let mut machine = json!({ "id": 1, "recipe": "iron-plate", "crafting_speed": 1, "productivity": 0, "prototype": "stone-furnace" });
+        let mut machine = json!({ "id": 1, "recipe": {"name": "iron-plate", "quality": "normal"}, "crafting_speed": 1, "productivity": 0, "prototype": "stone-furnace" });
         if let Some(fuel) = fuel {
             machine["fuel"] = json!(ItemRef::normal(fuel));
         }
@@ -1934,7 +1925,7 @@ mod tests {
     fn machine_for_acceptance(recipe: &str, fields: Value) -> World {
         let mut machine = fields;
         machine["id"] = json!(1);
-        machine["recipe"] = json!(recipe);
+        machine["recipe"] = json!({"name": recipe, "quality": "normal"});
         let config = config_of_value(json!({
             "setpoint": { "item": ItemRef::normal(recipe), "items_per_second": 1, "copies": 1 },
             "machines": [machine], "inserters": [], "belts": []
@@ -2137,7 +2128,7 @@ mod tests {
             taker.as_object_mut().unwrap().extend(inserter.as_object().unwrap().clone());
             let config = config_of_value(json!({
                 "setpoint": {"item": {"name": "iron-gear-wheel", "quality": "normal"}, "items_per_second": 1, "copies": 1},
-                "machines": [{"id": 1, "recipe": "iron-gear-wheel", "crafting_speed": 1, "productivity": 0}],
+                "machines": [{"id": 1, "recipe": {"name": "iron-gear-wheel", "quality": "normal"}, "crafting_speed": 1, "productivity": 0}],
                 "belts": [{"id": 1, "type": "turbo-transport-belt", "strategy": "export", "lanes": lanes}],
                 "inserters": [taker],
             }))?;
@@ -2246,7 +2237,7 @@ mod tests {
     fn a_blacklisted_steel_chest_pickup_is_idle_beside_a_supplying_drill() {
         let mut sample = blacklisted_steel_chest(&["iron-ore", "iron-ore"], &["iron-ore"]);
         sample["setpoint"]["item"] = json!(ItemRef::normal("iron-plate"));
-        sample["machines"][0] = json!({"id": 1, "recipe": "iron-plate", "prototype": "electric-furnace", "crafting_speed": 2, "productivity": 0});
+        sample["machines"][0] = json!({"id": 1, "recipe": {"name": "iron-plate", "quality": "normal"}, "prototype": "electric-furnace", "crafting_speed": 2, "productivity": 0});
         sample["chests"][0]["item_filter"] = json!(ItemRef::normal("iron-ore"));
         sample["inserters"][3]["filters"] = json!([ItemRef::normal("iron-plate")]);
         sample["inserters"].as_array_mut().unwrap().remove(2);
@@ -2258,7 +2249,7 @@ mod tests {
     #[test]
     fn a_blacklisted_steel_chest_pickup_is_idle_beside_a_supplying_recycler() {
         let mut sample = blacklisted_steel_chest(&["iron-plate", "iron-plate"], &["iron-plate"]);
-        sample["machines"].as_array_mut().unwrap().push(json!({"id": 2, "recipe": "iron-gear-wheel-recycling",
+        sample["machines"].as_array_mut().unwrap().push(json!({"id": 2, "recipe": {"name": "iron-gear-wheel-recycling", "quality": "normal"},
             "prototype": "recycler", "crafting_speed": 1, "productivity": 0, "result_target": {"type": "chest", "id": 1}}));
         assert_eq!(build_of(&config_of_value(sample).unwrap(), &game_data()).err(), None);
     }
@@ -2267,7 +2258,7 @@ mod tests {
     fn a_belt_blacklist_leaves_only_the_allowed_stock_for_a_buffer_and_its_consumer() {
         let config = |exclusion: &str| config_of_value(json!({
             "setpoint": {"item": {"name": "jelly", "quality": "normal"}, "items_per_second": 1, "copies": 1},
-            "machines": [{"id": 1, "recipe": "jellynut-processing", "prototype": "biochamber", "crafting_speed": 2, "productivity": 0}],
+            "machines": [{"id": 1, "recipe": {"name": "jellynut-processing", "quality": "normal"}, "prototype": "biochamber", "crafting_speed": 2, "productivity": 0}],
             "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [
                 {"ingredient": {"name": "nutrients", "quality": "normal"}, "stack_size": 4, "lane_end": {"kind": "infinite"}},
                 {"ingredient": null, "stack_size": 4}
@@ -2323,7 +2314,7 @@ mod tests {
     fn a_later_copy_burns_the_fuel_of_its_twin() {
         let config = json!({
             "setpoint": { "item": {"name": "iron-plate", "quality": "normal"}, "items_per_second": 0.1, "copies": 1.5 },
-            "machines": [{ "id": 1, "recipe": "iron-plate", "crafting_speed": 1, "productivity": 0, "prototype": "stone-furnace" }],
+            "machines": [{ "id": 1, "recipe": {"name": "iron-plate", "quality": "normal"}, "crafting_speed": 1, "productivity": 0, "prototype": "stone-furnace" }],
             "belts": [],
             "chests": [
                 { "type": "infinity-chest", "id": 1, "item_filter": [{ "item_name": {"name": "iron-ore", "quality": "normal"}, "request_count": 100 }] },

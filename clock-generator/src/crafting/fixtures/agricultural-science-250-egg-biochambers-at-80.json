@@ -8,7 +8,7 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "nutrients-from-bioflux",
+      "recipe": { "name": "nutrients-from-bioflux", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 18.4776,
       "prototype": "biochamber",
@@ -16,7 +16,7 @@
     },
     {
       "id": 2,
-      "recipe": "nutrients-from-bioflux",
+      "recipe": { "name": "nutrients-from-bioflux", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 18.4776,
       "prototype": "biochamber",
@@ -24,7 +24,7 @@
     },
     {
       "id": 3,
-      "recipe": "pentapod-egg",
+      "recipe": { "name": "pentapod-egg", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 80,
       "prototype": "biochamber",
@@ -32,7 +32,7 @@
     },
     {
       "id": 4,
-      "recipe": "pentapod-egg",
+      "recipe": { "name": "pentapod-egg", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 80,
       "prototype": "biochamber",
@@ -40,7 +40,7 @@
     },
     {
       "id": 5,
-      "recipe": "agricultural-science-pack",
+      "recipe": { "name": "agricultural-science-pack", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 90.375,
       "prototype": "biochamber",

@@ -48,7 +48,7 @@ export function clockWindowCycles(values: number[]): WindowCycleRange[] {
 
 /** The recipes of the config's machines that make the item: a cast recipe is named after the item, with "casting-" in front */
 export function recipesMaking(config: Config, item: ItemRef): Set<string> {
-    return new Set(config.machines.filter(machine => sameItem(Machine.fromConfig(machine, item).output.item_name, item)).map(machine => machine.recipe));
+    return new Set(config.machines.filter(machine => sameItem(Machine.fromConfig(machine, item).output.item_name, item)).map(machine => machine.recipe.name));
 }
 
 /**

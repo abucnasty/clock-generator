@@ -437,18 +437,13 @@ function reasonOf(issue: object): { reason?: SetpointReason } {
 function lookups(): FactorioLookups {
     const data = clockGenerator.FactorioDataService;
     const recipeNames = data.getAllRecipeNames();
-    const recipes: FactorioLookups['recipes'] = new Map();
+    const noQualityRecipes: string[] = [];
     const recipeVariants: FactorioLookups['recipeVariants'] = new Map();
     for (const name of recipeNames) {
         try {
-            const recipe = data.findRecipeOrThrow(name);
-            recipes.set(name, {
-                ingredients: recipe.ingredients.map(ing => ing.name),
-                results: recipe.results.map(res => res.name),
-                output: clockGenerator.setpointOutputOf(name) ?? undefined,
-            });
             const raw = data.findRecipe(name);
             if (raw === null) continue;
+            if (raw.allow_quality === false) noQualityRecipes.push(name);
             const variants = new Map<typeof clockGenerator.ITEM_QUALITIES[number], RecipeInfo>();
             const itemNames = (parts: ReturnType<ClockGenerator["recipeWithItemQuality"]>["ingredients"]) => Array.isArray(parts)
                 ? parts.filter(part => part.type !== 'fluid').map(part => part.name) : [];
@@ -472,7 +467,7 @@ function lookups(): FactorioLookups {
     const recipeCategories: Record<string, string[]> = {};
     for (const recipe of data.getAllRecipes()) recipeCategories[recipe.name] = recipe.categories;
     const craftingMachines = { machines: data.getAllCraftingMachines(), recipeCategories };
-    return { recipeNames, itemNames: data.getAllItemNames(), resourceNames: data.getAllResourceNames(), recipes, recipeVariants, names: gameNames, hiddenRecipes, craftingMachines };
+    return { recipeNames, noQualityRecipes, itemNames: data.getAllItemNames(), resourceNames: data.getAllResourceNames(), recipeVariants, names: gameNames, hiddenRecipes, craftingMachines };
 }
 
 /** Validate each entry of a pasted list, throwing on the first one the schema rejects */

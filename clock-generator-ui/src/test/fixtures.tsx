@@ -19,7 +19,7 @@ import type { CraftingMachineData } from '../worker/types';
 import type { GameNames } from '../utils/gameNames';
 
 export const machine = (id = 1, fields: Partial<MachineFormData> = {}): MachineFormData =>
-    ({ id, _uuid: `machine-${id}`, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed: 1, ...fields });
+    ({ id, _uuid: `machine-${id}`, recipe: { name: 'iron-gear-wheel', quality: 'normal' }, productivity: 0, crafting_speed: 1, ...fields });
 
 /** From machine 1 to chest 1, unless told otherwise */
 export const inserter = (id = 1, fields: Partial<InserterFormData> = {}): InserterFormData =>

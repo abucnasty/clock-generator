@@ -51,11 +51,11 @@ describe("a machine whose recipe a circuit sets, with no wire", () => {
     it("has a machine row with that recipe, and is counted as a machine read", () => {
         const build = run(mock());
         expect([rowOf(build, 1)?.list, rowOf(build, 2)?.list]).toEqual(["machines", "machines"]);
-        expect(build.machines.map(m => m.recipe).sort()).toEqual(["casting-iron-gear-wheel", "casting-steel", "engine-unit"]);
+        expect(build.machines.map(m => m.recipe.name).sort()).toEqual(["casting-iron-gear-wheel", "casting-steel", "engine-unit"]);
         expect(machinesRead(build)).toBe(3);
     });
     it("gives a section of the two foundries their recipes", () => {
-        expect(run(mock(), { selection: [1, 2] }).machines.map(m => m.recipe).sort()).toEqual(["casting-iron-gear-wheel", "casting-steel"]);
+        expect(run(mock(), { selection: [1, 2] }).machines.map(m => m.recipe.name).sort()).toEqual(["casting-iron-gear-wheel", "casting-steel"]);
     });
     it("lets the lane both foundries drop on be answered: its question has their results", () => {
         const asked = run(mock()).questions.find(q => q.key === "lane-item:10:2");
@@ -72,7 +72,7 @@ describe("a machine whose recipe a circuit sets, with no wire", () => {
 describe("a machine whose recipe a circuit wire sets", () => {
     it("is left out, noted with the reason, and not counted as a machine read", () => {
         const build = run(wired(BOTH));
-        expect(build.machines.map(m => m.recipe)).toEqual(["engine-unit"]);
+        expect(build.machines.map(m => m.recipe.name)).toEqual(["engine-unit"]);
         expect([rowOf(build, 1), rowOf(build, 2)]).toEqual([undefined, undefined]);
         expect(notedAs(build, "circuit:wired-recipe")).toEqual([1, 2]);
         expect(notedAs(build, "circuit:recipe")).toEqual([]);
@@ -90,7 +90,7 @@ describe("a machine whose recipe a circuit wire sets", () => {
         const ONE = [[40, 1, 1, 1]];
         it("leaves out the wired one only, and its arm", () => {
             const build = run(wired(ONE), { answers: { "lane-item:10:2": { name: "steel-plate", quality: "normal" } } });
-            expect(build.machines.map(m => m.recipe).sort()).toEqual(["casting-steel", "engine-unit"]);
+            expect(build.machines.map(m => m.recipe.name).sort()).toEqual(["casting-steel", "engine-unit"]);
             expect(rowOf(build, 1)).toBeUndefined();
             expect(rowOf(build, 2)?.list).toBe("machines");
             expect(rowOf(build, 3)).toBeUndefined();
@@ -107,7 +107,7 @@ describe("a machine whose recipe a circuit wire sets", () => {
             expect(build.units.find(u => u.machines.includes(2))?.machines).toEqual([2]);
         });
         it("gives a section of the unwired foundry its recipe", () => {
-            expect(run(wired(ONE), { selection: [2] }).machines.map(m => m.recipe)).toEqual(["casting-steel"]);
+            expect(run(wired(ONE), { selection: [2] }).machines.map(m => m.recipe.name)).toEqual(["casting-steel"]);
         });
         it("asks the lane both drop on: the other foundry's drop does not settle it beside the wired drop", () => {
             expect(run(wired(ONE)).questions.filter(q => q.key.startsWith("lane-item:10:")).map(q => [q.key, q.candidates])).toEqual([["lane-item:10:2", [itemRef("iron-gear-wheel"), itemRef("pipe"), itemRef("steel-plate")]]]);

@@ -8,7 +8,7 @@ import { machinePrototypeIssues, machinePrototypesNote, machineRuleOf } from "./
 import { ConfigSchema, MachineConfiguration } from "./schema";
 
 const machine = (fields: Partial<MachineConfiguration>): MachineConfiguration =>
-    ({ id: 1, recipe: "iron-plate", productivity: 0, crafting_speed: 1, ...fields });
+    ({ id: 1, recipe: { name: "iron-plate", quality: 'normal' as const }, productivity: 0, crafting_speed: 1, ...fields });
 
 describe("a machine's rule from its prototype", () => {
     it("is the prototype's, and the crafting rule with none or an unknown prototype", () => {
@@ -36,10 +36,10 @@ describe("the warnings of a machine's prototype", () => {
     });
 
     it("name a recipe the machine cannot make, and a prototype that is no crafting machine of the data", () => {
-        expect(machinePrototypeIssues({ machines: [machine({ prototype: "cryogenic-plant", recipe: "iron-plate" })] })
+        expect(machinePrototypeIssues({ machines: [machine({ prototype: "cryogenic-plant", recipe: { name: "iron-plate", quality: 'normal' as const } })] })
             .map(issue => issue.kind)).toEqual(["recipe-not-made"]);
         // in the game's names, with the machines that can
-        expect(machinePrototypeIssues({ machines: [machine({ prototype: "assembling-machine-1", recipe: "lithium" })] })[0].message).toBe(
+        expect(machinePrototypeIssues({ machines: [machine({ prototype: "assembling-machine-1", recipe: { name: "lithium", quality: 'normal' as const } })] })[0].message).toBe(
             "Machine 1: assembling machine 1 can't craft lithium. Machines that can: chemical plant, cryogenic plant. The clock is made "
             + "as configured, but the game does not let this machine be set to the recipe.");
         expect(machinePrototypeIssues({ machines: [machine({ prototype: "modded-smelter" })] }).map(issue => issue.kind))

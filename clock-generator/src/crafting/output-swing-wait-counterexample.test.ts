@@ -14,7 +14,7 @@ it("can judge zero wait on shared buffers whose downstream inserters miss free-c
     const copies = [1, 2];
     const config = await parseConfig(JSON.stringify({
         setpoint: { item, copies: 2, items_per_second: 60, copy_offset: { x: 0, y: 4 } },
-        machines: copies.map(id => ({ id, prototype: "assembling-machine-3", recipe, crafting_speed: 6,
+        machines: copies.map(id => ({ id, prototype: "assembling-machine-3", recipe: { name: recipe, quality: 'normal' as const }, crafting_speed: 6,
             productivity: 0, position: { x: (id - 1) * 4, y: 0 } })),
         chests: copies.map(id => ({ id, type: "infinity-chest", position: { x: (id - 1) * 4, y: -3 },
             item_filter: [{ item_name: { name: "copper-plate", quality: "normal" }, request_count: 100 }] })),

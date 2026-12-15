@@ -11,7 +11,7 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "chemical-science-pack",
+      "recipe": { "name": "chemical-science-pack", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 66.0253125,
       "prototype": "assembling-machine-3",
@@ -19,7 +19,7 @@
     },
     {
       "id": 2,
-      "recipe": "chemical-science-pack",
+      "recipe": { "name": "chemical-science-pack", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 66.0253125,
       "prototype": "assembling-machine-3",
@@ -27,7 +27,7 @@
     },
     {
       "id": 3,
-      "recipe": "chemical-science-pack",
+      "recipe": { "name": "chemical-science-pack", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 66.0253125,
       "prototype": "assembling-machine-3",
@@ -35,7 +35,7 @@
     },
     {
       "id": 4,
-      "recipe": "chemical-science-pack",
+      "recipe": { "name": "chemical-science-pack", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 66.0253125,
       "prototype": "assembling-machine-3",
@@ -43,7 +43,7 @@
     },
     {
       "id": 5,
-      "recipe": "engine-unit",
+      "recipe": { "name": "engine-unit", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 49.0859375,
       "prototype": "assembling-machine-3",
@@ -51,7 +51,7 @@
     },
     {
       "id": 6,
-      "recipe": "engine-unit",
+      "recipe": { "name": "engine-unit", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 49.0859375,
       "prototype": "assembling-machine-3",
@@ -59,7 +59,7 @@
     },
     {
       "id": 7,
-      "recipe": "engine-unit",
+      "recipe": { "name": "engine-unit", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 49.0859375,
       "prototype": "assembling-machine-3",
@@ -67,7 +67,7 @@
     },
     {
       "id": 8,
-      "recipe": "engine-unit",
+      "recipe": { "name": "engine-unit", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 49.0859375,
       "prototype": "assembling-machine-3",
@@ -75,7 +75,7 @@
     },
     {
       "id": 9,
-      "recipe": "casting-pipe",
+      "recipe": { "name": "casting-pipe", "quality": "normal" },
       "productivity": 50,
       "crafting_speed": 236.75,
       "prototype": "foundry",

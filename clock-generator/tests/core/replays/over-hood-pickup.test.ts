@@ -36,7 +36,7 @@ for (const clip of fixture.clips) test(`the core's over-the-hood pickup matches 
     const clipItem = itemRef(clip.item);
     const product = itemRef(clip.recipe);
     config.setpoint.item = product;
-    config.machines[0] = { ...config.machines[0], recipe: clip.recipe, crafting_speed: clip.crafting_speed, productivity: 0 };
+    config.machines[0] = { ...config.machines[0], recipe: { name: clip.recipe, quality: 'normal' as const }, crafting_speed: clip.crafting_speed, productivity: 0 };
     config.belts.find(belt => belt.id === 1)!.lanes[0].ingredient = product;
     const input = config.inserters.find(inserter => inserter.source.type === "belt")!;
     if (input.source.type !== "belt") throw Error("Expected belt");

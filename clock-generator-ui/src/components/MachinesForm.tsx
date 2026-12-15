@@ -54,7 +54,7 @@ interface MachinesFormProps {
     getRecipeInfo?: RecipeLookup;
     recipeNames: string[];
     onAdd: () => void;
-    onUpdate: (index: number, field: keyof MachineFormData, value: string | number) => void;
+    onUpdate: <Field extends keyof MachineFormData>(index: number, field: Field, value: MachineFormData[Field]) => void;
     onPatch: (index: number, patch: Partial<MachineFormData>) => void;
     onRemove: (index: number) => void;
     onReorder: (fromIndex: number, toIndex: number) => void;
@@ -195,7 +195,7 @@ interface MachineRowProps {
     count: number;
     onDuplicate: (index: number) => void;
     onReorder: (fromIndex: number, toIndex: number) => void;
-    onUpdate: (index: number, field: keyof MachineFormData, value: string | number) => void;
+    onUpdate: <Field extends keyof MachineFormData>(index: number, field: Field, value: MachineFormData[Field]) => void;
     onPatch: (index: number, patch: Partial<MachineFormData>) => void;
     onRemove: (index: number) => void;
 }
@@ -209,7 +209,7 @@ function MachineRow({ machine, index, recipeNames, build, rowFuels, getRecipeInf
         rowFuels !== null && !rowFuels?.error);
     const updating = rowFuels === null || factsUpdating;
     const error = rowFuels?.error ?? factsError;
-    const recipe = machine.recipe ? getRecipeInfo?.(machine.recipe, machine) : null;
+    const recipe = machine.recipe ? getRecipeInfo?.(machine.recipe) : null;
     const inputs = [...new ItemSet(!updating && facts ? facts.inputs.map(input => input.item_name)
         : [...(recipe?.ingredients ?? []), ...(machine.fuel ? [machine.fuel] : [])])];
     const missingOutputs = outputTransfer?.results.filter(result => result.coverage === 'missing').length ?? 0;
@@ -224,7 +224,7 @@ function MachineRow({ machine, index, recipeNames, build, rowFuels, getRecipeInf
             {/* the recipe stays in line: it shrinks to its picture instead */}
             <EntityRowTop dragHandle={dragHandle} actions={<EntityRowActions kind="machine" id={machine.id} label={label}
                 index={index} count={count} onReorder={onReorder} onDuplicate={onDuplicate} onDelete={onRemove} canDelete={count > 1} />}>
-                <Tooltip title={machine.recipe ? nameWithId(recipeLabel(machine.recipe), machine.recipe) : ''} describeChild>
+                <Tooltip title={machine.recipe ? nameWithId(recipeLabel(machine.recipe), machine.recipe.name) : ''} describeChild>
                     <Box data-row-first="" sx={{ minWidth: 0, containerType: 'inline-size', containerName: 'machine-recipe' }}>
                         <ItemPickerField
                             kind="recipe"
@@ -242,8 +242,8 @@ function MachineRow({ machine, index, recipeNames, build, rowFuels, getRecipeInf
                             }}
                             options={recipes.options}
                             searchOnlyIds={recipes.searchOnly}
-                            value={machine.recipe || null}
-                            onChange={(newValue) => onPatch(index, recipePatch(machine, newValue || '', craftingMachines))}
+                            value={machine.recipe}
+                            onChange={(newValue) => onPatch(index, recipePatch(machine, newValue, craftingMachines))}
                             label="Recipe"
                             // the label says "Recipe" in every row: say whose it is
                             inputAriaLabel={recipeName(label)}

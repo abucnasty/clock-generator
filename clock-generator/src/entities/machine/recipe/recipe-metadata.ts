@@ -2,7 +2,7 @@ import Fraction, { fraction } from "../../../data-types/fraction";
 import assert from "../../../common/assert"
 import { Ingredient, EnrichedIngredient, EnrichedRecipe, FactorioDataService, Recipe } from "../../../data";
 import type { MachineConfiguration } from "../../../config/schema";
-import { isItemRef, ItemMap, itemRef, recipeItemQuality, sameItem, type ItemRef, type ItemQuality } from "../../../data/item-ref";
+import { isItemRef, isRecipeRef, ItemMap, itemRef, recipeRef, sameItem, type ItemRef, type ItemQuality, type RecipeRef } from "../../../data/item-ref";
 
 export interface IngredientRatio {
     input: EnrichedIngredient;
@@ -12,6 +12,8 @@ export interface IngredientRatio {
 
 export interface RecipeMetadata {
     readonly name: string;
+    readonly quality: ItemQuality;
+    readonly ref: RecipeRef;
     readonly energy_required: number;
     /** The selected fluid or the recipe's usual main product */
     readonly output: EnrichedIngredient | FluidProduct;
@@ -199,6 +201,8 @@ function fromRecipe(source: EnrichedRecipe, target?: ItemRef, quality?: ItemQual
 
     return {
         name,
+        quality: quality ?? "normal",
+        ref: recipeRef(name, quality),
         energy_required,
         output: output_item,
         outputs,
@@ -209,13 +213,13 @@ function fromRecipe(source: EnrichedRecipe, target?: ItemRef, quality?: ItemQual
     };
 }
 
-function fromRecipeName(recipeName: string, target?: ItemRef, quality?: ItemQuality): RecipeMetadata {
+function fromRecipeName(recipeName: string | RecipeRef, target?: ItemRef, quality?: ItemQuality): RecipeMetadata {
     const recipe = FactorioDataService.findRecipeOrThrow(recipeName);
-    return fromRecipe(recipe, target, quality);
+    return fromRecipe(recipe, target, isRecipeRef(recipeName) ? recipeName.quality : quality);
 }
 
 function fromConfig(config: MachineConfiguration, target?: ItemRef): RecipeMetadata {
-    return fromRecipeName(config.recipe, target, recipeItemQuality(config));
+    return fromRecipeName(config.recipe, target);
 }
 
 export const RecipeMetadata = {

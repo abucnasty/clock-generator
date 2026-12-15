@@ -27,14 +27,14 @@ describe('a machine row and its machine', () => {
     });
 
     it('gets a machine that can make its recipe when it has none, picked for it', () => {
-        expect(machineForRecipeOf('iron-plate', data)).toBe('electric-furnace');
-        expect(machineForRecipeOf('nutrients-from-bioflux', data)).toBe('biochamber');
-        expect(machineForRecipeOf('lithium', data)).toBe('cryogenic-plant');
-        expect(machineForRecipeOf('iron-gear-wheel', data)).toBe('assembling-machine-3');
-        expect(machineForRecipeOf('', data)).toBeUndefined();
-        expect(recipePatch(row({}), 'casting-iron', data)).toEqual({ recipe: 'casting-iron', prototype: 'foundry', _prototype_source: 'recipe' });
-        expect(recipePatch(row({ prototype: 'cryogenic-plant' }), 'lithium', data)).toEqual({ recipe: 'lithium' });
-        expect(recipePatch(row({}), 'no-such-recipe', data)).toEqual({ recipe: 'no-such-recipe' });
+        expect(machineForRecipeOf({ name: 'iron-plate', quality: 'normal' as const }, data)).toBe('electric-furnace');
+        expect(machineForRecipeOf({ name: 'nutrients-from-bioflux', quality: 'normal' as const }, data)).toBe('biochamber');
+        expect(machineForRecipeOf({ name: 'lithium', quality: 'normal' as const }, data)).toBe('cryogenic-plant');
+        expect(machineForRecipeOf({ name: 'iron-gear-wheel', quality: 'normal' as const }, data)).toBe('assembling-machine-3');
+        expect(machineForRecipeOf(null, data)).toBeUndefined();
+        expect(recipePatch(row({}), { name: 'casting-iron', quality: 'normal' as const }, data)).toEqual({ recipe: { name: 'casting-iron', quality: 'normal' as const }, prototype: 'foundry', _prototype_source: 'recipe' });
+        expect(recipePatch(row({ prototype: 'cryogenic-plant' }), { name: 'lithium', quality: 'normal' as const }, data)).toEqual({ recipe: { name: 'lithium', quality: 'normal' as const } });
+        expect(recipePatch(row({}), { name: 'no-such-recipe', quality: 'normal' as const }, data)).toEqual({ recipe: { name: 'no-such-recipe', quality: 'normal' as const } });
     });
 
     it('offers only the recipes the machine can make', () => {
@@ -62,8 +62,8 @@ describe('a machine row and its machine', () => {
 
 describe('where a machine came from', () => {
     const imported = { setpoint: { item: fixtureItem("lithium-plate"), items_per_second: 1, copies: 1 }, inserters: [], belts: [],
-        machines: [{ id: 1, recipe: 'lithium-plate', productivity: 0, crafting_speed: 1, prototype: 'electric-furnace' },
-            { id: 2, recipe: 'lithium', productivity: 0, crafting_speed: 1 }] };
+        machines: [{ id: 1, recipe: { name: 'lithium-plate', quality: 'normal' as const }, productivity: 0, crafting_speed: 1, prototype: 'electric-furnace' },
+            { id: 2, recipe: { name: 'lithium', quality: 'normal' as const }, productivity: 0, crafting_speed: 1 }] };
 
     it("is the sample's for an example, unknown for a file, and never leaves the form", () => {
         const sample = configToFormData(imported, 'sample');
@@ -125,16 +125,16 @@ describe("a machine's crafting speed", () => {
 describe('a recipe the row\'s machine cannot make', () => {
     const notMade = (fields: Partial<MachineFormData>) => recipeNotMadeText(row(fields), data, name, id => id.replace(/-/g, ' '));
     it('is said on the row in the words of the game, with the machines that can', () => {
-        expect(notMade({ prototype: 'assembling-machine-1', recipe: 'lithium' })).toBe("Assembling machine 1 can't craft lithium. Machines that can: chemical plant, cryogenic plant.");
-        expect(notMade({ prototype: 'cryogenic-plant', recipe: 'iron-gear-wheel' })).toMatch(/^Cryogenic plant can't craft iron gear wheel\. Machines that can: assembling machine 1, /);
+        expect(notMade({ prototype: 'assembling-machine-1', recipe: { name: 'lithium', quality: 'normal' as const } })).toBe("Assembling machine 1 can't craft lithium. Machines that can: chemical plant, cryogenic plant.");
+        expect(notMade({ prototype: 'cryogenic-plant', recipe: { name: 'iron-gear-wheel', quality: 'normal' as const } })).toMatch(/^Cryogenic plant can't craft iron gear wheel\. Machines that can: assembling machine 1, /);
     });
 
     it('is not said when the machine can, or when the machine or the recipe is not in the data', () => {
-        expect(notMade({ prototype: 'cryogenic-plant', recipe: 'lithium' })).toBeUndefined();
-        expect(notMade({ recipe: 'lithium' })).toBeUndefined();
-        expect(notMade({ prototype: 'modded-machine', recipe: 'lithium' })).toBeUndefined();
-        expect(notMade({ prototype: 'cryogenic-plant', recipe: 'modded-recipe' })).toBeUndefined();
-        expect(notMade({ prototype: 'cryogenic-plant', recipe: '' })).toBeUndefined();
+        expect(notMade({ prototype: 'cryogenic-plant', recipe: { name: 'lithium', quality: 'normal' as const } })).toBeUndefined();
+        expect(notMade({ recipe: { name: 'lithium', quality: 'normal' as const } })).toBeUndefined();
+        expect(notMade({ prototype: 'modded-machine', recipe: { name: 'lithium', quality: 'normal' as const } })).toBeUndefined();
+        expect(notMade({ prototype: 'cryogenic-plant', recipe: { name: 'modded-recipe', quality: 'normal' as const } })).toBeUndefined();
+        expect(notMade({ prototype: 'cryogenic-plant', recipe: null })).toBeUndefined();
     });
 });
 
@@ -186,6 +186,6 @@ describe('the speed hint on the samples', () => {
     });
 
     it('never makes a sample row a machine that cannot make its recipe (the samples are builds that work)', () => {
-        for (const sample of rows) expect(recipeNotMadeText(sample, data, name, name), sample.where).toBeUndefined();
+        for (const sample of rows) expect(recipeNotMadeText({ ...sample, recipe: { name: sample.recipe, quality: 'normal' } }, data, name, name), sample.where).toBeUndefined();
     });
 });

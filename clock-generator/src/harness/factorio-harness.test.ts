@@ -96,7 +96,7 @@ describe("clockOfBlueprintString", () => {
 describe("matchBuiltInserters", () => {
     it("finds the unit number of each config inserter in a build the recorder numbered differently", () => {
         const config = {
-            machines: [{ id: 1, recipe: "iron-gear-wheel" }, { id: 2, recipe: "electronic-circuit" }],
+            machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: "normal" } }, { id: 2, recipe: { name: "electronic-circuit", quality: "normal" } }],
             inserters: [
                 { id: 1, source: { type: "machine", id: 1 }, sink: { type: "machine", id: 2 } },
                 { id: 2, source: { type: "machine", id: 2 }, sink: { type: "chest", id: 1 } },
@@ -128,7 +128,7 @@ describe("matchBuiltInserters", () => {
 describe("buildPartsMissingFromConfig", () => {
     // one machine emptied into chests; the config knows two output inserters and the inserter from the belt
     const config = {
-        machines: [{ id: 1, recipe: "iron-bacteria-cultivation" }],
+        machines: [{ id: 1, recipe: { name: "iron-bacteria-cultivation", quality: "normal" } }],
         inserters: [
             { id: 1, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 } },
             { id: 3, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 } },
@@ -360,7 +360,7 @@ describe("the resource the harness puts under a blueprint's drills", () => {
 describe("a build that holds the config more than once", () => {
     // the config: a gear machine hands to a product machine, fed from belt 1 and emptied onto belt 2; the build has it twice
     const config = {
-        machines: [{ id: 1, recipe: "iron-gear-wheel" }, { id: 2, recipe: "inserter" }],
+        machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: "normal" } }, { id: 2, recipe: { name: "inserter", quality: "normal" } }],
         inserters: [
             { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 } },
             { id: 2, source: { type: "machine", id: 1 }, sink: { type: "machine", id: 2 } },
@@ -504,7 +504,7 @@ describe("a build that holds the config more than once", () => {
 describe("a build whose drill drops into a chest", () => {
     // the config: a belt feeds machine 1 through a wagon (chest 2) that a drill fills and an inserter empties; chest 1 is a supply
     const config = {
-        machines: [{ id: 1, recipe: "iron-plate" }],
+        machines: [{ id: 1, recipe: { name: "iron-plate", quality: "normal" } }],
         inserters: [
             { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 } },
             { id: 2, source: { type: "chest", id: 2 }, sink: { type: "machine", id: 1 } },
@@ -873,7 +873,7 @@ describe("a build that holds the config a fraction of times: whole copies and on
             const machine_id = (config_id: number) => 100 * b + config_id;
             for (const id of block.machines) {
                 const configured = config.machines.find(machine => machine.id === id)!;
-                machines.push({ id: machine_id(id), unit_number: 1000 + machine_id(id), name: configured.recipe === "casting-pipe" ? "foundry" : "assembling-machine-3", recipe: configured.recipe });
+                machines.push({ id: machine_id(id), unit_number: 1000 + machine_id(id), name: configured.recipe.name === "casting-pipe" ? "foundry" : "assembling-machine-3", recipe: configured.recipe.name });
             }
             for (const id of block.inserters) {
                 const configured = config.inserters[id - 1];

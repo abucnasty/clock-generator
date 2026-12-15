@@ -12,42 +12,42 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "accumulator",
+      "recipe": { "name": "accumulator", "quality": "normal" },
       "productivity": 50,
       "crafting_speed": 124.625,
       "prototype": "electromagnetic-plant"
     },
     {
       "id": 2,
-      "recipe": "accumulator",
+      "recipe": { "name": "accumulator", "quality": "normal" },
       "productivity": 50,
       "crafting_speed": 124.625,
       "prototype": "electromagnetic-plant"
     },
     {
       "id": 3,
-      "recipe": "casting-iron",
+      "recipe": { "name": "casting-iron", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 66.5,
       "prototype": "foundry"
     },
     {
       "id": 4,
-      "recipe": "battery",
+      "recipe": { "name": "battery", "quality": "normal" },
       "productivity": 200,
       "crafting_speed": 87.375,
       "prototype": "cryogenic-plant"
     },
     {
       "id": 5,
-      "recipe": "battery",
+      "recipe": { "name": "battery", "quality": "normal" },
       "productivity": 200,
       "crafting_speed": 87.375,
       "prototype": "cryogenic-plant"
     },
     {
       "id": 6,
-      "recipe": "casting-copper",
+      "recipe": { "name": "casting-copper", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 112.244,
       "prototype": "foundry"

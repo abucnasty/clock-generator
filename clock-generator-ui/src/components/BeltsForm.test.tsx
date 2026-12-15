@@ -232,7 +232,7 @@ describe('a stated value is never hidden', () => {
 
     it('shows every stated end, supply rate and sharing where the engine cannot give the roles, with no grey default and no count', async () => {
         const form = exampleForm(AUTOMATION);
-        form.machines.push({ ...form.machines[0], id: 9, _uuid: 'm9', recipe: '' });
+        form.machines.push({ ...form.machines[0], id: 9, _uuid: 'm9', recipe: null });
         form.belts[0].lanes[1] = { ...form.belts[0].lanes[1]!, supply_rate: 30 };
         expect(() => laneFactsOfConfig(formDataToConfig(form))).toThrow();
         const { user } = showBelts(form, pageFactsOf(form));
@@ -265,8 +265,8 @@ describe('a half-filled form', () => {
     const lanes = beltLanes;
     const takes = (fields = {}) => inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, ...fields });
     it.each([
-        ['a lane with no item', build({ machines: [machine(1, { recipe: 'iron-gear-wheel' })], belts: [beltRow(1, { lanes: lanes('', '') })], inserters: [takes()] })],
-        ['a machine with no recipe', build({ machines: [machine(1, { recipe: '' })], belts: [beltRow(1, { lanes: lanes('iron-plate', '') })], inserters: [takes()] })],
+        ['a lane with no item', build({ machines: [machine(1, { recipe: { name: 'iron-gear-wheel', quality: 'normal' as const } })], belts: [beltRow(1, { lanes: lanes('', '') })], inserters: [takes()] })],
+        ['a machine with no recipe', build({ machines: [machine(1, { recipe: null })], belts: [beltRow(1, { lanes: lanes('iron-plate', '') })], inserters: [takes()] })],
     ])('%s: the Belts section renders, with no role and no grey default where the engine cannot tell', async (_name, form) => {
         const { user } = showBelts(form, pageFactsOf(form));
         expect(screen.getByRole('heading', { name: 'Belts (1)' })).toBeDefined();
@@ -315,7 +315,7 @@ describe('no control of the Lanes tab is empty', () => {
         const form = withoutEnds(exampleForm(AUTOMATION));
         form.belts[0].lanes[1] = { ...form.belts[0].lanes[1]!, sharing: 'per_copy', lane_end: { kind: 'dead_end' } };
         form.belts[1] = { ...form.belts[1], flow_direction: undefined };
-        if (noRecipe) form.machines.push({ ...form.machines[0], id: 9, _uuid: 'm9', recipe: '' });
+        if (noRecipe) form.machines.push({ ...form.machines[0], id: 9, _uuid: 'm9', recipe: null });
         const { user } = showBelts(form, pageFactsOf(form));
         for (const belt of [1, 2]) {
             const panel = await openLanes(user, belt);

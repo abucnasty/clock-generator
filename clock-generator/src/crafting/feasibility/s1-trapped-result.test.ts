@@ -11,8 +11,8 @@ describe("S1: a result with no way out stops its machine for good", () => {
         const config = {
             setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 10, copies: 1 },
             machines: [
-                { id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1000 },
-                { id: 2, recipe: "iron-stick", productivity: 0, crafting_speed: 1000 },
+                { id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, productivity: 0, crafting_speed: 1000 },
+                { id: 2, recipe: { name: "iron-stick", quality: 'normal' as const }, productivity: 0, crafting_speed: 1000 },
             ],
             belts: [belt(1, [lane("iron-plate", { lane_end: { kind: "infinite" } }), lane("")])],
             chests: [infinityChest(2, ["iron-gear-wheel"]), { id: 3, type: "buffer-chest", storage_size: 1, item_filter: { name: "iron-stick", quality: "normal" } }],
@@ -35,8 +35,8 @@ describe("S1: a result with no way out stops its machine for good", () => {
     const chained = (more: Config["inserters"] = []): Config => ({
         setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 3, copies: 1 },
         machines: [
-            { id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1 },
-            { id: 2, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1 },
+            { id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, productivity: 0, crafting_speed: 1 },
+            { id: 2, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, productivity: 0, crafting_speed: 1 },
         ],
         belts: [belt(1, [lane("iron-plate", { lane_end: { kind: "infinite" } }), lane("")])],
         chests: [

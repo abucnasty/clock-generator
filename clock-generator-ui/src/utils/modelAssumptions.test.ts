@@ -29,8 +29,8 @@ describe('the model texts', () => {
     });
 
     it('names a machine with a kick start or an imported fuel by its kind and its recipe', () => {
-        const machines = [{ id: 3, prototype: 'biochamber', recipe: 'pentapod-egg' }, { id: 4, prototype: 'biochamber', recipe: 'pentapod-egg' },
-            { id: 5, prototype: 'biochamber', recipe: 'agricultural-science-pack' }];
+        const machines = [{ id: 3, prototype: 'biochamber', recipe: { name: 'pentapod-egg', quality: 'normal' } }, { id: 4, prototype: 'biochamber', recipe: { name: 'pentapod-egg', quality: 'normal' } },
+            { id: 5, prototype: 'biochamber', recipe: { name: 'agricultural-science-pack', quality: 'normal' } }];
         const assumptions = { machines, kickStarts: [{ machineId: 'machine:3', item: fixtureItem('pentapod-egg'), items: 84 }], outputDrops: [], overrides: undefined,
             machineFuel: [{ machineId: 5, fuel: fixtureItem('nutrients') }] };
         const words = (id: string) => ({ biochamber: 'Biochamber', 'pentapod-egg': 'Pentapod egg', 'agricultural-science-pack': 'Agricultural science pack',

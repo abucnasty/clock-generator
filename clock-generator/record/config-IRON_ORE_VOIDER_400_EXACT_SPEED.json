@@ -3,7 +3,7 @@
   "job": "config-IRON_ORE_VOIDER_400_EXACT_SPEED",
   "group": "config",
   "name": "IRON_ORE_VOIDER_400_EXACT_SPEED",
-  "config_sha256": "39b469e3611f923c7fdf266367000d7e09259466b47eb181a5ff884922ec81a3",
+  "config_sha256": "8696947036e982c7f7fa8d1202f7a8b13c1d00d6f7441450446d2c98700f071d",
   "job_results_sha256": "5861240ef5aa7fa5fbd60f3da1e7868630c9d0cb38d9ce3c30be37effd1c74a8",
   "selected": "time_division_windows",
   "selected_windows": {

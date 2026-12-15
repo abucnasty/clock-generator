@@ -639,7 +639,7 @@ describe("a molten setpoint through a passive caster pool", () => {
     it.each(["iron", "copper"] as const)("reports an unresolved %s capacity for a changed effective recipe profile", async metal => {
         const raw = buildConfig(metal);
         const config = await parseConfig(JSON.stringify(raw));
-        const machines = config.machines.map(machine => machine.recipe === `casting-${metal}`
+        const machines = config.machines.map(machine => machine.recipe.name === `casting-${metal}`
             ? { ...machine, productivity: 51 } : machine);
         expect(() => validateConfig({ ...config, machines }, { logger: quiet })).toThrow(new FluidModelError("UnresolvedCapacity"));
     });

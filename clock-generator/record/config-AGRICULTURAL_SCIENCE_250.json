@@ -3,7 +3,7 @@
   "job": "config-AGRICULTURAL_SCIENCE_250",
   "group": "config",
   "name": "AGRICULTURAL_SCIENCE_250",
-  "config_sha256": "32e2c5b50cb1faedda845fbee852a360cd3d49352a6e440327f7448d4ace06ed",
+  "config_sha256": "cf961daa0f26a102813e8e2f253b9379f9955a0252d901a6b6173ea91df30631",
   "job_results_sha256": "b08df9519c2735132318a37c3a7c3961c1b444725972bae7706e730073869a7b",
   "selected": "takt_batches_observed_swings_2",
   "selected_windows": {

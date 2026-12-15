@@ -196,7 +196,7 @@ describe('automatic whole-swing period eligibility', () => {
 
 describe('strict period limits and existing arithmetic policies', () => {
     const plain = (): Config => ({ setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 16, copies: 1 },
-        machines: [{ id: 1, recipe: 'iron-plate', productivity: 0, crafting_speed: 100 }], belts: [],
+        machines: [{ id: 1, recipe: { name: 'iron-plate', quality: 'normal' as const }, productivity: 0, crafting_speed: 100 }], belts: [],
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: { name: "iron-ore", quality: "normal" }, request_count: 100 }] },
             { id: 2, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
         inserters: [{ source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 } },

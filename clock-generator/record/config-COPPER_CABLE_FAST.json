@@ -3,7 +3,7 @@
   "job": "config-COPPER_CABLE_FAST",
   "group": "config",
   "name": "COPPER_CABLE_FAST",
-  "config_sha256": "a91d75e89d07c98c2ed48847603765d48fb801da5c1583e3b1b862574b0b463a",
+  "config_sha256": "91bca1c2742eeb19f00d10b95afaa613bbbc4e19a5fd80abdd77c7c5f8c586e2",
   "job_results_sha256": "ed9a56caae4955d451b594fcdd147b4a2ce1964b06b80733c9c4c683e7634965",
   "selected": "takt_batches_observed",
   "selected_windows": {

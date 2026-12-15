@@ -396,7 +396,7 @@ function planKeyOf(input: ExhaustInput): string | null {
         .map(inserter => [inserter.entity_id.id, Array.from(inserter.filtered_items).sort(compareItems), inserter.metadata.stack_size, inserter.animation.total.ticks]);
     const container = Chest.isRocketSilo(chest) ? ["silo", chest.prototype.lift_weight, chest.recipe_quality]
         : Chest.isSlotContainer(chest) ? ["slots", chest.slot_filters] : [chest.chest_type];
-    return JSON.stringify([machine.entity_id.id, machine.metadata.recipe.name, machine.metadata.productivity,
+    return JSON.stringify([machine.entity_id.id, machine.metadata.recipe.ref, machine.metadata.productivity,
         machine.outputs.map(output => [output.item_name, output.amount_per_craft.toDecimal()]), chest.entity_id.id, container, takers,
         input.cycle_ticks, input.crafts_per_cycle, input.kind, input.cycles ?? null, input.level ?? RANDOM_MARGIN_LEVEL]);
 }

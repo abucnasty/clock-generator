@@ -122,7 +122,7 @@ pub(super) fn resolve(
         {
             return Err(Issue::StaleTopology);
         }
-        let role = recipe_role(&config.recipe, fluid).ok_or(unknown)?;
+        let role = recipe_role(&config.recipe.name, fluid).ok_or(unknown)?;
         let (volume, amount, multiplier, port_volume, direction) = if role == "output" {
             (2250, 500.0, 3.0, 100.0, machine.direction)
         } else {
@@ -133,7 +133,7 @@ pub(super) fn resolve(
             || machine.quality != "normal"
             || machine.recipe_quality != "normal"
             || config.quality.as_deref().unwrap_or("normal") != "normal"
-            || config.recipe_quality.unwrap_or_default() != crate::Quality::Normal
+            || config.recipe.quality != crate::Quality::Normal
             || machine.crafting_speed != 4.0
             || config.crafting_speed != 4.0
             || machine.productivity != 50.0

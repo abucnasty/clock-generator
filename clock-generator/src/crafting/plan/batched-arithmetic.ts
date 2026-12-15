@@ -45,7 +45,7 @@ function refuse(reason: string): never {
 /** The registry of this plan is one copy; its other machines and inserters decide which names need numbers. */
 function machineInRefusal(id: EntityId, machines: readonly Machine[]): string {
     const name = machineNameOf(id.number, machines.map(machine => ({
-        id: machine.entity_id.number, prototype: machine.metadata.prototype, recipe: machine.metadata.recipe.name,
+        id: machine.entity_id.number, prototype: machine.metadata.prototype, recipe: machine.metadata.recipe.ref,
     })));
     return name === undefined ? `machine ${id.number}` : `the ${name}`;
 }

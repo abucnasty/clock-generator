@@ -20,7 +20,7 @@ const INSERTER = "inserter:1";
 function config(item: string, inside: ItemRef | null = itemRef("superconductor")) {
     return {
         setpoint: { item: { name: "supercapacitor", quality: "normal" }, items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: "supercapacitor", crafting_speed: 89.625, productivity: 175 }],
+        machines: [{ id: 1, recipe: { name: "supercapacitor", quality: 'normal' as const }, crafting_speed: 89.625, productivity: 175 }],
         inserters: [{ id: 1, prototype: "stack-inserter", quality: "legendary", stack_size: 16,
             source: { type: "belt", id: 1, pickup_layout: "bend-right-upstream", near_lane: 1 },
             sink: { type: "machine", id: 1 }, filters: [itemRef(item)] }],

@@ -9,7 +9,7 @@
 pub use crate::fraction::Fraction;
 use crate::contracts::config::SetpointConfig;
 use crate::export::item_label_in_error;
-use crate::ItemRef;
+use crate::{ItemRef, RecipeRef};
 use serde_json::Value;
 
 #[path = "output_shares.rs"]
@@ -32,7 +32,7 @@ pub struct PlanOutput {
 
 pub struct PlanMachine {
     pub key: String,
-    pub recipe: String,
+    pub recipe: RecipeRef,
     pub productivity: f64,
     pub crafting_speed: f64,
     pub energy_required: f64,

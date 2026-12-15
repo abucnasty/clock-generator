@@ -63,7 +63,7 @@ describe("handSizeFor with a stack size set on the inserter", () => {
         const config = {
             setpoint: { item, items_per_second: 1, copies: 1 },
             machines: [
-                { id: 1, recipe, productivity: 0, crafting_speed: 1 },
+                { id: 1, recipe: { name: recipe, quality: 'normal' as const }, productivity: 0, crafting_speed: 1 },
                 ...(sink.type === "machine" ? [{ id: 2, recipe: sink.recipe, productivity: 0, crafting_speed: 1 }] : []),
             ],
             inserters: [{ id: 1, source: { type: "machine", id: 1 }, sink: sink_config, stack_size, filters: [item] }],
@@ -148,7 +148,7 @@ describe("an inserter in the simulation takes the hand size it is limited to", (
     const heldWhenSwinging = (sink: "belt" | "chest", stack_size: number): number | undefined => {
         const config = {
             setpoint: { item: { name: "jellynut-seed", quality: "normal" }, items_per_second: 1, copies: 1 },
-            machines: [{ id: 1, recipe: "jellynut-processing", productivity: 0, crafting_speed: 1 }],
+            machines: [{ id: 1, recipe: { name: "jellynut-processing", quality: 'normal' as const }, productivity: 0, crafting_speed: 1 }],
             inserters: [{ id: 1, source: { type: "machine", id: 1 }, sink: { type: sink, id: 1 }, stack_size, filters: [{ name: "jellynut-seed", quality: "normal" }] }],
             belts: sink === "belt" ? [{ id: 1, type: "transport-belt", lanes: [{ ingredient: { name: "jellynut-seed", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "jellynut-seed", quality: "normal" }, stack_size: 4 }] }] : [],
             chests: sink === "chest" ? [{ type: "buffer-chest", id: 1, storage_size: 100, item_filter: { name: "jellynut-seed", quality: "normal" } }] : [],

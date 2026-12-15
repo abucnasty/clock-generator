@@ -63,7 +63,7 @@ const LANE = { ingredient: { name: "iron-plate", quality: "normal" }, stack_size
  */
 const beltThroughChest = (storage_size: number) => ConfigSchema.parse({
     setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 2, copies: 1 },
-    machines: [{ id: 1, recipe: "electronic-circuit", prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }],
+    machines: [{ id: 1, recipe: { name: "electronic-circuit", quality: 'normal' as const }, prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }],
     belts: [{ id: 1, type: "turbo-transport-belt", lanes: [LANE, LANE] }],
     inserters: [
         { id: 1, source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" },

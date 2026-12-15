@@ -94,7 +94,7 @@ function resetBuildEntry() {
     refusals.answer = () => [];
     const currentForm = createDefaultConfig();
     currentForm.inserters = [{ id: 1, _uuid: 'existing-inserter', source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 0 } }];
-    incoming = { machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0, prototype: 'assembling-machine-1' }],
+    incoming = { machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0, prototype: 'assembling-machine-1' }],
         drills: [], inserters: [], belts: [], chests: [], guidance: Option.none, suggested_target: Option.none };
     validate.mockResolvedValue(incoming);
     props = { ref: entry, config: null, currentForm, target: currentForm.setpoint, onImport: vi.fn(), onApplyPaste: vi.fn(), onReset: vi.fn(), onBuildReplaced: vi.fn(), onUndoable: vi.fn(), onShowIntro: vi.fn(),
@@ -803,7 +803,7 @@ describe('a pasted blueprint', () => {
             await user.click(apply());
             const form = vi.mocked(props.onApplyPaste).mock.calls[0][0];
             expect(form.setpoint).toEqual({ item: fixtureItem("pipe"), items_per_second: 1, copies: 1 });
-            expect(form.machines.map(machine => machine.recipe)).toEqual(['pipe']);
+            expect(form.machines.map(machine => machine.recipe?.name)).toEqual(['pipe']);
             expect(form.inserters).toHaveLength(2);
         });
 
@@ -851,7 +851,7 @@ describe('a pasted blueprint', () => {
             await user.click(apply());
             const form = vi.mocked(props.onApplyPaste).mock.calls[0][0];
             expect(form.setpoint).toEqual({ item: fixtureItem("iron-gear-wheel"), items_per_second: 1.5, copies: 1 });
-            expect(form.machines.map(machine => machine.recipe)).toEqual(['iron-gear-wheel']);
+            expect(form.machines.map(machine => machine.recipe?.name)).toEqual(['iron-gear-wheel']);
         });
 
         it('asks for a hand-cut product before export rates and still blocks on unanswered lanes after selection', { timeout: 15_000 }, async () => {
@@ -963,7 +963,7 @@ describe('a pasted blueprint', () => {
             expect(props.onApplyPaste).toHaveBeenCalledTimes(1);
             const form = vi.mocked(props.onApplyPaste).mock.calls[0][0];
             expect(form.setpoint).toEqual({ item: fixtureItem("copper-cable"), items_per_second: 3, copies: 1 });
-            expect(form.machines.map(machine => machine.recipe)).toEqual(['copper-cable']);
+            expect(form.machines.map(machine => machine.recipe?.name)).toEqual(['copper-cable']);
             expect(form.inserters).toHaveLength(2);
         });
 
@@ -1176,7 +1176,7 @@ describe('a pasted blueprint', () => {
                 await selectedProduct(dialog, 'iron.gear.wheel');
                 await vi.waitFor(() => expect(apply().disabled).toBe(false));
                 await user.click(apply());
-                expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].machines.map(machine => machine.recipe)).toEqual(['iron-gear-wheel']);
+                expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].machines.map(machine => machine.recipe?.name)).toEqual(['iron-gear-wheel']);
                 cleanup();
             }
         });
@@ -1297,7 +1297,7 @@ describe('a pasted blueprint', () => {
                 }));
                 await user.click(apply());
                 const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
-                expect(next.machines.map(machine => machine.recipe)).toEqual(['copper-cable', 'electronic-circuit', 'copper-cable', 'electronic-circuit']);
+                expect(next.machines.map(machine => machine.recipe?.name)).toEqual(['copper-cable', 'electronic-circuit', 'copper-cable', 'electronic-circuit']);
                 expect(next.setpoint).toMatchObject(openSetpoint);
                 cleanup();
             }
@@ -2096,23 +2096,23 @@ describe('a pasted blueprint', () => {
                 expect.objectContaining({ ingredient: fixtureItem('iron-plate') }),
                 expect.objectContaining({ ingredient: fixtureItem('iron-plate', 'uncommon') }),
             ]) })],
-            machines: [expect.objectContaining({ recipe: 'iron-gear-wheel', recipe_quality: 'uncommon', use_recipe_quality: true })],
+            machines: [expect.objectContaining({ recipe: fixtureItem('iron-gear-wheel', 'uncommon') })],
         } } });
         const config = formDataToConfig(applied);
-        const legacy = { id: 99, recipe: 'iron-gear-wheel', recipe_quality: 'rare' as const, crafting_speed: 1, productivity: 0 };
+        const ordinary = { id: 99, recipe: fixtureItem('iron-gear-wheel'), crafting_speed: 1, productivity: 0 };
         const file = await send({ type: 'query', requestId: 2, query: { kind: 'config-file', config: withConfigFormat({
-            ...config, machines: [...config.machines, legacy],
+            ...config, machines: [...config.machines, ordinary],
         }) } });
         expect(file).toMatchObject({ type: 'answer', answer: {
             setpoint: { item: setpoint.item }, belts: config.belts,
-            machines: [...config.machines, legacy], inserters: config.inserters,
+            machines: [...config.machines, ordinary], inserters: config.inserters,
         } });
         if (file.type !== 'answer') return;
         const reopenedConfig = file.answer as EngineAnswers['config-file'];
         const gear = 'iron-gear-wheel';
         const output = FactorioDataService.findRecipe(gear)!;
         const outputs = reopenedConfig.machines.map(machine => {
-            const quality = machine.use_recipe_quality ? machine.recipe_quality : undefined;
+            const quality = machine.recipe.quality;
             return setpointOutputOfRecipe(recipeWithItemQuality(output, quality));
         });
         expect(outputs).toEqual([
@@ -2542,7 +2542,7 @@ describe('a pasted blueprint', () => {
             await user.click(apply());
             const [next] = vi.mocked(props.onApplyPaste).mock.calls[0];
             expect(next.setpoint).toMatchObject({ items_per_second: { numerator: 1, denominator: 150000000000000 }, copies: 1 });
-            expect(next.machines.map(machine => machine.recipe)).toEqual(['copper-cable', 'copper-cable']);
+            expect(next.machines.map(machine => machine.recipe?.name)).toEqual(['copper-cable', 'copper-cable']);
         });
 
         it("checks a paste rate at the Copies of a refused copy section's fallback, never at the split Check ruled out", async () => {
@@ -2570,7 +2570,7 @@ describe('a pasted blueprint', () => {
             await user.click(apply());
             const [next] = vi.mocked(props.onApplyPaste).mock.calls[0];
             expect(next.setpoint).toMatchObject({ items_per_second: { numerator: 1, denominator: 75000000000000 }, copies: 2 });
-            expect(next.machines.map(machine => machine.recipe)).toEqual(['copper-cable', 'copper-cable']);
+            expect(next.machines.map(machine => machine.recipe?.name)).toEqual(['copper-cable', 'copper-cable']);
         });
 
         it("checks a paste rate at the Copies of the build Import would make once the split's proof refuses the edited source", async () => {
@@ -2633,7 +2633,7 @@ describe('a pasted blueprint', () => {
             await user.click(apply());
             const [next] = vi.mocked(props.onApplyPaste).mock.calls[0];
             expect(next.setpoint.copies).toBe(4);
-            expect(next.machines.map(machine => machine.recipe)).toEqual(['copper-cable']);
+            expect(next.machines.map(machine => machine.recipe?.name)).toEqual(['copper-cable']);
         });
 
         it.each([true, false])('imports a refused copy section as drawn with Setpoint checked %s', async (withSetpoint) => {
@@ -2664,7 +2664,7 @@ describe('a pasted blueprint', () => {
             await user.click(apply());
             const [next] = vi.mocked(props.onApplyPaste).mock.calls[0];
             expect(next.setpoint.copies).toBe(2);
-            expect(next.machines.map(machine => machine.recipe)).toEqual(['copper-cable', 'copper-cable']);
+            expect(next.machines.map(machine => machine.recipe?.name)).toEqual(['copper-cable', 'copper-cable']);
         });
 
         it('starts with no selection, asks the import again with the unit keys of a picked part, and shows only the engine\'s selection', async () => {
@@ -3014,7 +3014,7 @@ describe('a pasted blueprint', () => {
                 expect(labels).toHaveLength(2);
                 await user.click(apply());
                 const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
-                expect(next.machines.map(machine => machine.recipe)).toEqual(['copper-cable', 'electronic-circuit']);
+                expect(next.machines.map(machine => machine.recipe?.name)).toEqual(['copper-cable', 'electronic-circuit']);
                 expect(labels).toEqual(next.machines.map(machine => `Machine ${machine.id}`));
             });
 

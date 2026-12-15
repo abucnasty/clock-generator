@@ -1,7 +1,7 @@
 import { Box, Typography, type SxProps, type Theme } from '@mui/material';
 import { useMemo } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
-import type { RecipeInfo } from '../hooks/useSimulationWorker';
+import type { RecipeLookup } from '../worker/types';
 import type { MachineFormData } from '../utils/configForm/formData';
 import { focusIdOf } from '../utils/firstProblem';
 import { RESULT_TARGET_TEXT, resultTargetName, resultTargetOptions, type ResultTargetBuild } from '../utils/resultTarget';
@@ -16,7 +16,7 @@ export function ResultTargetField({ machine, machineLabel, build, getRecipeInfo,
     /** "Machine 1", which the field's accessible name ends in */
     machineLabel: string;
     build: ResultTargetBuild;
-    getRecipeInfo?: (name: string) => RecipeInfo | null;
+    getRecipeInfo?: RecipeLookup;
     onChange: (resultTarget: MachineFormData['result_target']) => void;
     sx?: SxProps<Theme>;
 }) {

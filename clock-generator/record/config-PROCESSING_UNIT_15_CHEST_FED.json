@@ -3,7 +3,7 @@
   "job": "config-PROCESSING_UNIT_15_CHEST_FED",
   "group": "config",
   "name": "PROCESSING_UNIT_15_CHEST_FED",
-  "config_sha256": "3e14780f256f42a1e875197de1c90f871cbb776261d3c0460ba7d21e3011f935",
+  "config_sha256": "a50ef48c9f554448acb917672bb71cede589db3a4f0fffb7d2de8b93498bd02a",
   "job_results_sha256": "557bd54ae160f26da07015c76fecf76d8bcbcc8acdeddf3566c34d2b1d05efc8",
   "selected": "euclidean_swings",
   "selected_windows": {

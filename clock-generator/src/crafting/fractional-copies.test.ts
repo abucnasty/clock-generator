@@ -61,7 +61,7 @@ describe("the rate of one copy", () => {
 });
 
 describe("the copies validator with a fractional number of copies", () => {
-    const gear = (id: number) => ({ id, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1 });
+    const gear = (id: number) => ({ id, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, productivity: 0, crafting_speed: 1 });
     const lane = (name: string) => ({ type: "transport-belt", lanes: [{ ingredient: itemRef(name), stack_size: 1 }, { ingredient: itemRef(name), stack_size: 1 }] });
     /** Two identical machines, each fed from belt 1 and dropping on belt 2 */
     const twoUnits = (copies: number): Config => ({
@@ -94,7 +94,7 @@ describe("a clock for a fractional number of copies", () => {
     // transport belt gives
     const build = (copies: number, items_per_second: number): Config => ({
         setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second, copies },
-        machines: [{ id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1 }],
+        machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, productivity: 0, crafting_speed: 1 }],
         inserters: [
             { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 1, filters: [{ name: "iron-plate", quality: "normal" }] },
             { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 2 }, stack_size: 1, filters: [{ name: "iron-gear-wheel", quality: "normal" }] },

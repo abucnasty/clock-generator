@@ -25,8 +25,8 @@ import { buildChangesOf } from '../buildChanges';
 const imported = {
     setpoint: { item: fixtureItem("electronic-circuit"), items_per_second: 10, copies: 1 },
     machines: [
-        { id: 1, recipe: 'copper-cable', productivity: 0, crafting_speed: 2 },
-        { id: 2, recipe: 'electronic-circuit', productivity: 50, crafting_speed: 2, type: 'machine' },
+        { id: 1, recipe: { name: 'copper-cable', quality: 'normal' as const }, productivity: 0, crafting_speed: 2 },
+        { id: 2, recipe: { name: 'electronic-circuit', quality: 'normal' as const }, productivity: 50, crafting_speed: 2, type: 'machine' },
     ],
     inserters: [
         { source: { type: 'machine', id: 1 }, sink: { type: 'machine', id: 2 }, stack_size: 16 },
@@ -59,16 +59,16 @@ const imported = {
 /** `imported` with these fields in place of its own */
 const importedWith = (fields: Record<string, unknown>) => ({ ...imported, ...fields }) as unknown as Config;
 
-it('keeps a qualified blacklist and recipe-quality opt-in through save and reopen', () => {
+it('keeps a qualified blacklist and recipe quality through save and reopen', () => {
     const config = importedWith({
-        machines: imported.machines.map(machine => ({ ...machine, use_recipe_quality: true })),
+        machines: imported.machines.map(machine => ({ ...machine, recipe: { ...machine.recipe, quality: 'uncommon' } })),
         inserters: imported.inserters.map(arm => arm.id === 5
             ? { ...arm, filters: [fixtureItem("iron-plate", "uncommon"), fixtureItem("copper-plate")], filter_mode: 'blacklist' }
             : arm),
     });
     const saved = JSON.stringify(configToFormData(config));
     const reopened = formDataToConfig(readSavedConfig(saved)!);
-    expect(reopened.machines[0].use_recipe_quality).toBe(true);
+    expect(reopened.machines[0].recipe.quality).toBe('uncommon');
     expect(reopened.inserters[1]).toMatchObject({
         filters: [fixtureItem("iron-plate", "uncommon"), fixtureItem("copper-plate")], filter_mode: 'blacklist',
     });
@@ -85,7 +85,7 @@ describe('canonical repeated-unit form application', () => {
     it.each([4, { denominator: 7, numerator: 16 }])('retains the rate, source UUIDs and forced metadata through extraction (%j)', (rate) => {
         const form = configToFormData({
             setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: rate, copies: 0.5 },
-            machines: Array.from({ length: 6 }, (_, i) => ({ id: i + 1, recipe: i < 4 ? 'iron-gear-wheel' : 'copper-cable', crafting_speed: 1, productivity: 0 })),
+            machines: Array.from({ length: 6 }, (_, i) => ({ id: i + 1, recipe: { name: i < 4 ? 'iron-gear-wheel' : 'copper-cable', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 })),
             belts: [
                 { id: 1, type: 'transport-belt', lanes: [{ ingredient: fixtureItem("iron-plate"), stack_size: 1 }, { ingredient: fixtureItem("copper-plate"), stack_size: 1 }] },
                 { id: 2, type: 'transport-belt', lanes: [{ ingredient: fixtureItem("iron-gear-wheel"), stack_size: 1 }, { ingredient: fixtureItem("copper-cable"), stack_size: 1 }] },
@@ -108,7 +108,7 @@ describe('canonical repeated-unit form application', () => {
         expect(next.setpoint).toEqual({ ...form.setpoint, copies: 1 });
         expect(formDataToConfig(next)).toEqual(plan.candidate);
         const corrupted = structuredClone(plan);
-        corrupted.candidate.machines[0].recipe = 'electronic-circuit';
+        corrupted.candidate.machines[0].recipe = { name: 'electronic-circuit', quality: 'normal' as const };
         expect(applyRepeatedUnitConversion(form, corrupted)).toBeNull();
         const incorrectMap = structuredClone(plan);
         incorrectMap.retained.machines[2].sourceIndex = 5;
@@ -120,7 +120,7 @@ describe('canonical repeated-unit form application', () => {
     it('leaves out the inserters that fill the input belt from chests, with their chests', () => {
         const form = configToFormData({
             setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 2, copies: 1 },
-            machines: Array.from({ length: 4 }, (_, i) => ({ id: i + 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 })),
+            machines: Array.from({ length: 4 }, (_, i) => ({ id: i + 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 })),
             belts: [
                 { id: 1, type: 'transport-belt', lanes: [{ ingredient: fixtureItem("iron-plate"), stack_size: 1, lane_end: { kind: 'dead_end' } }, { ingredient: null, stack_size: 1 }] },
                 { id: 2, type: 'transport-belt', lanes: [{ ingredient: fixtureItem("iron-gear-wheel"), stack_size: 1 }, { ingredient: fixtureItem("iron-gear-wheel"), stack_size: 1 }] },
@@ -312,7 +312,7 @@ describe('configToFormData', () => {
     it('imports an infinity chest without item_filter as empty while preserving removal disabled through a round trip', () => {
         const raw = {
             setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 },
-            machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }],
+            machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
             inserters: [{ id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 1, filters: [fixtureItem("iron-gear-wheel")] }],
             chests: [{ id: 1, type: ChestType.INFINITY_CHEST, remove_unfiltered_items: false }],
             belts: [],
@@ -363,7 +363,7 @@ describe('what goes through the form and back as the config gave it', () => {
     it('preserves fields with no corresponding editor', () => {
         const cases: [what: string, fields: Record<string, unknown>, kept: (config: Config | ConfigFormData) => unknown, inForm: boolean][] = [
             ['a machine\'s prototype and qualities and a buffer chest\'s prototype', {
-                machines: [{ id: 1, recipe: 'iron-plate', productivity: 0, crafting_speed: 2, prototype: 'electric-furnace', quality: 'legendary', recipe_quality: 'normal' }],
+                machines: [{ id: 1, recipe: { name: 'iron-plate', quality: 'normal' as const }, productivity: 0, crafting_speed: 2, prototype: 'electric-furnace', quality: 'legendary' }],
                 chests: [{ type: ChestType.BUFFER_CHEST, id: 1, storage_size: 2, item_filter: fixtureItem("copper-plate"), prototype: 'steel-chest' }],
             }, c => [c.machines, c.chests], false],
             ['where the inserters, drills, machines and chests stand, and the way inserters and drills face', {
@@ -521,7 +521,7 @@ describe('lane facts through edits and persistence', () => {
         function formWithPath() {
             const form = configToFormData(ConfigSchema.parse({
                 setpoint: { item: fixtureItem("iron-gear-wheel"), copies: 1, items_per_second: 1 },
-                machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }],
+                machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
                 belts: [{ id: 1, type: 'transport-belt', lanes: [
                     { ingredient: fixtureItem("iron-plate"), stack_size: 1 }, { ingredient: fixtureItem("iron-plate"), stack_size: 1 },
                 ] }],
@@ -593,7 +593,7 @@ describe('recycler output and destroyed-item targets', () => {
 
         it('leave a config without them as it was: it counts the item made, and its machines have no result target', () => {
             const plain: Config = { setpoint: { item: fixtureItem("iron-plate"), items_per_second: 1, copies: 1 },
-                machines: [{ id: 1, recipe: 'iron-plate', crafting_speed: 5, productivity: 0, prototype: 'electric-furnace' }], belts: [], inserters: [], chests: [] };
+                machines: [{ id: 1, recipe: { name: 'iron-plate', quality: 'normal' as const }, crafting_speed: 5, productivity: 0, prototype: 'electric-furnace' }], belts: [], inserters: [], chests: [] };
             const form = configToFormData(plain);
             expect('counts' in form.setpoint).toBe(false);
             expect('result_target' in form.machines[0]).toBe(false);
@@ -657,8 +657,8 @@ describe('recycler output and destroyed-item targets', () => {
 
     describe('a recycler putting its results into another machine', () => {
         const direct = ConfigSchema.parse({...exact, machines: [
-            {...exact.machines[0], recipe: 'processing-unit-recycling', result_target: {type: 'machine', id: 2}},
-            {id: 2, recipe: 'supercapacitor', crafting_speed: 1, productivity: 50, prototype: 'electromagnetic-plant'},
+            {...exact.machines[0], recipe: fixtureItem('processing-unit-recycling'), result_target: {type: 'machine', id: 2}},
+            {id: 2, recipe: { name: 'supercapacitor', quality: 'normal' as const }, crafting_speed: 1, productivity: 50, prototype: 'electromagnetic-plant'},
         ]});
         it('round trips through editing, save, reload and export with the endpoint type intact', () => {
             const form = configToFormData(direct);

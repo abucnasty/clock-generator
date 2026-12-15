@@ -8,7 +8,7 @@ import { setpointOutputOf, type SetpointOutput } from "../data/setpoint-output";
 
 const build = (setpoint: { item?: string | ItemRef; counts?: string }, ...recipes: string[]) => ({
     setpoint: { items_per_second: 1, copies: 1, ...setpoint, item: typeof setpoint.item === "string" ? fixtureItem(setpoint.item) : setpoint.item },
-    machines: recipes.map((recipe, index) => ({ id: index + 1, recipe, productivity: 0, crafting_speed: 1 })),
+    machines: recipes.map((recipe, index) => ({ id: index + 1, recipe: { name: recipe, quality: 'normal' as const }, productivity: 0, crafting_speed: 1 })),
     inserters: [],
     belts: [],
 });

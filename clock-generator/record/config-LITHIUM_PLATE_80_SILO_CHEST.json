@@ -3,7 +3,7 @@
   "job": "config-LITHIUM_PLATE_80_SILO_CHEST",
   "group": "config",
   "name": "LITHIUM_PLATE_80_SILO_CHEST",
-  "config_sha256": "3497779426ae8d0453c4e04382af048ca68ab782d0fa43f4029c83602817fd6f",
+  "config_sha256": "2a136e11c7a2378478ac44d0505598d2f1ee3b63d9b04abc350009364dde8719",
   "job_results_sha256": "06b872615b3643b63bb95442b9e0ab57c0f129087e548a42d81511c343166c9d",
   "selected": "coordinated_sources",
   "selected_windows": {

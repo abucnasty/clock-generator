@@ -13,6 +13,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Added
 - ui: copy configuration files from More options
+- ui: choose a recipe’s quality in the picker and see its pip on the icon
 - ui: scrub Flow replay by tick, compare two clocks on shared timelines, edit beside the layout
 - generation: set a fluid or molten metal rate, or a lava foundry's stone, as the setpoint
 - generation: offer clocks with timed outputs and supply inserters when other clocks fall short
@@ -24,6 +25,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting draws machines it cannot clock, with the reason, and counts the parts left out
 
 ### Changed
+- ui: configuration files store each machine recipe as a name and quality
 - ui: the Setpoint research selector says Research profile without repeating its numbers
 - generation: builds with several inserters feeding output belts generate clocks faster
 - ui: build files store each item as a name and quality
@@ -85,6 +87,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: explain why oil processing cannot supply a clock setpoint
 
 ### Removed
+- ui: old saved builds and share links no longer load
 - ui: config files, saved builds and share links with one-lane belts no longer load
 - ui: the setpoint no longer picks a recipe or its output; pick the item instead
 - ui: recipe setpoints must be replaced with an item or fluid

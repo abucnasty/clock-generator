@@ -177,7 +177,7 @@ function describeBuild(blueprint, config) {
     const problems = [];
 
     // machines: those with a recipe; a furnace has none in a blueprint, so it takes the recipe the config gives its kind
-    const configured = config.machines.map(machine => ({ recipe: machine.recipe, prototype: machine.prototype }));
+    const configured = config.machines.map(machine => ({ recipe: machine.recipe.name, prototype: machine.prototype }));
     const recipeOf = machine => {
         if (machine.recipe) return machine.recipe;
         const kin = configured.filter(it => it.prototype === machine.name || it.prototype === undefined);

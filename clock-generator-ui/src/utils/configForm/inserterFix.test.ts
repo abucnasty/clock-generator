@@ -9,7 +9,7 @@ import type { ConfigFormData, InserterFormData } from './formData';
 import { applyInserterFix, inserterFixProblem } from './inserterFix';
 
 const issue = (kind: InserterCoverageIssue['kind'], machine_id = 2): InserterCoverageIssue =>
-    ({ kind, machine_id, recipe: 'electronic-circuit', item_name: { name: "copper-cable", quality: "normal" }, fix_options: [] });
+    ({ kind, machine_id, recipe: { name: 'electronic-circuit', quality: 'normal' as const }, item_name: { name: "copper-cable", quality: "normal" }, fix_options: [] });
 const missingInput = issue('missing_input_inserter');
 
 const fromMachine: InserterFixOption = { type: 'machine_to_machine', source_machine_id: 1, item_name: { name: "copper-cable", quality: "normal" } };
@@ -19,7 +19,7 @@ const addLane = (belt_id: number): InserterFixOption => ({ type: 'fill_empty_lan
 
 /** Machine 2 making electronic circuits, two fast belts (the second of iron plates in stacks of 2) and a turbo one, and two inserters of stack size 12 */
 const form = () => build({
-    machines: [machine(1), machine(2, { recipe: 'electronic-circuit' })],
+    machines: [machine(1), machine(2, { recipe: { name: 'electronic-circuit', quality: 'normal' as const } })],
     belts: [belt(1, { type: 'fast-transport-belt' }), belt(2, { type: 'fast-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 2 }, { ingredient: null, stack_size: 2 }] }), belt(3)],
     inserters: [1, 2].map(id => inserter(id, { sink: { type: 'belt', id: 1 }, stack_size: 12 })),
 });
@@ -38,7 +38,7 @@ describe('putting the missing item on the empty lane of a belt', () => {
         { ingredient: two ? itemRef(two) : null, stack_size: 2 },
     ];
     const withLanes = (one: string, two: string) => build({
-        machines: [machine(1), machine(2, { recipe: 'electronic-circuit' })],
+        machines: [machine(1), machine(2, { recipe: { name: 'electronic-circuit', quality: 'normal' as const } })],
         belts: [belt(2, { type: 'fast-transport-belt', lanes: lanes(one, two) })],
     });
 
@@ -93,7 +93,7 @@ describe('applyInserterFix', () => {
         expect(applyInserterFix(before, missingInput, { type: 'machine_to_machine', source_machine_id: 99, item_name: { name: "copper-cable", quality: "normal" } })).toBe(before);
         for (const fix of [newBelt, newChest]) expect(applyInserterFix(before, issue('missing_input_inserter', 99), fix)).toBe(before);
 
-        const changedRecipe = edits.updateMachine(form(), 1, 'recipe', 'advanced-circuit');
+        const changedRecipe = edits.updateMachine(form(), 1, 'recipe', { name: 'advanced-circuit', quality: 'normal' });
         expect(applyInserterFix(changedRecipe, missingInput, newBelt)).toBe(changedRecipe);
     });
 
@@ -143,7 +143,7 @@ describe('applyInserterFix', () => {
     });
 
     it('adds a turbo belt and an inserter of stack size 4 to a form without belts or inserters', () => {
-        const config = applyInserterFix(build({ machines: [machine(1, { recipe: 'electronic-circuit' })] }), issue('missing_input_inserter', 1), newBelt);
+        const config = applyInserterFix(build({ machines: [machine(1, { recipe: { name: 'electronic-circuit', quality: 'normal' as const } })] }), issue('missing_input_inserter', 1), newBelt);
         expect(config.belts[0].type).toBe('turbo-transport-belt');
         expect(config.inserters[0]).toMatchObject({ id: 1, source: { type: 'belt', id: 1 }, stack_size: 4 });
     });

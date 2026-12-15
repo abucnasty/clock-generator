@@ -97,7 +97,7 @@ fn fixture(cell: &Value, data: &FactorioGameData) -> (World, Labels, Value) {
     let machines = if chest {
         json!([])
     } else {
-        json!([{"id": 1, "recipe": recipe, "prototype": machine_type, "quality": "normal",
+        json!([{"id": 1, "recipe": {"name": recipe, "quality": "normal"}, "prototype": machine_type, "quality": "normal",
                 "crafting_speed": crafting_speed, "productivity": 0}])
     };
     let chests = if chest {

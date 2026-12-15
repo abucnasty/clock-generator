@@ -51,13 +51,13 @@ function beltBuffered(raw: object, buffered: number[] = [1]): Config {
 /** A gear machine fed from a belt of iron plate through chest 1; its gears go into a chest that removes them */
 const gears = (more: { machines?: object[]; inserters?: object[]; chests?: object[]; lanes?: object[]; without?: number[] } = {}) => ({
     setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-    machines: [{ id: 1, recipe: "iron-gear-wheel", prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }, ...(more.machines ?? [])],
+    machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }, ...(more.machines ?? [])],
     belts: [{ id: 1, type: "turbo-transport-belt", lanes: more.lanes ?? [lane("iron-plate"), lane("iron-plate")] }],
     inserters: [beltArm(1, 1, 1), arm(2, ["chest", 1], ["machine", 1]), arm(3, ["machine", 1], ["chest", 2]), ...(more.inserters ?? [])]
         .filter(inserter => !(more.without ?? []).includes((inserter as { id: number }).id)),
     chests: [buffer(1, "iron-plate"), removal(2), ...(more.chests ?? [])],
 });
-const furnace = (id: number, recipe = "iron-plate", prototype = "electric-furnace") => ({ id, recipe, prototype, crafting_speed: 2, productivity: 0 });
+const furnace = (id: number, recipe = "iron-plate", prototype = "electric-furnace") => ({ id, recipe: { name: recipe, quality: 'normal' as const }, prototype, crafting_speed: 2, productivity: 0 });
 
 describe("an empty infinity chest a belt pickup fills is read as a chest of the belt's item", () => {
     it("requires the infinity chest prototype when explicit game data is supplied", () => {
@@ -90,7 +90,7 @@ describe("an empty infinity chest a belt pickup fills is read as a chest of the 
     });
 
     it("takes its item from a machine that places its results into it", () => {
-        const config = beltBuffered(gears({ machines: [{ id: 2, recipe: "iron-gear-wheel-recycling", prototype: "recycler", crafting_speed: 0.5,
+        const config = beltBuffered(gears({ machines: [{ id: 2, recipe: { name: "iron-gear-wheel-recycling", quality: 'normal' as const }, prototype: "recycler", crafting_speed: 0.5,
             productivity: 0, result_target: { type: "chest", id: 1 } }] }));
         const result = deriveOutputTransfers(config).find(summary => summary.source.id === 2)!.results.find(it => sameItem(it.item_name, fixtureItem("iron-plate")));
         expect(result?.direct).toBe("accepted");
@@ -99,7 +99,7 @@ describe("an empty infinity chest a belt pickup fills is read as a chest of the 
     it("covers the output of a recycler that places its results into it", () => {
         const config = beltBuffered({
             setpoint: { item: { name: "iron-ore", quality: "normal" }, items_per_second: 1, copies: 1, counts: "destroyed" },
-            machines: [{ id: 1, recipe: "iron-ore-recycling", prototype: "recycler", crafting_speed: 0.5, productivity: 0, result_target: { type: "chest", id: 1 } }],
+            machines: [{ id: 1, recipe: { name: "iron-ore-recycling", quality: 'normal' as const }, prototype: "recycler", crafting_speed: 0.5, productivity: 0, result_target: { type: "chest", id: 1 } }],
             belts: [{ id: 1, type: "turbo-transport-belt", lanes: [lane("iron-ore"), lane("iron-ore")] }],
             inserters: [beltArm(1, 1, 1), arm(2, ["chest", 1], ["machine", 1])],
             chests: [buffer(1, "iron-ore")],
@@ -126,7 +126,7 @@ describe("an empty infinity chest a belt pickup fills is read as a chest of the 
     describe("joins the machines around it into one unit", () => {
         /** Copy n: a furnace and a belt fill chest 3n-2, which feeds a gear machine */
         const copy = (n: number) => ({
-            machines: [furnace(2 * n - 1), { id: 2 * n, recipe: "iron-gear-wheel", prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }],
+            machines: [furnace(2 * n - 1), { id: 2 * n, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }],
             belts: [{ id: n, type: "turbo-transport-belt", lanes: [lane("iron-plate"), lane("iron-plate")] }],
             inserters: [beltArm(5 * n - 4, n, 3 * n - 2), arm(5 * n - 3, ["machine", 2 * n - 1], ["chest", 3 * n - 2]),
                 arm(5 * n - 2, ["chest", 3 * n - 2], ["machine", 2 * n]), arm(5 * n - 1, ["chest", 3 * n - 1], ["machine", 2 * n - 1]),
@@ -234,7 +234,7 @@ describe("the lane roles of a build with a belt-fed infinity chest", () => {
         const both = [lane("iron-plate"), lane("copper-plate")];
         const build = (filter_mode: string) => beltBuffered({
             setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-            machines: [{ id: 1, recipe: "iron-gear-wheel", prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }],
+            machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }],
             belts: [{ id: 1, type: "turbo-transport-belt", lanes: both }, { id: 2, type: "turbo-transport-belt", lanes: both }],
             inserters: [beltArm(1, 1, 1, { filters: [{ name: "copper-plate", quality: "normal" }], filter_mode }), arm(2, ["chest", 1], ["belt", 2]),
                 arm(3, ["belt", 2], ["machine", 1]), arm(4, ["machine", 1], ["chest", 2])],

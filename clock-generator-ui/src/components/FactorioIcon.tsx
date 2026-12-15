@@ -27,8 +27,8 @@ interface FactorioIconProps {
  * Shows `fallback` (nothing by default) if the icon doesn't exist.
  */
 export function FactorioIcon({ name, size = 24, alt, titled = false, recipe = false, withQuality = false, fallback = null }: FactorioIconProps) {
-    const { iconLabel, itemLabel } = useGameNames();
-    const label = isItemRef(name) ? itemLabel(name) : iconLabel(name);
+    const { iconLabel, itemLabel, recipeLabel } = useGameNames();
+    const label = recipe ? recipeLabel(name) : isItemRef(name) ? itemLabel(name) : iconLabel(name);
     // the path of the picture that failed to load
     const [failedPath, setFailedPath] = useState<string | null>(null);
     // Normalize the name to match icon file naming convention

@@ -44,8 +44,8 @@ function pastedOf({ places = [1, 2], questions = [], written = false, drill = fa
     const [one, two] = places;
     const held = [beltRow(one, ['', '']), beltRow(two, ['', ''])];
     return {
-        machines: [{ id: 1, recipe: 'logistic-science-pack', prototype: 'assembling-machine-3', productivity: 0, crafting_speed: 1, position: { x: 3.5, y: 0.5 } },
-            { id: 2, recipe: 'logistic-science-pack', prototype: 'assembling-machine-3', productivity: 0, crafting_speed: 1, position: { x: 13.5, y: 0.5 } }],
+        machines: [{ id: 1, recipe: { name: 'logistic-science-pack', quality: 'normal' as const }, prototype: 'assembling-machine-3', productivity: 0, crafting_speed: 1, position: { x: 3.5, y: 0.5 } },
+            { id: 2, recipe: { name: 'logistic-science-pack', quality: 'normal' as const }, prototype: 'assembling-machine-3', productivity: 0, crafting_speed: 1, position: { x: 13.5, y: 0.5 } }],
         drills: [], inserters: written ? [takerAt(1, 1, 0)] : [], belts: written ? [beltRow(1, ['inserter', 'transport-belt'])] : [], chests: [],
         guidance: { _tag: 'None' }, suggested_target: { _tag: 'None' },
         questions, notes: [], read: [{ name: 'belt', count: 2 }], ignored: [], copy_offset: null,

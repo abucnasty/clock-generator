@@ -3,7 +3,7 @@
   "job": "pickup-same-item-turbo-underground-exit-backed",
   "group": "pickup",
   "name": "same-item-turbo-underground-exit-backed",
-  "config_sha256": "9f6ee0a9076b4a5454187e8a49bd993d21d3a6b43878f7665972f62f86440c92",
+  "config_sha256": "b4c69203a66f0d44c6bea7b004dbd93b924a73e48b177696ea43bad9cd45d16d",
   "job_results_sha256": "004fafcf75a6198592d5125bffea68a3befc9b7894e553e9c291b2f2ac1af8f0",
   "selected": "takt_batches_observed",
   "selected_windows": {

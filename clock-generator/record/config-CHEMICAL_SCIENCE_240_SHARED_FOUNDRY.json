@@ -3,7 +3,7 @@
   "job": "config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY",
   "group": "config",
   "name": "CHEMICAL_SCIENCE_240_SHARED_FOUNDRY",
-  "config_sha256": "6775fe2cff39e4a624ae828203db5428712ad841f01f7b4a52f83154ea0b6d66",
+  "config_sha256": "ff8733672f280a128e15e329d745a17c9c7c17954831976716811220fd4ade79",
   "job_results_sha256": "8a67200cf91e2fc4df188b8023cb3efa54f2d405617842480224bcf4d76612c2",
   "selected": "coordinated_sources",
   "selected_windows": {

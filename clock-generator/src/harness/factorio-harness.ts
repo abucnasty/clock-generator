@@ -734,7 +734,7 @@ export function partCopiesOf(config: Config): PartCopy[] {
             if (part) parts.set(JSON.stringify([...part].sort()), part);
         }
     }
-    const finals = config.machines.filter(machine => recipesMaking(config, config.setpoint.item).has(machine.recipe));
+    const finals = config.machines.filter(machine => recipesMaking(config, config.setpoint.item).has(machine.recipe.name));
     const inserter_ids = config.inserters.map((inserter, index) => ({ inserter, id: EntityId.forInserter(inserter.id ?? index + 1).id }));
     return Array.from(parts.values()).map(ids => {
         const held = finals.filter(machine => ids.has(EntityId.forMachine(machine.id).id)).map(machine => {
@@ -793,7 +793,7 @@ function matchBuild(described: any, config: Config, named_copies?: number) {
         throw new Error(`The test says the build holds the config ${named_copies} times, and the config has no part copy: its copies share no lane`);
     }
     const found = matchCopies(as_recording, config, parts.map(part => part.ids));
-    const recipes = new Set(config.machines.map(machine => machine.recipe));
+    const recipes = new Set(config.machines.map(machine => machine.recipe.name));
     const others = (found.others ?? []).filter(group => group.machines.some(machine => recipes.has(machine.recipe)));
     const part_count = found.parts!.length;
     if (found.copies.length !== whole || part_count !== 1) {
@@ -983,7 +983,7 @@ export function buildPartsMissingFromConfig(described: any, config: Config, name
         throw new Error("The recorder mod did not list the build's inserters and loaders (movers): it is older than this harness");
     }
     const { as_recording, match, copies } = matchBuild(described, config, named_copies);
-    const recipeOf = (config_id: number | undefined) => config.machines.find(machine => machine.id === config_id)?.recipe;
+    const recipeOf = (config_id: number | undefined) => config.machines.find(machine => machine.id === config_id)?.recipe.name;
     /** unit number of a built machine -> the config machine it is */
     const config_machines = new Map<number, number>();
     /** unit number of a built machine that is no machine of the config -> its recipe */
@@ -1015,11 +1015,11 @@ export function buildPartsMissingFromConfig(described: any, config: Config, name
     };
 
     const missing: BuildPartMissingFromConfig[] = [];
-    const config_recipes = new Set(config.machines.map(machine => machine.recipe));
+    const config_recipes = new Set(config.machines.map(machine => machine.recipe.name));
     const builds_own = machinesOfBuildOwnGroups(Object.values<any>(described.movers.inserters ?? {}), config_machines, other_machines, config_recipes);
     for (const machine of as_recording.machines) {
         if (!match.machines.has(machine.id) && config_recipes.has(machine.recipe) && !(machine.unit_number !== undefined && builds_own.has(machine.unit_number))) {
-            const configured = config.machines.filter(it => it.recipe === machine.recipe).length;
+            const configured = config.machines.filter(it => it.recipe.name === machine.recipe).length;
             missing.push({
                 kind: "machine",
                 description: `${machine.name} making ${machine.recipe}${unit(machine.unit_number)}, beyond the ${configured}${copies.length > 1 ? ` in each of its ${copies.length} copies` : ""} the config has of that recipe`,

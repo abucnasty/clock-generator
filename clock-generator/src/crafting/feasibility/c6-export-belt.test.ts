@@ -16,8 +16,8 @@ import { belt, feasibilityOfConfig, infinityChest, inserter, lane } from "../../
 const exporting = (consumed: number): Config => ({
     setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 10, copies: 1 },
     machines: [
-        { id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1000 },
-        { id: 2, recipe: "iron-stick", productivity: 0, crafting_speed: 1000 },
+        { id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, productivity: 0, crafting_speed: 1000 },
+        { id: 2, recipe: { name: "iron-stick", quality: 'normal' as const }, productivity: 0, crafting_speed: 1000 },
     ],
     belts: [belt(3, [lane("iron-stick", { consumption_per_second: consumed }), lane("iron-stick")], { strategy: "export" })],
     chests: [infinityChest(1, ["iron-plate"]), infinityChest(2, ["iron-gear-wheel"]), infinityChest(4, ["iron-stick"])],
@@ -64,7 +64,7 @@ describe("C6: an export belt gets at most what its fillers put onto it", () => {
 describe("C6: an export an output inserter fills is not judged", () => {
     const byProduct = (): Config => ({
         setpoint: { item: { name: "jelly", quality: "normal" }, items_per_second: 16, copies: 1 },
-        machines: [{ id: 1, recipe: "jellynut-processing", productivity: 0, crafting_speed: 5 }],
+        machines: [{ id: 1, recipe: { name: "jellynut-processing", quality: 'normal' as const }, productivity: 0, crafting_speed: 5 }],
         belts: [
             belt(1, [lane("jellynut", { lane_end: { kind: "infinite" } }), lane("")]),
             belt(2, [lane("jelly"), lane("jellynut-seed", { consumption_per_second: 10 })], { strategy: "export" }),

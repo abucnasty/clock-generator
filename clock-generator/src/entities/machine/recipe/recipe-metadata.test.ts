@@ -26,7 +26,7 @@ describe("Recipe Metadata", () => {
     })
 
     test("throws an error for unknown recipe", () => {
-        expect(() => RecipeMetadata.fromRecipeName("unknown-recipe")).toThrowError("Recipe unknown-recipe was not found")
+        expect(() => RecipeMetadata.fromRecipeName("unknown-recipe")).toThrowError("Recipe \"unknown-recipe\" (normal quality) is not in the game data")
     })
 
     test("retrieves ingredients correctly", () => {

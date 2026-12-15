@@ -12,7 +12,7 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "automation-science-pack",
+      "recipe": { "name": "automation-science-pack", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 68.890625,
       "prototype": "assembling-machine-3",

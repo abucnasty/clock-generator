@@ -154,10 +154,43 @@ export class ItemSet {
     }
 }
 
-/** An older machine row may carry a recipe quality for its label. */
-export function recipeItemQuality(machine: { use_recipe_quality?: unknown; recipe_quality?: unknown }): ItemQuality | undefined {
-    if (machine.use_recipe_quality !== true) return undefined;
-    const quality = machine.recipe_quality ?? "normal";
-    if (!isItemQuality(quality)) throw new Error(`Invalid recipe quality: ${String(quality)}`);
-    return quality;
+/** The prototype and quality of a machine's recipe. */
+export interface RecipeRef {
+    readonly name: string;
+    readonly quality: ItemQuality;
 }
+
+export function isRecipeRef(value: unknown): value is RecipeRef {
+    return isItemRef(value);
+}
+
+export function recipeRef(name: string, quality: ItemQuality = "normal"): RecipeRef {
+    return recipeRefOf({ name, quality }, "recipe");
+}
+
+export function recipeRefOf(value: unknown, where: string): RecipeRef {
+    if (!isRecipeRef(value)) throw new Error(`${where}: expected a recipe with a name and quality`);
+    return value;
+}
+
+export function sameRecipe(a: RecipeRef | null | undefined, b: RecipeRef | null | undefined): boolean {
+    return sameItem(a, b);
+}
+
+export function compareRecipes(a: RecipeRef, b: RecipeRef): number {
+    return compareItems(a, b);
+}
+
+export function recipeLabel(recipe: RecipeRef, prototypeName?: (name: string) => string): string {
+    return itemLabel(recipe, prototypeName);
+}
+
+export function recipeLabelInError(recipe: RecipeRef, prototypeName: (name: string) => string = name => name): string {
+    return recipe.name.length === 0
+        ? "A recipe with no name"
+        : `Recipe "${prototypeName(recipe.name)}" (${recipe.quality} quality)`;
+}
+
+/** Value-keyed recipes, held in memory only. */
+export class RecipeMap<V> extends ItemMap<V> {}
+export class RecipeSet extends ItemSet {}

@@ -26,7 +26,7 @@ import { ChestFields } from '../components/EntityFields';
 import { paintSlotFilters, slotCountsText, containerSlotCount, shownSlotFilter, slotCounts, slotRange } from './containerSlotFilters';
 import { chestLabel } from './entityLabel';
 import { qualityLabel, MACHINE_QUALITIES } from './machinePrototype';
-import type { RecipeInfo } from '../hooks/useSimulationWorker';
+import type { RecipeInfo } from '../worker/types';
 import { beltBufferConfig, beltBufferForm, mixedBeltForm, plainBufferForm } from '../test/beltBufferBuild';
 import { buildFlowGraph } from './buildFlowGraph';
 import { applyInserterFix } from './configForm/inserterFix';
@@ -45,7 +45,7 @@ FactorioDataService.initialize(JSON.parse(factorioData));
 function build(container: Record<string, unknown>): Config {
     return {
         setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 5, copies: 1 },
-        machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 3.125, productivity: 0 }],
+        machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 3.125, productivity: 0 }],
         inserters: [
             { id: 1, source: { type: 'chest', id: 10 }, sink: { type: 'chest', id: 1 }, stack_size: 16, filters: [fixtureItem("iron-plate")] },
             { id: 2, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 16 },
@@ -240,7 +240,7 @@ describe('the fields of each type', () => {
 
 describe('belt-fed buffer chests', () => {
     const recipes: Record<string, RecipeInfo> = { 'iron-gear-wheel': { ingredients: [fixtureItem("iron-plate")], results: [fixtureItem("iron-gear-wheel")] } };
-    const recipeInfo = (name: string) => recipes[name] ?? null;
+    const recipeInfo = ({ name }: import('clock-generator/light').RecipeRef) => recipes[name] ?? null;
     const itemsOf = (form: ConfigFormData, id: number) =>
         inferInserterItems(form.inserters.find(it => it.id === id)!, form.machines, form.belts, form.chests, recipeInfo, form.inserters);
 
@@ -268,7 +268,7 @@ describe('belt-fed buffer chests', () => {
 
         it('names its item in the picker', () => {
             const form = beltBufferForm();
-            const option = entityOptionsOf(form.machines, form.belts, form.chests, id => id,
+            const option = entityOptionsOf(form.machines, form.belts, form.chests, id => id.name,
                 { inserters: form.inserters }).find(it => it.type === 'chest' && it.id === 1)!;
             expect(option.ingredientIcons).toEqual([fixtureItem("iron-plate")]);
         });
@@ -289,8 +289,8 @@ describe('belt-fed buffer chests', () => {
 
         describe('the repair that turns removal on for a recycler placing its results into the chest', () => {
             const recycler = (form: ConfigFormData): ConfigFormData => ({ ...form,
-                machines: [...form.machines, machine(2, { recipe: 'copper-cable-recycling', result_target: { type: 'chest', id: 1 } })] });
-            const issue: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 2, recipe: 'copper-cable-recycling', item_name: fixtureItem("copper-cable"), fix_options: [] };
+                machines: [...form.machines, machine(2, { recipe: { name: 'copper-cable-recycling', quality: 'normal' as const }, result_target: { type: 'chest', id: 1 } })] });
+            const issue: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 2, recipe: { name: 'copper-cable-recycling', quality: 'normal' as const }, item_name: fixtureItem("copper-cable"), fix_options: [] };
             const transfer: OutputTransferSummary = { source: { type: 'machine', id: 2 }, mechanism: 'result-placement', status: 'known', physical_target: { type: 'chest', id: 1 },
                 results: [{ item_name: fixtureItem("copper-cable"), direct: 'rejected', coverage: 'missing', inserters: [] }] };
             const options = (form: ConfigFormData) =>
@@ -306,7 +306,7 @@ describe('belt-fed buffer chests', () => {
         });
 
         describe('a repair clicked again while coverage still describes the old form', () => {
-            const missing: InserterCoverageIssue = { kind: 'missing_input_inserter', machine_id: 1, recipe: 'iron-gear-wheel', item_name: fixtureItem("iron-plate"), fix_options: [] };
+            const missing: InserterCoverageIssue = { kind: 'missing_input_inserter', machine_id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, item_name: fixtureItem("iron-plate"), fix_options: [] };
             const fixes: InserterFixOption[] = [{ type: 'new_belt', item_name: fixtureItem("iron-plate") }, { type: 'infinity_chest', item_name: fixtureItem("iron-plate") }];
             const taker = (fields: object) => (form: ConfigFormData): ConfigFormData => ({ ...form,
                 inserters: form.inserters.map(it => it.id === 2 ? inserter(2, { ...it, ...fields }) : it) });
@@ -384,7 +384,7 @@ describe('the count of an inventory', () => {
 describe('infinity chests', () => {
     const config: Config = {
         setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }],
+        machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
         belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: fixtureItem("iron-gear-wheel"), stack_size: 1 }, { ingredient: null, stack_size: 1 }] }],
         inserters: [{ id: 1, source: { type: 'belt', id: 1, pickup_length: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 4 }],
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
@@ -418,7 +418,7 @@ describe('infinity chests', () => {
         const form = configToFormData(config), route = form.inserters[0];
         expect(inferInserterItems(route, form.machines, form.belts, form.chests)).toEqual([{ name: "iron-gear-wheel", quality: "normal" }]);
         expect(inferInserterItems({ ...route, source: route.sink, sink: { type: 'belt', id: 1 } }, form.machines, form.belts, form.chests)).toEqual([]);
-        expect(entityOptionsOf(form.machines, form.belts, form.chests, id => id).find(option => option.type === 'chest')?.sublabel).toBe('Removes all incoming items');
+        expect(entityOptionsOf(form.machines, form.belts, form.chests, id => id.name).find(option => option.type === 'chest')?.sublabel).toBe('Removes all incoming items');
         const graph = buildFlowGraph(form.machines, form.inserters, form.belts, form.chests);
         expect(graph.nodes.find(node => node.id === 'chest-1')?.data.sublabel).toBe('Removes all incoming items');
     });

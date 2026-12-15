@@ -17,7 +17,7 @@ function twin(arms: number[], items_per_second = 2, cable_hand = 6, output_hand 
     const machine = { type: "machine", id: 1 };
     return ConfigSchema.parse({
         setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second, copies: 1 },
-        machines: [{ id: 1, recipe: "electronic-circuit", prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }],
+        machines: [{ id: 1, recipe: { name: "electronic-circuit", quality: 'normal' as const }, prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }],
         belts: [belt(1, "iron-plate"), belt(2, "copper-plate")],
         inserters: [
             { id: 1, source: pickup(1), sink: chest(1), quality: "legendary", stack_size: 16, filters: [{ name: "iron-plate", quality: "normal" }] },
@@ -177,7 +177,7 @@ test("adds no repeats for a destroyed target", async () => {
 test("adds no repeats for a fluid target", () => {
     const config = ConfigSchema.parse({
         setpoint: { item: { name: "molten-iron", quality: "normal" }, items_per_second: 75, copies: 1 },
-        machines: [{ id: 1, recipe: "iron-ore-melting", prototype: "foundry", crafting_speed: 4, productivity: 50 }],
+        machines: [{ id: 1, recipe: { name: "iron-ore-melting", quality: 'normal' as const }, prototype: "foundry", crafting_speed: 4, productivity: 50 }],
         inserters: ["iron-ore", "calcite"].map((item, index) => ({ id: index + 1, prototype: "bulk-inserter", quality: "normal",
             stack_size: index === 0 ? 5 : 1, source: { type: "chest", id: index + 1 }, sink: { type: "machine", id: 1 }, filters: [itemRef(item)] })),
         chests: ["iron-ore", "calcite"].map((item, index) => ({ id: index + 1, type: "infinity-chest",

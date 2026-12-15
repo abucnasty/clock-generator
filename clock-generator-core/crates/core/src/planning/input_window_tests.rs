@@ -9,8 +9,8 @@ fn direct_feed() -> (World, Labels, PlanBuild, Plan) {
         "setpoint": {"item": {"name": "transport-belt", "quality": "normal"}, "items_per_second": 1, "copies": 1},
         "belts": [],
         "machines": [
-            {"id": 1, "recipe": "iron-gear-wheel", "crafting_speed": 1, "productivity": 0},
-            {"id": 2, "recipe": "transport-belt", "crafting_speed": 1, "productivity": 0}
+            {"id": 1, "recipe": {"name": "iron-gear-wheel", "quality": "normal"}, "crafting_speed": 1, "productivity": 0},
+            {"id": 2, "recipe": {"name": "transport-belt", "quality": "normal"}, "crafting_speed": 1, "productivity": 0}
         ],
         "chests": [{"id": 1, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true}],
         "inserters": [

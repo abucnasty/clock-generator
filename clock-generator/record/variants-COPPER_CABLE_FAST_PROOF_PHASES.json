@@ -3,7 +3,7 @@
   "job": "variants-COPPER_CABLE_FAST_PROOF_PHASES",
   "group": "variants",
   "name": "COPPER_CABLE_FAST_PROOF_PHASES",
-  "config_sha256": "deaae954755195ef8b40f3077a67fae9a439db16d19478d72f324856a3a749aa",
+  "config_sha256": "a5be80988c61cb95e56130e39c4f2983ca97109418549ba362fb0ab77c938435",
   "job_results_sha256": "a1dc57971d712c8b52a0295129c1c90284d14450894fc77160e9451b9127ab21",
   "selected": "takt_batches_observed",
   "selected_windows": {

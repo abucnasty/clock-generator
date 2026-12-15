@@ -31,7 +31,7 @@ const build = (parts: { machines?: Row[]; drills?: Row[]; inserters?: Row[]; bel
         ...(parts.chests && { chests: parts.chests }),
     }) as unknown as ResearchBuild;
 
-const machine = (id: number, recipe: string, productivity = 0): Row => ({ id, recipe, productivity, crafting_speed: 1 });
+const machine = (id: number, recipe: string, productivity = 0): Row => ({ id, recipe: { name: recipe, quality: "normal" }, productivity, crafting_speed: 1 });
 const drill = (id: number, type = "big-mining-drill", productivity = 0): Row =>
     ({ id, type, mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 0, productivity, target: { type: "chest", id: 1 } });
 const silo = (id: number, productivity?: number): Row => ({ type: "rocket-silo", id, ...(productivity !== undefined && { productivity }) });
@@ -366,4 +366,14 @@ describe("researchDifferences", () => {
         read.drills.configs[0].productivity = 79990.01;
         expect(researchDifferences({ ...(read as unknown as ResearchBuild), research: made.block }, DATA)).toMatchObject({ edited: [{ kind: "drill", id: 1 }] });
     });
+});
+
+it("applies prototype research to both qualities of the same machine recipe", () => {
+    const name = "iron-gear-wheel";
+    const result = applyResearch(build({ machines: [
+        { ...machine(1, name), recipe: { name, quality: "normal" } },
+        { ...machine(2, name), recipe: { name, quality: "uncommon" } },
+    ] }), baseOf({ machines: [{ id: 1, recipe: name, productivity: 0 }, { id: 2, recipe: name, productivity: 0 }] }),
+    choiceOf({ recipes: { [name]: { productivity_bonus: 10 } } }), DATA);
+    expect(result.build.machines.map(row => row.productivity)).toEqual([10, 10]);
 });

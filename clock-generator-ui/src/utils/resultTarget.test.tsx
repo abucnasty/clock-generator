@@ -25,7 +25,7 @@ const craftingMachines: CraftingMachineData = {
 
 // one recycler voiding iron ore: four infinity-chest inserters in, a car for its results, two inserters from the car back in
 const config = ConfigSchema.parse(exact);
-const recipeLabel = (id: string) => `[${id}]`;
+const recipeLabel = ({ name }: import('clock-generator/light').RecipeRef) => `[${name}]`;
 
 describe('the machine a row is, and the container it puts its results into', () => {
     it('is a field of the machine the draft dialog saves, and a machine changed to one that places nothing loses it', () => {
@@ -68,7 +68,7 @@ describe('the direct output target picker', () => {
     });
 
     it('names the car by what the recycler puts into it, as the engine counts the container\'s items', () => {
-        const getRecipeInfo = (name: string) => name === config.machines[0].recipe ? { ingredients: [fixtureItem('iron-ore')], results: [fixtureItem('iron-ore')] } : null;
+        const getRecipeInfo = ({ name }: import('clock-generator/light').RecipeRef) => name === config.machines[0].recipe.name ? { ingredients: [fixtureItem('iron-ore')], results: [fixtureItem('iron-ore')] } : null;
         const options = resultTargetOptions(build, recipeLabel, getRecipeInfo);
         expect(options[1]).toMatchObject({ label: 'Car 1', ingredientIcons: [fixtureItem('iron-ore')] });
         // a machine that puts its results elsewhere does not name this one

@@ -74,7 +74,7 @@ describe.sequential("the selected clock of a record job from the staged start, w
             const perCopy = rateDecimal(config.setpoint.items_per_second) / jobCopies;
             const target = perCopy * item.copies;
             const recipes = [...recipesMaking(config, config.setpoint.item)];
-            const finalsPerCopy = config.machines.filter(machine => recipes.includes(machine.recipe)).length;
+            const finalsPerCopy = config.machines.filter(machine => recipes.includes(machine.recipe.name)).length;
             const tailTicks = item.tail_ticks ?? TAIL_TICKS;
             const blueprint = fs.readFileSync(scaffoldFile(item), "utf8").trim();
             // which inserters the clock's schedule names (the harness wires those to the clock): with the ids that have a window in the pick

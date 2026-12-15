@@ -8,12 +8,11 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "stone-brick",
+      "recipe": { "name": "stone-brick", "quality": "normal" },
       "productivity": 50,
       "crafting_speed": 91.875,
       "prototype": "electric-furnace",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -503.5,
         "y": -1069.5

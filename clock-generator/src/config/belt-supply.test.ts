@@ -82,7 +82,7 @@ describe("lane facts in the configuration", () => {
     /** A copy that takes the lane's iron plate: an inserter from the belt, at the end of an underground belt (half a tile) or beside it */
     const takenWith = (lane: Record<string, unknown>, source: Record<string, unknown> = {}) => ({
         ...configWith(lane),
-        machines: [{ id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1 }],
+        machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, productivity: 0, crafting_speed: 1 }],
         inserters: [{ id: 1, source: { type: "belt", id: 1, ...source }, sink: { type: "machine", id: 1 } }],
     });
 

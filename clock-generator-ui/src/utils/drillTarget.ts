@@ -1,6 +1,6 @@
 import { EnableControlMode } from 'clock-generator/light';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from './configForm/formData';
-import type { RecipeInfo } from '../hooks/useSimulationWorker';
+import type { RecipeLookup } from '../worker/types';
 import { ENABLE_MODE_LABELS } from './enableRuleLabel';
 import { entityOptionsOf, type EntityOption } from './inserterOptions';
 
@@ -44,8 +44,8 @@ export interface DrillTargetBuild {
 export function drillTargetOptions(
     drill: Pick<DrillFormData, 'target' | 'overrides'>,
     build: DrillTargetBuild,
-    recipeLabel: (id: string) => string,
-    getRecipeInfo?: (name: string) => RecipeInfo | null,
+    recipeLabel: (recipe: NonNullable<MachineFormData['recipe']>) => string,
+    getRecipeInfo?: RecipeLookup,
 ): DrillTargetOption[] {
     const mode = drill.overrides?.enable_control?.mode;
     const blocked = ruleAllowsContainer(drill) || mode === undefined ? undefined : CONTAINER_NEEDS(mode);

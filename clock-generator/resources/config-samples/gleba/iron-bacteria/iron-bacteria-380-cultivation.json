@@ -8,7 +8,7 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "iron-bacteria-cultivation",
+      "recipe": { "name": "iron-bacteria-cultivation", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 90.375,
       "prototype": "biochamber",
@@ -16,7 +16,7 @@
     },
     {
       "id": 2,
-      "recipe": "iron-bacteria-cultivation",
+      "recipe": { "name": "iron-bacteria-cultivation", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 90.375,
       "prototype": "biochamber",

@@ -14,7 +14,7 @@ function uncommonTwin(config: Config): Config {
     return ConfigSchema.parse({
         ...config,
         setpoint: { ...config.setpoint, item: uncommon(config.setpoint.item) },
-        machines: config.machines.map(machine => ({ ...machine, recipe_quality: "uncommon", use_recipe_quality: true })),
+        machines: config.machines.map(machine => ({ ...machine, recipe: { ...machine.recipe, quality: "uncommon" } })),
         belts: config.belts.map(belt => ({ ...belt, lanes: belt.lanes.map(lane => ({ ...lane, ingredient: lane.ingredient === null ? null : uncommon(lane.ingredient) })) })),
         inserters: config.inserters.map(inserter => ({ ...inserter, filters: inserter.filters?.map(uncommon) })),
         chests: config.chests?.map(chest => {
@@ -69,7 +69,7 @@ function observations(config: Config) {
     };
 }
 
-const machine = (id: number, recipe: string, crafting_speed: number) => ({ id, recipe, crafting_speed, productivity: 0 });
+const machine = (id: number, recipe: string, crafting_speed: number) => ({ id, recipe: { name: recipe, quality: 'normal' as const }, crafting_speed, productivity: 0 });
 const stock = (id: number, item_name: string) => ({ id, type: "infinity-chest", item_filter: [{ item_name: itemRef(item_name), request_count: 100 }] });
 const disposal = (id: number) => ({ id, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true });
 const m = (id: number) => ({ type: "machine", id });

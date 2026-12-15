@@ -3,7 +3,7 @@
   "job": "variants-SUPERCAPACITOR_960_11_WITNESS",
   "group": "variants",
   "name": "SUPERCAPACITOR_960_11_WITNESS",
-  "config_sha256": "fcbb6e22284819dec5a8b88055396f7c119dc3038032d95110adf266af70fdb1",
+  "config_sha256": "50c8069482473d1d447de3833897b63903636ab70f58519c1f5356da10dcb213",
   "job_results_sha256": "a0630481d1d9f54c5f142826b1f5a72147c939c86e02e2035fe7b396eca37dc1",
   "selected": "takt_batches_observed_witness",
   "selected_windows": {

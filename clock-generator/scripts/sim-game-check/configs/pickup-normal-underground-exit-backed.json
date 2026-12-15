@@ -8,7 +8,7 @@
  "machines": [
   {
    "id": 1,
-   "recipe": "electromagnetic-science-pack",
+   "recipe": { "name": "electromagnetic-science-pack", "quality": "normal" },
    "productivity": 175,
    "crafting_speed": 109.475,
    "prototype": "electromagnetic-plant"

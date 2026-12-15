@@ -13,7 +13,7 @@ function configOf(parts: Parts): Config {
     const { copies = 3, ...rest } = parts;
     return ConfigSchema.parse({
         setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: copies, copies, copy_offset: { x: 4, y: 0 } },
-        machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }], belts: [], inserters: [], ...rest,
+        machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }], belts: [], inserters: [], ...rest,
     }) as Config;
 }
 
@@ -127,7 +127,7 @@ describe("the rows of a clock", () => {
     it("are not checked on a lane taken from a belt the build drops onto, with a line of one copy", () => {
         const buffer = configOf({
             belts: [{ id: 1, type: "turbo-transport-belt", lanes: [lane("iron-plate"), lane("iron-gear-wheel")] }] as Config["belts"],
-            machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
+            machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
             inserters: [take(1, 1), put(2, 1)],
         });
         const lanes = checked({ config: buffer, judged: judged([], { simulated: false, lanes: [], loss_facts: [] }) });

@@ -3,7 +3,7 @@
   "job": "config-STONE_BRICK_120_DRILL_DIRECT_INSERT",
   "group": "config",
   "name": "STONE_BRICK_120_DRILL_DIRECT_INSERT",
-  "config_sha256": "130141bab2509073aee708c1909938aee3d751d132d7a4ecf76dfe1994753c1d",
+  "config_sha256": "edebebaa2f06559f5cd7c63d7c7195591c393f4d29484462ab1c64fadbef08f9",
   "job_results_sha256": "5215abb4ee318af83f81de433531dfb06c2f2a2d819b3ade93ac1abab9273eb3",
   "selected": "takt_batches_observed",
   "selected_windows": {

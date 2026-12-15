@@ -282,7 +282,7 @@ function outputEndsOf(config: Config): { belts: Set<number>; chests: Set<number>
     const item = config.setpoint.item;
     const belts = new Set<number>(), chests = new Set<number>();
     const makers = new Set(config.machines.filter(machine =>
-        recipeForItemTransfers(machine).results.some(result => sameItem(result.name, item))).map(machine => machine.id));
+        recipeForItemTransfers(machine.recipe).results.some(result => sameItem(result.name, item))).map(machine => machine.id));
     for (const inserter of config.inserters) {
         if (inserter.source.type !== "machine" || !makers.has(inserter.source.id)) continue;
         if (inserter.sink.type === "belt" && config.belts.find(belt => belt.id === inserter.sink.id)?.lanes.some(lane => sameItem(lane.ingredient, item))) belts.add(inserter.sink.id);

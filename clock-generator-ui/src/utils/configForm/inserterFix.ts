@@ -1,3 +1,4 @@
+import { sameRecipe } from 'clock-generator/light';
 import { sameItem, type ItemRef } from "clock-generator/light";
 import type { InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
 import { ChestType } from 'clock-generator/light';
@@ -91,7 +92,7 @@ export function applyInserterFix(
 ): ConfigFormData {
     if (inserterFixProblem(prev, fix, issue)) return prev;
     if (fix.type === 'review_filters') return prev;
-    if (!prev.machines.some(machine => machine.id === issue.machine_id && machine.recipe === issue.recipe)) return prev;
+    if (!prev.machines.some(machine => machine.id === issue.machine_id && sameRecipe(machine.recipe, issue.recipe))) return prev;
     if (fix.type === 'existing_connection') {
         const entities = fix.endpoint_type === 'machine' ? prev.machines : fix.endpoint_type === 'belt' ? prev.belts : prev.chests;
         if (!entities.some(entity => entity.id === fix.endpoint_id) || !prev.machines.some(machine => machine.id === issue.machine_id)) return prev;

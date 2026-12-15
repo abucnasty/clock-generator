@@ -17,8 +17,8 @@ function cell(): Config {
     return ConfigSchema.parse({
         setpoint: {item: { name: "supercapacitor", quality: "normal" }, items_per_second: 0.1, copies: 1},
         machines: [
-            {id: 1, recipe: 'processing-unit-recycling', prototype: 'recycler', crafting_speed: 1, productivity: 0, result_target: {type: 'machine', id: 2}},
-            {id: 2, recipe: 'supercapacitor', prototype: 'electromagnetic-plant', crafting_speed: 1, productivity: 50},
+            {id: 1, recipe: { name: 'processing-unit-recycling', quality: 'normal' as const }, prototype: 'recycler', crafting_speed: 1, productivity: 0, result_target: {type: 'machine', id: 2}},
+            {id: 2, recipe: { name: 'supercapacitor', quality: 'normal' as const }, prototype: 'electromagnetic-plant', crafting_speed: 1, productivity: 50},
         ], belts: [],
         chests: [{id: 1, type: 'infinity-chest', item_filter: [{item_name: { name: "processing-unit", quality: "normal" }, request_count: 100}]},
             {id: 2, type: 'infinity-chest', remove_unfiltered_items: true},
@@ -86,12 +86,12 @@ describe('a recycler placing results into a machine', () => {
         const withTarget = (id: number) => ({...config, machines: config.machines.map(machine => machine.id === 1 ? {...machine, result_target: {type: 'machine', id}} : machine)});
         expect(() => ConfigSchema.parse(withTarget(99))).toThrow('which is not in the config');
         expect(() => ConfigSchema.parse(withTarget(1))).toThrow('cannot place its results into itself');
-        const rejected = ConfigSchema.parse({...config, machines: config.machines.map(machine => machine.id === 2 ? {...machine, recipe: 'iron-plate'} : machine)}) as Config;
+        const rejected = ConfigSchema.parse({...config, machines: config.machines.map(machine => machine.id === 2 ? {...machine, recipe: { name: 'iron-plate', quality: "normal" }} : machine)}) as Config;
         expect(() => assertOutputTransferGenerationSupported(rejected)).toThrow('takes none');
     });
     it('refuses a target that needs several of the results until their demands can be planned together', () => {
         const config = cell();
-        config.machines[1] = {...config.machines[1], recipe: 'processing-unit'};
+        config.machines[1] = {...config.machines[1], recipe: { name: 'processing-unit', quality: 'normal' as const }};
         expect(() => ConfigSchema.parse(config)).not.toThrow();
         expect(() => assertOutputTransferGenerationSupported(config)).toThrow('takes more than one of those results');
     });
@@ -104,7 +104,7 @@ describe('a recycler placing results into a machine', () => {
     it('keeps zero-accepted placement idle while real inserters remove every result and resume after a full chest', () => {
         // A simulator conservation check, not a claim that this layout can be planned or is verified in the game.
         const config = cell();
-        config.machines[1] = {...config.machines[1], recipe: 'iron-plate', prototype: 'electric-furnace', productivity: 0};
+        config.machines[1] = {...config.machines[1], recipe: { name: 'iron-plate', quality: 'normal' as const }, prototype: 'electric-furnace', productivity: 0};
         config.chests!.push({id: 4, type: 'car', slot_filters: Array.from({length: 80}, (_, index) =>
             index === 0 ? {slot: 1, item: itemRef('electronic-circuit')} : index === 1 ? {slot: 2, item: itemRef('advanced-circuit')} : {slot: index + 1, blocked: true})});
         config.inserters = [config.inserters[0],
@@ -135,7 +135,7 @@ describe('a recycler placing results into a machine', () => {
         expect(resumed().crafts).toBeGreaterThan(source().crafts);
     });
     it('conserves both correlated results in the simulator when one target consumes both, while planning stays refused', () => {
-        const config = cell(); config.machines[1] = {...config.machines[1], recipe: 'processing-unit'};
+        const config = cell(); config.machines[1] = {...config.machines[1], recipe: { name: 'processing-unit', quality: 'normal' as const }};
         config.inserters = [config.inserters[0]];
         expect(() => assertOutputTransferGenerationSupported(config)).toThrow('takes more than one');
         const [placer, sink] = createEntityRegistryFromConfig(config).getAll().filter(Entity.isMachine);

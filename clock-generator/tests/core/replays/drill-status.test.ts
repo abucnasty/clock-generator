@@ -21,7 +21,7 @@ const DRILL = "drill:1", CHEST = "chest:1";
 function configOf(entity: string, target: "chest" | "machine") {
     return {
         setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 }, belts: [], inserters: [],
-        machines: [{ id: 1, recipe: "iron-plate", crafting_speed: 1, productivity: 0, prototype: "electric-furnace" }],
+        machines: [{ id: 1, recipe: { name: "iron-plate", quality: 'normal' as const }, crafting_speed: 1, productivity: 0, prototype: "electric-furnace" }],
         drills: { configs: [{ id: 1, type: entity, mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 0, productivity: 0, target: { type: target, id: 1 } }] },
         chests: target === "chest" ? [{ id: 1, type: "buffer-chest", storage_size: 48, item_filter: { name: "iron-ore", quality: "normal" } }] : [],
     };

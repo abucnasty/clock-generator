@@ -218,7 +218,7 @@ function SvgIcon({ name, recipe = false, x, y, size, fallback = null }: {
 }) {
     const [failedPath, setFailedPath] = useState<string | null>(null);
     const iconPath = name === undefined ? null : factorioIconPath(name, recipe);
-    const quality = !recipe && isItemRef(name) && name.quality !== 'normal' ? name.quality : undefined;
+    const quality = isItemRef(name) && name.quality !== 'normal' ? name.quality : undefined;
     if (iconPath === null || failedPath === iconPath) return <>
         {fallback}
         {quality !== undefined && <WithQuality quality={quality} size={size} svgPosition={{ x, y }}>{null}</WithQuality>}
@@ -241,7 +241,7 @@ function SvgIcon({ name, recipe = false, x, y, size, fallback = null }: {
 
 function BoxLabel({ box, name }: { box: LayoutBox; name: BoxName }) {
     const { plainItemLabel } = useGameNames();
-    const detail = isItemRef(name.icon) ? plainItemLabel(name.icon) : name.detail;
+    const detail = !name.recipe && isItemRef(name.icon) ? plainItemLabel(name.icon) : name.detail;
     // a marker has no box of its own: its label is one tile around it
     const small = box.freeFacing || box.unsized;
     const span = small ? 1 : box.width, spanHeight = small ? 1 : box.height;
@@ -441,7 +441,7 @@ function LayoutPictureComponent({ docked, layout, marks, names, tints, outline =
             {layout.boxes.map(box => {
                 const key = `${box.kind}:${box.id}`;
                 const name: BoxName = names.get(key) ?? { title: entityLabel(box.kind, box.id), id: box.id, icon: box.name };
-                const item = isItemRef(name.icon) ? itemLabel(name.icon) : undefined;
+                const item = !name.recipe && isItemRef(name.icon) ? itemLabel(name.icon) : undefined;
                 const detail = item ?? name.detail;
                 const described = item ? [item, description].filter(Boolean).join('. ') : description;
                 return (

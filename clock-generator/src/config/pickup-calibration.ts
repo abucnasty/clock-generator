@@ -46,7 +46,7 @@ function sinkTakes(config: Config, inserter: InserterConfig, item: ItemRef): boo
     if (sink.type === "machine") {
         const machine = config.machines.find(it => it.id === sink.id);
         if (machine === undefined) return false;
-        return recipeForItemTransfers(machine).ingredients.some(it => sameItem(it.name, item))
+        return recipeForItemTransfers(machine.recipe).ingredients.some(it => sameItem(it.name, item))
             || sameItem(machineFuelOf(machine, config), item);
     }
     if (sink.type === "chest") {

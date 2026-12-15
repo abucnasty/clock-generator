@@ -27,7 +27,7 @@ export function overHoodClockConfig(variant: OverHoodClockCase): Config {
     const lane_end = {kind: variant.backed ? "dead_end" : "infinite"};
     return ConfigSchema.parse({
         setpoint: {item: itemRef(product), items_per_second: 6, copies: 1},
-        machines: [{id: 1, prototype: product === "iron-gear-wheel" ? "assembling-machine-3" : "electromagnetic-plant", recipe: product, crafting_speed: 70.765625, productivity: 0}],
+        machines: [{id: 1, prototype: product === "iron-gear-wheel" ? "assembling-machine-3" : "electromagnetic-plant", recipe: { name: product, quality: 'normal' as const }, crafting_speed: 70.765625, productivity: 0}],
         inserters: [
             {id: 1, source: {type: "machine", id: 1}, sink: {type: "belt", id: 1}, stack_size: 16},
             {id: 2, source: {type: "belt", id: 2, near_lane: variant.mirrored ? 2 : 1,

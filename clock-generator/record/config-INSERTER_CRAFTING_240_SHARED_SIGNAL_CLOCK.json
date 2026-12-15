@@ -3,7 +3,7 @@
   "job": "config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK",
   "group": "config",
   "name": "INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK",
-  "config_sha256": "4832163cd584e638dcf45335717d7dd83035edc49c1abae4ee0158ae0bbf657b",
+  "config_sha256": "4485d194dc9f4a86012c518aa6440ebb82ff6bdac0449e7c760b0455fdbd632a",
   "job_results_sha256": "3558b3e5778f29cee7e0e94502eb8a0f812a8ca2d13147edea8fd8aa2d2d35bd",
   "selected": "coordinated_sources",
   "selected_windows": {

@@ -12,7 +12,7 @@ const belt = beltRow(3, { strategy: 'export', lanes: [{ ingredient: { name: "iro
 const field = (name: string) => screen.getByRole('spinbutton', { name });
 
 it('keeps dialog machine edits within the draft whitelist and preserves numeric clear defaults', async () => {
-    const machine = machineRow(1, { recipe: 'iron-plate', productivity: 25, crafting_speed: 3, prototype: 'biochamber' });
+    const machine = machineRow(1, { recipe: { name: 'iron-plate', quality: 'normal' as const }, productivity: 25, crafting_speed: 3, prototype: 'biochamber' });
     const onChange = vi.fn();
     const { user, unmount } = show(<MachineSettingsFields machine={machine} dialog onChange={onChange} onPatch={vi.fn()} />);
     expect(screen.queryByRole('spinbutton', { name: 'Energy Consumption (%)' })).toBeNull();

@@ -17,7 +17,7 @@ import { COPIES_DECIMAL_ERROR, isShortDecimalCopies } from "./copies-value";
 import { reasonString } from "./setpoint-refusal";
 import { refusalOfFluidSetpoint, refusalOfSetpoint, unsupportedFluidRefusalOf } from "./setpoint-check";
 import { FactorioDataService } from "../data/factorio-data-service";
-import { ITEM_QUALITIES, itemRef, ItemSet, sameItem, recipeItemQuality, type ItemQuality, type ItemRef } from "../data/item-ref";
+import { ITEM_QUALITIES, itemRef, ItemSet, sameItem, type ItemQuality, type ItemRef, type RecipeRef } from "../data/item-ref";
 import { machinePlacesResults } from "./machine-prototype";
 import { OutputBeltSchema, outputBeltProblems } from "./output-belt";
 import { OutputLinesSchema, outputLinesProblems } from "./output-lines";
@@ -36,7 +36,7 @@ function resultsTrappedInSilo(machine: MachineConfiguration, chest: RocketSiloCo
     const ingredients = new ItemSet(silo_recipe.ingredients.map(ingredient => itemRef(ingredient.name.name, chest.recipe_quality)));
     const recipe = FactorioDataService.findRecipe(machine.recipe);
     if (recipe === null) return []; // an unknown recipe is refused where recipes are read
-    const quality = recipeItemQuality(machine) ?? "normal";
+    const quality = machine.recipe.quality;
     return recipe.results.filter(result => result.type !== "fluid")
         .map(result => itemRef(result.name, quality)).filter(name => ingredients.has(name));
 }
@@ -64,14 +64,29 @@ export const ItemRefSchema: z.ZodType<ItemRef, { name: string; quality?: ItemQua
     quality: ItemQualitySchema.default("normal").describe("The quality of the item; \"normal\" when left out."),
 });
 
+export const RecipeRefSchema: z.ZodType<RecipeRef, { name: string; quality?: ItemQuality }> = z.strictObject({
+    name: z.string().min(1).regex(/^[^/]+$/, "Recipe name must not contain '/'.")
+        .describe("The prototype name of the recipe in the game data, for example \"iron-gear-wheel\". It cannot contain \"/\"."),
+    quality: ItemQualitySchema.default("normal").describe("The quality of the recipe; \"normal\" when left out."),
+});
+
 /**
  * A machine of the build. What it is is its `prototype`, whose game data gives the rule it is simulated under (a furnace
  * holds a stack of its product, a biochamber burns nutrients, any other crafting machine stops at its overload
  * multiplier; `entities/machine/machine-rule.ts`). That rule is internal: no config field names or sets it.
  */
-export const MachineConfigurationSchema = z.object({
+export const MachineConfigurationSchema = z.preprocess((input, ctx) => {
+    if (typeof input === "object" && input !== null) {
+        for (const key of ["recipe_quality", "use_recipe_quality"]) {
+            if (Object.prototype.hasOwnProperty.call(input, key)) {
+                ctx.addIssue({ code: "custom", path: [key], message: "Set the quality in the machine's recipe." });
+            }
+        }
+    }
+    return input;
+}, z.object({
     id: z.number().int().positive().describe("The number that identifies the machine in the configuration."),
-    recipe: z.string().describe("The name of the recipe that the machine makes."),
+    recipe: RecipeRefSchema.describe("The recipe and quality that the machine makes."),
     productivity: z.number().min(0).describe("The productivity bonus of the machine, in percent."),
     crafting_speed: z.number().positive().describe("The crafting speed of the machine, with its modules and beacons."),
     energy_consumption_bonus: z.number().min(-80).optional().describe("The change in energy consumption of the machine from modules and beacons, in percent."),
@@ -89,8 +104,6 @@ export const MachineConfigurationSchema = z.object({
      * simulates. Sidecar 0.12.0 exports it.
      */
     quality: MachineQualitySchema.optional().describe("The quality of the machine, for labels only: the crafting speed already includes it."),
-    recipe_quality: MachineQualitySchema.optional().describe("The quality of the recipe. It changes the recipe's items only when use_recipe_quality is true."),
-    use_recipe_quality: z.boolean().optional().describe("Whether the recipe's item ingredients and products use the recipe quality. The default is false."),
     /** Where the machine stands (MapPositionSchema). Sidecar 0.12.0 exports it. */
     position: MapPositionSchema.optional().describe("Where the machine is in the game, in tiles, from the blueprint."),
     direction: DirectionSchema.optional().describe("The direction the machine faces in the blueprint (0 north, 4 east, 8 south, 12 west)."),
@@ -110,7 +123,7 @@ export const MachineConfigurationSchema = z.object({
     })], { error: issue => (issue.input as { type?: unknown } | undefined)?.type === "belt"
         ? "Machines that place their results, including recyclers, cannot target a belt." : undefined
     }).optional().describe("The machine or chest into which a machine that puts its own results, such as a recycler, puts them."),
-});
+}));
 
 export type MachineConfiguration = z.infer<typeof MachineConfigurationSchema>;
 
@@ -1015,7 +1028,7 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
     // or of a recipe that has no item result, is refused with the code and its data (the page words it)
     if (FactorioDataService.isAvailable() && config.setpoint !== undefined) {
         const { item, counts } = config.setpoint;
-        const recipes = config.machines.map(machine => machine.recipe);
+        const recipes = config.machines.map(machine => machine.recipe.name);
         const fluid = FactorioDataService.isFluid(item.name);
         if (fluid && item.quality !== "normal") {
             context.addIssue({ code: "custom", path: ["setpoint", "item"],

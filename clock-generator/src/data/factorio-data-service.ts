@@ -3,7 +3,7 @@ import { MiningDrillType } from "../entities/drill/mining-drill";
 import assert from "../common/assert";
 import { hasGameWordsSource, setGameWords, type TextWords } from "../crafting/entity-name";
 import { isPlainBundledData } from "./bundled-data";
-import { isItemRef, itemLabel, itemLabelInError, itemRef, type ItemRef } from "./item-ref";
+import { isItemRef, itemLabel, itemLabelInError, itemRef, recipeLabel, recipeLabelInError, type ItemRef, type RecipeRef } from "./item-ref";
 
 export type EnrichedIngredient = Ingredient<ItemRef> & {
     item: Item;
@@ -164,16 +164,17 @@ export class FactorioDataService {
     public static readonly DEFAULT_ENERGY_REQUIRED = 0.5
 
     /** The recipe of that name as the data holds it; null when there is none (own keys only) */
-    public static findRecipe(recipeName: string): Recipe | null {
+    public static findRecipe(recipe: string | RecipeRef): Recipe | null {
+        const recipeName = isRecipeName(recipe) ? recipe : recipe.name;
         const recipes = this.getData().recipe;
         return Object.prototype.hasOwnProperty.call(recipes, recipeName) ? recipes[recipeName] : null;
     }
 
-    public static findRecipeOrThrow(recipeName: string): EnrichedRecipe {
-        const recipe = this.getData().recipe[recipeName]
-
-        if (!recipe) {
-            throw new Error(`Recipe ${recipeName} was not found`)
+    public static findRecipeOrThrow(ref: string | RecipeRef): EnrichedRecipe {
+        const recipe = this.findRecipe(ref);
+        if (recipe === null) {
+            const label = this.recipeErrorLabel(isRecipeName(ref) ? { name: ref, quality: "normal" } : ref);
+            throw new Error(`${label} is not in the game data`);
         }
 
         const ingredients = Array.isArray(recipe.ingredients) ? recipe.ingredients : []
@@ -353,6 +354,12 @@ export class FactorioDataService {
         return itemLabelInError(item, name => Object.prototype.hasOwnProperty.call(names, name) ? names[name] : name);
     }
 
+    public static recipeErrorLabel(recipe: RecipeRef): string {
+        const names = this.getData().names;
+        return recipeLabelInError(recipe, id => [names?.recipe, names?.item]
+            .find(group => group && Object.prototype.hasOwnProperty.call(group, id))?.[id] ?? id);
+    }
+
     public static prototypeDisplayName(id: string): string {
         const names = this.getData().names?.item ?? {};
         return Object.prototype.hasOwnProperty.call(names, id) ? names[id] : displayNameOfId(id);
@@ -375,7 +382,8 @@ export class FactorioDataService {
     }
 
     /** The game's English name of a recipe id, else of the item of that id, else as `itemDisplayName` makes it */
-    public static recipeDisplayName(id: string): string {
+    public static recipeDisplayName(id: string | RecipeRef): string {
+        if (!isRecipeName(id)) return recipeLabel(id, name => this.recipeDisplayName(name));
         const names = this.getData().names?.recipe ?? {};
         return Object.prototype.hasOwnProperty.call(names, id) ? names[id] : this.prototypeDisplayName(id);
     }
@@ -384,7 +392,7 @@ export class FactorioDataService {
      * A recipe's game name for the middle of a sentence, its first letter lower case: "automation science pack" for
      * "automation-science-pack", "rocket fuel from jelly" for "rocket-fuel-from-jelly"
      */
-    public static recipeNameInSentence(id: string): string {
+    public static recipeNameInSentence(id: string | RecipeRef): string {
         return inSentence(this.recipeDisplayName(id));
     }
 
@@ -440,6 +448,10 @@ export class FactorioDataService {
     static {
         setGameWords(this.wordsFromData);
     }
+}
+
+function isRecipeName(value: unknown): value is string {
+    return typeof value === "string";
 }
 
 function inSentence(name: string): string {

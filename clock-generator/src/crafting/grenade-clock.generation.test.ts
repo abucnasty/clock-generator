@@ -46,7 +46,7 @@ async function threeAssemblerGrenade() {
     return {
         ...config,
         setpoint: {item: config.setpoint.item, items_per_second: 28.98, copies: 1},
-        machines: config.machines.filter(it => it.id !== 5).map(it => it.recipe === "grenade" ? {...it, crafting_speed: 79.358762} : it),
+        machines: config.machines.filter(it => it.id !== 5).map(it => it.recipe.name === "grenade" ? {...it, crafting_speed: 79.358762} : it),
         inserters: config.inserters.filter(it => it.id !== 5 && it.id !== 8),
         drills: {...config.drills!, configs: config.drills!.configs.filter(it => it.id !== 4)},
         // from the cold start: from the backpressure start the casting foundry starts full and the build stops 200 ticks after the cut

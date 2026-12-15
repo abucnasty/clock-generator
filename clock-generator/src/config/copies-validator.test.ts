@@ -5,12 +5,12 @@ import { findRepeatedUnits, validateCopies } from './copies-validator';
 import { planRepeatedUnitConversion } from './repeated-unit-conversion';
 import { parseConfig } from './loader';
 import { Config } from './schema';
-import { itemRef } from '../data/item-ref';
+import { itemRef, recipeRef } from '../data/item-ref';
 
 type Machine = Config['machines'][number];
 type Inserter = Config['inserters'][number];
 
-const machine = (id: number, recipe: string): Machine => ({ id, recipe, productivity: 0, crafting_speed: 1 });
+const machine = (id: number, recipe: string): Machine => ({ id, recipe: { name: recipe, quality: 'normal' as const }, productivity: 0, crafting_speed: 1 });
 
 // an input belt carries its item on lane 1 only; an output belt with no drop spots takes drops on both lanes
 const INPUTS = new Set(['iron-plate', 'copper-plate', 'coal']);
@@ -42,6 +42,16 @@ const pair = (first: number, second: number) => [
 ];
 
 describe('validateCopies', () => {
+    it('keeps otherwise identical units at different recipe qualities apart', () => {
+        const normal = machine(1, 'iron-gear-wheel');
+        const uncommon = { ...machine(2, 'iron-gear-wheel'), recipe: recipeRef('iron-gear-wheel', 'uncommon') };
+        const build = config({ machines: [normal, uncommon] });
+
+        expect(findRepeatedUnits(build)).toMatchObject({ gcd: 1, copies: [] });
+        build.machines[1] = { ...uncommon, recipe: normal.recipe };
+        expect(findRepeatedUnits(build)).toMatchObject({ gcd: 2, copies: [{ machine_ids: [1] }, { machine_ids: [2] }] });
+    });
+
     it('distinguishes filters of opposite modes and keeps equivalent lists together', () => {
         const first = { ...intoMachine(1, 1), filters: [{ name: "iron-plate", quality: "normal" as const }] };
         const second = { ...intoMachine(1, 2), filters: [{ name: "iron-plate", quality: "normal" as const }], filter_mode: 'blacklist' as const };

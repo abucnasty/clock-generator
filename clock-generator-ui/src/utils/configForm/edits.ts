@@ -138,7 +138,7 @@ export function addMachine(prev: ConfigFormData): ConfigFormData {
             {
                 id: nextId(prev, 'machines'),
                 _uuid: crypto.randomUUID(),
-                recipe: '',
+                recipe: null,
                 productivity: 0,
                 crafting_speed: 1,
                 // every entity in the game has a quality, Normal unless built otherwise
@@ -148,11 +148,11 @@ export function addMachine(prev: ConfigFormData): ConfigFormData {
     };
 }
 
-export function updateMachine(
+export function updateMachine<Field extends keyof MachineFormData>(
     prev: ConfigFormData,
     index: number,
-    field: keyof MachineFormData,
-    value: string | number,
+    field: Field,
+    value: MachineFormData[Field],
 ): ConfigFormData {
     return {
         ...prev,

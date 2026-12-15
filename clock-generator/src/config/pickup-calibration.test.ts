@@ -14,7 +14,7 @@ const withEmptyLane = (lanes: { ingredient: ItemRef | null; stack_size: number }
 /** A gear assembler fed from a belt by inserter 1, emptied into a chest by inserter 2 */
 const gears = (fields: { lanes?: { ingredient: ItemRef | null; stack_size: number }[]; feeder?: object; output?: object } = {}): Config => ConfigSchema.parse({
     setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-    machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
+    machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
     inserters: [
         { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, ...fields.feeder },
         { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, ...fields.output },
@@ -52,7 +52,7 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
         const barrels = ConfigSchema.parse({
             ...gears(),
             setpoint: { item: fixtureItem('barrel'), items_per_second: 1, copies: 1 },
-            machines: [{ id: 1, recipe: "empty-water-barrel", crafting_speed: 1, productivity: 0 }],
+            machines: [{ id: 1, recipe: { name: "empty-water-barrel", quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
             belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "water-barrel", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
         });
         const [pickup] = uncalibratedBeltPickups(barrels);
@@ -87,7 +87,7 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
     it("include a burner machine's fuel taken off a belt", () => {
         const fuel = ConfigSchema.parse({
             setpoint: { item: fixtureItem('yumako-mash'), items_per_second: 1, copies: 1 },
-            machines: [{ id: 1, prototype: "biochamber", recipe: "yumako-processing", crafting_speed: 1, productivity: 0 }],
+            machines: [{ id: 1, prototype: "biochamber", recipe: { name: "yumako-processing", quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
             inserters: [
                 { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 } },
                 { id: 2, source: { type: "belt", id: 2 }, sink: { type: "machine", id: 1 } },
@@ -178,7 +178,7 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
 
     it("never throw on a half-made build: an unknown recipe or belt takes nothing", () => {
         const unknown_recipe = { ...gears({ lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 2 }] }) };
-        unknown_recipe.machines = [{ ...unknown_recipe.machines[0], recipe: "no-such-recipe" }];
+        unknown_recipe.machines = [{ ...unknown_recipe.machines[0], recipe: { name: "no-such-recipe", quality: 'normal' as const } }];
         expect(uncalibratedBeltPickups(unknown_recipe)).toEqual([]);
         const missing_belt = { ...gears({ lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 2 }] }) };
         missing_belt.belts = [];

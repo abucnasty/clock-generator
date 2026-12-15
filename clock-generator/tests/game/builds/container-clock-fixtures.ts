@@ -76,7 +76,7 @@ export function containerClockConfig(variant: ContainerClockCase): Config {
     const container = { ...variant.container, ...(slots && { slot_filters: slots.map(({ slot, item }) => ({ slot, item: itemRef(item) })) }) };
     return ConfigSchema.parse({
         setpoint: {item: itemRef(variant.recipe), items_per_second: CONTAINER_TARGET, copies: 1},
-        machines: [{id: 1, prototype: variant.recipe === "iron-gear-wheel" ? "assembling-machine-3" : "electromagnetic-plant", recipe: variant.recipe, crafting_speed: CONTAINER_CRAFTING_SPEED, productivity: 0}],
+        machines: [{id: 1, prototype: variant.recipe === "iron-gear-wheel" ? "assembling-machine-3" : "electromagnetic-plant", recipe: { name: variant.recipe, quality: "normal" }, crafting_speed: CONTAINER_CRAFTING_SPEED, productivity: 0}],
         inserters: [
             ...inputs.map((item, index) => ({id: 1 + index, source: {type: "chest", id: 10 + index}, sink: {type: "chest", id: 1},
                 stack_size: 16, filters: [itemRef(item)]})),
@@ -141,7 +141,7 @@ export function containerClockScaffold(variant: ContainerClockCase): string {
 /** The native build is the config's: one machine at its speed, the container between its supplies and the machine */
 export function assertContainerHardware(recording: Recording, config: Config, variant: ContainerClockCase): void {
     expect(recording.machines).toHaveLength(1);
-    expect(recording.config.machines).toMatchObject([{recipe: config.machines[0].recipe, crafting_speed: CONTAINER_CRAFTING_SPEED, productivity: 0}]);
+    expect(recording.config.machines).toMatchObject([{recipe: { name: config.machines[0].recipe, quality: 'normal' as const }, crafting_speed: CONTAINER_CRAFTING_SPEED, productivity: 0}]);
     const chests = (recording.config.chests ?? []) as {type: string; quality?: string; slot_filters?: unknown[]}[];
     const container = chests.filter(chest => chest.type === variant.container.type);
     expect(container).toHaveLength(1);

@@ -44,12 +44,12 @@ export function machineChoicePatch(prototype: string, row: Pick<MachineFormData,
 }
 
 /** The machine a row without one gets for its recipe: one that can make it, as the engine picks it; undefined when none can */
-export function machineForRecipeOf(recipe: string, data: CraftingMachineData): string | undefined {
-    return recipe === '' ? undefined : machineForRecipe(data.recipeCategories[recipe] ?? [], data.machines)?.name;
+export function machineForRecipeOf(recipe: MachineFormData['recipe'], data: CraftingMachineData): string | undefined {
+    return recipe === null ? undefined : machineForRecipe(data.recipeCategories[recipe.name] ?? [], data.machines)?.name;
 }
 
 /** A recipe chosen for a row: a row without a machine gets one that can make the recipe, picked for it */
-export function recipePatch(row: Pick<MachineFormData, 'prototype'>, recipe: string, data: CraftingMachineData): Partial<MachineFormData> {
+export function recipePatch(row: Pick<MachineFormData, 'prototype'>, recipe: MachineFormData['recipe'], data: CraftingMachineData): Partial<MachineFormData> {
     const picked = row.prototype === undefined ? machineForRecipeOf(recipe, data) : undefined;
     return { recipe, ...(picked !== undefined && { prototype: picked, _prototype_source: 'recipe' as const }) };
 }
@@ -140,9 +140,10 @@ function machinesThatMake(recipe: string, data: CraftingMachineData): CraftingMa
 export function recipeNotMadeText(row: Pick<MachineFormData, 'prototype' | 'recipe'>, data: CraftingMachineData,
     machineName: (id: string) => string, recipeName: (id: string) => string): string | undefined {
     const machine = craftingMachineOf(data, row.prototype);
-    const categories = data.recipeCategories[row.recipe];
+    if (row.recipe === null) return undefined;
+    const categories = data.recipeCategories[row.recipe.name];
     if (machine === undefined || categories === undefined || machineCanMake(machine, categories)) return undefined;
-    const can = machinesThatMake(row.recipe, data).map(it => nameInSentence(machineName(it.name)));
-    return `${machineName(machine.name)} can't craft ${nameInSentence(recipeName(row.recipe))}. `
+    const can = machinesThatMake(row.recipe.name, data).map(it => nameInSentence(machineName(it.name)));
+    return `${machineName(machine.name)} can't craft ${nameInSentence(recipeName(row.recipe.name))}. `
         + (can.length === 0 ? 'No machine of the game data can.' : `Machines that can: ${can.join(', ')}.`);
 }

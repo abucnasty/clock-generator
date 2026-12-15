@@ -17,7 +17,7 @@ describe("a car, a tank or a cargo wagon from its config", () => {
         expect(chest.getItemFilters()).toEqual([{ name: "iron-plate", quality: "normal" }]);
         const config = ConfigSchema.parse({
             setpoint: {item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1},
-            machines: [{id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0}],
+            machines: [{id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0}],
             belts: [], inserters: [], chests: [{type, id: 1, slot_filters}, {type: 'infinity-chest', id: 2,
                 item_filter: ['iron-plate','copper-plate'].map(name => ({item_name: itemRef(name), request_count: 100}))}],
         });

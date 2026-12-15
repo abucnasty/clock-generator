@@ -97,7 +97,7 @@ describe('rows of each kind', () => {
     it('appends each entity with its own ID, UUID and defaults', () => {
         const cases: { what: string; before: ConfigFormData; add: Edit; rows: Rows; added: object }[] = [
             { what: 'a machine of Normal quality', before: form(), add: edits.addMachine, rows: (c) => c.machines,
-                added: { id: 4, recipe: '', productivity: 0, crafting_speed: 1, quality: 'normal' } },
+                added: { id: 4, recipe: null, productivity: 0, crafting_speed: 1, quality: 'normal' } },
             { what: 'an inserter from machine 1 to belt 1', before: form(), add: edits.addInserter, rows: (c) => c.inserters,
                 added: { id: 4, source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1 } } },
             { what: 'a turbo belt with one empty lane', before: form(), add: edits.addBelt, rows: (c) => c.belts,
@@ -134,8 +134,8 @@ describe('rows of each kind', () => {
 
     it('merges row updates without changing other fields or rows', () => {
         const cases: { kind: string; edit: Edit; rows: Rows; expected: object[] }[] = [
-            { kind: 'machine', edit: (c) => edits.updateMachine(c, 1, 'recipe', 'copper-cable'), rows: (c) => c.machines,
-                expected: [{ recipe: '' }, { recipe: 'copper-cable' }, { recipe: '' }] },
+            { kind: 'machine', edit: (c) => edits.updateMachine(c, 1, 'recipe', { name: 'copper-cable', quality: 'normal' }), rows: (c) => c.machines,
+                expected: [{ recipe: null }, { recipe: { name: 'copper-cable', quality: 'normal' } }, { recipe: null }] },
             { kind: 'inserter', edit: (c) => edits.updateInserter(c, 2, { stack_size: 4, filters: [fixtureItem("iron-plate")] }), rows: (c) => c.inserters,
                 expected: [{ stack_size: 16 }, { stack_size: 16 }, { id: 3, stack_size: 4, filters: [fixtureItem("iron-plate")], source: { type: 'machine', id: 1 } }] },
             { kind: 'belt', edit: (c) => edits.updateBelt(c, 0, { type: 'transport-belt' }), rows: (c) => c.belts,

@@ -76,7 +76,7 @@ describe("a refusal hands over its opening and each problem as the message is ma
 describe("an S2 refusal of a recycler placing both its results into a wagon", () => {
     const config = ConfigSchema.parse({
         setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 0.1, copies: 1 },
-        machines: [{ id: 1, recipe: "processing-unit-recycling", prototype: "recycler", crafting_speed: 1,
+        machines: [{ id: 1, recipe: { name: "processing-unit-recycling", quality: 'normal' as const }, prototype: "recycler", crafting_speed: 1,
             productivity: 0, result_target: { type: "chest", id: 14 } }],
         belts: [],
         chests: [

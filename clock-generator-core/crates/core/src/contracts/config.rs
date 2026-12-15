@@ -1,6 +1,6 @@
 //! The configuration as supplied by the caller.
 use crate::contracts::output_lines::OutputLines;
-use crate::{ItemRef, Quality};
+use crate::{ItemRef, Quality, RecipeRef};
 use crate::serialization::OrderedJsonValue;
 use serde::{Deserialize, Deserializer, de};
 use serde_json::Value;
@@ -77,7 +77,7 @@ pub struct LaneEndConfig {
 #[serde(deny_unknown_fields)]
 pub struct MachineConfig {
     pub id: u64,
-    pub recipe: String,
+    pub recipe: RecipeRef,
     pub crafting_speed: f64,
     pub productivity: f64,
     pub prototype: Option<String>,
@@ -87,8 +87,6 @@ pub struct MachineConfig {
     pub energy_consumption_bonus: Option<f64>,
     // The supplied speed already includes machine quality.
     pub quality: Option<String>,
-    pub recipe_quality: Option<Quality>,
-    pub use_recipe_quality: Option<bool>,
     pub position: Option<Value>,
     pub direction: Option<u8>,
     pub mirror: Option<bool>,
