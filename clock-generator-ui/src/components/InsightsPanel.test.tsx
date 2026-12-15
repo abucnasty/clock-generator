@@ -10,7 +10,7 @@ import { InsightCard, InsightsPanel } from './InsightsPanel';
 
 it('shows one note when many waits on the output belts cost swings', async () => {
     const config = ConfigSchema.parse({
-        setpoint: { item: 'iron-plate', items_per_second: 1, copies: 6 },
+        setpoint: { item: { name: 'iron-plate', quality: 'normal' }, items_per_second: 1, copies: 6 },
         machines: [], inserters: [], belts: [], chests: [],
         output_lines: { fallbacks: [{ inserter: 1, copy: 1, entity: null, rule: 'graph-refused', reason: 'Unmapped drop' }] },
     });
