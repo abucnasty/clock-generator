@@ -44,8 +44,6 @@ interface FilterItemPickerProps {
     lockedNames?: readonly string[];
     /** Why no entry has a quality, where none has one (a drill's resource); the quality row stays at normal */
     noQuality?: string;
-    /** Mounts the picker inside its field, not at the end of the page, so that a surrounding popup keeps the focus inside it and the page outside that field stays readable to a screen reader */
-    disablePortal?: boolean;
 }
 
 interface PickerGroup { id: string; label: string; icon: string; items: string[]; /** The game's subgroups, one row each */ rows?: string[][] }
@@ -61,7 +59,7 @@ const WORDS = {
     machine: { title: 'Choose a machine', cancel: 'Cancel machine selection', search: 'Search machines', categories: 'Machine categories', none: 'No matching machines.', above: 'Choose a machine above' },
 } as const;
 
-export function FilterItemPicker({ anchor, label, initialItem, initialQuantity = 1, quantityLabel, minQuantity = 1, itemNames, priority, onClose: close, onApply, onClear, clearLabel = 'Clear slot', kind = 'item', searchOnlyIds = [], allowCustom = false, detailOf, allowFluids = false, lockedNames = [], noQuality, disablePortal = false }: FilterItemPickerProps) {
+export function FilterItemPicker({ anchor, label, initialItem, initialQuantity = 1, quantityLabel, minQuantity = 1, itemNames, priority, onClose: close, onApply, onClear, clearLabel = 'Clear slot', kind = 'item', searchOnlyIds = [], allowCustom = false, detailOf, allowFluids = false, lockedNames = [], noQuality }: FilterItemPickerProps) {
     const { itemLabel, recipeLabel } = useGameNames();
     const items = kind === 'item';
     const nameOf = kind === 'recipe' ? recipeLabel : itemLabel;
@@ -127,7 +125,7 @@ export function FilterItemPicker({ anchor, label, initialItem, initialQuantity =
     </Tooltip>;
     const lock = lockOf(item);
     return (
-        <Popover open anchorEl={anchor} onClose={close} transitionDuration={{ enter: 120, exit: 80 }} container={disablePortal ? anchor.parentElement : undefined}
+        <Popover open anchorEl={anchor} onClose={close} transitionDuration={{ enter: 120, exit: 80 }}
             anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} transformOrigin={{ vertical: 'top', horizontal: 'left' }}
             slotProps={{ paper: { role: 'dialog', 'aria-label': label, sx: { width: 420, maxWidth: 'calc(100vw - 24px)', maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto' } }, transition: { onEntered: () => {
                 selectedRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });

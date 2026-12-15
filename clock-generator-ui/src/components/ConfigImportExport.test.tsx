@@ -490,7 +490,7 @@ describe('a pasted blueprint', () => {
                 expect(releases).toHaveLength(first + 1);
                 const setpoint = within(within(dialog).getByRole('group', { name: 'Setpoint' }));
                 expect(setpoint.getByRole<HTMLInputElement>('button', { name: 'Setpoint item' }).value).toBe('');
-                await typeInto(user, setpoint.getByRole('textbox', { name: 'Items per second' }), '2');
+                await typeInto(user, setpoint.getByRole('textbox', { name: 'Items per Second' }), '2');
                 expect(releases).toHaveLength(first + 1);
                 await act(async () => { releases[first](); });
                 expect(releases).toHaveLength(first + 2);
@@ -781,7 +781,7 @@ describe('a pasted blueprint', () => {
             });
             assertBlocked();
             await user.click(within(sharing).getAllByRole<HTMLInputElement>('radio').find(radio => radio.value === 'per_copy')!);
-            const rate = within(dialog).getByRole('textbox', { name: 'Items per second' });
+            const rate = within(dialog).getByRole('textbox', { name: 'Items per Second' });
             await user.clear(rate);
             await user.type(rate, '0.75');
             await user.tab();
@@ -1175,7 +1175,7 @@ describe('a pasted blueprint', () => {
                 });
                 const { dialog, setpoint, user } = await openRepeat();
                 await pickItem(user, setpoint.getByRole('button', { name: 'Setpoint item' }), 'stone', /^stone$/i);
-                const rate = setpoint.getByRole('textbox', { name: 'Items per second' });
+                const rate = setpoint.getByRole('textbox', { name: 'Items per Second' });
                 fireEvent.change(rate, { target: { value: '4' } });
                 fireEvent.blur(rate);
                 const box = setpoint.getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' });
@@ -1455,7 +1455,7 @@ describe('a pasted blueprint', () => {
         const dialog = await dialogOpen();
         const item = within(dialog).getByRole<HTMLInputElement>('button', { name: 'Setpoint item' });
         expect(item.value).toBe('Stone');
-        expect(within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Items per second' }).value).toBe('3.75');
+        expect(within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' }).value).toBe('3.75');
         await pickItem(user, item, 'molten iron', /^Molten iron$/);
         const fluidRate = () => within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Fluid per Second' });
         await vi.waitFor(() => expect(fluidRate().value).toBe('93.75'));
@@ -1628,7 +1628,7 @@ describe('a pasted blueprint', () => {
         expect(within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Copies' }).value).toBe('2');
         expect.soft(dialog.querySelector('#paste-target-caption')?.textContent).toContain('0.1/s');
         expect.soft(dialog.querySelector('#paste-target-caption')?.textContent).not.toContain('The target needs');
-        const rate = within(dialog).getByRole('textbox', { name: 'Items per second' });
+        const rate = within(dialog).getByRole('textbox', { name: 'Items per Second' });
         fireEvent.change(rate, { target: { value: '0.12' } }); fireEvent.blur(rate);
         expect((await within(dialog).findByRole<HTMLInputElement>('radio', { name: 'Whole build: 2 machines' })).checked).toBe(true);
         expect(within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Copies' }).value).toBe('1');
@@ -2065,7 +2065,7 @@ describe('a pasted blueprint', () => {
         await changeProfileAndHold(dialog, user);
         const speeds = within(within(dialog).getByRole('group', { name: 'Machine values' })).getAllByRole('textbox', { name: /^Speed, / });
         await typeInto(user, speeds[0], '7.5');
-        const rate = within(within(dialog).getByRole('group', { name: 'Setpoint' })).getByRole('textbox', { name: 'Items per second' });
+        const rate = within(within(dialog).getByRole('group', { name: 'Setpoint' })).getByRole('textbox', { name: 'Items per Second' });
         await typeInto(user, rate, '37.5');
         // typing in the gap does not ask: the one answer that is out is the one that comes
         expect(heldAnswers.length).toBe(1);
@@ -2487,14 +2487,14 @@ describe('a pasted blueprint', () => {
                 await vi.waitFor(() => expect(apply().disabled).toBe(false));
                 const wholeItem = itemOf(dialog);
                 fill(within(within(dialog).getByRole('group', { name: 'Machine values' })).getByRole('textbox', { name: 'Speed, Machine 5' }), '7.5');
-                fill(setpointOf(dialog).getByRole('textbox', { name: 'Items per second' }), '3');
+                fill(setpointOf(dialog).getByRole('textbox', { name: 'Items per Second' }), '3');
                 pickPart(dialog, PART_1);
                 await within(dialog).findByText('Section 1 picked: 4 machines');
                 expect(itemOf(dialog)).toBe(wholeItem);
                 pickPart(dialog, PART_2);
                 await within(dialog).findByText('Section 2 picked: 3 machines');
                 expect(itemOf(dialog)).toBe(wholeItem);
-                expect(setpointOf(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Items per second' }).value).toBe('3');
+                expect(setpointOf(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' }).value).toBe('3');
                 // entity 100 is machine 5 of the whole paste; its typed speed is still on it
                 expect(within(within(dialog).getByRole('group', { name: 'Machine values' })).getByRole<HTMLInputElement>('textbox', { name: 'Speed, Machine 5' }).value).toBe('7.5');
                 await vi.waitFor(() => expect(apply().disabled).toBe(false));
@@ -3067,7 +3067,7 @@ describe('a pasted blueprint', () => {
                 const dialog = await dialogOpen();
                 const setpoint = rowOf(dialog);
                 expect(setpoint.getByRole<HTMLInputElement>('button', { name: 'Setpoint item' }).value).toMatch(/copper.cable/i);
-                const rate = setpoint.getByRole<HTMLInputElement>('textbox', { name: 'Items per second' }).value;
+                const rate = setpoint.getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' }).value;
                 expect(rate).toBe('3');
                 expect(rate).not.toBe('2.5');
                 expect(rate).not.toBe('4.5');
@@ -3090,7 +3090,7 @@ describe('a pasted blueprint', () => {
                 const dialog = await dialogOpen();
                 const setpoint = rowOf(dialog);
                 expect(setpoint.getByRole<HTMLInputElement>('button', { name: 'Setpoint item' }).value).toMatch(/copper.cable/i);
-                const rate = setpoint.getByRole('textbox', { name: 'Items per second' });
+                const rate = setpoint.getByRole('textbox', { name: 'Items per Second' });
                 fireEvent.change(rate, { target: { value: '2' } }); fireEvent.blur(rate);
                 await vi.waitFor(() => expect(askedItems()).toHaveLength(2));
                 expect(askedItems()).toEqual([A, B]);
@@ -3144,7 +3144,7 @@ describe('a pasted blueprint', () => {
                 it('shows an empty setpoint and uses the open build’s item for a Copies edit', async () => {
                     const { dialog, setpoint } = await pasteNoSuggestion();
                     expect(setpoint.getByRole<HTMLInputElement>('button', { name: 'Setpoint item' }).value).toBe('');
-                    expect(setpoint.getByRole<HTMLInputElement>('textbox', { name: 'Items per second' }).value).not.toBe('2.5');
+                    expect(setpoint.getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' }).value).not.toBe('2.5');
                     expect(dialog.querySelector('#paste-target-caption')).toBeNull();
                     expect(within(dialog).queryByRole('group', { name: 'Plan as' })).toBeNull();
                     expect(asked('repeated-unit-structure')).toEqual([]);
@@ -3184,7 +3184,7 @@ describe('a pasted blueprint', () => {
                     });
                 });
                 const itemOf = (dialog: HTMLElement) => rowOf(dialog).getByRole<HTMLInputElement>('button', { name: 'Setpoint item' }).value;
-                const rateOf = (dialog: HTMLElement) => rowOf(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Items per second' });
+                const rateOf = (dialog: HTMLElement) => rowOf(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' });
                 const captionOf = (dialog: HTMLElement) => dialog.querySelector('#paste-target-caption');
                 const settled = (dialog: HTMLElement) => vi.waitFor(() => expect(within(dialog).queryAllByText('Reading the blueprint again…')).toHaveLength(0));
                 /** Picks a section and waits until the dialog shows the engine's answer for it */

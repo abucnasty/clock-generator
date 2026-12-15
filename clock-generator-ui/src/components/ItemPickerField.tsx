@@ -29,8 +29,6 @@ interface FieldProps {
     icon?: ReactNode;
     /** A line under the chosen entry's name in the picker */
     detailOf?: (id: string) => string | undefined;
-    /** Keeps the picker in the place of the field, inside a popup that holds the focus */
-    disablePortal?: boolean;
 }
 
 /** An item with its quality: the item+quality picker */
@@ -62,7 +60,7 @@ interface NameFieldProps extends FieldProps {
 
 /** An inline field that opens the shared category picker: an item with its quality, a recipe or a machine. */
 export function ItemPickerField(props: ItemFieldProps | NameFieldProps) {
-    const { label, inputAriaLabel, options, readOnly = false, placeholder, inputId, required, errorText, sx, size = 'small', iconOnly = false, icon, detailOf, disablePortal } = props;
+    const { label, inputAriaLabel, options, readOnly = false, placeholder, inputId, required, errorText, sx, size = 'small', iconOnly = false, icon, detailOf } = props;
     const generatedId = useId();
     const id = inputId ?? generatedId;
     const { itemLabel, recipeLabel } = useGameNames();
@@ -101,7 +99,7 @@ export function ItemPickerField(props: ItemFieldProps | NameFieldProps) {
     return <>
         {iconOnly && value ? <Tooltip title={shown} placement="top"><Box sx={{ minWidth: 0 }}>{field}</Box></Tooltip> : field}
         {anchor && <FilterItemPicker anchor={anchor} label={`${choose} for ${inputAriaLabel}`} kind={named?.kind ?? 'item'} allowCustom={named?.allowCustom}
-            initialItem={value} itemNames={offered} disablePortal={disablePortal}
+            initialItem={value} itemNames={offered}
             searchOnlyIds={named?.kind === 'recipe' ? named.searchOnlyIds ?? searchOnlyContext : undefined} detailOf={detailOf}
             allowFluids={itemProps?.allowFluids} priority={itemProps?.priority} lockedNames={itemProps?.lockedNames} noQuality={itemProps?.noQuality}
             clearLabel={named?.kind === 'recipe' ? 'Clear recipe' : 'Clear item'} onClose={close} onApply={item => { change(item); close(); }}

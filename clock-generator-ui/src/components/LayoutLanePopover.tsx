@@ -42,7 +42,7 @@ function LaneEditorRow({ beltId, lane, marked, editor }: { beltId: number; lane:
                         </IconButton>
                     ))}
                     <ItemPickerField label={ANOTHER_ITEM} inputAriaLabel={`${ANOTHER_ITEM} for lane ${lane.id}`} value={refOfKey(lane.item ?? '')} sx={{ width: 170 }}
-                        disablePortal clearable={false} options={[...new Set([...candidates, ...editor.itemNames])]}
+                        clearable={false} options={[...new Set([...candidates, ...editor.itemNames])]}
                         onChange={value => { if (value !== null) editor.onEdit(beltId, lane.id, keyOfRef(value)); }} />
                 </Box>
             )}

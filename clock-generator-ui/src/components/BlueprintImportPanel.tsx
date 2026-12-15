@@ -1,6 +1,7 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Checkbox, Chip, FormControl, IconButton, FormControlLabel, FormLabel, Radio, RadioGroup, Typography } from '@mui/material';
 import type { GroundInserter, ImportEntity, ImportInputs, ImportNote, ImportQuestion, ImportSpeed } from 'clock-generator/browser';
+import { rateText, type SetpointRate } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
 import {
     ANOTHER_ITEM, ANSWERED, duplicateNoteText, entitiesByNumber, entityName, FOUND_IN_BLUEPRINT, GROUPED_NOTE, leftOutRows, noteText, NOTES_HEADING, notReadText, numbersUsedText, outsideFeedText, PICK_AN_ITEM, PLEASE_CHECK, productivityText, questionText,
@@ -24,6 +25,7 @@ import { partTintsOf } from '../utils/partTints';
 import { entityAtPicture, outlineToWhole, pictureKeyOf, toWholeRow } from '../utils/selectionIds';
 import { LayoutView } from './LayoutView';
 import { NumberField } from './NumberField';
+import { SetpointRateField } from './SetpointRateField';
 import { ResearchProfileSelect } from './ResearchProfileSelect';
 
 /** A value of a machine the user typed over in the dialog, by the machine's entity number in the blueprint */
@@ -215,15 +217,30 @@ interface BlueprintSetpointRowProps {
 }
 
 /** The one setpoint row of the confirm dialog of a pasted blueprint: its checkbox and the item, rate and copies it would write, which can be typed over */
+/**
+ * The setpoint's rate in the paste dialog: the Setpoint panel's field (2, 2.5 or 16/7, the fraction kept exactly). What is
+ * typed stays here until it is committed, so the paste is read again once per rate, not for each key
+ */
+function PasteRateField({ setpoint, fluid, onSetpointChange }: { setpoint: TargetValues; fluid: boolean; onSetpointChange: (setpoint: TargetValues) => void }) {
+    const id = useId();
+    const held = rateText(setpoint.items_per_second);
+    // the rate typed over the held one; it lapses when the held rate changes
+    const [typed, setTyped] = useState<{ over: string; rate: SetpointRate } | null>(null);
+    const shown = typed?.over === held ? typed.rate : setpoint.items_per_second;
+    return <Box sx={{ width: 150 }}>
+        <SetpointRateField id={`paste-rate-${id}`} value={shown} copies={setpoint.copies} capacity_problem={null} fluid={fluid}
+            onChange={rate => setTyped({ over: held, rate })}
+            onCommit={rate => { if (rate !== 0 && rateText(rate) !== held) onSetpointChange({ ...setpoint, items_per_second: rate }); }} />
+    </Box>;
+}
+
 export function BlueprintSetpointRow({ setpoint, onSetpointChange, itemNames, checked, fluid = false, locked = false, copiesLocked = false, fixedItem = false, onToggle, describedBy }: BlueprintSetpointRowProps) {
     return <Box role="group" aria-label="Setpoint" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
         <FormControlLabel control={<Checkbox checked={checked && setpoint.item !== ''} onChange={onToggle} disabled={setpoint.item === '' || locked}
             slotProps={{ input: { 'aria-describedby': describedBy } }} />} label="Setpoint" sx={{ mr: 0 }} />
         {!fixedItem && <ItemPickerField label="Setpoint item" inputAriaLabel="Setpoint item" value={refOfKey(setpoint.item)} options={itemNames} allowFluids
             onChange={item => onSetpointChange({ ...setpoint, item: keyOfRef(item) })} sx={{ width: 240, minWidth: 200 }} />}
-        <NumberField label={fluid ? 'Fluid per Second' : 'Items per second'} size="small" min={0} sx={{ width: 120 }}
-            value={typeof setpoint.items_per_second === 'number' ? setpoint.items_per_second : setpoint.items_per_second.numerator / setpoint.items_per_second.denominator}
-            onValueCommitted={(value: number | null) => { if (value !== null && value > 0) onSetpointChange({ ...setpoint, items_per_second: value }); }} />
+        <PasteRateField setpoint={setpoint} fluid={fluid} onSetpointChange={onSetpointChange} />
         <NumberField label="Copies" size="small" min={1} step={1} sx={{ width: 96 }} value={setpoint.copies} disabled={copiesLocked}
             onValueCommitted={(value: number | null) => { if (value !== null && Number.isInteger(value) && value >= 1) onSetpointChange({ ...setpoint, copies: value }); }} />
     </Box>;

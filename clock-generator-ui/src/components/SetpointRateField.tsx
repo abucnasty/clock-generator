@@ -56,9 +56,13 @@ function readRate(text: string): ReadRate {
 }
 
 /** The draft stays in the field. The form holds its parsed value or its existing incomplete value, zero. */
-export function SetpointRateField({ value, copies, onChange, capacity_problem, fluid = false }: {
+export function SetpointRateField({ value, copies, onChange, onCommit, capacity_problem, fluid = false, id = ELEMENT_IDS.targetRate }: {
     value: SetpointRate; copies: number; onChange: (value: SetpointRate) => void; capacity_problem: string | null;
     fluid?: boolean;
+    /** The rate once it is committed (Enter, or leaving the field), for a form that asks the engine only then */
+    onCommit?: (value: SetpointRate) => void;
+    /** The field's element id: the Setpoint panel's by default, another for a second field on the page */
+    id?: string;
 }) {
     const [draft, setDraft] = useState<{ text: string; key: string; committed: boolean } | null>(null);
     const current = draft?.key === rateText(value) ? draft : null;
@@ -74,12 +78,13 @@ export function SetpointRateField({ value, copies, onChange, capacity_problem, f
         const rate = 'value' in result ? result.value : 0;
         setDraft({ key: rateText(rate), text: commit && typeof rate !== 'number' ? rateText(rate) : next, committed: commit });
         onChange(rate);
+        if (commit) onCommit?.(rate);
     };
     const label = fluid ? 'Fluid per Second' : 'Items per Second';
-    const problemId = `${ELEMENT_IDS.targetRate}-problem`;
+    const problemId = `${id}-problem`;
     const example = 'e.g. 2, 2.5 or 16/7';
     return <>
-        <TextField id={ELEMENT_IDS.targetRate} label={label} size="small" value={text} required
+        <TextField id={id} label={label} size="small" value={text} required
             error={Boolean(problem)} helperText={problem ? undefined : example} placeholder={example} sx={{ minWidth: 0 }}
             slotProps={{
                 formHelperText: { sx: VISUALLY_HIDDEN },

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { FactorioDataService, regionOrbitsOfConfig, type Config, type FoundOrbit } from 'clock-generator/browser';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
@@ -595,12 +595,12 @@ for (const direction of [0, 4, 8, 12]) {
             expect(group.querySelector('[data-lane-editor="2"]')?.textContent).toContain('iron-plate');
         });
 
-        it('opens the item picker of "Another item" inside the editor, so the focus stays in it, and calls back with the item key', async () => {
+        it('opens the item picker of "Another item" over the editor with the focus in it, and calls back with the item key', async () => {
             const onEdit = vi.fn();
             const { container, user } = draw(editor(new Map([[1, lanesOf(new Map([[tileKey(0.5, 0.5), 4]]))]]), onEdit), { selection: { kind: 'belt', id: 1 } });
             const group = within(container).getByRole('group', { name: 'Lanes of Belt 1' });
             await user.click(within(group).getByRole('button', { name: 'Another item for lane 1' }));
-            const picker = within(group).getByRole('dialog');
+            const picker = screen.getByRole('dialog', { name: 'Choose an item for Another item for lane 1' });
             expect(picker.contains(document.activeElement)).toBe(true);
             await user.click(within(picker).getByRole('radio', { name: 'Uncommon' }));
             await user.click(within(picker).getByRole('button', { name: 'copper-plate' }));
