@@ -55,7 +55,7 @@ describe("a whole build of nine identical assemblers, clocked as given", () => {
         expect(made.result.simulation_duration.ticks).toBe(72);
         expect(made.assessment.wake_ups_per_minute).toBe(450);
         expect(judgeSharedLanes(nineOnLine(), made.result.clock_windows, 72, quiet).losses
-            .map(loss => `${loss.inserter_id} ${loss.item} ${loss.swings}/${loss.alone_swings}`))
+            .map(loss => `${loss.inserter_id} ${loss.item.name} ${loss.swings}/${loss.alone_swings}`))
             .toEqual(["3 copper-plate 214/245", "3 iron-gear-wheel 215/245"]);
     });
 

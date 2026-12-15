@@ -1,3 +1,4 @@
+import { itemRef } from "../data/item-ref";
 import { expect, test, vi } from "vitest";
 import { ConfigPaths, ConfigSchema, loadConfigFromFile, type Config } from "../config";
 import { generateClockAlternatives, planClockAlternatives, runClockAlternativeTask, type ClockAlternative } from "./alternatives";
@@ -9,7 +10,7 @@ import { AS_BUILT_START_PHASES, disturbanceTrialOf, FULL_CHECK_START_PHASES, wit
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };
 
 function twin(arms: number[], items_per_second = 2, cable_hand = 6, output_hand = 16): Config {
-    const deadEnd = (ingredient: string) => ({ ingredient, stack_size: 4, lane_end: { kind: "dead_end" } });
+    const deadEnd = (name: string) => ({ ingredient: itemRef(name), stack_size: 4, lane_end: { kind: "dead_end" } });
     const belt = (id: number, item: string) => ({ id, type: "turbo-transport-belt", lanes: [deadEnd(item), deadEnd(item)] });
     const pickup = (id: number) => ({ type: "belt", id, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" });
     const chest = (id: number) => ({ type: "chest", id });
@@ -178,9 +179,9 @@ test("adds no repeats for a fluid target", () => {
         setpoint: { item: { name: "molten-iron", quality: "normal" }, items_per_second: 75, copies: 1 },
         machines: [{ id: 1, recipe: "iron-ore-melting", prototype: "foundry", crafting_speed: 4, productivity: 50 }],
         inserters: ["iron-ore", "calcite"].map((item, index) => ({ id: index + 1, prototype: "bulk-inserter", quality: "normal",
-            stack_size: index === 0 ? 5 : 1, source: { type: "chest", id: index + 1 }, sink: { type: "machine", id: 1 }, filters: [item] })),
+            stack_size: index === 0 ? 5 : 1, source: { type: "chest", id: index + 1 }, sink: { type: "machine", id: 1 }, filters: [itemRef(item)] })),
         chests: ["iron-ore", "calcite"].map((item, index) => ({ id: index + 1, type: "infinity-chest",
-            item_filter: [{ item_name: item, request_count: 50 }] })),
+            item_filter: [{ item_name: itemRef(item), request_count: 50 }] })),
         belts: [],
     });
     expect(planClockAlternatives(config, { logger: quiet }).tasks.filter(task => task.id.startsWith("lcm-"))).toEqual([]);
