@@ -1239,7 +1239,7 @@ describe('a pasted blueprint', () => {
             // the split is kept: the fraction was never committed against Whole build
             expect(split().checked).toBe(true);
             expect(whole().checked).toBe(false);
-            expect(lastBlueprintQuery().inputs.setpoint?.items_per_second).not.toEqual({ numerator: 6000000000000000, denominator: 6000000000000001 });
+            expect(JSON.stringify(lastBlueprintQuery().inputs)).not.toContain('6000000000000001');
             // the draft differs from the split's committed rate: Import stays off and says why
             expect(apply().disabled).toBe(true);
             expect(within(dialog).getAllByText("Correct the setpoint's rate.").length).toBeGreaterThan(0);

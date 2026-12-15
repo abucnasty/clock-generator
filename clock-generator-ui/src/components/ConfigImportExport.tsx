@@ -1318,7 +1318,7 @@ export function ConfigImportExport({
                                     }} itemNames={pasteSetpointItems} fluid={fluidSelected}
                                         checked={selectedSelections.target} locked={candidate !== undefined || productMode}
                                         copiesLocked={sectionCopies !== undefined && candidate !== undefined} fixedItem={productMode} onToggle={toggleBlueprintTarget}
-                                        onDraftProblem={setSetpointDraft}
+                                        onDraftProblem={setSetpointDraft} writesCopies={pendingImport.blueprint.setpoint.copies}
                                         describedBy={pendingImport.fill ? (!candidate && maximumTargetNote(pendingImport.fill.source) ? `${TARGET_CAPTION_ID} ${TARGET_MAXIMUM_ID}` : TARGET_CAPTION_ID) : undefined} />
                                     : pendingImport.fill && <FormControlLabel
                                         control={
