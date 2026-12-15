@@ -196,9 +196,9 @@ export function routeFlowEdges(nodes: Node[], edges: Edge[], measurements: FlowM
         const inserter = [byId.get(edge.source), byId.get(edge.target)].find(node => node?.type === 'inserterNode');
         const icons = inserter?.data.filterIcons;
         const outputItems = edge.data?.outputItems;
-        const labels = Array.isArray(outputItems) ? outputItems.flatMap((item: unknown) =>
+        const outputLabels = Array.isArray(outputItems) ? outputItems.flatMap((item: unknown) =>
             item !== null && typeof item === 'object' && 'label' in item && typeof item.label === 'string' ? [{ label: item.label }] : []) : [];
-        const card = labels.length ? outputLabelLayout(labels) : null;
+        const card = outputLabels.length ? outputLabelLayout(outputLabels) : null;
         const height = card?.height ?? 24 * Math.max(1, Math.min(3, Array.isArray(icons) ? icons.length : 1));
         const labelWidth = card?.width ?? 86;
         let placed = false;

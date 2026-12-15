@@ -1,4 +1,4 @@
-import { isItemRef, sameItem, type ItemRef } from 'clock-generator/light';
+import { isItemRef, sameItem } from 'clock-generator/light';
 import { canonicalRate, configFormatProblem, isRatePair, withConfigFormat, type ConfigFormatProblem } from 'clock-generator/light';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { ChestType } from 'clock-generator/light';
