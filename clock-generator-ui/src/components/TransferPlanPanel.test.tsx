@@ -6,7 +6,7 @@ import circuitExport from '../../../clock-generator/resources/config-samples/int
 import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installRunBackend, ConfigSchema, FactorioDataService, validateConfig, type SerializableTransferPlan } from 'clock-generator/browser';
-import { show } from '../test/fixtures';
+import { names, show } from '../test/fixtures';
 import { TransferPlanPanel } from './TransferPlanPanel';
 
 installBrowserSimulatorForTests(installRunBackend);
@@ -71,4 +71,17 @@ it('lists the swing plan of the circuit export build, whose export inserters fil
         ['InserterInserter 16', 'electronic-circuit', '2', 'Included'], ['', 'electronic-circuit', '2', 'Included'],
         ['InserterInserter 17', 'electronic-circuit', '2', 'Included'], ['', 'electronic-circuit', '2', 'Included'],
     ]);
+});
+
+it('shows the quality of each swing with a pip and reads it with the item name', () => {
+    const item = fixtureItem('iron-plate', 'rare');
+    const [entity] = transferPlan.entities;
+    const qualifiedPlan = { ...transferPlan, entities: [{
+        ...entity, item_transfers: [{ ...entity.item_transfers[0], item_name: item }],
+    }] };
+    show(<TransferPlanPanel transferPlan={qualifiedPlan} usedLcm={2} excludedIngredients={[]} onExcludeChange={() => {}} />,
+        { names: names({ 'iron-plate': 'Iron plate' }) });
+    const cell = screen.getByRole('cell', { name: /Rare iron plate/i });
+    expect(cell.querySelector('img[src$="/badge-rare.png"]')).not.toBeNull();
+    expect(within(cell).getByText('Iron plate').closest('[title]')?.getAttribute('title')).toMatch(/Rare iron plate/i);
 });

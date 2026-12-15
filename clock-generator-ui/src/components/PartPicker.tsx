@@ -8,7 +8,8 @@ import { regionColour } from '../utils/layoutColours';
 import { IMPORT_CAUSE_WORDS, PLEASE_CHECK, PRODUCT_UNAVAILABLE } from '../utils/blueprintPaste';
 import { pictureOf } from '../utils/questionLayoutFeed';
 import type { PastedBlueprint } from '../worker/types';
-import { FactorioIcon } from './FactorioIcon';
+import { GameName } from './GameName';
+import { ItemIcon } from './ItemIcon';
 import { LaneRateField } from './LaneFactFields';
 
 interface PartPickerProps {
@@ -45,13 +46,12 @@ function CutLane({ lane, itemAsked, answer, onAnswer }: {
     answer: string | ItemRef | null | undefined;
     onAnswer: (key: string, value: string) => void;
 }) {
-    const { itemLabel } = useGameNames();
     const typed = answer == null || isItemRef(answer) ? NaN : Number(answer);
     const stated = answer !== undefined && Number.isFinite(typed) && typed > 0;
     const shown = stated ? typed : lane.capacity;
     const blankLabel = lane.empty ? 'empty' : itemAsked ? 'its item is asked below' : 'item unknown';
     const item = lane.item === null ? <Typography variant="body2" color="text.secondary">{blankLabel}</Typography> : <>
-        <FactorioIcon name={lane.item} size={20} /><Typography variant="body2" sx={{ minWidth: 120 }}>{itemLabel(lane.item)}</Typography></>;
+        <ItemIcon item={lane.item} size={20} alt="" /><Typography variant="body2" sx={{ minWidth: 120 }}><GameName id={lane.item} withQualityPip /></Typography></>;
     return <Box data-cut-lane={lane.supply_key ?? `drops:${lane.line}:${lane.lane}`} sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
         <Typography variant="body2" sx={{ minWidth: 190 }}>{lane.role === 'takes' ? 'Takes from' : 'Drops on'} {laneText(lane)}</Typography>
         {item}

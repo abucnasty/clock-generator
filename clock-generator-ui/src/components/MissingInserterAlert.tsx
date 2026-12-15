@@ -1,4 +1,4 @@
-import { sameItem, type ItemRef } from "clock-generator/light";
+import { isItemRef, sameItem, type ItemRef } from 'clock-generator/light';
 import { Alert, AlertTitle, Box, Button, Menu, MenuItem, Stack, Typography } from '@mui/material';
 import { memo, useId, useMemo, useState } from 'react';
 import type { InserterCoverageIssue, InserterFixOption, OutputTransferSummary } from 'clock-generator/browser';
@@ -7,6 +7,7 @@ import { MachineIcon } from './MachineIcon';
 import { useGameNames } from '../hooks/useGameNames';
 import { chestLabel, entityLabel, nameInSentence } from '../utils/entityLabel';
 import { coverageIssueElementId } from '../utils/firstProblem';
+import { entitySelectorDetail } from '../utils/entitySelector';
 import { EntityBadge } from './EntityBadge';
 import { FactorioIcon } from './FactorioIcon';
 import { GameName } from './GameName';
@@ -92,7 +93,10 @@ const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, 
         const endpoint = endpointOf(repair);
         if (!endpoint) return repairLabel(repair);
         const machine = findOption(options, 'machine', repair.issue.machine_id);
-        const describe = (option: EntityOption) => `${option.label}${option.sublabel ? ` (${option.sublabel})` : ''}`;
+        const describe = (option: EntityOption) => {
+            const contents = entitySelectorDetail(option, itemLabel);
+            return contents ? `${option.label} (${contents})` : option.label;
+        };
         const own = machine ? describe(machine) : entityLabel('machine', repair.issue.machine_id);
         return input ? `Connect ${describe(endpoint)} to ${own}` : `Connect ${own} to ${describe(endpoint)}`;
     };
@@ -102,7 +106,7 @@ const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, 
             <Typography component="span" variant="body2" sx={{ flexShrink: 0 }}>Connect {input ? 'from' : 'to'}</Typography>
             <RouteBadge option={endpoint} />
             <ContentIcons option={endpoint} size={18} />
-            <Typography component="span" variant="body2" sx={{ textAlign: 'left', overflowWrap: 'anywhere' }}>{endpoint.sublabel ?? endpoint.label}</Typography>
+            <Typography component="span" variant="body2" sx={{ textAlign: 'left', overflowWrap: 'anywhere' }}>{entitySelectorDetail(endpoint, item => itemLabel(isItemRef(item) ? item.name : item)) ?? endpoint.label}</Typography>
         </Box> : repairLabel(repair);
     };
     const apply = (repair: Repair) => {
@@ -158,8 +162,8 @@ const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, 
 });
 
 export const MissingInserterAlert = memo(function MissingInserterAlert({ issues, machines = [], belts, chests, inserters, embedded = false, ...props }: Props) {
-    const { recipeLabel, itemLabel } = useGameNames();
-    const options = useMemo(() => entityOptionsOf(machines, belts ?? [], chests ?? [], { recipe: recipeLabel, item: itemLabel }, { inserters }), [machines, belts, chests, inserters, recipeLabel, itemLabel]);
+    const { recipeLabel } = useGameNames();
+    const options = useMemo(() => entityOptionsOf(machines, belts ?? [], chests ?? [], recipeLabel, { inserters }), [machines, belts, chests, inserters, recipeLabel]);
     const grouped = useMemo(() => {
         const groups = new Map<number, InserterCoverageIssue[]>();
         for (const issue of issues) {

@@ -2,7 +2,7 @@
 import { itemRef as fixtureItem } from 'clock-generator/light';
 import { screen, within, render } from '@testing-library/react';
 import { expect, it, vi, describe } from 'vitest';
-import { belt, infinityChest, inserter, machine, show, names } from '../test/fixtures';
+import { belt, bufferChest, infinityChest, inserter, machine, show, names } from '../test/fixtures';
 import type { InserterFormData } from '../utils/configForm/formData';
 import { describeEnableRule } from '../utils/enableRuleLabel';
 import { DROP_ROUTE_READ_ONLY, INSERTER_TIMING_ASSUMPTION } from '../utils/inserterMetadata';
@@ -346,4 +346,26 @@ describe("Stack size overrides", () => {
         await user.clear(number());
         expect(onChange).toHaveBeenCalledOnce();
     });
+});
+
+it('shows qualified belt and chest contents in the Source picker', async () => {
+    const ore = fixtureItem('copper-ore', 'uncommon');
+    const value = inserter(2, { source: { type: 'chest', id: 1 } });
+    const { user } = show(<InserterEditor value={value} label="Inserter 2" layout="stacked" machines={[]}
+        inserters={[value]} belts={[belt(1, { lanes: [{ ingredient: ore, stack_size: 1 }, { ingredient: ore, stack_size: 1 }] })]}
+        chests={[bufferChest(1, { item_filter: ore })]} itemNames={['copper-ore']} getRecipeInfo={() => null} onChange={() => {}} />,
+        { names: names({ 'copper-ore': 'Copper ore' }) });
+    const source = route('Source');
+    expect(source.value).toBe('Chest 1 - Copper ore');
+    await user.click(source);
+    const list = within(screen.getByRole('listbox'));
+    for (const [entity, text, count] of [['Belt 1', 'Copper ore · Copper ore', 2], ['Chest 1', 'Copper ore', 1]] as const) {
+        const option = list.getByRole('option', { name: new RegExp(entity + '.*Uncommon copper ore', 'i') });
+        const label = within(option).getByText(text);
+        expect(label.getAttribute('title')).toMatch(/Uncommon copper ore/i);
+        // Count only the content pips, apart from the two lanes drawn on the belt badge.
+        expect(label.parentElement?.querySelectorAll('img[src$="/badge-uncommon.png"]')).toHaveLength(count);
+    }
+    await user.type(source, 'uncommon');
+    expect(list.getAllByRole('option')).toHaveLength(2);
 });

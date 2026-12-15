@@ -1,16 +1,10 @@
 import type { ReactNode } from 'react';
-import { useGameNames } from '../hooks/useGameNames';
 import type { ItemRef } from 'clock-generator/light';
 import { FactorioIcon } from './FactorioIcon';
-import { WithQuality } from './QualityBadge';
 
-/**
- * An item's icon with the game's pip of its quality at the bottom left; no pip for normal quality. The picture says the
- * item with its quality ("Uncommon iron ore") unless `alt` is given.
- */
-export function ItemIcon({ item, size, alt, fallback }: { item: ItemRef; size: number; alt?: string; fallback?: ReactNode }) {
-    const { itemLabel } = useGameNames();
-    return <WithQuality quality={item.quality === 'normal' ? undefined : item.quality} size={size}>
-        <FactorioIcon name={item.name} size={size} alt={alt ?? itemLabel(item)} fallback={fallback} />
-    </WithQuality>;
+/** The item's icon with a pip for its quality, and the full item name as its alt text. */
+export function ItemIcon({ item, size, alt, titled, fallback }: {
+    item: ItemRef; size: number; alt?: string; titled?: boolean; fallback?: ReactNode;
+}) {
+    return <FactorioIcon name={item} size={size} alt={alt} titled={titled} fallback={fallback} withQuality />;
 }

@@ -9,7 +9,8 @@ import { isInfinityChest, type ChestFormData } from '../hooks/useConfigForm';
 import type { BeltBufferBuild } from '../utils/configForm/formData';
 import { entityLabel, entityLabelIn } from '../utils/entityLabel';
 import { formatNumberText, formatRateText } from '../utils/numberText';
-import { FactorioIcon } from './FactorioIcon';
+import { GameName } from './GameName';
+import { ItemIcon } from './ItemIcon';
 import { PanelSection } from './Panel';
 
 /** List rows disclose route detail on demand while the physical target and problems remain visible. */
@@ -61,9 +62,9 @@ export function OutputTransferPanel({ summary, chests, inserters = [], belts, fa
             {items.map((item, index) => {
                 const fact = outputFacts.find(output => sameItem(output.item_name, item));
                 return <Box key={index} role="group" aria-label={itemLabel(item)} sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, py: 0.75, borderTop: 1, borderColor: 'divider' }}>
-                    <FactorioIcon name={item} size={26} alt="" />
+                    <ItemIcon item={item} size={26} alt="" />
                     <Box sx={{ minWidth: 0 }}>
-                        <Typography variant="body2" sx={{ fontWeight: 600 }}>{itemLabel(item)}</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}><GameName id={item} withQualityPip /></Typography>
                         {fact && <Typography variant="caption" color="text.secondary" component="div">{fact.stochastic ? 'Expected ' : ''}{formatNumberText(fact.amount_per_craft)} per craft · {fact.stochastic ? 'Expected capacity' : 'Capacity'}: {formatRateText(fact.rate_per_second, { productKind: fact.product_kind })}</Typography>}
                         <Typography variant="body2" color="text.secondary">Output routes unavailable</Typography>
                     </Box>
@@ -100,9 +101,9 @@ export function OutputTransferPanel({ summary, chests, inserters = [], belts, fa
                         : result.direct === 'unknown' ? 'Output routes unavailable'
                             : 'Available to inserters';
             return <Box key={`${result.item_name.name}:${result.item_name.quality}`} role="group" aria-label={itemLabel(result.item_name)} sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, py: 0.75, borderTop: 1, borderColor: 'divider' }}>
-                <FactorioIcon name={result.item_name} size={26} alt="" />
+                <ItemIcon item={result.item_name} size={26} alt="" />
                 <Box sx={{ minWidth: 0, flex: 1 }}>
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{itemLabel(result.item_name)}</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}><GameName id={result.item_name} withQualityPip /></Typography>
                     {fact && <Typography variant="caption" color="text.secondary" component="div">
                         {fact.stochastic ? 'Expected ' : ''}{formatNumberText(fact.amount_per_craft)} per craft · {atTargetRate === undefined
                             ? `${fact.stochastic ? 'Expected capacity' : 'Capacity'}: ${formatRateText(fact.rate_per_second, { productKind: fact.product_kind })}`

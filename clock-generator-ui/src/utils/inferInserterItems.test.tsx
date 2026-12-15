@@ -2,7 +2,7 @@
 import { itemRef as fixtureItem } from "clock-generator/light";
 import { screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { isItemRef, itemRef, type ItemRef } from 'clock-generator/light';
+import { itemRef, type ItemRef } from 'clock-generator/light';
 import { type Config, ConfigSchema, importBlueprint, type FactorioData, type ImportBuild, type ImportInputs } from 'clock-generator/browser';
 import type { RecipeInfo } from '../hooks/useSimulationWorker';
 import { FilterSlotSelector } from '../components/FilterSlotSelector';
@@ -19,7 +19,6 @@ import allResearchJson from '../../../clock-generator/src/import/fixtures/parts/
 import type { CraftingMachineData } from '../worker/types';
 
 const items = (...names: string[]) => names.map(name => itemRef(name));
-const upper = (id: string | ItemRef) => (isItemRef(id) ? id.name : id).toUpperCase();
 
 const recipes: Record<string, RecipeInfo> = {
     'lithium': { ingredients: items('holmium-plate'), results: items('lithium') },
@@ -90,16 +89,16 @@ describe('automatic filters through containers', () => {
     it.each(['car', 'tank', 'cargo-wagon', 'rocket-silo'] as const)('follows incoming supply through an empty %s and shows it on its selector, without configured contents or filters', type => {
         const form = build(type);
         expect(inferInserterItems(form.inserters[1], form.machines, form.belts, form.chests, recipeInfo, form.inserters)).toEqual(items('lithium'));
-        const options = entityOptionsOf(form.machines, form.belts, form.chests, { item: upper, recipe: id => id },
+        const options = entityOptionsOf(form.machines, form.belts, form.chests, id => id,
             { inserters: form.inserters, getRecipeInfo: recipeInfo });
-        expect(findOption(options, 'chest', 1)).toMatchObject({ icon: type, sublabel: 'LITHIUM', ingredientIcons: items('lithium') });
+        expect(findOption(options, 'chest', 1)).toMatchObject({ icon: type, ingredientIcons: items('lithium') });
         expect(form.chests[0]).not.toHaveProperty('slot_filters');
         expect(form.chests[0]).not.toHaveProperty('contents');
     });
 
     it('updates selector indicators when incoming routes change, and says when no items are known', () => {
         const form = build('car');
-        const option = () => findOption(entityOptionsOf(form.machines, form.belts, form.chests, { item: id => isItemRef(id) ? id.name : id, recipe: id => id },
+        const option = () => findOption(entityOptionsOf(form.machines, form.belts, form.chests, id => id,
             { inserters: form.inserters, getRecipeInfo: recipeInfo }), 'chest', 1);
         expect(option()?.ingredientIcons).toEqual(items('lithium'));
         form.inserters[0].source = { type: 'belt', id: 1 };
@@ -206,10 +205,9 @@ describe('a container filled by drills', () => {
 
     it("shows the ore on the car's option, with or without the incoming routes, and not on another container", () => {
         const form = car(), drills = form.drills!.configs;
-        const labels = { item: upper, recipe: (id: string) => id };
         for (const context of [{ inserters: form.inserters, getRecipeInfo: smeltingInfo, drills }, { drills }]) {
-            const options = entityOptionsOf(form.machines, form.belts, form.chests, labels, context);
-            expect(findOption(options, 'chest', 1)).toMatchObject({ icon: 'car', sublabel: 'IRON-ORE', ingredientIcons: items('iron-ore') });
+            const options = entityOptionsOf(form.machines, form.belts, form.chests, id => id, context);
+            expect(findOption(options, 'chest', 1)).toMatchObject({ icon: 'car', ingredientIcons: items('iron-ore') });
             expect(findOption(options, 'chest', 2)).toMatchObject({ sublabel: 'No items inferred', ingredientIcons: undefined });
         }
     });

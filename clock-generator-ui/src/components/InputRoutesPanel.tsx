@@ -7,7 +7,8 @@ import { useGameNames } from '../hooks/useGameNames';
 import { sourceItemsOf } from '../utils/inferInserterItems';
 import type { ResultTargetBuild } from '../utils/resultTarget';
 import { entityLabel, entityLabelIn } from '../utils/entityLabel';
-import { FactorioIcon } from './FactorioIcon';
+import { GameName } from './GameName';
+import { ItemIcon } from './ItemIcon';
 
 interface InputRoutesPanelProps {
     machineId: number;
@@ -106,8 +107,8 @@ export function InputRoutesPanel({ machineId, build, getRecipeInfo, inputs, tran
         {inputs.length === 0 ? <Typography variant="body2" color="text.secondary">No known inputs</Typography> : inputs.map((item, index) => {
             const routes = rows.get(item) ?? [];
             return <Box key={index} role="group" aria-label={itemLabel(item)} sx={{ display: 'flex', gap: 1, py: 0.75, borderTop: 1, borderColor: 'divider' }}>
-                <FactorioIcon name={item} size={24} alt="" />
-                <Box sx={{ minWidth: 0 }}><Typography variant="body2" sx={{ fontWeight: 600 }}>{itemLabel(item)}</Typography>
+                <ItemIcon item={item} size={24} alt="" />
+                <Box sx={{ minWidth: 0 }}><Typography variant="body2" sx={{ fontWeight: 600 }}><GameName id={item} withQualityPip /></Typography>
                     {routes.length ? routes.map((route, index) => <Box key={`${route.label}-${route.inserterId ?? index}`} sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
                         <Typography variant="body2" color="text.secondary">{route.label}{route.label === 'From' ? ' ' : ': '}{route.detail}{route.inferred ? ' · configured' : ''}</Typography>
                         {route.inserterId !== undefined && onEditInserter && <Button size="small" sx={{ minHeight: 26, p: 0 }} onClick={() => onEditInserter(route.inserterId!)} aria-label={`Edit ${entityLabel('inserter', route.inserterId)}`}><ArrowForward sx={{ fontSize: 14, mr: 0.25 }} />{entityLabel('inserter', route.inserterId)}</Button>}

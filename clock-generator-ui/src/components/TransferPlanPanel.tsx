@@ -20,7 +20,7 @@ import { EnableControlMode, sameItem, type ItemRef } from 'clock-generator/light
 import { ENABLE_MODE_LABELS } from '../utils/enableRuleLabel';
 import { entityLabel } from '../utils/entityLabel';
 import { useGameNames } from '../hooks/useGameNames';
-import { FactorioIcon } from './FactorioIcon';
+import { ItemIcon } from './ItemIcon';
 import { GameName } from './GameName';
 import { ScrollX } from './ScrollX';
 import { SCROLL_REGION_NAMES } from '../utils/a11yLabels';
@@ -156,7 +156,7 @@ function TransferPlanPanelComponent({
                                         </TableCell>
                                         <TableCell>
                                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                                                <FactorioIcon name={transfer.item_name} size={18} alt="" />
+                                                <ItemIcon item={transfer.item_name} size={18} alt="" />
                                                 <Typography
                                                     variant="body2"
                                                     sx={{
@@ -164,7 +164,7 @@ function TransferPlanPanelComponent({
                                                         color: isExcluded ? 'text.secondary' : 'text.primary',
                                                     }}
                                                 >
-                                                    <GameName id={transfer.item_name} />
+                                                    <GameName id={transfer.item_name} withQualityPip />
                                                 </Typography>
                                             </Box>
                                         </TableCell>

@@ -1,4 +1,4 @@
-import type { ItemRef } from "clock-generator/light";
+import { isItemRef, type ItemRef } from "clock-generator/light";
 import { memo, useId, useState, type KeyboardEvent, type ReactNode, type Ref, type SVGProps } from 'react';
 import type { GroundInserter } from 'clock-generator/browser';
 import type { Layout, LayoutBeltTile, LayoutBox, LayoutInserter, LayoutNotClocked } from '../utils/layoutOf';
@@ -14,6 +14,7 @@ import { groundInserterLine } from '../utils/blueprintPaste';
 import { entityLabel } from '../utils/entityLabel';
 import { tileKey, type LaneEditorBelt } from '../utils/layoutLanes';
 import { factorioIconPath } from '../utils/factorioIcon';
+import { WithQuality } from './QualityBadge';
 import type { EntityClickType } from './ConfigFlowDiagram';
 
 /** The colours of the picture: it is drawn on its own dark ground, so they hold in either theme */
@@ -218,12 +219,13 @@ function SvgIcon({ name, recipe = false, x, y, size, fallback = null }: {
     const [failedPath, setFailedPath] = useState<string | null>(null);
     const iconPath = name === undefined ? null : factorioIconPath(name, recipe);
     if (iconPath === null || failedPath === iconPath) return <>{fallback}</>;
-    return (
+    const quality = !recipe && isItemRef(name) && name.quality !== 'normal' ? name.quality : undefined;
+    const sprite = (
         <image
             key={iconPath}
             href={iconPath}
-            x={x}
-            y={y}
+            x={quality === undefined ? x : 0}
+            y={quality === undefined ? y : 0}
             width={size}
             height={size}
             preserveAspectRatio="xMidYMid meet"
@@ -231,6 +233,7 @@ function SvgIcon({ name, recipe = false, x, y, size, fallback = null }: {
             onError={() => setFailedPath(iconPath)}
         />
     );
+    return quality === undefined ? sprite : <WithQuality quality={quality} size={size} svgPosition={{ x, y }}>{sprite}</WithQuality>;
 }
 
 function BoxLabel({ box, name }: { box: LayoutBox; name: BoxName }) {

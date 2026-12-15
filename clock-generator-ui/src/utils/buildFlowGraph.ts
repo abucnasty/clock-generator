@@ -193,11 +193,11 @@ function listText(items: ItemRef[] | undefined, label: (item: ItemRef) => string
 
 /** The game names the screen-reader labels say; the ids when no names are known */
 interface FlowLabels {
-    itemLabel: (item: ItemRef) => string;
+    itemLabel: (item: ItemRef | string) => string;
     recipeLabel: (id: string) => string;
 }
 
-const ID_LABELS: FlowLabels = { itemLabel: item => defaultItemLabel(item), recipeLabel: (id) => id };
+const ID_LABELS: FlowLabels = { itemLabel: item => isItemRef(item) ? defaultItemLabel(item) : item, recipeLabel: (id) => id };
 
 export function buildFlowGraph(
     machines: MachineFormData[],
@@ -261,7 +261,7 @@ export function buildFlowGraph(
         const id = flowNodeId('machine', machine.id);
         const recipe = getRecipeInfo?.(machine.recipe, machine);
         const outputNames = transferBySource.get(`machine:${machine.id}`)?.results.map(result => result.item_name) ?? recipe?.results ?? [];
-        const details = machineDetailLayout(outputNames.map(itemLabel), recipe?.ingredients.length ?? 5);
+        const details = machineDetailLayout(outputNames.map(item => itemLabel(item.name)), recipe?.ingredients.length ?? 5);
         const machineWidth = detailMode ? details.width : ENTITY_NODE_WIDTH;
         const machineHeight = Math.max(nodeHeight, detailMode ? details.height : ENTITY_NODE_HEIGHT, measurements[id]?.height ?? 0);
         const in_loop = loop_machine_ids.has(machine.id);
@@ -425,7 +425,7 @@ export function buildFlowGraph(
             if (result?.direct === 'accepted') {
                 const item = result.item_name;
                 edges.push({ ...edge, id: `output-transfer-drill-${drill.id}-${drill.target.type}-${drill.target.id}`, type: 'transfer',
-                    data: { outputItems: [{ name: item, label: itemLabel(item) }], description: `Drop: ${itemLabel(item)}` } });
+                    data: { outputItems: [{ name: item, label: itemLabel(item.name) }], description: `Drop: ${itemLabel(item)}` } });
             } else {
                 const labelText = transfer?.status === 'known' && result?.direct === 'rejected' ? 'No direct transfer' : 'Output routes unavailable';
                 edges.push({ ...edge, id: `output-transfer-drill-${labelText === 'No direct transfer' ? 'none' : 'unknown'}-${drill.id}-${drill.target.type}-${drill.target.id}`, type: 'transfer',
@@ -450,7 +450,7 @@ export function buildFlowGraph(
             } else if (directItems.length > 0) {
                 const items = [...new ItemSet(directItems)].sort(compareItems);
                 edges.push({ ...edge, id: `output-transfer-machine-${machine.id}-${machine.result_target.type}-${machine.result_target.id}`, type: 'transfer',
-                    data: { outputItems: items.map(name => ({ name, label: itemLabel(name) })), description: `Direct: ${items.map(itemLabel).join(', ')}` } });
+                    data: { outputItems: items.map(name => ({ name, label: itemLabel(name.name) })), description: `Direct: ${items.map(itemLabel).join(', ')}` } });
             } else if (transfer.mechanism === 'result-placement') {
                 const establishedZero = transfer.status === 'known' && transfer.results.length > 0
                     && transfer.results.every(result => result.direct === 'rejected');

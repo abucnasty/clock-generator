@@ -1,3 +1,4 @@
+import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { isItemRef } from 'clock-generator/light';
 import { Box, Button, Checkbox, FormControlLabel, LinearProgress, Typography } from '@mui/material';
 import { Pause, PlayArrow, SkipNext, SkipPrevious } from '@mui/icons-material';
@@ -20,6 +21,7 @@ import { useMeasuredFlowNodes } from '../hooks/useMeasuredFlowNodes';
 import { useGameNames } from '../hooks/useGameNames';
 import { formatNumberText } from '../utils/numberText';
 import { FactorioIcon } from './FactorioIcon';
+import { ItemIcon } from './ItemIcon';
 import { InserterChipIcon } from './NoteLine';
 import { FLOW_EDGE_TYPES } from '../utils/flowEdgeTypes';
 import { FlowNodeHandles } from './FlowNodeHandles';
@@ -53,6 +55,8 @@ function ReplayNode({ data }: NodeProps<Node<ReplayData>>) {
     const role = entity?.entityType === 'belt' ? 'blue' : entity?.entityType === 'chest' ? 'green' : 'orange';
     const color = ins ? tokens.control.border : tokens.role[role].main;
     const snapshot = data.snapshot;
+    const heldItem = snapshot.handItem;
+    const handLabel = (item: string) => `Holding ${number(snapshot.hand ?? 0)} ${nameInSentence(item)}`;
     const stateStyle = snapshot.state ? timelineStateStyle(snapshot.state) : null;
     const width = ins ? ins.enableChip ? INSERTER_NODE_CHIP_WIDTH : INSERTER_NODE_WIDTH : drill ? DRILL_NODE_WIDTH : ENTITY_NODE_WIDTH;
     if (compact) {
@@ -91,12 +95,18 @@ function ReplayNode({ data }: NodeProps<Node<ReplayData>>) {
                 '& img': { flexShrink: 0 },
                 '& .MuiTypography-root': { minWidth: 0, lineHeight: 1.25, display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2, overflow: 'hidden', overflowWrap: 'anywhere' },
             }}>
-                {ins ? <>{snapshot.handItem && <FactorioIcon name={snapshot.handItem} size={20} alt="" />}<Typography variant="caption" title={snapshot.hand ? `Holding ${number(snapshot.hand)} ${snapshot.handItem ? nameInSentence(itemLabel(snapshot.handItem)) : 'items'}` : undefined}>{snapshot.hand ? `Holding ${number(snapshot.hand)} ${snapshot.handItem ? nameInSentence(itemLabel(snapshot.handItem)) : 'items'}` : 'Empty hand'}</Typography></>
+                {ins ? <>{heldItem && <ItemIcon item={heldItem} size={20} alt="" />}
+                    <Typography variant="caption" title={snapshot.hand ? handLabel(heldItem ? itemLabel(heldItem) : 'items') : undefined}>
+                        {snapshot.hand && heldItem && heldItem.quality !== 'normal' ? <>
+                            <span aria-hidden>{handLabel(itemLabel(heldItem.name))}</span>
+                            <Box component="span" sx={VISUALLY_HIDDEN}>{handLabel(itemLabel(heldItem))}</Box>
+                        </> : snapshot.hand ? handLabel(heldItem ? itemLabel(heldItem) : 'items') : 'Empty hand'}
+                    </Typography></>
                     : snapshot.produced !== undefined ? <Typography variant="caption">{number(snapshot.produced)} made since tick 0</Typography>
                     : <Typography variant="caption">{snapshot.inventory.slice(0, 2).map(stock => `${isItemRef(stock.value) ? itemLabel(stock.value) : stock.value} ${stock.item ? itemLabel(stock.item) : stock.unit}`).join(' · ')}</Typography>}
             </Box>
             <Typography variant="caption" component="div" title={data.effects.map(effect => `${effect.kind}: ${number(effect.amount)} ${effect.item ? nameInSentence(itemLabel(effect.item)) : 'items'}`).join('; ')} sx={{ fontWeight: 700, lineHeight: 1.2, height: 18, display: 'flex', alignItems: 'start', overflow: 'hidden' }}>
-                {data.effects.length ? data.effects.slice(0, 2).map((effect, index) => <Box component="span" key={index} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, mr: 0.5 }}>{effect.item && <FactorioIcon name={effect.item} size={14} alt={itemLabel(effect.item)} />}{`${effect.kind === 'produce' ? '+' : effect.kind === 'pickup' ? '↑' : '↓'}${number(effect.amount)}`}</Box>) : ' '}
+                {data.effects.length ? data.effects.slice(0, 2).map((effect, index) => <Box component="span" key={index} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, mr: 0.5 }}>{effect.item && <ItemIcon item={effect.item} size={14} titled />}{`${effect.kind === 'produce' ? '+' : effect.kind === 'pickup' ? '↑' : '↓'}${number(effect.amount)}`}</Box>) : ' '}
             </Typography>
         </Box>
         <FlowNodeHandles data={data} />

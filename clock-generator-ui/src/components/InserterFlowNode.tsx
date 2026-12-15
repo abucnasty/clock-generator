@@ -2,7 +2,7 @@ import { useTheme } from '@mui/material/styles';
 import { themeTokens } from '../theme/runtimeTokens';
 import type { NodeProps, Node } from '@xyflow/react';
 import { Box, Chip, Typography } from '@mui/material';
-import { FactorioIcon } from './FactorioIcon';
+import { ItemIcon } from './ItemIcon';
 import { InserterChipIcon } from './NoteLine';
 import { FlowNodeHandles } from './FlowNodeHandles';
 import { INSERTER_NODE_CHIP_WIDTH, INSERTER_NODE_WIDTH, type InserterNodeData } from '../utils/buildFlowGraph';
@@ -56,7 +56,7 @@ export function InserterFlowNode({ data }: NodeProps<InserterFlowNodeType>) {
                 {data.filterIcons && data.filterIcons.length > 0 && (
                     <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'center' }}>
                         {keyedItems(data.filterIcons).map(({ item, key }) => (
-                            <FactorioIcon key={key} name={item} size={14} titled />
+                            <ItemIcon key={key} item={item} size={14} titled />
                         ))}
                     </Box>
                 )}

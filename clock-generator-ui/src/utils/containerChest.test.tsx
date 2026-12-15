@@ -268,10 +268,9 @@ describe('belt-fed buffer chests', () => {
 
         it('names its item in the picker', () => {
             const form = beltBufferForm();
-            const option = entityOptionsOf(form.machines, form.belts, form.chests, { recipe: id => id, item: item => item.name === 'iron-plate' ? 'Iron plate' : item.name },
+            const option = entityOptionsOf(form.machines, form.belts, form.chests, id => id,
                 { inserters: form.inserters }).find(it => it.type === 'chest' && it.id === 1)!;
             expect(option.ingredientIcons).toEqual([fixtureItem("iron-plate")]);
-            expect(option.sublabel).toBe('Iron plate');
         });
 
         describe('the items the timeline gives the chest', () => {
@@ -419,7 +418,7 @@ describe('infinity chests', () => {
         const form = configToFormData(config), route = form.inserters[0];
         expect(inferInserterItems(route, form.machines, form.belts, form.chests)).toEqual([{ name: "iron-gear-wheel", quality: "normal" }]);
         expect(inferInserterItems({ ...route, source: route.sink, sink: { type: 'belt', id: 1 } }, form.machines, form.belts, form.chests)).toEqual([]);
-        expect(entityOptionsOf(form.machines, form.belts, form.chests, { item: item => item.name, recipe: id => id }).find(option => option.type === 'chest')?.sublabel).toBe('Removes all incoming items');
+        expect(entityOptionsOf(form.machines, form.belts, form.chests, id => id).find(option => option.type === 'chest')?.sublabel).toBe('Removes all incoming items');
         const graph = buildFlowGraph(form.machines, form.inserters, form.belts, form.chests);
         expect(graph.nodes.find(node => node.id === 'chest-1')?.data.sublabel).toBe('Removes all incoming items');
     });

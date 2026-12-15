@@ -5,6 +5,7 @@ import { themeTokens } from '../theme/runtimeTokens';
 import { flowNodeTitleColor } from '../theme/flowDiagram';
 import type { NodeProps, Node } from '@xyflow/react';
 import { FactorioIcon } from './FactorioIcon';
+import { ItemIcon } from './ItemIcon';
 import { FlowNodeHandles } from './FlowNodeHandles';
 import { GameName } from './GameName';
 import { ENTITY_NODE_WIDTH, type EntityNodeData, type MachineNodeParams } from '../utils/buildFlowGraph';
@@ -29,15 +30,15 @@ function MachineDetailsSection({ params }: { params: MachineNodeParams }) {
         <Box className="flow-node-rates" sx={{ mt: 0.75, pt: 0.75, borderTop: `1px solid ${tokens.control.edge}`, width: '100%' }}>
             <Box role="group" aria-label="Output capacities per machine">
                 {outputs.length === 1 ? <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5 }}>
-                    <FactorioIcon name={outputs[0].item_name} size={14} titled />
+                    <ItemIcon item={outputs[0].item_name} size={14} titled />
                     <Typography variant="caption" sx={{ fontSize: FLOW_NODE_FONT_SIZE, color: tokens.role.orange.main, lineHeight: 1.2 }}>
                         {formatRateText(outputs[0].rate_per_second, { productKind: outputs[0].product_kind })} out
                     </Typography>
                     {outputs[0].stochastic && <Typography variant="caption" color="text.secondary">Expected</Typography>}
                 </Box> : outputs.map((output, index) => <Box key={index} role="group" sx={{ display: 'grid', gridTemplateColumns: '16px minmax(0, 1fr) auto', alignItems: 'center', columnGap: 0.5, minHeight: 32, mb: 0.5 }}>
-                    <FactorioIcon name={output.item_name} size={14} alt="" />
+                    <ItemIcon item={output.item_name} size={14} alt="" />
                     <Typography variant="caption" sx={{ fontSize: FLOW_NODE_FONT_SIZE, lineHeight: '16px', overflowWrap: 'anywhere' }}>
-                        <GameName id={output.item_name} />
+                        <GameName id={output.item_name} withQualityPip />
                     </Typography>
                     <Box sx={{ textAlign: 'right' }}>
                         <Typography variant="caption" component="div" sx={{ fontSize: FLOW_NODE_FONT_SIZE, color: tokens.role.orange.main, lineHeight: '16px', whiteSpace: 'nowrap' }}>
@@ -49,7 +50,7 @@ function MachineDetailsSection({ params }: { params: MachineNodeParams }) {
             </Box>
             {facts.inputs.map((inp, index) => (
                 <Box key={index} sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.25 }}>
-                    <FactorioIcon name={inp.item_name} size={14} titled />
+                    <ItemIcon item={inp.item_name} size={14} titled />
                     <Typography variant="caption" sx={{ fontSize: FLOW_NODE_FONT_SIZE, color: 'text.secondary', lineHeight: 1.2 }}>
                         {formatRateText(inp.consumption_rate_per_second, { productKind: productKindOf(inp.item_name) })} in
                     </Typography>
@@ -130,7 +131,7 @@ export function EntityFlowNode({ data }: NodeProps<EntityFlowNodeType>) {
                         {data.filterIcons && data.filterIcons.length > 0 && (
                             <Box sx={{ display: 'flex', gap: 0.25, mt: 0.25, flexWrap: 'wrap' }}>
                                 {keyedItems(data.filterIcons.slice(0, 4)).map(({ item, key }) => (
-                                    <FactorioIcon key={key} name={item} size={14} titled />
+                                    <ItemIcon key={key} item={item} size={14} titled />
                                 ))}
                             </Box>
                         )}

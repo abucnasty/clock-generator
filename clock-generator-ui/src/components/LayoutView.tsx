@@ -22,6 +22,7 @@ import type { LaneEditor } from '../utils/layoutLanes';
 import { LayoutGround, LayoutPicture, type BoxName, type LayoutPlayback } from './LayoutPicture';
 import { LayoutLanePopover } from './LayoutLanePopover';
 import { FactorioIcon } from './FactorioIcon';
+import { ItemIcon } from './ItemIcon';
 import { CombinatorTag } from './CombinatorTag';
 import type { ClockInstallFacts } from '../worker/installFacts';
 import { combinatorOfEntity, layoutCombinatorsOf, switchesText, type LayoutCombinator } from '../utils/layoutCombinators';
@@ -162,7 +163,7 @@ function Legend({ unitOutline, partTints = null, layout, regions, belts, combina
                             fontWeight: selectedCombinator === combinator ? 700 : undefined }}>
                         <CombinatorTag letter={combinator.letter} />
                         <FactorioIcon name="decider-combinator" size={16} />
-                        {combinator.items.map((item, index) => <FactorioIcon key={index} name={item} size={16} />)}
+                        {combinator.items.map((item, index) => <ItemIcon key={index} item={item} size={16} />)}
                         {combinator.summary}
                     </Typography>
                 </Tooltip>
@@ -171,7 +172,7 @@ function Legend({ unitOutline, partTints = null, layout, regions, belts, combina
                 <Typography variant="caption" key={`belt-${belt.id}`} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
                     <Swatch colour={beltColour(belt.id)} />{entityLabel('belt', belt.id)}
                     {/* the items its lanes carry, as pictures; their names are the pictures' own text */}
-                    {[...new ItemSet((belts.find(it => it.id === belt.id)?.lanes ?? []).map(lane => lane.ingredient).filter(item => item !== null))].map((item, index) => <FactorioIcon key={index} name={item} size={16} titled />)}
+                    {[...new ItemSet((belts.find(it => it.id === belt.id)?.lanes ?? []).map(lane => lane.ingredient).filter(item => item !== null))].map((item, index) => <ItemIcon key={index} item={item} size={16} titled />)}
                 </Typography>
             ))}
             {!brief && <Typography variant="caption" sx={{ flexBasis: '100%' }}>

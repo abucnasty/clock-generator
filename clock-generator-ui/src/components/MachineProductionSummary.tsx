@@ -4,7 +4,7 @@ import { Box, Tooltip, Typography } from '@mui/material';
 import type { MachineTargetRate, SerializableMachineFacts } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
 import { formatNumberText, formatRateText } from '../utils/numberText';
-import { FactorioIcon } from './FactorioIcon';
+import { ItemIcon } from './ItemIcon';
 import { productKindOf } from '../utils/fluids';
 import { nameInSentence } from '../utils/entityLabel';
 
@@ -66,7 +66,7 @@ export function MachineProductionSummary({ facts, targetRate, atTarget = false }
             <Box component="span" tabIndex={0} role="img" aria-label={`Fuel: ${itemLabel(facts.fuel.item_name)}, ${formatNumberText(facts.fuel.consumption_rate_per_second * share)} per second ${fuelTiming}`} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, borderLeft: 1, borderColor: 'divider', pl: 0.75, borderRadius: 0.5 }}>
                 <LocalFireDepartmentOutlined aria-hidden sx={{ fontSize: 14 }} />
                 <Typography component="span" variant="caption">Fuel</Typography>
-                <FactorioIcon name={facts.fuel.item_name} size={18} alt="" />
+                <ItemIcon item={facts.fuel.item_name} size={18} alt="" />
             </Box>
         </Tooltip>}
         {targetRate && <Tooltip title={`Demand for one machine in one copy of the build. ${share > 1 ? 'Above capacity: lower the target or add capacity.' : 'Planned steady-state utilization; generated-clock performance may differ.'}`} arrow>
@@ -80,7 +80,7 @@ export function MachineProductionSummary({ facts, targetRate, atTarget = false }
 function CountedIcon({ name, quantity }: { name: ItemRef; quantity: string }) {
     return <Box component="span" aria-hidden sx={{ display: 'inline-grid', minWidth: 28, height: 34, justifyItems: 'center' }}>
         <Box component="span" sx={{ gridArea: '1 / 1', alignSelf: 'start', display: 'flex' }}>
-            <FactorioIcon name={name} size={28} alt="" />
+            <ItemIcon item={name} size={28} alt="" />
         </Box>
         <Typography component="span" sx={{ gridArea: '1 / 1', alignSelf: 'end', zIndex: 1, color: '#fff', fontSize: 11, fontWeight: 700, lineHeight: '13px', whiteSpace: 'nowrap', bgcolor: '#1a1a1a', px: '2px', borderRadius: '3px' }}>
             {quantity}

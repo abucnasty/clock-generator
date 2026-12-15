@@ -4,6 +4,7 @@ import { Block } from '@mui/icons-material';
 import { useState } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
 import { factorioIconPath } from '../utils/factorioIcon';
+import { WithQuality } from './QualityBadge';
 import { nameWithId } from '../utils/gameNames';
 
 interface FactorioIconProps {
@@ -15,6 +16,8 @@ interface FactorioIconProps {
     titled?: boolean;
     /** The name is a recipe's: some, like filling a barrel, have a picture apart from the item of that name */
     recipe?: boolean;
+    /** For ItemIcon: add the pip to the sprite when it loads. */
+    withQuality?: boolean;
     /** Shown in place of the picture when the item has no icon; nothing by default */
     fallback?: React.ReactNode;
 }
@@ -23,7 +26,7 @@ interface FactorioIconProps {
  * Displays a Factorio icon if available in public/icons folder.
  * Shows `fallback` (nothing by default) if the icon doesn't exist.
  */
-export function FactorioIcon({ name, size = 24, alt, titled = false, recipe = false, fallback = null }: FactorioIconProps) {
+export function FactorioIcon({ name, size = 24, alt, titled = false, recipe = false, withQuality = false, fallback = null }: FactorioIconProps) {
     const { iconLabel, itemLabel } = useGameNames();
     const label = isItemRef(name) ? itemLabel(name) : iconLabel(name);
     // the path of the picture that failed to load
@@ -39,7 +42,7 @@ export function FactorioIcon({ name, size = 24, alt, titled = false, recipe = fa
     const iconPath = factorioIconPath(prototype, recipe);
     if (iconPath === null || failedPath === iconPath) return <>{fallback}</>;
 
-    return (
+    const sprite = (
         <Box
             component="img"
             // a new element for a new picture: one that failed to load hid itself, and the next one must show
@@ -56,4 +59,7 @@ export function FactorioIcon({ name, size = 24, alt, titled = false, recipe = fa
             onError={() => setFailedPath(iconPath)}
         />
     );
+    return withQuality && isItemRef(name)
+        ? <WithQuality size={size} quality={name.quality === 'normal' ? undefined : name.quality}>{sprite}</WithQuality>
+        : sprite;
 }

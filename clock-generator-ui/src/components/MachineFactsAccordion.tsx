@@ -12,7 +12,7 @@ import {
 } from '@mui/material';
 import type { MachineTargetRate, SerializableMachineFacts } from 'clock-generator/browser';
 import type { ReactNode } from 'react';
-import { FactorioIcon } from './FactorioIcon';
+import { ItemIcon } from './ItemIcon';
 import { GameName } from './GameName';
 import { useBuildSection } from '../hooks/useBuildViewContext';
 import { productKindOf } from '../utils/fluids';
@@ -62,7 +62,7 @@ export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineI
                         <FactItem
                             icon={facts.output_item}
                             label="Output Item"
-                            value={<GameName id={facts.output_item} />}
+                            value={<GameName id={facts.output_item} withQualityPip />}
                         />
                         <FactItem
                             label="Amount Per Craft"
@@ -126,7 +126,7 @@ export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineI
                             <FactItem
                                 icon={facts.fuel.item_name}
                                 label={targetRate ? 'Fuel at target' : 'Fuel'}
-                                value={<>{`${formatNumberText(facts.fuel.consumption_rate_per_second * share)}/s `}<GameName id={facts.fuel.item_name} /></>}
+                                value={<>{`${formatNumberText(facts.fuel.consumption_rate_per_second * share)}/s `}<GameName id={facts.fuel.item_name} withQualityPip /></>}
                                 tooltip={`${facts.fuel.consumption_rate_per_second * share}/s ${targetRate ? 'averaged at target' : 'while crafting'}`}
                             />
                             <FactItem
@@ -164,9 +164,9 @@ export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineI
                                             borderRadius: 1,
                                         }}
                                     >
-                                        <FactorioIcon name={input.item_name} size={24} alt="" />
+                                        <ItemIcon item={input.item_name} size={24} alt="" />
                                         <Typography variant="body2" sx={{ minWidth: 120 }}>
-                                            <GameName id={input.item_name} />
+                                            <GameName id={input.item_name} withQualityPip />
                                         </Typography>
                                         <Tooltip title={`${formatRateText(input.consumption_rate_per_second * share, { productKind: productKindOf(input.item_name) })} ${rateContext}`} arrow describeChild>
                                             <span>
@@ -251,7 +251,7 @@ export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineI
 }
 
 interface FactItemProps {
-    icon?: string | ItemRef;
+    icon?: ItemRef;
     label: string;
     value: ReactNode;
     tooltip?: string;
@@ -285,7 +285,7 @@ function FactItem({ icon, label, value, tooltip }: FactItemProps) {
         : tooltip ?? baseDescription;
     const content = (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            {icon && <FactorioIcon name={icon} size={18} alt="" />}
+            {icon && <ItemIcon item={icon} size={18} alt="" />}
             <Typography variant="body2" color="text.secondary">
                 {label}:
             </Typography>
