@@ -1,9 +1,8 @@
 //! Factorio recipe, item and prototype lookups.
 use crate::serialization::OrderedJsonValue;
+use crate::{ItemRef, Quality};
 use serde::Deserialize;
 use serde_json::Value;
-
-pub(crate) mod item_key;
 
 type Res<T> = Result<T, String>;
 
@@ -37,42 +36,31 @@ impl FactorioGameData {
     pub(crate) fn entry(&self, table: &str, name: &str) -> Option<&Value> {
         self.tables.get(table)?.get(name)
     }
-    pub(crate) fn item(&self, key: &str) -> Option<&Value> {
-        self.entry("item", item_key::split(key).ok()?.0)
+    pub(crate) fn item(&self, item: &ItemRef) -> Option<&Value> {
+        self.entry("item", &item.name)
     }
-    pub(crate) fn stack_size(&self, item: &str) -> Res<f64> {
+    pub(crate) fn stack_size(&self, item: &ItemRef) -> Res<f64> {
         match self.item(item).and_then(|i| i["stack_size"].as_f64()) {
             Some(stack) => Ok(stack),
-            None => Err(self.missing_item(item, "is not in the game data")?),
+            None => Err(format!("{} is not in the game data", crate::export::item_label_in_error(self, item))),
         }
     }
-    pub(crate) fn rank(&self, item: &str) -> Res<usize> {
-        let (name, _) = item_key::split(item)?;
+    pub(crate) fn rank(&self, item: &ItemRef) -> Res<usize> {
         let order = self.tables["item_order"].as_array().ok_or("no item_order")?;
-        match order.iter().position(|n| n == name) {
+        match order.iter().position(|n| n == &item.name) {
             Some(rank) => Ok(rank),
-            None => Err(self.missing_item(item, "has no place in the item order")?),
+            None => Err(format!("{} has no place in the item order", crate::export::item_label_in_error(self, item))),
         }
     }
-    /// `Item "<English name>" (<quality> quality) <what>`: the data's English name of the item, else its prototype name;
-    /// an invalid item key is refused as one
-    fn missing_item(&self, item: &str, what: &str) -> Res<String> {
-        let (name, quality) = item_key::split(item)?;
-        if name.is_empty() {
-            return Ok(format!("An item with no name {what}"));
-        }
-        let english = self.tables["names"]["item"].get(name).and_then(Value::as_str).unwrap_or(name);
-        Ok(format!("Item \"{english}\" ({quality} quality) {what}"))
-    }
-    pub(crate) fn weight(&self, item: &str) -> Option<f64> {
-        self.entry("item_weight", item_key::split(item).ok()?.0)?.as_f64()
+    pub(crate) fn weight(&self, item: &ItemRef) -> Option<f64> {
+        self.entry("item_weight", &item.name)?.as_f64()
     }
 }
 
 /// A result of a recipe (recipe-metadata.ts): its amount, chance, extra count fraction and the part productivity
 /// does not multiply
 pub(crate) struct Output {
-    pub(crate) name: String,
+    pub(crate) name: ItemRef,
     /// Absent for a fluid product.
     pub(crate) stack: Option<f64>,
     pub(crate) amount: f64,
@@ -88,7 +76,7 @@ pub(crate) struct Output {
 pub(crate) struct Recipe {
     pub(crate) energy_required: f64,
     /// Item ingredients (name, amount) in the recipe's order
-    pub(crate) ingredients: Vec<(String, f64)>,
+    pub(crate) ingredients: Vec<(ItemRef, f64)>,
     /// The main product first, then the by-products in the recipe's order
     pub(crate) outputs: Vec<Output>,
     /// The unblocked fluid co-product of an eligible lava recipe.
@@ -107,8 +95,8 @@ impl Recipe {
     }
 }
 
-pub(crate) fn output_of(data: &FactorioGameData, recipe: &str, res: &Value, quality: Option<&str>) -> Res<Output> {
-    let name = recipe_part_key(recipe, res, quality)?;
+pub(crate) fn output_of(data: &FactorioGameData, recipe: &str, res: &Value, quality: Option<Quality>) -> Res<Output> {
+    let name = recipe_part(recipe, res, quality)?;
     let amount = res["amount"].as_f64().ok_or(format!("recipe {recipe}: a result without an amount"))?;
     let number = |key: &str| res.get(key).and_then(Value::as_f64);
     // chanceOf
@@ -123,22 +111,21 @@ pub(crate) fn output_of(data: &FactorioGameData, recipe: &str, res: &Value, qual
     Ok(Output { stack, name, amount, chance, extra, expected, ignored })
 }
 
-fn recipe_part_key(name: &str, part: &Value, quality: Option<&str>) -> Res<String> {
+fn recipe_part(name: &str, part: &Value, quality: Option<Quality>) -> Res<ItemRef> {
     let item = part["name"].as_str().ok_or("a recipe part without a name")?;
-    let Some(quality) = quality else { return Ok(item.to_owned()) };
-    if ["quality_min", "quality_max", "quality_change"].iter().any(|field| part.get(field).is_some()) {
+    if item.is_empty() || item.contains('/') {
+        return Err(format!("invalid item prototype name: {item}"));
+    }
+    if quality.is_some() && ["quality_min", "quality_max", "quality_change"].iter().any(|field| part.get(field).is_some()) {
         return Err(format!("recipe {name}: unsupported quality override on {item}"));
     }
-    item_key::qualify(item, quality)
+    Ok(ItemRef { name: item.to_owned(), quality: quality.unwrap_or_default() })
 }
 
-pub(crate) fn recipe_of(data: &FactorioGameData, name: &str, quality: Option<&str>) -> Res<Recipe> {
+pub(crate) fn recipe_of(data: &FactorioGameData, name: &str, quality: Option<Quality>) -> Res<Recipe> {
     let r = data.entry("recipe", name).ok_or(format!("recipe {name} was not found"))?;
     if let Some(quality) = quality {
-        if !item_key::is_quality(quality) {
-            return Err(format!("recipe {name}: invalid quality {quality}"));
-        }
-        if quality != "normal" && r["allow_quality"] == false {
+        if quality != Quality::Normal && r["allow_quality"] == false {
             return Err(format!("recipe {name}: quality is disabled"));
         }
     }
@@ -147,7 +134,7 @@ pub(crate) fn recipe_of(data: &FactorioGameData, name: &str, quality: Option<&st
     let items = |l: &[Value]| -> Vec<Value> { l.iter().filter(|x| x["type"] != "fluid").cloned().collect() };
     let mut ingredients = Vec::new();
     for i in items(&all_ingredients) {
-        let n = recipe_part_key(name, &i, quality)?;
+        let n = recipe_part(name, &i, quality)?;
         data.stack_size(&n)?;
         if ingredients.iter().any(|(m, _)| *m == n) {
             return Err(format!("recipe {name}: an ingredient named twice"));
@@ -200,19 +187,20 @@ pub(crate) fn recipe_of(data: &FactorioGameData, name: &str, quality: Option<&st
 }
 
 /// A recipe's item results by name; none for a recipe the data does not hold
-pub(crate) fn recipe_items(data: &FactorioGameData, recipe: &str, quality: Option<&str>) -> Vec<String> {
+pub(crate) fn recipe_items(data: &FactorioGameData, recipe: &str, quality: Option<Quality>) -> Vec<ItemRef> {
     let results = data.entry("recipe", recipe).and_then(|r| r.get("results")).and_then(Value::as_array);
-    results.into_iter().flatten().filter(|r| r["type"] != "fluid").filter_map(|r| recipe_part_key(recipe, r, quality).ok()).collect()
+    results.into_iter().flatten().filter(|r| r["type"] != "fluid").filter_map(|r| recipe_part(recipe, r, quality).ok()).collect()
 }
 
 /// What a drill mines (its resource's `minable.result`); none for a resource the data does not hold
-pub(crate) fn mined_item(data: &FactorioGameData, resource: &str) -> Option<String> {
-    data.entry("resource", resource).and_then(|r| r["minable"]["result"].as_str()).map(str::to_string)
+pub(crate) fn mined_item(data: &FactorioGameData, resource: &ItemRef) -> Option<ItemRef> {
+    data.entry("resource", &resource.name).and_then(|r| r["minable"]["result"].as_str())
+        .map(|name| ItemRef { name: name.to_owned(), quality: resource.quality })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::FactorioGameData;
+    use super::{FactorioGameData, ItemRef, Quality};
 
     const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json");
 
@@ -223,15 +211,11 @@ mod tests {
     #[test]
     fn a_missing_item_is_named_with_its_quality() {
         let data = game_data();
-        assert_eq!(data.stack_size("my-mod-item"), Err(r#"Item "my-mod-item" (normal quality) is not in the game data"#.to_owned()));
-        assert_eq!(data.stack_size("my-mod-item/uncommon"), Err(r#"Item "my-mod-item" (uncommon quality) is not in the game data"#.to_owned()));
+        assert_eq!(data.stack_size(&ItemRef::normal("my-mod-item")), Err(r#"Item "my-mod-item" (normal quality) is not in the game data"#.to_owned()));
+        assert_eq!(data.stack_size(&ItemRef { name: "my-mod-item".into(), quality: Quality::Uncommon }), Err(r#"Item "my-mod-item" (uncommon quality) is not in the game data"#.to_owned()));
         // a fluid has an English name but no item prototype
-        assert_eq!(data.stack_size("water"), Err(r#"Item "Water" (normal quality) is not in the game data"#.to_owned()));
-        assert_eq!(data.stack_size(""), Err("An item with no name is not in the game data".to_owned()));
-        assert_eq!(data.rank("my-mod-item"), Err(r#"Item "my-mod-item" (normal quality) has no place in the item order"#.to_owned()));
-        assert_eq!(data.rank("my-mod-item/rare"), Err(r#"Item "my-mod-item" (rare quality) has no place in the item order"#.to_owned()));
-        // a key that is no item and quality is refused as such, not named as an item
-        assert_eq!(data.stack_size("iron-plate/bad"), Err("invalid item key: iron-plate/bad".to_owned()));
-        assert_eq!(data.rank("iron-plate/bad"), Err("invalid item key: iron-plate/bad".to_owned()));
+        assert_eq!(data.stack_size(&ItemRef::normal("water")), Err(r#"Item "Water" (normal quality) is not in the game data"#.to_owned()));
+        assert_eq!(data.rank(&ItemRef::normal("my-mod-item")), Err(r#"Item "my-mod-item" (normal quality) has no place in the item order"#.to_owned()));
+        assert_eq!(data.rank(&ItemRef { name: "my-mod-item".into(), quality: Quality::Rare }), Err(r#"Item "my-mod-item" (rare quality) has no place in the item order"#.to_owned()));
     }
 }

@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "utility-science-pack",
+    "item": { "name": "utility-science-pack", "quality": "normal" },
     "items_per_second": 320,
     "copies": 3
   },
@@ -629,14 +629,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "coal",
+          "ingredient": { "name": "coal", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "coal",
+          "ingredient": { "name": "coal", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -649,14 +649,14 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "processing-unit",
+          "ingredient": { "name": "processing-unit", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "flying-robot-frame",
+          "ingredient": { "name": "flying-robot-frame", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -670,11 +670,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "utility-science-pack",
+          "ingredient": { "name": "utility-science-pack", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "utility-science-pack",
+          "ingredient": { "name": "utility-science-pack", "quality": "normal" },
           "stack_size": 4
         }
       ]
@@ -684,11 +684,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "utility-science-pack",
+          "ingredient": { "name": "utility-science-pack", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 4
         }
       ]
@@ -698,14 +698,14 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "flying-robot-frame",
+          "ingredient": { "name": "flying-robot-frame", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "processing-unit",
+          "ingredient": { "name": "processing-unit", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"

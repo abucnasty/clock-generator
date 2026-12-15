@@ -5,6 +5,7 @@
 
 use crate::serialization::json_numbers::{serialize_number, serialize_numbers};
 use crate::plan::PlanBuild;
+use crate::{ItemRef, Quality};
 use serde_json::Value;
 
 /// `LCM_STABILITY_TOLERANCE` and `PROVEN_CYCLE_TOLERANCE` (export-delivery.ts 111): an item
@@ -14,7 +15,7 @@ const TOLERANCE: f64 = 1.0;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Exported {
     pub belt_number: f64,
-    pub item: String,
+    pub item: ItemRef,
     /// The consumption rates of the belt's lanes of the item, summed in lane order
     pub items_per_second: f64,
     /// The fillers' keys ("inserter:16"), in the registry's (the config's) order
@@ -29,7 +30,7 @@ pub struct Exported {
 pub struct Shortfall {
     #[serde(serialize_with = "serialize_number")]
     pub belt_id: f64,
-    pub item: String,
+    pub item: ItemRef,
     pub item_label: String,
     #[serde(serialize_with = "serialize_number")]
     pub expected_per_second: f64,
@@ -49,9 +50,9 @@ fn number_of(key: &str) -> f64 {
 pub fn exported_items(b: &PlanBuild, output_ids: &[String]) -> Vec<Exported> {
     let mut out = Vec::new();
     for (belt, lanes) in &b.belt_lane_exports {
-        let mut rates: Vec<(String, f64)> = Vec::new();
+        let mut rates: Vec<(ItemRef, f64)> = Vec::new();
         for (item, consumption) in lanes {
-            let Some(c) = consumption.filter(|c| *c != 0.0 && !c.is_nan()) else { continue };
+            let (Some(item), Some(c)) = (item, consumption.filter(|c| *c != 0.0 && !c.is_nan())) else { continue };
             match rates.iter_mut().find(|(i, _)| i == item) {
                 Some(r) => r.1 += c,
                 None => rates.push((item.clone(), 0.0 + c)),
@@ -76,13 +77,9 @@ pub fn exported_items(b: &PlanBuild, output_ids: &[String]) -> Vec<Exported> {
 }
 
 /// `itemNameInSentence`: the data's English name of the item (`names.item`), else the id with dashes as spaces and its
-/// first letter upper case; then its first letter lower case. A qualified key ("iron-plate/uncommon") names its quality
-/// first, as `itemNameInSentence` does ("uncommon iron plate")
-pub fn item_label(data: &Value, id: &str) -> String {
-    let (id, quality) = crate::game_data::item_key::split(id).unwrap_or((id, "normal"));
-    if quality != "normal" {
-        return format!("{quality} {}", item_label(data, id));
-    }
+/// first letter in lower case. The quality precedes the name when it is above normal.
+pub fn item_label(data: &Value, item: &ItemRef) -> String {
+    let id = &item.name;
     let name = match data["names"]["item"].get(id).and_then(Value::as_str) {
         Some(n) => n.to_string(),
         None => {
@@ -92,7 +89,16 @@ pub fn item_label(data: &Value, id: &str) -> String {
         }
     };
     let mut c = name.chars();
-    c.next().map_or(String::new(), |f| f.to_lowercase().collect::<String>() + c.as_str())
+    let words = c.next().map_or(String::new(), |f| f.to_lowercase().collect::<String>() + c.as_str());
+    match item.quality {
+        Quality::Normal => words,
+        quality => format!("{} {words}", quality.as_str()),
+    }
+}
+
+pub(crate) fn item_label_in_error(data: &Value, item: &ItemRef) -> String {
+    let name = data["names"]["item"].get(&item.name).and_then(Value::as_str).unwrap_or(&item.name);
+    format!("Item \"{name}\" ({} quality)", item.quality.as_str())
 }
 
 /// An export the loss trials watch (`WatchedExport`): its item's label made once, and its fillers' places in the World's
@@ -131,7 +137,7 @@ fn shortfall_labelled(item_label: String, e: &Exported, delivered_per_second: f6
 }
 
 /// `exportShortfallsOfWindowCycle` with `LCM_STABILITY_TOLERANCE`: `moved(filler, item)` the items of the final history
-pub fn shortfalls_of_window_cycle(data: &Value, exported: &[Exported], moved: impl Fn(&str, &str) -> f64, window_cycle_ticks: f64) -> Vec<Shortfall> {
+pub fn shortfalls_of_window_cycle(data: &Value, exported: &[Exported], moved: impl Fn(&str, &ItemRef) -> f64, window_cycle_ticks: f64) -> Vec<Shortfall> {
     let mut short = Vec::new();
     for e in exported {
         let delivered = e.fillers.iter().fold(0.0, |sum, id| sum + moved(id, &e.item));
@@ -156,15 +162,15 @@ pub fn shortfall_of_bins(w: &Watched, delivered: &[f64], bin_ticks: f64, proven:
 
 #[cfg(test)]
 mod item_label_tests {
-    use super::item_label;
+    use super::{item_label, ItemRef, Quality};
     use serde_json::json;
 
     #[test]
     fn names_a_qualified_item_with_its_quality_first() {
         let data = json!({"names": {"item": {"iron-plate": "Iron plate"}}});
-        assert_eq!(item_label(&data, "iron-plate"), "iron plate");
-        assert_eq!(item_label(&data, "iron-plate/uncommon"), "uncommon iron plate");
-        assert_eq!(item_label(&data, "iron-plate/normal"), "iron plate");
-        assert_eq!(item_label(&data, "steel-plate/rare"), "rare steel plate");
+        assert_eq!(item_label(&data, &ItemRef::normal("iron-plate")), "iron plate");
+        assert_eq!(item_label(&data, &ItemRef { name: "iron-plate".into(), quality: Quality::Uncommon }), "uncommon iron plate");
+        assert_eq!(item_label(&data, &ItemRef::normal("iron-plate")), "iron plate");
+        assert_eq!(item_label(&data, &ItemRef { name: "steel-plate".into(), quality: Quality::Rare }), "rare steel plate");
     }
 }

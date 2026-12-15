@@ -6,16 +6,16 @@ fn proven_orbit_exports_count_transfers_at_the_end_of_each_bin() {
     const BIN: i64 = 60;
     // The gear machine's 24-tick craft repeats across two bins. The separate export arm completes one hand per bin.
     let config = config::config_of_value(serde_json::json!({
-        "setpoint": {"item": "iron-gear-wheel", "items_per_second": 2.5, "copies": 1},
+        "setpoint": {"item": {"name": "iron-gear-wheel", "quality": "normal"}, "items_per_second": 2.5, "copies": 1},
         "machines": [{"id": 1, "recipe": "iron-gear-wheel", "productivity": 0, "crafting_speed": 1.25}],
         "belts": [{"id": 1, "type": "turbo-transport-belt", "strategy": "export", "lanes": [
-            {"ingredient": "copper-plate", "stack_size": 4, "consumption_per_second": 4},
-            {"ingredient": "copper-plate", "stack_size": 4}
+            {"ingredient": {"name": "copper-plate", "quality": "normal"}, "stack_size": 4, "consumption_per_second": 4},
+            {"ingredient": {"name": "copper-plate", "quality": "normal"}, "stack_size": 4}
         ]}],
         "chests": [
-            {"id": 1, "type": "infinity-chest", "item_filter": [{"item_name": "iron-plate", "request_count": 100}]},
+            {"id": 1, "type": "infinity-chest", "item_filter": [{"item_name": {"name": "iron-plate", "quality": "normal"}, "request_count": 100}]},
             {"id": 2, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true},
-            {"id": 3, "type": "infinity-chest", "item_filter": [{"item_name": "copper-plate", "request_count": 100}]}
+            {"id": 3, "type": "infinity-chest", "item_filter": [{"item_name": {"name": "copper-plate", "quality": "normal"}, "request_count": 100}]}
         ],
         "inserters": [
             {"id": 1, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 2,
@@ -51,7 +51,7 @@ fn proven_orbit_exports_count_transfers_at_the_end_of_each_bin() {
         if stage == "simulate_end" {
             let log = world.transfers.as_ref().unwrap().log.as_ref().unwrap();
             export_transfers = log.iter().flatten()
-                .filter(|t| world.items[t.item] == "copper-plate")
+                .filter(|t| world.items[t.item].name == "copper-plate")
                 .map(|t| (t.end, t.amount)).collect();
         }
     };

@@ -454,7 +454,7 @@ mod tests {
             env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json"
         ))).unwrap();
         let chest = |id| json!({"id": id, "type": "buffer-chest", "storage_size": 48,
-            "item_filter": "iron-plate", "prototype": "steel-chest"});
+            "item_filter": {"name": "iron-plate", "quality": "normal"}, "prototype": "steel-chest"});
         let mut chests = vec![chest(1)];
         let mut inserters = Vec::new();
         for (k, position) in feeder_positions.iter().enumerate() {
@@ -465,9 +465,9 @@ mod tests {
                 "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16}));
         }
         let config = config_of_value(json!({
-            "setpoint": {"item": "iron-plate", "items_per_second": 1, "copies": 1},
+            "setpoint": {"item": {"name": "iron-plate", "quality": "normal"}, "items_per_second": 1, "copies": 1},
             "machines": [],
-            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [{"ingredient": "iron-plate", "stack_size": 4}, {"ingredient": "", "stack_size": 4}]}],
+            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [{"ingredient": {"name": "iron-plate", "quality": "normal"}, "stack_size": 4}, {"ingredient": null, "stack_size": 4}]}],
             "chests": chests, "inserters": inserters
         })).unwrap();
         let (mut world, _) = world_of(&build_of(&config, &data).unwrap(), &data, &RadiusTable::builtin(), false).unwrap();
@@ -616,12 +616,12 @@ mod tests {
             env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json"
         ))).unwrap();
         let config = config_of_value(json!({
-            "setpoint": {"item": "iron-plate", "items_per_second": 1, "copies": 1},
+            "setpoint": {"item": {"name": "iron-plate", "quality": "normal"}, "items_per_second": 1, "copies": 1},
             "machines": [],
-            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [{"ingredient": "iron-plate", "stack_size": 4}, {"ingredient": "", "stack_size": 4}]}],
+            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [{"ingredient": {"name": "iron-plate", "quality": "normal"}, "stack_size": 4}, {"ingredient": null, "stack_size": 4}]}],
             "chests": [
-                {"id": 1, "type": "buffer-chest", "storage_size": 48, "item_filter": "iron-plate", "prototype": "steel-chest"},
-                {"id": 2, "type": "buffer-chest", "storage_size": 48, "item_filter": "iron-plate", "prototype": "steel-chest"}
+                {"id": 1, "type": "buffer-chest", "storage_size": 48, "item_filter": {"name": "iron-plate", "quality": "normal"}, "prototype": "steel-chest"},
+                {"id": 2, "type": "buffer-chest", "storage_size": 48, "item_filter": {"name": "iron-plate", "quality": "normal"}, "prototype": "steel-chest"}
             ],
             "inserters": [
                 {"id": 1, "source": {"type": "chest", "id": 1},

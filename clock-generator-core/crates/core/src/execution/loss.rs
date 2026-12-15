@@ -36,7 +36,7 @@ const EPSILON: f64 = 1e-9;
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Place {
     pub machine_id: String,
-    pub item: String,
+    pub item: crate::ItemRef,
     pub count: f64,
 }
 
@@ -45,8 +45,8 @@ pub struct Place {
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Loss {
     None,
-    Supply { item: String },
-    Output { item: String },
+    Supply { item: crate::ItemRef },
+    Output { item: crate::ItemRef },
     Excess { at: Vec<Place> },
 }
 
@@ -90,7 +90,7 @@ pub struct CopiesOption {
 #[derive(Debug, Clone, PartialEq)]
 pub struct SharedEntry {
     pub belt: String,
-    pub item: String,
+    pub item: crate::ItemRef,
 }
 
 /// The lanes a trial of the copies holds (`runOnSharedLanes`' `copies.lanes`, shared-lane-model.ts 458-459): per row in
@@ -100,7 +100,7 @@ pub fn trial_lanes(rows: &[LaneRow], config: &Config) -> Res<Vec<crate::loss::Sh
         .map(|row| {
             let belt = config.belts.iter().find(|b| b.id == row.belt_id).ok_or(format!("a row of belt {}, which the config has not", row.belt_id))?;
             let lane = (row.lane as usize).checked_sub(1).and_then(|k| belt.lanes.get(k)).ok_or(format!("Lane {} of belt {} is not in the config", row.lane, row.belt_id))?;
-            Ok(crate::loss::SharedEntry { belt: format!("belt:{}", row.belt_id), item: lane.ingredient.clone() })
+            Ok(crate::loss::SharedEntry { belt: format!("belt:{}", row.belt_id), item: lane.ingredient.clone().ok_or("shared lane has no item")? })
         })
         .collect()
 }
@@ -256,7 +256,7 @@ pub(crate) enum Gate {
 /// `itemsCarried` (disturbance-trial.ts 540-546): its `filtered_items` (inserter.ts `carriedItems`: the config's filters,
 /// else what its sink takes of what its source gives, the plan's `items`), or without any, what the machine it takes from
 /// makes
-fn items_carried(b: &PlanBuild, a: &PlanInserter) -> Vec<String> {
+fn items_carried(b: &PlanBuild, a: &PlanInserter) -> Vec<crate::ItemRef> {
     if !a.items.is_empty() {
         return a.items.clone();
     }
@@ -730,7 +730,8 @@ pub fn loss_trials(
             _ => None,
         })
         .collect();
-    let item_of = |name: &str| world.items.iter().position(|i| i == name).ok_or(format!("a loss of {name}, an item the World has no index for"));
+    let item_of = |item: &crate::ItemRef| world.items.iter().position(|i| i == item)
+        .ok_or_else(|| format!("a loss of {}, which the World does not hold", crate::export::item_label_in_error(&serde_json::Value::Null, item)));
     let item = match &opts.loss {
         Loss::Supply { item } | Loss::Output { item } => Some(item_of(item)?),
         _ => None,

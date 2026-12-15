@@ -1,6 +1,6 @@
 {
   "setpoint": {
-    "item": "iron-gear-wheel",
+    "item": {"name": "iron-gear-wheel", "quality": "normal"},
     "items_per_second": {
       "numerator": 24000000000,
       "denominator": 10499999999
@@ -49,7 +49,7 @@
       "id": 1,
       "item_filter": [
         {
-          "item_name": "iron-plate",
+          "item_name": {"name": "iron-plate", "quality": "normal"},
           "request_count": 100
         }
       ]
@@ -58,7 +58,7 @@
       "type": "buffer-chest",
       "id": 2,
       "storage_size": 4800,
-      "item_filter": "iron-gear-wheel",
+      "item_filter": {"name": "iron-gear-wheel", "quality": "normal"},
       "prototype": "steel-chest"
     }
   ],

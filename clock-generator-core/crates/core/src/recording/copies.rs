@@ -80,7 +80,7 @@ pub struct CopiesRecord {
     /// The takers' drop recorders in the reaches' order (`installSharedLanes`): (copy, config's inserter id, recorder)
     takers: Vec<(u64, String, Drops)>,
     /// Per row: (belt number, lane, the lane's item name), and the row's takers by index into `takers`
-    rows: Vec<((u64, u8, String), Vec<Option<usize>>)>,
+    rows: Vec<((u64, u8, crate::ItemRef), Vec<Option<usize>>)>,
     /// Every machine: (copy, config's number, machine, crafts seen, (tick, crafts) where they rose)
     machines: Vec<(u64, u64, usize, i64, Vec<(i64, i64)>)>,
     /// Every copy's output inserter: (copy, config's number, recorder)
@@ -101,18 +101,18 @@ fn number_of(id: &str) -> Result<u64, String> {
 impl CopiesRecord {
     /// Puts the recorders in, at tick 0, after the shared lanes: `config` is the one-copy config, `ends` the target's item
     /// and the config's output inserter numbers (`outputEndsOf`; None where they cannot be worked out)
-    pub fn of(world: &World, labels: &Labels, config: &Config, rows: &[LaneRow], ends: Option<&(String, Vec<u64>)>) -> Result<CopiesRecord, String> {
+    pub fn of(world: &World, labels: &Labels, config: &Config, rows: &[LaneRow], ends: Option<&(crate::ItemRef, Vec<u64>)>) -> Result<CopiesRecord, String> {
         if world.tick != 0 {
             return Err("The recorders go in before the first tick".into());
         }
         let index_of = |id: &str| labels.inserters.iter().position(|(i, _)| i == id);
-        let item_of = |name: &str| world.items.iter().position(|i| i == name);
+        let item_of = |name: &crate::ItemRef| world.items.iter().position(|i| i == name);
         // the takers in the order the rows first name them (the reaches' Map), each once
         let mut takers: Vec<(u64, String, Drops)> = Vec::new();
         let mut row_takers = Vec::new();
         for row in rows {
             let belt = config.belts.iter().find(|b| b.id == row.belt_id).ok_or(format!("a row of belt {}, which the config has not", row.belt_id))?;
-            let item = belt.lanes.get(row.lane as usize - 1).map(|l| l.ingredient.clone()).unwrap_or_default();
+            let item = belt.lanes.get(row.lane as usize - 1).and_then(|l| l.ingredient.clone()).ok_or("shared belt lane has no item")?;
             let mut of_row = Vec::new();
             for t in &row.takers {
                 let n = number_of(&t.inserter_id)?;
@@ -156,7 +156,7 @@ impl CopiesRecord {
             let lanes = config.belts.iter().find(|b| b.id == belt_number).map(|b| &b.lanes);
             let mut reaches: Vec<(Item, usize)> = Vec::new();
             for (lane, &stock) in stocks.iter().enumerate() {
-                let Some(name) = lanes.and_then(|l| l.get(lane)).map(|l| l.ingredient.as_str()).filter(|n| !n.is_empty()) else { continue };
+                let Some(name) = lanes.and_then(|l| l.get(lane)).and_then(|l| l.ingredient.as_ref()) else { continue };
                 let Some(item) = item_of(name) else { continue };
                 match reaches.iter_mut().find(|r| r.0 == item) {
                     Some(r) => r.1 = stock,
@@ -257,8 +257,8 @@ impl CopiesRecord {
 
     /// What `copyLaneTakes` returns, in its shape (no `output_belt`: a config that states one is refused before a run),
     /// and last `run_last_tick`, which `copiesRunOf` reads in place of `last_tick`
-    pub fn value(&self, items: &[String]) -> Value {
-        let name = |i: Option<Item>| i.map_or(String::new(), |i| items[i].clone());
+    pub fn value(&self, items: &[crate::ItemRef]) -> Value {
+        let name = |i: Option<Item>| i.map(|i| &items[i]);
         let hands = |h: &[Hand]| Value::Array(h.iter().map(|&(tick, item, n)| json!({"tick": tick, "item": name(item), "items": n})).collect());
         let mut last_tick = 0;
         let mut takes = Vec::new();
@@ -266,7 +266,7 @@ impl CopiesRecord {
             for &at in of_row.iter().flatten() {
                 let (copy, inserter_id, d) = &self.takers[at];
                 last_tick = last_tick.max(d.last_tick);
-                let of_item: Vec<Hand> = d.hands.iter().copied().filter(|h| name(h.1) == *item).collect();
+                let of_item: Vec<Hand> = d.hands.iter().copied().filter(|h| name(h.1) == Some(item)).collect();
                 takes.push(json!({"belt_id": belt_id, "lane": lane, "item": item, "copy": copy, "inserter_id": inserter_id, "hands": hands(&of_item)}));
             }
         }

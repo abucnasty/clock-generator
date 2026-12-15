@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "electric-furnace",
+    "item": { "name": "electric-furnace", "quality": "normal" },
     "items_per_second": 20,
     "copies": 2,
     "copy_offset": {
@@ -49,7 +49,7 @@
       {
         "id": 1,
         "type": "electric-mining-drill",
-        "mined_item_name": "stone",
+        "mined_item_name": { "name": "stone", "quality": "normal" },
         "speed_bonus": 15.3075,
         "productivity": 79990,
         "target": {
@@ -60,7 +60,7 @@
       {
         "id": 2,
         "type": "electric-mining-drill",
-        "mined_item_name": "stone",
+        "mined_item_name": { "name": "stone", "quality": "normal" },
         "speed_bonus": 12.5,
         "productivity": 79990,
         "target": {
@@ -71,7 +71,7 @@
       {
         "id": 3,
         "type": "electric-mining-drill",
-        "mined_item_name": "stone",
+        "mined_item_name": { "name": "stone", "quality": "normal" },
         "speed_bonus": 13.975,
         "productivity": 79990,
         "target": {
@@ -93,7 +93,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "advanced-circuit"
+        { "name": "advanced-circuit", "quality": "normal" }
       ]
     },
     {
@@ -107,7 +107,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "steel-plate"
+        { "name": "steel-plate", "quality": "normal" }
       ]
     },
     {
@@ -121,7 +121,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "stone-brick"
+        { "name": "stone-brick", "quality": "normal" }
       ]
     },
     {
@@ -135,7 +135,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "stone-brick"
+        { "name": "stone-brick", "quality": "normal" }
       ]
     },
     {
@@ -149,7 +149,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "stone-brick"
+        { "name": "stone-brick", "quality": "normal" }
       ]
     },
     {
@@ -163,7 +163,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "electric-furnace"
+        { "name": "electric-furnace", "quality": "normal" }
       ]
     }
   ],
@@ -174,14 +174,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "advanced-circuit",
+          "ingredient": { "name": "advanced-circuit", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 4
         }
       ]
@@ -191,11 +191,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "electric-furnace",
+          "ingredient": { "name": "electric-furnace", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "electric-furnace",
+          "ingredient": { "name": "electric-furnace", "quality": "normal" },
           "stack_size": 4
         }
       ]

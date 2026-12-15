@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "grenade",
+    "item": { "name": "grenade", "quality": "normal" },
     "items_per_second": 240,
     "copies": 7,
     "copy_offset": {
@@ -256,11 +256,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "grenade",
+          "ingredient": { "name": "grenade", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "grenade",
+          "ingredient": { "name": "grenade", "quality": "normal" },
           "stack_size": 4
         }
       ]
@@ -272,7 +272,7 @@
       {
         "id": 1,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 17.725,
         "productivity": 80010.00000001132,
         "target": {
@@ -288,7 +288,7 @@
       {
         "id": 2,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -304,7 +304,7 @@
       {
         "id": 3,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 17.725,
         "productivity": 80010.00000001132,
         "target": {
@@ -320,7 +320,7 @@
       {
         "id": 4,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {

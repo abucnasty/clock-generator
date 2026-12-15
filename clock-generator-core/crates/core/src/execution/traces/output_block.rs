@@ -24,7 +24,8 @@ pub fn record(world: &mut World, labels: &Labels, build: &PlanBuild, request: &R
         request.restore_after_row >= request.rows || request.cut_after_row >= request.restore_after_row {
         return Err("output block trace: invalid seed or recording range".into());
     }
-    let item = |name: &String| world.items.iter().position(|it| it == name).ok_or_else(|| format!("output block trace: no item {name}"));
+    let item = |item: &crate::ItemRef| world.items.iter().position(|it| it == item)
+        .ok_or_else(|| format!("output block trace: no {}", crate::export::item_label_in_error(&serde_json::Value::Null, item)));
     let stock = item(&request.stock_item)?;
     let ingredient = item(&request.ingredient_item)?;
     let probes = request.seeds.iter().map(|seed: &Seed| {

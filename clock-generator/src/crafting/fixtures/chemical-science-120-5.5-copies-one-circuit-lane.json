@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "chemical-science-pack",
+    "item": { "name": "chemical-science-pack", "quality": "normal" },
     "items_per_second": 120,
     "copies": 5.5,
     "copy_offset": {
@@ -95,7 +95,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "chemical-science-pack"
+        { "name": "chemical-science-pack", "quality": "normal" }
       ],
       "position": {
         "x": -720.5,
@@ -122,7 +122,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "chemical-science-pack"
+        { "name": "chemical-science-pack", "quality": "normal" }
       ],
       "position": {
         "x": -710.5,
@@ -330,12 +330,12 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "iron-gear-wheel",
+          "ingredient": { "name": "iron-gear-wheel", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         },
         {
-          "ingredient": "steel-plate",
+          "ingredient": { "name": "steel-plate", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         }
@@ -346,12 +346,12 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "advanced-circuit",
+          "ingredient": { "name": "advanced-circuit", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         },
         {
-          "ingredient": "sulfur",
+          "ingredient": { "name": "sulfur", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         }
@@ -362,11 +362,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "chemical-science-pack",
+          "ingredient": { "name": "chemical-science-pack", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 4
         }
       ]

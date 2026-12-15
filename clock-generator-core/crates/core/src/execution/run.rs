@@ -979,9 +979,9 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         match history {
             Some(Err(e)) if !exported.is_empty() => Err(format!("the export check's final history: {e}")),
             Some(Ok(history)) if !exported.is_empty() => {
-                let moved = |id: &str, item: &str| -> f64 {
+                let moved = |id: &str, item: &crate::ItemRef| -> f64 {
                     history.iter().filter(|(e, _)| e == id).flat_map(|(_, windows)| windows)
-                        .filter(|t| t.item == item).fold(0.0, |sum, t| sum + t.amount)
+                        .filter(|t| &t.item == item).fold(0.0, |sum, t| sum + t.amount)
                 };
                 Ok(crate::export::shortfalls_of_window_cycle(input.data, &exported, moved, w))
             }
@@ -1493,7 +1493,7 @@ mod tests {
 
     fn witness_build() -> Value {
         json!({
-            "setpoint": {"item": "iron-gear-wheel", "items_per_second": 2.5, "copies": 1},
+            "setpoint": {"item": {"name": "iron-gear-wheel", "quality": "normal"}, "items_per_second": 2.5, "copies": 1},
             "machines": [{"id": 1, "recipe": "iron-gear-wheel", "productivity": 0, "crafting_speed": 1.25}],
             "inserters": [
                 {"id": 1, "source": {"type": "belt", "id": 1}, "sink": {"type": "machine", "id": 1}, "stack_size": 2,
@@ -1502,10 +1502,10 @@ mod tests {
                     "overrides": {"enable_control": {"mode": "CLOCKED", "window_cycle_ticks": 240, "ranges": [{"start": 0, "end": 59}]}}}
             ],
             "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [
-                {"ingredient": "iron-plate", "stack_size": 4, "lane_end": {"kind": "infinite"}},
-                {"ingredient": "", "stack_size": 4}
+                {"ingredient": {"name": "iron-plate", "quality": "normal"}, "stack_size": 4, "lane_end": {"kind": "infinite"}},
+                {"ingredient": null, "stack_size": 4}
             ]}],
-            "chests": [{"id": 1, "type": "buffer-chest", "storage_size": 4800, "item_filter": "iron-gear-wheel"}]
+            "chests": [{"id": 1, "type": "buffer-chest", "storage_size": 4800, "item_filter": {"name": "iron-gear-wheel", "quality": "normal"}}]
         })
     }
 
@@ -1539,7 +1539,7 @@ mod tests {
             if detail == "hand-inputs" {
                 let machine = &narrow["stock"]["machines"][0];
                 assert_eq!(machine["inputs"], full["stock"]["machines"][0]["inputs"]);
-                assert_eq!(machine["outputs"], json!({}));
+                assert_eq!(machine["outputs"], json!([]));
                 for member in ["products_finished", "crafts_started", "fluid_produced", "results_placed"] {
                     assert!(machine.get(member).is_none(), "{member}");
                 }
@@ -1580,12 +1580,12 @@ mod tests {
         let mut config = witness_build();
         config["belts"].as_array_mut().unwrap().push(json!({
             "id": 2, "type": "turbo-transport-belt", "lanes": [
-                {"ingredient": "iron-plate", "stack_size": 4, "consumption_per_second": 40},
-                {"ingredient": "iron-plate", "stack_size": 4}
+                {"ingredient": {"name": "iron-plate", "quality": "normal"}, "stack_size": 4, "consumption_per_second": 40},
+                {"ingredient": {"name": "iron-plate", "quality": "normal"}, "stack_size": 4}
             ]
         }));
         config["chests"].as_array_mut().unwrap().push(json!({
-            "id": 2, "type": "infinity-chest", "item_filter": [{"item_name": "iron-plate", "request_count": 8}]
+            "id": 2, "type": "infinity-chest", "item_filter": [{"item_name": {"name": "iron-plate", "quality": "normal"}, "request_count": 8}]
         }));
         config["inserters"].as_array_mut().unwrap().push(json!({
             "id": 3, "source": {"type": "chest", "id": 2}, "sink": {"type": "belt", "id": 2, "belt_direction": 0},

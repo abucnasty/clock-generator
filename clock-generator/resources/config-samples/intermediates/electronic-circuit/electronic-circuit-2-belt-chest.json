@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "electronic-circuit",
+    "item": { "name": "electronic-circuit", "quality": "normal" },
     "items_per_second": 2,
     "copies": 1
   },
@@ -20,14 +20,14 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "iron-plate",
+          "ingredient": { "name": "iron-plate", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "iron-plate",
+          "ingredient": { "name": "iron-plate", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -54,7 +54,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "iron-plate"
+        { "name": "iron-plate", "quality": "normal" }
       ]
     },
     {
@@ -85,7 +85,7 @@
       "quality": "legendary",
       "stack_size": 6,
       "filters": [
-        "copper-cable"
+        { "name": "copper-cable", "quality": "normal" }
       ]
     },
     {
@@ -102,7 +102,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "electronic-circuit"
+        { "name": "electronic-circuit", "quality": "normal" }
       ]
     }
   ],
@@ -111,7 +111,7 @@
       "id": 1,
       "type": "buffer-chest",
       "storage_size": 4,
-      "item_filter": "iron-plate",
+      "item_filter": { "name": "iron-plate", "quality": "normal" },
       "prototype": "steel-chest"
     },
     {
@@ -119,7 +119,7 @@
       "type": "infinity-chest",
       "item_filter": [
         {
-          "item_name": "copper-cable",
+          "item_name": { "name": "copper-cable", "quality": "normal" },
           "request_count": 192
         }
       ]

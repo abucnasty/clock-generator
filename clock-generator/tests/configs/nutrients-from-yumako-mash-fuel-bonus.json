@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "nutrients",
+    "item": { "name": "nutrients", "quality": "normal" },
     "items_per_second": 3,
     "copies": 1
   },
@@ -59,12 +59,12 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "yumako-mash",
+          "ingredient": { "name": "yumako-mash", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         },
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 4
         }
       ]
@@ -74,11 +74,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "nutrients",
+          "ingredient": { "name": "nutrients", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "nutrients",
+          "ingredient": { "name": "nutrients", "quality": "normal" },
           "stack_size": 4
         }
       ]
@@ -88,12 +88,12 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "nutrients",
+          "ingredient": { "name": "nutrients", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         },
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 4
         }
       ]

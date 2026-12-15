@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "utility-science-pack",
+    "item": { "name": "utility-science-pack", "quality": "normal" },
     "copies": 3,
     "items_per_second": 320
   },
@@ -794,7 +794,7 @@
       "type": "express-transport-belt",
       "lanes": [
         {
-          "ingredient": "coal",
+          "ingredient": { "name": "coal", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -802,7 +802,7 @@
           "sharing": "shared"
         },
         {
-          "ingredient": "coal",
+          "ingredient": { "name": "coal", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -816,12 +816,12 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "utility-science-pack",
+          "ingredient": { "name": "utility-science-pack", "quality": "normal" },
           "stack_size": 4,
           "sharing": "shared"
         },
         {
-          "ingredient": "utility-science-pack",
+          "ingredient": { "name": "utility-science-pack", "quality": "normal" },
           "stack_size": 4,
           "sharing": "shared"
         }
@@ -832,7 +832,7 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "flying-robot-frame",
+          "ingredient": { "name": "flying-robot-frame", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -840,7 +840,7 @@
           "sharing": "shared"
         },
         {
-          "ingredient": "processing-unit",
+          "ingredient": { "name": "processing-unit", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -854,12 +854,12 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "utility-science-pack",
+          "ingredient": { "name": "utility-science-pack", "quality": "normal" },
           "stack_size": 4,
           "sharing": "shared"
         },
         {
-          "ingredient": "utility-science-pack",
+          "ingredient": { "name": "utility-science-pack", "quality": "normal" },
           "stack_size": 4,
           "sharing": "shared"
         }
@@ -872,7 +872,7 @@
       "id": 1,
       "item_filter": [
         {
-          "item_name": "coal",
+          "item_name": { "name": "coal", "quality": "normal" },
           "request_count": 50
         }
       ],
@@ -887,7 +887,7 @@
       "id": 2,
       "item_filter": [
         {
-          "item_name": "coal",
+          "item_name": { "name": "coal", "quality": "normal" },
           "request_count": 50
         }
       ],
@@ -902,7 +902,7 @@
       "id": 3,
       "item_filter": [
         {
-          "item_name": "coal",
+          "item_name": { "name": "coal", "quality": "normal" },
           "request_count": 50
         }
       ],
@@ -917,7 +917,7 @@
       "id": 4,
       "item_filter": [
         {
-          "item_name": "coal",
+          "item_name": { "name": "coal", "quality": "normal" },
           "request_count": 50
         }
       ],
@@ -932,7 +932,7 @@
       "id": 5,
       "item_filter": [
         {
-          "item_name": "processing-unit",
+          "item_name": { "name": "processing-unit", "quality": "normal" },
           "request_count": 100
         }
       ],
@@ -947,7 +947,7 @@
       "id": 6,
       "item_filter": [
         {
-          "item_name": "flying-robot-frame",
+          "item_name": { "name": "flying-robot-frame", "quality": "normal" },
           "request_count": 50
         }
       ],
@@ -962,7 +962,7 @@
       "id": 7,
       "item_filter": [
         {
-          "item_name": "processing-unit",
+          "item_name": { "name": "processing-unit", "quality": "normal" },
           "request_count": 100
         }
       ],
@@ -977,7 +977,7 @@
       "id": 8,
       "item_filter": [
         {
-          "item_name": "flying-robot-frame",
+          "item_name": { "name": "flying-robot-frame", "quality": "normal" },
           "request_count": 50
         }
       ],

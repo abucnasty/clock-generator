@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "steel-plate",
+    "item": { "name": "steel-plate", "quality": "normal" },
     "items_per_second": 26,
     "copies": 1
   },
@@ -26,7 +26,7 @@
       {
         "id": 1,
         "type": "big-mining-drill",
-        "mined_item_name": "iron-ore",
+        "mined_item_name": { "name": "iron-ore", "quality": "normal" },
         "speed_bonus": 15.8244,
         "productivity": 79990,
         "target": {
@@ -50,7 +50,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "iron-plate"
+        { "name": "iron-plate", "quality": "normal" }
       ]
     },
     {
@@ -66,7 +66,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "steel-plate"
+        { "name": "steel-plate", "quality": "normal" }
       ]
     },
     {
@@ -82,7 +82,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "steel-plate"
+        { "name": "steel-plate", "quality": "normal" }
       ]
     },
     {
@@ -98,7 +98,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "iron-plate"
+        { "name": "iron-plate", "quality": "normal" }
       ]
     },
     {
@@ -114,7 +114,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "iron-ore"
+        { "name": "iron-ore", "quality": "normal" }
       ]
     }
   ],
@@ -124,11 +124,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "steel-plate",
+          "ingredient": { "name": "steel-plate", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "steel-plate",
+          "ingredient": { "name": "steel-plate", "quality": "normal" },
           "stack_size": 4
         }
       ]
@@ -147,123 +147,123 @@
       "slot_filters": [
         {
           "slot": 1,
-          "item": "iron-ore"
+          "item": { "name": "iron-ore", "quality": "normal" }
         },
         {
           "slot": 2,
-          "item": "iron-ore"
+          "item": { "name": "iron-ore", "quality": "normal" }
         },
         {
           "slot": 3,
-          "item": "iron-ore"
+          "item": { "name": "iron-ore", "quality": "normal" }
         },
         {
           "slot": 4,
-          "item": "iron-ore"
+          "item": { "name": "iron-ore", "quality": "normal" }
         },
         {
           "slot": 5,
-          "item": "iron-ore"
+          "item": { "name": "iron-ore", "quality": "normal" }
         },
         {
           "slot": 6,
-          "item": "iron-ore"
+          "item": { "name": "iron-ore", "quality": "normal" }
         },
         {
           "slot": 7,
-          "item": "iron-ore"
+          "item": { "name": "iron-ore", "quality": "normal" }
         },
         {
           "slot": 8,
-          "item": "iron-ore"
+          "item": { "name": "iron-ore", "quality": "normal" }
         },
         {
           "slot": 9,
-          "item": "iron-ore"
+          "item": { "name": "iron-ore", "quality": "normal" }
         },
         {
           "slot": 10,
-          "item": "iron-ore"
+          "item": { "name": "iron-ore", "quality": "normal" }
         },
         {
           "slot": 11,
-          "item": "iron-ore"
+          "item": { "name": "iron-ore", "quality": "normal" }
         },
         {
           "slot": 12,
-          "item": "iron-ore"
+          "item": { "name": "iron-ore", "quality": "normal" }
         },
         {
           "slot": 13,
-          "item": "iron-ore"
+          "item": { "name": "iron-ore", "quality": "normal" }
         },
         {
           "slot": 14,
-          "item": "iron-ore"
+          "item": { "name": "iron-ore", "quality": "normal" }
         },
         {
           "slot": 15,
-          "item": "iron-ore"
+          "item": { "name": "iron-ore", "quality": "normal" }
         },
         {
           "slot": 16,
-          "item": "iron-ore"
+          "item": { "name": "iron-ore", "quality": "normal" }
         },
         {
           "slot": 17,
-          "item": "iron-ore"
+          "item": { "name": "iron-ore", "quality": "normal" }
         },
         {
           "slot": 18,
-          "item": "iron-ore"
+          "item": { "name": "iron-ore", "quality": "normal" }
         },
         {
           "slot": 19,
-          "item": "iron-ore"
+          "item": { "name": "iron-ore", "quality": "normal" }
         },
         {
           "slot": 20,
-          "item": "iron-ore"
+          "item": { "name": "iron-ore", "quality": "normal" }
         },
         {
           "slot": 21,
-          "item": "iron-plate"
+          "item": { "name": "iron-plate", "quality": "normal" }
         },
         {
           "slot": 22,
-          "item": "iron-plate"
+          "item": { "name": "iron-plate", "quality": "normal" }
         },
         {
           "slot": 23,
-          "item": "iron-plate"
+          "item": { "name": "iron-plate", "quality": "normal" }
         },
         {
           "slot": 24,
-          "item": "iron-plate"
+          "item": { "name": "iron-plate", "quality": "normal" }
         },
         {
           "slot": 25,
-          "item": "iron-plate"
+          "item": { "name": "iron-plate", "quality": "normal" }
         },
         {
           "slot": 26,
-          "item": "steel-plate"
+          "item": { "name": "steel-plate", "quality": "normal" }
         },
         {
           "slot": 27,
-          "item": "steel-plate"
+          "item": { "name": "steel-plate", "quality": "normal" }
         },
         {
           "slot": 28,
-          "item": "steel-plate"
+          "item": { "name": "steel-plate", "quality": "normal" }
         },
         {
           "slot": 29,
-          "item": "steel-plate"
+          "item": { "name": "steel-plate", "quality": "normal" }
         },
         {
           "slot": 30,
-          "item": "steel-plate"
+          "item": { "name": "steel-plate", "quality": "normal" }
         },
         {
           "slot": 31,

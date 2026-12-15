@@ -138,7 +138,7 @@ fn fixture(cell: &Value, data: &FactorioGameData) -> (World, Labels, Value) {
     close(step, 0.25);
     close(drill.bonus_step / drill.mining_time, step * productivity);
     assert!(drill.energy.is_none());
-    assert_eq!(world.items[drill.item], ore);
+    assert_eq!(world.items[drill.item].name, ore);
     assert_eq!(drill.held.get(drill.item), 0.0);
     assert_eq!(
         (drill.progress, drill.bonus, drill.results_placed),
@@ -181,7 +181,7 @@ fn fixture(cell: &Value, data: &FactorioGameData) -> (World, Labels, Value) {
             .iter()
             .map(|take| {
                 assert_eq!(machine.inventory.get(take.item), 0.0);
-                (world.items[take.item].clone(), take.required)
+                (world.items[take.item].name.clone(), take.required)
             })
             .collect::<Vec<_>>();
         recipe_seconds = Some(machine.recipe_seconds);

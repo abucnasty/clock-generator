@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "processing-unit",
+    "item": { "name": "processing-unit", "quality": "normal" },
     "items_per_second": 15,
     "copies": 1
   },
@@ -37,7 +37,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "processing-unit"
+        { "name": "processing-unit", "quality": "normal" }
       ]
     }
   ],
@@ -48,11 +48,11 @@
       "id": 1,
       "item_filter": [
         {
-          "item_name": "advanced-circuit",
+          "item_name": { "name": "advanced-circuit", "quality": "normal" },
           "request_count": 200
         },
         {
-          "item_name": "electronic-circuit",
+          "item_name": { "name": "electronic-circuit", "quality": "normal" },
           "request_count": 200
         }
       ],

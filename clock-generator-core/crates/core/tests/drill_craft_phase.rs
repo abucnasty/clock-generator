@@ -21,12 +21,12 @@ fn landfill_rows(productivity: f64, margin: Option<i64>, expected: &[(i64, Craft
         target["stop_margin"] = json!(margin);
     }
     let mut world = world_from(json!({
-        "setpoint": {"item": "landfill", "items_per_second": 1, "copies": 1},
+        "setpoint": {"item": {"name": "landfill", "quality": "normal"}, "items_per_second": 1, "copies": 1},
         "machines": [{"id": 1, "recipe": "landfill", "prototype": "assembling-machine-1",
                       "quality": "normal", "crafting_speed": 0.5, "productivity": 0}],
         "chests": [], "inserters": [], "belts": [],
         "drills": {"configs": [{
-            "id": 1, "type": "big-mining-drill", "mined_item_name": "stone",
+            "id": 1, "type": "big-mining-drill", "mined_item_name": {"name": "stone", "quality": "normal"},
             "speed_bonus": 5, "productivity": productivity, "target": target
         }]}
     }));
@@ -85,14 +85,14 @@ fn landfill_with_new_force_productivity() {
 
 fn grenade_config() -> Value {
     json!({
-        "setpoint": {"item": "grenade", "items_per_second": 1, "copies": 1},
+        "setpoint": {"item": {"name": "grenade", "quality": "normal"}, "items_per_second": 1, "copies": 1},
         "machines": [{"id": 1, "recipe": "grenade", "prototype": "assembling-machine-1",
                       "quality": "normal", "crafting_speed": 0.5, "productivity": 0}],
         "chests": [{"id": 1, "type": "infinity-chest",
-                    "item_filter": [{"item_name": "iron-plate", "request_count": 100}]}],
+                    "item_filter": [{"item_name": {"name": "iron-plate", "quality": "normal"}, "request_count": 100}]}],
         "inserters": [{"id": 1, "source": {"type": "chest", "id": 1},
                        "sink": {"type": "machine", "id": 1}, "stack_size": 5,
-                       "filters": ["iron-plate"]}],
+                       "filters": [{"name": "iron-plate", "quality": "normal"}]}],
         "belts": []
     })
 }
@@ -101,7 +101,7 @@ fn grenade_config() -> Value {
 fn inserter_delivery_starts_craft_and_drill_refills_on_that_tick() {
     let mut config = grenade_config();
     config["drills"] = json!({"configs": [{
-        "id": 1, "type": "big-mining-drill", "mined_item_name": "coal",
+        "id": 1, "type": "big-mining-drill", "mined_item_name": {"name": "coal", "quality": "normal"},
         "speed_bonus": 5, "productivity": 0, "target": {"type": "machine", "id": 1}
     }]});
     let mut world = world_from(config);
@@ -137,7 +137,7 @@ fn inserter_delivery_starts_craft_and_drill_refills_on_that_tick() {
 }
 
 fn item(world: &World, name: &str) -> usize {
-    world.items.iter().position(|item| item == name).unwrap()
+    world.items.iter().position(|item| item.name == name).unwrap()
 }
 
 #[test]
@@ -154,7 +154,7 @@ fn inserter_only_receiver() {
 #[test]
 fn machine_output_only_receiver() {
     let mut world = world_from(json!({
-        "setpoint": {"item": "iron-gear-wheel", "items_per_second": 1, "copies": 1},
+        "setpoint": {"item": {"name": "iron-gear-wheel", "quality": "normal"}, "items_per_second": 1, "copies": 1},
         "machines": [
             {"id": 1, "recipe": "iron-gear-wheel-recycling", "prototype": "recycler",
              "quality": "normal", "crafting_speed": 1, "productivity": 0,

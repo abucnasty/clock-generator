@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "electromagnetic-science-pack",
+    "item": { "name": "electromagnetic-science-pack", "quality": "normal" },
     "items_per_second": 330,
     "copies": 11,
     "copy_offset": {
@@ -71,7 +71,7 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "accumulator",
+          "ingredient": { "name": "accumulator", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -79,7 +79,7 @@
           "underground_entrances": [-6, 1, 11, 21, 31, 41, 51, 61, 71, 81, 91]
         },
         {
-          "ingredient": "supercapacitor",
+          "ingredient": { "name": "supercapacitor", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -95,7 +95,7 @@
       "id": 1,
       "item_filter": [
         {
-          "item_name": "electromagnetic-science-pack",
+          "item_name": { "name": "electromagnetic-science-pack", "quality": "normal" },
           "request_count": 64
         }
       ],

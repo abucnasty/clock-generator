@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "low-density-structure",
+    "item": { "name": "low-density-structure", "quality": "normal" },
     "items_per_second": 240,
     "copies": 1
   },
@@ -218,11 +218,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "low-density-structure",
+          "ingredient": { "name": "low-density-structure", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "low-density-structure",
+          "ingredient": { "name": "low-density-structure", "quality": "normal" },
           "stack_size": 4
         }
       ]
@@ -233,14 +233,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "coal",
+          "ingredient": { "name": "coal", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 4
         }
       ]
@@ -251,13 +251,13 @@
       "type": "buffer-chest",
       "id": 1,
       "storage_size": 1,
-      "item_filter": "plastic-bar"
+      "item_filter": { "name": "plastic-bar", "quality": "normal" }
     },
     {
       "type": "buffer-chest",
       "id": 2,
       "storage_size": 1,
-      "item_filter": "plastic-bar"
+      "item_filter": { "name": "plastic-bar", "quality": "normal" }
     }
   ],
   "overrides": {

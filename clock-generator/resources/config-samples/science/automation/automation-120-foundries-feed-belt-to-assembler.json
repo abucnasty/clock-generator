@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "automation-science-pack",
+    "item": { "name": "automation-science-pack", "quality": "normal" },
     "items_per_second": 120,
     "copies": 9
   },
@@ -86,14 +86,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "copper-plate",
+          "ingredient": { "name": "copper-plate", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "iron-gear-wheel",
+          "ingredient": { "name": "iron-gear-wheel", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -106,11 +106,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "automation-science-pack",
+          "ingredient": { "name": "automation-science-pack", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "automation-science-pack",
+          "ingredient": { "name": "automation-science-pack", "quality": "normal" },
           "stack_size": 4
         }
       ]

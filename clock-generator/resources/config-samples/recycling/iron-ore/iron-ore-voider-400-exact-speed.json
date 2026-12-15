@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "iron-ore",
+    "item": { "name": "iron-ore", "quality": "normal" },
     "items_per_second": 400,
     "copies": 1,
     "counts": "destroyed"
@@ -32,7 +32,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "iron-ore"
+        { "name": "iron-ore", "quality": "normal" }
       ]
     },
     {
@@ -47,7 +47,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "iron-ore"
+        { "name": "iron-ore", "quality": "normal" }
       ]
     },
     {
@@ -62,7 +62,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "iron-ore"
+        { "name": "iron-ore", "quality": "normal" }
       ]
     },
     {
@@ -77,7 +77,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "iron-ore"
+        { "name": "iron-ore", "quality": "normal" }
       ]
     },
     {
@@ -92,7 +92,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "iron-ore"
+        { "name": "iron-ore", "quality": "normal" }
       ]
     },
     {
@@ -107,7 +107,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "iron-ore"
+        { "name": "iron-ore", "quality": "normal" }
       ]
     }
   ],
@@ -122,7 +122,7 @@
       "id": 2,
       "item_filter": [
         {
-          "item_name": "iron-ore",
+          "item_name": { "name": "iron-ore", "quality": "normal" },
           "request_count": 1000
         }
       ]

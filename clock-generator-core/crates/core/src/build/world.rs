@@ -267,36 +267,36 @@ pub fn world_of_in(build: &Build, data: &FactorioGameData, radius: &RadiusTable,
 
 pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &RadiusTable, controlled: bool, order: TakerOrder, planner: &[(String, Control)], exact: Option<crate::fraction::Fraction>, plan: Option<&crate::plan::Plan>) -> Res<(World, Labels)> {
     let (belts, machines, chests, inserters) = (&build.belts, &build.machines, &build.chests, &build.inserters);
-    let mut names: BTreeSet<&str> = BTreeSet::new();
+    let mut names: BTreeSet<&crate::ItemRef> = BTreeSet::new();
     for (_, c) in chests {
-        names.extend(c.filters.iter().map(|(i, _)| i.as_str()));
+        names.extend(c.filters.iter().map(|(i, _)| i));
         // a slot chest's items (getItemFilters: its contents, its slots' filters and what is put in), as the exporter
         // lists them
         names.extend(c.gives());
     }
     for (_, m) in machines {
-        names.extend(m.recipe.ingredients.iter().map(|(i, _)| i.as_str()));
-        names.extend(m.recipe.item_outputs().map(|o| o.name.as_str()));
+        names.extend(m.recipe.ingredients.iter().map(|(i, _)| i));
+        names.extend(m.recipe.item_outputs().map(|o| &o.name));
     }
     for a in inserters {
-        names.extend(a.items.iter().map(String::as_str));
+        names.extend(&a.items);
     }
-    // an empty lane (`""`) holds no item, so it is not an item of the world and is never looked up in the game data
+    // an empty lane holds no item, so it is not an item of the world and is never looked up in the game data
     for (_, b) in belts {
-        names.extend(b.lanes.iter().map(|l| l.item.as_str()).filter(|n| !n.is_empty()));
+        names.extend(b.lanes.iter().filter_map(|l| l.item.as_ref()));
     }
-    names.extend(build.drills.iter().map(|d| d.item.as_str()));
-    if !names.iter().all(|n| n.is_ascii()) {
+    names.extend(build.drills.iter().map(|d| &d.item));
+    if !names.iter().all(|n| n.name.is_ascii()) {
         return Err("an item name that is not ASCII (the exporter sorts by UTF-16 units)".into());
     }
     // The world indexes fuel by its item among the build's entities, including in part replays.
     for (id, m) in machines {
-        if let Some(b) = m.burner.as_ref().filter(|b| !names.contains(b.item.as_str())) {
-            return Err(format!("Machine {id} ({}): missing input inserter for '{}'", m.recipe_name, b.item));
+        if let Some(b) = m.burner.as_ref().filter(|b| !names.contains(&b.item)) {
+            return Err(format!("Machine {id} ({}): missing input inserter for {}", m.recipe_name, crate::export::item_label_in_error(data, &b.item)));
         }
     }
-    let items: Vec<&str> = names.into_iter().collect();
-    let item = |n: &str| items.iter().position(|i| *i == n).expect("every item listed");
+    let items: Vec<&crate::ItemRef> = names.into_iter().collect();
+    let item = |n: &crate::ItemRef| items.iter().position(|i| *i == n).expect("every item listed");
     let chest_index = |n: u64| chests.iter().position(|(k, _)| *k == n).expect("a chest of the build");
     let machine_index = |n: u64| machines.iter().position(|(k, _)| *k == n).expect("a machine of the build");
     let belt_index = |n: u64| belts.iter().position(|(k, _)| *k == n).expect("a belt of the build");
@@ -419,7 +419,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             }
             // BeltInventoryState.fromBelt: the lane stack times 4 a lane, added up by item in the order first written; an
             // empty lane adds nothing
-            let it = (!lane.item.is_empty()).then(|| item(&lane.item));
+            let it = lane.item.as_ref().map(item);
             if let Some(it) = it {
                 match inventory.records.iter_mut().find(|(i, _)| *i == it) {
                     Some(r) => r.1 += lane.stack * 4.0,
@@ -518,7 +518,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
     // SlotStorage.forChest: every slot empty with its filter, each item it gives at 0 (getItemFilters' order); the stack
     // of every item of the build
     let stack_sizes = items.iter().map(|i| {
-        SlotCell::stack_size(data.stack_size(i)?).ok_or_else(|| format!("physical slot stack size for {i} must be a positive u32"))
+        SlotCell::stack_size(data.stack_size(i)?).ok_or_else(|| format!("physical slot stack size for {} must be a positive u32", crate::export::item_label_in_error(data, i)))
     }).collect::<Res<Vec<_>>>();
     let slot_filter = |f: &NamedFilter| match f {
         NamedFilter::Free => SlotFilter::Free,
@@ -604,12 +604,12 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             }
         }
         // Yield: the carry slots, the main product's then each new by-product name's
-        let mut carry_names: Vec<&str> = vec![&main.name];
+        let mut carry_names: Vec<&crate::ItemRef> = vec![&main.name];
         let by_products: Vec<ByProduct> = r.outputs[1..]
             .iter()
             .zip(&m.by_product_amounts)
             .map(|(o, amount)| {
-                let slot = carry_names.iter().position(|n| *n == o.name).unwrap_or_else(|| {
+                let slot = carry_names.iter().position(|n| *n == &o.name).unwrap_or_else(|| {
                     carry_names.push(&o.name);
                     carry_names.len() - 1
                 });
@@ -640,8 +640,8 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
         };
         let expected_is_amount = main.expected == main.amount;
         {
-            let is_self = |i: &str| m.self_ingredients.iter().any(|s| s == i);
-            let kind = |i: &str| if is_self(i) { InvKind::SelfIngredients } else { InvKind::Inventory };
+            let is_self = |i: &crate::ItemRef| m.self_ingredients.iter().any(|s| s == i);
+            let kind = |i: &crate::ItemRef| if is_self(i) { InvKind::SelfIngredients } else { InvKind::Inventory };
             let needs = r.ingredients.iter().map(|(i, a)| CraftNeed { inventory: kind(i), item: item(i), required: *a }).collect::<Vec<_>>();
             // forMachine: the fuel slot holds the fuel at 0; the self inventory each looping ingredient at its limit
             let fuel_inventory = Inventory { records: m.burner.iter().map(|b| (item(&b.item), 0.0)).collect(), constant: false, writes: 0 };
@@ -671,8 +671,8 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 }
             };
             // Ingress: a slot each ingredient (fuel and ingredient where the fuel is one), then the fuel's own slot
-            let fuel_item = m.burner.as_ref().map(|b| b.item.as_str());
-            let mut slots: Vec<Slot> = r.ingredients.iter().enumerate().map(|(k, (i, _))| if Some(i.as_str()) == fuel_item { Slot::FuelAndIngredient(k) } else { Slot::Ingredient(k) }).collect();
+            let fuel_item = m.burner.as_ref().map(|b| &b.item);
+            let mut slots: Vec<Slot> = r.ingredients.iter().enumerate().map(|(k, (i, _))| if Some(i) == fuel_item { Slot::FuelAndIngredient(k) } else { Slot::Ingredient(k) }).collect();
             let mut slot_of: Vec<(usize, usize)> = r.ingredients.iter().enumerate().map(|(k, (i, _))| (item(i), k)).collect();
             if let Some(f) = fuel_item {
                 if !r.ingredients.iter().any(|(i, _)| i == f) {
@@ -743,7 +743,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
 
     let mut inserter_states = Vec::new();
     for (k, a) in inserters.iter().enumerate() {
-        let lets = |i: &str| a.items.is_empty() || a.items.iter().any(|x| x == i);
+        let lets = |i: &crate::ItemRef| a.items.is_empty() || a.items.iter().any(|x| x == i);
         let mut arm = None;
         let turning = a.turning.zip(a.belt_source.as_ref()).map(|(t, src)| {
             let origin = if src.layout == "side-entrance" { 0.0 } else { 128.0 };
@@ -753,7 +753,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             "machine" => {
                 let mi = machine_index(a.source.1);
                 let m = &machines[mi].1;
-                Pickup::Machine { machine: mi, offered: m.recipe.outputs.iter().map(|o| o.name.as_str()).filter(|i| lets(i)).map(item).collect() }
+                Pickup::Machine { machine: mi, offered: m.recipe.outputs.iter().map(|o| &o.name).filter(|i| lets(i)).map(item).collect() }
             }
             "belt" => {
                 let src = a.belt_source.as_ref().expect("a belt source");
@@ -766,8 +766,8 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                         let recorded = a.kind.0 == "stack-inserter" && a.kind.1 == "legendary"
                             && src.layout == "side-straight" && b.speed == 60.0 && a.stack_size == 16.0
                             && a.hands.iter().all(|&hand| hand == 16.0)
-                            && b.lanes.iter().filter(|lane| !lane.item.is_empty() && !silo.input_items.contains(&lane.item)).count() == 1
-                            && b.lanes.iter().filter(|lane| a.items.contains(&lane.item))
+                            && b.lanes.iter().filter(|lane| lane.item.as_ref().is_some_and(|item| !silo.input_items.contains(item))).count() == 1
+                            && b.lanes.iter().filter(|lane| lane.item.as_ref().is_some_and(|item| a.items.contains(item)))
                                 .all(|lane| lane.stack == 4.0 && lane.stated_end == Some(true));
                         if !recorded {
                             return Err(format!("{}: This belt pickup into rocket cargo is not supported.", a.id));
@@ -814,7 +814,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 let mi = machine_index(a.sink.1);
                 let m = &machines[mi].1;
                 // Ingress.slotOf: an ingredient's slot, else the fuel's own slot after the ingredients, else -1
-                let slot = |i: &String| match m.recipe.ingredients.iter().position(|(n, _)| n == i) {
+                let slot = |i: &crate::ItemRef| match m.recipe.ingredients.iter().position(|(n, _)| n == i) {
                     Some(k) => k as isize,
                     None if m.burner.as_ref().is_some_and(|b| b.item == *i) => m.recipe.ingredients.len() as isize,
                     None => -1,
@@ -841,7 +841,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             }
             _ => Drop::Container { container: chest_index(a.sink.1) },
         };
-        let hand_of = |name: &str| a.items.iter().position(|i| i == name).map_or(a.stack_size, |k| a.hands[k]);
+        let hand_of = |name: &crate::ItemRef| a.items.iter().position(|i| i == name).map_or(a.stack_size, |k| a.hands[k]);
         inserter_states.push(InserterState {
             index: k,
             held: None,
@@ -923,7 +923,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
     let world = World {
         casting: None,
         tick: 0,
-        items: items.iter().map(|s| s.to_string()).collect(),
+        items: items.iter().map(|item| (*item).clone()).collect(),
         containers,
         machines: machine_states,
         inserters: inserter_states,
@@ -982,15 +982,15 @@ mod tests {
     /// One turbo belt with iron plates on lane 1 and nothing on lane 2, picked from into chest 3
     fn empty_lane_build(sink: Value, filters: &[&str]) -> Value {
         json!({
-            "setpoint": {"item": "iron-plate", "items_per_second": 1, "copies": 1},
+            "setpoint": {"item": {"name": "iron-plate", "quality": "normal"}, "items_per_second": 1, "copies": 1},
             "machines": [],
             "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [
-                {"ingredient": "iron-plate", "stack_size": 4, "lane_end": {"kind": "dead_end"}},
-                {"ingredient": "", "stack_size": 4, "lane_end": {"kind": "dead_end"}}
+                {"ingredient": {"name": "iron-plate", "quality": "normal"}, "stack_size": 4, "lane_end": {"kind": "dead_end"}},
+                {"ingredient": null, "stack_size": 4, "lane_end": {"kind": "dead_end"}}
             ]}],
             "chests": [sink],
             "inserters": [{"id": 7, "source": {"type": "belt", "id": 1, "near_lane": 1, "pickup_length": 1, "pickup_layout": "side-straight"},
-                "sink": {"type": "chest", "id": 3}, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16, "filters": filters}],
+                "sink": {"type": "chest", "id": 3}, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16, "filters": filters.iter().map(|item| crate::ItemRef::normal(*item)).collect::<Vec<_>>()}],
         })
     }
 
@@ -1011,7 +1011,7 @@ mod tests {
     /// iron plates, never the empty lane
     #[test]
     fn an_unfiltered_pickup_into_a_wagon_that_refuses_the_belts_items_builds_its_world() {
-        let slot_filters: Vec<Value> = (1..=40).map(|slot| json!({"slot": slot, "item": "copper-plate"})).collect();
+        let slot_filters: Vec<Value> = (1..=40).map(|slot| json!({"slot": slot, "item": {"name": "copper-plate", "quality": "normal"}})).collect();
         let wagon = json!({"id": 3, "type": "cargo-wagon", "quality": "normal", "slot_filters": slot_filters});
         assert_eq!(world_error(empty_lane_build(wagon, &[])), None);
     }
@@ -1020,7 +1020,7 @@ mod tests {
     #[test]
     fn an_unfiltered_pickup_from_an_empty_belt_carries_nothing() {
         let mut value = empty_lane_build(json!({"id": 3, "type": "cargo-wagon", "quality": "normal"}), &[]);
-        value["belts"][0]["lanes"][0]["ingredient"] = json!("");
+        value["belts"][0]["lanes"][0]["ingredient"] = Value::Null;
         let data = game_data();
         let build = build_of(&config_of_value(value.clone()).expect("the build parses"), &data).expect("the build prepares");
         assert!(build.inserters[0].items.is_empty(), "{:?}", build.inserters[0].items);
@@ -1036,10 +1036,10 @@ mod tests {
     /// Four inserters drop at spots onto a turbo belt of iron plates: `lanes` its lanes, `lane` the lane each drop names
     fn four_spot_drops(lanes: Value, lane: Option<u8>) -> Value {
         json!({
-            "setpoint": {"item": "iron-plate", "items_per_second": 1, "copies": 1},
+            "setpoint": {"item": {"name": "iron-plate", "quality": "normal"}, "items_per_second": 1, "copies": 1},
             "machines": [],
             "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": lanes}],
-            "chests": [{"id": 1, "type": "infinity-chest", "item_filter": [{"item_name": "iron-plate", "request_count": 100}]}],
+            "chests": [{"id": 1, "type": "infinity-chest", "item_filter": [{"item_name": {"name": "iron-plate", "quality": "normal"}, "request_count": 100}]}],
             "inserters": (0..4).map(|k| {
                 let mut drop = json!({"position": -94.0 + 6.0 * k as f64});
                 if let Some(lane) = lane {
@@ -1067,7 +1067,7 @@ mod tests {
     /// lane 1's shared traffic, as the same four drops on lane 1 do, and as they did on a belt that listed one lane
     #[test]
     fn drops_that_name_no_lane_share_lane_ones_traffic() {
-        let lanes = json!([{"ingredient": "iron-plate", "stack_size": 4}, {"ingredient": "", "stack_size": 4}]);
+        let lanes = json!([{"ingredient": {"name": "iron-plate", "quality": "normal"}, "stack_size": 4}, {"ingredient": null, "stack_size": 4}]);
         let either = drop_lanes(four_spot_drops(lanes.clone(), None));
         assert_eq!(either.len(), 4);
         assert!(either.iter().all(|drop| *drop == either[0] && drop.0.len() == 1 && drop.1.len() == 1));

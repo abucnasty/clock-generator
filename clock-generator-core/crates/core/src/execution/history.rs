@@ -20,7 +20,7 @@ type Res<T> = Result<T, String>;
 pub struct TransferHistory {
     pub ticks_before_run: i64,
     /// The World's item names, by `Item`
-    pub items: Vec<String>,
+    pub items: Vec<crate::ItemRef>,
     pub entities: Vec<(String, Vec<crate::world::TransferRecord>)>,
 }
 
@@ -28,7 +28,7 @@ pub struct TransferHistory {
 /// cycle makes them doubles), the amount, and where it was picked up before the run
 #[derive(Debug, Clone, PartialEq)]
 pub struct Window {
-    pub item: String,
+    pub item: crate::ItemRef,
     pub start: f64,
     pub end: f64,
     pub amount: f64,
@@ -92,12 +92,12 @@ const OUTPUT_WINDOW_LAST_PICKUP_TICKS: f64 = 4.0;
 /// last where it has none. Its windows come in order of their starts, as the print would sort them.
 fn run_free(history: &mut FinalHistory, b: &PlanBuild, plan: &Plan, free: &[String], w: f64) -> Res<()> {
     let first = plan.output_machines.first().ok_or("windowsOfThePlanWhereInsertersRunFree: no output machine")?;
-    let target = b.machines.iter().find(|m| &m.key == first).ok_or(format!("{first}: not a machine of the build"))?.main().to_string();
+    let target = b.machines.iter().find(|m| &m.key == first).ok_or(format!("{first}: not a machine of the build"))?.main();
     let cycle = plan.total_duration_ticks.to_decimal();
-    let window = |item: &str, start: f64, end: f64, amount: f64| Window { item: item.to_string(), start, end, amount, before_run: None };
+    let window = |item: &crate::ItemRef, start: f64, end: f64, amount: f64| Window { item: item.clone(), start, end, amount, before_run: None };
     for t in &plan.transfers {
         let Some(a) = b.inserters.iter().find(|a| a.key == t.entity) else { continue };
-        let item = t.items.first().map(|i| i.0.as_str()).ok_or(format!("{}: a planned transfer of no item", a.key))?;
+        let item = t.items.first().map(|(item, _)| item).ok_or(format!("{}: a planned transfer of no item", a.key))?;
         let drop = a.drop_ticks.clone()?;
         let total = a.pickup_ticks + drop + 2.0 * a.swing_ticks;
         let source_machine = b.machines.iter().find(|m| m.key == a.source);
@@ -112,7 +112,7 @@ fn run_free(history: &mut FinalHistory, b: &PlanBuild, plan: &Plan, free: &[Stri
                 let mut c = 0.0;
                 while (c * cycle).floor() + ticks < w {
                     let start = (c * cycle).floor();
-                    out.push(window(&target, start, start + ticks, swings * t.stack));
+                    out.push(window(target, start, start + ticks, swings * t.stack));
                     c += 1.0;
                 }
                 out
@@ -128,7 +128,7 @@ fn run_free(history: &mut FinalHistory, b: &PlanBuild, plan: &Plan, free: &[Stri
                 }).collect()
             }
             None if kind(&a.source) == "belt" && kind(&a.sink) == "machine" => {
-                let lane_stack = b.belt_lane_stacks.iter().find(|(id, _)| *id == a.source).and_then(|(_, l)| l.iter().find(|(i, _)| i == item)).map_or(t.stack, |l| l.1);
+                let lane_stack = b.belt_lane_stacks.iter().find(|(id, _)| *id == a.source).and_then(|(_, l)| l.iter().find(|(i, _)| i.as_ref() == Some(item))).map_or(t.stack, |l| l.1);
                 let pickup = (t.stack / lane_stack).ceil();
                 let hand = pickup + a.swing_ticks + drop + 2.0 * pickup;
                 let swing = pickup + 2.0 * a.swing_ticks + drop;
@@ -165,15 +165,15 @@ fn run_free(history: &mut FinalHistory, b: &PlanBuild, plan: &Plan, free: &[Stri
 /// `mergeOverlappingRanges` of one entity: by item in the order first seen, the ranges reduced (a tick apart merges),
 /// each transfer's amount added to the merged range it lies in, and the earliest pickup before the run kept
 fn merge_overlapping(windows: &[Window]) -> Vec<Window> {
-    let mut items: Vec<&str> = Vec::new();
+    let mut items: Vec<&crate::ItemRef> = Vec::new();
     for t in windows {
-        if !items.contains(&t.item.as_str()) {
+        if !items.contains(&&t.item) {
             items.push(&t.item);
         }
     }
     let mut out = Vec::new();
     for item in items {
-        let of_item: Vec<&Window> = windows.iter().filter(|t| t.item == item).collect();
+        let of_item: Vec<&Window> = windows.iter().filter(|t| &t.item == item).collect();
         let ranges: Vec<(f64, f64)> = of_item.iter().map(|t| (t.start, t.end)).collect();
         let merged = reduce_ranges(&ranges);
         let mut amounts = vec![0.0; merged.len()];
@@ -186,7 +186,7 @@ fn merge_overlapping(windows: &[Window]) -> Vec<Window> {
                 pickups[k] = Some(pickups[k].map_or(p, |e: f64| e.min(p)));
             }
         }
-        out.extend(merged.iter().enumerate().map(|(k, r)| Window { item: item.to_string(), start: r.0, end: r.1, amount: amounts[k], before_run: Some(pickups[k]) }));
+        out.extend(merged.iter().enumerate().map(|(k, r)| Window { item: item.clone(), start: r.0, end: r.1, amount: amounts[k], before_run: Some(pickups[k]) }));
     }
     out
 }

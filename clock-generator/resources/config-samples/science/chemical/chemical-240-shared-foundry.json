@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "chemical-science-pack",
+    "item": { "name": "chemical-science-pack", "quality": "normal" },
     "items_per_second": {
       "numerator": 480,
       "denominator": 11
@@ -97,7 +97,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "chemical-science-pack"
+        { "name": "chemical-science-pack", "quality": "normal" }
       ],
       "position": { "x": -6.5, "y": -10.5 },
       "direction": 8
@@ -116,7 +116,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "chemical-science-pack"
+        { "name": "chemical-science-pack", "quality": "normal" }
       ],
       "position": { "x": 3.5, "y": -10.5 },
       "direction": 8
@@ -135,7 +135,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "chemical-science-pack"
+        { "name": "chemical-science-pack", "quality": "normal" }
       ],
       "position": { "x": -6.5, "y": 11.5 },
       "direction": 0
@@ -154,7 +154,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "chemical-science-pack"
+        { "name": "chemical-science-pack", "quality": "normal" }
       ],
       "position": { "x": 3.5, "y": 11.5 },
       "direction": 0
@@ -383,14 +383,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "advanced-circuit",
+          "ingredient": { "name": "advanced-circuit", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "sulfur",
+          "ingredient": { "name": "sulfur", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -404,14 +404,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "sulfur",
+          "ingredient": { "name": "sulfur", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "advanced-circuit",
+          "ingredient": { "name": "advanced-circuit", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -425,14 +425,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "steel-plate",
+          "ingredient": { "name": "steel-plate", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "iron-gear-wheel",
+          "ingredient": { "name": "iron-gear-wheel", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -446,14 +446,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "iron-gear-wheel",
+          "ingredient": { "name": "iron-gear-wheel", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "steel-plate",
+          "ingredient": { "name": "steel-plate", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -466,11 +466,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "chemical-science-pack",
+          "ingredient": { "name": "chemical-science-pack", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 4
         }
       ]
@@ -480,11 +480,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "chemical-science-pack",
+          "ingredient": { "name": "chemical-science-pack", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 4
         }
       ]

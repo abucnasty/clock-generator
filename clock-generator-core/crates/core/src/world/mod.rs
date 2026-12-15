@@ -56,7 +56,7 @@ pub enum Target {
 #[derive(Debug, Clone)]
 pub struct World {
     pub tick: i64,
-    pub items: Vec<String>,
+    pub items: Vec<crate::ItemRef>,
     pub containers: Vec<Container>,
     pub machines: Vec<Machine>,
     /// The connected pools that supply stock-driven casters.
@@ -112,7 +112,7 @@ pub(crate) mod tests {
     fn ore_melting_pays_fluid_on_completion_and_stops_without_inputs() {
         use crate::config::{build_of, config_of_value, world_of, RadiusTable};
         let config = config_of_value(serde_json::json!({
-            "setpoint": {"item":"molten-iron","items_per_second":75,"copies":1},
+            "setpoint": {"item": {"name": "molten-iron", "quality": "normal"},"items_per_second":75,"copies":1},
             "machines": [{"id":1,"recipe":"iron-ore-melting","prototype":"foundry","crafting_speed":4,"productivity":50}],
             "inserters": [],
             "belts": []
@@ -123,8 +123,8 @@ pub(crate) mod tests {
             .map(|(world, _)| world);
         assert!(world.is_ok(), "ore melting world refused: {:?}", world.err());
         let mut world = world.unwrap();
-        let ore = world.items.iter().position(|name| name == "iron-ore").unwrap();
-        let calcite = world.items.iter().position(|name| name == "calcite").unwrap();
+        let ore = world.items.iter().position(|item| item.name == "iron-ore").unwrap();
+        let calcite = world.items.iter().position(|item| item.name == "calcite").unwrap();
         let m = &mut world.machines[0];
         let mut sched = no_scheduling();
         for _ in 0..480 { m.crafting_tick(&mut sched); }
@@ -151,10 +151,10 @@ pub(crate) mod tests {
     fn lava_fluid_payouts_stop_when_the_stone_outlet_closes_and_resume_when_it_opens() {
         use serde_json::json;
         let config = json!({
-            "setpoint": {"item":"molten-iron","items_per_second":37.5,"copies":1},
+            "setpoint": {"item": {"name": "molten-iron", "quality": "normal"},"items_per_second":37.5,"copies":1},
             "machines": [{"id":1,"recipe":"molten-iron-from-lava","prototype":"foundry","crafting_speed":4,"productivity":50}],
             "chests": [
-                {"id":1,"type":"infinity-chest","item_filter":[{"item_name":"calcite","request_count":10}]},
+                {"id":1,"type":"infinity-chest","item_filter":[{"item_name": {"name": "calcite", "quality": "normal"},"request_count":10}]},
                 {"id":2,"type":"infinity-chest","item_filter":[],"remove_unfiltered_items":true}
             ],
             "inserters": [
@@ -164,10 +164,10 @@ pub(crate) mod tests {
             "belts":[]
         });
         let mut world = fixture_world(config);
-        let stone = world.items.iter().position(|name| name == "stone").unwrap();
+        let stone = world.items.iter().position(|item| item.name == "stone").unwrap();
         let mut stock = crate::stock::Stock::of(&world, None).unwrap();
         assert!(stock.machines[0].fluid_produced.is_some(), "the lava foundry must track its molten iron");
-        let calcite = world.items.iter().position(|name| name == "calcite").unwrap();
+        let calcite = world.items.iter().position(|item| item.name == "calcite").unwrap();
         let taker = world.inserters.iter().position(|inserter| inserter.items.contains(&stone)).unwrap();
         world.inserters[taker].control = game_clock(30_000, vec![12_000], vec![29_999], 0);
         let advance = |world: &mut World, stock: &mut crate::stock::Stock, ticks| {
@@ -197,16 +197,16 @@ pub(crate) mod tests {
 
     pub(crate) fn belt_machine(recipe: &str, stack_size: u8) -> World {
         fixture_world(serde_json::json!({
-            "setpoint":{"item":recipe,"items_per_second":1,"copies":1},
+            "setpoint":{"item":crate::ItemRef::normal(recipe),"items_per_second":1,"copies":1},
             "machines":[{"id":1,"recipe":recipe,"crafting_speed":1,"productivity":0}],
             "belts":[{"id":1,"type":"turbo-transport-belt","flow_direction":4,
-                      "lanes":[{"ingredient":"iron-plate","stack_size":4,"lane_end":{"kind":"dead_end"}},{"ingredient":"","stack_size":4}]},
+                      "lanes":[{"ingredient": {"name": "iron-plate", "quality": "normal"},"stack_size":4,"lane_end":{"kind":"dead_end"}},{"ingredient": null,"stack_size":4}]},
                      {"id":2,"type":"turbo-transport-belt","flow_direction":4,
-                      "lanes":[{"ingredient":recipe,"stack_size":4},{"ingredient":recipe,"stack_size":4}]}],
+                      "lanes":[{"ingredient":crate::ItemRef::normal(recipe),"stack_size":4},{"ingredient":crate::ItemRef::normal(recipe),"stack_size":4}]}],
             "inserters":[{"id":1,"source":{"type":"belt","id":1,"pickup_length":1},"sink":{"type":"machine","id":1},
-                          "stack_size":stack_size,"filters":["iron-plate"]},
+                          "stack_size":stack_size,"filters": [{"name": "iron-plate", "quality": "normal"}]},
                          {"id":2,"source":{"type":"machine","id":1},"sink":{"type":"belt","id":2},
-                          "stack_size":16,"filters":[recipe]}]
+                          "stack_size":16,"filters":[crate::ItemRef::normal(recipe)]}]
         }))
     }
 
@@ -255,13 +255,13 @@ pub(crate) mod tests {
         use crate::config::{build_of, config_of_value, world_of, RadiusTable};
         use serde_json::json;
         let config = config_of_value(json!({
-            "setpoint": {"item":"transport-belt","items_per_second":1,"copies":1},
+            "setpoint": {"item": {"name": "transport-belt", "quality": "normal"},"items_per_second":1,"copies":1},
             "machines":[{"id":1,"recipe":"iron-gear-wheel","crafting_speed":1,"productivity":0},
                         {"id":2,"recipe":"transport-belt","crafting_speed":1,"productivity":0}],
             "belts":[{"id":1,"type":"turbo-transport-belt","flow_direction":4,
-                "lanes":[{"ingredient":"iron-gear-wheel","stack_size":4,"lane_end":{"kind":"dead_end"}},{"ingredient":"","stack_size":4}]}],
+                "lanes":[{"ingredient": {"name": "iron-gear-wheel", "quality": "normal"},"stack_size":4,"lane_end":{"kind":"dead_end"}},{"ingredient": null,"stack_size":4}]}],
             "inserters":[{"id":1,"source":{"type": if from_belt {"belt"} else {"machine"},"id":1},
-                "sink":{"type":"machine","id":2},"stack_size":16,"filters":["iron-gear-wheel"]}]
+                "sink":{"type":"machine","id":2},"stack_size":16,"filters": [{"name": "iron-gear-wheel", "quality": "normal"}]}]
         })).unwrap();
         let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
         let radius = RadiusTable::builtin();

@@ -1138,14 +1138,14 @@ mod tests {
     fn part_hand_on_a_dry_lane(prototype: &str, quality: &str, held: f64) -> (World, usize) {
         use crate::config::{build_of, config_of_value, world_of, RadiusTable};
         use crate::world::belts::Stock;
-        let lane = serde_json::json!({"ingredient":"iron-plate","stack_size":4,"lane_end":{"kind":"infinite"}});
+        let lane = serde_json::json!({"ingredient": {"name": "iron-plate", "quality": "normal"},"stack_size":4,"lane_end":{"kind":"infinite"}});
         let config = config_of_value(serde_json::json!({
-            "setpoint":{"item":"iron-plate","items_per_second":1,"copies":1},
+            "setpoint":{"item": {"name": "iron-plate", "quality": "normal"},"items_per_second":1,"copies":1},
             "machines":[],
             "belts":[{"id":1,"type":"turbo-transport-belt","lanes":[lane.clone(), lane]}],
             "inserters":[{"id":1,"source":{"type":"belt","id":1,"near_lane":1,"pickup_length":1,"pickup_layout":"side-straight"},
-                          "sink":{"type":"chest","id":1},"prototype":prototype,"quality":quality,"filters":["iron-plate"]}],
-            "chests":[{"id":1,"type":"buffer-chest","storage_size":48,"item_filter":"iron-plate","prototype":"steel-chest"}]
+                          "sink":{"type":"chest","id":1},"prototype":prototype,"quality":quality,"filters": [{"name": "iron-plate", "quality": "normal"}]}],
+            "chests":[{"id":1,"type":"buffer-chest","storage_size":48,"item_filter": {"name": "iron-plate", "quality": "normal"},"prototype":"steel-chest"}]
         })).unwrap();
         let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
         let mut w = world_of(&build_of(&config, &data).unwrap(), &data, &RadiusTable::builtin(), false).unwrap().0;
@@ -1251,7 +1251,7 @@ mod tests {
         let iron = w.inserters[k].items[0];
         let input = |w: &mut World, item: &str, fill: bool| {
             let m = &mut w.machines[0];
-            let v = m.inputs.iter().find(|v| w.items[v.item] == item).unwrap();
+            let v = m.inputs.iter().find(|v| w.items[v.item].name == item).unwrap();
             m.inventory.set(v.item, if fill { v.limit } else { 0.0 });
         };
         let shown = |w: &World| shown_state(&w.inserters[k], &w.machines, &w.containers, None);

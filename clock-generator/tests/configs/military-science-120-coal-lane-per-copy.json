@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "military-science-pack",
+    "item": { "name": "military-science-pack", "quality": "normal" },
     "items_per_second": 120,
     "copies": 5
   },
@@ -74,7 +74,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "coal"
+        { "name": "coal", "quality": "normal" }
       ],
       "overrides": {}
     },
@@ -101,7 +101,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "coal"
+        { "name": "coal", "quality": "normal" }
       ],
       "overrides": {}
     }
@@ -112,11 +112,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "military-science-pack",
+          "ingredient": { "name": "military-science-pack", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "military-science-pack",
+          "ingredient": { "name": "military-science-pack", "quality": "normal" },
           "stack_size": 4
         }
       ]
@@ -126,13 +126,13 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "coal",
+          "ingredient": { "name": "coal", "quality": "normal" },
           "stack_size": 4,
           "sharing": "per_copy",
           "lane_end": {"kind": "infinite"}
         },
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 4
         }
       ]
@@ -142,12 +142,12 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "stone-wall",
+          "ingredient": { "name": "stone-wall", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         },
         {
-          "ingredient": "piercing-rounds-magazine",
+          "ingredient": { "name": "piercing-rounds-magazine", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         }

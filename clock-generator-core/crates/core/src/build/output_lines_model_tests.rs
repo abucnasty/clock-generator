@@ -14,14 +14,14 @@ const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-gene
 fn a_front_drop_on_a_shut_output_line_matches_the_turbo_stack_four_recording() {
     let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
     let config = crate::config::config_of_value(json!({
-        "setpoint": {"item": "iron-plate", "items_per_second": 1, "copies": 1},
+        "setpoint": {"item": {"name": "iron-plate", "quality": "normal"}, "items_per_second": 1, "copies": 1},
         "machines": [],
         "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [
-            {"ingredient": "copper-plate", "stack_size": 4}, {"ingredient": "iron-plate", "stack_size": 4}
+            {"ingredient": {"name": "copper-plate", "quality": "normal"}, "stack_size": 4}, {"ingredient": {"name": "iron-plate", "quality": "normal"}, "stack_size": 4}
         ]}],
-        "chests": [{"id": 1, "type": "buffer-chest", "storage_size": 48, "item_filter": "iron-plate", "prototype": "steel-chest"}],
+        "chests": [{"id": 1, "type": "buffer-chest", "storage_size": 48, "item_filter": {"name": "iron-plate", "quality": "normal"}, "prototype": "steel-chest"}],
         "inserters": [{"id": 1, "prototype": "stack-inserter", "quality": "legendary",
-            "source": {"type": "chest", "id": 1}, "sink": {"type": "belt", "id": 1}, "filters": ["iron-plate"]}],
+            "source": {"type": "chest", "id": 1}, "sink": {"type": "belt", "id": 1}, "filters": [{"name": "iron-plate", "quality": "normal"}]}],
         "output_lines": {
             "copies": 1, "fallbacks": [], "splitters": [], "side_loads": [],
             "lines": [{"id": "last", "length": 256, "end": "shut"}, {"id": "upstream", "length": 1792, "feeds": "last"}],
@@ -46,7 +46,7 @@ fn a_front_drop_on_a_shut_output_line_matches_the_turbo_stack_four_recording() {
         belt.lines[0].stacks = (0..queue).map(|id| JoinStack { id, position: id * GAP }).collect();
         belt.next_id = queue;
 
-        let item = world.items.iter().position(|name| name == "iron-plate").unwrap();
+        let item = world.items.iter().position(|item| item.name == "iron-plate").unwrap();
         let mut actual = Vec::new();
         let mut held = 16.0;
         for offset in 0..=145 {

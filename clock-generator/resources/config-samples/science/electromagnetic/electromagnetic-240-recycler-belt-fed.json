@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "electromagnetic-science-pack",
+    "item": { "name": "electromagnetic-science-pack", "quality": "normal" },
     "items_per_second": 240,
     "copies": 5,
     "copy_offset": {
@@ -255,7 +255,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "advanced-circuit"
+        { "name": "advanced-circuit", "quality": "normal" }
       ],
       "position": {
         "x": 397.5,
@@ -287,7 +287,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "processing-unit"
+        { "name": "processing-unit", "quality": "normal" }
       ],
       "position": {
         "x": 397.5,
@@ -361,14 +361,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "accumulator",
+          "ingredient": { "name": "accumulator", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "accumulator",
+          "ingredient": { "name": "accumulator", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -382,14 +382,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "processing-unit",
+          "ingredient": { "name": "processing-unit", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -402,11 +402,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "advanced-circuit",
+          "ingredient": { "name": "advanced-circuit", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "advanced-circuit",
+          "ingredient": { "name": "advanced-circuit", "quality": "normal" },
           "stack_size": 4
         }
       ]
@@ -417,14 +417,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "superconductor",
+          "ingredient": { "name": "superconductor", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "holmium-plate",
+          "ingredient": { "name": "holmium-plate", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -438,14 +438,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "battery",
+          "ingredient": { "name": "battery", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -479,7 +479,7 @@
       "type": "buffer-chest",
       "id": 3,
       "storage_size": 48,
-      "item_filter": "electromagnetic-science-pack",
+      "item_filter": { "name": "electromagnetic-science-pack", "quality": "normal" },
       "prototype": "steel-chest",
       "position": {
         "x": 401.5,
@@ -490,7 +490,7 @@
       "type": "buffer-chest",
       "id": 4,
       "storage_size": 48,
-      "item_filter": "electromagnetic-science-pack",
+      "item_filter": { "name": "electromagnetic-science-pack", "quality": "normal" },
       "prototype": "steel-chest",
       "position": {
         "x": 400.5,

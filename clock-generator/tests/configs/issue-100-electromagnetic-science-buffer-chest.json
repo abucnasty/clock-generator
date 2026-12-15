@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "electromagnetic-science-pack",
+    "item": { "name": "electromagnetic-science-pack", "quality": "normal" },
     "items_per_second": 48,
     "copies": 1
   },
@@ -40,7 +40,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "electromagnetic-science-pack"
+        { "name": "electromagnetic-science-pack", "quality": "normal" }
       ],
       "id": 1,
       "overrides": {
@@ -60,7 +60,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "electromagnetic-science-pack"
+        { "name": "electromagnetic-science-pack", "quality": "normal" }
       ],
       "id": 2,
       "overrides": {
@@ -80,7 +80,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "supercapacitor"
+        { "name": "supercapacitor", "quality": "normal" }
       ],
       "id": 3,
       "overrides": {
@@ -100,7 +100,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "supercapacitor"
+        { "name": "supercapacitor", "quality": "normal" }
       ],
       "id": 4,
       "overrides": {
@@ -120,8 +120,8 @@
       },
       "stack_size": 16,
       "filters": [
-        "accumulator",
-        "accumulator"
+        { "name": "accumulator", "quality": "normal" },
+        { "name": "accumulator", "quality": "normal" }
       ],
       "id": 5
     },
@@ -136,8 +136,8 @@
       },
       "stack_size": 16,
       "filters": [
-        "accumulator",
-        "accumulator"
+        { "name": "accumulator", "quality": "normal" },
+        { "name": "accumulator", "quality": "normal" }
       ],
       "id": 6
     },
@@ -152,7 +152,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "battery"
+        { "name": "battery", "quality": "normal" }
       ],
       "id": 7
     },
@@ -167,8 +167,8 @@
       },
       "stack_size": 16,
       "filters": [
-        "superconductor",
-        "holmium-plate"
+        { "name": "superconductor", "quality": "normal" },
+        { "name": "holmium-plate", "quality": "normal" }
       ],
       "id": 8,
       "overrides": {}
@@ -197,12 +197,12 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "accumulator",
+          "ingredient": { "name": "accumulator", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         },
         {
-          "ingredient": "accumulator",
+          "ingredient": { "name": "accumulator", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         }
@@ -213,12 +213,12 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "superconductor",
+          "ingredient": { "name": "superconductor", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         },
         {
-          "ingredient": "holmium-plate",
+          "ingredient": { "name": "holmium-plate", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         }
@@ -229,12 +229,12 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "battery",
+          "ingredient": { "name": "battery", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         },
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 4
         }
       ]
@@ -245,14 +245,14 @@
       "type": "buffer-chest",
       "id": 1,
       "storage_size": 48,
-      "item_filter": "electromagnetic-science-pack"
+      "item_filter": { "name": "electromagnetic-science-pack", "quality": "normal" }
     },
     {
       "type": "infinity-chest",
       "id": 2,
       "item_filter": [
         {
-          "item_name": "electronic-circuit",
+          "item_name": { "name": "electronic-circuit", "quality": "normal" },
           "request_count": 1000
         }
       ]
@@ -260,9 +260,9 @@
   ],
   "overrides": {
     "ignored_lcm_ingredients": [
-      "electronic-circuit",
-      "supercapacitor",
-      "electromagnetic-science-pack"
+      { "name": "electronic-circuit", "quality": "normal" },
+      { "name": "supercapacitor", "quality": "normal" },
+      { "name": "electromagnetic-science-pack", "quality": "normal" }
     ]
   }
 }

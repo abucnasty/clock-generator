@@ -201,7 +201,7 @@ pub(super) fn check_equal_transfers(
     for transfer in &balance.transfers {
         for (item, count) in &transfer.items {
             if count.mul(&cycles)?.denominator() != 1.0 {
-                return Err(first.refusal(&format!("Equal shares need whole transfers at {} for {item}.", transfer.entity)));
+                return Err(first.refusal(&format!("Equal shares need whole transfers at {} for {}.", transfer.entity, crate::export::item_label_in_error(&serde_json::Value::Null, item))));
             }
         }
         let hands = transfer.total.mul(&cycles)?;

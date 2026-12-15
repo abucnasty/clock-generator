@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "electromagnetic-science-pack",
+    "item": { "name": "electromagnetic-science-pack", "quality": "normal" },
     "items_per_second": 30,
     "copies": 1
   },
@@ -49,12 +49,12 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "electromagnetic-science-pack",
+          "ingredient": { "name": "electromagnetic-science-pack", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         },
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         }
@@ -65,12 +65,12 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "accumulator",
+          "ingredient": { "name": "accumulator", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         },
         {
-          "ingredient": "accumulator",
+          "ingredient": { "name": "accumulator", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         }

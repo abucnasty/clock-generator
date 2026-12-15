@@ -3,7 +3,6 @@
 use crate::belts::Stock;
 use crate::config::{self, Config, Labels, RadiusTable};
 use crate::keys;
-use crate::serialization::{Object, OrderedJsonValue};
 use crate::plan;
 use crate::world::{
     Base, ContainerKind, Control, Drop, Item, Leads, MachineStatus, Pickup, Target, Transfers, World,
@@ -284,31 +283,21 @@ pub(crate) fn fill(world: &mut World, labels: &Labels, held: &[bool], aligned_to
 /// the build does not have is passed over, as TypeScript does; a container it does not have, or an item it has no index for,
 /// is refused.
 pub(super) fn set_up_the_named_start(world: &mut World, labels: &config::Labels, o: &RunOptions) -> Res<()> {
-    fn object<'a>(v: &'a OrderedJsonValue, at: &str) -> Res<&'a Object> {
-        v.object().ok_or(format!("{at}: not an object"))
-    }
-    fn number(v: &OrderedJsonValue, at: &str) -> Res<f64> {
-        let n = v.scalar().as_f64().ok_or(format!("{at}: not a number"))?;
-        if n < 0.0 {
-            return Err(format!("{at}: {n}, a negative amount (TypeScript throws)"));
+    fn number(quantity: f64, at: &str) -> Res<f64> {
+        if quantity < 0.0 {
+            return Err(format!("{at}: {quantity}, a negative amount (TypeScript throws)"));
         }
-        Ok(n)
+        Ok(quantity)
     }
-    let item_of = |world: &World, name: &str, at: &str| world.items.iter().position(|i| i == name).ok_or(format!("{at}: {name}, an item the World has no index for"));
+    let item_of = |world: &World, item: &crate::ItemRef, at: &str| world.items.iter().position(|i| i == item)
+        .ok_or_else(|| format!("{at}: the World has no index for {}", crate::export::item_label_in_error(&serde_json::Value::Null, item)));
     if let Some(stock) = &o.start_stock {
-        for (id, start) in &object(stock, "start_stock")?.0 {
+        for (id, start) in stock {
             let Some(m) = labels.machines.iter().position(|l| l == id) else { continue };
             let at = format!("start_stock.{id}");
-            let start = object(start, &at)?;
-            for (key,_) in &start.0 {
-                if !matches!(key.as_str(), "items" | "crafting_progress" | "bonus_progress") {
-                    return Err(format!("{at}.{key}: not a member of a machine's start"));
-                }
-            }
-            let items = object(start.get("items").ok_or(format!("{at}: no items"))?, &at)?;
-            for (name, quantity) in &items.0 {
-                let item = item_of(world, name, &at)?;
-                let quantity = number(quantity, &format!("{at}.items.{name}"))?;
+            for entry in &start.items {
+                let item = item_of(world, &entry.item, &at)?;
+                let quantity = number(entry.quantity, &at)?;
                 let machine = &mut world.machines[m];
                 match machine.ingredient_inventory(item) {
                     crate::world::InvKind::SelfIngredients => machine.self_inventory.set(item, quantity),
@@ -316,12 +305,12 @@ pub(super) fn set_up_the_named_start(world: &mut World, labels: &config::Labels,
                 }
             }
             let machine = &mut world.machines[m];
-            if let Some(v) = start.get("crafting_progress") {
+            if let Some(progress) = start.crafting_progress {
                 // `craftingProgress.progress`'s setter: the recipe seconds times the fraction
-                machine.seconds = v.scalar().as_f64().ok_or(format!("{at}.crafting_progress: not a number"))? * machine.recipe_seconds;
+                machine.seconds = progress * machine.recipe_seconds;
             }
-            if let Some(v) = start.get("bonus_progress") {
-                machine.bonus_progress = v.scalar().as_f64().ok_or(format!("{at}.bonus_progress: not a number"))?;
+            if let Some(progress) = start.bonus_progress {
+                machine.bonus_progress = progress;
             }
             machine.pending_output = 0.0;
         }
@@ -332,12 +321,12 @@ pub(super) fn set_up_the_named_start(world: &mut World, labels: &config::Labels,
         }
     }
     if let Some(containers) = &o.start_containers {
-        for (id, items) in &object(containers, "start_containers")?.0 {
+        for (id, items) in containers {
             let at = format!("start_containers.{id}");
             let c = labels.containers.iter().position(|(c, _)| c == id).ok_or(format!("{id} is not a container of the build (TypeScript asserts)"))?;
-            for (name, quantity) in &object(items, &at)?.0 {
-                let item = item_of(world, name, &at)?;
-                let quantity = number(quantity, &format!("{at}.{name}"))?;
+            for entry in items {
+                let item = item_of(world, &entry.item, &at)?;
+                let quantity = number(entry.quantity, &at)?;
                 let container = &mut world.containers[c];
                 let held = container.current_quantity(item);
                 if held > quantity {
@@ -349,17 +338,15 @@ pub(super) fn set_up_the_named_start(world: &mut World, labels: &config::Labels,
         }
     }
     if let Some(hands) = &o.start_hands {
-        for (id, hand) in &object(hands, "start_hands")?.0 {
+        for (id, hand) in hands {
             let Some(k) = labels.inserters.iter().position(|(l, _)| l == id) else { continue };
             let at = format!("start_hands.{id}");
-            let hand = object(hand, &at)?;
             // a hand of no items (or fewer) is passed over, as TypeScript does
-            let quantity = hand.get("quantity").and_then(|v| v.scalar().as_f64()).ok_or(format!("{at}: no quantity"))?;
+            let quantity = hand.quantity;
             if quantity <= 0.0 {
                 continue;
             }
-            let name = hand.get("item_name").and_then(|v| v.scalar().as_str()).ok_or(format!("{at}: no item_name"))?;
-            let item = item_of(world, name, &at)?;
+            let item = item_of(world, &hand.item, &at)?;
             let inserter = &mut world.inserters[k];
             inserter.held = Some((item, quantity));
             inserter.inventory.add(item, quantity);

@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "processing-unit",
+    "item": { "name": "processing-unit", "quality": "normal" },
     "items_per_second": 80,
     "copies": 1
   },
@@ -595,14 +595,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "plastic-bar",
+          "ingredient": { "name": "plastic-bar", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "plastic-bar",
+          "ingredient": { "name": "plastic-bar", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -616,14 +616,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "plastic-bar",
+          "ingredient": { "name": "plastic-bar", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "plastic-bar",
+          "ingredient": { "name": "plastic-bar", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -636,12 +636,12 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "electronic-circuit",
+          "ingredient": { "name": "electronic-circuit", "quality": "normal" },
           "stack_size": 4,
           "consumption_per_second": 40
         },
         {
-          "ingredient": "electronic-circuit",
+          "ingredient": { "name": "electronic-circuit", "quality": "normal" },
           "stack_size": 4,
           "consumption_per_second": 40
         }
@@ -653,11 +653,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "processing-unit",
+          "ingredient": { "name": "processing-unit", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "processing-unit",
+          "ingredient": { "name": "processing-unit", "quality": "normal" },
           "stack_size": 4
         }
       ]
@@ -667,11 +667,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "processing-unit",
+          "ingredient": { "name": "processing-unit", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "processing-unit",
+          "ingredient": { "name": "processing-unit", "quality": "normal" },
           "stack_size": 4
         }
       ]

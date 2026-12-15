@@ -39,7 +39,7 @@ pub struct FillReport {
 #[derive(Debug, Clone, PartialEq)]
 pub struct FullOutputStock {
     pub chest: String,
-    pub item: String,
+    pub item: crate::ItemRef,
     pub held: f64,
     pub inserters: Vec<String>,
 }
@@ -177,7 +177,7 @@ pub struct TransferPlan {
     pub computed_lcm: f64,
     /// Per inserter or drill in the plan's order: its id, its items with the numerator and denominator of their
     /// transfers a cycle, its stack size
-    pub entities: Vec<(String, Vec<(String, f64, f64)>, f64)>,
+    pub entities: Vec<(String, Vec<(crate::ItemRef, f64, f64)>, f64)>,
     /// `crafting_shares` (`plannedCraftingShares`): by machine id, sorted by id; an `Err` names what is not ported
     pub crafting_shares: Res<Vec<(String, f64)>>,
     /// `late_output_hands` (`EnableControlFactory.late_output_hands`): the ids, sorted
@@ -292,7 +292,7 @@ pub struct OutputCyclePlanRead {
     pub swing_distribution: Option<Vec<(String, Vec<f64>)>>,
     pub terminal_swing_count_overridden: bool,
     /// `target_production_rate.machine_production_rate.item`
-    pub target_item: String,
+    pub target_item: crate::ItemRef,
     /// `production_rate.counts`: "made" or "destroyed"
     pub counts: &'static str,
     /// `output_machine_state_machines`, `output_inserters`, `all_output_inserters`: ids in the plan's order
@@ -304,7 +304,7 @@ pub struct OutputCyclePlanRead {
 }
 
 impl OutputCyclePlanRead {
-    pub fn of(plan: &Plan, target_item: &str) -> Res<OutputCyclePlanRead> {
+    pub fn of(plan: &Plan, target_item: &crate::ItemRef) -> Res<OutputCyclePlanRead> {
         let swing_distribution = plan.cycle_multiplier.map(|_| {
             let mut d = plan.swing_distribution.clone();
             d.sort_by(|a, b| a.0.cmp(&b.0));
@@ -318,7 +318,7 @@ impl OutputCyclePlanRead {
             cycle_multiplier: plan.cycle_multiplier,
             swing_distribution,
             terminal_swing_count_overridden: plan.swings_overridden,
-            target_item: target_item.to_string(),
+            target_item: target_item.clone(),
             counts: if plan.counts_destroyed() { "destroyed" } else { "made" },
             output_machines: plan.output_machines.clone(),
             output_inserters: plan.output_inserters.clone(),

@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "utility-science-pack",
+    "item": { "name": "utility-science-pack", "quality": "normal" },
     "items_per_second": 120,
     "copies": 7,
     "copy_offset": {
@@ -32,8 +32,8 @@
       },
       "stack_size": 16,
       "filters": [
-        "flying-robot-frame",
-        "flying-robot-frame"
+        { "name": "flying-robot-frame", "quality": "normal" },
+        { "name": "flying-robot-frame", "quality": "normal" }
       ]
     },
     {
@@ -48,7 +48,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "utility-science-pack"
+        { "name": "utility-science-pack", "quality": "normal" }
       ]
     },
     {
@@ -64,8 +64,8 @@
       },
       "stack_size": 16,
       "filters": [
-        "low-density-structure",
-        "processing-unit"
+        { "name": "low-density-structure", "quality": "normal" },
+        { "name": "processing-unit", "quality": "normal" }
       ],
       "overrides": {}
     }
@@ -77,14 +77,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "flying-robot-frame",
+          "ingredient": { "name": "flying-robot-frame", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "flying-robot-frame",
+          "ingredient": { "name": "flying-robot-frame", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -97,11 +97,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "utility-science-pack",
+          "ingredient": { "name": "utility-science-pack", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "utility-science-pack",
+          "ingredient": { "name": "utility-science-pack", "quality": "normal" },
           "stack_size": 4
         }
       ]
@@ -112,14 +112,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "low-density-structure",
+          "ingredient": { "name": "low-density-structure", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "processing-unit",
+          "ingredient": { "name": "processing-unit", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"

@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "grenade",
+    "item": { "name": "grenade", "quality": "normal" },
     "items_per_second": 240,
     "copies": 1
   },
@@ -1562,11 +1562,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "grenade",
+          "ingredient": { "name": "grenade", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "grenade",
+          "ingredient": { "name": "grenade", "quality": "normal" },
           "stack_size": 4
         }
       ]
@@ -1578,7 +1578,7 @@
       {
         "id": 1,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1594,7 +1594,7 @@
       {
         "id": 2,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1610,7 +1610,7 @@
       {
         "id": 3,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1626,7 +1626,7 @@
       {
         "id": 4,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1642,7 +1642,7 @@
       {
         "id": 5,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1658,7 +1658,7 @@
       {
         "id": 6,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1674,7 +1674,7 @@
       {
         "id": 7,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1690,7 +1690,7 @@
       {
         "id": 8,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1706,7 +1706,7 @@
       {
         "id": 9,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1722,7 +1722,7 @@
       {
         "id": 10,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1738,7 +1738,7 @@
       {
         "id": 11,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1754,7 +1754,7 @@
       {
         "id": 12,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1770,7 +1770,7 @@
       {
         "id": 13,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1786,7 +1786,7 @@
       {
         "id": 14,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1802,7 +1802,7 @@
       {
         "id": 15,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1818,7 +1818,7 @@
       {
         "id": 16,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1834,7 +1834,7 @@
       {
         "id": 17,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1850,7 +1850,7 @@
       {
         "id": 18,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1866,7 +1866,7 @@
       {
         "id": 19,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1882,7 +1882,7 @@
       {
         "id": 20,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1898,7 +1898,7 @@
       {
         "id": 21,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1914,7 +1914,7 @@
       {
         "id": 22,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1930,7 +1930,7 @@
       {
         "id": 23,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1946,7 +1946,7 @@
       {
         "id": 24,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1962,7 +1962,7 @@
       {
         "id": 25,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 17.725,
         "productivity": 80010.00000001132,
         "target": {
@@ -1978,7 +1978,7 @@
       {
         "id": 26,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {
@@ -1994,7 +1994,7 @@
       {
         "id": 27,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 17.725,
         "productivity": 80010.00000001132,
         "target": {
@@ -2010,7 +2010,7 @@
       {
         "id": 28,
         "type": "electric-mining-drill",
-        "mined_item_name": "coal",
+        "mined_item_name": { "name": "coal", "quality": "normal" },
         "speed_bonus": 19.0575,
         "productivity": 80010.00000001132,
         "target": {

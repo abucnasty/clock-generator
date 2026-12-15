@@ -212,7 +212,7 @@ fn allows_a_late_draw_from_each_caster_sharing_the_pool() {
     use crate::config::{RadiusTable, build_of, config_of_value, world_of};
 
     let config = config_of_value(serde_json::json!({
-        "setpoint": {"item": "molten-iron", "items_per_second": 25, "copies": 1},
+        "setpoint": {"item": {"name": "molten-iron", "quality": "normal"}, "items_per_second": 25, "copies": 1},
         "machines": [
             {"id": 1, "recipe": "iron-ore-melting", "prototype": "foundry", "crafting_speed": 4, "productivity": 50},
         ],

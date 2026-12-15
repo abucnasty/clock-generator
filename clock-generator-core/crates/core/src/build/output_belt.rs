@@ -822,7 +822,7 @@ pub fn section_of(config: &Config) -> Res<Option<Section>> {
 
 /// `copySpacingOf(setpoint.copy_offset) ?? 0`
 fn copy_spacing_of(config: &Config) -> Res<f64> {
-    match config.setpoint.get("copy_offset") {
+    match config.setpoint.copy_offset.as_ref() {
         None | Some(Value::Null) => Ok(0.0),
         Some(o) => {
             let x = o.get("x").and_then(Value::as_f64).ok_or("setpoint.copy_offset without x")?;
@@ -835,16 +835,16 @@ fn copy_spacing_of(config: &Config) -> Res<f64> {
 /// `outputInsertersOf` (output-belt-run.ts 231-240): the numbers of the inserters that drop the target item on a belt
 /// that carries it, in the config's order
 fn output_inserters_of(config: &Config) -> Res<Vec<u64>> {
-    let item = config.setpoint.get("item").and_then(Value::as_str).ok_or("setpoint.item")?;
+    let item = &config.setpoint.item;
     let found: Vec<u64> = config
         .inserters
         .iter()
         .enumerate()
-        .filter(|(_, a)| a.sink.kind == "belt" && config.belts.iter().any(|b| b.id == a.sink.id && b.lanes.iter().any(|l| l.ingredient == item)))
+        .filter(|(_, a)| a.sink.kind == "belt" && config.belts.iter().any(|b| b.id == a.sink.id && b.lanes.iter().any(|l| l.ingredient.as_ref() == Some(item))))
         .map(|(k, a)| a.id.unwrap_or(k as u64 + 1))
         .collect();
     if found.is_empty() {
-        return Err(format!("The output belt needs an output inserter that drops {item} onto a belt; the config has none"));
+        return Err(format!("The output belt needs an output inserter that drops {} onto a belt; the config has none", crate::export::item_label_in_error(&Value::Null, item)));
     }
     Ok(found)
 }
@@ -895,7 +895,7 @@ pub fn install_one_copy(world: &mut World, labels: &mut Labels, config: &Config)
     }
     let installed = put_output_belt(world, labels, &g, &outputs, config)?;
     // `installOutputBeltOfOneCopy` keeps the item it takes away (the setpoint's): an output loss of it shuts the end
-    let item = config.setpoint.get("item").and_then(Value::as_str).and_then(|name| world.items.iter().position(|i| i == name));
+    let item = world.items.iter().position(|item| item == &config.setpoint.item);
     world.belts.output_belt.as_mut().expect("just put in").ends.item = item;
     Ok(Outcome { installed: Some(installed), statuses: Some(hand_statuses_of(&g, &outputs)?) })
 }
@@ -920,7 +920,7 @@ pub fn install_copies(world: &mut World, labels: &mut Labels, config: &Config, c
     let outputs = output_inserters_of(config)?;
     let g = geometry(&section, copy_spacing_of(config)?)?;
     let installed = put_output_belt(world, labels, &g, &outputs, config)?;
-    let item = config.setpoint.get("item").and_then(Value::as_str).and_then(|name| world.items.iter().position(|i| i == name));
+    let item = world.items.iter().position(|item| item == &config.setpoint.item);
     world.belts.output_belt.as_mut().expect("just put in").ends.item = item;
     Ok(Outcome { installed: Some(installed), statuses: Some(hand_statuses_of(&g, &outputs)?) })
 }
@@ -1030,7 +1030,7 @@ fn marked_inserters(config: &Config) -> Vec<u64> {
 
 /// `setpoint.copies`
 fn setpoint_copies(config: &Config) -> Res<f64> {
-    config.setpoint.get("copies").and_then(Value::as_f64).ok_or_else(|| "setpoint.copies".to_string())
+    config.setpoint.copies.ok_or_else(|| "setpoint.copies".to_string())
 }
 
 /// The section's lines by component: lines joined in-line, by a side load or by a splitter are of one. By line, the
@@ -1307,7 +1307,7 @@ fn install_lines(world: &mut World, labels: &mut Labels, config: &Config, graph:
         }
     }
     belt.record_evidence(&named);
-    let item = config.setpoint.get("item").and_then(Value::as_str).and_then(|name| world.items.iter().position(|i| i == name));
+    let item = world.items.iter().position(|item| item == &config.setpoint.item);
     belt.ends.item = item;
     world.belts.output_belt = Some(belt);
     labels.output_belt_lines = ids.clone();

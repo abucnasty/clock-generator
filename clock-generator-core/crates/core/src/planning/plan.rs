@@ -7,6 +7,9 @@
 #![forbid(unsafe_code)]
 
 pub use crate::fraction::Fraction;
+use crate::contracts::config::SetpointConfig;
+use crate::export::item_label_in_error;
+use crate::ItemRef;
 use serde_json::Value;
 
 #[path = "output_shares.rs"]
@@ -15,7 +18,7 @@ mod output_shares;
 type Res<T> = Result<T, String>;
 
 pub struct PlanOutput {
-    pub item: String,
+    pub item: ItemRef,
     /// `yieldOf`: the amount a roll, its chance, the extra count fraction
     pub amount: f64,
     pub chance: f64,
@@ -34,7 +37,7 @@ pub struct PlanMachine {
     pub crafting_speed: f64,
     pub energy_required: f64,
     /// Item ingredients (name, amount) in the recipe's order
-    pub ingredients: Vec<(String, f64)>,
+    pub ingredients: Vec<(ItemRef, f64)>,
     /// Each ingredient's automated insertion limit, in the same order (`AutomatedInsertionLimit.fromIngredient`)
     pub limits: Vec<f64>,
     /// The main product first
@@ -50,7 +53,7 @@ pub struct PlanMachine {
 /// A burner machine's fuel (traits/energy.ts `BurnedFuel`): its item, the items a craft burns (`per_craft`), the items a
 /// tick burns (`per_tick`, a double) and the fuel slot's automated insertion limit (`slot_limit`)
 pub struct PlanFuel {
-    pub item: String,
+    pub item: ItemRef,
     pub per_craft: f64,
     pub per_tick: f64,
     pub slot_limit: f64,
@@ -62,8 +65,8 @@ pub struct PlanInserter {
     pub source: String,
     pub sink: String,
     /// An upstream filler and item that can reach this pickup through splitters.
-    pub splitter_feeds: Vec<(String, String)>,
-    pub items: Vec<String>,
+    pub splitter_feeds: Vec<(String, ItemRef)>,
+    pub items: Vec<ItemRef>,
     pub hands: Vec<f64>,
     pub stack_size: f64,
     pub swing_ticks: f64,
@@ -84,11 +87,11 @@ pub struct PlanBuild {
     /// Each slot chest (car, tank, cargo wagon) with its slots' measure (`containerMeasureOf`)
     pub slot_chests: Vec<SlotMeasure>,
     /// Each belt's lanes: item and stated dead end
-    pub belt_lanes: Vec<(String, Vec<(String, Option<bool>)>)>,
+    pub belt_lanes: Vec<(String, Vec<(Option<ItemRef>, Option<bool>)>)>,
     /// Each belt's lanes: item and stack size (`lane.stack_size`)
-    pub belt_lane_stacks: Vec<(String, Vec<(String, f64)>)>,
+    pub belt_lane_stacks: Vec<(String, Vec<(Option<ItemRef>, f64)>)>,
     /// Each belt's listed lanes: item and `consumption_per_second` (an export lane's; `lane.export_per_second`)
-    pub belt_lane_exports: Vec<(String, Vec<(String, Option<f64>)>)>,
+    pub belt_lane_exports: Vec<(String, Vec<(Option<ItemRef>, Option<f64>)>)>,
     /// The mining drills, in the config's order (the graph's drill nodes)
     pub drills: Vec<PlanDrill>,
 }
@@ -98,11 +101,11 @@ pub struct PlanBuild {
 pub struct SlotMeasure {
     pub key: String,
     pub free: f64,
-    pub own: Vec<(String, f64)>,
+    pub own: Vec<(ItemRef, f64)>,
 }
 
 impl SlotMeasure {
-    fn own(&self, item: &str) -> f64 {
+    fn own(&self, item: &ItemRef) -> f64 {
         self.own.iter().find(|(i, _)| i == item).map_or(0.0, |(_, n)| *n)
     }
 }
@@ -110,7 +113,7 @@ impl SlotMeasure {
 /// A mining drill as the plan reads it: one placement edge of its item into its target.
 pub struct PlanDrill {
     pub key: String,
-    pub item: String,
+    pub item: ItemRef,
     pub target: String,
     /// `production_rate.amount_per_tick.toDecimal()` (mining-drill.ts `fromCraftingRate` over the crafting rate's amount a
     /// second, a double, with the drill's productivity): what `forDrill` reads, not the Mining step
@@ -122,19 +125,19 @@ pub const DRILL_ITEMS_PER_SWING: f64 = 16.0;
 
 impl PlanInserter {
     /// handSizeFor: the hand of a carried item, else the configured one
-    pub(crate) fn hand_for(&self, item: &str) -> f64 {
+    pub(crate) fn hand_for(&self, item: &ItemRef) -> f64 {
         self.items.iter().position(|i| i == item).map(|k| self.hands[k]).unwrap_or(self.stack_size)
     }
-    fn carries(&self, item: &str) -> bool {
+    fn carries(&self, item: &ItemRef) -> bool {
         self.items.iter().any(|i| i == item)
     }
 }
 
 impl PlanMachine {
-    pub(crate) fn main(&self) -> &str {
+    pub(crate) fn main(&self) -> &ItemRef {
         &self.outputs[0].item
     }
-    pub(crate) fn takes(&self, item: &str) -> bool {
+    pub(crate) fn takes(&self, item: &ItemRef) -> bool {
         self.ingredients.iter().any(|(i, _)| i == item)
     }
 }
@@ -153,7 +156,7 @@ pub(crate) fn per_craft(o: &PlanOutput, productivity: f64) -> Res<Fraction> {
 #[derive(Clone, Debug)]
 pub struct Transfer {
     pub entity: String,
-    pub items: Vec<(String, Fraction)>,
+    pub items: Vec<(ItemRef, Fraction)>,
     pub total: Fraction,
     pub needed: Option<Fraction>,
     pub stack: f64,
@@ -280,7 +283,7 @@ impl Plan {
 
 /// The target as the config's setpoint gives it (TargetProductionRate.fromConfig of a number rate)
 pub struct Setpoint {
-    pub item: String,
+    pub item: ItemRef,
     pub items_per_second: f64,
     pub copies: f64,
     /// `counts: "destroyed"`: the item taken in from outside the build and destroyed, planned by arithmetic
@@ -340,7 +343,7 @@ pub fn exact_period((n, d): (f64, f64), numerators: &[f64], denominators: &[f64]
 pub struct PlanOverrides {
     pub terminal_swing_count: Option<f64>,
     pub lcm: Option<f64>,
-    pub ignored_lcm_ingredients: Vec<String>,
+    pub ignored_lcm_ingredients: Vec<ItemRef>,
     pub(crate) equal_output_shares: bool,
     pub(crate) internal_terminal_swing_count: bool,
     pub(crate) output_swing_limit: Option<(crate::build::output_belt::swing_limit::OutputSwingLimit, u64)>,
@@ -349,30 +352,31 @@ pub struct PlanOverrides {
 }
 
 /// The setpoint and overrides of a config; what the plan does not make is refused by name
-pub fn targets_of(setpoint: &Value, overrides: Option<&Value>) -> Res<(Setpoint, PlanOverrides)> {
-    let destroyed = match setpoint.get("counts").and_then(Value::as_str) {
+pub fn targets_of(setpoint: &SetpointConfig, overrides: Option<&Value>) -> Res<(Setpoint, PlanOverrides)> {
+    let destroyed = match setpoint.counts.as_deref() {
         None | Some("made") => false,
         Some("destroyed") => true,
         Some(other) => return Err(format!("a setpoint that counts {other}")),
     };
-    let item = setpoint["item"].as_str().ok_or("a setpoint without an item")?.to_string();
+    let item = setpoint.item.clone();
     // a number, or a rate pair (`TargetProductionRate.fromConfig`'s two branches); anything else TypeScript's
     // `exactRateUnits` throws at ("The rate must be a reduced positive fraction.")
-    let rate = &setpoint["items_per_second"];
+    let rate = &setpoint.items_per_second;
     let exact = if rate.is_number() { None } else { Some(rate_pair_of(rate).ok_or("The rate must be a reduced positive fraction.")?) };
     let items_per_second = match exact {
         Some((n, d)) => n / d,
         None => rate.as_f64().ok_or("a setpoint without items_per_second")?,
     };
-    let copies = setpoint.get("copies").and_then(Value::as_f64).ok_or("a setpoint without copies")?;
+    let copies = setpoint.copies.ok_or("a setpoint without copies")?;
     let number = |key: &str| overrides.and_then(|o| o.get(key)).and_then(Value::as_f64);
-    let ignored = overrides.and_then(|o| o.get("ignored_lcm_ingredients")).and_then(Value::as_array);
+    let ignored = overrides.and_then(|o| o.get("ignored_lcm_ingredients"));
     Ok((
         Setpoint { item, items_per_second, copies, destroyed, exact },
         PlanOverrides {
             terminal_swing_count: number("terminal_swing_count"),
             lcm: number("lcm"),
-            ignored_lcm_ingredients: ignored.map(|l| l.iter().filter_map(|i| i.as_str().map(String::from)).collect()).unwrap_or_default(),
+            ignored_lcm_ingredients: ignored.map(|items| serde_json::from_value(items.clone())).transpose()
+                .map_err(|error| format!("ignored_lcm_ingredients: {error}"))?.unwrap_or_default(),
             equal_output_shares: false,
             internal_terminal_swing_count: false,
             output_swing_limit: None,
@@ -475,7 +479,7 @@ enum From {
 
 struct Edge {
     entity: String,
-    item: String,
+    item: ItemRef,
     via: Via,
     from: From,
     /// The node it drops into, a lane's belt for a lane (`sinkOf`)
@@ -591,20 +595,20 @@ impl View<'_> {
         out
     }
 
-    fn hand_of(&self, entity: &str, item: &str) -> Res<f64> {
-        self.edges_of(entity).find(|e| e.item == item).map(|e| e.hand).ok_or(format!("{entity} carries no {item}"))
+    fn hand_of(&self, entity: &str, item: &ItemRef) -> Res<f64> {
+        self.edges_of(entity).find(|e| &e.item == item).map(|e| e.hand).ok_or(format!("{entity} carries no {}", item_label_in_error(&Value::Null, item)))
     }
 
-    fn carries(&self, entity: &str, item: &str) -> bool {
-        self.edges_of(entity).any(|e| e.item == item)
+    fn carries(&self, entity: &str, item: &ItemRef) -> bool {
+        self.edges_of(entity).any(|e| &e.item == item)
     }
 
     /// perCraftOf: of the main product, or of an item
-    fn per_craft_of(&self, machine: &str, item: Option<&str>) -> Res<Fraction> {
+    fn per_craft_of(&self, machine: &str, item: Option<&ItemRef>) -> Res<Fraction> {
         let m = self.build.machine(machine).ok_or(format!("no machine {machine}"))?;
         let o = match item {
             None => &m.outputs[0],
-            Some(i) => m.outputs.iter().find(|o| o.item == i).ok_or(format!("{machine} makes no {i}"))?,
+            Some(i) => m.outputs.iter().find(|o| &o.item == i).ok_or_else(|| format!("{machine} makes no {}", item_label_in_error(&Value::Null, i)))?,
         };
         per_craft(o, m.productivity)
     }
@@ -618,11 +622,11 @@ impl View<'_> {
 
     /// loadersOf: with `include_fuel`, a burner's fuel a craft (rounded up to thousandths of an item) is one more item
     /// a craft takes, unless an inserter brings the fuel alone
-    fn loaders_of(&self, machine: &str, output_items: &Fraction, listing: &mut Listing, asked: &mut Asked, include_fuel: bool, except: Option<&str>) -> Res<()> {
+    fn loaders_of(&self, machine: &str, output_items: &Fraction, listing: &mut Listing, asked: &mut Asked, include_fuel: bool, except: Option<&ItemRef>) -> Res<()> {
         let m = self.build.machine(machine).expect("a machine");
         let made_per_craft = self.per_craft_of(machine, None)?;
-        let mut ratios: Vec<(String, Fraction)> = Vec::new();
-        for (item, amount) in m.ingredients.iter().filter(|(i, _)| except != Some(i.as_str())) {
+        let mut ratios: Vec<(ItemRef, Fraction)> = Vec::new();
+        for (item, amount) in m.ingredients.iter().filter(|(i, _)| except != Some(i)) {
             let ratio = parse(*amount)?.div(&made_per_craft)?;
             // a Map by item: an ingredient named again keeps its first place, the last ratio
             match ratios.iter_mut().find(|(i, _)| i == item) {
@@ -650,9 +654,9 @@ impl View<'_> {
             ratios.remove(at);
         }
         let inserter_edges: Vec<&Edge> = self.into(machine).filter(|e| e.via == Via::Inserter).collect();
-        let per_item = |item: &str| inserter_edges.iter().filter(|e| e.item == item).count();
+        let per_item = |item: &ItemRef| inserter_edges.iter().filter(|e| &e.item == item).count();
         for entity in self.fillers(machine) {
-            let mut items: Vec<(String, Fraction)> = Vec::new();
+            let mut items: Vec<(ItemRef, Fraction)> = Vec::new();
             let mut total = parse(0.0)?;
             for e in self.edges_of(&entity) {
                 let Some((_, ratio)) = ratios.iter().find(|(i, _)| *i == e.item) else { continue };
@@ -683,7 +687,7 @@ impl View<'_> {
     }
 
     /// fillersOf: a machine is asked for the items, in the hands of the first; a container's and a belt's fillers listed
-    fn fillers_of(&self, entity: &str, total: &Fraction, items: &[(String, Fraction)], listing: &mut Listing, asked: &mut Asked) -> Res<()> {
+    fn fillers_of(&self, entity: &str, total: &Fraction, items: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked) -> Res<()> {
         let from = self.edges_of(entity).next().expect("an edge").from.clone();
         match from {
             From::Machine(m) => ask(asked, &m, total.mul(&parse(self.hand_of(entity, &items[0].0)?)?)?),
@@ -693,12 +697,12 @@ impl View<'_> {
     }
 
     /// containerFillersOf: an even share among every inserter that drops into the container, idle ones too
-    fn container_fillers_of(&self, container: &str, downstream: &str, taken: &[(String, Fraction)], listing: &mut Listing, asked: &mut Asked) -> Res<()> {
+    fn container_fillers_of(&self, container: &str, downstream: &str, taken: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked) -> Res<()> {
         let fillers = self.fillers(container);
         let idle = self.idle_fillers.iter().find(|(k, _)| k == container).map_or(0, |(_, n)| *n);
         let sharing = (fillers.len() + idle) as f64;
         for filler in fillers {
-            let mut items: Vec<(String, Fraction)> = Vec::new();
+            let mut items: Vec<(ItemRef, Fraction)> = Vec::new();
             let mut total = parse(0.0)?;
             for (item, hands) in taken {
                 if !self.carries(&filler, item) {
@@ -720,7 +724,7 @@ impl View<'_> {
     }
 
     /// beltFillersOf: item by item, an even share among the inserters that can feed the pickup
-    fn belt_fillers_of(&self, belt: &str, downstream: &str, taken: &[(String, Fraction)], listing: &mut Listing, asked: &mut Asked) -> Res<()> {
+    fn belt_fillers_of(&self, belt: &str, downstream: &str, taken: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked) -> Res<()> {
         for edge in self.into(belt).filter(|edge| edge.via == Via::Placement && self.build.is_drill(&edge.entity)) {
             let Some((item, hands)) = taken.iter().find(|(item, _)| *item == edge.item) else { continue };
             let hands = hands.mul(&parse(self.hand_of(downstream, item)?)?)?.div(&parse(DRILL_ITEMS_PER_SWING)?)?;
@@ -736,10 +740,10 @@ impl View<'_> {
                 fillers.push(filler.clone());
             }
         }
-        let feeds = |filler: &String, item: &str| self.carries(filler, item)
+        let feeds = |filler: &String, item: &ItemRef| self.carries(filler, item)
             && (direct.contains(filler) || through_splitters.iter().any(|(from, carried)| from == filler && carried == item));
         for filler in &fillers {
-            let mut items: Vec<(String, Fraction)> = Vec::new();
+            let mut items: Vec<(ItemRef, Fraction)> = Vec::new();
             let mut total = parse(0.0)?;
             for (item, hands) in taken {
                 if !feeds(filler, item) {
@@ -761,14 +765,14 @@ impl View<'_> {
 
     /// beltFillersOf with the hand downstream 1 and the export step's filter (balance.ts 610-611): the belt's fillers whose
     /// first edge does not leave an output machine; item by item, an even share among those that drop the item
-    fn export_fillers_of(&self, belt: &str, taken: &[(String, Fraction)], listing: &mut Listing, asked: &mut Asked, output_machines: &[&str]) -> Res<()> {
+    fn export_fillers_of(&self, belt: &str, taken: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked, output_machines: &[&str]) -> Res<()> {
         let included = |filler: &str| match &self.edges_of(filler).next().expect("an edge").from {
             From::Machine(m) => !output_machines.contains(&m.as_str()),
             From::Container(_) | From::Lane(_) => true,
         };
         let fillers: Vec<String> = self.fillers(belt).into_iter().filter(|f| included(f)).collect();
         for filler in &fillers {
-            let mut items: Vec<(String, Fraction)> = Vec::new();
+            let mut items: Vec<(ItemRef, Fraction)> = Vec::new();
             let mut total = parse(0.0)?;
             for (item, hands) in taken {
                 if !self.carries(filler, item) {
@@ -981,7 +985,7 @@ struct MadeBalance {
 }
 
 /// balanceMade; `cycle_ticks` the seed's (`Duration.ofTicks` of the window cycle's decimal), for the export belts
-fn balance_made(view: &View, item: &str, outputs: &[OutputSeed], swings: &Fraction, hand: f64, cycle_ticks: f64,
+fn balance_made(view: &View, item: &ItemRef, outputs: &[OutputSeed], swings: &Fraction, hand: f64, cycle_ticks: f64,
     shares: &std::collections::HashMap<&str, Fraction>) -> Res<MadeBalance> {
     let mut listing = Listing::default();
     let mut direct = Asked::new();
@@ -989,13 +993,13 @@ fn balance_made(view: &View, item: &str, outputs: &[OutputSeed], swings: &Fracti
         let swings = shares.get(o.machine.as_str()).unwrap_or(swings);
         let per_taker = swings.div(&parse(o.takers.len() as f64)?)?;
         for (entity, h) in &o.takers {
-            listing.add(Transfer { entity: entity.clone(), items: vec![(item.to_string(), per_taker)], total: per_taker, needed: None, stack: *h })?;
+            listing.add(Transfer { entity: entity.clone(), items: vec![(item.clone(), per_taker)], total: per_taker, needed: None, stack: *h })?;
         }
         if !o.feeders.is_empty() {
             let per_feeder = swings.mul(&parse(hand)?)?.div(&parse(o.feeders.len() as f64)?)?;
             for (entity, h) in &o.feeders {
                 let hands = per_feeder.div(&parse(*h)?)?;
-                listing.add(Transfer { entity: entity.clone(), items: vec![(item.to_string(), hands)], total: hands, needed: None, stack: *h })?;
+                listing.add(Transfer { entity: entity.clone(), items: vec![(item.clone(), hands)], total: hands, needed: None, stack: *h })?;
             }
         }
         ask(&mut direct, &o.machine, swings.mul(&parse(hand)?)?)?;
@@ -1009,9 +1013,9 @@ fn finish_made_balance(view: &View, mut listing: Listing, mut direct: Asked, cyc
     let output_machines: Vec<String> = direct.iter().map(|(machine, _)| machine.clone()).collect();
     let output_machines: Vec<&str> = output_machines.iter().map(String::as_str).collect();
     for (belt, lanes) in &view.build.belt_lane_exports {
-        let mut consumed: Vec<(String, Fraction)> = Vec::new();
+        let mut consumed: Vec<(ItemRef, Fraction)> = Vec::new();
         for (lane_item, consumption) in lanes {
-            if let Some(c) = consumption.filter(|&c| c > 0.0) {
+            if let (Some(lane_item), Some(c)) = (lane_item, consumption.filter(|&c| c > 0.0)) {
                 consumed.push((lane_item.clone(), parse(c)?.mul(&parse(cycle_ticks)?)?.div(&parse(60.0)?)?));
             }
         }
@@ -1029,7 +1033,7 @@ fn finish_made_balance(view: &View, mut listing: Listing, mut direct: Asked, cyc
 
 /// computeLCM: the lcm of the hands' denominators, as doubles, the ignored items left out; under a rate pair by
 /// `exactCycleLcm` (setpoint-rate.ts 84-89: operands safe positive integers, the lcm refused past safe integers)
-fn lcm_of(transfers: &[Transfer], ignored: &[String], exact: Option<(f64, f64)>) -> Res<f64> {
+fn lcm_of(transfers: &[Transfer], ignored: &[ItemRef], exact: Option<(f64, f64)>) -> Res<f64> {
     fn gcd(a: f64, b: f64) -> f64 {
         if b == 0.0 {
             a
@@ -1071,7 +1075,7 @@ fn exact_cycle_lcm(a: f64, b: f64, (n, d): (f64, f64)) -> Res<f64> {
 
 /// `outputEndsOf` (shared-lane-verdict.ts 1139-1148): the target's item and the numbers of the inserters its share is
 /// counted at (`targetInsertersOf` each of `targetMachinesOf`); None where they cannot be worked out (a refused output path)
-pub fn output_ends(b: &PlanBuild, s: &Setpoint) -> Option<(String, Vec<u64>)> {
+pub fn output_ends(b: &PlanBuild, s: &Setpoint) -> Option<(ItemRef, Vec<u64>)> {
     let item = &s.item;
     let mut keys: Vec<String> = Vec::new();
     for m in &b.machines {
@@ -1110,7 +1114,7 @@ pub fn plan_of(
     // targetMachinesOf (made), in the registry's order, which is the context's
     let targets: Vec<&PlanMachine> = b.machines.iter().filter(|m| m.main() == item).collect();
     if targets.is_empty() {
-        return Err(format!("No machine with output item {item} found"));
+        return Err(format!("No machine with output {} found", item_label_in_error(&Value::Null, item)));
     }
     if targets[0].outputs[0].stack.is_none() {
         return fluid_plan_of(b, s, o, &targets);
@@ -1399,13 +1403,13 @@ const MAX_DESTROYED_CYCLE_HANDS: f64 = 1000.0;
 
 impl PlanBuild {
     /// insertersBringingIn: into the machine, carrying the item, from no machine and from nothing the build fills
-    fn bringing_in(&self, m: &PlanMachine, item: &str) -> Vec<&PlanInserter> {
+    fn bringing_in(&self, m: &PlanMachine, item: &ItemRef) -> Vec<&PlanInserter> {
         let filled = |key: &str| self.inserters.iter().any(|a| a.sink == key) || self.machines.iter().any(|x| x.target.as_deref() == Some(key));
         self.inserters.iter().filter(|a| a.sink == m.key && a.carries(item) && !self.is_machine(&a.source) && !filled(&a.source)).collect()
     }
 
     /// resultTakersOf: out of the machine's result target, carrying the item
-    fn result_takers(&self, m: &PlanMachine, item: &str) -> Vec<&PlanInserter> {
+    fn result_takers(&self, m: &PlanMachine, item: &ItemRef) -> Vec<&PlanInserter> {
         match &m.target {
             None => vec![],
             Some(t) => self.inserters.iter().filter(|a| a.source == *t && a.carries(item)).collect(),
@@ -1413,19 +1417,19 @@ impl PlanBuild {
     }
 
     /// destroyedTargetCrafts: what is brought over what a craft uses of it less what comes back into the machine
-    fn destroyed_crafts(&self, m: &PlanMachine, item: &str, brought: &Fraction) -> Res<Fraction> {
+    fn destroyed_crafts(&self, m: &PlanMachine, item: &ItemRef, brought: &Fraction) -> Res<Fraction> {
         let takers = self.result_takers(m, item);
         let back = takers.iter().filter(|a| a.sink == m.key).count();
         if back != 0 && back != takers.len() {
-            return Err(format!("{}: of the inserters that take {item} out of its result target, some bring it back and some take it elsewhere", m.key));
+            return Err(format!("{}: of the inserters that take {} out of its result target, some bring it back and some take it elsewhere", m.key, item_label_in_error(&Value::Null, item)));
         }
-        let returned = match m.outputs.iter().find(|o| o.item == item) {
+        let returned = match m.outputs.iter().find(|o| &o.item == item) {
             Some(o) if back > 0 => per_craft(o, m.productivity)?,
             _ => parse(0.0)?,
         };
-        let used = parse(m.ingredients.iter().find(|(i, _)| i == item).ok_or(format!("{} takes no {item}", m.key))?.1)?;
+        let used = parse(m.ingredients.iter().find(|(i, _)| i == item).ok_or(format!("{} takes no {}", m.key, item_label_in_error(&Value::Null, item)))?.1)?;
         if !(used.to_decimal() > returned.to_decimal()) {
-            return Err(format!("{} gives back as much {item} as it uses: it destroys none", m.key));
+            return Err(format!("{} gives back as much {} as it uses: it destroys none", m.key, item_label_in_error(&Value::Null, item)));
         }
         brought.div(&used.sub(&returned)?)
     }
@@ -1433,36 +1437,36 @@ impl PlanBuild {
 
 /// destroyedTargetBalance and balanceDestroyed: each machine brought `hands` hands, its results taken out at what its
 /// crafts give, its other ingredients and fuel as any machine's
-fn balance_destroyed(view: &View, machines: &[&PlanMachine], item: &str, hands: &Fraction) -> Res<Vec<Transfer>> {
+fn balance_destroyed(view: &View, machines: &[&PlanMachine], item: &ItemRef, hands: &Fraction) -> Res<Vec<Transfer>> {
     let b = view.build;
     struct Seed<'a> {
         machine: &'a PlanMachine,
         bringing: Vec<String>,
         crafts: Fraction,
-        results: Vec<(String, Vec<String>)>,
+        results: Vec<(ItemRef, Vec<String>)>,
     }
     let mut seeds = Vec::new();
     for &m in machines {
         if m.target.is_none() || !m.places_results {
-            return Err(format!("{} destroys {item}, which is planned for a machine that places its results itself into a container only", m.key));
+            return Err(format!("{} destroys {}, which is planned for a machine that places its results itself into a container only", m.key, item_label_in_error(&Value::Null, item)));
         }
         let bringing = b.bringing_in(m, item);
         let Some(first) = bringing.first() else {
-            return Err(format!("{}: no inserter brings {item} into it from outside the build", m.key));
+            return Err(format!("{}: no inserter brings {} into it from outside the build", m.key, item_label_in_error(&Value::Null, item)));
         };
         let hand = first.hand_for(item);
         if let Some(a) = bringing.iter().find(|a| a.hand_for(item) != hand) {
-            return Err(format!("{}: the inserters that bring {item} in have hands of {hand} and {}; they have to be the same", m.key, a.hand_for(item)));
+            return Err(format!("{}: the inserters that bring {} in have hands of {hand} and {}; they have to be the same", m.key, item_label_in_error(&Value::Null, item), a.hand_for(item)));
         }
         let crafts = b.destroyed_crafts(m, item, &hands.mul(&parse(hand)?)?)?;
         let mut results = Vec::new();
         for o in &m.outputs {
             let takers = b.result_takers(m, &o.item);
             if takers.is_empty() {
-                return Err(format!("{} places {} into its result target, and no inserter takes it out: it fills up", m.key, o.item));
+                return Err(format!("{} places {} into its result target, and no inserter takes it out: it fills up", m.key, item_label_in_error(&Value::Null, &o.item)));
             }
             if let Some(a) = takers.iter().find(|a| b.is_machine(&a.sink) && a.sink != m.key) {
-                return Err(format!("{} takes {} out of the result target into another machine, which is not planned yet", a.key, o.item));
+                return Err(format!("{} takes {} out of the result target into another machine, which is not planned yet", a.key, item_label_in_error(&Value::Null, &o.item)));
             }
             results.push((o.item.clone(), takers.iter().map(|a| a.key.clone()).collect()));
         }
@@ -1472,7 +1476,7 @@ fn balance_destroyed(view: &View, machines: &[&PlanMachine], item: &str, hands: 
     for s in &seeds {
         for entity in &s.bringing {
             let h = hands.div(&parse(s.bringing.len() as f64)?)?;
-            listing.add(Transfer { entity: entity.clone(), items: vec![(item.to_string(), h)], total: h, needed: None, stack: view.hand_of(entity, item)? })?;
+            listing.add(Transfer { entity: entity.clone(), items: vec![(item.clone(), h)], total: h, needed: None, stack: view.hand_of(entity, item)? })?;
         }
         for (result, takers) in &s.results {
             let per_taker = view.per_craft_of(&s.machine.key, Some(result))?.mul(&s.crafts)?.div(&parse(takers.len() as f64)?)?;
@@ -1499,7 +1503,7 @@ fn balance_destroyed(view: &View, machines: &[&PlanMachine], item: &str, hands: 
 fn top_count(o: &PlanOutput, rolls: f64) -> Res<f64> {
     let trials = (rolls - 1e-9).ceil();
     if trials >= 1e12 {
-        return Err(format!("{} rolls of {}: a support too wide for the bound of the exhaust arithmetic", trials, o.item));
+        return Err(format!("{} rolls of {}: a support too wide for the bound of the exhaust arithmetic", trials, item_label_in_error(&Value::Null, &o.item)));
     }
     let last = |p: f64| -> f64 {
         if trials <= 0.0 || p <= 0.0 {
@@ -1519,7 +1523,7 @@ fn top_count(o: &PlanOutput, rolls: f64) -> Res<f64> {
     } else if o.extra == 0.0 {
         Ok(last(o.chance) * o.amount)
     } else {
-        Err(format!("{}: a result of amount, chance and extra together (countDistribution's normal amount)", o.item))
+        Err(format!("{}: a result of amount, chance and extra together (countDistribution's normal amount)", item_label_in_error(&Value::Null, &o.item)))
     }
 }
 
@@ -1533,11 +1537,11 @@ fn taker_groups(b: &PlanBuild, m: &PlanMachine) -> Res<Vec<Vec<usize>>> {
     for o in &m.outputs {
         let takers: Vec<&&PlanInserter> = takers_from.iter().filter(|a| a.carries(&o.item)).collect();
         let Some(first) = takers.first() else {
-            return Err(format!("{} places {} into {target}, and no inserter takes it out: it fills up", m.key, o.item));
+            return Err(format!("{} places {} into {target}, and no inserter takes it out: it fills up", m.key, item_label_in_error(&Value::Null, &o.item)));
         };
         let items = items_of(first);
         if takers.iter().any(|a| items_of(a) != items) {
-            return Err(format!("{}: {} is taken out of {target} by inserters that take different results", m.key, o.item));
+            return Err(format!("{}: {} is taken out of {target} by inserters that take different results", m.key, item_label_in_error(&Value::Null, &o.item)));
         }
         if !groups.contains(&items) {
             let hand_of = |a: &PlanInserter| items.iter().map(|&k| a.hand_for(&m.outputs[k].item)).fold(f64::INFINITY, libm::fminimum);
@@ -1586,7 +1590,7 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
     // targetMachinesOf (destroyed), in the registry's order
     let machines: Vec<&PlanMachine> = b.machines.iter().filter(|m| m.takes(item) && !b.bringing_in(m, item).is_empty()).collect();
     if machines.is_empty() {
-        return Err(format!("No machine takes {item} in from outside the build to destroy it"));
+        return Err(format!("No machine takes {} in from outside the build to destroy it", item_label_in_error(&Value::Null, item)));
     }
     // the output inserters: every bringer once, in the registry's order; the first of each machine
     let mut all: Vec<&PlanInserter> = Vec::new();
@@ -1629,11 +1633,11 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
     // wholeHandsFit
     let mut whole_fits = true;
     for m in &machines {
-        let results: Vec<&str> = m.outputs.iter().map(|r| r.item.as_str()).collect();
+        let results: Vec<&ItemRef> = m.outputs.iter().map(|r| &r.item).collect();
         let mut cycles = 1.0;
         for t in &transfers {
             let from_target = b.inserters.iter().any(|a| a.key == t.entity && Some(&a.source) == m.target.as_ref());
-            if from_target && t.items.iter().any(|(i, _)| results.contains(&i.as_str())) {
+            if from_target && t.items.iter().any(|(i, _)| results.contains(&i)) {
                 let d = t.total.denominator();
                 cycles = cycles / gcd(cycles, d) * d;
             }
@@ -1754,7 +1758,7 @@ fn check_swing_distribution(b: &PlanBuild, t: &Transfer, cycle_multiplier: f64) 
                 ),
                 None => match &m.fuel {
                     Some(fuel) if fuel.item == *item => (fuel.slot_limit, fuel.per_tick),
-                    _ => return Err(format!("Machine {} has no input for item {item}", m.key)),
+                    _ => return Err(format!("Machine {} has no input for {}", m.key, item_label_in_error(&Value::Null, item))),
                 },
             };
             let animation_total = a.pickup_ticks + a.drop_ticks.clone()? + 2.0 * a.swing_ticks;
@@ -1876,7 +1880,7 @@ mod tests {
     /// at min(640, ceil(160 + 12 sqrt(120)) + 1) = 293; a chance of 1 adds the amount every roll; a chance of 0 gives 0
     #[test]
     fn the_top_of_a_results_support() {
-        let ore = |amount: f64, chance: f64, extra: f64| PlanOutput { item: "iron-ore".into(), amount, chance, extra, expected: 0.0, ignored: 0.0, stack: Some(50.0) };
+        let ore = |amount: f64, chance: f64, extra: f64| PlanOutput { item: ItemRef::normal("iron-ore"), amount, chance, extra, expected: 0.0, ignored: 0.0, stack: Some(50.0) };
         assert_eq!(top_count(&ore(1.0, 0.25, 0.0), 640.0).unwrap(), 293.0);
         assert_eq!(top_count(&ore(2.0, 0.25, 0.0), 640.0).unwrap(), 586.0);
         assert_eq!(top_count(&ore(0.0, 1.0, 0.5), 10.0).unwrap(), 10.0);
@@ -1935,7 +1939,7 @@ mod tests {
 /// where the config states `backed_up_belts`, else its role's; an empty lane has the other lane's role, and its end
 /// where it states none; with no such lane, the switch
 fn every_input_lane_is_dead_end(b: &PlanBuild, backed_up_belts: Option<bool>) -> bool {
-    let carried = |belt: &str, item: &str, source: bool| {
+    let carried = |belt: &str, item: &ItemRef, source: bool| {
         b.inserters.iter().any(|a| (if source { &a.source } else { &a.sink }) == belt && a.carries(item))
     };
     let mut lanes_taken_from = Vec::new();
@@ -1943,10 +1947,10 @@ fn every_input_lane_is_dead_end(b: &PlanBuild, backed_up_belts: Option<bool>) ->
         // (taken, dropped) of a lane's own item; an empty lane has none of its own
         let own: Vec<Option<(bool, bool)>> = lanes
             .iter()
-            .map(|(item, _)| if item.is_empty() { None } else { Some((carried(belt, item, true), carried(belt, item, false))) })
+            .map(|(item, _)| item.as_ref().map(|item| (carried(belt, item, true), carried(belt, item, false))))
             .collect();
         let role = |k: usize| -> Option<(bool, bool)> {
-            let r = if lanes[k].0.is_empty() { lanes.get(1 - k).and(own.get(1 - k).copied().flatten()) } else { own[k] };
+            let r = if lanes[k].0.is_none() { lanes.get(1 - k).and(own.get(1 - k).copied().flatten()) } else { own[k] };
             r.filter(|(taken, dropped)| *taken || *dropped)
         };
         let taken_from = |k: usize| role(k).is_some_and(|(taken, _)| taken);
@@ -1959,10 +1963,10 @@ fn every_input_lane_is_dead_end(b: &PlanBuild, backed_up_belts: Option<bool>) ->
             if !taken_from(k) {
                 continue;
             }
-            let other_has_item = lanes.get(1 - k).is_some_and(|(item, _)| !item.is_empty());
+            let other_has_item = lanes.get(1 - k).is_some_and(|(item, _)| item.is_some());
             let end = match lanes[k].1 {
                 Some(stated) => stated,
-                None if lanes[k].0.is_empty() && backed_up_belts.is_none() && other_has_item => own_end(1 - k),
+                None if lanes[k].0.is_none() && backed_up_belts.is_none() && other_has_item => own_end(1 - k),
                 None => default_end(k),
             };
             lanes_taken_from.push(end);
@@ -2031,7 +2035,7 @@ pub fn unplanned_inserter_clocks(b: &PlanBuild, window_cycle_ticks: f64, shares:
             return Err(format!(
                 "Inserter {} cannot keep up: {items} {} in the fuel slot of {} lasts {interval} ticks and a swing takes {swing_ticks}. Add another inserter or raise its stack size.",
                 a.key.trim_start_matches("inserter:"),
-                fuel.item,
+                item_label_in_error(&Value::Null, &fuel.item),
                 m.key
             ));
         }
@@ -2059,9 +2063,9 @@ fn animation_total_of(a: &PlanInserter) -> Res<f64> {
 
 /// `pickupTicks` (unplanned-inserter-clock.ts 122-130): from a belt a lane stack a tick (the first lane of the item; no
 /// stack, or 0, the animation's pickup), else the animation's pickup
-fn pickup_ticks_of(b: &PlanBuild, a: &PlanInserter, item: &str) -> f64 {
+fn pickup_ticks_of(b: &PlanBuild, a: &PlanInserter, item: &ItemRef) -> f64 {
     if a.source.starts_with("belt:") {
-        let stack = b.belt_lane_stacks.iter().find(|(k, _)| *k == a.source).and_then(|(_, lanes)| lanes.iter().find(|(i, _)| i == item)).map(|(_, s)| *s);
+        let stack = b.belt_lane_stacks.iter().find(|(k, _)| *k == a.source).and_then(|(_, lanes)| lanes.iter().find(|(i, _)| i.as_ref() == Some(item))).map(|(_, s)| *s);
         return match stack {
             Some(s) if s != 0.0 && !s.is_nan() => (a.hand_for(item) / s).ceil(),
             _ => a.pickup_ticks,
@@ -2072,7 +2076,7 @@ fn pickup_ticks_of(b: &PlanBuild, a: &PlanInserter, item: &str) -> f64 {
 
 /// `fuelDeliveryTicks` (unplanned-inserter-clock.ts 230-233): the pickup with its slack, a rotation, the drop and 2
 /// spare ticks
-fn fuel_delivery_ticks(b: &PlanBuild, a: &PlanInserter, fuel_item: &str) -> Res<f64> {
+fn fuel_delivery_ticks(b: &PlanBuild, a: &PlanInserter, fuel_item: &ItemRef) -> Res<f64> {
     Ok(pickup_ticks_of(b, a, fuel_item) + 4.0 + a.swing_ticks + a.drop_ticks.clone()? + 2.0)
 }
 
