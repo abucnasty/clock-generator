@@ -60,7 +60,7 @@ To find the end, follow the lane downstream from the last inserter of the config
 
 Every belt in `belts[].lanes` states two lanes. A lane with `"ingredient": ""` carries no item. Its lane end is the
 one that it states or that of the other lane. A lane with a secondary setpoint (`consumption_per_second`) does not take
-the end of the other lane: its end is an infinite end.
+the lane end of the other lane: its lane end is an infinite end.
 
 ## A side pickup takes from its near lane first
 
