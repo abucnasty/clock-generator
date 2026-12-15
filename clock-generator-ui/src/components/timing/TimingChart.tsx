@@ -78,7 +78,7 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
             zIndex: 1, ...PLAYHEAD_KEYLINE_SX,
         }} />
     </Box>;
-    return title ? <Tooltip title={title}>{lane}</Tooltip> : lane;
+    return title ? <Tooltip title={title} describeChild>{lane}</Tooltip> : lane;
 }
 
 function EndIcon({ end }: { end: End }) {
