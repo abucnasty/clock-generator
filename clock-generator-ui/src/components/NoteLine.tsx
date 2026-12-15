@@ -4,8 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { entityLabel, type LabelKind } from '../utils/entityLabel';
 import { AppDialog } from './AppDialog';
 import { EntityBadge } from './EntityBadge';
-import { FactorioIcon } from './FactorioIcon';
-import { WithQuality } from './QualityBadge';
+import { InserterIcon } from './InserterIcon';
 
 /** What the mark before a line looks like: a caution mark, or an information mark for `info` */
 type NoteMark ='warning' | 'info' | 'error';
@@ -78,7 +77,5 @@ export function NoteFacts({ rows }: { rows: [string, string][] }) {
 
 /** An inserter's icon with its quality, as its row shows it; a legendary stack inserter where the row is not known */
 export function InserterChipIcon({ value, size = 20, named = false }: { value: { prototype?: string; quality?: string } | undefined; size?: number; named?: boolean }) {
-    return <WithQuality quality={value?.quality ?? 'legendary'} size={size}>
-        <FactorioIcon name={value?.prototype ?? 'stack-inserter'} size={size} {...(!named && { alt: '' })} />
-    </WithQuality>;
+    return <InserterIcon chip value={value} size={size} named={named} />;
 }

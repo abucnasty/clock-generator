@@ -1,5 +1,5 @@
 import { Block, ContentCopy, DeleteOutline } from '@mui/icons-material';
-import { Box, Button, ButtonBase, Tooltip, Typography, alpha } from '@mui/material';
+import { Box, Button, Typography, alpha } from '@mui/material';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
 import { useAnnounce } from '../hooks/useMessages';
@@ -8,9 +8,10 @@ import type { SlotContainerFormData, SlotFilterFormData } from '../utils/configF
 import { chestLabel, nameInSentence } from '../utils/entityLabel';
 import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { FilterItemPicker } from './FilterItemPicker';
+import { FilterSlotTrigger } from './FilterSlotTrigger';
+import { useFilterSlotPicker } from '../hooks/useFilterSlotPicker';
 import { ItemIcon } from './ItemIcon';
 import { ItemPickerField } from './ItemPickerField';
-import { insetSlotSx } from './insetSlot';
 import { themeTokens } from '../theme/runtimeTokens';
 
 interface Props {
@@ -35,10 +36,9 @@ export function ContainerFilterGrid({ chest, itemNames, onChange }: Props) {
     const [brush, setBrush] = useState<string | null>(null);
     const [focusSlot, setFocusSlot] = useState(1);
     const [columns, setColumns] = useState(10);
-    const [picker, setPicker] = useState<{ slot: number; anchor: HTMLElement } | null>(null);
+    const { picker, buttons, open, close, clear } = useFilterSlotPicker();
     const [stroke, setStroke] = useState<Stroke | null>(null);
     const grid = useRef<HTMLDivElement>(null);
-    const buttons = useRef<(HTMLButtonElement | null)[]>([]);
     const pointerType = useRef('');
     const visibleFilters = stroke ? paintSlotFilters(filters, slotRange(stroke.from, stroke.to), stroke.item) : filters;
     const bySlot = new Map(visibleFilters.map(filter => [filter.slot, shownSlotFilter(filter)]));
@@ -132,51 +132,45 @@ export function ContainerFilterGrid({ chest, itemNames, onChange }: Props) {
                 const item = bySlot.get(slot);
                 const isBlocked = blockedSlots.has(slot);
                 const description = isBlocked ? `Blocked (${itemLabel(item!)})` : item ? `${itemLabel(item)} filter` : 'Unfiltered';
-                const base = insetSlotSx({ open: picker?.slot === slot || Boolean(stroke && slot >= Math.min(stroke.from, stroke.to) && slot <= Math.max(stroke.from, stroke.to)) });
-                return <Tooltip key={slot} disableInteractive enterDelay={600} disableHoverListener={Boolean(stroke)}
-                    title={`Slot ${slot}: ${isBlocked ? `${itemLabel(item!)} blocks this slot; inserters cannot fill it` : item ? `${itemLabel(item)} only` : 'Any item'}. Shift + right-click to copy; right-click to clear.`}>
-                    <ButtonBase ref={element => { buttons.current[index] = element; }}
-                        aria-label={`Slot ${slot}: ${description}`}
-                        aria-haspopup={!brush ? 'dialog' : undefined} aria-keyshortcuts="Control+c Meta+c Control+v Meta+v Delete"
-                        tabIndex={slot === currentSlot ? 0 : -1} onFocus={() => setFocusSlot(slot)}
-                        onPointerDown={event => {
-                            pointerType.current = event.pointerType;
-                            if (event.button === 1) event.preventDefault();
-                            if (event.button === 0 && brush && event.pointerType === 'mouse') {
-                                event.preventDefault();
-                                event.currentTarget.focus();
-                                setStroke({ from: slot, to: slot, item: brush });
-                            }
-                        }}
-                        onPointerEnter={event => { if (stroke && event.buttons === 1) setStroke({ ...stroke, to: slot }); }}
-                        onClick={event => {
-                            if (event.shiftKey && !brush) { paste(slot); return; }
-                            if (brush) { if (event.detail === 0 || pointerType.current !== 'mouse') paste(slot); }
-                            else setPicker({ slot, anchor: event.currentTarget });
-                        }}
-                        onAuxClick={event => { if (event.button === 1) { event.preventDefault(); setPicker({ slot, anchor: event.currentTarget }); } }}
-                        onContextMenu={event => { event.preventDefault(); if (event.shiftKey) copy(slot); else paint([slot], null); }}
-                        onKeyDown={event => {
-                            if ((event.ctrlKey || event.metaKey) && ['c', 'v'].includes(event.key.toLowerCase())) {
-                                event.preventDefault();
-                                if (event.key.toLowerCase() === 'c') copy(slot); else paste(slot);
-                            } else if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); paint([slot], null); }
-                            else {
-                                const next = { ArrowLeft: slot - 1, ArrowRight: slot + 1, ArrowUp: slot - columns, ArrowDown: slot + columns,
-                                    Home: Math.floor(index / columns) * columns + 1, End: Math.min(Math.floor(index / columns) * columns + columns, count) }[event.key];
-                                if (next !== undefined) { event.preventDefault(); buttons.current[Math.max(1, Math.min(count, next)) - 1]?.focus(); }
-                            }
-                        }}
-                        // drawn as the game draws an empty inventory: a filter as its item faded, a blocked slot tinted red as past the
-                        // inventory limit, and no number in the corner, where the game shows a count
-                        sx={[...(Array.isArray(base) ? base : [base]), { width: '100%', height: 'auto', aspectRatio: '1', touchAction: 'pan-y',
-                            userSelect: 'none', bgcolor: isBlocked ? (theme) => alpha(themeTokens(theme).role.red.main, 0.35) : undefined,
-                            '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'text.primary', outlineOffset: 1, zIndex: 1 } }]}>
-                        {item && !isBlocked && <Box component="span" aria-hidden sx={{ display: 'flex', opacity: 0.45, filter: 'grayscale(0.4)' }}>
-                            <ItemIcon item={refOfKey(item)!} size={24} alt="" />
-                        </Box>}
-                    </ButtonBase>
-                </Tooltip>;
+                const painted = Boolean(stroke && slot >= Math.min(stroke.from, stroke.to) && slot <= Math.max(stroke.from, stroke.to));
+                return <FilterSlotTrigger key={slot} ref={element => { buttons.current[index] = element; }} open={picker?.slot === slot || painted}
+                    tooltipOptions={{ disableInteractive: true, enterDelay: 600, disableHoverListener: Boolean(stroke) }}
+                    tooltip={`Slot ${slot}: ${isBlocked ? `${itemLabel(item!)} blocks this slot; inserters cannot fill it` : item ? `${itemLabel(item)} only` : 'Any item'}. Shift + right-click to copy; right-click to clear.`}
+                    aria-label={`Slot ${slot}: ${description}`}
+                    aria-keyshortcuts="Control+c Meta+c Control+v Meta+v Delete"
+                    tabIndex={slot === currentSlot ? 0 : -1} onFocus={() => setFocusSlot(slot)}
+                    onPointerDown={event => {
+                        pointerType.current = event.pointerType;
+                        if (event.button === 1) event.preventDefault();
+                        if (event.button === 0 && brush && event.pointerType === 'mouse') {
+                            event.preventDefault();
+                            event.currentTarget.focus();
+                            setStroke({ from: slot, to: slot, item: brush });
+                        }
+                    }}
+                    onPointerEnter={event => { if (stroke && event.buttons === 1) setStroke({ ...stroke, to: slot }); }}
+                    onOpen={anchor => open(slot, anchor)} openOnMiddleClick
+                    onActivate={brush ? event => { if (event.detail === 0 || pointerType.current !== 'mouse') paste(slot); } : undefined}
+                    onShiftActivate={() => paste(slot)} onCopy={() => copy(slot)} onClear={() => paint([slot], null)}
+                    onKeyDown={event => {
+                        if ((event.ctrlKey || event.metaKey) && ['c', 'v'].includes(event.key.toLowerCase())) {
+                            event.preventDefault();
+                            if (event.key.toLowerCase() === 'c') copy(slot); else paste(slot);
+                        } else {
+                            const next = { ArrowLeft: slot - 1, ArrowRight: slot + 1, ArrowUp: slot - columns, ArrowDown: slot + columns,
+                                Home: Math.floor(index / columns) * columns + 1, End: Math.min(Math.floor(index / columns) * columns + columns, count) }[event.key];
+                            if (next !== undefined) { event.preventDefault(); buttons.current[Math.max(1, Math.min(count, next)) - 1]?.focus(); }
+                        }
+                    }}
+                    // drawn as the game draws an empty inventory: a filter as its item faded, a blocked slot tinted red as past the
+                    // inventory limit, and no number in the corner, where the game shows a count
+                    sx={{ width: '100%', height: 'auto', aspectRatio: '1', touchAction: 'pan-y',
+                        userSelect: 'none', bgcolor: isBlocked ? (theme) => alpha(themeTokens(theme).role.red.main, 0.35) : undefined,
+                        '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'text.primary', outlineOffset: 1, zIndex: 1 } }}>
+                    {item && !isBlocked && <Box component="span" aria-hidden sx={{ display: 'flex', opacity: 0.45, filter: 'grayscale(0.4)' }}>
+                        <ItemIcon item={refOfKey(item)!} size={24} alt="" />
+                    </Box>}
+                </FilterSlotTrigger>;
             })}
         </Box>
         <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -190,7 +184,8 @@ export function ContainerFilterGrid({ chest, itemNames, onChange }: Props) {
             </Box>)}
         </Box>}
         {picker && <FilterItemPicker anchor={picker.anchor} label={`Choose a slot filter, ${name}`} initialItem={refOfKey(bySlot.get(picker.slot) ?? '')}
-            itemNames={filterOptions} priority={blockPriority} lockedNames={BLOCK_MARKERS} onClose={() => setPicker(null)} onClear={bySlot.get(picker.slot) ? () => { paint([picker.slot], null); setPicker(null); } : undefined}
-            onApply={item => { setBrush(keyOfRef(item)); paint([picker.slot], keyOfRef(item)); setPicker(null); }} />}
+            itemNames={filterOptions} priority={blockPriority} lockedNames={BLOCK_MARKERS} onClose={close}
+            onClear={bySlot.get(picker.slot) ? () => clear(() => paint([picker.slot], null)) : undefined}
+            onApply={item => { setBrush(keyOfRef(item)); paint([picker.slot], keyOfRef(item)); close(); }} />}
     </Box>;
 }

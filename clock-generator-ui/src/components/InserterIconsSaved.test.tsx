@@ -114,6 +114,15 @@ describe('the Diagram', () => {
 describe('the Build check', () => {
     const sideLoaded: Advisory = { kind: 'side-loaded-drop', drops: [{ inserter_id: 2, tiles: 2 }, { inserter_id: 3, tiles: 2 }] } as Advisory;
 
+    it('keeps an inserter sprite without emitting a broken pip for an unknown quality', async () => {
+        const rows = [inserter(2, { prototype: 'fast-inserter', quality: 'unknown' as never }), inserter(3)];
+        const { user } = show(<AdvisoryLine advisory={sideLoaded} severity="info" inserters={rows} machines={[]} />);
+        await user.click(screen.getByRole('button', { name: /Details/ }));
+        const drawing = screen.getByRole('img', { name: /side-load|Inserters? 2/i });
+        const mark = drawing.querySelector('[data-kind="fast-inserter"]')!;
+        expect([...mark.querySelectorAll('image')].map(image => image.getAttribute('href'))).toEqual(['/icons/fast-inserter.png']);
+    });
+
     it('renders a fallback reason without a side-load drawing', async () => {
         const reason = 'The cover of an underground belt blocks the lane where these drops feed onto it from the side.';
         const issues = buildValidationIssues({ fieldProblems: [], coverage: [], chestIssues: [], machines: [], chests: [], inserters: [], coverageText: () => "",

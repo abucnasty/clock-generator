@@ -1,10 +1,10 @@
-import { Box, FormControl, FormHelperText, InputLabel, MenuItem, Select, Typography, type SxProps, type Theme } from '@mui/material';
+import { Box, Typography, type SxProps, type Theme } from '@mui/material';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
-import { useId } from 'react';
 import type { LaneEnd, LaneSharing } from 'clock-generator/light';
 import { FLOW_DIRECTIONS, LANE_FACT_COPY, type FlowDirectionValue } from '../utils/laneFacts';
 import { formatNumberText } from '../utils/numberText';
 import { NumberField } from './NumberField';
+import { SelectField } from './SelectField';
 
 /** The value of the list that stands for a fact the config does not state */
 const NOT_STATED = 'not-stated';
@@ -26,33 +26,27 @@ function FactSelect<T extends string>({ label, inputAriaLabel, value, options, d
     unknown?: { value: T; text: string; note: string };
     sx?: SxProps<Theme>;
 }) {
-    const id = useId();
     const isUnknown = unknown !== undefined && value === unknown.value;
-    const labelOf = (it: string) => options.find(option => option.value === it)?.label ?? it;
+    const first = isUnknown ? unknown.value : NOT_STATED;
+    const labelOf = (it: string) => isUnknown && it === first ? unknown.text : options.find(option => option.value === it)?.label ?? it;
     // an end the Sidecar could not tell is outlined in the warning colour until the user sets one
     const warned = isUnknown ? { '& .MuiOutlinedInput-notchedOutline, &:hover .MuiOutlinedInput-notchedOutline': { borderColor: 'warning.main', borderWidth: 2 },
         '& .MuiInputLabel-root': { color: 'warning.main' } } : {};
-    return <FormControl size="small" sx={[warned, ...(Array.isArray(sx) ? sx : [sx])]}>
-        <InputLabel shrink>{label}</InputLabel>
-        <Select<string> value={value ?? NOT_STATED} label={label} notched
-            onChange={event => onChange(event.target.value === NOT_STATED ? undefined : event.target.value as T)}
-            inputProps={{ 'aria-label': inputAriaLabel, 'aria-describedby': isUnknown ? `${id}-note` : undefined }}
-            renderValue={selected => selected === NOT_STATED
-                // the engine's value in grey, said as not stated; with none (a fact the engine has no default for), "Not stated" itself
-                ? <Typography variant="body2" component="span" color="text.secondary">
-                    {defaultText === undefined ? LANE_FACT_COPY.notStated
-                        : <>{defaultText}<Box component="span" sx={VISUALLY_HIDDEN}>, {LANE_FACT_COPY.notStated.toLowerCase()}</Box></>}
-                </Typography>
-                : isUnknown ? unknown.text : labelOf(selected)}>
-            {isUnknown
-                ? <MenuItem value={unknown.value} disabled>{unknown.text}</MenuItem>
-                : <MenuItem value={NOT_STATED}>
-                    {LANE_FACT_COPY.notStated}{defaultText && <Typography variant="body2" component="span" color="text.secondary">&nbsp;({defaultText})</Typography>}
-                </MenuItem>}
-            {options.map(option => <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}
-        </Select>
-        {isUnknown && <FormHelperText id={`${id}-note`} sx={{ mx: 0, color: 'warning.main' }}>{unknown.note}</FormHelperText>}
-    </FormControl>;
+    return <SelectField<T | typeof NOT_STATED> label={label} shrink value={value ?? NOT_STATED} inputAriaLabel={inputAriaLabel}
+        sx={[warned, ...(Array.isArray(sx) ? sx : [sx])]} options={[first, ...options.map(option => option.value)]}
+        disabled={option => isUnknown && option === first}
+        helperText={isUnknown ? unknown.note : undefined} helperTextSx={{ mx: 0, color: 'warning.main' }}
+        onChange={selected => onChange(selected === NOT_STATED ? undefined : selected as T)}
+        render={selected => selected === NOT_STATED
+            // the engine's value in grey, said as not stated; with none (a fact the engine has no default for), "Not stated" itself
+            ? <Typography variant="body2" component="span" color="text.secondary">
+                {defaultText === undefined ? LANE_FACT_COPY.notStated
+                    : <>{defaultText}<Box component="span" sx={VISUALLY_HIDDEN}>, {LANE_FACT_COPY.notStated.toLowerCase()}</Box></>}
+            </Typography>
+            : labelOf(selected)}
+        renderOption={selected => selected === NOT_STATED
+            ? <>{LANE_FACT_COPY.notStated}{defaultText && <Typography variant="body2" component="span" color="text.secondary">&nbsp;({defaultText})</Typography>}</>
+            : labelOf(selected)} />;
 }
 
 const END_OPTIONS = (['dead_end', 'infinite'] as const).map(value => ({ value, label: LANE_FACT_COPY.ends[value] }));

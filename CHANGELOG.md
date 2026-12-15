@@ -47,6 +47,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: the paste dialog keeps Import off, saying why, for a bad setpoint rate or copies
 
 ### Fixed
+- ui: show quality pips on the nearest lane and beside pasted machine values
 - ui: swing counts show their span and explain enable-window spacing
 - ui: Build check and Generate group output belt notes and flag blocked lanes
 - ui: import notes show values you can check or change

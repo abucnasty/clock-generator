@@ -1,18 +1,19 @@
 import { SetpointRateField } from './SetpointRateField';
 import { CopiesField } from './CopiesField';
 import type { SetpointRate } from 'clock-generator/light';
-import { Box, ButtonBase, MenuItem, Paper, TextField, Typography } from '@mui/material';
+import { Box, ButtonBase, Paper, Typography } from '@mui/material';
 import { ExpandLess, ExpandMore, InfoOutlined, WarningAmber } from '@mui/icons-material';
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import type { SetpointReason } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
 import { setpointRefusalWords } from '../utils/setpointRefusalText';
 import { nameQualifiedItemsInText } from '../utils/gameNames';
-import { COPY_OFFSET_MIN_TILES, copyOffsetOf, copyOffsetShown, SIDES, type CopyOffset, type Side } from '../utils/copyOffset';
+import { COPY_OFFSET_MIN_TILES, copyOffsetOf, copyOffsetShown, SIDES, type CopyOffset } from '../utils/copyOffset';
 import { HelpButton } from './HelpButton';
 import { ItemPickerField } from './ItemPickerField';
 import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { NumberField } from './NumberField';
+import { SelectField } from './SelectField';
 import { TARGET_ITEM_NAME } from '../utils/a11yLabels';
 import { itemsPerSecondHelper } from '../utils/numberText';
 import { ELEMENT_IDS } from '../utils/firstProblem';
@@ -122,10 +123,8 @@ export function SetpointForm({
                 <SetpointRateField value={itemsPerSecond} copies={copies} onChange={onItemsPerSecondChange} fluid={fluid}
                     capacity_problem={targetRateLineOf({ itemsPerSecond, copies, max: machinesMax, counts, fluid })} />
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
-                    <TextField select size="small" fullWidth label={COUNTS_TEXT.label} value={counts}
-                        onChange={(event) => onCountsChange(event.target.value as TargetCounts)} sx={{ minWidth: 0 }}>
-                        {COUNTS_CHOICES.map(choice => <MenuItem key={choice.value} value={choice.value}>{choice.label}</MenuItem>)}
-                    </TextField>
+                    <SelectField fullWidth label={COUNTS_TEXT.label} value={counts} options={COUNTS_CHOICES.map(choice => choice.value)}
+                        render={value => COUNTS_CHOICES.find(choice => choice.value === value)?.label} onChange={onCountsChange} sx={{ minWidth: 0 }} />
                     <HelpButton label={COUNTS_TEXT.helpLabel}>
                         <Typography variant="body2" sx={{ mb: 1 }}>{COUNTS_TEXT.helpMade}</Typography>
                         <Typography variant="body2">{COUNTS_TEXT.helpDestroyed}</Typography>
@@ -153,10 +152,8 @@ export function SetpointForm({
                         )}
                         <Typography variant="caption" color="text.secondary" component="span">tiles</Typography>
                         {shown !== 'diagonal' && (
-                            <TextField select size="small" value={shown.side} slotProps={{ htmlInput: { 'aria-label': 'Side of the next copy' } }}
-                                onChange={(event) => onCopyOffsetChange(copyOffsetOf(shown.tiles, event.target.value as Side))} sx={{ minWidth: 76, '& .MuiSelect-select': { py: 0.4, fontSize: 13 } }}>
-                                {SIDES.map(side => <MenuItem key={side} value={side}>{side}</MenuItem>)}
-                            </TextField>
+                            <SelectField value={shown.side} inputAriaLabel="Side of the next copy" options={SIDES}
+                                onChange={side => onCopyOffsetChange(copyOffsetOf(shown.tiles, side))} sx={{ minWidth: 76, '& .MuiSelect-select': { py: 0.4, fontSize: 13 } }} />
                         )}
                         <Typography variant="caption" color="text.secondary" component="span">of this one</Typography>
                         <HelpButton label="About the next copy">

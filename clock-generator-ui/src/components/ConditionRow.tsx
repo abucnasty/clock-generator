@@ -1,11 +1,12 @@
 import { Delete } from '@mui/icons-material';
-import { Box, FormControl, IconButton, MenuItem, Select } from '@mui/material';
+import { Box, IconButton } from '@mui/material';
 import type { TargetType } from 'clock-generator/browser';
 import { ComparisonOperator, ValueReferenceType } from 'clock-generator/light';
 import type { Condition, ValueReference } from '../hooks/useConfigForm';
 import { BUTTON_NAMES, SELECT_NAMES } from '../utils/a11yLabels';
 import { itemFieldId, itemFieldName, type RuleProblem } from '../utils/ruleProblems';
 import { StatusConditionRow } from './StatusConditionRow';
+import { SelectField } from './SelectField';
 import { ValueReferenceSelector } from './ValueReferenceSelector';
 
 const ALL_OPERATORS: { value: ComparisonOperator; label: string }[] = [
@@ -105,19 +106,9 @@ export function ConditionRow({
                 itemAriaLabel={itemFieldName(path, 'left')}
             />
 
-            <FormControl size="small" sx={{ minWidth: 60 }}>
-                <Select
-                    inputProps={{ 'aria-label': SELECT_NAMES.comparisonOperator }}
-                    value={condition.operator}
-                    onChange={(e) => handleOperatorChange(e.target.value as ComparisonOperator)}
-                >
-                    {ALL_OPERATORS.map((op) => (
-                        <MenuItem key={op.value} value={op.value}>
-                            {op.label}
-                        </MenuItem>
-                    ))}
-                </Select>
-            </FormControl>
+            <SelectField inputAriaLabel={SELECT_NAMES.comparisonOperator} value={condition.operator} sx={{ minWidth: 60 }}
+                options={ALL_OPERATORS.map(op => op.value)} render={value => ALL_OPERATORS.find(op => op.value === value)?.label}
+                onChange={handleOperatorChange} />
 
             <ValueReferenceSelector
                 value={condition.right}

@@ -1,18 +1,28 @@
 import { Box, Tooltip } from '@mui/material';
-import type { InserterFormData } from '../hooks/useConfigForm';
+import { factorioIconPath } from '../utils/factorioIcon';
 import { inserterTimingLabels } from '../utils/inserterMetadata';
 import { FactorioIcon } from './FactorioIcon';
-import { QualityBadge } from './QualityBadge';
+import { WithQuality } from './QualityBadge';
 
-export function InserterIcon({ value, size = 24 }: { value: InserterFormData; size?: number }) {
-    const prototype = value.prototype ?? 'stack-inserter';
-    const quality = value.quality ?? 'legendary';
+export function InserterIcon({ value = {}, size = 24, chip = false, named = false, svgPosition }: {
+    value?: { prototype?: string; quality?: string }; size?: number; chip?: boolean; named?: boolean; svgPosition?: { x: number; y: number };
+}) {
+    const { prototype = 'stack-inserter', quality = 'legendary' } = value;
+    if (svgPosition) {
+        const href = factorioIconPath(prototype);
+        return <WithQuality quality={quality} size={size} svgPosition={svgPosition}>
+            {href && <image href={href} width={size} height={size} />}
+        </WithQuality>;
+    }
+    const icon = <WithQuality quality={quality} size={size} width={chip ? size : size + 2}>
+        <FactorioIcon name={prototype} size={size} alt={chip && named ? undefined : ''} />
+    </WithQuality>;
+    if (chip) return icon;
     const labels = inserterTimingLabels(value);
     return <Tooltip title={`${labels.type} · ${labels.quality}`}>
         <Box component="span" role="img" aria-label={`${labels.type}, ${labels.quality}`}
-            sx={{ position: 'relative', display: 'inline-flex', width: size + 2, height: size, alignItems: 'center', justifyContent: 'center' }}>
-            <FactorioIcon name={prototype} size={size} alt="" />
-            <QualityBadge quality={quality} size={size} />
+            sx={{ display: 'inline-flex' }}>
+            {icon}
         </Box>
     </Tooltip>;
 }

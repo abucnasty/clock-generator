@@ -35,7 +35,7 @@ export function effectiveInserterStackSize(inserter: Pick<InserterFormData, 'pro
 const title = (value: string) => value.charAt(0).toUpperCase() + value.slice(1).replaceAll('-', ' ');
 
 /** Read-only timing labels; omission uses the engine's Stack/Legendary fallbacks. */
-export function inserterTimingLabels(inserter: Pick<InserterFormData, 'prototype' | 'quality'>): { type: string; quality: string } {
+export function inserterTimingLabels(inserter: { prototype?: string; quality?: string }): { type: string; quality: string } {
     return { type: title(inserter.prototype ?? 'stack-inserter'), quality: `${title(inserter.quality ?? 'legendary')} quality` };
 }
 
