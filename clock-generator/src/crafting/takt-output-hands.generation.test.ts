@@ -106,6 +106,7 @@ it.each(["kept", "refused"] as const)("screens the lower-swing Takt draft before
     expect(tasks).toContainEqual(expect.objectContaining({ id: "swings-2" }));
 
     const events: string[] = [];
+    const firstSpanOmissions: (boolean | undefined)[] = [];
     const notMade: NotMadeClock[] = [];
     let inDraftConfirmation = false;
     const replay = trial.runClockOnBuild;
@@ -135,8 +136,9 @@ it.each(["kept", "refused"] as const)("screens the lower-swing Takt draft before
     const physical = vi.spyOn(trial, "runClockOnBuild").mockImplementation((...args) => {
         const [, , ticks, , options] = args;
         const recording = replay(...args);
-        if (ticks === 960 && options?.simulate_window_cycles === 2 && options.timeline_recording?.max_ticks === 0
-            && options.main_clock_shift === undefined) {
+        if (ticks !== 960 || options?.timeline_recording?.max_ticks !== 0 || options.main_clock_shift !== undefined) return recording;
+        if (options.simulate_window_cycles === 1) firstSpanOmissions.push(options.without_output_lines);
+        if (options.simulate_window_cycles === 2) {
             events.push("two-bin replay");
             if (outcome === "refused") return { ...recording, stability_check: { ...recording.stability_check,
                 actual_output_items: recording.stability_check.actual_output_items - 1 } };
@@ -153,6 +155,8 @@ it.each(["kept", "refused"] as const)("screens the lower-swing Takt draft before
         room.mockRestore();
     }
 
+    expect(firstSpanOmissions.length).toBeGreaterThan(0);
+    expect(firstSpanOmissions).not.toContain(true);
     expect(events[0], events.join(", ")).toBe("two-bin replay");
     if (outcome === "kept") {
         expect(events).toEqual(expect.arrayContaining(["long_run", "start_phase"]));
