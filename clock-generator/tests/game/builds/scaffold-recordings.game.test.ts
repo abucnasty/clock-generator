@@ -949,8 +949,8 @@ describe.sequential("the selected clock holds the target rate in Factorio", () =
             if (!selected || !compared) throw new Error("a build of one copy is recorded on the selected clock");
             const simulated = selected.result.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
             const match = matchRecordingToConfig(result.recording, config);
-            // The simulator's wake-up rates are judged after its first third.
-            const wake_start = build.staged_start?.judged_after_first_third ? first_third : 0;
+            // The counter cannot see a drop in sample 0. Start at the second window cycle when present, keeping the history.
+            const wake_start = build.staged_start?.judged_after_first_third ? first_third : (window_cycles[1]?.start ?? 0);
             const recorded = wakeUpsOfRecording(result.recording, match, wake_start, result.recording.sample_count, config).wake_ups_per_minute;
             if (wake_start > 0) {
                 let startup_wakes = 0;
