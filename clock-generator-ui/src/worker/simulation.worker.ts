@@ -503,6 +503,7 @@ function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint'
         chests: validateEntries(clockGenerator.ChestConfigSchema, outcome.chests, 'chest'),
         guidance: Option.none,
         suggested_target: Option.fromNullable(outcome.suggested_target),
+        ...(outcome.setpoint_refusal && { setpoint_refusal: outcome.setpoint_refusal }),
         // the output lines of this view, walked on its own entities: Apply attaches these, never the other view's
         output_lines: outcome.output_lines,
         output_lines_item: outcome.output_lines_item,

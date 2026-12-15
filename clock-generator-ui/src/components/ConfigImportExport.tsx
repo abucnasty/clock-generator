@@ -11,6 +11,7 @@ import { useConfigSnapshot } from "../hooks/useConfigSnapshot";
 import { readConfigFile } from '../hooks/useConfigForm';
 import { useDismissMessage, useNotify } from '../hooks/useMessages';
 import { useGameNames } from '../hooks/useGameNames';
+import { setpointRefusalWords } from '../utils/setpointRefusalText';
 import { useDisplayPreferences } from '../hooks/useDisplayPreferences';
 import type { DisplayScheme } from '../utils/displayPreferences';
 import { countOf, describePaste, exampleUndoMessage, UNDO_IMPORT_MESSAGE, UNDO_RESET_MESSAGE } from '../utils/undoSnapshot';
@@ -277,7 +278,7 @@ export function ConfigImportExport({
     const narrow = useMediaQuery(theme.breakpoints.down('sm'));
     const compactToolbar = useMediaQuery(theme.breakpoints.down('lg'));
     const notify = useNotify();
-    const { itemLabel } = useGameNames();
+    const { itemLabel, names } = useGameNames();
     const { scheme, setScheme } = useDisplayPreferences();
     const dismiss = useDismissMessage();
     // the last error of opening a build file or loading an example, which goes as soon as the player tries again
@@ -1386,8 +1387,8 @@ export function ConfigImportExport({
                                         {maximumTargetNote(pendingImport.fill.source)}
                                     </Typography>}
                                 </>}
-                                {!pendingImport.fill && currentTarget.item === null && <Typography variant="body2" color="text.secondary" sx={{ ml: 4 }}>
-                                    {NO_TARGET_NOTE}
+                                {!pendingImport.fill && (pasted?.setpoint_refusal || currentTarget.item === null) && <Typography variant="body2" color="text.secondary" sx={{ ml: 4 }}>
+                                    {pasted?.setpoint_refusal ? setpointRefusalWords(pasted.setpoint_refusal, names) : NO_TARGET_NOTE}
                                 </Typography>}
                             </Box>
                         ) : (

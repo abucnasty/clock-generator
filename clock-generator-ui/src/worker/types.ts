@@ -596,7 +596,7 @@ export interface PastedEntities {
  * and shows. It gives no guidance and picks no machine: the blueprint names each one.
  */
 export type PastedBlueprint = PastedEntities
-    & Pick<ImportBuild, 'questions' | 'notes' | 'read' | 'ignored' | 'research' | 'copy_offset' | 'layout' | 'entities' | 'speeds' | 'units' | 'parts' | 'products' | 'selection' | 'missing_circuit_recipes' | 'requester_blockers' | 'fluid_products' | 'paste_causes'>
+    & Pick<ImportBuild, 'questions' | 'notes' | 'read' | 'ignored' | 'research' | 'copy_offset' | 'layout' | 'entities' | 'speeds' | 'units' | 'parts' | 'products' | 'selection' | 'missing_circuit_recipes' | 'requester_blockers' | 'fluid_products' | 'paste_causes' | 'setpoint_refusal'>
     & { whole: PastedWhole | null };
 
 /** The whole paste's lists and layout, each list checked against its schema, kept where a selection is cut: the picture draws these */

@@ -259,6 +259,16 @@ describe('a pasted blueprint', () => {
         expect(panel.queryByText(NO_TARGET_NOTE)).not.toBeNull();
     });
 
+    it('names the refinery’s fluid and explains why its setpoint starts empty', async () => {
+        Render(data.names);
+        await pasteText(encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities: [
+            { entity_number: 1, name: 'oil-refinery', position: { x: 0.5, y: 0.5 }, recipe: 'basic-oil-processing' },
+        ] } } as never));
+        const panel = within(await dialogOpen());
+        expect(panel.getByRole<HTMLInputElement>('button', { name: 'Setpoint item' }).value).toBe('');
+        expect(panel.getByText('Basic oil processing uses fluid inputs. This recipe’s petroleum gas can’t be counted yet. Choose an item made by another section.')).toBeDefined();
+    });
+
     describe('circuit settings in a paste', () => {
         const checkText = (row: number) => `Inserter ${row} gets its filters from the circuit network. Check the filters shown here and change them if needed.`;
         const filtersOf = (dialog: HTMLElement, row = 2) => within(dialog).getByRole('group', { name: `Inserter ${row} filters` });

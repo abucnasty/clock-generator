@@ -98,7 +98,9 @@ describe("a terminal fluid setpoint", () => {
         ["destroyed fluid", { ...handConfig, setpoint: { ...handConfig.setpoint, counts: "destroyed" } }, "iron-ore-melting"],
     ])("refuses %s at the setpoint boundary", (_boundary, config, recipe) => {
         expect(setpointRefusalOf(config)).toMatchObject({
-            params: { reason: { code: "no-countable-output", recipe } },
+            params: { reason: recipe === "acid-neutralisation"
+                ? { code: "unsupported-fluid-output", recipe, item: itemRef("steam") }
+                : { code: "no-countable-output", recipe } },
         });
     });
 

@@ -14,7 +14,7 @@ import type { BeltConfig, ChestConfig, InserterConfig, MachineConfiguration, Min
 import type { OutputLines, OutputLinesFallback, OutputLinesGraph, OutputLinesLine, OutputLinesSideLoad, OutputLinesSplitter, OutputLinesTerminalLane } from "../config/output-lines";
 import type { ResearchBase } from "../config/research-block";
 import { inferSuggestedTarget, suggestedTargetOf } from "../config/suggested-target";
-import { terminalFluidProducts } from "../config/setpoint-check";
+import { terminalFluidProducts, unsupportedFluidOutputOf } from "../config/setpoint-check";
 import assert from "../common/assert";
 import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
 import type { FactorioData } from "../data/factorio-data-types";
@@ -1272,6 +1272,9 @@ function assemble(
 
     const fluidMachineLayout = new Map(fluidTopology?.machines.map(({ machine_id, direction, mirror }) =>
         [machine_id, { direction, mirror }]));
+    const recipes = new Set(listed.machines.map(machine => machine.recipe));
+    const setpointRefusal = O.isNone(suggestion) && recipes.size === 1
+        ? unsupportedFluidOutputOf(own(data.recipe, [...recipes][0])) : undefined;
     const terminalsAtCut = new Map<string, Map<string, { place: number; lane: number; capacity: number }>>();
     if (cut !== undefined && lines.section !== null && "drops" in lines.section) {
         assert(walkTarget !== null, "A walked output line requires an item");
@@ -1318,6 +1321,7 @@ function assemble(
         chests: listed.chests ?? [],
         ...(groundInserters.length > 0 && { ground_inserters: groundInserters }),
         suggested_target: O.toNullable(suggestion),
+        ...(setpointRefusal !== undefined && { setpoint_refusal: setpointRefusal }),
         output_lines: lines.section,
         output_lines_item: lines.section === null || fluidTarget ? null : walkTarget,
         ...(fluid_products.length > 0 && { fluid_products }),

@@ -393,6 +393,8 @@ export interface ImportBuild {
     ground_inserters?: GroundInserter[];
     /** The setpoint the machines suggest; null while a product choice is needed or no final product is suggested. */
     suggested_target: SuggestedTarget | null;
+    /** Why a selection with only one fluid recipe cannot suggest its product. */
+    setpoint_refusal?: import("../config/setpoint-refusal").SetpointReason;
     /**
      * The output lines of the build (config/output-lines.ts), walked from the drops of `output_lines_item`: written only
      * where an output drop side-loads or a marked drop falls back; null where not
