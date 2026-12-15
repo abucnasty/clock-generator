@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem, sameItem, type ItemRef } from "../data/item-ref";
 import { describe, expect, it } from "vitest";
 import { ConfigSchema } from "./schema";
 import { ConfigValidationError } from "./errors";
@@ -5,8 +6,8 @@ import { refusalOfPickIn } from "./setpoint-refusal";
 import { refusalOfPick } from "./setpoint-check";
 import { setpointOutputOf, type SetpointOutput } from "../data/setpoint-output";
 
-const build = (setpoint: { item?: string; counts?: string }, ...recipes: string[]) => ({
-    setpoint: { items_per_second: 1, copies: 1, ...setpoint },
+const build = (setpoint: { item?: string | ItemRef; counts?: string }, ...recipes: string[]) => ({
+    setpoint: { items_per_second: 1, copies: 1, ...setpoint, item: typeof setpoint.item === "string" ? fixtureItem(setpoint.item) : setpoint.item },
     machines: recipes.map((recipe, index) => ({ id: index + 1, recipe, productivity: 0, crafting_speed: 1 })),
     inserters: [],
     belts: [],
@@ -63,7 +64,7 @@ describe("the refusal of a pick the engine does not count yet", () => {
         const output = setpointOutputOf("atomic-bomb-recycling");
         if (output?.kind !== "output") throw new Error("a recycling recipe has an output");
         expect(output.choices.length).toBeGreaterThan(1);
-        const smaller = output.choices.find(item => item !== output.item)!;
+        const smaller = output.choices.find(item => !sameItem(item, output.item))!;
         expect(smaller).toBeDefined();
         expect(refusalOfPick(smaller, ["atomic-bomb-recycling"])).toEqual({ code: "not-counted-yet", item: smaller, choice: output.item });
     });
@@ -72,25 +73,25 @@ describe("the refusal of a pick the engine does not count yet", () => {
 describe("a config whose setpoint names an output the engine does not count yet", () => {
     it("is refused at `setpoint.item`, with the code and the data, in the issue's `params.reason`", () => {
         expect(reasonsOf(build({ item: "jellynut-seed" }, "jellynut-processing")))
-            .toEqual([{ path: "setpoint.item", reason: { code: "not-counted-yet", item: "jellynut-seed", choice: "jelly" } }]);
-        expect(reasonsOf(build({ item: "copper-ore" }, "advanced-metallic-asteroid-crushing"))[0].reason).toEqual({ code: "not-counted-yet", item: "copper-ore", choice: "iron-ore" });
-        expect(reasonsOf(build({ item: "uranium-235" }, "uranium-processing"))[0].reason).toMatchObject({ item: "uranium-235", choice: "uranium-238" });
+            .toEqual([{ path: "setpoint.item", reason: { code: "not-counted-yet", item: fixtureItem("jellynut-seed"), choice: fixtureItem("jelly") } }]);
+        expect(reasonsOf(build({ item: "copper-ore" }, "advanced-metallic-asteroid-crushing"))[0].reason).toEqual({ code: "not-counted-yet", item: fixtureItem("copper-ore"), choice: fixtureItem("iron-ore") });
+        expect(reasonsOf(build({ item: "uranium-235" }, "uranium-processing"))[0].reason).toMatchObject({ item: fixtureItem("uranium-235"), choice: fixtureItem("uranium-238") });
     });
 
     it("is refused for the smaller result of a recycling recipe", () => {
         const output = setpointOutputOf("atomic-bomb-recycling");
         if (output?.kind !== "output") throw new Error("a recycling recipe has an output");
-        const smaller = output.choices.find(item => item !== output.item)!;
+        const smaller = output.choices.find(item => !sameItem(item, output.item))!;
         expect(reasonsOf(build({ item: smaller }, "atomic-bomb-recycling")))
             .toEqual([{ path: "setpoint.item", reason: { code: "not-counted-yet", item: smaller, choice: output.item } }]);
-        expect(itemOf(build({ item: output.item }, "atomic-bomb-recycling"))).toBe(output.item);
+        expect(itemOf(build({ item: output.item }, "atomic-bomb-recycling"))).toEqual(output.item);
     });
 
     it("carries the technical string in the issue's message, no sentence for a user", () => {
         const result = parse(build({ item: "jellynut-seed" }, "jellynut-processing"));
-        expect(result.error?.issues[0].message).toBe("not-counted-yet: item=jellynut-seed choice=jelly");
+        expect(result.error?.issues[0].message).toBe("not-counted-yet: Item \"Jellynut seed\" (normal quality) choice=Item \"Jelly\" (normal quality)");
         const error = new ConfigValidationError(result.error!);
-        expect(error.message).toContain("not-counted-yet: item=jellynut-seed choice=jelly");
+        expect(error.message).toContain("not-counted-yet: Item \"Jellynut seed\" (normal quality) choice=Item \"Jelly\" (normal quality)");
     });
 
     it("carries the reason in the issue of a ConfigValidationError", () => {
@@ -105,16 +106,18 @@ describe("a config whose setpoint names an output the engine does not count yet"
         expect(itemOf(build({ item: "jellynut-seed", counts: "destroyed" }, "jellynut-processing"))).toEqual({ name: "jellynut-seed", quality: "normal" });
     });
 
-    it("loads the name of a recipe as the item it counts: the recipe's name is read, not refused", () => {
-        expect(itemOf(build({ item: "jellynut-processing" }, "jellynut-processing"))).toEqual({ name: "jelly", quality: "normal" });
+
+    it("refuses a recipe-only name in the item field", () => {
+        expect(reasonsOf(build({ item: "jellynut-processing" }, "jellynut-processing")))
+            .toEqual([{ path: "setpoint.item", reason: { code: "not-an-item-or-fluid", name: "jellynut-processing" } }]);
     });
 });
 
-describe("a config whose setpoint names a recipe with no item result", () => {
-    it("is refused with `no-countable-output` and the recipe, unless a machine of the build makes that name", () => {
+describe("a config whose setpoint names a fluid without a countable output", () => {
+    it("is refused with `no-countable-output` when its source recipe is configured", () => {
         expect(reasonsOf(build({ item: "sulfuric-acid" }, "sulfuric-acid")))
             .toEqual([{ path: "setpoint.item", reason: { code: "no-countable-output", recipe: "sulfuric-acid" } }]);
-        const result = parse(build({ item: "sulfuric-acid" }, "iron-gear-wheel"));
+        const result = parse(build({ item: "sulfuric-acid" }, "sulfuric-acid"));
         expect(result.error?.issues[0].message).toBe("no-countable-output: recipe=sulfuric-acid");
     });
 
@@ -122,8 +125,10 @@ describe("a config whose setpoint names a recipe with no item result", () => {
         expect(itemOf(build({ item: "sulfuric-acid", counts: "destroyed" }, "iron-gear-wheel"))).toEqual({ name: "sulfuric-acid", quality: "normal" });
     });
 
-    it("leaves a name that is no recipe and no item to the other checks, as before", () => {
-        expect(itemOf(build({ item: "no-such-thing" }, "iron-gear-wheel"))).toEqual({ name: "no-such-thing", quality: "normal" });
+
+    it("refuses an unknown item or fluid at the setpoint", () => {
+        expect(reasonsOf(build({ item: "no-such-thing" }, "iron-gear-wheel")))
+            .toEqual([{ path: "setpoint.item", reason: { code: "not-an-item-or-fluid", name: "no-such-thing" } }]);
     });
 });
 
@@ -133,17 +138,18 @@ describe("a config whose machines make an output with nothing to choose (counted
         expect(itemOf(build({ item: "carbonic-asteroid-chunk" }, "metallic-asteroid-reprocessing"))).toEqual({ name: "carbonic-asteroid-chunk", quality: "normal" });
     });
 
-    it("reads the name of a reprocessing or the kovarex process as the item the engine counts, where a machine makes it", () => {
-        expect(itemOf(build({ item: "metallic-asteroid-reprocessing" }, "metallic-asteroid-reprocessing"))).toEqual({ name: "metallic-asteroid-chunk", quality: "normal" });
-        expect(itemOf(build({ item: "kovarex-enrichment-process" }, "kovarex-enrichment-process"))).toEqual({ name: "uranium-235", quality: "normal" });
+    it("reads the item counted by kovarex enrichment", () => {
+        expect(itemOf(build({ item: "uranium-235" }, "kovarex-enrichment-process"))).toEqual(fixtureItem("uranium-235"));
     });
 });
 
 describe("the two bacteria recipes (the engine counts spoilage)", () => {
-    it("load `spoilage` as today, and read the recipe's name as spoilage", () => {
+    it("load `spoilage` and refuse a bacterium whose output is counted as spoilage", () => {
         expect(itemOf(build({ item: "spoilage" }, "iron-bacteria"))).toEqual({ name: "spoilage", quality: "normal" });
-        expect(itemOf(build({ item: "iron-bacteria" }, "iron-bacteria"))).toEqual({ name: "spoilage", quality: "normal" });
-        expect(itemOf(build({ item: "copper-bacteria" }, "copper-bacteria"))).toEqual({ name: "spoilage", quality: "normal" });
+        expect(reasonsOf(build({ item: "iron-bacteria" }, "iron-bacteria")))
+            .toEqual([{ path: "setpoint.item", reason: { code: "not-counted-yet", item: fixtureItem("iron-bacteria"), choice: fixtureItem("spoilage") } }]);
+        expect(reasonsOf(build({ item: "copper-bacteria" }, "copper-bacteria")))
+            .toEqual([{ path: "setpoint.item", reason: { code: "not-counted-yet", item: fixtureItem("copper-bacteria"), choice: fixtureItem("spoilage") } }]);
     });
 
     it("keep the bacterium where a build of the cultivation recipe makes it", () => {

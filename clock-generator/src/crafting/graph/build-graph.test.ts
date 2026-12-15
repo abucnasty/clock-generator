@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from "../../data/item-ref";
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
@@ -37,29 +38,29 @@ function machine(id: number, inputs: readonly string[], results: readonly string
         production: {
             kind: "recipe", recipe_or_resource: results[0], prototype: "assembling-machine-3", prototype_type: "assembling-machine",
             speed: 1, energy_required: 1, ticks_per_craft: 60, crafts_per_tick: 1 / 60, productivity: 0, bonus_per_craft: 0, ticks_per_bonus: 0,
-            inputs: inputs.map(item => ({ item, per_craft: 1, per_second: 1, per_tick: 1 / 60 })),
+            inputs: inputs.map(name => ({ item: fixtureItem(name), per_craft: 1, per_second: 1, per_tick: 1 / 60 })),
             insertion_duration_ticks: null,
             crafts_per_second: { numerator: 1, denominator: 1 },
         },
         yield: {
-            results: results.map((item, at) => ({
-                item, amount: 1, probability: 1, extra_count_fraction: 0, ignored_by_productivity: 0, expected_per_craft: 1, per_craft: { numerator: 1, denominator: 1 },
+            results: results.map((name, at) => ({
+                item: fixtureItem(name), amount: 1, probability: 1, extra_count_fraction: 0, ignored_by_productivity: 0, expected_per_craft: 1, per_craft: { numerator: 1, denominator: 1 },
                 per_second: { numerator: 1, denominator: 1 }, main: at === 0, stochastic: false,
             })),
             carry: "expected-with-carry",
             payouts_count_as_finishes: null,
         },
-        input_limits: { overload_multiplier: 2, limits: inputs.map(item => ({ item, limit: 2, kind: "ingredient" })) },
-        output_block: { rule: "overload", per_result: results.map(item => ({ item, rule: "overload", ingredients_blocked_at: 1, held_limit: 1, stack: 100 })) },
+        input_limits: { overload_multiplier: 2, limits: inputs.map(name => ({ item: fixtureItem(name), limit: 2, kind: "ingredient" })) },
+        output_block: { rule: "overload", per_result: results.map(name => ({ item: fixtureItem(name), rule: "overload", ingredients_blocked_at: 1, held_limit: 1, stack: 100 })) },
         recipe_selection: "fixed",
         placement: options.places_into === undefined ? null : {
             mechanism: "result-placement", vector_to_place_result: [0, -2], target: options.places_into.target,
-            per_result: results.map((item, at) => ({ item, lands_in: options.places_into!.lands_in[at], into_machine_stop: null })),
+            per_result: results.map((name, at) => ({ item: fixtureItem(name), lands_in: options.places_into!.lands_in[at], into_machine_stop: null })),
             into_container: "room", phase: "before-and-after-craft", stops_while_stack_waits: true,
         },
         energy: ELECTRIC,
         spoilage: NO_SPOILAGE,
-        loop: { self_ingredients: inputs.filter(item => results.includes(item)), looping_ingredients: options.looping ?? [], seeded: false },
+        loop: { self_ingredients: inputs.filter(item => results.includes(item)).map(name => fixtureItem(name)), looping_ingredients: (options.looping ?? []).map(name => fixtureItem(name)), seeded: false },
     };
 }
 
@@ -74,7 +75,7 @@ function drill(id: number, item: string, target: string): DrillNode {
         },
         yield: { ...machine(0, [], [item]).yield },
         placement: {
-            mechanism: "mining-drop", vector_to_place_result: [0, -3], target, per_result: [{ item, lands_in: "storage", into_machine_stop: null }],
+            mechanism: "mining-drop", vector_to_place_result: [0, -3], target, per_result: [{ item: fixtureItem(item), lands_in: "storage", into_machine_stop: null }],
             into_container: "room", phase: "before-mining", stops_while_stack_waits: true,
         },
         energy: ELECTRIC,
@@ -86,7 +87,7 @@ function belt(id: number, items: readonly [string | null, string | null], export
     return ([1, 2] as const).map(lane => ({
         key: `belt:${id}/lane:${lane}`, kind: "lane", entity: `belt:${id}`, spoilage: NO_SPOILAGE,
         lane: {
-            key: `belt:${id}/lane:${lane}`, belt: `belt:${id}`, lane, listed: items[lane - 1] !== null, item: items[lane - 1], stack: 4,
+            key: `belt:${id}/lane:${lane}`, belt: `belt:${id}`, lane, listed: items[lane - 1] !== null, item: items[lane - 1] ? fixtureItem(items[lane - 1]!) : null, stack: 4,
             belt_prototype: "turbo-transport-belt", tiles_per_tick: 0.125, belt_speed: 60, items_per_second_ceiling: { numerator: 120, denominator: 1 },
             supply: "moving", export_per_second: lane === 1 ? export_per_second : null,
         },
@@ -99,9 +100,9 @@ function chest(id: number, options: { never_refuses?: boolean; gives?: readonly 
         key: `chest:${id}`, kind: "container", entity: `chest:${id}`, spoilage: NO_SPOILAGE,
         storage: {
             kind: never_refuses ? "constant" : "slots", chest_type: never_refuses ? "infinity-chest" : "car", capacity_by_item: [], accepts: "any",
-            gives: options.gives ?? [], items_put_in: [], never_refuses, constant_supply: never_refuses, slots: never_refuses ? null : 80,
+            gives: (options.gives ?? []).map(name => fixtureItem(name)), items_put_in: [], never_refuses, constant_supply: never_refuses, slots: never_refuses ? null : 80,
             input_slots: options.input_slots === undefined ? null
-                : { overload_multiplier: 1, limits: options.input_slots.map(item => ({ item, limit: 1, kind: "silo-input" })) },
+                : { overload_multiplier: 1, limits: options.input_slots.map(name => ({ item: fixtureItem(name), limit: 1, kind: "silo-input" })) },
         },
     };
 }
@@ -111,11 +112,11 @@ type Carried = readonly [item: string, from: string, to: string, lands_in: Inser
 
 /** An inserter's edges, one per item it carries */
 function inserter(id: number, ...items: readonly Carried[]): InserterEdge[] {
-    return items.map(([item, from, to, lands_in, from_lanes]) => ({
-        key: `inserter:${id}/${item}`, via: "inserter", entity: `inserter:${id}`, group: `inserter:${id}`, item, from, to,
+    return items.map(([name, from, to, lands_in, from_lanes], index) => ({
+        key: `inserter:${id}/${index + 1}`, via: "inserter", entity: `inserter:${id}`, group: `inserter:${id}`, item: fixtureItem(name), from, to,
         from_lanes: from_lanes ?? (from.startsWith("belt:") ? [from] : []), lands_in,
         hand: {
-            prototype: "stack-inserter", quality: "legendary", by_item: 16, nominal: 16, research: 16, items: items.map(it => it[0]),
+            prototype: "stack-inserter", quality: "legendary", by_item: 16, nominal: 16, research: 16, items: items.map(([name]) => fixtureItem(name)),
             full_hand: { at_placing_source: true, elsewhere: true }, wait_for_full_hand: true, grab_less_to_match_belt_stack: true, max_belt_stack_size: 4,
         },
         rotation_ticks: 3,
@@ -131,8 +132,8 @@ function inserter(id: number, ...items: readonly Carried[]): InserterEdge[] {
 /** The placement edges of a machine or a drill into its target, as the facts give them */
 function placements(placer: MachineNode | DrillNode): PlacementEdge[] {
     const placement = placer.placement!;
-    return placement.per_result.map(result => ({
-        key: `placement:${placer.key}/${result.item}`, via: "placement", entity: placer.key, item: result.item, from: placer.key,
+    return placement.per_result.map((result, index) => ({
+        key: `placement:${placer.key}/${index + 1}`, via: "placement", entity: placer.key, item: result.item, from: placer.key,
         to: placement.target!, lands_in: result.lands_in, into_machine_stop: null, mechanism: placement.mechanism, ceiling: null,
     }));
 }
@@ -156,7 +157,30 @@ function factsOf(nodes: readonly PlannerNode[], edges: readonly PlannerEdge[], t
 function graphOf(facts: PlannerFacts): PlannerGraph {
     const graph = plannerGraphOf(facts);
     expect(graphInvariantIssues(facts, graph)).toEqual([]);
-    return graph;
+    // The fixture assertions name the items on edges and ports. Decode the indices against the supplied facts.
+    const names = [...new Set([
+        ...facts.edges.map(edge => edge.item.name),
+        ...facts.nodes.flatMap(node => node.kind === "lane" && node.lane.item !== null ? [node.lane.item.name] : []),
+    ])].sort();
+    const edgeNames = new Map(facts.edges.map(edge => [edge.key, edge.key.replace(/\d+$/, edge.item.name)]));
+    const edgeName = (key: string) => edgeNames.get(key) ?? key;
+    const portName = (key: string) => key.replace(/(#(?:input:)?)(\d+)$/, (_, prefix, number) => {
+        const name = names[Number(number) - 1];
+        if (name === undefined) throw new Error(`Unexpected port ${key}`);
+        return prefix + name;
+    });
+    const shared = (rows: typeof graph.shared.lanes) => rows.map(row => ({ ...row, at: portName(row.at), edges: row.edges.map(edgeName) }));
+    return {
+        ...graph,
+        nodes: graph.nodes.map(node => ({ ...node, ports: node.ports.map(portName) })),
+        edges: graph.edges.map(edge => ({ ...edge, key: edgeName(edge.key), from: portName(edge.from), from_ports: edge.from_ports.map(portName), to: portName(edge.to) })),
+        components: graph.components.map(component => ({
+            ...component, members: component.members.map(portName), inside: component.inside.map(edgeName),
+            in: component.in.map(edgeName), out: component.out.map(edgeName),
+        })),
+        terminal: graph.terminal.map(edgeName), order: graph.order.map(portName),
+        shared: { in: shared(graph.shared.in), out: shared(graph.shared.out), lanes: shared(graph.shared.lanes) },
+    };
 }
 
 const edge = (graph: PlannerGraph, key: string) => graph.edges.find(it => it.key === key)!;
@@ -323,7 +347,7 @@ describe("the planner graph of hand-made facts", () => {
             ],
         );
         const graph = graphOf(facts);
-        expect(graph.nodes.find(node => node.key === "chest:1")!.ports).toEqual(["chest:1#input:rocket-fuel", "chest:1#lithium"]);
+        expect(graph.nodes.find(node => node.key === "chest:1")!.ports).toEqual(["chest:1#lithium", "chest:1#input:rocket-fuel"]);
         expect(edge(graph, "placement:machine:1/rocket-fuel")).toMatchObject({ to: "chest:1#input:rocket-fuel", lands_in: "input-slots", terminal: null });
         expect(graph.edges.some(it => it.from_ports.includes("chest:1#input:rocket-fuel"))).toBe(false);
         // the result the silo takes none of stays in the placer: no arc, no port; no inserter takes it out either
@@ -399,7 +423,7 @@ describe("the planner graph of hand-made facts", () => {
         // the destroyed scrap still flows into the recycler: its lane comes before it, and the recycler goes on into the SINK
         expect(graph.order).toEqual(["belt:1/lane:1#scrap", "belt:2/lane:1#scrap", "chest:1#scrap", "machine:1", "chest:3#iron-gear-wheel", "sink"]);
         // counted as made, the scrap brought in is no terminal edge
-        expect(plannerGraphOf(facts, { ...facts.target, counts: "made" }).terminal).toEqual(["placement:machine:1/iron-gear-wheel"]);
+        expect(graphOf({ ...facts, target: { ...facts.target, counts: "made" } }).terminal).toEqual(["placement:machine:1/iron-gear-wheel"]);
     });
 
     it("comes out the same each time, as plain JSON", () => {
@@ -421,7 +445,7 @@ describe("the planner graph of hand-made facts", () => {
         const graph = plannerGraphOf(facts);
         const broken: PlannerGraph = {
             ...graph,
-            edges: graph.edges.map(it => it.key === "inserter:1/iron-ore" ? { ...it, to: "machine:9", group: "inserter:7" } : it),
+            edges: graph.edges.map(it => it.key === "inserter:1/1" ? { ...it, to: "machine:9", group: "inserter:7" } : it),
             order: [...graph.order].reverse(),
             terminal: [],
         };
@@ -429,13 +453,13 @@ describe("the planner graph of hand-made facts", () => {
             ["1", "2", "3", "4", "4", "5"]);
     });
 
-    it("is built from types alone: the builder, its components and its snapshot import no engine module", () => {
+    it("builds from planner facts and shared item values without importing simulator modules", () => {
         for (const file of ["build-graph.ts", "components.ts", "snapshot.ts", "invariants.ts"]) {
             const source = fs.readFileSync(path.join(__dirname, file), "utf8");
             // an import written over several lines too
             const imports = [...source.matchAll(/^import\s+(type\s+)?[\s\S]*?\s+from\s+"([^"]+)";/gm)];
             expect(imports.length, file).toBe((source.match(/^import\b/gm) ?? []).length);
-            expect(imports.filter(([, type, from]) => type === undefined && !from.startsWith("./")), file).toEqual([]);
+            expect(imports.filter(([, type, from]) => type === undefined && !from.startsWith("./") && from !== "../../data/item-ref"), file).toEqual([]);
         }
     });
 });

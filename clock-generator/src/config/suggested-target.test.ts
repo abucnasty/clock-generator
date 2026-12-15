@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from "../data/item-ref";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -66,28 +67,18 @@ describe("parseSuggestedTarget", () => {
     });
 });
 
-describe("parseSuggestedTarget, for the field the Sidecar writes (`recipe`) and the one a setpoint holds (`item`)", () => {
-    const pasted = { recipe: "transport-belt", items_per_second: 3, copies: 1 };
+describe("the recorder's item setpoint", () => {
+    const target = { item: fixtureItem("transport-belt"), items_per_second: 3, copies: 1 };
 
-    it("gives a pasted `recipe` as the target's `item`, with the rest as it was", () => {
-        expect(parseSuggestedTarget(pasted)).toEqual(O.some({ item: { name: "transport-belt", quality: "normal" }, items_per_second: 3, copies: 1 }));
-        expect(O.toNullable(parseSuggestedTarget(pasted))).not.toHaveProperty("recipe");
-    });
-
-    it("takes a pasted `item` as it is, and takes `item` where both are given", () => {
-        const item = { item: { name: "transport-belt", quality: "normal" }, items_per_second: 3, copies: 1 };
-        expect(parseSuggestedTarget(item)).toEqual(O.some(item));
-        expect(parseSuggestedTarget({ ...pasted, item: "iron-gear-wheel" })).toEqual(O.some({ ...item, item: "iron-gear-wheel" }));
-    });
-
-    it("gives None for an empty name under either key", () => {
-        expect(parseSuggestedTarget({ ...pasted, recipe: "" })).toEqual(O.none);
-        expect(parseSuggestedTarget({ item: null, items_per_second: 3, copies: 1 })).toEqual(O.none);
+    it("reads the recorded item and its quality", () => {
+        expect(parseSuggestedTarget(target)).toEqual(O.some(target));
+        const uncommon = { ...target, item: fixtureItem("transport-belt", "uncommon") };
+        expect(parseSuggestedTarget(uncommon)).toEqual(O.some(uncommon));
     });
 
     it("names the item of a target worked out from the machines", () => {
-        expect(O.toNullable(inferSuggestedTarget(machines(assembler("iron-gear-wheel"))))).toHaveProperty("item", "iron-gear-wheel");
-        expect(O.toNullable(inferSuggestedTarget(machines(assembler("iron-gear-wheel"))))).not.toHaveProperty("recipe");
+        expect(O.toNullable(inferSuggestedTarget(machines(assembler("iron-gear-wheel")))))
+            .toHaveProperty("item", fixtureItem("iron-gear-wheel"));
     });
 });
 
@@ -185,7 +176,7 @@ describe("inferSuggestedTarget", () => {
             path.resolve(__dirname, "../../resources/config-samples", file), "utf8",
         )) as { machines: MachineConfiguration[], setpoint: { item: string, items_per_second: number, copies: number } };
         const suggested = O.toNullable(inferSuggestedTarget(sample.machines));
-        expect(suggested?.item).toBe(sample.setpoint.item);
+        expect(suggested?.item).toEqual(sample.setpoint.item);
         expect(suggested!.items_per_second * sample.setpoint.copies).toBeGreaterThanOrEqual(sample.setpoint.items_per_second);
         expect(suggested?.copies).toBe(1);
     });
@@ -214,7 +205,7 @@ describe("suggestedTargetOf", () => {
     const gear = machines(assembler("iron-gear-wheel"));
 
     it("takes the mod's target over the machines", () => {
-        const from_mod = { recipe: "transport-belt", items_per_second: 10, copies: 1 };
+        const from_mod = { item: fixtureItem("transport-belt"), items_per_second: 10, copies: 1 };
         expect(suggestedTargetOf(from_mod, gear)).toEqual(O.some({ target: { item: { name: "transport-belt", quality: "normal" }, items_per_second: 10, copies: 1 }, source: "mod" }));
     });
 
@@ -223,7 +214,7 @@ describe("suggestedTargetOf", () => {
             target: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: factsRate(gear[0]), copies: 1 },
             source: "inferred",
         });
-        expect(suggestedTargetOf({ recipe: "", items_per_second: -1 }, gear)).toEqual(inferred);
+        expect(suggestedTargetOf({ item: { name: "" }, items_per_second: -1 }, gear)).toEqual(inferred);
         expect(suggestedTargetOf(undefined, gear)).toEqual(inferred);
     });
 
@@ -304,8 +295,8 @@ describe("suggestedTargetOf, held to the belt the product is put on", () => {
 
     it("keeps the reason for an export the sidecar already lowered to what the belt carries", () => {
         const { machines, outputs } = pasted(9);
-        const lowered = { recipe: "automation-science-pack", items_per_second: 240, copies: 1 };
-        expect(O.toNullable(suggestedTargetOf(lowered, machines, outputs))).toEqual({ target: { item: lowered.recipe, items_per_second: 240, copies: 1 }, source: "mod",
+        const lowered = { item: fixtureItem("automation-science-pack"), items_per_second: 240, copies: 1 };
+        expect(O.toNullable(suggestedTargetOf(lowered, machines, outputs))).toEqual({ target: { item: lowered.item, items_per_second: 240, copies: 1 }, source: "mod",
             belt_limit: { belt_id: 2, machines_per_second: from_mod(machines).items_per_second } });
     });
 
@@ -355,8 +346,8 @@ describe("a paste whose machines make a recipe with several outputs", () => {
         ["jellynut-processing", "jelly"],
     ])("suggests the item the engine counts for %s: %s", (recipe, item) => {
         const machine = assembler(recipe);
-        expect(inferSuggestedTarget(machines(machine))).toEqual(O.some({ item, items_per_second: factsRate(machine), copies: 1 }));
-        expect(O.toNullable(suggestedTargetOf(undefined, machines(machine), { inserters: [], belts: [] }, { chests: [], drills: [] }))?.target.item).toBe(item);
+        expect(inferSuggestedTarget(machines(machine))).toEqual(O.some({ item: fixtureItem(item), items_per_second: factsRate(machine), copies: 1 }));
+        expect(O.toNullable(suggestedTargetOf(undefined, machines(machine), { inserters: [], belts: [] }, { chests: [], drills: [] }))?.target.item).toEqual(fixtureItem(item));
     });
 
     it("counts the machines of the two bacteria recipes as the one product spoilage, and takes the group that makes the most", () => {
@@ -368,7 +359,7 @@ describe("a paste whose machines make a recipe with several outputs", () => {
     });
 
     it("keeps a pasted setpoint that names an item the engine does not count yet as pasted, without a build limit: the check of the build refuses it", () => {
-        const pasted = { recipe: "jellynut-seed", items_per_second: 1, copies: 1 };
+        const pasted = { item: fixtureItem("jellynut-seed"), items_per_second: 1, copies: 1 };
         const sample = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../resources/config-samples/science/automation/automation-240.json"), "utf8")) as Config;
         const build = machines(assembler("jellynut-processing"));
         const suggested = O.toNullable(suggestedTargetOf(pasted, build, { inserters: [], belts: [sample.belts[1]] }, { chests: [], drills: [] }));
@@ -381,5 +372,5 @@ describe("a paste whose machines make a recipe with several outputs", () => {
 });
 
 it("keeps Sidecar suggestions numeric", () => {
-    expect(parseSuggestedTarget({ recipe: "iron-gear-wheel", copies: 1, items_per_second: { numerator: 16, denominator: 7 } })).toEqual(O.none);
+    expect(parseSuggestedTarget({ item: fixtureItem("iron-gear-wheel"), copies: 1, items_per_second: { numerator: 16, denominator: 7 } })).toEqual(O.none);
 });

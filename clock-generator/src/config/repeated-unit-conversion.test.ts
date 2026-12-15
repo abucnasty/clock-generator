@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { itemRef, sameItem } from '../data/item-ref';
 import { Config, ConfigSchema } from './schema';
 import { findRepeatedUnits } from './copies-validator';
 import { planRepeatedUnitConversion, repeatedUnitStructure, type RepeatedUnitSource } from './repeated-unit-conversion';
@@ -302,7 +303,7 @@ describe('complete repeated-unit conversion', () => {
         expect(plan.candidate.inserters[7].sink.id).toBe(3);
         expect(plan.candidate.inserters[8].overrides).toEqual(source.inserters[14].overrides);
         expect(plan.candidate.overrides).toEqual(source.overrides);
-        expect(plan.candidate.machines.every(it => it.fuel === 'coal')).toBe(true);
+        expect(plan.candidate.machines.every(it => sameItem(it.fuel, itemRef('coal')))).toBe(true);
     });
 
     it('keeps private drop geometry with every local dropper, but refuses coupled shared geometry', () => {

@@ -9,6 +9,8 @@ import {
 } from "./factorio-harness";
 import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
+import { itemRef } from "../data/item-ref";
+import type { Config } from "../config/schema";
 
 describe("factorioDataDir", () => {
     it("finds data inside the app bundle for a macOS executable", () => {
@@ -132,7 +134,7 @@ describe("buildPartsMissingFromConfig", () => {
             { id: 3, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 } },
             { id: 9, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 } },
         ],
-        belts: [{ id: 1, lanes: [{ ingredient: "bioflux" }, { ingredient: "nutrients" }] }],
+        belts: [{ id: 1, lanes: [{ ingredient: itemRef("bioflux") }, { ingredient: itemRef("nutrients") }] }],
     } as any;
     type End = { unit_number?: number; type: string; name: string };
     const MACHINE: End = { unit_number: 50, type: "assembling-machine", name: "biochamber" };
@@ -340,8 +342,8 @@ describe("the most ticks one run in Factorio records", () => {
 
 describe("the resource the harness puts under a blueprint's drills", () => {
     const drills = (...mined: string[]) => ({ drills: { configs: mined.map((mined_item_name, index) => ({
-        id: index + 1, type: "big-mining-drill" as const, mined_item_name, speed_bonus: 0, productivity: 10, target: { type: "chest" as const, id: 1 } })) } });
-    const config = (...mined: string[]) => ({ setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [], ...drills(...mined) });
+        id: index + 1, type: "big-mining-drill" as const, mined_item_name: itemRef(mined_item_name), speed_bonus: 0, productivity: 10, target: { type: "chest" as const, id: 1 } })) } });
+    const config = (...mined: string[]): Config => ({ setpoint: { item: itemRef("iron-plate"), items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [], ...drills(...mined) });
 
     it("is what the config's drills mine, or what is asked", () => {
         expect(drillResourceOf({ config: config("iron-ore", "iron-ore") })).toBe("iron-ore");
@@ -364,7 +366,7 @@ describe("a build that holds the config more than once", () => {
             { id: 2, source: { type: "machine", id: 1 }, sink: { type: "machine", id: 2 } },
             { id: 3, source: { type: "machine", id: 2 }, sink: { type: "belt", id: 2 } },
         ],
-        belts: [{ id: 1, lanes: [{ ingredient: "iron-plate" }, { ingredient: "iron-plate" }] }, { id: 2, lanes: [{ ingredient: "inserter" }] }],
+        belts: [{ id: 1, lanes: [{ ingredient: itemRef("iron-plate") }, { ingredient: itemRef("iron-plate") }] }, { id: 2, lanes: [{ ingredient: itemRef("inserter") }] }],
     } as any;
     const ends = (id: number) => [
         { source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 + 2 * id } },
@@ -883,7 +885,9 @@ describe("a build that holds the config a fraction of times: whole copies and on
         const mover = (end: { type: string; id: number }) => end.type === "machine"
             ? { unit_number: unit.get(end.id), type: "assembling-machine", name: "assembling-machine-3" } : { unit_number: 9000 + end.id, type: "transport-belt", name: "turbo-transport-belt" };
         return {
-            config: { inserters: inserters.map(({ source, sink }) => ({ source, sink })), belts: config.belts },
+            config: { inserters: inserters.map(({ source, sink }) => ({ source, sink })), belts: config.belts.map(belt => ({
+                ...belt, lanes: belt.lanes.map(({ ingredient, ...lane }) => ({ ...lane, ...(ingredient !== null && { ingredient }) })),
+            })) },
             machines, inserters,
             movers: { loaders: [], inserters: inserters.map(it => ({ unit_number: it.unit_number, name: it.name, pickup: mover(it.source as never), drop: mover(it.sink as never) })) },
         };

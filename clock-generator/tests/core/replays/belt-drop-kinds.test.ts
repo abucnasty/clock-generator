@@ -5,6 +5,7 @@ import { ALL_RUNS } from "../../game/mechanics/belt-drop-timing/cases";
 import { loadRecording } from "../../game/mechanics/belt-drop-timing/recording";
 import { sideDropKey, sideDropLookup, sideDrops, type SideDropCell } from "../../game/mechanics/belt-drop-timing/side-drops";
 import { FactorioDataService } from "../../../src/data/factorio-data-service";
+import { itemRef, type ItemRef } from "../../../src/data/item-ref";
 import { fullResearchHandSize } from "../../../src/entities/inserter/metadata/inserter-spec";
 import type { Config } from "../../../src/config";
 import { createEntityRegistryFromConfig } from "../../../src/crafting/sequence/config-registry";
@@ -18,12 +19,12 @@ import { handSizeFor } from "../../../src/entities/inserter/inserter";
  */
 const { manifest, cells } = sideDrops();
 const all = Object.values(cells);
-const IRON = "iron-plate";
+const IRON = itemRef("iron-plate");
 const KINDS = ["inserter", "long-handed-inserter", "fast-inserter", "bulk-inserter", "stack-inserter"];
 const HANDS: Record<string, number[]> = { "inserter": [4, 1], "long-handed-inserter": [4, 1], "fast-inserter": [4, 1], "bulk-inserter": [12, 10], "stack-inserter": [16, 15, 4] };
 const QUALITIES = ["normal", "uncommon", "rare", "epic", "legendary"];
 const BELTS = ["transport-belt", "fast-transport-belt", "express-transport-belt", "turbo-transport-belt"];
-const stackSizeOf = (item: string) => FactorioDataService.findItemOrThrow(item).stack_size;
+const stackSizeOf = (item: ItemRef) => FactorioDataService.findItemOrThrow(item).stack_size;
 const lookup = (config: Config, item = IRON) => sideDropLookup(config, config.inserters[0]!, item, stackSizeOf(item), fullResearchHandSize);
 
 describe("the fixture of the side-drop cells", () => {
@@ -92,11 +93,11 @@ describe("the cell of a config's belt drop", () => {
         const barrels = changed(made => {
             made.belts[0]!.lanes[1]!.ingredient = { name: "water-barrel", quality: "normal" };
             made.inserters[0]!.filters = [{ name: "water-barrel", quality: "normal" }];
-            (made.chests![0] as { item_filter: unknown }).item_filter = "water-barrel";
+            (made.chests![0] as { item_filter: unknown }).item_filter = itemRef("water-barrel");
             made.setpoint.item = { name: "water-barrel", quality: "normal" };
         });
-        expect(stackSizeOf("water-barrel")).toBe(10);
-        expect(lookup(barrels, "water-barrel")).toMatchObject({ key: sideDropKey(base), nominal: 12, capacity: 10, lane: 2 });
+        expect(stackSizeOf(itemRef("water-barrel"))).toBe(10);
+        expect(lookup(barrels, itemRef("water-barrel"))).toMatchObject({ key: sideDropKey(base), nominal: 12, capacity: 10, lane: 2 });
     });
 
     test("lanes of two belt stack sizes: the lane that carries the item gives the key, and a named drop lane goes before it", () => {
@@ -260,7 +261,7 @@ describe("the TypeScript registry gives an inserter the hand and the drop ticks 
             const config = configOfCell({ kind, quality: "normal", hand: size, belt: "turbo-transport-belt", stack: 4 });
             config.belts[0]!.lanes[1]!.ingredient = { name: "water-barrel", quality: "normal" };
             config.inserters[0]!.filters = [{ name: "water-barrel", quality: "normal" }];
-            (config.chests![0] as { item_filter: unknown }).item_filter = "water-barrel";
+            (config.chests![0] as { item_filter: unknown }).item_filter = itemRef("water-barrel");
             config.setpoint.item = { name: "water-barrel", quality: "normal" };
             const built = askPartsOfConfig(config, []).build;
             const entity = createEntityRegistryFromConfig(config).getEntityByIdOrThrow(EntityId.forInserter(1));

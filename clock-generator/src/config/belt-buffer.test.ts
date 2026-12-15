@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem, sameItem } from "../data/item-ref";
 import { describe, expect, it } from "vitest";
 import { ChestConfig, Config, ConfigSchema } from "./schema";
 import { createInserterCoverageValidator, validateInserterCoverage } from "./inserter-coverage-validator";
@@ -26,16 +27,16 @@ import { loadConfigFromFile } from "./loader";
 import { ConfigPaths } from "./config-paths";
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };
-const lane = (item: string, stack_size = 4) => ({ ingredient: item, stack_size, lane_end: { kind: "dead_end" } });
+const lane = (item: string, stack_size = 4) => ({ ingredient: item ? fixtureItem(item) : null, stack_size, lane_end: { kind: "dead_end" } });
 const legendary = { prototype: "stack-inserter", quality: "legendary", stack_size: 16 };
 const beltArm = (id: number, belt: number, chest: number, more: object = {}) => ({ id, source: { type: "belt", id: belt, near_lane: 1,
     pickup_length: 1, pickup_layout: "side-straight" }, sink: { type: "chest", id: chest }, ...legendary, ...more });
 const arm = (id: number, from: [string, number], to: [string, number], more: object = {}) =>
     ({ id, source: { type: from[0], id: from[1] }, sink: { type: to[0], id: to[1] }, ...legendary, ...more });
-const buffer = (id: number, item: string) => ({ type: "buffer-chest", id, storage_size: 48, item_filter: item, prototype: "steel-chest" });
+const buffer = (id: number, item: string) => ({ type: "buffer-chest", id, storage_size: 48, item_filter: fixtureItem(item), prototype: "steel-chest" });
 const removal = (id: number) => ({ type: "infinity-chest", id, item_filter: [], remove_unfiltered_items: true });
-const supply = (id: number, item: string, request_count = 100) => ({ type: "infinity-chest", id, item_filter: [{ item_name: item, request_count }] });
-const stack = (item: string) => FactorioDataService.findItemOrThrow(item).stack_size;
+const supply = (id: number, item: string, request_count = 100) => ({ type: "infinity-chest", id, item_filter: [{ item_name: fixtureItem(item), request_count }] });
+const stack = (item: string) => FactorioDataService.findItemOrThrow(fixtureItem(item)).stack_size;
 
 /**
  * The build parsed with a plain chest at each of `buffered`, then an empty infinity chest put in its place: such a chest fed by
@@ -71,27 +72,27 @@ describe("an empty infinity chest a belt pickup fills is read as a chest of the 
 
     it("is offered for a missing input of its item", () => {
         const issues = validateInserterCoverage(beltBuffered(gears({ without: [2] })));
-        const missing = issues.find(issue => issue.kind === "missing_input_inserter" && issue.item_name === "iron-plate");
+        const missing = issues.find(issue => issue.kind === "missing_input_inserter" && sameItem(issue.item_name, fixtureItem("iron-plate")));
         expect(missing?.fix_options).toContainEqual({ type: "existing_connection", endpoint_type: "chest", endpoint_id: 1, item_name: { name: "iron-plate", quality: "normal" } });
     });
 
     it("is offered for a missing output of its item", () => {
         const issues = validateInserterCoverage(beltBuffered(gears({ machines: [furnace(2)] })));
-        const missing = issues.find(issue => issue.kind === "missing_output_inserter" && issue.machine_id === 2 && issue.item_name === "iron-plate");
+        const missing = issues.find(issue => issue.kind === "missing_output_inserter" && issue.machine_id === 2 && sameItem(issue.item_name, fixtureItem("iron-plate")));
         expect(missing?.fix_options).toContainEqual({ type: "existing_connection", endpoint_type: "chest", endpoint_id: 1, item_name: { name: "iron-plate", quality: "normal" } });
     });
 
     it("takes its item from a machine's output inserter", () => {
         const config = beltBuffered(gears({ machines: [furnace(2)], inserters: [arm(4, ["machine", 2], ["chest", 1]), arm(5, ["chest", 3], ["machine", 2])],
             chests: [supply(3, "iron-ore")] }));
-        const result = deriveOutputTransfers(config).find(summary => summary.source.id === 2)!.results.find(it => it.item_name === "iron-plate");
+        const result = deriveOutputTransfers(config).find(summary => summary.source.id === 2)!.results.find(it => sameItem(it.item_name, fixtureItem("iron-plate")));
         expect(result).toMatchObject({ coverage: "covered", inserters: [{ inserter_id: 4, target: { type: "chest", id: 1 } }] });
     });
 
     it("takes its item from a machine that places its results into it", () => {
         const config = beltBuffered(gears({ machines: [{ id: 2, recipe: "iron-gear-wheel-recycling", prototype: "recycler", crafting_speed: 0.5,
             productivity: 0, result_target: { type: "chest", id: 1 } }] }));
-        const result = deriveOutputTransfers(config).find(summary => summary.source.id === 2)!.results.find(it => it.item_name === "iron-plate");
+        const result = deriveOutputTransfers(config).find(summary => summary.source.id === 2)!.results.find(it => sameItem(it.item_name, fixtureItem("iron-plate")));
         expect(result?.direct).toBe("accepted");
     });
 
@@ -103,7 +104,7 @@ describe("an empty infinity chest a belt pickup fills is read as a chest of the 
             inserters: [beltArm(1, 1, 1), arm(2, ["chest", 1], ["machine", 1])],
             chests: [buffer(1, "iron-ore")],
         });
-        expect(validateInserterCoverage(config).filter(issue => issue.kind === "missing_output_inserter" && issue.item_name === "iron-ore")).toEqual([]);
+        expect(validateInserterCoverage(config).filter(issue => issue.kind === "missing_output_inserter" && sameItem(issue.item_name, fixtureItem("iron-ore")))).toEqual([]);
     });
 
     it("is a chest of 48 slots of the item in the registry", () => {
@@ -195,7 +196,7 @@ describe("an empty infinity chest a belt pickup fills is read as a chest of the 
 
     it("ends with the error of a plain chest when the belt arm whitelists more than its item", () => {
         const given = gears();
-        const wide = { ...given, inserters: given.inserters.map(it => (it as { id: number }).id === 1 ? beltArm(1, 1, 1, { filters: ["iron-plate", "copper-plate"] }) : it) };
+        const wide = { ...given, inserters: given.inserters.map(it => (it as { id: number }).id === 1 ? beltArm(1, 1, 1, { filters: [fixtureItem("iron-plate"), fixtureItem("copper-plate")] }) : it) };
         const errorOf = (config: Config) => {
             try { validateConfig(config); return null; } catch (error) { return error instanceof Error ? error.message : String(error); }
         };
@@ -211,7 +212,7 @@ describe("the live coverage check of an infinity chest", () => {
     it("is worked out again when the belt arm's filters change what it fills the chest with", () => {
         const live = createInserterCoverageValidator();
         const config = beltBuffered(gears());
-        const copper = { ...config, inserters: config.inserters.map(it => it.id === 1 ? { ...it, filters: ["copper-plate"] } : it) };
+        const copper = { ...config, inserters: config.inserters.map(it => it.id === 1 ? { ...it, filters: [fixtureItem("copper-plate")] } : it) };
         expect(live(config)).toEqual([]);
         expect(live(copper)).toContainEqual(expect.objectContaining({ kind: "missing_input_inserter", machine_id: 1, item_name: { name: "iron-plate", quality: "normal" } }));
         expect(live(config)).toEqual([]);
@@ -271,7 +272,7 @@ describe("the verdict on an infinity chest a belt pickup drops into", () => {
     });
 
     it("is none for a chest no belt pickup moves an item into, and for any other chest", () => {
-        const idle = { ...config, inserters: config.inserters.map(it => it.id === 1 ? { ...it, filters: ["copper-plate"] } : it) };
+        const idle = { ...config, inserters: config.inserters.map(it => it.id === 1 ? { ...it, filters: [fixtureItem("copper-plate")] } : it) };
         expect(infinityBeltVerdict(idle, infinity({ item_filter: [] }))).toBeNull();
         expect(infinityBeltVerdict(config, { type: "buffer-chest", id: 1 })).toBeNull();
         expect(isBeltBuffer(config, config.chests![1])).toBe(false);

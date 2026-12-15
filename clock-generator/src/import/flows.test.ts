@@ -1398,7 +1398,7 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
         ent(5, "stack-inserter", 3.5, 0.5, { direction: 12, ...more.taker }),
         ent(6, "stone-furnace", 5, 1),
     ];
-    const ORE = { "lane-item:1:1": { name: "iron-ore", quality: "normal" }, "lane-item:1:2": { name: "iron-ore", quality: "normal" } };
+    const ORE = { "lane-item:1:1": fixtureItem("iron-ore"), "lane-item:1:2": fixtureItem("iron-ore") };
     /** Belt 8 runs south at x 2.5 under the chest; arm 7 takes from it into the chest */
     const secondArm = [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8 }), ent(8, "turbo-transport-belt", 2.5, 2.5, { direction: 8 }), ent(9, "turbo-transport-belt", 2.5, 3.5, { direction: 8 })];
     const furnace = (flows: BuildFlows, n = 6) => flows.machines.find((m) => m.entity_number === n);
@@ -1692,7 +1692,7 @@ describe("the lane a pickup into a chest takes in a cut", () => {
         // arm 7 takes from belt 8, iron on its far lane (lane 1), into the chest, and blacklists iron; arm 3 gives the chest its iron
         const more = [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8, use_filters: true, filters: [filter("iron-plate")], filter_mode: "blacklist" }),
             ent(8, "turbo-transport-belt", 2.5, 2.5, { direction: 12 }), ent(9, "turbo-transport-belt", 1.5, 2.5, { direction: 12 })];
-        const answers = { "lane-item:1:1": { name: "iron-plate", quality: "normal" }, "lane-item:1:2": { name: "iron-plate", quality: "normal" }, "lane-item:8:1": { name: "iron-plate", quality: "normal" } };
+        const answers = { "lane-item:1:1": fixtureItem("iron-plate"), "lane-item:1:2": fixtureItem("iron-plate"), "lane-item:8:1": fixtureItem("iron-plate") };
         const { flows, roles } = cutOf(build("steel-chest", {}, {}, more), answers, [7]);
         expect(flows.lanes.find((l) => l.line === 8 && l.lane === 1)?.items).toEqual([{ name: "iron-plate", quality: "normal" }]);
         expect(flows.chests.find((c) => c.entity_number === 4)?.items).toEqual([{ name: "iron-plate", quality: "normal" }]);
@@ -1702,7 +1702,7 @@ describe("the lane a pickup into a chest takes in a cut", () => {
     it("takes the chest's item on the far lane with an empty circuit-set filter", () => {
         const more = [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8, control_behavior: { circuit_set_filters: true } }),
             ent(8, "turbo-transport-belt", 2.5, 2.5, { direction: 12 }), ent(9, "turbo-transport-belt", 1.5, 2.5, { direction: 12 })];
-        const answers = { "lane-item:1:1": { name: "iron-plate", quality: "normal" }, "lane-item:1:2": { name: "iron-plate", quality: "normal" }, "lane-item:8:1": { name: "iron-plate", quality: "normal" } };
+        const answers = { "lane-item:1:1": fixtureItem("iron-plate"), "lane-item:1:2": fixtureItem("iron-plate"), "lane-item:8:1": fixtureItem("iron-plate") };
         const { flows, roles } = cutOf(build("steel-chest", {}, {}, more), answers, [7]);
         expect(flows.lanes.find((l) => l.line === 8 && l.lane === 1)?.items).toEqual([{ name: "iron-plate", quality: "normal" }]);
         expect(flows.chests.find((c) => c.entity_number === 4)?.items).toEqual([{ name: "iron-plate", quality: "normal" }]);
