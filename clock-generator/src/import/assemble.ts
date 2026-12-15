@@ -1271,7 +1271,7 @@ function assemble(
     const fluidMachineLayout = new Map(fluidTopology?.machines.map(({ machine_id, direction, mirror }) =>
         [machine_id, { direction, mirror }]));
     const refusalItem = picked ?? O.toNullable(suggestion)?.target.item ?? null;
-    const recipes = new Set(listed.machines.map(machine => machine.recipe));
+    const recipes = new Set(listed.machines.map(machine => machine.recipe.name));
     let setpointRefusal: ImportBuild["setpoint_refusal"];
     for (const recipe of recipes) {
         setpointRefusal = unsupportedFluidRefusalOf(own(data.recipe, recipe), refusalItem);

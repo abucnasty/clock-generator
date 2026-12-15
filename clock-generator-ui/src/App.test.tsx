@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, fireEvent, isInaccessible, render, screen, within } from '@testing-library/react';
 import { ConfigSchema, type Config, type ConfigValidation, type OutputTransferSummary, type SerializableMachineFacts } from 'clock-generator/browser';
-import { itemRef as fixtureItem, reasonString, sameItem, type ItemRef } from 'clock-generator/light';
+import { itemRef as fixtureItem, reasonString, recipeRef, sameItem, type ItemRef } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import factorioData from '../../clock-generator/resources/data-filtered.json?raw';
 import cultivation from '../../clock-generator/resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.json?raw';
@@ -458,8 +458,8 @@ it.each([
     const config = {
         format: 2, setpoint: { item: fixtureItem(name), items_per_second: 1, copies: 1 },
         machines: [
-            { id: 1, recipe: 'basic-oil-processing', prototype: 'oil-refinery', crafting_speed: 1, productivity: 0 },
-            { id: 2, recipe: 'iron-gear-wheel', prototype: 'assembling-machine-3', crafting_speed: 1, productivity: 0 },
+            { id: 1, recipe: recipeRef('basic-oil-processing'), prototype: 'oil-refinery', crafting_speed: 1, productivity: 0 },
+            { id: 2, recipe: recipeRef('iron-gear-wheel'), prototype: 'assembling-machine-3', crafting_speed: 1, productivity: 0 },
         ],
         belts: [],
         inserters: [

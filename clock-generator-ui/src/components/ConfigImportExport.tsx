@@ -488,7 +488,7 @@ export function ConfigImportExport({
     const pasteSetpointRefusal = pasted?.setpoint_refusal;
     const showPasteSetpointRefusal = pasteSetpointRefusal !== undefined && (
         !pendingImport?.fill || pasteSetpointRefusal.code !== 'unsupported-fluid-recipe'
-        || pasted?.machines.some(machine => machine.recipe !== pasteSetpointRefusal.recipe)
+        || pasted?.machines.some(machine => machine.recipe.name !== pasteSetpointRefusal.recipe)
     );
     // the items the paste names, each once: their qualities are picked in the item picker's quality row
     const fileItems = [
