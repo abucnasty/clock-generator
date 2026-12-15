@@ -154,7 +154,7 @@ describe("a belt-fed infinity chest whose belt a wired circuit-recipe machine fe
     const keys = (build: ImportBuild) => build.questions.map(q => q.key);
     const recipeOf = (build: ImportBuild) => {
         const row = build.entities.find(e => e.entity_number === 6)?.row;
-        return row?.list === "machines" ? build.machines.find(m => m.id === row.id)?.recipe : undefined;
+        return row?.list === "machines" ? build.machines.find(m => m.id === row.id)?.recipe?.name : undefined;
     };
     const LANE_1: NonNullable<ImportInputs['answers']> = { "lane-item:1:1": { name: "iron-ore", quality: "normal" } };
 
@@ -304,7 +304,7 @@ describe("a belt-fed infinity chest whose belt an inserter that can move nothing
     };
     const recipeOf = (build: ImportBuild) => {
         const row = build.entities.find(e => e.entity_number === 6)?.row;
-        return row?.list === "machines" ? build.machines.find(m => m.id === row.id)?.recipe : undefined;
+        return row?.list === "machines" ? build.machines.find(m => m.id === row.id)?.recipe?.name : undefined;
     };
 
     it("infers the iron plate recipe from the known iron ore alone (control)", () => {

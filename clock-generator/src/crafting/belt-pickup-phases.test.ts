@@ -1,5 +1,4 @@
 import {afterEach, expect, test, vi} from "vitest";
-import {Config} from "../config";
 import {OpenRange} from "../data-types";
 import {FREE_RUNNING_CHECK_TICKS, runAsBuiltCheck, runClockOnBuild} from "./trial";
 import * as planning from "./plan/unclocked-run";
