@@ -135,8 +135,8 @@ describe('pendingClockName', () => {
         expect(pendingClockName({ id: 'metered-takers', label: 'Round-Robin Polling, metered takers' })).toBe('Round-Robin Polling');
         expect(pendingClockName({ id: 'per-branch', label: 'Coordinated sources' })).toBe('Coordinated Sources');
 
-        expect(pendingClockName({ id: 'swings-6', label: '6 output swings each output cycle' })).toBe('6 output swings each output cycle');
-        expect(pendingClockName({ id: 'swings-1', label: '1 output swing each output cycle' })).toBe('1 output swing each output cycle');
+        expect(pendingClockName({ id: 'swings-6', label: '6 output swings each output cycle' })).toBe('6 output swings per output cycle');
+        expect(pendingClockName({ id: 'swings-1', label: '1 output swing each output cycle' })).toBe('1 output swing per output cycle');
 
         expect(pendingClockName({ id: 'other', label: 'Other clock' })).toBe('Other clock');
     });

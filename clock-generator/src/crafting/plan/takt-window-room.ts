@@ -1,4 +1,3 @@
-import type { Config } from "../../config";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { LaneCapacityError, SharedLaneSupplyError } from "../../config/errors";
 import { OpenRange } from "../../data-types";
@@ -7,7 +6,7 @@ import type { StockRecording } from "../machine-stock";
 import { emitMakerLog, noteTaktStep, reasonOfError, type TaktStepAttempt } from "../maker-log";
 import { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
 import type { InventoryTransfer } from "../sequence/inventory-transfer";
-import { targetInsertersOf, targetItemOf, targetMachinesOf } from "../sequence/cycle/target-ends";
+import { outputArmsOf } from "../sequence/cycle/target-ends";
 import { plannedWithFractionalSwings, usesMachineOutputShares } from "../sequence/cycle/output-cycle";
 import { withTickPurpose } from "../tick-ledger";
 import { AS_BUILT_START_PHASES, disturbanceTrialVerdictOf, runClockOnBuild, startShiftsOf } from "../trial";
@@ -45,12 +44,6 @@ export interface ArmSets {
     /** The roster's output inserters of the target machines */
     outputs: Set<string>;
     window_cycle: number;
-}
-
-/** The output inserters of the target machines, as the clock-only check finds them (trial.ts, firstClockSpan) */
-export function outputArmsOf(config: Config, registry: ReadableEntityRegistry): Set<string> {
-    const target = targetItemOf(config.setpoint);
-    return new Set(targetMachinesOf(target, registry).flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
 }
 
 // ---------- the room for the rest of a hand ----------

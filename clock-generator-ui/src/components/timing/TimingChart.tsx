@@ -10,7 +10,7 @@ import { InserterChipIcon } from '../NoteLine';
 import { TickScrubberRuler } from '../TickScrubberRuler';
 import { FactorioIcon } from '../FactorioIcon';
 import { barLabel, rangesText, spansText, timingKey, type End, type RowGroup, type TimingRow, type TimingView } from './timingRows';
-import { compareNote, missedText, type CompareTags, type Missed } from './chartLogic';
+import { compareNote, missedText, recordedSwingText, type CompareTags, type Missed } from './chartLogic';
 
 export const OTHER = 'var(--studio-other)';
 export const HOVER = 'var(--studio-accent)';
@@ -27,9 +27,9 @@ function Grid({ domain, step }: { domain: TickDomain; step: number }) {
     return <>{marks.map(mark => <Box key={mark} aria-hidden data-grid-line="" sx={{ position: 'absolute', top: 0, bottom: 0, left: `${((mark - domain.start) / span) * 100}%`, borderLeft: '1px solid var(--studio-grid)', pointerEvents: 'none' }} />)}</>;
 }
 
-function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, step }: {
+function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title, step }: {
     row: TimingRow; domain: TickDomain; height: number; mode: 'fill' | 'outline' | 'ghost';
-    missed?: boolean; hovered?: boolean; onSeek?(tick: number): void; label: string; step: number;
+    missed?: boolean; hovered?: boolean; onSeek?(tick: number): void; label: string; title?: string; step: number;
 }) {
     const span = domain.end - domain.start;
     const x = (value: number) => `${((value - domain.start) / span) * 100}%`;
@@ -38,7 +38,7 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, step 
     const inset = mode === 'fill' ? 3 : 1;
     const scrub = useTickScrub(domain, onSeek);
     const down = useTheme().breakpoints.down('md');
-    return <Box role="img" aria-label={label} {...scrub}
+    return <Box role="img" aria-label={label} title={title} {...scrub}
         sx={{
             position: 'relative',
             height,
@@ -268,7 +268,11 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
                                 const ids = item.rows.map(it => it.id);
                                 const enter = () => onHover({ rows: ids, ends: row.kind === 'machine' ? [row.id] : [], from: 'chart' });
                                 const isHovered = item.rows.some(hovered);
+                                const transfers = props.view === 'transfers';
+                                const recording = transfers ? recordedSwingText(row) : '';
+                                const otherRecording = transfers && otherRow ? recordedSwingText(otherRow) : '';
                                 const note = otherRow && tags ? compareNote(props.view, row, otherRow, tags) : '';
+                                const detail = transfers && otherRow && tags ? compareNote(props.view, row, otherRow, tags, true) : note;
                                 return <Box key={item.key} data-row={ids.join(' ')}>
                                     <Box onMouseEnter={enter} onMouseLeave={() => onHover(null)}
                                         sx={{
@@ -280,16 +284,18 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
                                             : <RowLabel row={row} indent={item.child} inserters={props.inserters} />}
                                         <Box sx={{ position: 'relative' }}>
                                             <Lane row={row} domain={domain} height={rowHeight} mode="fill" missed={Boolean(miss)} hovered={isHovered} step={step}
-                                                onSeek={props.onSeek} label={`${item.rows.map(it => it.label).join(', ')}: ${row.note ?? row.bars.map(bar => barLabel(bar, bar.own)).join('; ')}`} />
+                                                onSeek={props.onSeek} title={recording || undefined}
+                                                label={`${item.rows.map(it => it.label).join(', ')}: ${[recording, row.note ?? row.bars.map(bar => barLabel(bar, bar.own)).join('; ')].filter(Boolean).join('. ')}`} />
                                             {row.note && row.note !== 'Always on' && row.note !== 'Not recorded' && <Typography variant="caption" sx={{ position: 'absolute', left: 8, top: 3, color: 'var(--studio-quiet)', pointerEvents: 'none', fontFamily: MONO, fontSize: 11 }}>{row.note}</Typography>}
                                             {row.note === 'Always on' && <Typography variant="caption" sx={{ position: 'absolute', left: 8, top: 3, color: 'var(--studio-track-label)', fontWeight: 700, fontSize: 11, pointerEvents: 'none', bgcolor: '#1a1a1a', px: 0.5, borderRadius: '2px' }}>Always on</Typography>}
                                             {otherRow && <Box sx={{ mt: '2px' }}><Lane row={otherRow} domain={domain} height={Math.round(rowHeight * 0.6)} mode={props.otherMode} step={step}
-                                                label={`${tags?.b ?? 'Other clock'}, ${row.label}: ${otherRow.note ?? otherRow.bars.map(bar => barLabel(bar, bar.own)).join('; ')}`} /></Box>}
+                                                title={otherRecording || undefined}
+                                                label={`${tags?.b ?? 'Other clock'}, ${row.label}: ${[otherRecording, otherRow.note ?? otherRow.bars.map(bar => barLabel(bar, bar.own)).join('; ')].filter(Boolean).join('. ')}`} /></Box>}
                                         </Box>
                                         <Box sx={{ minWidth: 0, pl: (miss || missB || note) ? 0.5 : 0, borderLeft: note ? '1px solid var(--studio-rule)' : undefined }}>
                                             {miss && <Typography variant="caption" sx={{ color: MISS, fontWeight: 700, display: 'block', lineHeight: 1.25, fontSize: 11.5 }} data-missed-mark="">{tags ? `${tags.a} ` : ''}{missedText(miss)}</Typography>}
                                             {missB && <Typography variant="caption" sx={{ color: OTHER, fontWeight: 700, display: 'block', lineHeight: 1.25, fontSize: 11.5 }} data-missed-mark-b="">{tags?.b} {missedText(missB)}</Typography>}
-                                            {note && <Typography variant="caption" title={note} sx={{ color: 'var(--studio-other-text)', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: 1.25, fontSize: 11.5 }} data-diff="">{note}</Typography>}
+                                            {note && <Typography variant="caption" title={detail} sx={{ color: 'var(--studio-other-text)', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: 1.25, fontSize: 11.5 }} data-diff="">{note}</Typography>}
                                         </Box>
                                     </Box>
                                     {miss && <Reason text={miss.text} color={MISS} tag={tags?.a} columns={columns} stacked={stacked} />}

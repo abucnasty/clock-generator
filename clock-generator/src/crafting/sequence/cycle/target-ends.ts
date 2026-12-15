@@ -1,7 +1,10 @@
 import { rateDecimal, rateText, type SetpointRate } from "../../../config/setpoint-rate";
 import { TargetCounts } from "../../../config/schema";
+import type { Config } from "../../../config";
+import { withoutOutsideSupply } from "../../../config/outside-supply";
 import { ItemName } from "../../../data";
 import { Entity, Inserter, Machine, ReadableEntityRegistry } from "../../../entities";
+import { createEntityRegistryFromConfig } from "../config-registry";
 import { buildOutputInsertersOf, insertersBringingIn, resultTakersOf } from "./swing-counts";
 
 /**
@@ -34,6 +37,13 @@ export function targetInsertersOf(machine: Machine, target: TargetItem, registry
 /** The target of a config's `setpoint` */
 export function targetItemOf(setpoint: { item: ItemName; counts?: TargetCounts }): TargetItem {
     return { item: setpoint.item, counts: setpoint.counts ?? "made" };
+}
+
+/** The inserters where a clock counts the target. Without a registry, inspect one copy of the build. */
+export function outputArmsOf(config: Config, registry: Registry = createEntityRegistryFromConfig(withoutOutsideSupply(config))): Set<string> {
+    const target = targetItemOf(config.setpoint);
+    return new Set(targetMachinesOf(target, registry)
+        .flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
 }
 
 /**

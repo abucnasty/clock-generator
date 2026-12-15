@@ -256,10 +256,29 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
         expect(military[recommended].beltLabel).toBe('backed-up');
         results(military, recommended, recommended);
         const row = rowOf(military[recommended].id);
-        expect(row.querySelector('[data-rail-swings]')!.textContent).toBe('2 swings');
+        expect(row.querySelector('[data-rail-swings]')!.textContent).toMatch(/^2 swings \/ [\d.,]+t$/);
         expect(row.querySelector('[data-rail-counts]')!.textContent).toContain('634 wk');
         expect(row.getAttribute('aria-label')).toMatch(/^Rank 1:/);
         expect(document.querySelector('[data-clock-rail]')!.textContent).not.toMatch(/Backed up|Moving/);
+    });
+
+    it('shows the output cycle in the swings tile and keeps window spacing in its tooltip', () => {
+        const clock = withInstall(military[recommended]);
+        const scheduled: ClockAlternativeView = {
+            ...clock, cycleTicks: 108, simulationDurationTicks: 972, roundedWindowCycleTicks: 972,
+            outputInserterIds: ['inserter:1'], install: { ...clock.install, wiring: [[1]] },
+            clockWindows: { 'inserter:1': Array.from({ length: 18 }, (_, i) => ({ start: i * 54, end: i * 54 })) },
+        };
+        const { container } = show(<Results alternatives={[scheduled]} recommendedIndex={0} initialIndex={0} />, { names: gameNames });
+        const card = container.querySelector('[data-clock-header]')!;
+        const tile = card.querySelector('[data-header-swings]')!;
+        expect(tile.querySelector('dt')!.textContent).toBe('Output swings');
+        expect(tile.querySelector('dd')!.textContent).toBe('2 per 108 ticks');
+        expect(tile.getAttribute('title')).toContain('per output machine. 2 enable windows per output inserter in each output cycle, one every 54 ticks.');
+        expect(card.textContent).not.toContain('enable windows per output inserter');
+        const rail = rowOf(clock.id).querySelector('[data-rail-swings]')!;
+        expect(rail.textContent).toBe('2 swings / 108t');
+        expect(rail.parentElement!.textContent).toContain(strategyNameOf(clock));
     });
 
     it.each(['Underproduces', 'Overproduces', 'No recovery', 'Error', 'Start-dependent'])('%s: the row says the word once, out loud, and the mark of its status', status => {
@@ -299,7 +318,7 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
     it('shows the stable label alongside its mark and swings', () => {
         results(military, recommended, 0);
         const row = rowOf(military[0].id);
-        expect(row.querySelector('[data-rail-swings]')!.textContent).toBe('2 swings');
+        expect(row.querySelector('[data-rail-swings]')!.textContent).toMatch(/^2 swings \/ [\d.,]+t$/);
         expect(row.querySelector('[data-status-mark]')!.getAttribute('data-status-mark')).toBe('stable');
         expect(row.querySelector('[data-rail-status]')!.textContent).toBe('Stable');
     });
@@ -380,7 +399,7 @@ describe('model details in diagnostics', () => {
         const fold = (await diagnostics(user)).querySelector<HTMLDetailsElement>('[data-model-assumptions]')!;
         const backoff = fold.querySelector('[data-swing-backoff]')!;
         expect(backoff.textContent).toContain('Output Swing Backoff Triggered');
-        expect(backoff.textContent).toContain('Output swings reduced from 4 → 3 so the clock holds the rate');
+        expect(backoff.textContent).toContain('The rate holds at 3 output swings per output cycle, down from 4.');
         expect(backoff.closest('.MuiAlert-root')).toBeNull();
         expect(document.querySelectorAll('[data-swing-backoff]')).toHaveLength(1);
         expect(fold.open).toBe(false);

@@ -7,6 +7,7 @@ import type { ClockAlternativeView } from '../../worker/types';
 import type { ItemChartStyle } from '../../theme/beltCharts';
 import { makesText, showsWakeUps, statusOf } from '../../utils/clockSummary';
 import { strategyNameOf } from '../../utils/strategyNames';
+import { outputSwingDetail, outputSwingSpanText, outputSwingText } from '../../utils/swingCounts';
 import { ClockStatusMark } from '../ClockStatusMark';
 import { rowsOf, type TimingRow } from './timingRows';
 import { OTHER, HOVER } from './TimingChart';
@@ -40,7 +41,6 @@ function Preview({ rows, period, height, labels = false, fixedWidth }: { rows: T
 }
 
 const perMinute = (value: number | null | undefined) => value === null || value === undefined ? '—' : `${Math.round(value)}`;
-const swingsText = (count: number) => `${count} ${count === 1 ? 'swing' : 'swings'}`;
 
 /** The big preview stands right of the rail, anchored cleanly at the chart rows so header & controls stay clear */
 function anchorFor(card: HTMLElement) {
@@ -107,13 +107,14 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
         const selected = index === selectedIndex;
         const other = index === compareIndex;
         const rate = makesText(alternative, alternative.copies).value.replace(/^Makes /, '');
-        const outputSwings = alternative.assessment.product_kind !== 'fluid';
+        const swings = outputSwingText(alternative);
+        const swingDetail = outputSwingDetail(alternative);
         const showWakeups = showsWakeUps(alternative);
         const wakeups = perMinute(alternative.assessment.wake_ups_per_minute);
         const signals = perMinute(alternative.assessment.signals_per_minute);
         const rows = previews.get(alternative.id) ?? [];
         return <Box key={alternative.id} role="option" aria-selected={selected} tabIndex={selected ? 0 : -1} data-rail-clock={alternative.id}
-            aria-label={`Rank ${rank}: ${strategyNameOf(alternative)}${outputSwings ? `, ${swingsText(alternative.terminalSwingCount)}` : ''}; ${status.text}; makes ${rate}; ${showWakeups ? `${wakeups} wakeups and ` : ''}${signals} signals a minute${other ? '; shown as the other clock' : ''}`}
+            aria-label={`Rank ${rank}: ${[strategyNameOf(alternative), swingDetail].filter(Boolean).join(', ')}; ${status.text}; makes ${rate}; ${showWakeups ? `${wakeups} wakeups and ` : ''}${signals} signals a minute${other ? '; shown as the other clock' : ''}`}
             onClick={event => { setBig(null); if (event.shiftKey) onCompare(index === selectedIndex ? null : index); else onSelect(index); }}
             onPointerMove={event => {
                 // Keyboard scrolling can move a card under the mouse without moving the pointer.
@@ -134,7 +135,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
                 '&:hover': { bgcolor: selected ? 'color-mix(in srgb, var(--studio-accent) 16%, transparent)' : other ? 'color-mix(in srgb, var(--studio-other) 16%, transparent)' : 'color-mix(in srgb, var(--studio-overlay) 4%, transparent)' },
                 '&:focus-visible': { outline: `2px solid ${HOVER}`, outlineOffset: -2 },
             }}>
-            {/* Line 1: Rank pill + strategy name + star + swings + inline compare */}
+            {/* Rank pill, strategy name, star and inline compare */}
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.65, minWidth: 0 }}>
                 <Box component="span" sx={{
                     display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
@@ -147,10 +148,9 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
                     {strategyNameOf(alternative)}
                 </Typography>
                 {index === recommendedIndex && <Typography component="span" sx={{ color: HOVER, fontSize: 12, lineHeight: 1, flexShrink: 0 }} title="Recommended">★</Typography>}
-                {!outputSwings && <Box sx={{ ml: 'auto' }} />}
-                {outputSwings && <Typography component="span" sx={{ ml: 'auto', fontSize: 11, fontFamily: MONO, color: 'var(--studio-quiet)', whiteSpace: 'nowrap', flexShrink: 0 }} data-rail-swings="">
-                    {swingsText(alternative.terminalSwingCount)}
-                </Typography>}
+                {swings ? <Typography component="span" title={swingDetail} sx={{ ml: 'auto', fontSize: 11, fontFamily: MONO, color: 'var(--studio-quiet)', whiteSpace: 'nowrap', flexShrink: 0 }} data-rail-swings="">
+                    {swings}<Box component="span" sx={{ fontFamily: (theme) => theme.typography.fontFamily }}>{outputSwingSpanText(alternative)}</Box>
+                </Typography> : <Box sx={{ ml: 'auto' }} />}
                 {!selected && <Tooltip title={other ? 'Stop comparing (Esc)' : 'Compare with the selected clock (or Shift-click)'} placement="left" disableInteractive>
                     <IconButton size="small" aria-label={other ? `Stop comparing ${strategyNameOf(alternative)}` : `Compare ${strategyNameOf(alternative)} with the selected clock`} data-rail-compare=""
                         onClick={event => { event.stopPropagation(); setBig(null); onCompare(other ? null : index); }}
@@ -165,7 +165,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
                 </Tooltip>}
             </Box>
 
-            {/* Line 2: Status + rate on left, wakeups & signals on right */}
+            {/* Status and rate on left, wakeups and signals on right */}
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.5, mt: compact ? 0.2 : 0.35, minWidth: 0 }} data-rail-facts="">
                 <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.4, minWidth: 0, '& svg': { fontSize: 13.5 } }}>
                     <ClockStatusMark kind={status.kind} />
@@ -177,7 +177,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
                 </Typography>
             </Box>
 
-            {/* Line 3: Full-width recessed timing waveform preview */}
+            {/* Full-width timing waveform preview */}
             <Box sx={{ mt: compact ? 0.3 : 0.45, border: '1px solid var(--studio-rule)', borderRadius: '3px', overflow: 'hidden' }}>
                 <Preview rows={rows} period={alternative.simulationDurationTicks} height={compact ? 11 : 16} />
             </Box>
@@ -214,10 +214,12 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
             {big && <Box sx={{ width: 392, p: 1.25, bgcolor: 'var(--studio-rail)', border: '1px solid var(--studio-strong-edge)', borderTop: `2px solid ${big.clock.index === compareIndex ? OTHER : HOVER}`, borderRadius: '6px', boxShadow: '0 14px 36px color-mix(in srgb, var(--studio-shadow) 72%, transparent)' }} data-rail-preview="">
                 <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1 }}>
                     <Typography variant="body2" sx={{ fontWeight: 700, color: 'var(--studio-title)' }}>#{big.clock.rank} · {strategyNameOf(big.clock.alternative)}</Typography>
-                    <Typography variant="caption" sx={{ fontFamily: MONO, color: 'var(--studio-quiet)' }}>{big.clock.alternative.assessment.product_kind !== 'fluid' && <>{swingsText(big.clock.alternative.terminalSwingCount)} · </>}{big.clock.alternative.simulationDurationTicks} ticks</Typography>
+                    <Typography variant="caption" sx={{ fontFamily: MONO, color: 'var(--studio-quiet)' }}>
+                        {[outputSwingText(big.clock.alternative), `${big.clock.alternative.simulationDurationTicks} ticks`].filter(Boolean).join(' · ')}
+                    </Typography>
                 </Box>
                 <Typography variant="caption" sx={{ color: 'var(--studio-quiet)', display: 'block', mt: 0.25, mb: 0.75 }}>
-                    Enable windows in item colours over its window cycle · one row per inserter
+                    Enable windows over the {big.clock.alternative.simulationDurationTicks}-tick window cycle · one row per inserter
                 </Typography>
                 <Box sx={{ border: '1px solid var(--studio-rule)', borderRadius: '4px', overflow: 'hidden' }}>
                     <Preview rows={bigRows} period={big.clock.alternative.simulationDurationTicks} height={Math.min(200, Math.max(64, bigRows.length * 9.5))} labels fixedWidth={370} />
