@@ -47,13 +47,12 @@ export {
 } from './config/config-browser';
 
 export { suggestedTargetOf } from './config/suggested-target';
-export { CONFIG_FORMAT, configFormatProblem, withConfigFormat } from './config/format';
+export { CONFIG_FORMAT, configFormatMessage, configFormatProblem, withConfigFormat } from './config/format';
 export type { ConfigFormatProblem } from './config/format';
-export { readRecipeSetpointAsItem } from './config/setpoint-item';
 export { refusalOfPick, refusalOfSetpoint } from './config/setpoint-check';
 export { FluidModelError } from './config/fluid-topology';
 export { setpointOutputOf, setpointOutputOfRecipe } from './data/setpoint-output';
-export { ITEM_QUALITIES } from './data/item-key';
+export * from './data/item-ref';
 export { recipeWithItemQuality } from './entities/machine/recipe/recipe-metadata';
 export type { SuggestedTarget } from './config/suggested-target';
 export * as Option from 'fp-ts/Option';

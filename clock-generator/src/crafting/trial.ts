@@ -1,3 +1,5 @@
+import { itemLabel } from "../data/item-ref";
+import { ItemMap, type ItemRef } from "../data/item-ref";
 import type { InserterTimetableRecord } from "./timetable";
 import { phaseCrossings } from "./plan/phase-crossings";
 import { windowCycleTicks, type SubtickWindowCycle, type WindowCycle } from "../common/subtick-window-cycle";
@@ -453,7 +455,7 @@ export function otherTakerOrdersOf(config: Config, windows: Map<string, OpenRang
 /** The takers of one product of one machine */
 interface CompetingTakerGroup {
     machine: Machine;
-    item: string;
+    item: ItemRef;
     inserters: Inserter[];
 }
 
@@ -474,18 +476,24 @@ function mostContested(group: CompetingTakerGroup, enabled_at: ReadonlyMap<strin
 
 /** The takers of one product of one machine, two or more of them, by machine and product */
 function competingTakerGroups(registry: ReturnType<typeof createEntityRegistryFromConfig>): CompetingTakerGroup[] {
-    const groups = new Map<string, CompetingTakerGroup>();
+    const groups = new Map<string, ItemMap<CompetingTakerGroup>>();
+    const ordered: CompetingTakerGroup[] = [];
     for (const inserter of registry.getAll().filter(Entity.isInserter)) {
         if (!EntityId.isMachine(inserter.source.entity_id)) continue;
         const machine = registry.getEntityByIdOrThrow(inserter.source.entity_id) as Machine;
         for (const item of inserter.filtered_items) {
-            const key = `${inserter.source.entity_id.id}|${item}`;
-            const group = groups.get(key) ?? { machine, item, inserters: [] };
-            group.inserters.push(inserter);
-            groups.set(key, group);
+            const key = inserter.source.entity_id.id;
+            const products = groups.get(key) ?? new ItemMap<CompetingTakerGroup>();
+            const group = products.get(item);
+            if (group === undefined) {
+                const next = { machine, item, inserters: [inserter] };
+                products.set(item, next);
+                ordered.push(next);
+            } else group.inserters.push(inserter);
+            groups.set(key, products);
         }
     }
-    return Array.from(groups.values()).filter(group => group.inserters.length > 1);
+    return ordered.filter(group => group.inserters.length > 1);
 }
 
 /** The inserters that take one product from one machine, as lists of their ids by machine and product */
@@ -723,7 +731,7 @@ function longRunOfFreeRunningBuild(
     const export_shortfalls = exportShortfallsOfRun(exported, fillersHeldOf(exported, stock, wrap_exports),
         { first_tick: verdict.first_judged_tick + prefix, bin_ticks: verdict.bin_ticks, ticks: stock.ticks + prefix, count: verdict.judged.length, proven });
     if (export_shortfalls.length > 0) {
-        logger.log(`Free running build: ${export_shortfalls.map(it => `belt ${it.belt_id} got ${Number(it.delivered_per_second.toFixed(2))} ${it.item} a second, consumers take ${it.expected_per_second}`).join("; ")}`);
+        logger.log(`Free running build: ${export_shortfalls.map(it => `belt ${it.belt_id} got ${Number(it.delivered_per_second.toFixed(2))} ${itemLabel(it.item)} a second, consumers take ${it.expected_per_second}`).join("; ")}`);
     }
     const bins = verdict.bin_ticks === null ? "span(s)" : verdict.window_cycles_per_bin === 1 ? "window cycles" : `repeats of ${verdict.window_cycles_per_bin} window cycles (${verdict.bin_ticks} ticks)`;
     logger.log(`Free running build over ${verdict.judged.length} ${bins}${proven ? " (repeats forever)" : ""}: moved ${verdict.total} of ${verdict.expected_total}, ${verdict.off_bins.length} more than a hand off the expected ${verdict.expected_per_bin} (${verdict.off_bins.map(it => `${it.index}: ${it.items}`).join(", ") || "none"})`);
@@ -1895,7 +1903,7 @@ export function trialWithLoopWindows(
     stock?: StockRecording;
     windows: Map<string, OpenRange[]>;
     loop_windows: NonNullable<BlueprintGenerationResult["loop_windows"]>;
-    item_names: Map<string, string>;
+    item_names: Map<string, ItemRef[]>;
 } | null {
     const window_cycle_ticks = windowCycleTicks(window_cycle);
     if (typeof window_cycle !== "number") swings = { ...swings, exact_window_cycle: window_cycle };
@@ -1908,7 +1916,7 @@ export function trialWithLoopWindows(
         && (!run.check.holds || check.start_phases_checked === run.check.start_phases_checked);
     const checkOf = (candidate: Map<string, OpenRange[]>, what: string) => runAsBuiltCheck(config, candidate, window_cycle, logger, start_phases,
         (n, total) => report?.(`Checking the enable windows ${what}, clock start ${n}/${total}`), LOOP_WINDOW_CHECK_TICKS, undefined, pickup_phase_cycles, "wake-ups", swings);
-    let kept: (AsBuiltRun & { windows: Map<string, OpenRange[]>; item_names: Map<string, string>; in_loop_ids: string[] }) | null = null;
+    let kept: (AsBuiltRun & { windows: Map<string, OpenRange[]>; item_names: Map<string, ItemRef[]>; in_loop_ids: string[] }) | null = null;
     const out_of_loop = placedOutOfLoopWindows(config, windows, loopInserterWindows(config, window_cycle_ticks, run.stock, logger),
         window_cycle_ticks, Math.min(start_phases, AS_BUILT_START_PHASES), logger, pickup_phase_cycles, swings);
     if (out_of_loop.size > 0) {
@@ -1921,7 +1929,7 @@ export function trialWithLoopWindows(
         logger.log(`Loop enable windows: ${passes ? "kept" : "dropped, the as-built check with them does not pass as without"}`);
         if (passes) {
             kept = { ...looped_run, windows: looped_windows, in_loop_ids: [],
-                item_names: new Map(Array.from(out_of_loop, ([inserter_id, it]) => [inserter_id, it.item_name])) };
+                item_names: new Map(Array.from(out_of_loop, ([inserter_id, it]) => [inserter_id, it.items])) };
         }
     }
     if (in_loop) {
@@ -1940,7 +1948,7 @@ export function trialWithLoopWindows(
             logger.log(`Loop enable windows of the loop's own inserters: ${why === null ? "kept" : `dropped, ${why}`}`);
             if (why === null) {
                 kept = { ...own_run, windows: with_own, in_loop_ids: Array.from(own.keys()),
-                    item_names: new Map([...(kept?.item_names ?? []), ...Array.from(own, ([inserter_id, it]) => [inserter_id, it.item_name] as const)]) };
+                    item_names: new Map([...(kept?.item_names ?? []), ...Array.from(own, ([inserter_id, it]) => [inserter_id, it.items] as const)]) };
             }
         }
     }

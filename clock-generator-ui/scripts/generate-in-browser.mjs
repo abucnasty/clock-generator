@@ -369,20 +369,20 @@ async function repairOutputFocusAt(browser, url) {
     });
 
     const config = {
-        format: 1,
-        setpoint: { item: 'supercapacitor', items_per_second: 0.1, copies: 1 },
+        format: 2,
+        setpoint: { item: { name: 'supercapacitor', quality: 'normal' }, items_per_second: 0.1, copies: 1 },
         machines: [
             { id: 1, recipe: 'processing-unit-recycling', crafting_speed: 1, productivity: 0, prototype: 'recycler', result_target: { type: 'machine', id: 2 } },
             { id: 2, recipe: 'supercapacitor', crafting_speed: 1, productivity: 50, prototype: 'electromagnetic-plant' },
         ],
         chests: [{ id: 1, type: 'infinity-chest', remove_unfiltered_items: false }],
-        inserters: [{ id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, filters: ['advanced-circuit'], stack_size: 1 }],
+        inserters: [{ id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, filters: [{ name: 'advanced-circuit', quality: 'normal' }], stack_size: 1 }],
         belts: [],
     };
 
     const scrapConfig = {
-        format: 1,
-        setpoint: { item: 'scrap', items_per_second: 0.5, copies: 1, counts: 'destroyed' },
+        format: 2,
+        setpoint: { item: { name: 'scrap', quality: 'normal' }, items_per_second: 0.5, copies: 1, counts: 'destroyed' },
         machines: [{ id: 1, recipe: 'scrap-recycling', crafting_speed: 0.5, productivity: 300, prototype: 'recycler', result_target: { type: 'chest', id: 1 } }],
         chests: [{ id: 1, type: 'infinity-chest', remove_unfiltered_items: true }],
         inserters: [],
@@ -643,18 +643,18 @@ async function checkFurnace(browser, url) {
     const page = await browser.newPage();
     page.setDefaultTimeout(TIMEOUT_MS);
     const config = {
-        format: 1, setpoint: {item: 'iron-plate', items_per_second: 0.3, copies: 1},
+        format: 2, setpoint: {item: { name: 'iron-plate', quality: 'normal' }, items_per_second: 0.3, copies: 1},
         machines: [{id: 1, recipe: 'iron-plate', productivity: 0, crafting_speed: 2, prototype: 'steel-furnace'}],
         inserters: [
             {id: 1, source: {type: 'belt', id: 1}, sink: {type: 'machine', id: 1}, stack_size: 1},
             {id: 2, source: {type: 'machine', id: 1}, sink: {type: 'belt', id: 2}, stack_size: 1},
             {id: 3, source: {type: 'belt', id: 3}, sink: {type: 'machine', id: 1}, stack_size: 1},
         ],
-        belts: ['iron-ore', 'iron-plate', 'coal'].map((ingredient, i) => ({
+        belts: ['iron-ore', 'iron-plate', 'coal'].map(name => ({ name, quality: 'normal' })).map((ingredient, i) => ({
             id: i + 1, type: 'transport-belt',
             // the plate belt is dropped onto, on both lanes; ore and coal are taken from lane 1, beside an empty lane 2
             lanes: i === 1 ? [{ingredient, stack_size: 1}, {ingredient, stack_size: 1}]
-                : [{ingredient, stack_size: 1, lane_end: {kind: 'infinite'}}, {ingredient: '', stack_size: 1}],
+                : [{ingredient, stack_size: 1, lane_end: {kind: 'infinite'}}, {ingredient: null, stack_size: 1}],
         })), chests: [],
     };
     const open = build => importBuildFile(page, 'furnace.json', build, /^Iron plate$/);

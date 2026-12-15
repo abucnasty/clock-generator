@@ -1,31 +1,32 @@
 import { describe, expect, it } from "vitest";
+import { itemRef } from "../data/item-ref";
 import { ConfigSchema } from "../config";
 import { generateClockForConfig } from "./generate-blueprint";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 /** A steel furnace on iron plates: ore from one belt, coal from another, the plates out on a third; `fuel` its fuel member */
 const furnaceBuild = (prototype: string, fuel: string | undefined, copies = 1) => ConfigSchema.parse({
-    setpoint: { item: "iron-plate", items_per_second: 0.3 * copies, copies },
-    machines: [{ id: 1, recipe: "iron-plate", productivity: 0, crafting_speed: 2, prototype, ...(fuel && { fuel }) }],
+    setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 0.3 * copies, copies },
+    machines: [{ id: 1, recipe: "iron-plate", productivity: 0, crafting_speed: 2, prototype, ...(fuel && { fuel: itemRef(fuel) }) }],
     inserters: [
         { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 1 },
         { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 2 }, stack_size: 1 },
         { id: 3, source: { type: "belt", id: 3 }, sink: { type: "machine", id: 1 }, stack_size: 1 },
     ],
     belts: [
-        { id: 1, type: "transport-belt", lanes: [{ ingredient: "iron-ore", stack_size: 1, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 1 }] },
-        { id: 2, type: "transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 1 }, { ingredient: "iron-plate", stack_size: 1 }] },
-        { id: 3, type: "transport-belt", lanes: [{ ingredient: "coal", stack_size: 1, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 1 }] },
+        { id: 1, type: "transport-belt", lanes: [{ ingredient: { name: "iron-ore", quality: "normal" }, stack_size: 1, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 1 }] },
+        { id: 2, type: "transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }] },
+        { id: 3, type: "transport-belt", lanes: [{ ingredient: { name: "coal", quality: "normal" }, stack_size: 1, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 1 }] },
     ],
 });
 
 /** A stone furnace fed iron ore and coal from one infinity chest by an unfiltered inserter; `fuel` its fuel member */
 const chestFedFurnace = (fuel?: string) => ConfigSchema.parse({
-    setpoint: { item: "iron-plate", items_per_second: 0.1, copies: 1 },
-    machines: [{ id: 1, recipe: "iron-plate", crafting_speed: 1, productivity: 0, prototype: "stone-furnace", ...(fuel && { fuel }) }],
+    setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 0.1, copies: 1 },
+    machines: [{ id: 1, recipe: "iron-plate", crafting_speed: 1, productivity: 0, prototype: "stone-furnace", ...(fuel && { fuel: itemRef(fuel) }) }],
     belts: [],
     chests: [
-        { type: "infinity-chest", id: 1, item_filter: [{ item_name: "iron-ore", request_count: 100 }, { item_name: "coal", request_count: 50 }] },
+        { type: "infinity-chest", id: 1, item_filter: [{ item_name: { name: "iron-ore", quality: "normal" }, request_count: 100 }, { item_name: { name: "coal", quality: "normal" }, request_count: 50 }] },
         { type: "infinity-chest", id: 2, item_filter: [], remove_unfiltered_items: true },
     ],
     inserters: [
@@ -46,7 +47,7 @@ describe("a build with a burner furnace", () => {
         const omitted = furnaceBuild("steel-furnace", undefined, copies);
         const explicit = furnaceBuild("steel-furnace", "coal", copies);
         expect(omitted.machines[0]).not.toHaveProperty("fuel");
-        expect(explicit.machines[0].fuel).toBe("coal");
+        expect(explicit.machines[0].fuel).toEqual({ name: "coal", quality: "normal" });
         const supplied = generateClockForConfig(omitted, { logger: quiet });
         const named = generateClockForConfig(explicit, { logger: quiet });
         expect(supplied.schedule).toBeDefined();
@@ -57,12 +58,12 @@ describe("a build with a burner furnace", () => {
 
     it("refuses direct coal placement into an iron-plate furnace even with inserted solid fuel", () => {
         const config = furnaceBuild("steel-furnace", undefined);
-        config.belts[2].lanes[0].ingredient = "solid-fuel";
-        config.drills = { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: "coal", speed_bonus: 0, productivity: 0, target: { type: "machine", id: 1 } }] };
+        config.belts[2].lanes[0].ingredient = { name: "solid-fuel", quality: "normal" };
+        config.drills = { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: { name: "coal", quality: "normal" }, speed_bonus: 0, productivity: 0, target: { type: "machine", id: 1 } }] };
         const run = () => generateClockForConfig(config, { logger: quiet });
         const noCoalIngredient = "Machine(machine:1, recipe=iron-plate) has no input for coal";
         expect(run).toThrow(noCoalIngredient);
-        config.machines[0].fuel = "solid-fuel";
+        config.machines[0].fuel = { name: "solid-fuel", quality: "normal" };
         expect(run).toThrow(noCoalIngredient);
     });
 

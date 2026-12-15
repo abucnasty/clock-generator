@@ -1,8 +1,10 @@
+import { itemLabel } from "../data/item-ref";
+import { sameItem, type ItemRef } from "../data/item-ref";
 import { rateText, type SetpointRate } from "./setpoint-rate";
 import { ZodError } from "zod";
 import { chestName, type ChestType } from "../common/entity-types";
 import { placedChestInSentence, textWords, type BuildToName } from "../crafting/entity-name";
-import type { SetpointReason } from "./setpoint-refusal";
+import { setpointReasonOf, type SetpointReason } from "./setpoint-refusal";
 
 /**
  * Represents a single validation error with user-friendly details.
@@ -109,7 +111,7 @@ export class ConfigValidationError extends Error {
                 path,
                 message: issue.message ?? "Invalid value"
             };
-            const reason = (issue as { params?: { reason?: SetpointReason } }).params?.reason;
+            const reason = issue.code === "custom" ? setpointReasonOf(issue.params?.reason) : undefined;
             if (reason !== undefined) {
                 formattedIssue.reason = reason;
             }
@@ -206,18 +208,18 @@ export class ConfigValidationError extends Error {
 export type InserterCoverageIssueKind = 'missing_input_inserter' | 'missing_output_inserter';
 
 export type InserterFixOption =
-    | { type: 'existing_connection'; endpoint_type: 'machine' | 'belt' | 'chest'; endpoint_id: number; item_name: string }
-    | { type: 'review_filters'; inserter_id: number; item_name: string }
-    | { type: 'machine_to_machine'; source_machine_id: number; item_name: string }
-    | { type: 'fill_empty_lane'; belt_id: number; item_name: string }
-    | { type: 'new_belt'; item_name: string }
-    | { type: 'infinity_chest'; item_name: string };
+    | { type: 'existing_connection'; endpoint_type: 'machine' | 'belt' | 'chest'; endpoint_id: number; item_name: ItemRef }
+    | { type: 'review_filters'; inserter_id: number; item_name: ItemRef }
+    | { type: 'machine_to_machine'; source_machine_id: number; item_name: ItemRef }
+    | { type: 'fill_empty_lane'; belt_id: number; item_name: ItemRef }
+    | { type: 'new_belt'; item_name: ItemRef }
+    | { type: 'infinity_chest'; item_name: ItemRef };
 
 export interface InserterCoverageIssue {
     kind: InserterCoverageIssueKind;
     machine_id: number;
     recipe: string;
-    item_name: string;
+    item_name: ItemRef;
     is_fuel?: boolean;
     fix_options: InserterFixOption[];
 }
@@ -239,7 +241,7 @@ export class InserterCoverageError extends Error {
         for (const issue of issues) {
             const dir = issue.kind === 'missing_input_inserter' ? 'input' : 'output';
             lines.push(
-                `  - Machine ${issue.machine_id} (${issue.recipe}): missing ${dir} inserter for '${issue.item_name}'`
+                `  - Machine ${issue.machine_id} (${issue.recipe}): missing ${dir} inserter for '${itemLabel(issue.item_name)}'`
             );
         }
         return lines.join('\n');
@@ -271,13 +273,13 @@ export interface BeltPickupSinkInserter {
      */
     chest_kind?: 'holds' | 'several' | 'unset' | 'no-item';
     /** For `items` or `blacklist-empty`, the chest's one item, or null */
-    chest_item?: string | null;
+    chest_item?: ItemRef | null;
     /** For `items`, the items that reach the chest */
-    chest_items?: string[];
+    chest_items?: ItemRef[];
     /** For `items`, the items the inserter's belt carries, each once */
-    belt_items?: string[];
+    belt_items?: ItemRef[];
     /** For `items`, the inserter's whitelist, or null without one */
-    whitelist?: string[] | null;
+    whitelist?: ItemRef[] | null;
     /** For `items`, set when the inserter's filter mode is a blacklist, with filters or without: its fix sets a whitelist */
     blacklist?: boolean;
     /** For `items` into a chest of no item, the other inserters that take from a belt into the chest: none of them moves an item */
@@ -294,7 +296,7 @@ export interface BeltPickupSinkInserter {
      * For `several` once a chest's fix is followed: the one item of those that reach the chest that the inserters taking
      * from the chest need (their whitelists, or else the recipes of the machines they feed). The fix names it alone.
      */
-    consumer_item?: string;
+    consumer_item?: ItemRef;
     /** For `removes`, set when the chest also has filter rows: its fix clears them too */
     also_filters?: boolean;
     /**
@@ -312,7 +314,7 @@ export interface BeltPickupSinkInserter {
 export function itemsFixKeepsFilters(it: BeltPickupSinkInserter): boolean {
     const belt = it.belt_items ?? [];
     const moves = it.whitelist ?? belt;
-    return it.chest_kind === 'unset' && !it.blacklist && moves.length === 1 && belt.includes(moves[0]);
+    return it.chest_kind === 'unset' && !it.blacklist && moves.length === 1 && belt.some(item => sameItem(item, moves[0]));
 }
 
 /** The words of the rule that a belt pickup into a chest moves one item */
@@ -330,9 +332,9 @@ const ONE_ITEM = {
  */
 const oneItemTexts = (nameOf: (sink: BeltPickupSinkInserter['sink']) => string) => {
     const words = textWords();
-    const item = (id: string) => words.item(id);
-    const items = (ids: readonly string[]) => listed(ids.map(item));
-    const oneOf = (ids: readonly string[]) => ids.length === 1 ? item(ids[0]) : `one of ${items(ids)}`;
+    const item = (id: ItemRef) => words.item(id);
+    const items = (ids: readonly ItemRef[]) => listed(ids.map(item));
+    const oneOf = (ids: readonly ItemRef[]) => ids.length === 1 ? item(ids[0]) : `one of ${items(ids)}`;
     const filtersTo = (it: BeltPickupSinkInserter) => it.blacklist ? 'to a whitelist of' : 'to';
     const appositive = (it: BeltPickupSinkInserter, alone: boolean) => {
         switch (it.chest_kind) {
@@ -384,7 +386,7 @@ const oneItemTexts = (nameOf: (sink: BeltPickupSinkInserter['sink']) => string) 
         const moves = it.whitelist ?? belt;
         switch (it.chest_kind) {
             case 'holds':
-                return belt.includes(it.chest_item!) ? { filters: `${filtersTo(it)} ${item(it.chest_item!)} only.`, id: it.inserter_id }
+                return belt.some(entry => sameItem(entry, it.chest_item)) ? { filters: `${filtersTo(it)} ${item(it.chest_item!)} only.`, id: it.inserter_id }
                     : supply(it, nameOf(it.sink));
             case 'several':
                 // the item the chest's consumers need, where they need one: another would leave them unfed
@@ -417,7 +419,7 @@ const oneItemTexts = (nameOf: (sink: BeltPickupSinkInserter['sink']) => string) 
                 const ids = listed(sharing.map(other => String(other.inserter_id)));
                 const to = sharing.some(other => other.blacklist) ? 'to a whitelist of' : 'to';
                 // a chest whose consumers need one item gets that item
-                const needed = it.consumer_item !== undefined && sharing.every(other => other.consumer_item === it.consumer_item) ? item(it.consumer_item) : null;
+                const needed = it.consumer_item !== undefined && sharing.every(other => sameItem(other.consumer_item, it.consumer_item)) ? item(it.consumer_item) : null;
                 const lead = it.chest_kind === 'unset' ? `Set the item of ${nameOf(it.sink)}, and let only that item reach it`
                     : needed !== null ? `Let only ${needed} reach ${nameOf(it.sink)}` : `Let one item reach ${nameOf(it.sink)}`;
                 out.push(`${lead}: set the filters of Inserters ${ids} ${to} ${needed ?? 'that item'} only, and move or remove those whose belts do not carry it.`);
@@ -800,7 +802,7 @@ export type FeasibilityProducerKind = 'machine' | 'drill';
 /** What holds a recipe's machines back (C1): their speed, what their inserters bring in, or what they take out */
 export type FeasibilityLimit =
     | { kind: 'crafts'; machines: number[]; crafts_per_second: number }
-    | { kind: 'input' | 'output'; machines: number[]; item: string; carriers: FeasibilityCarriers; per_craft: number; crafts_per_second: number };
+    | { kind: 'input' | 'output'; machines: number[]; item: ItemRef; carriers: FeasibilityCarriers; per_craft: number; crafts_per_second: number };
 
 /** Where a supply comes from (C2): a lane from outside, or a recipe's machines */
 export type FeasibilitySource =
@@ -819,27 +821,27 @@ export type FeasibilityTerms =
         rule: 'C1'; producer: FeasibilityProducerKind; ids: number[]; recipe: string; crafts_per_second: number; limits: FeasibilityLimit[];
         need_crafts_per_second: number;
         /** Why the target needs so many crafts: so much of an item a second at so much a craft */
-        need: { item: string; per_second: number; per_craft: number; how: 'made' | 'loop' | 'destroyed' };
+        need: { item: ItemRef; per_second: number; per_craft: number; how: 'made' | 'loop' | 'destroyed' };
     }
-    | { rule: 'C2'; item: string; sources: FeasibilitySource[]; takers: FeasibilityTaker[]; supply_per_second: number; need_per_second: number }
-    | ({ rule: 'C3'; item: string; carriers: FeasibilityCarriers; capped: FeasibilityBeltCap[]; per_second: number; target_per_second: number; copies: number } & SingleItemOutputTerms)
+    | { rule: 'C2'; item: ItemRef; sources: FeasibilitySource[]; takers: FeasibilityTaker[]; supply_per_second: number; need_per_second: number }
+    | ({ rule: 'C3'; item: ItemRef; carriers: FeasibilityCarriers; capped: FeasibilityBeltCap[]; per_second: number; target_per_second: number; copies: number } & SingleItemOutputTerms)
     | {
         rule: 'C4'; inserter: number;
         /** Every item it carries */
-        carries: string[];
+        carries: ItemRef[];
         /** The items that take a share of its swings: those it must carry and whose fewest ticks a swing are known */
-        items: { item: string; at_least_per_second: number; hand: number; ticks: number; share: number }[];
+        items: { item: ItemRef; at_least_per_second: number; hand: number; ticks: number; share: number }[];
         share: number;
     }
     | {
         rule: 'C5'; belt: number;
         /** The side of the belt, where the cut is one side; null where it is the belt (the build drops the item onto it too) */
         lane: number | null;
-        item: string; fillers: FeasibilityCarriers | null; per_second: number; takers: number[]; need_per_second: number;
+        item: ItemRef; fillers: FeasibilityCarriers | null; per_second: number; takers: number[]; need_per_second: number;
     }
-    | ({ rule: 'C6'; belt: number; item: string; carriers: FeasibilityCarriers; capped: FeasibilityBeltCap[]; per_second: number; consumed_per_second: number } & SingleItemOutputTerms)
+    | ({ rule: 'C6'; belt: number; item: ItemRef; carriers: FeasibilityCarriers; capped: FeasibilityBeltCap[]; per_second: number; consumed_per_second: number } & SingleItemOutputTerms)
     | {
-        rule: 'C7'; item: string; target_per_second: number; copies: number; per_second: number;
+        rule: 'C7'; item: ItemRef; target_per_second: number; copies: number; per_second: number;
         /** The machines that destroy it, or the inserters that bring it in from outside */
         by: {
             kind: 'machines'; ids: number[]; recipe: string; crafts_per_second: number;
@@ -849,7 +851,7 @@ export type FeasibilityTerms =
             | { kind: 'inserters'; carriers: FeasibilityCarriers };
     }
     | {
-        rule: 'S1'; machine: number; item: string;
+        rule: 'S1'; machine: number; item: ItemRef;
         /** Where it is trapped: a container (its input slots or not), or the machine's own output */
         into: { container: number; input_slots: boolean; inserters: number[] } | null;
         /**
@@ -860,8 +862,8 @@ export type FeasibilityTerms =
         /** The rest of the recipe's machines, where it has more: what they craft at most, against the target's need */
         others: { ids: number[]; crafts_per_second: number; need_crafts_per_second: number } | null;
     }
-    | { rule: 'S2'; inserter: number; items: string[]; target: SharedHandTarget }
-    | { rule: 'S3'; producer: FeasibilityProducerKind; ids: number[]; rows: { item: string; gives: number; takes: number }[] };
+    | { rule: 'S2'; inserter: number; items: ItemRef[]; target: SharedHandTarget }
+    | { rule: 'S3'; producer: FeasibilityProducerKind; ids: number[]; rows: { item: ItemRef; gives: number; takes: number }[] };
 
 /** One cut a build cannot carry, or one trap it falls into */
 export interface FeasibilityIssue {
@@ -887,9 +889,10 @@ export interface SharedHandTarget {
  * The text of an inserter that takes several of a placer's results out of its target (sharedHandRefusal): `items` are
  * the game's names, as a sentence has them
  */
-export function sharedHandText(inserter: number, items: readonly string[], target: SharedHandTarget, chests: BuildToName["chests"] = []): string {
+export function sharedHandText(inserter: number, items: readonly ItemRef[], target: SharedHandTarget, chests: BuildToName["chests"] = []): string {
     const where = target.type === 'chest' ? placedChestInSentence(target.number, chests) : `machine ${target.number}`;
-    return `Inserter ${inserter} takes ${items.slice(0, -1).join(", ")} and ${items[items.length - 1]} out of ${where}. `
+    const { item: describeItem } = textWords();
+    return `Inserter ${inserter} takes ${items.slice(0, -1).map(describeItem).join(", ")} and ${describeItem(items[items.length - 1])} out of ${where}. `
         + "An inserter that holds part of a hand of one of them takes only more of that one, so the others pile up in "
         + `${where}, and once it is full the one it waits for cannot come in: the build stops for good. Give each result an `
         + "inserter of its own. An inserter whose filters the clock sets by signal would not wait; such a clock is not planned yet.";
@@ -938,8 +941,8 @@ function limitText(limit: FeasibilityLimit): string {
     }
     const inserters = named('inserter', limit.carriers.inserters);
     const move = limit.kind === 'input'
-        ? `${verb(limit.carriers.inserters, 'brings', 'bring')} at most ${formatRate(limit.carriers.per_second)} a second of ${limit.item} into ${machines}`
-        : `${verb(limit.carriers.inserters, 'takes', 'take')} at most ${formatRate(limit.carriers.per_second)} a second of ${limit.item} out of ${machines}`;
+        ? `${verb(limit.carriers.inserters, 'brings', 'bring')} at most ${formatRate(limit.carriers.per_second)} a second of ${textWords().item(limit.item)} into ${machines}`
+        : `${verb(limit.carriers.inserters, 'takes', 'take')} at most ${formatRate(limit.carriers.per_second)} a second of ${textWords().item(limit.item)} out of ${machines}`;
     return `${inserters} ${move}${withHands(limit.carriers)}, and a craft ${limit.kind === 'input' ? 'takes' : 'makes'} ${formatRate(limit.per_craft)}`;
 }
 
@@ -960,7 +963,7 @@ function singleItemOutputText(terms: Extract<FeasibilityTerms, { rule: 'C3' | 'C
     const rounded_capacity = formatRate(terms.per_second, target);
     const same = rounded_target === rounded_capacity;
     const capacity = `${same ? terms.per_second : rounded_capacity} a second`;
-    const rate = `${same ? target : rounded_target} a second of ${terms.item}`;
+    const rate = `${same ? target : rounded_target} a second of ${textWords().item(terms.item)}`;
     const need = terms.rule === 'C3' && terms.copies !== 1 ? 'Each copy needs' : 'The build needs';
     const purpose = terms.rule === 'C3' ? 'the setpoint' : 'the export rate';
     const lanes = terms.output_lanes;
@@ -988,8 +991,8 @@ function describeFeasibilityIssueIn(issue: FeasibilityIssue, shared_hand_chests:
     switch (terms.rule) {
         case 'C1': {
             const who = capitalized(producersNamed(terms.producer, terms.ids));
-            const how = terms.need.how === 'destroyed' ? `destroying ${formatRate(terms.need.per_second)} a second of ${terms.need.item} at ${formatRate(terms.need.per_craft)} a craft`
-                : `${formatRate(terms.need.per_second)} a second of ${terms.need.item} at ${formatRate(terms.need.per_craft)} a craft`
+            const how = terms.need.how === 'destroyed' ? `destroying ${formatRate(terms.need.per_second)} a second of ${textWords().item(terms.need.item)} at ${formatRate(terms.need.per_craft)} a craft`
+                : `${formatRate(terms.need.per_second)} a second of ${textWords().item(terms.need.item)} at ${formatRate(terms.need.per_craft)} a craft`
                     + (terms.need.how === 'loop' ? ', some of which goes back into the loop' : '');
             const advice = terms.limits.some(limit => limit.kind !== 'crafts') ? 'give them more inserters or bigger hands' : `add ${terms.producer}s or make them faster`;
             const most = formatRate(terms.crafts_per_second, terms.need_crafts_per_second);
@@ -1003,30 +1006,30 @@ function describeFeasibilityIssueIn(issue: FeasibilityIssue, shared_hand_chests:
             const sources = terms.sources.map(source => source.kind === 'lane'
                 ? `${laneNamed(source.lane)} brings at most ${formatRate(source.per_second)} a second from outside the build`
                 : `${producersNamed(source.producer, source.ids)} (${source.recipe}) make${verb(source.ids, 's', '')} at most ${formatRate(source.per_second)} a second`);
-            return `At most ${formatRate(terms.supply_per_second, terms.need_per_second)} a second of ${terms.item} reaches the machines that need it `
+            return `At most ${formatRate(terms.supply_per_second, terms.need_per_second)} a second of ${textWords().item(terms.item)} reaches the machines that need it `
                 + `(${sources.join('; ')}), and ${listed(terms.takers.map(takerNamed))} must take ${formatRate(terms.need_per_second, terms.supply_per_second)} `
-                + `a second of it. Lower the target, or bring in more ${terms.item}.`;
+                + `a second of it. Lower the target, or bring in more ${textWords().item(terms.item)}.`;
         }
         case 'C3': {
             const single = singleItemOutputText(terms);
             if (single !== null) return single;
             const capped = terms.capped.map(cap => `belt ${cap.belt} carries at most ${formatRate(cap.per_second)} a second`);
             return `${capitalized(named('inserter', terms.carriers.inserters))} can take at most ${formatRate(terms.per_second, terms.target_per_second)} `
-                + `a second of ${terms.item} out of the build${withHands(terms.carriers)}${capped.length === 0 ? '' : `, and ${capped.join(' and ')}`}, `
+                + `a second of ${textWords().item(terms.item)} out of the build${withHands(terms.carriers)}${capped.length === 0 ? '' : `, and ${capped.join(' and ')}`}, `
                 + `and the target is ${targetText(terms.target_per_second, terms.per_second)}. Lower the target, or give the output `
                 + 'more inserters or bigger hands.';
         }
         case 'C4': {
-            const parts = terms.items.map(item => `at least ${formatRate(item.at_least_per_second)} a second of ${item.item}, in hands of `
+            const parts = terms.items.map(item => `at least ${formatRate(item.at_least_per_second)} a second of ${textWords().item(item.item)}, in hands of `
                 + `${item.hand} at ${item.ticks} ticks a swing, takes ${formatRate(item.share)} of its swings`);
-            return `Inserter ${terms.inserter} carries ${listed(terms.carries)}, one item a swing: ${parts.join(', and ')}; `
+            return `Inserter ${terms.inserter} carries ${listed(terms.carries.map(textWords().item))}, one item a swing: ${parts.join(', and ')}; `
                 + `${formatRate(terms.share, 1)} of its swings in all, more than it has. Lower the target, or give each item an inserter of its own.`;
         }
         case 'C5': {
             const fill = terms.fillers === null ? '' : `, as ${named('inserter', terms.fillers.inserters)} put${verb(terms.fillers.inserters, 's', '')} `
                 + `at most ${formatRate(terms.fillers.per_second)} a second onto it${withHands(terms.fillers)}`;
             const where = terms.lane === null ? `belt ${terms.belt}` : laneNamed({ belt: terms.belt, lane: terms.lane });
-            return `${capitalized(where)} carries at most ${formatRate(terms.per_second, terms.need_per_second)} a second of ${terms.item}${fill}, `
+            return `${capitalized(where)} carries at most ${formatRate(terms.per_second, terms.need_per_second)} a second of ${textWords().item(terms.item)}${fill}, `
                 + `and ${named('inserter', terms.takers)} must take ${formatRate(terms.need_per_second, terms.per_second)} a second off it. `
                 + 'Lower the target, or take the item from more lanes.';
         }
@@ -1035,7 +1038,7 @@ function describeFeasibilityIssueIn(issue: FeasibilityIssue, shared_hand_chests:
             if (single !== null) return single;
             const capped = terms.capped.map(cap => `belt ${cap.belt} carries at most ${formatRate(cap.per_second)} a second`);
             return `${capitalized(named('inserter', terms.carriers.inserters))} can put at most ${formatRate(terms.per_second, terms.consumed_per_second)} `
-                + `a second of ${terms.item} onto belt ${terms.belt}${withHands(terms.carriers)}${capped.length === 0 ? '' : `, and ${capped.join(' and ')}`}, `
+                + `a second of ${textWords().item(terms.item)} onto belt ${terms.belt}${withHands(terms.carriers)}${capped.length === 0 ? '' : `, and ${capped.join(' and ')}`}, `
                 + `and the consumers outside the build take ${formatRate(terms.consumed_per_second, terms.per_second)} a second off it. `
                 + "Lower the belt's consumption, or give it more inserters.";
         }
@@ -1043,7 +1046,7 @@ function describeFeasibilityIssueIn(issue: FeasibilityIssue, shared_hand_chests:
             const target = targetText(terms.target_per_second, terms.per_second);
             if (terms.by.kind === 'inserters') {
                 return `${capitalized(named('inserter', terms.by.carriers.inserters))} can bring at most ${formatRate(terms.per_second, terms.target_per_second)} `
-                    + `a second of ${terms.item} into the build${withHands(terms.by.carriers)}, and the target is ${target}. Lower the target, or give `
+                    + `a second of ${textWords().item(terms.item)} into the build${withHands(terms.by.carriers)}, and the target is ${target}. Lower the target, or give `
                     + 'the machines more inserters or bigger hands.';
             }
             const by = terms.by;
@@ -1051,7 +1054,7 @@ function describeFeasibilityIssueIn(issue: FeasibilityIssue, shared_hand_chests:
             const none = by.uses !== null && by.gives_back !== null && by.gives_back >= by.uses ? ', so it destroys none' : '';
             const craft = by.uses === null ? '' : `, and a craft uses ${formatRate(by.uses)}${back}${none}`;
             return `${capitalized(named('machine', by.ids))} (${by.recipe}) can destroy at most ${formatRate(terms.per_second, terms.target_per_second)} `
-                + `a second of ${terms.item}: ${verb(by.ids, 'it crafts', 'they craft')} at most ${formatRate(by.crafts_per_second)} a second`
+                + `a second of ${textWords().item(terms.item)}: ${verb(by.ids, 'it crafts', 'they craft')} at most ${formatRate(by.crafts_per_second)} a second`
                 + `${craft}. The target is ${target}. Lower the target, or add machines or make them faster.`;
         }
         case 'S1': {
@@ -1059,10 +1062,10 @@ function describeFeasibilityIssueIn(issue: FeasibilityIssue, shared_hand_chests:
                 + `at most ${formatRate(terms.others.crafts_per_second, terms.others.need_crafts_per_second)} a second, and the target needs `
                 + `${formatRate(terms.others.need_crafts_per_second, terms.others.crafts_per_second)}.`;
             if (terms.into === null) {
-                return `Machine ${terms.machine} makes ${terms.item}, and nothing takes it out: once its output is full, the machine stops for good.${others}`;
+                return `Machine ${terms.machine} makes ${textWords().item(terms.item)}, and nothing takes it out: once its output is full, the machine stops for good.${others}`;
             }
-            const how = terms.into.inserters.length === 0 ? `Machine ${terms.machine} places ${terms.item} into ${portNamed(terms.into)}`
-                : `${capitalized(named('inserter', terms.into.inserters))} put${verb(terms.into.inserters, 's', '')} ${terms.item} from machine ${terms.machine} `
+            const how = terms.into.inserters.length === 0 ? `Machine ${terms.machine} places ${textWords().item(terms.item)} into ${portNamed(terms.into)}`
+                : `${capitalized(named('inserter', terms.into.inserters))} put${verb(terms.into.inserters, 's', '')} ${textWords().item(terms.item)} from machine ${terms.machine} `
                     + `into ${portNamed(terms.into)}`;
             const then = terms.then;
             if (then === null) {
@@ -1081,10 +1084,10 @@ function describeFeasibilityIssueIn(issue: FeasibilityIssue, shared_hand_chests:
             return sharedHandText(terms.inserter, terms.items, terms.target, shared_hand_chests);
         case 'S3': {
             const all = terms.rows.every(row => row.gives === row.takes);
-            const rows = terms.rows.map(row => `${terms.rows.length === 1 ? '' : `${row.item}: `}a craft gives ${formatRate(row.gives)} and takes ${formatRate(row.takes)}`);
+            const rows = terms.rows.map(row => `${terms.rows.length === 1 ? '' : `${textWords().item(row.item)}: `}a craft gives ${formatRate(row.gives)} and takes ${formatRate(row.takes)}`);
             const what = terms.rows.length === 1
-                ? (all ? `all the ${terms.rows[0].item} they make` : `more ${terms.rows[0].item} than they make`)
-                : `${all ? 'all' : 'more than'} they make of ${listed(terms.rows.map(row => row.item))} in a loop`;
+                ? (all ? `all the ${textWords().item(terms.rows[0].item)} they make` : `more ${textWords().item(terms.rows[0].item)} than they make`)
+                : `${all ? 'all' : 'more than'} they make of ${listed(terms.rows.map(row => textWords().item(row.item)))} in a loop`;
             const who = capitalized(producersNamed(terms.producer, terms.ids));
             return `${who} use${verb(terms.ids, 's', '')} up ${what} (${rows.join('; ')}): no amount of crafting meets the target.`;
         }

@@ -1,3 +1,6 @@
+import { itemLabel } from "../../data/item-ref";
+import { sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import { handSizeFor, Inserter, Machine } from "../../entities";
 
 /**
@@ -8,10 +11,10 @@ import { handSizeFor, Inserter, Machine } from "../../entities";
  * turns. A product the machine does not make holds nothing. With `drawn_per_tick`, what other inserters take of the product
  * comes off what the machine makes (`turnOffsets`' report of the takers into other recipes).
  */
-export function outputAtWindow(machine: Machine, item: string, gap_ticks: number, window_ticks: number, drawn_per_tick: number = 0): number {
-    const output = machine.outputs.find(it => it.item_name === item);
+export function outputAtWindow(machine: Machine, item: ItemRef, gap_ticks: number, window_ticks: number, drawn_per_tick: number = 0): number {
+    const output = machine.outputs.find(it => sameItem(it.item_name, item));
     if (output === undefined) return 0;
-    const held_limit = output.item_name === machine.output.item_name ? output.outputBlock.held_limit : output.outputBlock.max_stack_size;
+    const held_limit = sameItem(output.item_name, machine.output.item_name) ? output.outputBlock.held_limit : output.outputBlock.max_stack_size;
     const rate = output.production_rate.amount_per_tick.toDecimal() - drawn_per_tick;
     return Math.min(held_limit, rate * Math.max(0, gap_ticks)) + rate * window_ticks;
 }
@@ -33,7 +36,7 @@ export function outputAtWindow(machine: Machine, item: string, gap_ticks: number
  * could give these takers with that taken off what it makes, and whether they would then take turns where they do not, or
  * the other way.
  */
-export function turnOffsets(machine: Machine, item: string, turns: readonly (readonly Inserter[])[], slot_ticks: number, window_ticks: number,
+export function turnOffsets(machine: Machine, item: ItemRef, turns: readonly (readonly Inserter[])[], slot_ticks: number, window_ticks: number,
     other_draw?: OtherRecipeDraw): number[] | null {
     if (turns.length < 2) return null;
     if (slot_ticks / turns.length < window_ticks) return null;
@@ -52,13 +55,13 @@ export interface OtherRecipeDraw {
 }
 
 /** One line beside a turn decision: what the machine gives with and without the draw of the takers into other recipes */
-function reportOtherDraw(machine: Machine, item: string, turns: number, slot_ticks: number, window_ticks: number, draw: number, given: number,
+function reportOtherDraw(machine: Machine, item: ItemRef, turns: number, slot_ticks: number, window_ticks: number, draw: number, given: number,
     other_draw: OtherRecipeDraw): void {
     const with_draw = outputAtWindow(machine, item, slot_ticks - window_ticks, window_ticks, other_draw.per_tick);
     const round = (value: number) => Math.round(value * 100) / 100;
     const verdict = (supply: number) => draw <= supply ? "together" : "in turns";
     const flips = (draw <= given) !== (draw <= with_draw);
-    other_draw.log(`Turns at ${machine.entity_id.id} (${item}, ${turns} turns, an enable window of ${round(window_ticks)} ticks every ${round(slot_ticks)}): `
+    other_draw.log(`Turns at ${machine.entity_id.id} (${itemLabel(item)}, ${turns} turns, an enable window of ${round(window_ticks)} ticks every ${round(slot_ticks)}): `
         + `${draw} against ${round(given)} it can give, ${verdict(given)}; ${round(with_draw)} with the ${round(other_draw.per_tick)} a tick the takers `
         + `into other recipes take, ${verdict(with_draw)}${flips ? " (the decision would flip; reported only)" : ""}`);
 }

@@ -1,3 +1,4 @@
+import type { ItemRef } from "../data/item-ref";
 /**
  * The numbers that the questions of a pasted blueprint call its belts and drills by, and what the layout view needs to
  * draw those belts and drills while a question is open: every belt line with the belt id it has, the pieces inserters
@@ -53,7 +54,7 @@ export type QuestionLayoutParts = {
 };
 
 /** A line with an open lane, as a belt row of its own: the item of each lane, empty where the lane is asked */
-export type HeldBeltPlan = { first: number; place: number; items: [string, string] };
+export type HeldBeltPlan = { first: number; place: number; items: [ItemRef | null, ItemRef | null] };
 
 export type QuestionLayout = {
     lines: LayoutLine[];
@@ -105,7 +106,7 @@ export function questionLayoutOf(parts: QuestionLayoutParts): QuestionLayout {
     });
 
     // the lines with an open lane, as belt rows of their own
-    const itemOf = (first: number, lane: 1 | 2): string => knownLaneItem(flows, first, lane);
+    const itemOf = (first: number, lane: 1 | 2) => knownLaneItem(flows, first, lane);
     const isOpen = (first: number) => lineIdOf.get(first)?.why === "open";
     const heldBelts: HeldBeltPlan[] = lines.filter((l) => isOpen(l.first)).map((l) => ({ first: l.first, place: l.place, items: [itemOf(l.first, 1), itemOf(l.first, 2)] }));
 

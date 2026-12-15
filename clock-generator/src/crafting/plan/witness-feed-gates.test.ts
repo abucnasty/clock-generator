@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ItemMap, itemRef } from "../../data/item-ref";
 import type { StockRecording } from "../machine-stock";
 import { intermediateStarvation } from "./takt-output-witness";
 import {
@@ -99,12 +100,12 @@ it.each([
     { feed: "producer", producers: new Set(["producer"]) },
     { feed: "belt", producers: new Set<string>() },
 ])("uses the reference shortage ceiling for a $feed input", ({ producers }) => {
-    const pair = { sink: "consumer", item: "ingredient", producers };
+    const pair = { sink: "consumer", item: itemRef("ingredient"), producers };
     const stock: StockRecording = { ticks: 12, inserters: [], machines: [{
-        machine_id: pair.sink, recipe: "product", inputs: { ingredient: [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0] },
-        outputs: {}, status: [], products_finished: [], crafts_started: [], crafting_progress: [], bonus_progress: [],
+        machine_id: pair.sink, recipe: "product", inputs: [{ item: itemRef("ingredient"), series: [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0] }],
+        outputs: [], status: [], products_finished: [], crafts_started: [], crafting_progress: [], bonus_progress: [],
     }] };
-    const ceiling = new Map([["consumer:ingredient", 2]]);
+    const ceiling = new Map([["consumer", new ItemMap([[itemRef("ingredient"), 2]])]]);
     expect(intermediateStarvation(stock, 1, 9, [pair], ceiling)).toBeNull();
     expect(intermediateStarvation(stock, 1, 11, [pair], ceiling)).toEqual({
         ...pair, referenceMax: 2, firstStarvedTick: 9, maxRun: 4,

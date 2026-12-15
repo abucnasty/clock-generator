@@ -8,7 +8,7 @@ const refusals: [string, string, unknown, RegExp][] = [
     ["electric drill", "drills.configs.0.type", "electric-mining-drill", /electric-mining-drill.*big-mining-drill/],
     ["burner drill", "drills.configs.0.type", "burner-mining-drill", /burner-mining-drill.*big-mining-drill/],
     ["unknown drill", "drills.configs.0.type", "other-drill", /big-mining-drill/],
-    ["mined item", "drills.configs.0.mined_item_name", "iron-ore", /stone/],
+    ["mined item", "drills.configs.0.mined_item_name", { name: "iron-ore", quality: "normal" }, /stone/],
     ["speed bonus", "drills.configs.0.speed_bonus", 5, /zero|0/],
     ["productivity", "drills.configs.0.productivity", 10, /zero|0/],
     ["missing drill position", "drills.configs.0.position", undefined, /position/],
@@ -25,8 +25,8 @@ const refusals: [string, string, unknown, RegExp][] = [
     ["drop tile", "drills.configs.0.target.drop.tile", 7, /tile|2/],
     ["missing terminal boundary", "drills.configs.0.target.drop.front_end_position", undefined, /6|boundary/],
     ["invalid terminal boundary", "drills.configs.0.target.drop.front_end_position", 7, /6|boundary/],
-    ["left ingredient", "belts.0.lanes.0.ingredient", "stone", /empty/],
-    ["right ingredient", "belts.0.lanes.1.ingredient", "iron-ore", /stone/],
+    ["left ingredient", "belts.0.lanes.0.ingredient", { name: "stone", quality: "normal" }, /empty/],
+    ["right ingredient", "belts.0.lanes.1.ingredient", { name: "iron-ore", quality: "normal" }, /stone/],
     ["stack size", "belts.0.lanes.1.stack_size", 1, /four|4/],
     ["missing lane end", "belts.0.lanes.0.lane_end", undefined, /dead.end/],
     ["open lane end", "belts.0.lanes.1.lane_end", { kind: "infinite" }, /dead.end/],
@@ -50,7 +50,7 @@ describe("the drill-fed belt configuration", () => {
         const input = config();
         const actual = ConfigSchema.parse(input);
         expect(actual.drills?.configs[0].target).toEqual(input.drills.configs[0].target);
-        expect(actual.belts[0].lanes[1]).toMatchObject({ingredient: "stone"});
+        expect(actual.belts[0].lanes[1]).toMatchObject({ingredient: { name: "stone", quality: "normal" }});
         expect(actual.belts[0].lanes[1]?.supply_rate).toBeUndefined();
     });
 

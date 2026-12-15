@@ -14,11 +14,11 @@ const options = { logger: quiet, factorio_states: false, fuel_consumption_view: 
 
 async function isolatedPair() {
     return parseConfig(JSON.stringify({
-        setpoint: { item: "copper-cable", copies: 2, items_per_second: 60, copy_offset: { x: 4, y: 0 } },
+        setpoint: { item: { name: "copper-cable", quality: "normal" }, copies: 2, items_per_second: 60, copy_offset: { x: 4, y: 0 } },
         machines: [{ id: 1, prototype: "assembling-machine-3", recipe: "copper-cable", crafting_speed: 7.5, productivity: 0, position: { x: 0, y: 0 } }],
         chests: [{ id: 1, type: "infinity-chest", position: { x: 0, y: -3 },
-            item_filter: [{ item_name: "copper-plate", request_count: 100 }] }],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "copper-cable", stack_size: 4 }, { ingredient: "copper-cable", stack_size: 4 }] }],
+            item_filter: [{ item_name: { name: "copper-plate", quality: "normal" }, request_count: 100 }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "copper-cable", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "copper-cable", quality: "normal" }, stack_size: 4 }] }],
         inserters: [
             { id: 1, prototype: "stack-inserter", quality: "legendary", stack_size: 16, position: { x: 0, y: -2 },
                 overrides: { enable_control: { mode: "ALWAYS" } }, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 } },

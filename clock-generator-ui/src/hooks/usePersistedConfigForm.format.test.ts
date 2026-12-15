@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { savedFormatProblem, serializeConfig, usePersistedConfigForm } from './usePersistedConfigForm';
@@ -9,7 +10,7 @@ const { ask, notify, quiet } = vi.hoisted(() => ({ ask: vi.fn(), notify: vi.fn()
 vi.mock('../worker/engineClient', () => ({ askEngine: ask }));
 vi.mock('./useMessages', () => ({ useNotify: () => notify, useDismissMessage: () => quiet, useAnnounce: () => quiet, useAnnounceMessage: () => quiet }));
 
-const gears = { ...createDefaultConfig(), setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 } };
+const gears = { ...createDefaultConfig(), setpoint: { item: fixtureItem('iron-gear-wheel'), items_per_second: 1, copies: 1 } };
 /** A build saved before the format had a number: the same form, without the key */
 const oldText = JSON.stringify(gears);
 /** A build saved so long ago that it has none of the parts the form state has now */
@@ -29,7 +30,7 @@ describe('savedFormatProblem', () => {
         expect(savedFormatProblem(serializeConfig(gears))).toBeNull();
         expect(savedFormatProblem(oldText)).toBe('old');
         expect(savedFormatProblem(ancientText)).toBe('old');
-        expect(savedFormatProblem(JSON.stringify({ format: 2, ...gears }))).toBe('newer');
+        expect(savedFormatProblem(JSON.stringify({ format: 3, ...gears }))).toBe('newer');
         expect(savedFormatProblem('not json')).toBeNull();
         expect(savedFormatProblem('[1]')).toBeNull();
         expect(Object.keys(JSON.parse(serializeConfig(gears)))[0]).toBe('format');
@@ -45,7 +46,7 @@ describe('a saved build made before this format', () => {
             await tick();
             const hook = result.current;
             expect(hook.library.currentId).not.toBe('old');
-            expect(hook.config.setpoint.item).toBe('');
+            expect(hook.config.setpoint.item).toBe(null);
             expect(hook.loadNotice).toBe(refusedStartNotice('old'));
             expect(hook.library.builds.map(build => build.id)).toEqual(['old', hook.library.currentId]);
             expect(hook.library.refused.get('old')).toEqual({ problem: 'old', text });
@@ -62,7 +63,7 @@ describe('a saved build made before this format', () => {
         const { result } = renderHook(usePersistedConfigForm);
         await tick();
         expect(result.current.library.currentId).toBe('new');
-        expect(result.current.config.setpoint.item).toBe('iron-gear-wheel');
+        expect(result.current.config.setpoint.item).toEqual({ name: "iron-gear-wheel", quality: "normal" });
         let opened: boolean | undefined;
         await act(async () => { opened = await result.current.library.openBuild('old'); });
         expect(opened).toBe(false);
@@ -78,7 +79,7 @@ describe('a saved build made before this format', () => {
     });
 
     it('of a newer version is kept and listed the same way', async () => {
-        const newer = JSON.stringify({ format: 2, ...gears });
+        const newer = JSON.stringify({ format: 3, ...gears });
         localStorage.setItem(LIBRARY_KEY, index(['later']));
         localStorage.setItem(buildKey('later'), newer);
         const { result } = renderHook(usePersistedConfigForm);
@@ -97,7 +98,7 @@ describe('a saved build of this format', () => {
         const { result } = renderHook(usePersistedConfigForm);
         await tick();
         expect(result.current.library.currentId).toBe('one');
-        expect(result.current.config.setpoint.item).toBe('iron-gear-wheel');
+        expect(result.current.config.setpoint.item).toEqual({ name: "iron-gear-wheel", quality: "normal" });
         expect(result.current.loadNotice).toBeNull();
         expect(result.current.library.refused.size).toBe(0);
     });

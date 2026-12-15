@@ -1,3 +1,4 @@
+import { ItemSet, itemRef } from "../../data/item-ref";
 import { describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../../config/loader";
 import { ConfigPaths } from "../../config/config-paths";
@@ -72,15 +73,15 @@ describe("batched swings by arithmetic", () => {
 /** An arithmetic plan for one gear assembler, supplied by one chest, with the two transfer counts under test. */
 function gears({ window = 64, speed = 1, feed = fraction(2), output = fraction(1), takesOutput = true } = {}) {
     const config = ConfigSchema.parse({
-        setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [{ id: 3, recipe: "iron-gear-wheel", prototype: "assembling-machine-3", crafting_speed: speed, productivity: 0 }],
         belts: [],
         chests: [
-            { id: 1, type: "infinity-chest", item_filter: [{ item_name: "iron-plate", request_count: 100 }] },
+            { id: 1, type: "infinity-chest", item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] },
             { id: 2, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
         ],
         inserters: [
-            { id: 6, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 3 }, filters: ["iron-plate"], stack_size: 16 },
+            { id: 6, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 3 }, filters: [{ name: "iron-plate", quality: "normal" }], stack_size: 16 },
             ...(takesOutput ? [{ id: 7, source: { type: "machine", id: 3 }, sink: { type: "chest", id: 2 }, stack_size: 16 }] : []),
         ],
     });
@@ -93,7 +94,7 @@ function gears({ window = 64, speed = 1, feed = fraction(2), output = fraction(1
         fractional_swings_enabled: false, terminal_swing_count_overridden: false,
     };
     const setHands = (entity: typeof filler, item_name: string, count: ReturnType<typeof fraction>) => transfers.set(entity.entity_id, {
-        entity, item_transfers: [{ item_name, transfer_count: count }], total_transfer_count: count, stack_size: entity.metadata.stack_size,
+        entity, item_transfers: [{ item_name: itemRef(item_name), transfer_count: count }], total_transfer_count: count, stack_size: entity.metadata.stack_size,
     });
     setHands(filler, "iron-plate", feed);
     if (taker !== undefined) setHands(taker, "iron-gear-wheel", output);
@@ -156,7 +157,7 @@ describe("what the batched arithmetic refuses about an entity", () => {
 
     it("uses the numbered fallback for an inserter whose items and hands are unknown", () => {
         const { run, registry, filler: input, transfers } = gears();
-        const empty: Inserter = { ...input, filtered_items: new Set() };
+        const empty: Inserter = { ...input, filtered_items: new ItemSet() };
         registry.add(empty);
         transfers.delete(input.entity_id);
         expect(refusal(run).message).toBe("Inserter 6 has no hands in the plan");
@@ -171,7 +172,7 @@ describe("what the batched arithmetic refuses about an entity", () => {
 
     it("names both entities when a planned filler brings no item the machine takes", () => {
         const { run, registry, filler: input } = gears();
-        const wrongItem: Inserter = { ...input, filtered_items: new Set(["plastic-bar"]) };
+        const wrongItem: Inserter = { ...input, filtered_items: new ItemSet([itemRef("plastic-bar")]) };
         registry.add(wrongItem);
         expect(refusal(run).message).toBe(`The inserter that takes plastic bar out of a chest brings nothing ${machine} takes`);
     });

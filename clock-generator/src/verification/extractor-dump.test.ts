@@ -75,7 +75,7 @@ describe("readExtractorDump of the unwired automation science fixture", () => {
             sink_machine_id: null,
             source_recipe: "automation-science-pack",
             sink_recipe: "",
-            items: ["automation-science-pack"],
+            items: [{ name: "automation-science-pack", quality: "normal" }],
             wired: false,
         });
         expect(output.states[0]).toBe("waiting_for_space_in_destination");
@@ -100,7 +100,7 @@ describe("readExtractorDump of the unwired automation science fixture", () => {
             sink_machine_id: "117545",
             source_recipe: "casting-copper",
             sink_recipe: "automation-science-pack",
-            items: ["copper-plate"],
+            items: [{ name: "copper-plate", quality: "normal" }],
             wired: false,
         });
         expect(input.states[258]).toBe("waiting_for_space_in_destination");
@@ -116,7 +116,7 @@ describe("readExtractorDump of the unwired automation science fixture", () => {
             source_machine_id: "117844",
             sink_machine_id: "117545",
             source_recipe: "casting-iron-gear-wheel",
-            items: ["iron-gear-wheel"],
+            items: [{ name: "iron-gear-wheel", quality: "normal" }],
         });
     });
 
@@ -131,7 +131,7 @@ describe("readExtractorDump of the unwired automation science fixture", () => {
             sink_machine_id: "118999",
             source_recipe: "",
             sink_recipe: "copper-ore-melting",
-            items: ["calcite"],
+            items: [{ name: "calcite", quality: "normal" }],
             wired: false,
         });
         expect(calcite.states[180]).toBe("waiting_for_space_in_destination");
@@ -172,7 +172,7 @@ describe("readExtractorDump of the clocked automation science fixture", () => {
         const dump = await readExtractorDump(CLOCKED);
         // raw: no "h" on the entity, "it":[7,"automation-science-pack"], "s":[0,59,6,34,7,1,11,36,...]
         const output = inserterOf(dump, "127839");
-        expect(output.items).toEqual(["automation-science-pack"]);
+        expect(output.items).toEqual([{ name: "automation-science-pack", quality: "normal" }]);
         expect(output.held[0]).toBe(0);
         expect(output.wired).toBe(true);
         expect(output.states[5]).toBe("disabled_by_control_behavior");
@@ -189,7 +189,7 @@ describe("readExtractorDump of the clocked automation science fixture", () => {
 describe("readExtractorDump groups the inserters as the series does", () => {
     // fuller.py's group key: source kind to sink kind, items, source recipe > sink recipe, wired
     const keyOf = (i: ExtractorDumpInserter) => [
-        `${i.source_kind} to ${i.sink_kind}`, i.items.join("+") || "-", `${i.source_recipe} > ${i.sink_recipe}`,
+        `${i.source_kind} to ${i.sink_kind}`, i.items.map(item => item.name).join("+") || "-", `${i.source_recipe} > ${i.sink_recipe}`,
         i.wired ? "wired" : "unwired",
     ].join(" | ");
 

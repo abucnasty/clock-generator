@@ -14,11 +14,10 @@ import {
 } from "../common/enable-control-types";
 import { MachineStatus } from "../state/entity-status";
 import { COPIES_DECIMAL_ERROR, isShortDecimalCopies } from "./copies-value";
-import { readRecipeSetpointAsItem } from "./setpoint-item";
 import { reasonString } from "./setpoint-refusal";
 import { refusalOfFluidSetpoint, refusalOfSetpoint } from "./setpoint-check";
 import { FactorioDataService } from "../data/factorio-data-service";
-import { ITEM_QUALITIES, itemKey, itemPrototypeName, parseItemKey, recipeItemQuality } from "../data/item-key";
+import { ITEM_QUALITIES, itemRef, ItemSet, sameItem, recipeItemQuality, type ItemQuality, type ItemRef } from "../data/item-ref";
 import { machinePlacesResults } from "./machine-prototype";
 import { OutputBeltSchema, outputBeltProblems } from "./output-belt";
 import { OutputLinesSchema, outputLinesProblems } from "./output-lines";
@@ -32,14 +31,14 @@ import { dropSpotLaneOf } from "../entities/inserter/inserter";
 /**
  * A machine's results are trapped in a silo's input slots when they match its fixed recipe's ingredient and quality.
  */
-function resultsTrappedInSilo(machine: MachineConfiguration, chest: RocketSiloConfig): string[] {
+function resultsTrappedInSilo(machine: MachineConfiguration, chest: RocketSiloConfig): ItemRef[] {
     const silo_recipe = FactorioDataService.findRecipeOrThrow(FactorioDataService.findRocketSiloOrThrow(chest.type).fixed_recipe);
-    const ingredients = new Set(silo_recipe.ingredients.map(ingredient => itemKey(ingredient.name, chest.recipe_quality ?? "normal")));
+    const ingredients = new ItemSet(silo_recipe.ingredients.map(ingredient => itemRef(ingredient.name.name, chest.recipe_quality)));
     const recipe = FactorioDataService.findRecipe(machine.recipe);
     if (recipe === null) return []; // an unknown recipe is refused where recipes are read
     const quality = recipeItemQuality(machine) ?? "normal";
     return recipe.results.filter(result => result.type !== "fluid")
-        .map(result => itemKey(result.name, quality)).filter(name => ingredients.has(name));
+        .map(result => itemRef(result.name, quality)).filter(name => ingredients.has(name));
 }
 
 // ============================================================================
@@ -56,11 +55,13 @@ const MapPositionSchema = z.object({ x: z.number().describe("The x coordinate, i
 const DirectionSchema = z.number().int().min(0).max(15);
 
 /** The qualities of the game, for the fields that name one */
-const MachineQualitySchema = z.enum(ITEM_QUALITIES);
+export const ItemQualitySchema = z.enum(ITEM_QUALITIES);
+const MachineQualitySchema = ItemQualitySchema;
 
-const ItemKeySchema = z.string().refine(key => parseItemKey(key) !== null).overwrite(key => {
-    const item = parseItemKey(key);
-    return item === null ? key : itemKey(item.name, item.quality);
+export const ItemRefSchema: z.ZodType<ItemRef, { name: string; quality?: ItemQuality }> = z.strictObject({
+    name: z.string().min(1).regex(/^[^/]+$/, "Item name must not contain '/'.")
+        .describe("The prototype name of the item or fluid in the game data, for example \"iron-plate\"."),
+    quality: ItemQualitySchema.default("normal").describe("The quality of the item; \"normal\" when left out."),
 });
 
 /**
@@ -74,7 +75,7 @@ export const MachineConfigurationSchema = z.object({
     productivity: z.number().min(0).describe("The productivity bonus of the machine, in percent."),
     crafting_speed: z.number().positive().describe("The crafting speed of the machine, with its modules and beacons."),
     energy_consumption_bonus: z.number().min(-80).optional().describe("The change in energy consumption of the machine from modules and beacons, in percent."),
-    fuel: ItemKeySchema.optional().describe("The name of the fuel item that the machine burns. Without it, the machine burns the first fuel, in the game data's order, that the build brings to it."),
+    fuel: ItemRefSchema.optional().describe("The name of the fuel item that the machine burns. Without it, the machine burns the first fuel, in the game data's order, that the build brings to it."),
     /**
      * The machine's prototype name in the game data ("electric-furnace", "assembling-machine-3"): its game data gives the
      * rule it is simulated under and the recipes it can make (a recipe it cannot make is warned about), and the clock's
@@ -141,7 +142,7 @@ export const TARGET_COUNTS = ["made", "destroyed"] as const;
 export type TargetCounts = typeof TARGET_COUNTS[number];
 
 export const TargetProductionRateConfigSchema = z.object({
-    item: ItemKeySchema.describe("The name of the item that the setpoint counts. The name of a recipe is read as the output the setpoint counts of it, where a machine of the build makes it."),
+    item: ItemRefSchema.describe("The item or fluid that the setpoint counts."),
     items_per_second: z.union([z.number().positive(), z.strictObject({
         numerator: z.number().int().positive().describe("A positive whole number, in lowest terms with the denominator."),
         denominator: z.number().int().positive().describe("The positive whole number that divides the numerator."),
@@ -246,13 +247,13 @@ const ValueReferenceConstantSchema = z.object({
 const ValueReferenceInventoryItemSchema = z.object({
     type: z.literal(ValueReferenceType.INVENTORY_ITEM).describe("INVENTORY_ITEM: the count of an item in the source or sink."),
     entity: EntityReferenceSchema.describe("The end of the inserter that the value comes from: SOURCE or SINK."),
-    item_name: z.string().describe("The name of the item to count.")
+    item_name: ItemRefSchema.describe("The name of the item to count.")
 });
 
 const ValueReferenceAutomatedInsertionLimitSchema = z.object({
     type: z.literal(ValueReferenceType.AUTOMATED_INSERTION_LIMIT).describe("AUTOMATED_INSERTION_LIMIT: the automated insertion limit of the source or sink for an item."),
     entity: EntityReferenceSchema.describe("The end of the inserter that the value comes from: SOURCE or SINK."),
-    item_name: z.string().describe("The name of the item.")
+    item_name: ItemRefSchema.describe("The name of the item.")
 });
 
 const ValueReferenceOutputBlockSchema = z.object({
@@ -272,7 +273,7 @@ const ValueReferenceBonusProgressSchema = z.object({
 
 const ValueReferenceHandQuantitySchema = z.object({
     type: z.literal(ValueReferenceType.HAND_QUANTITY).describe("HAND_QUANTITY: the count of items in the hand of the inserter."),
-    item_name: z.string().optional().describe("The name of the item to count; without it, all items in the hand count.")
+    item_name: ItemRefSchema.optional().describe("The name of the item to count; without it, all items in the hand count.")
 });
 
 const ValueReferenceMachineStatusSchema = z.object({
@@ -406,7 +407,7 @@ const MiningDrillOverridesConfigSchema = z.object({
 export const MiningDrillConfigSchema = z.object({
     id: z.number().int().positive().describe("The number that identifies the drill in the configuration."),
     type: MiningDrillTypeSchema.describe("The prototype name of the drill."),
-    mined_item_name: z.string().describe("The name of the item that the drill mines."),
+    mined_item_name: ItemRefSchema.describe("The name of the item that the drill mines."),
     /**
      * The speed bonus can be obtained by hovering over the drill and typing:
      * `/c game.print(game.player.selected.speed_bonus)`
@@ -473,7 +474,7 @@ const SplitterFeedSchema = z.object({
     inserter: z.number().int().positive(),
     belt: z.number().int().positive(),
     lane: z.union([z.literal(1), z.literal(2)]),
-    item: z.string().min(1),
+    item: ItemRefSchema.describe("The item that can reach this pickup through the splitter."),
 });
 export type SplitterFeed = z.infer<typeof SplitterFeedSchema>;
 
@@ -592,7 +593,7 @@ export const InserterConfigSchema = z.object({
      * for a bulk inserter, 4 for the others); with it, it overrides that, as when a technology is not researched.
      */
     stack_size: z.number().int().positive().optional().describe("The number of items that the hand holds; the default is what all research gives."),
-    filters: z.array(ItemKeySchema).optional().describe("The items selected for a whitelist or excluded by a blacklist."),
+    filters: z.array(ItemRefSchema).optional().describe("The items selected for a whitelist or excluded by a blacklist."),
     filter_mode: z.enum(["whitelist", "blacklist"]).optional().describe("A whitelist (default) selects the listed items. On supported belt pickups, a static blacklist skips the listed items. An empty blacklist skips none."),
     overrides: InserterOverridesConfigSchema.optional().describe("Settings that replace what the generator chooses for this inserter."),
     /** Where the inserter stands and the way it faces (MapPositionSchema, DirectionSchema). Sidecar 0.12.0 exports them. */
@@ -601,8 +602,10 @@ export const InserterConfigSchema = z.object({
 });
 
 /** Input may omit pickup length; schema parsing and entity construction both resolve it to 1. */
+type InserterBeltSource = z.output<typeof InserterBeltSourceConfigSchema>;
 export type InserterConfig = Omit<z.infer<typeof InserterConfigSchema>, "source"> & {
-    source: z.input<typeof InserterConfigSchema>["source"];
+    source: Exclude<z.output<typeof InserterConfigSchema>["source"], InserterBeltSource>
+        | (Omit<InserterBeltSource, "pickup_length"> & Partial<Pick<InserterBeltSource, "pickup_length">>);
 };
 
 // ============================================================================
@@ -651,7 +654,7 @@ const LaneSharingConfigSchema = z.enum(["shared", "per_copy"]);
  * default, so that a config that states none is written back without them.
  */
 const BeltLaneConfigSchema = z.object({
-    ingredient: ItemKeySchema.describe("The name of the item on the lane."),
+    ingredient: ItemRefSchema.nullable().default(null).describe("The item on the lane. Null or omitted when the lane is empty."),
     stack_size: z.number().int().positive().describe("The number of items in each stack on the lane."),
     supply_rate: z.number().positive().optional().describe("The items per second that come onto the lane where it starts. Outside supply defaults to the lane's capacity. A drill-fed lane omits this field and gets all its stone from the drill."),
     lane_end: LaneEndConfigSchema.optional().describe("The end of the lane. Without it, the role of the lane sets the end: an input or a buffer lane is a dead end, an output lane is an infinite end."),
@@ -689,7 +692,7 @@ const NormalBeltConfigSchema = z.object({
     strategy: z.literal(BeltStrategy.NORMAL).optional().describe("normal (default): only the build takes items off the belt."),
     flow_direction: BeltFlowDirectionConfigSchema.optional().describe("The direction in which the belt flows along the row of copies: 0 north, 4 east, 8 south, 12 west. Without it, the check runs the items in the two directions along the copies. A direction across copy_offset, on a lane that the copies share, is refused."),
     lanes: z.tuple([BeltLaneConfigSchema, BeltLaneConfigSchema])
-        .describe("The two lanes of the belt, the left lane in the direction of travel first. A lane with no item has ingredient \"\".")
+        .describe("The two lanes of the belt, the left lane in the direction of travel first. A lane with no item has a null ingredient.")
 });
 
 const ExportBeltConfigSchema = z.object({
@@ -698,7 +701,7 @@ const ExportBeltConfigSchema = z.object({
     strategy: z.literal(BeltStrategy.EXPORT).describe("export: entities outside the configuration also take items off the belt."),
     flow_direction: BeltFlowDirectionConfigSchema.optional().describe("The direction in which the belt flows along the row of copies: 0 north, 4 east, 8 south, 12 west. Without it, the check runs the items in the two directions along the copies. A direction across copy_offset, on a lane that the copies share, is refused."),
     lanes: z.tuple([ExportBeltLaneConfigSchema, ExportBeltLaneConfigSchema])
-        .describe("The two lanes of the belt, the left lane in the direction of travel first. A lane with no item has ingredient \"\".")
+        .describe("The two lanes of the belt, the left lane in the direction of travel first. A lane with no item has a null ingredient.")
 });
 
 export const BeltConfigSchema = z.union([NormalBeltConfigSchema, ExportBeltConfigSchema]);
@@ -718,7 +721,7 @@ export const BufferChestConfigSchema = z.object({
      * The single item type this chest is filtered to hold.
      * Chests only support one item type for simplicity.
      */
-    item_filter: ItemKeySchema.describe("The name of the one item that the chest holds."),
+    item_filter: ItemRefSchema.describe("The name of the one item that the chest holds."),
     /** The chest's prototype name in the game data ("steel-chest"), which the clock's descriptions show as its icon; without it they name it by its id. Sidecar 0.12.0 exports it. */
     prototype: z.string().optional().describe("The prototype name of the chest in the game data, for example \"steel-chest\"."),
     /** Where the chest stands (MapPositionSchema). Sidecar 0.12.0 exports it. */
@@ -732,7 +735,7 @@ export const InfinityFilterConfigSchema = z.object({
     /**
      * The entity name of the item to request
      */
-    item_name: ItemKeySchema.min(1).describe("The name of the item that the chest supplies."),
+    item_name: ItemRefSchema.describe("The name of the item that the chest supplies."),
     /**
      * The count of items to request from the infinity chest each time.
      */
@@ -775,7 +778,7 @@ const SlotFilterConfigSchema = z.union([
         /** The slot, from 1 */
         slot: z.number().int().positive().describe("The slot number, from 1."),
         /** The only item the slot takes */
-        item: ItemKeySchema.min(1).describe("The only item that the slot takes."),
+        item: ItemRefSchema.describe("The only item that the slot takes."),
         blocked: z.never({ error: BOTH_IN_SLOT_FILTER }).optional().describe("Not used with item."),
     }),
     z.object({
@@ -790,7 +793,7 @@ const SlotFilterConfigSchema = z.union([
 export const SlotContentConfigSchema = z.object({
     /** The slot, from 1 */
     slot: z.number().int().positive().describe("The slot number, from 1."),
-    item: ItemKeySchema.min(1).describe("The name of the item in the slot."),
+    item: ItemRefSchema.describe("The name of the item in the slot."),
     /** At most the item's stack size */
     count: z.number().int().positive().describe("The number of items in the slot, at most one stack."),
 });
@@ -826,7 +829,7 @@ export type CargoWagonConfig = z.infer<typeof CargoWagonConfigSchema>;
 export type SlotContainerConfig = CarConfig | TankConfig | CargoWagonConfig;
 
 export const ItemCountConfigSchema = z.object({
-    item: ItemKeySchema.min(1).describe("The name of the item."),
+    item: ItemRefSchema.describe("The name of the item."),
     count: z.number().int().positive().describe("The number of items."),
 });
 
@@ -958,7 +961,7 @@ export const ConfigOverridesSchema = z.unknown().superRefine(refuseRetiredBeltSe
      * Any such inserter should be set to ALWAYS enabled so it runs every cycle
      * regardless of the window cycle.
      */
-    ignored_lcm_ingredients: z.array(z.string()).optional().describe("The items that do not change the window cycle time; set each inserter that moves only these items to ALWAYS.")
+    ignored_lcm_ingredients: z.array(ItemRefSchema).optional().describe("The items that do not change the window cycle time; set each inserter that moves only these items to ALWAYS.")
 }));
 
 export type ConfigOverrides = z.infer<typeof ConfigOverridesSchema>;
@@ -977,7 +980,7 @@ export function judgedStartOf(overrides: ConfigOverrides | undefined): JudgedSta
 // Root Config
 // ============================================================================
 
-export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(normalizePickupCaptureConfig, z.object({
+const ConfigFields = z.object({
     setpoint: TargetProductionRateConfigSchema.describe("The setpoint: the product that the build must make, and the rate it must hold. The clock never changes it."),
     machines: z.array(MachineConfigurationSchema).describe("The machines of the build."),
     drills: DrillsConfigSchema.optional().describe("The mining drills of the build."),
@@ -1000,26 +1003,40 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
         + "A config states output_belt or output_lines, not both."),
     fluid_topology: FluidTopologySchema.optional(),
     research: ResearchBlockSchema.optional().describe("The research that the values of the build were made with. Nothing reads it when the clock is made."),
-}).superRefine((config, context) => {
+});
+
+type ConfigWithOptionalSetpoint = Omit<z.output<typeof ConfigFields>, "setpoint"> & { setpoint?: TargetProductionRateConfig };
+
+function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.RefinementCtx) {
     for (const problem of drillBeltProblems(config)) {
         context.addIssue({ code: "custom", ...problem });
     }
     // a setpoint counts one output of one recipe, and the engine counts the one it counts today: a pick of another output,
     // or of a recipe that has no item result, is refused with the code and its data (the page words it)
-    if (FactorioDataService.isAvailable()) {
+    if (FactorioDataService.isAvailable() && config.setpoint !== undefined) {
         const { item, counts } = config.setpoint;
         const recipes = config.machines.map(machine => machine.recipe);
-        const reason = refusalOfFluidSetpoint(item, counts, recipes, config.fluid_topology)
-            ?? (counts === "destroyed" ? null : refusalOfSetpoint(item, config.machines));
-        if (reason !== null) {
-            context.addIssue({ code: "custom", path: ["setpoint", "item"], params: { reason }, message: reasonString(reason) });
+        const fluid = FactorioDataService.isFluid(item.name);
+        if (fluid && item.quality !== "normal") {
+            context.addIssue({ code: "custom", path: ["setpoint", "item"],
+                message: `Fluid "${FactorioDataService.prototypeDisplayName(item.name)}" has no quality; use normal.` });
+        } else {
+            const reason = !fluid && !FactorioDataService.isItem(item.name)
+                ? { code: "not-an-item-or-fluid" as const, name: item.name }
+                : refusalOfFluidSetpoint(item, counts, recipes, config.fluid_topology)
+                    ?? (counts === "destroyed" ? null : refusalOfSetpoint(item, config.machines));
+            if (reason !== null) {
+                context.addIssue({ code: "custom", path: ["setpoint", "item"], params: { reason },
+                    message: reasonString(reason, item => FactorioDataService.itemErrorLabel(item)) });
+            }
         }
     }
-    if (config.output_belt !== undefined) {
+    if (config.output_belt !== undefined && config.setpoint !== undefined) {
+        const { item, copy_offset } = config.setpoint;
         // the output inserters of a copy: those that drop the target item onto a belt that carries it
         const outputs = config.inserters.filter(inserter => inserter.sink.type === TargetType.BELT && config.belts.some(belt =>
-            belt.id === inserter.sink.id && belt.lanes.some(lane => lane.ingredient === config.setpoint.item))).length;
-        for (const problem of outputBeltProblems(config.output_belt, config.setpoint.copy_offset, outputs)) {
+            belt.id === inserter.sink.id && belt.lanes.some(lane => sameItem(lane.ingredient, item)))).length;
+        for (const problem of outputBeltProblems(config.output_belt, copy_offset, outputs)) {
             context.addIssue({ code: "custom", path: ["output_belt", ...problem.path], message: problem.message });
         }
     }
@@ -1035,7 +1052,7 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
         if (inserter.source.type === TargetType.BELT && inserter.source.path_position !== undefined) {
             const path = ["inserters", index, "source", "path_position"];
             const laneCount = config.belts.find(belt => belt.id === inserter.source.id)?.lanes.length ?? 0;
-            if (config.setpoint.copies > 1) {
+            if ((config.setpoint?.copies ?? 1) > 1) {
                 context.addIssue({ code: "custom", path, message: "Pickup path positions require one copy or less." });
             }
             for (const lane of ["1", "2"] as const) {
@@ -1098,7 +1115,7 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
         const trapped = silo?.type === ChestType.ROCKET_SILO && FactorioDataService.isAvailable() ? resultsTrappedInSilo(machine, silo) : [];
         if (silo?.type === ChestType.ROCKET_SILO && trapped.length > 0) {
             context.addIssue({ code: "custom", path: ["chests", config.chests!.findIndex(chest => chest.id === chest_id), "recipe_quality"],
-                message: `Machine ${machine.id} places ${trapped.map(itemPrototypeName).join(" and ")} into rocket silo ${chest_id}, whose rocket part recipe takes `
+                message: `Machine ${machine.id} places ${trapped.map(item => FactorioDataService.itemErrorLabel(item)).join(" and ")} into rocket silo ${chest_id}, whose rocket part recipe takes `
                     + `${trapped.length === 1 ? "it" : "them"} at ${silo.recipe_quality ?? "normal"} quality: ${trapped.length === 1 ? "it goes" : "they go"} into the silo's input slots, `
                     + "where no inserter takes them out, and once those are full the machine stops for good. Set the silo's `recipe_quality` "
                     + "to another quality, so that every result goes into its rocket inventory." });
@@ -1136,10 +1153,10 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
             const name = `Lane ${lane_index + 1} of belt ${belt.id}`;
             const takers = config.inserters.flatMap(inserter => inserter.source.type === TargetType.BELT && inserter.source.id === belt.id
                 && (inserter.filters === undefined || inserter.filters.length === 0
-                    || (inserter.filter_mode === "blacklist" ? !inserter.filters.includes(lane.ingredient) : inserter.filters.includes(lane.ingredient)))
+                    || (inserter.filter_mode === "blacklist" ? !inserter.filters.some(item => sameItem(item, lane.ingredient)) : inserter.filters.some(item => sameItem(item, lane.ingredient))))
                 ? [inserter.source] : []);
             if (takers.length === 0) {
-                context.addIssue({ code: "custom", path, message: `${name} states supply_tiles ${lane.supply_tiles}, and no inserter takes ${lane.ingredient} from it. `
+                context.addIssue({ code: "custom", path, message: `${name} states supply_tiles ${lane.supply_tiles}, and no inserter takes ${lane.ingredient === null ? "an item" : FactorioDataService.itemErrorLabel(lane.ingredient)} from it. `
                     + "The supply length is the belt before the first pickup of a lane. Remove supply_tiles." });
                 return;
             }
@@ -1227,7 +1244,7 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
             context.addIssue({ code: "custom", path: ["inserters", unnamed[0].index, "sink", "drop", "lane"],
                 message: `Give every drop onto belt ${belt_id} a lane, or none.` });
         }
-        if (unnamed.length > 0 && belt !== undefined && (belt.lanes[0].ingredient === "" || belt.lanes[1].ingredient !== "")) {
+        if (unnamed.length > 0 && belt !== undefined && (belt.lanes[0].ingredient === null || belt.lanes[1].ingredient !== null)) {
             context.addIssue({ code: "custom", path: ["belts", config.belts.indexOf(belt), "lanes"],
                 message: "A belt whose drops name no lane lists its item on lane 1 and leaves lane 2 empty." });
         }
@@ -1243,7 +1260,13 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
                 "give every inserter that drops on a belt a `drop` (position, and lane where known), or none"
         });
     }
-})));
+}
+
+export const ConfigSchema = z.preprocess(normalizePickupCaptureConfig, ConfigFields.superRefine(validateConfigFields));
+
+/** Validate pasted build rows before a setpoint is chosen for a repeat. */
+export const RepeatedUnitConfigSchema = z.preprocess(normalizePickupCaptureConfig,
+    ConfigFields.omit({ output_belt: true }).partial({ setpoint: true }).superRefine(validateConfigFields));
 
 /** Parsed configs have explicit pickup geometry on every belt source. */
 export type ParsedConfig = z.infer<typeof ConfigSchema>;

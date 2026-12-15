@@ -1,5 +1,7 @@
+import type { ItemRef } from "clock-generator/light";
 import { useEffect, useMemo, useState } from 'react';
 import type { ComputeMachineFactsParams, SerializableMachineFacts } from 'clock-generator/browser';
+import { useKeyedSnapshot } from './useConfigSnapshot';
 import { askEngine } from '../worker/engineClient';
 import { machinesMaxOf, type MachinesMax } from '../utils/targetRateLimit';
 import type { TargetCounts } from '../utils/targetCounts';
@@ -20,12 +22,12 @@ function keyOf({
     return JSON.stringify({ recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel, recipe_quality, use_recipe_quality });
 }
 
-function requestFacts(key: string): Promise<SerializableMachineFacts | null> {
+function requestFacts(key: string, params: ComputeMachineFactsParams): Promise<SerializableMachineFacts | null> {
     // A request may finish between another consumer's render and its effect.
     if (known.has(key)) return Promise.resolve(known.get(key) ?? null);
     let request = requests.get(key);
     if (!request) {
-        request = askEngine({ kind: 'machine-facts', params: JSON.parse(key) as ComputeMachineFactsParams }).then(
+        request = askEngine({ kind: 'machine-facts', params }).then(
             (facts) => {
                 known.set(key, facts);
                 requests.delete(key);
@@ -49,6 +51,7 @@ function requestFacts(key: string): Promise<SerializableMachineFacts | null> {
 export function useMachineFacts(params: ComputeMachineFactsParams, enabled = true): UseMachineFactsResult {
     const { recipe } = params;
     const key = keyOf(params);
+    const settings = useKeyedSnapshot(key, params);
     const [shown, setShown] = useState<{ key: string; facts: SerializableMachineFacts | null; error: string | null }>({ key: '', facts: null, error: null });
 
     useEffect(() => {
@@ -56,7 +59,7 @@ export function useMachineFacts(params: ComputeMachineFactsParams, enabled = tru
             return;
         }
         let current = true;
-        requestFacts(key).then(
+        requestFacts(key, settings).then(
             (facts) => {
                 if (current) setShown({ key, facts, error: null });
             },
@@ -67,7 +70,7 @@ export function useMachineFacts(params: ComputeMachineFactsParams, enabled = tru
         return () => {
             current = false;
         };
-    }, [enabled, key, recipe]);
+    }, [enabled, key, recipe, settings]);
 
     if (!enabled || !recipe) {
         return { facts: null, error: null, updating: false };
@@ -90,17 +93,18 @@ interface MachineSettings extends ComputeMachineFactsParams {
  * counts the item destroyed, the most they destroy), from their Machine Facts (see `machinesMaxOf`). Null when none
  * makes it, and while the facts of a machine are still being worked out.
  */
-export function useMachinesMax(recipe: string, machines: MachineSettings[], counts: TargetCounts = 'made'): MachinesMax | null {
-    const withRecipe = recipe ? machines.filter((machine) => machine.recipe !== '') : [];
+export function useMachinesMax(item: ItemRef | null, machines: MachineSettings[], counts: TargetCounts = 'made'): MachinesMax | null {
+    const withRecipe = item !== null ? machines.filter((machine) => machine.recipe !== '') : [];
     const keys = withRecipe.map(keyOf);
-    const wanted = JSON.stringify(keys.filter((key) => !known.has(key)));
+    const wanted = withRecipe.flatMap((machine, index) => known.has(keys[index]) ? [] : [{ key: keys[index], machine }]);
+    const pending = useKeyedSnapshot(JSON.stringify(wanted.map(request => request.key)), wanted);
     // counts the facts that have come in, so that the page is drawn again with them
     const [, setArrived] = useState(0);
 
     useEffect(() => {
         let current = true;
-        for (const key of JSON.parse(wanted) as string[]) {
-            requestFacts(key).then(
+        for (const { key, machine } of pending) {
+            requestFacts(key, machine).then(
                 () => {
                     if (current) setArrived((count) => count + 1);
                 },
@@ -111,9 +115,9 @@ export function useMachinesMax(recipe: string, machines: MachineSettings[], coun
         return () => {
             current = false;
         };
-    }, [wanted]);
+    }, [pending]);
 
-    const max = machinesMaxOf(recipe, withRecipe.map((machine, index) => ({ id: machine.id, facts: known.get(keys[index]), comesBack: machine.comesBack })), counts);
+    const max = item === null ? null : machinesMaxOf(item, withRecipe.map((machine, index) => ({ id: machine.id, facts: known.get(keys[index]), comesBack: machine.comesBack })), counts);
     // the same object while the machines and their sum are the same, for what is worked out from it
     const ids = max?.machineIds.join(',') ?? null;
     const perCopy = max?.perCopy ?? null;

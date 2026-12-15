@@ -1,3 +1,4 @@
+import type { ItemRef } from "../../data/item-ref";
 import { RecipeMetadata } from "./recipe";
 import { MachineType } from "./machine-type";
 
@@ -19,7 +20,7 @@ export interface MachineMetadata {
      * Fuel item to burn. Only used by a machine whose fuel is modelled; without it, its burner's first fuel. A machine of a
      * config that names none is given the first the build supplies to it (config/supplied-fuel.ts).
      */
-    fuel?: string;
+    fuel?: ItemRef;
     /**
      * The machine's prototype name in the game data (the config's `prototype`): its traits are read from the prototype's
      * data (its class, its energy source); without one, or with one the data does not hold, it is an assembling machine

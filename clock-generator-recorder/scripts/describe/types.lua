@@ -21,6 +21,7 @@
 
 ---@class BeltLaneData
 ---@field ingredient string|nil The item on this lane (nil if empty or mixed)
+---@field ingredient_quality string|nil The quality of the item on this lane
 ---@field stack_size number The belt stack size
 
 ---@class BeltData
@@ -46,6 +47,7 @@
 
 ---@class InfinityFilterData
 ---@field item_name string The item name
+---@field quality string The item quality
 ---@field request_count number The quantity of items
 
 ---@class BufferChestData
@@ -55,6 +57,7 @@
 ---@field position {x: number, y: number} Where the chest stands
 ---@field storage_size number Number of inventory slots
 ---@field item_filter string The single item type this chest holds
+---@field item_filter_quality string That item's quality
 
 ---@class InfinityChestData
 ---@field chest_type "infinity-chest" The chest type discriminator
@@ -71,13 +74,13 @@
 ---@field quality string The inserter's quality name
 ---@field position MapPosition Where the inserter stands
 ---@field stack_size number The inserter stack size
----@field filters string[] Item filters the inserter uses: none while its filters are switched off
+---@field filters {name: string, quality: string}[] Item filters the inserter uses: none while its filters are switched off
 ---@field filter_mode "whitelist"|"blacklist"|nil How the inserter reads its filters, nil while they are switched off
 ---@field source InserterTargetRef|nil The pickup target
 ---@field sink InserterTargetRef|nil The drop target
 
 ---@class SuggestedTarget
----@field recipe string The item name of the main product that leaves the selection (not necessarily the recipe's name)
+---@field item {name: string, quality: string} The main product that leaves the selection
 ---@field items_per_second number What the selected machines of that recipe make of it together at their maximum
 ---@field copies number Always 1
 ---@field copy_offset {x: number, y: number}|nil Where the next copy stands from a copy, where the selection shows copies at one spacing (export.to_table)

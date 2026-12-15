@@ -9,6 +9,7 @@ import pako from "pako";
 import { describe, expect, it } from "vitest";
 import type { OutputLines, OutputLinesGraph } from "../config/output-lines";
 import type { FactorioData } from "../data/factorio-data-types";
+import { itemRef } from "../data/item-ref";
 import { importBlueprint, type ImportBuild, type ImportInputs } from "./index";
 import { pasteConfigOf } from "../../tests/import/paste-clock/paste-clock-helpers";
 import { lanesCapacityOf } from "../config/lane-capacity-validator";
@@ -21,7 +22,7 @@ const RESEARCH_STACKS_OF_4: ImportInputs["research"] = {
     bonuses: { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 3, recipes: {} },
 };
 const RESEARCH_STACKS_OF_1: ImportInputs["research"] = { ...RESEARCH_STACKS_OF_4, profile: "No research", bonuses: { ...RESEARCH_STACKS_OF_4.bonuses, belt_stack_size_bonus: 0 } };
-const IRON: ImportInputs = { research: RESEARCH_STACKS_OF_4, answers: {}, setpoint: { item: "iron-plate" } };
+const IRON: ImportInputs = { research: RESEARCH_STACKS_OF_4, answers: {}, setpoint: { item: { name: "iron-plate", quality: "normal" } } };
 const pack = (json: unknown): string => "0" + Buffer.from(pako.deflate(new TextEncoder().encode(JSON.stringify(json)))).toString("base64");
 
 type Entity = Record<string, unknown> & { entity_number: number; name: string; position: { x: number; y: number } };
@@ -62,7 +63,7 @@ describe("the walk of the output lines (supported fixtures)", () => {
     it.each(SUPPORTED)("gives fixture %s's section by value", (shape) => {
         const b = build(fixture(shape));
         expect(section(b)).toEqual(sectionOf(shape));
-        expect((b as unknown as { output_lines_item?: string }).output_lines_item).toBe("iron-plate");
+        expect(b.output_lines_item).toEqual(itemRef("iron-plate"));
     });
 
     it("writes no section for fixture c2, whose drop onto an entrance side-loads nowhere (no trigger)", () => {
@@ -86,8 +87,8 @@ describe("the walk of the output lines (supported fixtures)", () => {
         const mixed = edited(fixture("a"), "item belt beside a molten iron foundry", (entities) => added(entities, [
             { name: "foundry", position: { x: 20.5, y: 0.5 }, recipe: "iron-ore-melting" },
         ]));
-        const pasted = build(mixed, { ...IRON, setpoint: { item: "molten-iron" } });
-        expect(pasted.suggested_target).toMatchObject({ target: { item: "molten-iron" }, product_kind: "fluid" });
+        const pasted = build(mixed, { ...IRON, setpoint: { item: { name: "molten-iron", quality: "normal" } } });
+        expect(pasted.suggested_target).toMatchObject({ target: { item: { name: "molten-iron", quality: "normal" } }, product_kind: "fluid" });
         expect(pasted.layout.not_clocked).toEqual([]);
         expect(pasted.output_lines_item).toBeNull();
         expect(Object.keys(section(pasted) ?? {})).toEqual(["fallbacks"]);
@@ -188,7 +189,7 @@ describe("component fallbacks", () => {
     it("falls back for another feed: a drop of another item, and a loader that feeds the line", () => {
         const copper = build(edited(fixture("a"), "copper onto the main belt", (es) => added(es, [
             { name: "stack-inserter", position: { x: 2.5, y: 1.5 }, direction: 8 }, ironChest(2.5, 2.5, "copper-plate"),
-        ])), { ...IRON, answers: { "lane-item:1:1": "copper-plate" } });
+        ])), { ...IRON, answers: { "lane-item:1:1": { name: "copper-plate", quality: "normal" } } });
         expect(fallbacksOf(copper).map((f) => f.rule)).toEqual(["other-feed", "other-feed"]);
         for (const f of fallbacksOf(copper)) expect(f.reason).toBe("Only drops of iron plate are modelled there; an inserter drops copper plate onto this line.");
         const loader = build(edited(fixture("a"), "a loader onto the main belt", (es) => added(es, [
@@ -333,7 +334,7 @@ describe("the cut and the whole paste each walk their own lines", () => {
     it("walks the whole paste for the suggested item, and a cut of one unit on its own entities", () => {
         const whole = build(paste, gears);
         expect(whole.units.length).toBe(2);
-        expect((whole as unknown as { output_lines_item: string }).output_lines_item).toBe("iron-gear-wheel");
+        expect(whole.output_lines_item).toEqual(itemRef("iron-gear-wheel"));
         expect(section(whole)).toMatchObject({ drops: [{ entity: 9, line: "13/1", spot: 128 }, { entity: 22, line: "26/1", spot: 128 }], fallbacks: [] });
 
         const cut = build(paste, { ...gears, selection: [10] });
@@ -344,7 +345,7 @@ describe("the cut and the whole paste each walk their own lines", () => {
         expect(cutSection.lines.some((l) => l.entity !== undefined && l.entity > 13)).toBe(false);
         // the whole view keeps its own section and item
         expect((cut.whole as unknown as { output_lines: OutputLinesGraph }).output_lines.drops.map((d) => d.entity)).toEqual([9, 22]);
-        expect((cut.whole as unknown as { output_lines_item: string }).output_lines_item).toBe("iron-gear-wheel");
+        expect(cut.whole?.output_lines_item).toEqual(itemRef("iron-gear-wheel"));
     });
 
     /** Unit 1's output line ends against unit 2's output chest; a cut of unit 1 leaves that chest out, so nothing stands in front of the line's end */
@@ -383,8 +384,8 @@ describe("the paste's config and lane limits", () => {
             e.entity_number === 13 ? { ...e, infinity_settings: { remove_unfiltered_items: false } } : e)));
         const graph = section(f) as OutputLinesGraph;
         expect(graph.fallbacks.length).toBeGreaterThan(0);
-        expect(pasteConfigOf(f, { item: "iron-plate", items_per_second: 15, copies: 1 }).output_lines).toEqual(graph);
-        const twice = pasteConfigOf(f, { item: "iron-plate", items_per_second: 15, copies: 2 }).output_lines as { fallbacks: { inserter: number; rule: string; reason: string }[] };
+        expect(pasteConfigOf(f, { item: { name: "iron-plate", quality: "normal" }, items_per_second: 15, copies: 1 }).output_lines).toEqual(graph);
+        const twice = pasteConfigOf(f, { item: { name: "iron-plate", quality: "normal" }, items_per_second: 15, copies: 2 }).output_lines as { fallbacks: { inserter: number; rule: string; reason: string }[] };
         expect(Object.keys(twice)).toEqual(["fallbacks"]);
         expect(twice.fallbacks.map((it) => it.rule).sort()).toEqual([...graph.fallbacks.map((it) => it.rule), ...graph.drops.map(() => "graph-refused")].sort());
         expect(twice.fallbacks.find((it) => it.rule === "graph-refused")!.reason).toMatch(/hold 1 copy as the blueprint does, and the setpoint asks for 2/);
@@ -430,7 +431,7 @@ describe("the flying robot frame's two output lines", () => {
 
     it("puts every drop of the mock on the lines, at its drawn place and route", () => {
         const frame = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "output-walk", "frame", "blueprint.json"), "utf8")) as Blueprint;
-        const b = build(frame, { research: FRAME_RESEARCH, answers: {}, setpoint: { item: "flying-robot-frame" } });
+        const b = build(frame, { research: FRAME_RESEARCH, answers: {}, setpoint: { item: { name: "flying-robot-frame", quality: "normal" } } });
         const graph = section(b) as OutputLinesGraph;
         expect(graph.fallbacks).toEqual([]);
         // the upper drops land on lane 2 (from the north), the lower on lane 1 (from the south)

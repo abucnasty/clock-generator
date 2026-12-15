@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { ConfigSchema } from './schema';
+import { itemRef } from '../data/item-ref';
 
 /**
  * Two gear assemblers take plates from belt 1 and drop gears onto belt 2: `output` the lanes of belt 2, `drops` the
  * `drop` of each output inserter (none where it is undefined)
  */
 const gears = (output: unknown[], drops: (Record<string, number> | undefined)[] = [undefined, undefined]) => ({
-    setpoint: { item: 'iron-gear-wheel', items_per_second: 10, copies: 1 },
+    setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 10, copies: 1 },
     machines: [1, 2].map(id => ({ id, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed: 1000 })),
     belts: [
-        { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4, lane_end: { kind: 'infinite' } }, { ingredient: '', stack_size: 4 }] },
+        { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size: 4 }] },
         { id: 2, type: 'turbo-transport-belt', lanes: output },
     ],
     inserters: [1, 2].flatMap(id => [
@@ -18,7 +19,46 @@ const gears = (output: unknown[], drops: (Record<string, number> | undefined)[] 
     ]),
 });
 
-const lane = (ingredient: string) => ({ ingredient, stack_size: 4 });
+const lane = (name: string) => ({ ingredient: name === '' ? null : itemRef(name), stack_size: 4 });
+const itemBuild = (item: unknown, firstLane: object = { ingredient: null }) => ({
+    setpoint: { item, items_per_second: 1, copies: 1 },
+    machines: [],
+    inserters: [],
+    belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ stack_size: 4, ...firstLane }, { stack_size: 4, ingredient: null }] }],
+});
+
+describe('format 2 items', () => {
+    it('defaults missing quality to normal and writes it explicitly', () => {
+        const build = ConfigSchema.parse(itemBuild({ name: 'iron-plate' }, { ingredient: { name: 'iron-plate' } }));
+        const normalPlate = { name: 'iron-plate', quality: 'normal' };
+        expect(build.setpoint.item).toEqual(normalPlate);
+        expect(JSON.parse(JSON.stringify(build)).belts[0].lanes[0].ingredient).toEqual(normalPlate);
+    });
+
+    it.each(['iron-ore/uncommon', { name: 'iron-ore/uncommon' }])('refuses %j as an item', value => {
+        expect(ConfigSchema.safeParse(itemBuild(value)).success).toBe(false);
+        expect(ConfigSchema.safeParse(itemBuild({ name: 'iron-plate' }, { ingredient: value })).success).toBe(false);
+    });
+
+    it('uses null for an explicitly or implicitly empty lane', () => {
+        const item = { name: 'iron-plate' };
+        expect(ConfigSchema.parse(itemBuild(item)).belts[0].lanes[0].ingredient).toBeNull();
+        expect(ConfigSchema.parse(itemBuild(item, {})).belts[0].lanes[0].ingredient).toBeNull();
+        expect(ConfigSchema.safeParse(itemBuild(item, { ingredient: '' })).success).toBe(false);
+    });
+
+    it('accepts an item and refuses a non-normal fluid or a recipe-only name', () => {
+        expect(ConfigSchema.safeParse(itemBuild({ name: 'jelly', quality: 'normal' })).success).toBe(true);
+        expect(messagesOf(itemBuild({ name: 'molten-iron', quality: 'uncommon' })))
+            .toContain('Fluid "Molten iron" has no quality; use normal.');
+        const recipe = ConfigSchema.safeParse(itemBuild({ name: 'iron-ore-melting', quality: 'normal' }));
+        expect(recipe.error?.issues).toContainEqual(expect.objectContaining({
+            path: ['setpoint', 'item'],
+            params: expect.objectContaining({ reason: { code: 'not-an-item-or-fluid', name: 'iron-ore-melting' } }),
+        }));
+    });
+});
+
 const messagesOf = (input: unknown): string[] => {
     const parsed = ConfigSchema.safeParse(input);
     return parsed.success ? [] : parsed.error.issues.map(issue => issue.message);

@@ -3,6 +3,7 @@ import { EntityMatch, matchRecordingToConfig, recordedMachineId } from "./entity
 import { EntityId } from "../entities/entity-id";
 import { parseRecording } from "./recording";
 import { Config } from "../config";
+import { itemRef } from "../data/item-ref";
 
 describe("recorded machine id projection", () => {
     const match: EntityMatch = {
@@ -59,15 +60,15 @@ function recordingOf(filters: string[] | undefined) {
 }
 
 const config = {
-    setpoint: { item: "automation-science-pack", items_per_second: 240, copies: 9 },
+    setpoint: { item: itemRef("automation-science-pack"), items_per_second: 240, copies: 9 },
     machines: [{ id: 1, recipe: "automation-science-pack", productivity: 0, crafting_speed: 1, type: "machine" }],
     inserters: [
-        { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, filters: ["copper-plate", "iron-gear-wheel"] },
-        { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 2 }, stack_size: 16, filters: ["automation-science-pack"] },
+        { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, filters: [itemRef("copper-plate"), itemRef("iron-gear-wheel")] },
+        { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 2 }, stack_size: 16, filters: [itemRef("automation-science-pack")] },
     ],
     belts: [
-        { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "copper-plate", stack_size: 4 }, { ingredient: "iron-gear-wheel", stack_size: 4 }] },
-        { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: "automation-science-pack", stack_size: 4 }] },
+        { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: itemRef("copper-plate"), stack_size: 4 }, { ingredient: itemRef("iron-gear-wheel"), stack_size: 4 }] },
+        { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: itemRef("automation-science-pack"), stack_size: 4 }] },
     ],
     chests: [],
 } as unknown as Config;
@@ -91,7 +92,7 @@ describe("matching machines that stand alike in the structure", () => {
     const held = { held_count: [], held_item: [], status: [] };
     const belts = [
         { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "copper-plate", stack_size: 4 }] },
-        { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: "automation-science-pack", stack_size: 4 }] },
+        { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: itemRef("automation-science-pack"), stack_size: 4 }] },
     ];
     /** Two machines that each take from belt 1 and give to belt 2; machine `i` of the list stands at the place given */
     const unit = (places: { x: number; y: number }[]) => [1, 2].flatMap(id => [
@@ -130,7 +131,7 @@ describe("matching inserters that take from chests of different types into one m
     const built_inserters = [
         { source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16 },
         { source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16 },
-        ...[2, 3, 4, 5].map(id => ({ source: { type: "chest", id }, sink: { type: "machine", id: 1 }, stack_size: 16, filters: ["iron-ore"] })),
+        ...[2, 3, 4, 5].map(id => ({ source: { type: "chest", id }, sink: { type: "machine", id: 1 }, stack_size: 16, filters: [itemRef("iron-ore")] })),
     ];
     const recording = parseRecording({
         format: "clock-generator-recording", version: 1, start_game_tick: 0, sample_count: 0,
@@ -140,11 +141,11 @@ describe("matching inserters that take from chests of different types into one m
         inserters: built_inserters.map((inserter, index) => ({ ...inserter, id: index + 1, name: "stack-inserter", samples: held })),
     });
     const voider = {
-        setpoint: { item: "iron-ore", items_per_second: 400, copies: 1, counts: "destroyed" },
+        setpoint: { item: itemRef("iron-ore"), items_per_second: 400, copies: 1, counts: "destroyed" },
         machines: [{ ...recycler, productivity: 0, crafting_speed: 16.875, prototype: "recycler", result_target: { type: "chest", id: 1 } }],
-        inserters: [1, 2, 3, 4, 5, 6].map(id => ({ id, source: { type: "chest", id: id <= 2 ? 1 : 2 }, sink: { type: "machine", id: 1 }, stack_size: 16, filters: ["iron-ore"] })),
+        inserters: [1, 2, 3, 4, 5, 6].map(id => ({ id, source: { type: "chest", id: id <= 2 ? 1 : 2 }, sink: { type: "machine", id: 1 }, stack_size: 16, filters: [itemRef("iron-ore")] })),
         belts: [],
-        chests: [{ type: "car", id: 1 }, { type: "infinity-chest", id: 2, item_filter: [{ item_name: "iron-ore", request_count: 1000 }] }],
+        chests: [{ type: "car", id: 1 }, { type: "infinity-chest", id: 2, item_filter: [{ item_name: itemRef("iron-ore"), request_count: 1000 }] }],
     } as unknown as Config;
 
     test("an inserter from the car is the config's inserter from the car, filters or not", () => {
@@ -178,7 +179,7 @@ describe("matching an inserter whose belt holds more or fewer items than the con
     const configWithBelt = (items: string[]) => ({
         ...config,
         inserters: [{ id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16 }],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: items.map(ingredient => ({ ingredient, stack_size: 4 })) }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: items.map(name => ({ ingredient: itemRef(name), stack_size: 4 })) }],
     }) as unknown as Config;
 
     test("a belt read before its by-product reached it is the config's belt that carries it", () => {

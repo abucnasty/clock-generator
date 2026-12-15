@@ -4,7 +4,7 @@ import { containerMechanicCases, containerProbeInput, historicalSilo } from "../
 import { askCorePart } from "./core-part";
 
 describe.each([
-    ["silo-sink-normal", "processing-unit into a rocket silo's input slots"],
+    ["silo-sink-normal", "Item \"Processing unit\" (normal quality) into a rocket silo's input slots"],
     ["silo-source", "a rocket silo's contents"],
     ["drill-into-silo", "a machine or a drill placing into a rocket silo"],
 ])("%s", (name, refusal) => {

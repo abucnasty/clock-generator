@@ -3,8 +3,10 @@ pub(crate) mod output_block;
 pub(crate) mod phase_crossings;
 
 use crate::serialization::OrderedJsonValue;
+use crate::ItemRef;
 use serde::Deserialize;
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 type Res<T> = Result<T, String>;
 
@@ -97,11 +99,11 @@ pub struct RunOptions {
     pub decider_order: Option<String>,
     /// What machines hold when the clock starts (`RunOptions.start_stock`, `setUpTheStart`): by machine id, its `items`, and
     /// its `crafting_progress` and `bonus_progress` where given; every hand is then emptied. Read in a planning run only
-    pub start_stock: Option<OrderedJsonValue>,
-    /// What hands hold when the run starts (`RunOptions.start_hands`): by inserter id, `item_name` and `quantity`
-    pub start_hands: Option<OrderedJsonValue>,
+    pub start_stock: Option<BTreeMap<String, MachineStart>>,
+    /// What hands hold when the run starts (`RunOptions.start_hands`): by inserter id, item and quantity
+    pub start_hands: Option<BTreeMap<String, ItemQuantity>>,
     /// What containers hold when the run starts (`RunOptions.start_containers`): by container id and item
-    pub start_containers: Option<OrderedJsonValue>,
+    pub start_containers: Option<BTreeMap<String, Vec<ItemQuantity>>>,
     /// A timeline of the span (`TimelineRecordingOptions`, recording/timeline.rs `Options`): its window cycle where the run states
     /// none, a warm-up of its settle window cycles where more, or of its settle ticks; recorded where the member
     /// `timeline_recording` is asked too
@@ -109,6 +111,21 @@ pub struct RunOptions {
     /// Pruning is enabled only in a pass that supplies a wait tolerance.
     pub output_swing_wait: Option<u64>,
     pub internal_terminal_swing_count: Option<bool>,
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ItemQuantity {
+    pub item: ItemRef,
+    pub quantity: f64,
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct MachineStart {
+    pub items: Vec<ItemQuantity>,
+    pub crafting_progress: Option<f64>,
+    pub bonus_progress: Option<f64>,
 }
 
 /// `go_on_at` on the wire: the window cycles at whose ends the run is asked (`window_cycles`, as TypeScript's), and

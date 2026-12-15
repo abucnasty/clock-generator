@@ -19,7 +19,7 @@ interface StaleCopyDialogProps {
  * Cancel is focused, so Enter copies nothing.
  */
 export function StaleCopyDialog({ open, generatedFor, changes, onCancel, onConfirm }: StaleCopyDialogProps) {
-    const { recipeLabel } = useGameNames();
-    return <AppDialog open={open} onClose={onCancel} maxWidth="xs" title="Copy the old clock?" description={staleCopyMessage(generatedFor, changes, { recipeLabel })}
+    const { itemLabel } = useGameNames();
+    return <AppDialog open={open} onClose={onCancel} maxWidth="xs" title="Copy the old clock?" description={staleCopyMessage(generatedFor, changes, { itemLabel })}
         cancel="Cancel" focusCancel actions={<Button onClick={onConfirm} variant="outlined" color="warning" startIcon={<Warning />}>Copy old clock</Button>} />;
 }

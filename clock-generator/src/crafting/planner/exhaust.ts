@@ -1,3 +1,6 @@
+import { itemLabel } from "../../data/item-ref";
+import { ItemSet } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import { composedPeriod, exactPeriod } from "../../config/setpoint-rate";
 /**
  * Whether a target that counts an item destroyed gets windows of results (exhaust.ts), by arithmetic over the
@@ -24,7 +27,7 @@ const MAX_DESTROYED_CYCLE_HANDS = 1000;
 
 /** What the cycle of a destroyed target is made of: the machines that destroy it, the hand, and the fewest hands of a cycle */
 export interface DestroyedTargetBasis {
-    readonly item: string;
+    readonly item: ItemRef;
     readonly machines: readonly Machine[];
     readonly hand: number;
     /** Ticks a hand lasts at the target rate of one machine */
@@ -47,7 +50,7 @@ export function destroyedTargetBasisOf(
     const item = target_production_rate.machine_production_rate.item;
     const target = { item, counts: target_production_rate.counts };
     const machines = targetMachinesOf(target, entity_registry);
-    assert(machines.length > 0, `No machine takes ${item} in from outside the build to destroy it`);
+    assert(machines.length > 0, `No machine takes ${itemLabel(item)} in from outside the build to destroy it`);
     const hand = handSizeFor(targetInsertersOf(machines[0], target, entity_registry)[0], item);
     const rate = target_production_rate.machine_production_rate.amount_per_tick;
     const exact = target_production_rate.exact_setpoint;
@@ -113,7 +116,7 @@ export function exhaustDecisionOf(
     }
     // the results come too rarely: one window a window cycle for each, on the longest window cycle the containers hold
     assert(forced === undefined || forced % base_hands === 0,
-        `${forced} hands of ${item} each output cycle do not last whole ticks: the enable windows of results that come this rarely need a multiple of ${base_hands}`);
+        `${forced} hands of ${itemLabel(item)} each output cycle do not last whole ticks: the enable windows of results that come this rarely need a multiple of ${base_hands}`);
     const cycles = forced !== undefined ? forced / base_hands : Math.min(...machines.map(machine =>
         exhaustPlan({ machine, registry: entity_registry, cycle_ticks, crafts_per_cycle: crafts_per_cycle(machine), kind: "staggered" }).cycles));
     const plans = machines.map(machine =>
@@ -135,7 +138,7 @@ function wholeHandsFit(
     craftsOf: (machine: Machine) => number,
 ): boolean {
     return machines.every(machine => {
-        const results = new Set(machine.outputs.map(output => output.item_name));
+        const results = new ItemSet(machine.outputs.map(output => output.item_name));
         let cycles = 1;
         for (const planned of transfers.values()) {
             if (Entity.isInserter(planned.entity) && planned.entity.source.entity_id.id === machine.result_target?.id

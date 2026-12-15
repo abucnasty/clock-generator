@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { screen, within } from '@testing-library/react';
-import { EnableControlMode, TargetType, ValueReferenceType } from 'clock-generator/light';
+import { EnableControlMode, itemRef, TargetType, ValueReferenceType } from 'clock-generator/light';
 import { useState, type ComponentProps } from 'react';
 import { expect, it, vi } from 'vitest';
 import { show } from '../test/fixtures';
@@ -60,8 +60,8 @@ it('keeps a cleared rule constant empty while editing and uses zero when left bl
 
 it('steps the template amount and lets Apply report a fractional draft (18)', async () => {
     const onApply = vi.fn();
-    const { user } = show(<QuickTemplateSelect sourceType={TargetType.MACHINE} sinkType={TargetType.CHEST} movedItems={['iron-plate']}
-        availableItems={['iron-plate']} idPrefix="rule" ruleSet={createDefaultRuleSet()} latchEnabled={false} onApply={onApply} />);
+    const { user } = show(<QuickTemplateSelect sourceType={TargetType.MACHINE} sinkType={TargetType.CHEST} movedItems={[itemRef('iron-plate')]}
+        availableItems={[itemRef('iron-plate')]} idPrefix="rule" ruleSet={createDefaultRuleSet()} latchEnabled={false} onApply={onApply} />);
     await user.click(screen.getByRole('combobox'));
     await user.click(screen.getByRole('option', { name: /^Latched output drain/ }));
     const input = screen.getByLabelText<HTMLInputElement>('Switch on at (items)');

@@ -1,3 +1,4 @@
+import type { ItemRef } from "../../data/item-ref";
 import { EnergyTrait } from "./energy";
 import { HandTrait } from "./hand";
 import { InputLimitsTrait } from "./input-limits";
@@ -33,7 +34,7 @@ export interface TraitTypes {
 }
 
 /** A figure that has one row: a number, a string, a boolean, a ratio or a list of numbers or strings */
-type Leaf = string | number | boolean | Ratio | readonly (string | number)[];
+type Leaf = string | number | boolean | Ratio | ItemRef | readonly (string | number | ItemRef)[];
 
 /**
  * The paths of a trait's figures, "trait.field.subfield": a list of objects counts as one of its elements, a nullable

@@ -1,11 +1,23 @@
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { describe, expect, it } from 'vitest';
 import { FactorioDataService } from 'clock-generator/browser';
-import { effectiveInserterStackSize, inserterTimingLabels } from './inserterMetadata';
+import { beltGeometryEditProblem, effectiveInserterStackSize, inserterTimingLabels } from './inserterMetadata';
+import type { BeltFormData } from './configForm/formData';
 
 FactorioDataService.initialize(JSON.parse(factorioData));
 
 describe('inserter metadata and Automatic stack size', () => {
+    it('allows a belt with imported drops to keep equivalent lane items', () => {
+        const belt = {
+            id: 1, type: 'turbo-transport-belt', lanes: [
+                { ingredient: { name: 'iron-plate', quality: 'uncommon' }, stack_size: 4 },
+                { ingredient: null, stack_size: 4 },
+            ],
+        } as unknown as BeltFormData;
+        const inserters = [{ sink: { type: 'belt' as const, id: 1, drop: { position: 3 } } }];
+        expect(beltGeometryEditProblem(inserters, belt, { lanes: structuredClone(belt.lanes) })).toBeNull();
+    });
+
     it('matches the engine hand capacity for each inserter prototype', () => {
         for (const prototype of ['stack-inserter', 'bulk-inserter', 'fast-inserter', 'long-handed-inserter', 'inserter']) {
             const spec = FactorioDataService.findInserterOrThrow(prototype);

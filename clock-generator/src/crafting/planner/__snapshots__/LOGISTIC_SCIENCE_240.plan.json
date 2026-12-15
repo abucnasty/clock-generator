@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "LOGISTIC_SCIENCE_240",
   "target": {
-    "item": "logistic-science-pack",
+    "item": {
+      "name": "logistic-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 240,
@@ -11,11 +14,11 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "belt:2/lane:1#transport-belt",
+      "vertex": "belt:2/lane:1#3",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:2/lane:2#inserter",
+      "vertex": "belt:2/lane:2#1",
       "kind": "nothing-drops-on"
     }
   ],
@@ -24,12 +27,12 @@
       "key": "group:1",
       "members": [
         "machine:1",
-        "belt:1/lane:1#logistic-science-pack"
+        "belt:1/lane:1#2"
       ],
       "edges": [
-        "inserter:1/inserter",
-        "inserter:1/transport-belt",
-        "inserter:2/logistic-science-pack"
+        "inserter:1/1",
+        "inserter:1/2",
+        "inserter:2/1"
       ],
       "window_cycles": [
         {"swings":4,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":176,"denominator":1},"cycles":1,"window_cycle_ticks":176,"kept":true},

@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "ELECTROMAGNETIC_SCIENCE_330",
   "target": {
-    "item": "electromagnetic-science-pack",
+    "item": {
+      "name": "electromagnetic-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 30,
@@ -11,11 +14,11 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "belt:1/lane:1#accumulator",
+      "vertex": "belt:1/lane:1#1",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:1/lane:2#supercapacitor",
+      "vertex": "belt:1/lane:2#3",
       "kind": "nothing-drops-on"
     }
   ],
@@ -26,10 +29,10 @@
         "machine:1"
       ],
       "edges": [
-        "inserter:1/supercapacitor",
-        "inserter:1/accumulator",
-        "inserter:2/electromagnetic-science-pack",
-        "inserter:3/electromagnetic-science-pack"
+        "inserter:1/1",
+        "inserter:1/2",
+        "inserter:2/1",
+        "inserter:3/1"
       ],
       "window_cycles": [
         {"swings":5,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":160,"denominator":1},"cycles":22,"window_cycle_ticks":3520,"kept":true},

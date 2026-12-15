@@ -1,3 +1,4 @@
+import { type ItemRef } from "../data/item-ref";
 /**
  * The plan of a build (planBuild, crafting/planner/plan-build.ts): what the planner decides by arithmetic before any
  * simulation, from the planner facts, the planner graph and the feasibility pass, each decision with the terms it was
@@ -140,7 +141,7 @@ export interface PlanComposition {
         /** The cycles of each group's window cycle at the main count */
         readonly group_cycles: readonly { readonly group: string; readonly cycles: number }[];
         /** Items whose hands are left out of the lcm: the config's, and results carried from one window to the next */
-        readonly ignored_items: readonly string[];
+        readonly ignored_items: readonly ItemRef[];
         /** The lcm of the cycles of every hand a cycle of the build, the groups' among them */
         readonly computed_lcm: number;
         /** The config's own lcm (`overrides.lcm`) */
@@ -152,7 +153,7 @@ export interface PlanComposition {
 
 /** The arithmetic of a destroyed target's decision (planner/exhaust.ts) */
 export interface ExhaustTerms {
-    readonly item: string;
+    readonly item: ItemRef;
     /** The machines that destroy it, by number */
     readonly machines: readonly number[];
     readonly hand: number;

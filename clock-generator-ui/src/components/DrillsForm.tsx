@@ -20,7 +20,6 @@ import { HelpCommand } from './HelpButton';
 import { PanelSection } from './Panel';
 import { ItemPickerField } from './ItemPickerField';
 import { MINED_NO_QUALITY } from '../utils/minedItems';
-import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { SortableList } from './SortableList';
 import { entityLabel, nameInSentence, settingsSlotId } from '../utils/entityLabel';
 import { BUTTON_NAMES, SELECT_NAMES } from '../utils/a11yLabels';
@@ -73,8 +72,8 @@ function DrillRow({ drill, index, count, minedItemNames, build, getRecipeInfo, o
             <EntityRowTop dragHandle={dragHandle} stackBelow={600} actions={<EntityRowActions kind="drill" id={drill.id} label={label}
                 index={index} count={count} onReorder={onReorder} onDuplicate={onDuplicate} onDelete={onRemove} />}>
                 <Box data-row-first="">
-                    <ItemPickerField sx={{ minWidth: 0, width: '100%' }} value={refOfKey(drill.mined_item_name)}
-                        onChange={value => { if (value) onUpdate(index, { mined_item_name: keyOfRef(value) }); }} clearable={false} noQuality={MINED_NO_QUALITY}
+                    <ItemPickerField sx={{ minWidth: 0, width: '100%' }} value={drill.mined_item_name}
+                        onChange={value => { if (value) onUpdate(index, { mined_item_name: value }); }} clearable={false} noQuality={MINED_NO_QUALITY}
                         options={minedItemNames} label="Mined Resource" inputAriaLabel={`Mined Resource, ${label}`} />
                 </Box>
             </EntityRowTop>
@@ -92,7 +91,7 @@ function DrillRow({ drill, index, count, minedItemNames, build, getRecipeInfo, o
                     fallbackItems={drill.mined_item_name ? [drill.mined_item_name] : []} loading={outputTransfersLoading} /> },
                 { label: 'Machine Facts', content: <Box>
                     <Typography variant="body2">Drill type: {itemLabel(drill.type)}</Typography>
-                    <Typography variant="body2">Mined resource: {itemLabel(drill.mined_item_name) || 'Not selected'}</Typography>
+                    <Typography variant="body2">Mined resource: {drill.mined_item_name === null ? 'Not selected' : itemLabel(drill.mined_item_name)}</Typography>
                     <Typography variant="body2">Mining speed bonus: {formatNumberText(speedBonusPercent(drill.speed_bonus))}%</Typography>
                     <Typography variant="body2">Productivity: {formatNumberText(drill.productivity)}%</Typography>
                 </Box> },

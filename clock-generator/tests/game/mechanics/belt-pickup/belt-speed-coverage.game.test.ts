@@ -36,11 +36,11 @@ for (const speed of CLOCK_TEST_SPEEDS) for (const geometry of ["straight-belt", 
                 input.source.pickup_length = length;
                 input.source.pickup_layout = geometry === "straight-belt" ? "side-straight" : geometry === "underground-entrance" ? "side-entrance" : "side-exit";
                 const wanted = ingredient === "same-item" ? "accumulator" : ingredient;
-                input.filters = [wanted];
+                input.filters = [{ name: wanted, quality: "normal" }];
                 let blueprint = fs.readFileSync(path.join(fixture, `${geometry}.scaffold`), "utf8");
                 if (ingredient === "same-item") {
                     blueprint = useAccumulatorsOnBothLanes(blueprint);
-                    config.belts.find(b => b.id === input.source.id)!.lanes.forEach(lane => {lane.ingredient = wanted;});
+                    config.belts.find(b => b.id === input.source.id)!.lanes.forEach(lane => {lane.ingredient = { name: wanted, quality: "normal" };});
                 }
                 if (backed) blueprint = makeInputBeltBackedUp(blueprint);
                 blueprint = ordinaryAtSpeed(blueprint, speed);

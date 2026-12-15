@@ -35,9 +35,10 @@ export function assertPickupClockHardware(recording: Recording, config: Config, 
     }
     const expectedBelt = config.belts.find(belt => belt.id === expectedInput.source.id)!;
     const inputBelt = recording.config.belts.find(belt => belt.id === input[0].source.id);
-    expect(inputBelt).toMatchObject({type: expectedBelt.type, lanes: expectedBelt.lanes});
+    expect(inputBelt).toMatchObject({type: expectedBelt.type,
+        lanes: expectedBelt.lanes.map(lane => ({...lane, ingredient: lane.ingredient?.name ?? ""}))});
     const heldItems = output[0].samples.held_item.map(([, item]) => item).filter(Boolean);
-    expect(heldItems.every(item => item === config.setpoint.item)).toBe(true);
+    expect(heldItems.every(item => item === config.setpoint.item.name)).toBe(true);
     if (expectedOutput.sink.type === "belt") {
         const outputBelt = config.belts.find(belt => belt.id === expectedOutput.sink.id)!;
         expect(output[0].drop_lane).toEqual({index: 1, length: 1});
@@ -47,9 +48,9 @@ export function assertPickupClockHardware(recording: Recording, config: Config, 
         // Empty output belts are omitted by Sidecar; their sink id falls back to 1 and can alias the input.
         // Sidecar reports lane ends for pickup belts. An output-only belt reports the items and stack sizes.
         const nativeOutput = recording.config.belts.find(belt => belt.id === output[0].sink.id
-            && belt.lanes.some(lane => lane.ingredient === config.setpoint.item));
+            && belt.lanes.some(lane => lane.ingredient === config.setpoint.item.name));
         if (nativeOutput) {
-            const lanes = outputBelt.lanes.map(({ingredient, stack_size}) => ({ingredient, stack_size}));
+            const lanes = outputBelt.lanes.map(({ingredient, stack_size}) => ({ingredient: ingredient?.name ?? "", stack_size}));
             expect(nativeOutput).toMatchObject({type: outputBelt.type, lanes});
         }
     }

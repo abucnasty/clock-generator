@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from "clock-generator/light";
 import { act, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
@@ -50,10 +51,10 @@ const savedAllResearch = {
 
 /** The iron build pasted as a blueprint with No research, as the paste writes it into a new build */
 function pastedIron(research: Parameters<typeof importBlueprint>[1]['research'] = { profile: 'No research', template: 'no-research', bonuses: none }): ConfigFormData {
-    return pastedBuild(ironScaffold, research, { 'drill-ore:1': 'iron-ore' });
+    return pastedBuild(ironScaffold, research, { 'drill-ore:1': fixtureItem("iron-ore") });
 }
 
-function pastedBuild(scaffold: string, research: Parameters<typeof importBlueprint>[1]['research'], answers: Record<string, string>): ConfigFormData {
+function pastedBuild(scaffold: string, research: Parameters<typeof importBlueprint>[1]['research'], answers: Parameters<typeof importBlueprint>[1]['answers']): ConfigFormData {
     const outcome = importBlueprint(scaffold.trim(), { research, answers }, data);
     if (outcome.kind !== 'build') throw new Error('no build');
     // with the defaults of the schema, as the worker gives them
@@ -66,9 +67,9 @@ function pastedBuild(scaffold: string, research: Parameters<typeof importBluepri
 }
 
 function pastedStone(research: Parameters<typeof importBlueprint>[1]['research'] = savedAllResearch): ConfigFormData {
-    const form = pastedBuild(stoneScaffold, research, { 'drill-ore:3': 'stone' });
+    const form = pastedBuild(stoneScaffold, research, { 'drill-ore:3': fixtureItem("stone") });
     expect(form.drills?.configs[0].target.type).toBe('machine');
-    return { ...form, setpoint: { item: 'stone-brick', items_per_second: 2, copies: 1 } };
+    return { ...form, setpoint: { item: fixtureItem("stone-brick"), items_per_second: 2, copies: 1 } };
 }
 
 /** A storage that keeps what is written to it, for a profile store in a test */

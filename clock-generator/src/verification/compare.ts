@@ -133,7 +133,7 @@ function compareFuel(recorded: RecordedMachine, config_id: number, config: Confi
     if (!slot || !consumption) return null;
 
     const fuel_value_mj = slot.fuel.fuel_value_mj;
-    const slot_counts = recorded.samples.fuel?.[slot.fuel.item_name];
+    const slot_counts = recorded.samples.fuel?.[slot.fuel.item_name.name];
     const burning = recorded.samples.burning_remaining;
     const statuses = expandChangeList(recorded.samples.status, sample_count, "none");
     const working_ticks = statuses.filter(status => status === "working").length;
@@ -151,7 +151,7 @@ function compareFuel(recorded: RecordedMachine, config_id: number, config: Confi
     return {
         config_id,
         recorded_id: recorded.id,
-        fuel_item: slot.fuel.item_name,
+        fuel_item: slot.fuel.item_name.name,
         working_ticks,
         consumed_mj,
         expected_mj,

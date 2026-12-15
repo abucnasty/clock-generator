@@ -1,4 +1,9 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.12.2
+Date: 2026-12-15
+  Changes:
+    - The export writes item names and qualities together and lists skipped wildcard and comparator filters in filter_warnings
+---------------------------------------------------------------------------------------------------
 Version: 0.12.1
 Date: 2026-12-14
   Changes:

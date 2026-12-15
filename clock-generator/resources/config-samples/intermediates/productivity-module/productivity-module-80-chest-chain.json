@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "productivity-module",
+    "item": { "name": "productivity-module", "quality": "normal" },
     "items_per_second": 80,
     "copies": 6
   },
@@ -148,7 +148,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "coal"
+        { "name": "coal", "quality": "normal" }
       ],
       "position": {
         "x": -681.5,
@@ -170,7 +170,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "productivity-module"
+        { "name": "productivity-module", "quality": "normal" }
       ],
       "position": {
         "x": -667.5,
@@ -192,7 +192,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "copper-cable"
+        { "name": "copper-cable", "quality": "normal" }
       ],
       "position": {
         "x": -680.5,
@@ -214,7 +214,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "plastic-bar"
+        { "name": "plastic-bar", "quality": "normal" }
       ],
       "position": {
         "x": -680.5,
@@ -236,7 +236,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "copper-cable"
+        { "name": "copper-cable", "quality": "normal" }
       ],
       "position": {
         "x": -678.5,
@@ -258,7 +258,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "plastic-bar"
+        { "name": "plastic-bar", "quality": "normal" }
       ],
       "position": {
         "x": -678.5,
@@ -280,7 +280,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "advanced-circuit"
+        { "name": "advanced-circuit", "quality": "normal" }
       ],
       "position": {
         "x": -673.5,
@@ -302,7 +302,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "advanced-circuit"
+        { "name": "advanced-circuit", "quality": "normal" }
       ],
       "position": {
         "x": -671.5,
@@ -324,7 +324,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "electronic-circuit"
+        { "name": "electronic-circuit", "quality": "normal" }
       ],
       "position": {
         "x": -674.5,
@@ -346,7 +346,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "electronic-circuit"
+        { "name": "electronic-circuit", "quality": "normal" }
       ],
       "position": {
         "x": -669.5,
@@ -368,7 +368,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "iron-plate"
+        { "name": "iron-plate", "quality": "normal" }
       ],
       "position": {
         "x": -676.5,
@@ -390,7 +390,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "copper-cable"
+        { "name": "copper-cable", "quality": "normal" }
       ],
       "position": {
         "x": -674.5,
@@ -412,7 +412,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "copper-cable"
+        { "name": "copper-cable", "quality": "normal" }
       ],
       "position": {
         "x": -670.5,
@@ -434,7 +434,7 @@
       "quality": "legendary",
       "stack_size": 16,
       "filters": [
-        "iron-plate"
+        { "name": "iron-plate", "quality": "normal" }
       ],
       "position": {
         "x": -668.5,
@@ -451,7 +451,7 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "coal",
+          "ingredient": { "name": "coal", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -459,7 +459,7 @@
           "sharing": "per_copy"
         },
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 4
         }
       ]
@@ -469,11 +469,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "productivity-module",
+          "ingredient": { "name": "productivity-module", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 4
         }
       ]
@@ -484,7 +484,7 @@
       "type": "buffer-chest",
       "id": 1,
       "storage_size": 1,
-      "item_filter": "copper-cable",
+      "item_filter": { "name": "copper-cable", "quality": "normal" },
       "prototype": "steel-chest",
       "position": {
         "x": -679.5,
@@ -495,7 +495,7 @@
       "type": "buffer-chest",
       "id": 2,
       "storage_size": 1,
-      "item_filter": "plastic-bar",
+      "item_filter": { "name": "plastic-bar", "quality": "normal" },
       "prototype": "steel-chest",
       "position": {
         "x": -679.5,
@@ -506,7 +506,7 @@
       "type": "buffer-chest",
       "id": 3,
       "storage_size": 1,
-      "item_filter": "advanced-circuit",
+      "item_filter": { "name": "advanced-circuit", "quality": "normal" },
       "prototype": "steel-chest",
       "position": {
         "x": -672.5,

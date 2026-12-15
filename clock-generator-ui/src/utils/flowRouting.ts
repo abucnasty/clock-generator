@@ -1,5 +1,5 @@
 import { Position, type Edge, type Node } from '@xyflow/react';
-import { outputLabelLayout, type FlowOutputItem } from './flowLabelLayout';
+import { outputLabelLayout } from './flowLabelLayout';
 
 export interface FlowPoint { x: number; y: number }
 export interface FlowPort { id: string; type: 'source' | 'target'; position: Position; fraction: number }
@@ -194,10 +194,12 @@ export function routeFlowEdges(nodes: Node[], edges: Edge[], measurements: FlowM
         const candidates = route.points.slice(1).flatMap((b, i) => [0.5, 0.25, 0.75].map(t => ({ x: route.points[i].x + (b.x - route.points[i].x) * t, y: route.points[i].y + (b.y - route.points[i].y) * t })));
         const edge = edges.find(edge => edge.id === id)!;
         const inserter = [byId.get(edge.source), byId.get(edge.target)].find(node => node?.type === 'inserterNode');
-        const items = inserter?.data.filterIcons as string[] | undefined;
-        const outputItems = edge.data?.outputItems as FlowOutputItem[] | undefined;
-        const card = outputItems?.length ? outputLabelLayout(outputItems) : null;
-        const height = card?.height ?? 24 * Math.max(1, Math.min(3, items?.length ?? 1));
+        const icons = inserter?.data.filterIcons;
+        const outputItems = edge.data?.outputItems;
+        const outputLabels = Array.isArray(outputItems) ? outputItems.flatMap((item: unknown) =>
+            item !== null && typeof item === 'object' && 'label' in item && typeof item.label === 'string' ? [{ label: item.label }] : []) : [];
+        const card = outputLabels.length ? outputLabelLayout(outputLabels) : null;
+        const height = card?.height ?? 24 * Math.max(1, Math.min(3, Array.isArray(icons) ? icons.length : 1));
         const labelWidth = card?.width ?? 86;
         let placed = false;
         placement: for (const distance of [0, 28, 56, 84, 112, 168, 224]) {

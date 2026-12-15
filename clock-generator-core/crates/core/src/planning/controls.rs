@@ -294,9 +294,10 @@ fn from_belt_to_machine(f: &Factory, a: &PlanInserter, t: &Transfer, mi: usize, 
         return Ok(tree.push(Node::Fixed(true)));
     }
     let (_, lanes) = f.b.belt_lanes.iter().find(|(belt, _)| *belt == a.source).ok_or(format!("{}: its belt {} is not in the build", a.key, a.source))?;
-    let mut items: Vec<&str> = Vec::new();
+    let mut items = Vec::new();
     for (item, _) in lanes {
-        if !item.is_empty() && !items.contains(&item.as_str()) && a.items.iter().any(|i| i == item) {
+        let Some(item) = item else { continue };
+        if !items.contains(&item) && a.items.contains(item) {
             items.push(item);
         }
     }
@@ -306,12 +307,12 @@ fn from_belt_to_machine(f: &Factory, a: &PlanInserter, t: &Transfer, mi: usize, 
     let mut refills = Vec::new();
     for name in items {
         let Some(k) = m.ingredients.iter().position(|(i, _)| i == name) else {
-            if only_fuel(m).is_some_and(|fuel| fuel.item == name) {
+            if only_fuel(m).is_some_and(|fuel| &fuel.item == name) {
                 return Err(fuel_input_refused(a, m, "a belt refill"));
             }
-            return Err(format!("{}: a belt-fed item {name} that is no ingredient of {} (getInsertableInputOrThrow)", a.key, m.key));
+            return Err(format!("{}: belt-fed {} is no ingredient of {} (getInsertableInputOrThrow)", a.key, crate::export::item_label_in_error(&serde_json::Value::Null, name), m.key));
         };
-        let item = f.world.items.iter().position(|i| i == name).ok_or(format!("{name}: not an item of the World"))?;
+        let item = f.world.items.iter().position(|i| i == name).ok_or(format!("{}: not an item of the World", crate::export::item_label_in_error(&serde_json::Value::Null, name)))?;
         let min = m.ingredients[k].1;
         let rate = consumption_per_tick(m, min)?;
         let planned = t.items.iter().find(|(i, _)| i == name).map_or(f64::INFINITY, |(_, x)| x.numerator());
@@ -367,10 +368,10 @@ fn from_machine_to_machine(f: &Factory, a: &PlanInserter, (si, sm): (usize, &Pla
     let item = f.world.machines[si].output_item.ok_or("no item product")?;
     let hand = a.hand_for(name);
     let Some(k) = m.ingredients.iter().position(|(i, _)| i == name) else {
-        if only_fuel(m).is_some_and(|fuel| fuel.item == name) {
+        if only_fuel(m).is_some_and(|fuel| &fuel.item == name) {
             return Err(fuel_input_refused(a, m, "a machine-to-machine latch"));
         }
-        return Err(format!("{}: a machine-to-machine input of {name}, no ingredient of {} (getInsertableInputOrThrow)", a.key, m.key));
+        return Err(format!("{}: a machine-to-machine input of {}, no ingredient of {} (getInsertableInputOrThrow)", a.key, crate::export::item_label_in_error(&serde_json::Value::Null, name), m.key));
     };
     let kind = if f.world.machines[mi].self_ingredients.contains(&item) { InvKind::SelfIngredients } else { InvKind::Inventory };
     let (min, limit) = (m.ingredients[k].1, m.limits[k]);
@@ -558,7 +559,7 @@ fn drill_control_of(f: &Factory, d: usize, pd: &PlanDrill, tree: &mut Tree) -> R
     // getInsertableInputOrThrow: an ingredient of its recipe (a fuel-only item, which `quantityPutInOf` reads in the fuel
     // slot, is refused)
     let Some(k) = m.ingredients.iter().position(|(i, _)| *i == pd.item) else {
-        return Err(format!("{}: a planner control of a drill whose item {} is no ingredient of {key}", pd.key, pd.item));
+        return Err(format!("{}: a planner control of a drill whose item {} is no ingredient of {key}", pd.key, crate::export::item_label_in_error(&serde_json::Value::Null, &pd.item)));
     };
     let item = wd.item;
     let min = m.ingredients[k].1;
@@ -616,7 +617,7 @@ fn feeds_a_late_output_hand_on_its_latch(f: &Factory, t: &Transfer, m: &PlanMach
     let (name, count) = &t.items[0];
     let Some(k) = m.ingredients.iter().position(|(i, _)| i == name) else {
         if let Some(fuel) = only_fuel(m).filter(|fuel| fuel.item == *name) {
-            return Err(format!("{}: the late output hand's check of {}, the fuel of {}, a burner (its fuel slot's limit, not ported)", t.entity, fuel.item, m.key));
+            return Err(format!("{}: the late output hand's check of {}, the fuel of {}, a burner (its fuel slot's limit, not ported)", t.entity, crate::export::item_label_in_error(&serde_json::Value::Null, &fuel.item), m.key));
         }
         return Ok(false);
     };

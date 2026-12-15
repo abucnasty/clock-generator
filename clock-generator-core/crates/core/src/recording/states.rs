@@ -119,6 +119,7 @@ impl Reason {
 #[serde(untagged)]
 pub enum Arg {
     Text(String),
+    Item(crate::ItemRef),
     Number(#[serde(serialize_with = "crate::serialization::json_numbers::serialize_number")] f64),
 }
 
@@ -131,9 +132,9 @@ pub struct Named {
 }
 
 /// The template and arguments of a reason (hand.ts 256-290, crafting.ts 14-19 and 154, yield.ts 320-337)
-pub fn named(r: &Reason, items: &[String], labels: &Labels) -> Named {
+pub fn named(r: &Reason, items: &[crate::ItemRef], labels: &Labels) -> Named {
     use Reason::*;
-    let t = |i: Item| Arg::Text(items[i].clone());
+    let t = |i: Item| Arg::Item(items[i].clone());
     let n = Arg::Number;
     let (code, template, args) = match *r {
         InserterDisabled => ("INSERTER_DISABLED", "inserter disabled", vec![]),
@@ -372,7 +373,7 @@ impl States {
 
     /// `seal` and `toPortable`: the listed entities, machines first then inserters, each by id (as bytes: ids of one kind
     /// differ in digits, where `localeCompare` and bytes agree), the reasons renumbered in the order the columns meet them
-    pub fn seal(&self, labels: &Labels, items: &[String], total_duration_ticks: f64) -> Result<Sealed, String> {
+    pub fn seal(&self, labels: &Labels, items: &[crate::ItemRef], total_duration_ticks: f64) -> Result<Sealed, String> {
         if let Some((k, tick, from, to)) = self.unexplained {
             let name = |phase: u8| STATUS_NAMES[inserter_status_code(phase) as usize];
             return Err(format!(

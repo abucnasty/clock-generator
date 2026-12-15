@@ -146,8 +146,8 @@ describe("generateClockForConfig", () => {
             }
         }
         const output_lanes = config.belts[0]!.lanes;
-        output_lanes[0]!.ingredient = "processing-unit";
-        output_lanes[1]!.ingredient = "flying-robot-frame";
+        output_lanes[0]!.ingredient = { name: "processing-unit", quality: "normal" };
+        output_lanes[1]!.ingredient = { name: "flying-robot-frame", quality: "normal" };
 
         // the clock alternatives of the config, generated once for the describes below, which only read them: with
         // the searches, which batched swings being stable would leave out
@@ -212,9 +212,9 @@ describe("generateClockForConfig", () => {
 
             it("lists every ingredient's insertion limit and hands per period", () => {
                 expect(insight("planned-belt-slack", "insertion-limits")?.table?.rows).toEqual([
-                    ["assembling machine 3 that makes flying robot frame", "steel-plate", "1", "6", "inserter that takes steel plate and electric engine unit", "16", "1"],
-                    ["assembling machine 3 that makes flying robot frame", "electric-engine-unit", "1", "6", "inserter that takes steel plate and electric engine unit", "16", "1"],
-                    ["assembling machine 3 that makes flying robot frame", "electronic-circuit", "3", "18", "inserter that takes electronic circuit and battery", "16", "3"],
+                    ["assembling machine 3 that makes flying robot frame", "steel plate", "1", "6", "inserter that takes steel plate and electric engine unit", "16", "1"],
+                    ["assembling machine 3 that makes flying robot frame", "electric engine unit", "1", "6", "inserter that takes steel plate and electric engine unit", "16", "1"],
+                    ["assembling machine 3 that makes flying robot frame", "electronic circuit", "3", "18", "inserter that takes electronic circuit and battery", "16", "3"],
                     ["assembling machine 3 that makes flying robot frame", "battery", "2", "12", "inserter that takes electronic circuit and battery", "16", "2"],
                 ]);
                 expect(insight("planned-belt-slack", "insertion-limits")?.what).toContain("takes electronic circuit only while it holds fewer than 18");
@@ -305,8 +305,8 @@ describe("generateClockForConfig", () => {
                     // the round's last planned tick moved from 184 to 181: belt windows close before their last return swing
                     planned_ticks: { start: 145, end: 181 },
                     moved: [
-                        { entity_id: EntityId.forInserter(1), item_names: ["flying-robot-frame"] },
-                        { entity_id: EntityId.forInserter(3), item_names: ["battery", "electronic-circuit"] },
+                        { entity_id: EntityId.forInserter(1), item_names: [{ name: "flying-robot-frame", quality: "normal" }] },
+                        { entity_id: EntityId.forInserter(3), item_names: [{ name: "battery", quality: "normal" }, { name: "electronic-circuit", quality: "normal" }] },
                     ],
                 });
                 expect(shifted.description).toContain("The swings planned in clock ticks 145–181 (the inserter that drops flying robot frame; "

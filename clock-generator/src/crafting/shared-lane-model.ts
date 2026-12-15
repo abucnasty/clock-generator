@@ -1,3 +1,5 @@
+import { sameItem } from "../data/item-ref";
+import { type ItemRef } from "../data/item-ref";
 import { type WindowCycle } from "../common/subtick-window-cycle";
 import assert from "../common/assert";
 import { configuredPickupLaneLength } from "../common/belt-pickup-layout";
@@ -23,7 +25,7 @@ import { dropSpotLaneOf } from "../entities/inserter/inserter";
 /** A hand that an inserter put down, at the tick it did */
 export interface HandDropped {
     readonly tick: number;
-    readonly item: ItemName;
+    readonly item: ItemName | null;
     readonly items: number;
 }
 
@@ -140,9 +142,9 @@ function copyWidthTiles(config: Config): number {
 }
 
 /** Whether an inserter that takes from a belt takes the lane's item, by its filters */
-function takesItem(inserter: Config["inserters"][number], item: string): boolean {
+function takesItem(inserter: Config["inserters"][number], item: ItemRef): boolean {
     return inserter.filters === undefined || inserter.filters.length === 0
-        || (inserter.filter_mode === "blacklist" ? !inserter.filters.includes(item) : inserter.filters.includes(item));
+        || (inserter.filter_mode === "blacklist" ? !inserter.filters.some(entry => sameItem(entry, item)) : inserter.filters.some(entry => sameItem(entry, item)));
 }
 
 /**
@@ -213,7 +215,7 @@ export function sharedLaneLayoutOf(config: Config, lanes: readonly LaidOutLane[]
     const laid = lanes.flatMap(({ belt_id, lane, flow, shared }) => {
         const belt = config.belts.find(it => it.id === belt_id);
         const item = belt?.lanes[lane - 1]?.ingredient;
-        if (belt === undefined || item === undefined || item === "") return [];
+        if (belt === undefined || item === undefined || item === null) return [];
         const along = (position: { x: number; y: number }) => alongFlow(position, flow);
         const of_lane = config.inserters.flatMap((inserter, index) => inserter.source.type === "belt" && inserter.source.id === belt_id && takesItem(inserter, item)
             ? [{ inserter, index }] : []);
@@ -294,7 +296,7 @@ export function lineEndsOf(row: LaneRow, entrances: readonly number[] | undefine
 /** The per-copy takes, stops, hand movements and output belt from one run on all the shared lanes. */
 export function runOnSharedLanes(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle,
     layout: SharedLaneLayout, window_cycles: number, logger: Logger,
-    ends?: { item: string; inserter_ids: ReadonlySet<number> } | null): ReturnType<typeof copiesTakesRun> {
+    ends?: { item: ItemRef; inserter_ids: ReadonlySet<number> } | null): ReturnType<typeof copiesTakesRun> {
     const input = copiesSpanSeamInput(config, windows, window_cycle, layout, window_cycles, logger);
     return copiesTakesRun(ends === undefined ? input : { ...input, layout: { ...layout,
         record_ends: ends === null ? null : [ends.item, [...ends.inserter_ids]] } });

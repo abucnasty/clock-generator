@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "electronic-circuit",
+    "item": { "name": "electronic-circuit", "quality": "normal" },
     "items_per_second": 2,
     "copies": 1
   },
@@ -20,14 +20,14 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "iron-plate",
+          "ingredient": { "name": "iron-plate", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "copper-cable",
+          "ingredient": { "name": "copper-cable", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -40,14 +40,14 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 1,
           "lane_end": {
             "kind": "infinite"
           }
         },
         {
-          "ingredient": "electronic-circuit",
+          "ingredient": { "name": "electronic-circuit", "quality": "normal" },
           "stack_size": 1,
           "lane_end": {
             "kind": "infinite"
@@ -74,7 +74,7 @@
       "quality": "legendary",
       "stack_size": 4,
       "filters": [
-        "iron-plate"
+        { "name": "iron-plate", "quality": "normal" }
       ]
     },
     {
@@ -94,7 +94,7 @@
       "quality": "legendary",
       "stack_size": 4,
       "filters": [
-        "copper-cable"
+        { "name": "copper-cable", "quality": "normal" }
       ]
     },
     {
@@ -116,7 +116,7 @@
       "quality": "legendary",
       "stack_size": 4,
       "filters": [
-        "electronic-circuit"
+        { "name": "electronic-circuit", "quality": "normal" }
       ]
     }
   ]

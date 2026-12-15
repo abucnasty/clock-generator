@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { LOOP_WINDOW_CHECK_TICKS, rankingWindowCount, anyFeederCarriesFuel, hasPlannedWindowsNotHands } from "./generate-blueprint";
 import type { Inserter } from "../entities";
+import { ItemSet, itemRef } from "../data/item-ref";
 
 // the rules of the windows of the inserters out of a loop (agricultural science, agricultural-science-loop-windows.generation.test.ts),
 // as they are, with no build generated
@@ -14,7 +15,7 @@ describe("loop windows", () => {
             entity_id: { id: `inserter:${id}` },
             source: { entity_id: { id: source, type: source.split(":")[0] } },
             sink: { entity_id: { id: sink, type: sink.split(":")[0] } },
-            filtered_items: new Set(filtered),
+            filtered_items: new ItemSet(filtered.map(name => itemRef(name))),
         }) as unknown as Inserter;
 
         it("counts the windows of the inserters out of a loop as they are without their windows when it ranks", () => {
@@ -27,8 +28,8 @@ describe("loop windows", () => {
         it("leaves every inserter out of the loop into a machine alone when any of them can carry its fuel", () => {
             const eggs = inserter(1, "machine:3", "machine:5", ["pentapod-egg"]);
             const nutrients = inserter(2, "machine:3", "machine:5", ["nutrients", "pentapod-egg"]);
-            expect(anyFeederCarriesFuel([eggs], "nutrients")).toBe(false);
-            expect(anyFeederCarriesFuel([eggs, nutrients], "nutrients")).toBe(true);
+            expect(anyFeederCarriesFuel([eggs], { name: "nutrients", quality: "normal" })).toBe(false);
+            expect(anyFeederCarriesFuel([eggs, nutrients], { name: "nutrients", quality: "normal" })).toBe(true);
             expect(anyFeederCarriesFuel([nutrients], undefined)).toBe(false);
         });
 

@@ -81,7 +81,7 @@ function AdvisoryDetail({ advisory, inserters }: { advisory: Advisory; inserters
             const words = ADVISORY_COPY.pickupNotTested;
             return <Box sx={{ display: 'grid', gap: 2 }}>
                 <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
-                    {advisory.pickups.map(pickup => <Typography component="li" variant="body2" key={`${pickup.inserter_id}:${pickup.item}`}>{pickupFact(pickup, itemLabel)}</Typography>)}
+                    {advisory.pickups.map(pickup => <Typography component="li" variant="body2" key={`${pickup.inserter_id}:${pickup.item.name}:${pickup.item.quality}`}>{pickupFact(pickup, itemLabel)}</Typography>)}
                 </Box>
                 <Facts rows={[[ADVISORY_COPY.labels.why, pickupNotTestedWhy(advisory.pickups)], [ADVISORY_COPY.labels.cost, words.cost]]} />
             </Box>;

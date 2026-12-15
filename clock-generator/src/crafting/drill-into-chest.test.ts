@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { itemRef, sameItem, type ItemRef } from "../data/item-ref";
 import { Config, ConfigSchema } from '../config/schema';
 import { askCorePart, type PartDrill, type PartHand, type PartStep } from '../../tests/core/core-part';
 import { RocketSiloChest } from '../entities';
@@ -9,14 +10,14 @@ const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 // a big mining drill on iron ore, as the car build has it: 4 speed modules and 4 beacons (speed bonus 17.5);
 // at 8000 levels of research it mines 617 ore a tick (its bar moves 0.77 a tick, its bonus bar 616.7)
 const drill = (target: { type: 'chest' | 'machine'; id: number }, overrides?: object) => ({
-    id: 1, type: 'big-mining-drill', mined_item_name: 'iron-ore', speed_bonus: 17.5, productivity: 80000, target, ...(overrides ? { overrides } : {}),
+    id: 1, type: 'big-mining-drill', mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 17.5, productivity: 80000, target, ...(overrides ? { overrides } : {}),
 });
 const stack = (source: object, sink: object) => ({ source, sink, prototype: 'stack-inserter', quality: 'legendary', stack_size: 16 });
 
 /** The drill into chest 1, which `chests` gives, and a furnace on iron plates the inserters may feed from it */
 function build(chests: object[], inserters: object[] = []): Config {
     return ConfigSchema.parse({
-        setpoint: { item: 'iron-plate', items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: 'iron-plate', crafting_speed: 5, productivity: 0, prototype: 'electric-furnace' }],
         drills: { configs: [drill({ type: 'chest', id: 1 })] },
         inserters, belts: [], chests,
@@ -25,13 +26,13 @@ function build(chests: object[], inserters: object[] = []): Config {
 
 function run(config: Config, ticks: number) {
     const steps: PartStep[] = Array.from({length: ticks}, (_, i) => ({probe_tick: {tick: i + 1, drills: true}}));
-    const stock = steps.push({container: {container: 'chest:1', item: 'iron-ore'}}) - 1;
+    const stock = steps.push({container: {container: 'chest:1', item: { name: "iron-ore", quality: "normal" }}}) - 1;
     const drill = steps.push({drill: {drill: 'drill:1'}}) - 1;
     const slots = config.chests?.[0]?.type === 'car' ? steps.push({slots: {container: 'chest:1'}}) - 1 : undefined;
     const taker = config.inserters.length ? steps.push({hand: {inserter: 'inserter:1'}}) - 1 : undefined;
     const {answers} = askCorePart(config, steps);
     return {stock: answers[stock] as number, drill: answers[drill] as PartDrill,
-        slots: slots === undefined ? [] : answers[slots] as [string | null, number][],
+        slots: slots === undefined ? [] : answers[slots] as [ItemRef | null, number][],
         taker: taker === undefined ? undefined : answers[taker] as PartHand};
 }
 
@@ -39,7 +40,7 @@ describe('a drill that drops into a chest', () => {
     it('fills a car slot by slot to its 80 stacks of ore, then holds what it mined and stops', () => {
         const car = run(build([{ id: 1, type: 'car' }]), 20);
         expect(car.stock).toBe(4000);
-        expect(car.slots.every(([item, count]) => item === 'iron-ore' && count === 50)).toBe(true);
+        expect(car.slots.every(([item, count]) => sameItem(item, itemRef('iron-ore')) && count === 50)).toBe(true);
         expect(car.drill.held).toBeGreaterThan(0);
         expect(car.drill.held).toBeLessThan(618);
     });
@@ -67,24 +68,24 @@ describe('a drill that drops into a chest', () => {
 
     it('computes the rocket capacity and refuses the original ten-tick drill build', () => {
         const silo = { id: 1, type: 'rocket-silo' } as const;
-        expect(RocketSiloChest.fromConfig(silo, ['iron-ore']).getCapacity('iron-ore')).toBe(500);
+        expect(RocketSiloChest.fromConfig(silo, [{ name: "iron-ore", quality: "normal" }]).getCapacity({ name: "iron-ore", quality: "normal" })).toBe(500);
         // In the pre-removal simulation, this drill with no taker held 500 ore in the silo at tick 10.
         expect(() => run(build([silo]), 10)).toThrow('a machine or a drill placing into a rocket silo');
     });
 
     it('fills a buffer chest of its item to its slots', () => {
-        expect(run(build([{ id: 1, type: 'buffer-chest', storage_size: 4, item_filter: 'iron-ore' }]), 5).stock).toBe(200);
+        expect(run(build([{ id: 1, type: 'buffer-chest', storage_size: 4, item_filter: { name: "iron-ore", quality: "normal" } }]), 5).stock).toBe(200);
     });
 
     it('is refused into a buffer chest of another item', () => {
-        expect(() => run(build([{ id: 1, type: 'buffer-chest', storage_size: 4, item_filter: 'copper-ore' }]), 1))
-            .toThrow(/mines iron-ore into buffer chest chest:1, which holds copper-ore/);
+        expect(() => run(build([{ id: 1, type: 'buffer-chest', storage_size: 4, item_filter: { name: "copper-ore", quality: "normal" } }]), 1))
+            .toThrow('mines Item "Iron ore" (normal quality) into buffer chest chest:1, which holds Item "Copper ore" (normal quality)');
     });
 });
 
 describe('the config of a drill into a chest', () => {
     const base = {
-        setpoint: { item: 'iron-plate', items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: 'iron-plate', crafting_speed: 5, productivity: 0, prototype: 'electric-furnace' }],
         inserters: [], belts: [], chests: [{ id: 1, type: 'car' }],
     };
@@ -121,12 +122,12 @@ describe('the config of a drill into a chest', () => {
 describe('a clock for a drill into a car between two furnaces', () => {
     it('enables the drill a tick a period on the clocks that meet goal 1, and leaves it always enabled on the others', () => {
         const config = ConfigSchema.parse({
-            setpoint: { item: 'iron-plate', items_per_second: 80, copies: 1 },
+            setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 80, copies: 1 },
             machines: [1, 2].map(id => ({ id, recipe: 'iron-plate', crafting_speed: 86.18, productivity: 50, prototype: 'electric-furnace' })),
             drills: { configs: [drill({ type: 'chest', id: 1 })] },
             inserters: [stack({ type: 'chest', id: 1 }, { type: 'machine', id: 1 }), stack({ type: 'chest', id: 1 }, { type: 'machine', id: 2 }),
                 stack({ type: 'machine', id: 1 }, { type: 'belt', id: 1 }), stack({ type: 'machine', id: 2 }, { type: 'belt', id: 1 })],
-            belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: 'iron-plate', stack_size: 4 }] }],
+            belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }] }],
             chests: [{ id: 1, type: 'car' }],
         });
         const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });

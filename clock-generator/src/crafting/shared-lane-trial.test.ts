@@ -22,7 +22,7 @@ describe("the trials on the lanes a build's inserters share of a clock that one 
     it("give the trials of the loss as numbers: every one of the 16 planned is run, 14 recover; the first not recovered from is the sixth, cut at tick 18 for 466 ticks", () => {
         const verdict = copiesDisturbanceTrial(with_swings, windows, 72, 288, quiet);
         expect(verdict?.survives).toBe(false);
-        expect(verdict?.trial_counts).toEqual([{ loss: { kind: "supply", items: ["copper-plate"] }, planned: 16, run: 16, recovered: 14,
+        expect(verdict?.trial_counts).toEqual([{ loss: { kind: "supply", items: [{ name: "copper-plate", quality: "normal" }] }, planned: 16, run: 16, recovered: 14,
             first_not_recovered: { cut_at: 18, loss_ticks: 466, until_stopped: false } }]);
         expect(verdict?.trial).toMatchObject({ cut_at: 18, loss_ticks: 466, until_stopped: false });
     });
@@ -31,7 +31,7 @@ describe("the trials on the lanes a build's inserters share of a clock that one 
         const { readings } = sharedLaneRunsOf(with_swings);
         const { under, layouts } = readings[0];
         const ranges = new Map([...inputs, ...outputs].map(([id, list]) => [id, list.map(range => OpenRange.from(range.start, range.end))] as const));
-        const loss = { kind: "supply", item: "copper-plate" } as const;
+        const loss = { kind: "supply", item: { name: "copper-plate", quality: "normal" } } as const;
         const runOf = (skipped_trials?: readonly SkippedTrial[]) => lossOutcomeOnSharedLanes(under, ranges, 72, layouts[0], 1, quiet,
             { loss, window_cycle_ticks: 72, expected_output_items: 288, ...(skipped_trials !== undefined && { skipped_trials }) });
         const first = runOf();
@@ -78,13 +78,13 @@ describe("the sentence of a trial on the copies after which a copy is not back",
     const short = [{ copy: 4, items_per_window_cycle: [96, 80] }];
 
     it("says that the infinite end of the output belt is shut, where the config states its output belt", () => {
-        expect(describeCopiesShort({ kind: "output", item: "automation-science-pack" }, ["1/1"], 9, short, 96, true))
+        expect(describeCopiesShort({ kind: "output", item: { name: "automation-science-pack", quality: "normal" } }, ["1/1"], 9, short, 96, true))
             .toBe("Automation science pack is not taken away at the infinite end of the output belt: the infinite end is shut, and every lane upstream "
                 + "backs up from there. Then the infinite end opens again. Copy 4 from the entry ends at 96 and 80 a window cycle, where one copy makes 96.");
     });
 
     it("says that the copies do not have it taken away, where the config states no output belt", () => {
-        expect(describeCopiesShort({ kind: "output", item: "automation-science-pack" }, ["1/1"], 9, short, 96))
+        expect(describeCopiesShort({ kind: "output", item: { name: "automation-science-pack", quality: "normal" } }, ["1/1"], 9, short, 96))
             .toBe("Automation science pack is not taken away from the 9 copies, and is taken away again. "
                 + "Copy 4 from the entry ends at 96 and 80 a window cycle, where one copy makes 96.");
     });

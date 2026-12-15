@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { cleanup, screen, within } from '@testing-library/react';
 import type { OutputTransferSummary } from 'clock-generator/browser';
 import type { ComponentProps } from 'react';
@@ -10,22 +11,22 @@ import { InputRoutesPanel } from './InputRoutesPanel';
 
 type Endpoint = InserterFormData['source'];
 const BELT_2 = { type: 'belt', id: 2 } as const, MACHINE_9 = { type: 'machine', id: 9 } as const;
-const lane = (ingredient: string) => ({ ingredient, stack_size: 4 });
+const lane = (name: string) => ({ ingredient: name ? fixtureItem(name) : null, stack_size: 4 });
 /** An inserter into machine 1 */
 const into = (id: number, source: Endpoint, fields: Partial<InserterFormData> = {}) => inserter(id, { source, sink: { type: 'machine', id: 1 }, ...fields });
 /** Machine 1 smelts with fuel, next to belt 2 of iron and copper */
 const build = (fields: Partial<ResultTargetBuild> = {}): ResultTargetBuild => ({
-    machines: [machine(1, { recipe: 'smelt', fuel: 'fuel' })], belts: [belt(2, { lanes: [lane('iron'), lane('copper')] })], chests: [], inserters: [], drills: [], ...fields,
+    machines: [machine(1, { recipe: 'smelt', fuel: { name: "fuel", quality: "normal" } })], belts: [belt(2, { lanes: [lane('iron'), lane('copper')] })], chests: [], inserters: [], drills: [], ...fields,
 });
 /** What the engine says came of one item a source made: placed straight into machine 1, unless told otherwise */
 const summary = (source: OutputTransferSummary['source'], item: string, direct: OutputTransferSummary['results'][number]['direct'], fields: Partial<OutputTransferSummary> = {}): OutputTransferSummary => ({
     source, physical_target: { type: 'machine', id: 1 }, mechanism: 'result-placement', status: 'known',
-    results: [{ item_name: item, direct, inserters: [], coverage: direct === 'accepted' ? 'covered' : 'unknown' }], ...fields,
+    results: [{ item_name: fixtureItem(item), direct, inserters: [], coverage: direct === 'accepted' ? 'covered' : 'unknown' }], ...fields,
 });
 
 function showRoutes(props: Partial<ComponentProps<typeof InputRoutesPanel>> = {}) {
     const onEditInserter = vi.fn();
-    const view = show(<InputRoutesPanel machineId={1} build={build()} inputs={['iron', 'fuel']} transfers={[]} onEditInserter={onEditInserter} {...props} />,
+    const view = show(<InputRoutesPanel machineId={1} build={build()} inputs={[fixtureItem('iron'), fixtureItem('fuel')]} transfers={[]} onEditInserter={onEditInserter} {...props} />,
         { names: names({ iron: 'Iron', copper: 'Copper', fuel: 'Fuel' }) });
     return { ...view, onEditInserter };
 }
@@ -35,7 +36,7 @@ const NONE = 'No known incoming route', UNAVAILABLE = 'Input routes unavailable'
 const noRoutes = () => ['Iron', 'Fuel'].map(name => input(name).queryByText(new RegExp(`^(${NONE}|${UNAVAILABLE})$`))?.textContent ?? null);
 
 it('shows configured belt routes only for recipe/fuel inputs and preserves source filtering', async () => {
-    const { user, onEditInserter } = showRoutes({ build: build({ inserters: [into(4, BELT_2, { filters: ['iron'] })] }) });
+    const { user, onEditInserter } = showRoutes({ build: build({ inserters: [into(4, BELT_2, { filters: [{ name: "iron", quality: "normal" }] })] }) });
     expect(screen.getAllByRole('group').map(group => group.getAttribute('aria-label'))).toEqual(['Iron', 'Fuel']);
     expect(input('Iron').getByText('From Belt 2')).toBeDefined();
     expect(noRoutes()).toEqual([null, NONE]);
@@ -45,7 +46,7 @@ it('shows configured belt routes only for recipe/fuel inputs and preserves sourc
 });
 
 it('omits blacklisted source items and shows accepted direct and drill-drop routes only', () => {
-    showRoutes({ build: build({ inserters: [into(5, BELT_2, { filters: ['copper'], filter_mode: 'blacklist' })] }), transfers: [
+    showRoutes({ build: build({ inserters: [into(5, BELT_2, { filters: [{ name: "copper", quality: "normal" }], filter_mode: 'blacklist' })] }), transfers: [
         summary({ type: 'machine', id: 8 }, 'iron', 'accepted'),
         summary({ type: 'machine', id: 9 }, 'fuel', 'rejected'),
         summary({ type: 'machine', id: 10 }, 'fuel', 'unknown'),
@@ -77,7 +78,7 @@ it('distinguishes missing route metadata from known empty inputs', () => {
 });
 
 it.each([
-    { why: 'its filters exclude every source item', build: build({ inserters: [into(12, BELT_2, { filters: ['not-on-belt'] })] }), id: 12,
+    { why: 'its filters exclude every source item', build: build({ inserters: [into(12, BELT_2, { filters: [{ name: "not-on-belt", quality: "normal" }] })] }), id: 12,
         line: 'Configured source connection: Belt 2 → Machine 1 · all inferred items excluded by inserter filters', fallbacks: [NONE, NONE] },
     // the engine reports routes out of a machine; without its summary no input can be said to have none
     { why: 'its source machine has no transfer summary', build: build({ inserters: [into(11, MACHINE_9)] }), id: 11,
@@ -100,7 +101,7 @@ it('retains a configured fuel input from source facts even when the machine form
 it('keeps explicit inserter route facts when a machine transfer summary is otherwise unavailable', () => {
     showRoutes({ build: build({ inserters: [into(10, MACHINE_9)] }), transfers: [summary(MACHINE_9, 'iron', 'unknown', {
         physical_target: null, status: 'unavailable',
-        results: [{ item_name: 'iron', direct: 'unknown', inserters: [{ inserter_id: 10, target: { type: 'machine', id: 1 } }], coverage: 'unknown' }],
+        results: [{ item_name: { name: "iron", quality: "normal" }, direct: 'unknown', inserters: [{ inserter_id: 10, target: { type: 'machine', id: 1 } }], coverage: 'unknown' }],
     })] });
     expect(input('Iron').getByText('Configured machine inserter: Machine 9 → Machine 1')).toBeDefined();
     expect(screen.getByText(NOTICES[1])).toBeDefined();
@@ -109,7 +110,7 @@ it('keeps explicit inserter route facts when a machine transfer summary is other
 it('shows configured direct and drill targets as unassigned when their transfer DTOs are absent', () => {
     showRoutes({ build: build({
         machines: [machine(1, { recipe: 'smelt' }), machine(13, { recipe: 'ore', result_target: { type: 'machine', id: 1 } })],
-        drills: [drill(14, { mined_item_name: 'iron' })],
+        drills: [drill(14, { mined_item_name: { name: "iron", quality: "normal" } })],
     }) });
     expect(screen.getByText('Configured direct output: Machine 13 → Machine 1 · acceptance unavailable')).toBeDefined();
     expect(screen.getByText('Configured drill drop: Drill 14 → Machine 1 · acceptance unavailable')).toBeDefined();

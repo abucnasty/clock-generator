@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "metallurgic-science-pack",
+    "item": { "name": "metallurgic-science-pack", "quality": "normal" },
     "items_per_second": 45,
     "copies": 1
   },
@@ -51,7 +51,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "carbon"
+        { "name": "carbon", "quality": "normal" }
       ],
       "position": { "x": -1.5, "y": 2.5 },
       "direction": 12
@@ -67,7 +67,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "tungsten-carbide"
+        { "name": "tungsten-carbide", "quality": "normal" }
       ],
       "position": { "x": 2.5, "y": 2.5 },
       "direction": 12
@@ -83,7 +83,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "metallurgic-science-pack"
+        { "name": "metallurgic-science-pack", "quality": "normal" }
       ],
       "position": { "x": 5.5, "y": -1.5 },
       "direction": 8
@@ -100,8 +100,8 @@
       },
       "stack_size": 16,
       "filters": [
-        "tungsten-ore",
-        "tungsten-ore"
+        { "name": "tungsten-ore", "quality": "normal" },
+        { "name": "tungsten-ore", "quality": "normal" }
       ],
       "position": { "x": -0.5, "y": 4.5 },
       "direction": 8
@@ -118,8 +118,8 @@
       },
       "stack_size": 16,
       "filters": [
-        "tungsten-ore",
-        "tungsten-ore"
+        { "name": "tungsten-ore", "quality": "normal" },
+        { "name": "tungsten-ore", "quality": "normal" }
       ],
       "position": { "x": 1.5, "y": 4.5 },
       "direction": 8
@@ -136,8 +136,8 @@
       },
       "stack_size": 16,
       "filters": [
-        "coal",
-        "coal"
+        { "name": "coal", "quality": "normal" },
+        { "name": "coal", "quality": "normal" }
       ],
       "position": { "x": -7.5, "y": 1.5 },
       "direction": 12
@@ -154,8 +154,8 @@
       },
       "stack_size": 16,
       "filters": [
-        "tungsten-ore",
-        "tungsten-ore"
+        { "name": "tungsten-ore", "quality": "normal" },
+        { "name": "tungsten-ore", "quality": "normal" }
       ],
       "position": { "x": 11.5, "y": 4.5 },
       "direction": 8
@@ -171,7 +171,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "tungsten-plate"
+        { "name": "tungsten-plate", "quality": "normal" }
       ],
       "position": { "x": 8.5, "y": 1.5 },
       "direction": 4
@@ -184,14 +184,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "tungsten-ore",
+          "ingredient": { "name": "tungsten-ore", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "tungsten-ore",
+          "ingredient": { "name": "tungsten-ore", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -205,14 +205,14 @@
       "flow_direction": 8,
       "lanes": [
         {
-          "ingredient": "coal",
+          "ingredient": { "name": "coal", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "coal",
+          "ingredient": { "name": "coal", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"

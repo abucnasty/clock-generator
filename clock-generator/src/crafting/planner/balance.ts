@@ -1,3 +1,6 @@
+import { itemLabel } from "../../data/item-ref";
+import { ItemMap, ItemSet, sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 /**
  * The demand of a crafting cycle as balance equations over the planner graph (synchronous dataflow's `Γq = 0`): what
  * every inserter and drill moves a cycle, and what every machine makes, for the hands a cycle the target's own edges
@@ -99,7 +102,7 @@ interface SeedBase {
 /** What the target's edges move a cycle, for a target that counts an item made */
 interface MadeSeed extends SeedBase {
     readonly counts: "made";
-    readonly item: string;
+    readonly item: ItemRef;
     /**
      * Each machine that makes the target, with the inserters that take it out of the build (`takers`), and where it puts
      * the target into one container that they take it from, the inserters that put it there (`feeders`, else empty).
@@ -125,7 +128,7 @@ interface FluidSeed extends SeedBase {
 /** What the target's edges move a cycle, for a target that counts an item destroyed */
 export interface DestroyedSeed extends SeedBase {
     readonly counts: "destroyed";
-    readonly item: string;
+    readonly item: ItemRef;
     /** Hands of the item brought into each machine a cycle */
     readonly hands: Fraction;
     /**
@@ -136,7 +139,7 @@ export interface DestroyedSeed extends SeedBase {
         readonly machine: string;
         readonly bringing: readonly string[];
         readonly crafts: Fraction;
-        readonly results: readonly { readonly item: string; readonly takers: readonly string[] }[];
+        readonly results: readonly { readonly item: ItemRef; readonly takers: readonly string[] }[];
     }[];
 }
 
@@ -144,7 +147,7 @@ export type BalanceSeed = MadeSeed | FluidSeed | DestroyedSeed;
 
 /** One item an inserter or a drill moves a cycle, in hands */
 export interface BalancedItem {
-    readonly item: string;
+    readonly item: ItemRef;
     readonly hands: Fraction;
 }
 
@@ -187,7 +190,7 @@ interface BalanceView {
     readonly into: ReadonlyMap<string, readonly GraphEdge[]>;
     /** Inserters with no edge, by the container they drop into */
     readonly idle_fillers: ReadonlyMap<string, number>;
-    readonly splitter_feeders: ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>;
+    readonly splitter_feeders: ReadonlyMap<string, ItemMap<readonly string[]>>;
 }
 
 const pushTo = <K, V>(map: Map<K, V[]>, key: K, value: V) => {
@@ -209,10 +212,10 @@ function viewOf(facts: PlannerFacts, graph: PlannerGraph, idle_fillers: Readonly
     for (const edge of graph.edges) {
         pushTo(edges_of, edge.entity, edge);
     }
-    const splitter_feeders = new Map<string, Map<string, readonly string[]>>();
+    const splitter_feeders = new Map<string, ItemMap<readonly string[]>>();
     for (const edge of facts.edges) {
         if (edge.via !== "inserter" || edge.splitter_feeders === undefined) continue;
-        const items = splitter_feeders.get(edge.entity) ?? new Map<string, readonly string[]>();
+        const items = splitter_feeders.get(edge.entity) ?? new ItemMap<readonly string[]>();
         items.set(edge.item, edge.splitter_feeders);
         splitter_feeders.set(edge.entity, items);
     }
@@ -229,21 +232,21 @@ const entitiesOf = (edges: readonly GraphEdge[]): string[] => [...new Set(edges.
 const exactOf = (ratio: { numerator: number; denominator: number }): Fraction => new Fraction(ratio.numerator, ratio.denominator);
 
 /** What a craft of a machine makes of an item, exact; of its main product where no item is named */
-function perCraftOf(node: MachineNode, item?: string): Fraction {
-    const result = item === undefined ? node.yield.results.find(it => it.main) : node.yield.results.find(it => it.item === item);
-    assert(result !== undefined, `${node.key} makes no ${item ?? "main product"}`);
+function perCraftOf(node: MachineNode, item?: ItemRef): Fraction {
+    const result = item === undefined ? node.yield.results.find(it => it.main) : node.yield.results.find(it => sameItem(it.item, item));
+    assert(result !== undefined, `${node.key} makes no ${item === undefined ? "main product" : itemLabel(item)}`);
     return exactOf(result.per_craft);
 }
 
 /** The hand of an inserter of an item, as its edge of the item has it */
-function handOf(view: BalanceView, entity: string, item: string): number {
-    const edge = view.edges_of.get(entity)?.find(it => it.item === item);
-    assert(edge !== undefined && edge.hand !== null, `${entity} carries no ${item}`);
+function handOf(view: BalanceView, entity: string, item: ItemRef): number {
+    const edge = view.edges_of.get(entity)?.find(it => sameItem(it.item, item));
+    assert(edge !== undefined && edge.hand !== null, `${entity} carries no ${itemLabel(item)}`);
     return edge.hand;
 }
 
-const carries = (view: BalanceView, entity: string, item: string): boolean =>
-    (view.edges_of.get(entity) ?? []).some(edge => edge.item === item);
+const carries = (view: BalanceView, entity: string, item: ItemRef): boolean =>
+    (view.edges_of.get(entity) ?? []).some(edge => sameItem(edge.item, item));
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The transfers as they are listed
@@ -261,7 +264,7 @@ class Listing {
         }
         const items = existing.items.map(it => ({ ...it }));
         for (const added of transfer.items) {
-            const at = items.findIndex(it => it.item === added.item);
+            const at = items.findIndex(it => sameItem(it.item, added.item));
             if (at === -1) items.push({ ...added });
             else items[at] = { item: added.item, hands: items[at].hands.add(added.hands) };
         }
@@ -295,9 +298,9 @@ function ask(asked: Asked, machine: string, items: Fraction): void {
 function hasFuelOnlyInserter(view: BalanceView, node: MachineNode): boolean {
     const fuel = node.energy.fuel;
     if (fuel === null) return false;
-    const ingredient = node.production.inputs.some(input => input.item === fuel.item);
+    const ingredient = node.production.inputs.some(input => sameItem(input.item, fuel.item));
     return entitiesOf((view.into.get(node.key) ?? []).filter(edge => edge.via === "inserter"))
-        .some(entity => view.edges_of.get(entity)!.every(edge => edge.item === fuel.item && !ingredient));
+        .some(entity => view.edges_of.get(entity)!.every(edge => sameItem(edge.item, fuel.item) && !ingredient));
 }
 
 /**
@@ -311,11 +314,11 @@ function loadersOf(
     listing: Listing,
     asked: Asked,
     include_fuel: boolean,
-    except_items: ReadonlySet<string> = new Set(),
+    except_items: ItemSet = new ItemSet(),
 ): void {
     const made_per_craft = perCraftOf(node);
     // what a craft takes of each item over what it makes: 3 of A for 6 made is 1/2
-    const ratios = new Map<string, Fraction>();
+    const ratios = new ItemMap<Fraction>();
     for (const input of node.production.inputs) {
         if (!except_items.has(input.item)) {
             ratios.set(input.item, fraction(input.per_craft).divide(made_per_craft));
@@ -338,7 +341,7 @@ function loadersOf(
     }
 
     const inserter_edges = into.filter(it => it.via === "inserter");
-    const inserters_per_item = new Map<string, number>();
+    const inserters_per_item = new ItemMap<number>();
     for (const edge of inserter_edges) {
         inserters_per_item.set(edge.item, (inserters_per_item.get(edge.item) ?? 0) + 1);
     }
@@ -362,7 +365,7 @@ function loadersOf(
     for (const edge of drill_edges) {
         const ratio = ratios.get(edge.item);
         if (ratio === undefined) continue;
-        const drills = drill_edges.filter(it => it.item === edge.item).length;
+        const drills = drill_edges.filter(it => sameItem(it.item, edge.item)).length;
         const hands = ratio.multiply(output_items).divide(drills).divide(DRILL_ITEMS_PER_SWING);
         listing.add({ entity: edge.entity, items: [{ item: edge.item, hands }], total: hands, hand: DRILL_ITEMS_PER_SWING });
     }
@@ -374,7 +377,7 @@ function loadersOf(
  */
 function fillersOf(view: BalanceView, entity: string, total: Fraction, items: readonly BalancedItem[], listing: Listing, asked: Asked): void {
     const source = view.node.get(nodeKeyOf(view.edges_of.get(entity)![0].from));
-    const hand = (item: string) => handOf(view, entity, item);
+    const hand = (item: ItemRef) => handOf(view, entity, item);
     if (source?.kind === "machine") {
         ask(asked, source.key, total.multiply(hand(items[0].item)));
     } else if (source?.kind === "container") {
@@ -391,7 +394,7 @@ function fillersOf(view: BalanceView, entity: string, total: Fraction, items: re
 function containerFillersOf(
     view: BalanceView,
     container: string,
-    downstream_hand: (item: string) => number,
+    downstream_hand: (item: ItemRef) => number,
     taken: readonly BalancedItem[],
     listing: Listing,
     asked: Asked,
@@ -423,23 +426,23 @@ function containerFillersOf(
 function beltFillersOf(
     view: BalanceView,
     belt: string,
-    downstream_hand: (item: string) => number,
+    downstream_hand: (item: ItemRef) => number,
     taken: readonly BalancedItem[],
     listing: Listing,
     asked: Asked,
     include: (filler: string) => boolean = () => true,
-    through_splitters?: ReadonlyMap<string, readonly string[]>,
+    through_splitters?: ItemMap<readonly string[]>,
 ): void {
     for (const edge of view.into.get(belt) ?? []) {
         if (edge.via !== "placement" || view.node.get(edge.entity)?.kind !== "drill") continue;
-        const take = taken.find(it => it.item === edge.item);
+        const take = taken.find(it => sameItem(it.item, edge.item));
         if (!take) continue;
         const hands = take.hands.multiply(downstream_hand(edge.item)).divide(DRILL_ITEMS_PER_SWING);
         listing.add({ entity: edge.entity, items: [{ item: edge.item, hands }], total: hands, hand: DRILL_ITEMS_PER_SWING });
     }
     const direct = entitiesOf((view.into.get(belt) ?? []).filter(edge => edge.via === "inserter")).filter(include);
     const fillers = through_splitters === undefined ? direct : [...new Set([...direct, ...[...through_splitters.values()].flat()])];
-    const feeds = (filler: string, item: string) => carries(view, filler, item)
+    const feeds = (filler: string, item: ItemRef) => carries(view, filler, item)
         && (through_splitters === undefined || direct.includes(filler) || through_splitters.get(item)?.includes(filler) === true);
     for (const filler of fillers) {
         const items: BalancedItem[] = [];
@@ -585,7 +588,7 @@ function machineLoaders(view: BalanceView, direct: Asked, include_fuel: boolean)
 function fuelRoundedUp(with_fuel: BalancedTransfer, without_fuel: BalancedTransfer | undefined): BalancedTransfer {
     const cycles = without_fuel?.total.getDenominator ?? 1;
     const items = with_fuel.items.map(transfer => {
-        const exact = without_fuel?.items.find(it => it.item === transfer.item)?.hands ?? fraction(0);
+        const exact = without_fuel?.items.find(it => sameItem(it.item, transfer.item))?.hands ?? fraction(0);
         const for_fuel = transfer.hands.toDecimal() - exact.toDecimal();
         if (for_fuel <= 1e-9) {
             return { item: transfer.item, hands: exact };
@@ -634,8 +637,8 @@ function balanceMade(view: BalanceView, seed: MadeSeed | FluidSeed): Balance {
         const belts = [...new Set([...view.node.values()].flatMap(node => node.kind === "lane" ? [node.entity] : []))];
         for (const belt of belts) {
             const consumed: BalancedItem[] = [...view.node.values()]
-                .flatMap(node => node.kind === "lane" && node.entity === belt && node.lane.listed && (node.lane.export_per_second ?? 0) > 0
-                    ? [{ item: node.lane.item ?? "", hands: fraction(node.lane.export_per_second!).multiply(seed.cycle_ticks!).divide(60) }] : []);
+                .flatMap(node => node.kind === "lane" && node.entity === belt && node.lane.listed && node.lane.item !== null && (node.lane.export_per_second ?? 0) > 0
+                    ? [{ item: node.lane.item, hands: fraction(node.lane.export_per_second!).multiply(seed.cycle_ticks!).divide(60) }] : []);
             if (consumed.length > 0) {
                 beltFillersOf(view, belt, () => 1, consumed, listing, direct,
                     filler => !output_machines.has(nodeKeyOf(view.edges_of.get(filler)![0].from)));
@@ -655,11 +658,11 @@ function balanceMade(view: BalanceView, seed: MadeSeed | FluidSeed): Balance {
                 let remaining = perCraftOf(machine, item.item);
                 const outlets: string[] = [];
                 for (const [entity, edges] of view.edges_of) {
-                    if (!edges.some(edge => edge.via === "inserter" && nodeKeyOf(edge.from) === machine.key && edge.item === item.item)) continue;
+                    if (!edges.some(edge => edge.via === "inserter" && nodeKeyOf(edge.from) === machine.key && sameItem(edge.item, item.item))) continue;
                     const planned = listing.by_entity.get(entity);
                     if (planned === undefined) outlets.push(entity);
                     else {
-                        const transfer = planned.items.find(transfer => transfer.item === item.item);
+                        const transfer = planned.items.find(transfer => sameItem(transfer.item, item.item));
                         if (transfer !== undefined) remaining = remaining.subtract(transfer.hands.multiply(handOf(view, entity, item.item)));
                     }
                 }
@@ -696,7 +699,7 @@ function balanceDestroyed(view: BalanceView, seed: DestroyedSeed): Balance {
         const items = destroying.crafts.multiply(perCraftOf(node));
         made.set(node.key, items);
         const others = new Listing();
-        loadersOf(view, node, items, others, new Map(), true, new Set([seed.item]));
+        loadersOf(view, node, items, others, new Map(), true, new ItemSet([seed.item]));
         others.values().forEach(planned => listing.add(planned));
     }
     return { transfers: listing.values(), made };
@@ -709,7 +712,7 @@ export function balanceOf(facts: PlannerFacts, graph: PlannerGraph, seed: Balanc
 }
 
 /** The cycles of the window cycle: the lcm of the denominators of every hand a cycle, those of `ignored_items` left out */
-export function windowCycleCyclesOf(transfers: readonly BalancedTransfer[], ignored_items: readonly string[] = []): number {
-    return transfers.flatMap(it => it.items).filter(it => !ignored_items.includes(it.item))
+export function windowCycleCyclesOf(transfers: readonly BalancedTransfer[], ignored_items: readonly ItemRef[] = []): number {
+    return transfers.flatMap(it => it.items).filter(it => !ignored_items.some(item => sameItem(item, it.item)))
         .reduce((lcm, it) => lcm / gcdNumberSigned(lcm, it.hands.getDenominator) * it.hands.getDenominator, 1);
 }

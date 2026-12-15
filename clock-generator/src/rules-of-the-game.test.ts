@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { ConfigSchema, MiningDrillConfigSchema } from "./config";
+import { ItemSet, itemRef, sameItem } from "./data/item-ref";
 import { ConfigPaths } from "./config/config-paths";
 import { loadConfigFromFile } from "./config/loader";
 import { Entity, ReadableEntityRegistry } from "./entities";
@@ -29,17 +30,17 @@ describe("the rules of the game", () => {
         // the cryogenic plant that makes plastic in the advanced circuit scaffold: with 100 plastic bars in its output
         // and the status full output it took coal at 69 and left its inserter waiting for space in the destination at 73
         it("is the amount a craft takes times the overload multiplier, rounded up: 73 coal for the plastic plant", () => {
-            const plant = advanced_circuit.getAll().filter(Entity.isMachine).find(it => it.output.item_name === "plastic-bar")!;
-            expect(plant.inputs.getOrThrow("coal").automated_insertion_limit.quantity).toBe(73);
+            const plant = advanced_circuit.getAll().filter(Entity.isMachine).find(it => sameItem(it.output.item_name, itemRef("plastic-bar")))!;
+            expect(plant.inputs.getOrThrow({ name: "coal", quality: "normal" }).automated_insertion_limit.quantity).toBe(73);
         });
     });
 
     describe("the mining drill limit", () => {
         // A drill adds its configured margin, or the default 64, to the larger of the stack and the insertion limit.
         const drillBuild = (recipe: string, stop_margin?: number, productivity = 440) => ConfigSchema.parse({
-            setpoint: { item: recipe, items_per_second: 0.1, copies: 1 }, belts: [], inserters: [],
+            setpoint: { item: itemRef(recipe), items_per_second: 0.1, copies: 1 }, belts: [], inserters: [],
             machines: [{ id: 1, recipe, crafting_speed: 0.5, productivity: 0 }],
-            drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: "stone", speed_bonus: 5, productivity,
+            drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: { name: "stone", quality: "normal" }, speed_bonus: 5, productivity,
                 target: { type: "machine", id: 1, ...(stop_margin !== undefined && { stop_margin }) } }] } });
 
         // recorded in the game (the drills mechanics family, #308): a big mining drill on stone into an assembling
@@ -49,7 +50,7 @@ describe("the rules of the game", () => {
             const registry = createEntityRegistryFromConfig(drillBuild(recipe as string));
             const drill = registry.getAll().filter(Entity.isDrill)[0];
             const machine = registry.getAll().filter(Entity.isMachine)[0];
-            expect(machine.inputs.getOrThrow("stone").automated_insertion_limit.quantity).toBe(limit);
+            expect(machine.inputs.getOrThrow({ name: "stone", quality: "normal" }).automated_insertion_limit.quantity).toBe(limit);
             expect(miningDrillMaxInsertion(drill, machine)).toBe(stop);
         });
 
@@ -76,8 +77,8 @@ describe("the rules of the game", () => {
         it("fills a stone furnace to its insertion limit for stone plus 64", async () => {
             const registry = await registryOf(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
             const drill = registry.getAll().filter(Entity.isDrill)[0];
-            const furnace = registry.getAll().filter(Entity.isMachine).find(it => it.inputs.has("stone"))!;
-            expect(furnace.inputs.getOrThrow("stone").automated_insertion_limit.quantity).toBe(70);
+            const furnace = registry.getAll().filter(Entity.isMachine).find(it => it.inputs.has({ name: "stone", quality: "normal" }))!;
+            expect(furnace.inputs.getOrThrow({ name: "stone", quality: "normal" }).automated_insertion_limit.quantity).toBe(70);
             expect(drill.item.stack_size).toBe(50);
             expect(miningDrillMaxInsertion(drill, furnace)).toBe(70 + 64);
         });
@@ -87,16 +88,16 @@ describe("the rules of the game", () => {
         // the utility science scaffold: the inserter that brings processing units and low density structures took the
         // low density structures first while they were on its near lane, and the processing units first once the two
         // lanes were swapped, with the same filters both times
-        const lanes: Lane[] = [{ ingredient_name: "low-density-structure", stack_size: 4 }, { ingredient_name: "processing-unit", stack_size: 4 }];
-        const filters = () => new Set(["processing-unit", "low-density-structure"]);
+        const lanes: Lane[] = [{ ingredient_name: { name: "low-density-structure", quality: "normal" }, stack_size: 4 }, { ingredient_name: { name: "processing-unit", quality: "normal" }, stack_size: 4 }];
+        const filters = () => new ItemSet([itemRef("processing-unit"), itemRef("low-density-structure")]);
 
         it("takes the item on the lane nearest to it first, whatever the order of its filters", () => {
-            expect(Array.from(nearestLaneFirst(filters(), lanes, 1))).toEqual(["low-density-structure", "processing-unit"]);
-            expect(Array.from(nearestLaneFirst(filters(), lanes, 2))).toEqual(["processing-unit", "low-density-structure"]);
+            expect(Array.from(nearestLaneFirst(filters(), lanes, 1))).toEqual([{ name: "low-density-structure", quality: "normal" }, { name: "processing-unit", quality: "normal" }]);
+            expect(Array.from(nearestLaneFirst(filters(), lanes, 2))).toEqual([{ name: "processing-unit", quality: "normal" }, { name: "low-density-structure", quality: "normal" }]);
         });
 
         it("keeps the order of the filters when the near lane has nothing it takes", () => {
-            expect(Array.from(nearestLaneFirst(new Set(["processing-unit"]), lanes, 1))).toEqual(["processing-unit"]);
+            expect(Array.from(nearestLaneFirst(new ItemSet([itemRef("processing-unit")]), lanes, 1))).toEqual([{ name: "processing-unit", quality: "normal" }]);
         });
     });
 
@@ -105,15 +106,15 @@ describe("the rules of the game", () => {
         // one inserter of a hand of `hand` that takes iron plates off lane 1 and copper cable off lane 2 of a turbo belt
         const roomOf = (lanes: { iron_stack: number; iron_end?: LaneEnd; cable_stack?: number; cable_end?: LaneEnd },
             hand = 16, backed = false) => laneHandRoomTicks(createEntityRegistryFromConfig(withUnstatedLaneEnds(ConfigSchema.parse({
-            setpoint: { item: "electronic-circuit", items_per_second: 1, copies: 1 },
+            setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe: "electronic-circuit", crafting_speed: 1, productivity: 0 }],
             inserters: [
                 { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: hand },
                 { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16 },
             ],
             belts: [{ id: 1, type: "turbo-transport-belt", lanes: [
-                { ingredient: "iron-plate", stack_size: lanes.iron_stack, ...(lanes.iron_end !== undefined && { lane_end: lanes.iron_end }) },
-                { ingredient: "copper-cable", stack_size: lanes.cable_stack ?? lanes.iron_stack, ...(lanes.cable_end !== undefined && { lane_end: lanes.cable_end }) },
+                { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: lanes.iron_stack, ...(lanes.iron_end !== undefined && { lane_end: lanes.iron_end }) },
+                { ingredient: { name: "copper-cable", quality: "normal" }, stack_size: lanes.cable_stack ?? lanes.iron_stack, ...(lanes.cable_end !== undefined && { lane_end: lanes.cable_end }) },
             ] }],
             chests: [{ id: 1, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
         }), backed ? "dead_end" : "infinite"))).get("inserter:1");
@@ -163,14 +164,14 @@ describe("the rules of the game", () => {
             // wheels (it takes iron plates only); a pickup with no layout named is a side pickup on a straight belt
             const roomOfLanes = (lanes: [string, string], pickup: { pickup_layout?: "front-exit"; pickup_length?: 0.5 } = {},
                 lane_end?: LaneEnd) => laneHandRoomTicks(createEntityRegistryFromConfig(ConfigSchema.parse({
-                setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+                setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
                 machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
                 inserters: [
                     { id: 1, source: { type: "belt", id: 1, ...pickup }, sink: { type: "machine", id: 1 }, stack_size: 16 },
                     { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16 },
                 ],
-                belts: [{ id: 1, type: "turbo-transport-belt", lanes: lanes.map(ingredient =>
-                    ({ ingredient, stack_size: 4, lane_end: lane_end ?? { kind: "infinite" } })) }],
+                belts: [{ id: 1, type: "turbo-transport-belt", lanes: lanes.map(name =>
+                    ({ ingredient: name === "" ? null : itemRef(name), stack_size: 4, lane_end: lane_end ?? { kind: "infinite" } })) }],
                 chests: [{ id: 1, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
             }))).get("inserter:1");
 

@@ -14,7 +14,7 @@ import { belt, feasibilityOfConfig, infinityChest, inserter, lane } from "../../
  * chest 4, so the machine itself is not held back.
  */
 const exporting = (consumed: number): Config => ({
-    setpoint: { item: "iron-gear-wheel", items_per_second: 10, copies: 1 },
+    setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 10, copies: 1 },
     machines: [
         { id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1000 },
         { id: 2, recipe: "iron-stick", productivity: 0, crafting_speed: 1000 },
@@ -41,7 +41,7 @@ describe("C6: an export belt gets at most what its fillers put onto it", () => {
     it("consumers taking 73 sticks a second take more than the 72: refused", () => {
         const { rules, issues, texts } = feasibilityOfConfig(exporting(73));
         expect(rules).toEqual(["C6"]);
-        expect(issues[0]).toMatchObject({ edges: ["inserter:4/iron-stick"], need: 73, capacity: 72 });
+        expect(issues[0]).toMatchObject({ edges: ["inserter:4/1"], need: 73, capacity: 72 });
         expect(texts[0]).toMatchInlineSnapshot(`"Inserter 4 can put at most 72 a second of iron stick onto belt 3 (1 hand of 12 every 10 ticks), and the consumers outside the build take 73 a second off it. Lower the belt's consumption, or give it more inserters."`);
     });
 
@@ -63,7 +63,7 @@ describe("C6: an export belt gets at most what its fillers put onto it", () => {
  */
 describe("C6: an export an output inserter fills is not judged", () => {
     const byProduct = (): Config => ({
-        setpoint: { item: "jelly", items_per_second: 16, copies: 1 },
+        setpoint: { item: { name: "jelly", quality: "normal" }, items_per_second: 16, copies: 1 },
         machines: [{ id: 1, recipe: "jellynut-processing", productivity: 0, crafting_speed: 5 }],
         belts: [
             belt(1, [lane("jellynut", { lane_end: { kind: "infinite" } }), lane("")]),
@@ -71,7 +71,7 @@ describe("C6: an export an output inserter fills is not judged", () => {
         ],
         inserters: [
             inserter(1, { type: "belt", id: 1 }, { type: "machine", id: 1 }),
-            inserter(2, { type: "machine", id: 1 }, { type: "belt", id: 2 }, { filters: ["jelly", "jellynut-seed"] }),
+            inserter(2, { type: "machine", id: 1 }, { type: "belt", id: 2 }, { filters: [{ name: "jelly", quality: "normal" }, { name: "jellynut-seed", quality: "normal" }] }),
         ],
     } as Config);
 

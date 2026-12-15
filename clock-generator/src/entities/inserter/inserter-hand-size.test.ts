@@ -6,6 +6,7 @@ import { ConfigPaths } from "../../config/config-paths";
 import type { Config } from "../../config/schema";
 import { loadConfigFromFile } from "../../config/loader";
 import { FactorioDataService } from "../../data";
+import { itemRef } from "../../data/item-ref";
 import { Entity } from "../entity";
 import { EntityId } from "../entity-id";
 import { handSizeFor } from "./inserter";
@@ -25,7 +26,7 @@ describe("handSizeFor", () => {
         const inserter = registry.getAll().filter(Entity.isInserter).find(it =>
             it.source.entity_id.type === what.source
             && it.sink.entity_id.type === what.sink
-            && it.filtered_items.has(what.carries)
+            && it.filtered_items.has(itemRef(what.carries))
         );
         if (!inserter) {
             throw new Error(`The sample has no inserter from a ${what.source} to a ${what.sink} that carries ${what.carries}`);
@@ -37,18 +38,18 @@ describe("handSizeFor", () => {
         // the seed inserter drops jellynut-seed (stacks to 10) on a belt lane that stacks to 4: 8 items, not 4, 4 and 2
         const seed_inserter = await inserterThat({ source: "machine", sink: "belt", carries: "jellynut-seed" });
         expect(seed_inserter.metadata.stack_size).toBe(16);
-        expect(handSizeFor(seed_inserter, "jellynut-seed")).toBe(8);
+        expect(handSizeFor(seed_inserter, { name: "jellynut-seed", quality: "normal" })).toBe(8);
     });
 
     it("is the inserter's stack size for an item that stacks to more, dropped on a machine", async () => {
         // jelly (stacks to 100) goes from one machine to another
         const machine_inserter = await inserterThat({ source: "machine", sink: "machine", carries: "jelly" });
-        expect(handSizeFor(machine_inserter, "jelly")).toBe(16);
+        expect(handSizeFor(machine_inserter, { name: "jelly", quality: "normal" })).toBe(16);
     });
 
     it("falls back to the inserter's stack size for an item it does not carry", async () => {
         const machine_inserter = await inserterThat({ source: "machine", sink: "machine", carries: "jelly" });
-        expect(handSizeFor(machine_inserter, "something-else")).toBe(16);
+        expect(handSizeFor(machine_inserter, { name: "something-else", quality: "normal" })).toBe(16);
     });
 });
 
@@ -56,10 +57,11 @@ describe("handSizeFor with a stack size set on the inserter", () => {
     type Sink = { type: "belt", lane_stack_size: number } | { type: "chest" } | { type: "machine", recipe: string };
 
     /** The hand of an inserter taking `item` off a machine that makes it and dropping it on the sink */
-    const handSize = (recipe: string, item: string, sink: Sink, stack_size: number): number => {
+    const handSize = (recipe: string, name: string, sink: Sink, stack_size: number): number => {
+        const item = itemRef(name);
         const sink_config = sink.type === "machine" ? { type: "machine", id: 2 } : { type: sink.type, id: 1 };
         const config = {
-            setpoint: { item: item, items_per_second: 1, copies: 1 },
+            setpoint: { item, items_per_second: 1, copies: 1 },
             machines: [
                 { id: 1, recipe, productivity: 0, crafting_speed: 1 },
                 ...(sink.type === "machine" ? [{ id: 2, recipe: sink.recipe, productivity: 0, crafting_speed: 1 }] : []),
@@ -145,13 +147,13 @@ describe("an inserter in the simulation takes the hand size it is limited to", (
     /** Items in the hand of an inserter taking seeds off a machine when it starts to swing to the sink */
     const heldWhenSwinging = (sink: "belt" | "chest", stack_size: number): number | undefined => {
         const config = {
-            setpoint: { item: "jellynut-seed", items_per_second: 1, copies: 1 },
+            setpoint: { item: { name: "jellynut-seed", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe: "jellynut-processing", productivity: 0, crafting_speed: 1 }],
-            inserters: [{ id: 1, source: { type: "machine", id: 1 }, sink: { type: sink, id: 1 }, stack_size, filters: ["jellynut-seed"] }],
-            belts: sink === "belt" ? [{ id: 1, type: "transport-belt", lanes: [{ ingredient: "jellynut-seed", stack_size: 4 }, { ingredient: "jellynut-seed", stack_size: 4 }] }] : [],
-            chests: sink === "chest" ? [{ type: "buffer-chest", id: 1, storage_size: 100, item_filter: "jellynut-seed" }] : [],
+            inserters: [{ id: 1, source: { type: "machine", id: 1 }, sink: { type: sink, id: 1 }, stack_size, filters: [{ name: "jellynut-seed", quality: "normal" }] }],
+            belts: sink === "belt" ? [{ id: 1, type: "transport-belt", lanes: [{ ingredient: { name: "jellynut-seed", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "jellynut-seed", quality: "normal" }, stack_size: 4 }] }] : [],
+            chests: sink === "chest" ? [{ type: "buffer-chest", id: 1, storage_size: 100, item_filter: { name: "jellynut-seed", quality: "normal" } }] : [],
         } as unknown as Config;
-        const steps: PartStep[] = [{set: {machine: "machine:1", item: "jellynut-seed", quantity: 30}}];
+        const steps: PartStep[] = [{set: {machine: "machine:1", item: { name: "jellynut-seed", quality: "normal" }, quantity: 30}}];
         for (let tick = 1; tick <= 300; tick++) steps.push({probe_tick: {tick, machines: false}}, {hand: {inserter: "inserter:1", phase: true}});
         const hands = askPartsOfConfig(config, steps).answers.filter((_, i) => i > 0 && i % 2 === 0) as PartHand[];
         return hands.find(hand => hand.phase === InserterPhase.SWING)?.quantity;

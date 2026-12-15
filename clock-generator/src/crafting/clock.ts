@@ -1,3 +1,4 @@
+import { sameItem } from "../data/item-ref";
 import { subtickClockForWindowCycle, windowCycleTicks, type WindowCycle } from "../common/subtick-window-cycle";
 import { EnableControlRange } from "../config/schema";
 import { OpenRange } from "../data-types";
@@ -59,7 +60,7 @@ export function fuelHandRoomTicks(entity_registry: ReadableEntityRegistry): Map<
             continue;
         }
         const fuel_item = sink.fuel_slot?.fuel.item_name;
-        const lane = source.lanes.find(it => it.ingredient_name === fuel_item);
+        const lane = source.lanes.find(it => sameItem(it.ingredient_name, fuel_item));
         if (fuel_item === undefined || lane === undefined || !entity.filtered_items.has(fuel_item) || sink.isFuelOnly(entity.filtered_items)) {
             continue;
         }
@@ -94,7 +95,7 @@ export function delayedHandRoomTicks(entity_registry: ReadableEntityRegistry): M
         }
         const source = entity_registry.getEntityByIdOrThrow(inserter.source.entity_id);
         const sink = entity_registry.getEntityByIdOrThrow(inserter.sink.entity_id);
-        if (!Entity.isBelt(source) || !Entity.isMachine(sink) || source.lanes[inserter.near_lane - 1]?.ingredient_name !== sink.fuel_slot?.fuel.item_name) {
+        if (!Entity.isBelt(source) || !Entity.isMachine(sink) || !sameItem(source.lanes[inserter.near_lane - 1]?.ingredient_name, sink.fuel_slot?.fuel.item_name)) {
             continue;
         }
         const ticks = inserter.animation.total.ticks - 1 - lane_room;
@@ -144,14 +145,14 @@ export function laneHandRoomTicks(entity_registry: ReadableEntityRegistry): Map<
         if (!Entity.isBelt(source)) {
             continue;
         }
-        const taken = source.lanes.filter(lane => entity.filtered_items.has(lane.ingredient_name));
+        const taken = source.lanes.filter(lane => lane.ingredient_name !== null && entity.filtered_items.has(lane.ingredient_name));
         const side_pickup = (entity.pickup_layout ?? "side-straight").startsWith("side-");
-        if (side_pickup && taken.length === 2 && taken[0].ingredient_name === taken[1].ingredient_name) {
+        if (side_pickup && taken.length === 2 && sameItem(taken[0].ingredient_name, taken[1].ingredient_name)) {
             continue;
         }
         // the lanes of the items it takes; of a belt none of whose items it takes, every lane (its nominal hand)
         const lanes = taken.length > 0 ? taken : source.lanes;
-        room.set(entity.entity_id.id, Math.max(...lanes.map(lane => stacksOf(handSizeFor(entity, lane.ingredient_name), lane.stack_size))));
+        room.set(entity.entity_id.id, Math.max(...lanes.map(lane => stacksOf(lane.ingredient_name === null ? entity.metadata.stack_size : handSizeFor(entity, lane.ingredient_name), lane.stack_size))));
     }
     return room;
 }
@@ -178,7 +179,7 @@ export function backpressureHandTicks(entity_registry: ReadableEntityRegistry): 
         const order = entity.near_lane === 2 ? [1, 0] : [0, 1];
         let ticks = 0;
         for (const item of entity.filtered_items) {
-            const lanes = order.filter(index => source.lanes[index]?.ingredient_name === item).map(index => ({
+            const lanes = order.filter(index => sameItem(source.lanes[index]?.ingredient_name, item)).map(index => ({
                 length_tiles: configuredPickupLaneLength(entity, index + 1),
                 stack_size: source.lanes[index].stack_size,
             }));

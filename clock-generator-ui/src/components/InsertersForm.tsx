@@ -1,3 +1,5 @@
+import { useKeyedSnapshot } from '../hooks/useConfigSnapshot';
+import { sameItem } from 'clock-generator/light';
 import { ArrowDownward, ArrowUpward } from '@mui/icons-material';
 import {
     Box,
@@ -82,7 +84,7 @@ const InserterRow = memo(function InserterRow({ focusRequest, refused, value, in
     const selectedRow = selecting && checked;
     const namedFilters = value.filters?.filter(Boolean) ?? [];
     const filterItems = usesAutomaticFilters(value.filters) || value.filter_mode === 'blacklist'
-        ? inferInserterItems(value, editor.machines, editor.belts, editor.chests, editor.getRecipeInfo, editor.inserters, craftingMachines, editor.drills).filter(item => !namedFilters.includes(item))
+        ? inferInserterItems(value, editor.machines, editor.belts, editor.chests, editor.getRecipeInfo, editor.inserters, craftingMachines, editor.drills).filter(item => !namedFilters.some(entry => sameItem(entry, item)))
         : namedFilters;
     return <EntityRow kind="inserter" row={value} label={label} icon={<InserterIcon value={value} size={28} />} data-selected={selectedRow ? 'true' : undefined} data-refused={refused ? 'true' : undefined}
         // its editor lays out its own lines, and the closed details after them take no room
@@ -213,9 +215,11 @@ function InsertersFormComponent({
     };
     const add = () => addRow(onAdd);
     // Appending a route must not replace every row's action props or copy-from options.
-    const ruleCopyKey = JSON.stringify(inserters.filter(row => row.overrides?.enable_control && row.overrides.enable_control.mode !== 'AUTO')
-        .map(row => ({ uuid: row._uuid, label: entityLabel('inserter', row.id), override: row.overrides!.enable_control! })));
-    const ruleCopySources = useMemo(() => JSON.parse(ruleCopyKey) as RuleCopySource[], [ruleCopyKey]);
+    const copyable: RuleCopySource[] = inserters.flatMap(row => {
+        const override = row.overrides?.enable_control;
+        return override && override.mode !== 'AUTO' ? [{ uuid: row._uuid, label: entityLabel('inserter', row.id), override }] : [];
+    });
+    const ruleCopySources = useKeyedSnapshot(JSON.stringify(copyable), copyable);
 
     return (
         <PanelSection

@@ -1,3 +1,4 @@
+import { ItemRefSchema } from "../config/schema";
 import { BELT_PICKUP_LAYOUTS } from "../common/belt-pickup-layout";
 import { BeltPickupCaptureSchema } from "../config/pickup-capture";
 import { z } from "zod";
@@ -93,15 +94,17 @@ const RecordedDrillSchema = z.object({
     }),
 });
 
+const RecordedItemName = z.union([z.string(), ItemRefSchema.transform(item => item.name)]);
+
 const RecordedConfigSchema = z.object({
     inserters: luaArray(z.object({
         source: TargetRefSchema,
         sink: TargetRefSchema,
-        filters: luaArray(z.string()).optional(),
+        filters: luaArray(RecordedItemName).optional(),
     }).passthrough()),
     belts: luaArray(z.object({
         id: z.number().int(),
-        lanes: luaArray(z.object({ ingredient: z.string() }).passthrough()),
+        lanes: luaArray(z.object({ ingredient: RecordedItemName.default("") }).passthrough()),
     }).passthrough()),
 }).passthrough();
 

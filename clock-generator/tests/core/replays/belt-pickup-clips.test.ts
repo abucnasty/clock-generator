@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from '../../../src/data/item-ref';
 import { replayJammedPickups } from "../../game/mechanics/belt-pickup/jammed-pickup-replay";
 import fs from "node:fs";
 import path from "path";
@@ -41,7 +42,7 @@ function onCore(copy: Config, clip: Clip, seed_tick: number): { hands: PartHand[
         const tick = seed_tick + index;
         const actual = clip.frames[index][0], previous = clip.frames[index - 1]?.[0] ?? 0;
         if (actual < previous) {
-            steps.push({ hold: { inserter: INSERTER, item: clip.item, quantity: 0 } });
+            steps.push({ hold: { inserter: INSERTER, item: fixtureItem(clip.item), quantity: 0 } });
             reads.push("hand");
             collecting = false;
         }
@@ -57,7 +58,7 @@ function onCore(copy: Config, clip: Clip, seed_tick: number): { hands: PartHand[
     const { build, answers } = clip.layout?.startsWith("front")
         ? askPartsOfConfig(copy, steps)
         : askCorePart(copy, steps);
-    expect(handOf(build, INSERTER, clip.item), "the hand the clip fills").toBe(clip.stack_size);
+    expect(handOf(build, INSERTER, fixtureItem(clip.item)), "the hand the clip fills").toBe(clip.stack_size);
     const hands: PartHand[] = [];
     const lanes: [number, number][][][] = [];
     answers.forEach((answer, k) => {
@@ -80,10 +81,10 @@ function jammedConfig(clip: Clip): Config {
     if (input.source.type !== "belt") throw Error("Expected a belt source");
     input.source.pickup_length = clip.lane_length as 0.5 | 1;
     input.source.pickup_layout = clip.lane_length === 1 ? "side-straight" : clip.name.includes("entrance") ? "side-entrance" : "side-exit";
-    input.filters = [clip.item];
+    input.filters = [fixtureItem(clip.item)];
     const belt = copy.belts.find(b => b.id === input.source.id)!;
     belt.type = BELT_TYPES[String(clip.belt_speed) as keyof typeof BELT_TYPES];
-    belt.lanes.forEach((lane, index) => { lane.ingredient = clip.lane_items[index]; });
+    belt.lanes.forEach((lane, index) => { lane.ingredient = fixtureItem(clip.lane_items[index]); });
     return copy;
 }
 
@@ -116,7 +117,7 @@ function frontConfig(clip: Clip, filters?: string[]): Config {
         input.source.pickup_layout = "front-straight-end";
         input.source.front_end_supply = "kept_fed";
     }
-    if (filters) input.filters = filters; else delete input.filters;
+    if (filters) input.filters = filters.map(name => fixtureItem(name)); else delete input.filters;
     return copy;
 }
 
@@ -144,8 +145,8 @@ test.each([1, 2] as const)("front pickup with preferred lane %i uses the scaffol
         const grab = { x: 128 - 224, y: lane === 0 ? 60 : -60 };
         expect(endPickup.radius[lane][224]).toBeCloseTo(Math.hypot(pivot.x - grab.x, pivot.y - grab.y));
     }
-    expect((end.answers[0] as PartHand).item).toBe(clip.item);
-    expect((underground.answers[0] as PartHand).item).toBe(clip.item);
+    expect((end.answers[0] as PartHand).item).toEqual(fixtureItem(clip.item));
+    expect((underground.answers[0] as PartHand).item).toEqual(fixtureItem(clip.item));
 });
 
 // The backed-up native clips use the actual straight approach. Mixed items run with and without the native filter.
@@ -158,7 +159,7 @@ for (const { clip, filters } of cases) test(`the core's pickup at a belt end mat
     clip.frames.forEach(([actual, ...stock], index) => {
         const tick = ends.seed_tick + index;
         expect(hands[index].quantity, `held at ${tick}`).toBe(actual);
-        if (actual > 0) expect(hands[index].item, `item at ${tick}`).toBe(clip.item);
+        if (actual > 0) expect(hands[index].item, `item at ${tick}`).toEqual(fixtureItem(clip.item));
         stock.forEach((expected, lane) => expect(lanes[index][lane], `lane ${lane + 1} at ${tick}`).toEqual(expected));
     });
 });

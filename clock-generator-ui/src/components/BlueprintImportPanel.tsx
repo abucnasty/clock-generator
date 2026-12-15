@@ -2,7 +2,7 @@ import { CraftingSpeedField, ProductivityField } from './MachineFields';
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Checkbox, Chip, FormControl, FormControlLabel, FormLabel, Typography } from '@mui/material';
 import type { GroundInserter, ImportEntity, ImportInputs, ImportNote, ImportQuestion, ImportSpeed } from 'clock-generator/browser';
-import { rateText, type SetpointRate } from 'clock-generator/light';
+import { isItemRef, rateText, sameItem, type ItemRef, type SetpointRate } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
 import {
     ANOTHER_ITEM, ANSWERED, duplicateNoteText, entitiesByNumber, entityName, FOUND_IN_BLUEPRINT, GROUPED_NOTE, leftOutRows, noteText, NOTES_HEADING, notReadText, numbersUsedText, outsideFeedText, PICK_AN_ITEM, PLEASE_CHECK, productivityText, questionText,
@@ -20,7 +20,6 @@ import { FilterSlotSelector } from './FilterSlotSelector';
 import { WithQuality } from './QualityBadge';
 import { ItemPickerField, ItemPickerSuggestions } from './ItemPickerField';
 import { MachineIcon } from './MachineIcon';
-import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { PartPicker, ProductPicker } from './PartPicker';
 import { partTintsOf } from '../utils/partTints';
 import { entityAtPicture, outlineToWhole, pictureKeyOf, toWholeRow } from '../utils/selectionIds';
@@ -46,10 +45,10 @@ interface BlueprintImportPanelProps {
     profiles: readonly ProfileChoice[];
     profileId: string;
     onProfileChange: (id: string) => void;
-    answers: Readonly<Record<string, string>>;
-    onAnswer: (key: string, value: string) => void;
+    answers: ImportInputs["answers"];
+    onAnswer: (key: string, value: string | ItemRef | null) => void;
     filterEdits?: ImportInputs['inserterFilters'];
-    onFilterEdit?: (entity: number, items: string[]) => void;
+    onFilterEdit?: (entity: number, items: ItemRef[]) => void;
     itemNames: readonly string[];
     /** What a drill can mine: the solid resources, offered to a question of what a drill mines */
     minedItemNames?: readonly string[];
@@ -58,8 +57,8 @@ interface BlueprintImportPanelProps {
     groundInserters?: readonly GroundInserter[];
     /** Asks the import for a selection of unit keys (none: the whole paste); the picker is offered only where this is given */
     onSelectUnits?: (units: readonly number[]) => void;
-    onSelectProduct?: (item: string | null) => void;
-    requestedProduct?: string | null;
+    onSelectProduct?: (item: ItemRef | null) => void;
+    requestedProduct?: ItemRef | null;
     productScope?: readonly number[];
 }
 
@@ -97,7 +96,7 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
     // the rows belong to the selection they were asked under and come back with it: the rows of each selection are kept apart
     const sectionUnits = productScope ?? pasted.selection?.units ?? [];
     const scopeKey = sectionUnits.join(',');
-    const selectionKey = `${scopeKey}/${pasted.selection?.product ?? ''}`;
+    const selectionKey = JSON.stringify([scopeKey, pasted.selection?.product]);
     const [seenBy, setSeenBy] = useState<ReadonlyMap<string, ReadonlyMap<string, ImportQuestion>>>(new Map());
     const seen = seenBy.get(selectionKey) ?? NO_ROWS;
     const shown = pasted.questions.every(question => seen.get(question.key) === question) ? seen : new Map([...seen, ...pasted.questions.map(question => [question.key, question] as const)]);
@@ -148,7 +147,7 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
         },
     } : undefined;
     const countedUnits = preview ?? (boxed !== null && boxed === scopeKey ? sectionUnits : null);
-    const shownUnits = choosingProduct && pasted.selection?.product !== requestedProduct ? productScope : pasted.selection?.units;
+    const shownUnits = choosingProduct && !sameItem(pasted.selection?.product, requestedProduct) ? productScope : pasted.selection?.units;
     const takenUnits = preview ?? shownUnits ?? [];
     const taken = (picking || choosingProduct) && takenUnits.length > 0 ? new Map(pasted.units.filter(unit => takenUnits.includes(unit.key)).flatMap(unit =>
         [...unit.machines, ...unit.chests, ...unit.drills, ...unit.inserters].flatMap(number => { const key = pictureKeyOf(picture, number); return key === null ? [] : [[key, unit.key] as const]; }))) : null;
@@ -158,7 +157,7 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
         const unit = number === null ? undefined : pasted.units.find(candidate => [...candidate.machines, ...candidate.drills, ...candidate.chests, ...candidate.inserters].includes(number));
         if (choosingProduct && !picking) {
             const choices = pasted.products?.filter(choice => unit !== undefined && choice.units.includes(unit.key) && choice.unavailable === undefined);
-            if (choices?.length === 1 && choices[0].item !== requestedProduct) onSelectProduct(choices[0].item);
+            if (choices?.length === 1 && !sameItem(choices[0].item, requestedProduct)) onSelectProduct(choices[0].item);
             return;
         }
         const part = unit === undefined ? undefined : pasted.parts.find(candidate => candidate.key === unit.part);
@@ -268,10 +267,10 @@ export function BlueprintSetpointRow({ setpoint, onSetpointChange, itemNames, ch
     // the row gone (another paste, the dialog closed), nothing it held stops an import
     useEffect(() => () => onDraftProblem?.(null), [onDraftProblem]);
     return <Box role="group" aria-label="Setpoint" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
-        <FormControlLabel control={<Checkbox checked={checked && setpoint.item !== ''} onChange={onToggle} disabled={setpoint.item === '' || locked}
+        <FormControlLabel control={<Checkbox checked={checked && setpoint.item !== null} onChange={onToggle} disabled={setpoint.item === null || locked}
             slotProps={{ input: { 'aria-describedby': describedBy } }} />} label="Setpoint" sx={{ mr: 0 }} />
-        {!fixedItem && <ItemPickerField label="Setpoint item" inputAriaLabel="Setpoint item" value={refOfKey(setpoint.item)} options={itemNames} allowFluids
-            onChange={item => onSetpointChange({ ...setpoint, item: keyOfRef(item) })} sx={{ width: 240, minWidth: 200 }} />}
+        {!fixedItem && <ItemPickerField label="Setpoint item" inputAriaLabel="Setpoint item" value={setpoint.item} options={itemNames} allowFluids
+            onChange={item => onSetpointChange({ ...setpoint, item: item })} sx={{ width: 240, minWidth: 200 }} />}
         <PasteRateField setpoint={setpoint} fluid={fluid} onSetpointChange={onSetpointChange} onBad={badRate} />
         <PasteCopiesField setpoint={setpoint} disabled={copiesLocked} onSetpointChange={onSetpointChange} onBad={badCopies} />
     </Box>;
@@ -416,7 +415,7 @@ function NoteLine({ note, text, entity, enabled }: { note: ImportNote; text: str
 }
 
 function QuestionRow({ question, entity, answer, onAnswer, itemNames, marked, open, answered, onSelect }: {
-    question: ImportQuestion; entity: ImportEntity | undefined; answer: string | undefined; onAnswer: (value: string) => void; itemNames: readonly string[];
+    question: ImportQuestion; entity: ImportEntity | undefined; answer: string | ItemRef | null | undefined; onAnswer: (value: string | ItemRef) => void; itemNames: readonly string[];
     /** The row's belt or drill is selected on the layout (and, for a lane row, its lane) */
     marked: boolean; open: boolean; answered: boolean; onSelect: () => void;
 }) {
@@ -429,14 +428,15 @@ function QuestionRow({ question, entity, answer, onAnswer, itemNames, marked, op
     const link = { 'data-question': question.key, 'data-marked': marked ? '' : undefined, 'data-answered': answered && !conflict ? '' : undefined, onFocus: onSelect, onPointerEnter: onSelect };
     const markSx = { p: 0.5, borderRadius: 1, border: '2px solid', borderColor: marked ? 'secondary.main' : 'transparent' } as const;
     if (question.kind === 'lane-sharing') {
+        const sharing = isItemRef(answer) ? undefined : answer;
         return <FormControl {...link} sx={markSx}>
             <FormLabel sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>{icon}{text}</FormLabel>
-            <LaneSharingField value={answer === 'shared' || answer === 'per_copy' ? answer : undefined} ownerName={text}
+            <LaneSharingField value={sharing === 'shared' || sharing === 'per_copy' ? sharing : undefined} ownerName={text}
                 confirmation={SHARING_ANSWER_TEXT} onChange={value => { if (value !== undefined) onAnswer(value); }} />
         </FormControl>;
     }
     if (question.kind === 'lane-export') {
-        const typed = Number(answer);
+        const typed = answer == null || isItemRef(answer) ? NaN : Number(answer);
         return <Box {...link} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', ...markSx }}>
             {icon}
             <Typography variant="body2" sx={{ minWidth: 160 }}>{text}</Typography>
@@ -445,20 +445,22 @@ function QuestionRow({ question, entity, answer, onAnswer, itemNames, marked, op
             {answered && <Typography variant="caption" color="text.secondary">{ANSWERED}</Typography>}
         </Box>;
     }
+    const candidates = question.candidates.filter(isItemRef);
+    const selected = isItemRef(answer) ? answer : null;
     return <Box {...link} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', ...markSx }}>
         {icon}
         <Typography variant="body2" sx={{ minWidth: 160 }}>{outside ?? text}</Typography>
         <Box sx={{ display: 'flex', gap: 0.25 }}>
-            <ItemPickerSuggestions options={question.candidates} value={answer} onChange={onAnswer} />
+            <ItemPickerSuggestions options={candidates} value={selected} onChange={onAnswer} />
         </Box>
         {question.suggested_fuel !== undefined && <Typography variant="caption" color="text.secondary">
             {SUGGESTED_FUEL} · {itemLabel(question.suggested_fuel)}
         </Typography>}
         {/* the question is said once, on the row; the field's own name still says whose it is */}
-        <ItemPickerField label={outside === undefined ? ANOTHER_ITEM : PICK_AN_ITEM} inputAriaLabel={text} value={refOfKey(answer ?? '')} sx={{ width: 240, minWidth: 220 }}
-            priority={{ label: question.reason === 'fuel' ? POSSIBLE_ITEMS : FOUND_IN_BLUEPRINT, items: question.candidates.flatMap(item => refOfKey(item) ?? []) }}
-            options={[...new Set([...question.candidates, ...itemNames])]} clearable={false} noQuality={question.kind === 'drill-ore' ? MINED_NO_QUALITY : undefined}
-            onChange={value => { if (value !== null) onAnswer(keyOfRef(value)); }} />
+        <ItemPickerField label={outside === undefined ? ANOTHER_ITEM : PICK_AN_ITEM} inputAriaLabel={text} value={selected} sx={{ width: 240, minWidth: 220 }}
+            priority={{ label: question.reason === 'fuel' ? POSSIBLE_ITEMS : FOUND_IN_BLUEPRINT, items: candidates }}
+            options={[...new Set([...candidates.map(item => item.name), ...itemNames])]} clearable={false} noQuality={question.kind === 'drill-ore' ? MINED_NO_QUALITY : undefined}
+            onChange={value => { if (value !== null) onAnswer(value); }} />
         {answered && !conflict && <Typography variant="caption" color="text.secondary">{ANSWERED}</Typography>}
         {conflict && <Typography role="alert" variant="body2" color="error" sx={{ flexBasis: '100%' }}>
             {laneFeedConflictText(conflict, itemLabel)}

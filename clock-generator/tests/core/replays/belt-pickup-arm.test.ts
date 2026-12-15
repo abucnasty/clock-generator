@@ -29,10 +29,10 @@ for (const clip of fixture.clips) test(`the core's pickup and stock match the no
     const input = copy.inserters[1];
     if (input.source.type !== "belt") throw Error("Expected belt");
     input.source.pickup_layout = "side-entrance";
-    input.filters = ["accumulator"];
+    input.filters = [{ name: "accumulator", quality: "normal" }];
     const belt = copy.belts.find(belt => belt.id === input.source.id)!;
     belt.type = "transport-belt";
-    belt.lanes.forEach(lane => { lane.ingredient = "accumulator"; });
+    belt.lanes.forEach(lane => { lane.ingredient = { name: "accumulator", quality: "normal" }; });
     const inserter = `inserter:${input.id}`;
 
     const seed = clip.frames[0];

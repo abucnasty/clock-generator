@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "UTILITY_SCIENCE_320_METERED_TAKERS",
   "target": {
-    "item": "utility-science-pack",
+    "item": {
+      "name": "utility-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 320,
@@ -11,27 +14,27 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "belt:1/lane:1#coal",
+      "vertex": "belt:1/lane:1#1",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:1/lane:2#coal",
+      "vertex": "belt:1/lane:2#1",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:2/lane:1#processing-unit",
+      "vertex": "belt:2/lane:1#5",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:2/lane:2#flying-robot-frame",
+      "vertex": "belt:2/lane:2#2",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:5/lane:1#flying-robot-frame",
+      "vertex": "belt:5/lane:1#2",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:5/lane:2#processing-unit",
+      "vertex": "belt:5/lane:2#5",
       "kind": "nothing-drops-on"
     }
   ],
@@ -44,41 +47,41 @@
         "machine:1",
         "machine:2",
         "machine:5",
-        "belt:4/lane:1#utility-science-pack",
+        "belt:4/lane:1#6",
         "machine:7",
         "machine:6",
         "machine:8",
         "machine:9",
-        "belt:3/lane:1#utility-science-pack"
+        "belt:3/lane:1#6"
       ],
       "edges": [
-        "inserter:1/utility-science-pack",
-        "inserter:2/flying-robot-frame",
-        "inserter:2/processing-unit",
-        "inserter:3/flying-robot-frame",
-        "inserter:3/processing-unit",
-        "inserter:4/utility-science-pack",
-        "inserter:5/low-density-structure",
-        "inserter:6/low-density-structure",
-        "inserter:7/coal",
-        "inserter:8/plastic-bar",
-        "inserter:9/low-density-structure",
-        "inserter:10/flying-robot-frame",
-        "inserter:10/processing-unit",
-        "inserter:11/utility-science-pack",
-        "inserter:12/flying-robot-frame",
-        "inserter:12/processing-unit",
-        "inserter:13/utility-science-pack",
-        "inserter:14/low-density-structure",
-        "inserter:15/plastic-bar",
-        "inserter:16/low-density-structure",
-        "inserter:17/low-density-structure",
-        "inserter:18/utility-science-pack",
-        "inserter:19/utility-science-pack",
-        "inserter:20/flying-robot-frame",
-        "inserter:20/processing-unit",
-        "inserter:21/flying-robot-frame",
-        "inserter:21/processing-unit"
+        "inserter:1/1",
+        "inserter:2/1",
+        "inserter:2/2",
+        "inserter:3/1",
+        "inserter:3/2",
+        "inserter:4/1",
+        "inserter:5/1",
+        "inserter:6/1",
+        "inserter:7/1",
+        "inserter:8/1",
+        "inserter:9/1",
+        "inserter:10/1",
+        "inserter:10/2",
+        "inserter:11/1",
+        "inserter:12/1",
+        "inserter:12/2",
+        "inserter:13/1",
+        "inserter:14/1",
+        "inserter:15/1",
+        "inserter:16/1",
+        "inserter:17/1",
+        "inserter:18/1",
+        "inserter:19/1",
+        "inserter:20/1",
+        "inserter:20/2",
+        "inserter:21/1",
+        "inserter:21/2"
       ],
       "window_cycles": [
         {"swings":3,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":162,"denominator":1},"cycles":32,"window_cycle_ticks":5184,"kept":true},

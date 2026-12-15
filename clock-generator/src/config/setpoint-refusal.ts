@@ -1,14 +1,15 @@
 import type { SetpointOutput } from "../data/setpoint-output";
 import type { FluidTopology } from "./fluid-topology";
+import { isItemRef, itemRef, itemLabelInError, sameItem, type ItemRef } from "../data/item-ref";
 
 /** Which product of this recipe a made setpoint can count as fluid. */
-export function fluidSetpointProductOf(output: SetpointOutput | null): string | undefined {
+export function fluidSetpointProductOf(output: SetpointOutput | null): ItemRef | undefined {
     if (output?.kind !== "output") return undefined;
     return output.product_kind === "fluid" ? output.item : output.fluid_choice;
 }
 
 /** Molten setpoints backed by a consumer or an external boundary in the topology. */
-export function modeledFluidProducts(topology: FluidTopology | undefined): string[] {
+export function modeledFluidProducts(topology: FluidTopology | undefined): ItemRef[] {
     if (topology === undefined) return [];
     const boxes = topology.machines.flatMap(machine => machine.boxes);
     const inputs = new Set(boxes.filter(box => box.role === "input").map(box => box.fluid));
@@ -20,7 +21,7 @@ export function modeledFluidProducts(topology: FluidTopology | undefined): strin
     const melters = topology.machines.filter(machine => machine.recipe === "iron-ore-melting" || machine.recipe === "copper-ore-melting");
     return [...new Set(melters.flatMap(machine => machine.boxes
         .filter(box => box.role === "output" && (inputs.has(box.fluid) || boundaryPools.has(box.system)))
-        .map(box => box.fluid)))];
+        .map(box => box.fluid)))].map(name => itemRef(name));
 }
 
 /**
@@ -31,14 +32,36 @@ export function modeledFluidProducts(topology: FluidTopology | undefined): strin
  * - `no-countable-output`: the name is a recipe with no item result, so no setpoint can count anything of it.
  */
 export type SetpointReason =
-    | { code: "not-counted-yet"; item: string; choice?: string }
-    | { code: "no-countable-output"; recipe: string };
+    | { code: "not-counted-yet"; item: ItemRef; choice?: ItemRef }
+    | { code: "no-countable-output"; recipe: string }
+    | { code: "not-an-item-or-fluid"; name: string };
+
+export function setpointReasonOf(value: unknown): SetpointReason | undefined {
+    if (value === null || typeof value !== "object" || !("code" in value)) return undefined;
+    switch (value.code) {
+        case "not-counted-yet": {
+            if (!("item" in value) || !isItemRef(value.item)) return undefined;
+            const choice = "choice" in value ? value.choice : undefined;
+            if (choice !== undefined && !isItemRef(choice)) return undefined;
+            return { code: value.code, item: value.item, ...(choice !== undefined && { choice }) };
+        }
+        case "no-countable-output":
+            return "recipe" in value && typeof value.recipe === "string" ? { code: value.code, recipe: value.recipe } : undefined;
+        case "not-an-item-or-fluid":
+            return "name" in value && typeof value.name === "string" ? { code: value.code, name: value.name } : undefined;
+        default:
+            return undefined;
+    }
+}
 
 /** The reason as the engine's message gives it: `not-counted-yet: item=jellynut-seed choice=jelly` */
-export function reasonString(reason: SetpointReason): string {
-    return reason.code === "not-counted-yet"
-        ? `not-counted-yet: item=${reason.item}${reason.choice === undefined ? "" : ` choice=${reason.choice}`}`
-        : `no-countable-output: recipe=${reason.recipe}`;
+export function reasonString(reason: SetpointReason, itemLabel = itemLabelInError): string {
+    switch (reason.code) {
+        case "not-counted-yet":
+            return `not-counted-yet: ${itemLabel(reason.item)}${reason.choice === undefined ? "" : ` choice=${itemLabel(reason.choice)}`}`;
+        case "no-countable-output": return `no-countable-output: recipe=${reason.recipe}`;
+        case "not-an-item-or-fluid": return `not-an-item-or-fluid: "${reason.name}"`;
+    }
 }
 
 /**
@@ -47,17 +70,17 @@ export function reasonString(reason: SetpointReason): string {
  * preselected output, where no recipe of the list makes it as its own output; the recipe is the first of the list with the
  * item so, and `choice` is its preselected output.
  */
-export function refusalOfPickIn(item: string, recipes: readonly string[], outputOf: (recipe: string) => SetpointOutput | null): SetpointReason | null {
-    let choice: string | null = null;
+export function refusalOfPickIn(item: ItemRef, recipes: readonly string[], outputOf: (recipe: string) => SetpointOutput | null): SetpointReason | null {
+    let choice: ItemRef | null = null;
     for (const recipe of recipes) {
         const output = outputOf(recipe);
         if (output?.kind !== "output") {
             continue;
         }
-        if (output.item === item || output.fluid_choice === item) {
+        if (sameItem(output.item, item) || sameItem(output.fluid_choice, item)) {
             return null;
         }
-        if (choice === null && output.choices.includes(item)) {
+        if (choice === null && output.choices.some(choice => sameItem(choice, item))) {
             choice = output.item;
         }
     }

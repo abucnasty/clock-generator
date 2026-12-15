@@ -1,3 +1,4 @@
+import { itemRef } from "../data/item-ref";
 import { beforeAll, describe, expect, it } from "vitest";
 import { clockFromWindows, simulateClockOnly, type MachineStartStock, type SerializableClockWindows } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
@@ -52,17 +53,20 @@ describe("the advanced circuit build under evenly spaced windows of one hand", (
     // the 5760 a craft takes at 1601/5760 a tick, and their productivity bars half a product behind 1.75 times that.
     const EMP_PROGRESS = 4490 / 5760;
     const emp = (plastic_bars: number, cable: number, circuits: number, advanced_circuits: number): MachineStartStock => ({
-        items: { "plastic-bar": plastic_bars, "copper-cable": cable, "electronic-circuit": circuits, "advanced-circuit": advanced_circuits },
+        items: [
+            { item: itemRef("plastic-bar"), quantity: plastic_bars }, { item: itemRef("copper-cable"), quantity: cable },
+            { item: itemRef("electronic-circuit"), quantity: circuits }, { item: itemRef("advanced-circuit"), quantity: advanced_circuits },
+        ],
         crafting_progress: EMP_PROGRESS,
         bonus_progress: 1.75 * EMP_PROGRESS - 0.5,
     });
-    const foundry: MachineStartStock = { items: { "copper-cable": 200 }, crafting_progress: 1, bonus_progress: 0 };
+    const foundry: MachineStartStock = { items: [{ item: itemRef("copper-cable"), quantity: 200 }], crafting_progress: 1, bonus_progress: 0 };
     const recorded_state: Record<string, MachineStartStock> = {
         "machine:1": foundry,
         "machine:5": foundry,
         "machine:2": emp(42, 84, 10, 12),
         "machine:4": emp(10, 52, 10, 18),
-        "machine:3": { items: { coal: 69, "plastic-bar": 100 }, crafting_progress: 1, bonus_progress: 1 },
+        "machine:3": { items: [{ item: itemRef("coal"), quantity: 69 }, { item: itemRef("plastic-bar"), quantity: 100 }], crafting_progress: 1, bonus_progress: 1 },
     };
     const RECORDED_CLOCK_POSITION = 59;
 

@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "GRENADE_240_FILLS_BELT_EXACTLY",
   "target": {
-    "item": "grenade",
+    "item": {
+      "name": "grenade",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 240,
@@ -14,14 +17,14 @@
       "key": "belt:1/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:1#grenade"
+        "belt:1/lane:1#2"
       ]
     },
     {
       "key": "belt:1/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:2#grenade"
+        "belt:1/lane:2#2"
       ]
     },
     {
@@ -77,16 +80,19 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/grenade",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "grenade",
+      "item": {
+        "name": "grenade",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
       ],
-      "to": "belt:1/lane:2#grenade",
+      "to": "belt:1/lane:2#2",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -97,16 +103,19 @@
       "terminal": "output-lane"
     },
     {
-      "key": "inserter:2/grenade",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "grenade",
+      "item": {
+        "name": "grenade",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "from_ports": [
         "machine:2"
       ],
-      "to": "belt:1/lane:2#grenade",
+      "to": "belt:1/lane:2#2",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -117,11 +126,14 @@
       "terminal": "output-lane"
     },
     {
-      "key": "inserter:3/iron-plate",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "iron-plate",
+      "item": {
+        "name": "iron-plate",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
@@ -137,11 +149,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:4/iron-plate",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "iron-plate",
+      "item": {
+        "name": "iron-plate",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
@@ -157,11 +172,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:5/iron-plate",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "iron-plate",
+      "item": {
+        "name": "iron-plate",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
@@ -177,11 +195,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:6/iron-plate",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "iron-plate",
+      "item": {
+        "name": "iron-plate",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
@@ -197,16 +218,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:7/grenade",
+      "key": "inserter:7/1",
       "via": "inserter",
       "entity": "inserter:7",
       "group": "inserter:7",
-      "item": "grenade",
+      "item": {
+        "name": "grenade",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "from_ports": [
         "machine:4"
       ],
-      "to": "belt:1/lane:1#grenade",
+      "to": "belt:1/lane:1#2",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -217,16 +241,19 @@
       "terminal": "output-lane"
     },
     {
-      "key": "inserter:8/grenade",
+      "key": "inserter:8/1",
       "via": "inserter",
       "entity": "inserter:8",
       "group": "inserter:8",
-      "item": "grenade",
+      "item": {
+        "name": "grenade",
+        "quality": "normal"
+      },
       "from": "machine:5",
       "from_ports": [
         "machine:5"
       ],
-      "to": "belt:1/lane:1#grenade",
+      "to": "belt:1/lane:1#2",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -237,11 +264,14 @@
       "terminal": "output-lane"
     },
     {
-      "key": "placement:drill:1/coal",
+      "key": "placement:drill:1/1",
       "via": "placement",
       "entity": "drill:1",
       "group": null,
-      "item": "coal",
+      "item": {
+        "name": "coal",
+        "quality": "normal"
+      },
       "from": "drill:1",
       "from_ports": [
         "drill:1"
@@ -254,11 +284,14 @@
       "terminal": null
     },
     {
-      "key": "placement:drill:2/coal",
+      "key": "placement:drill:2/1",
       "via": "placement",
       "entity": "drill:2",
       "group": null,
-      "item": "coal",
+      "item": {
+        "name": "coal",
+        "quality": "normal"
+      },
       "from": "drill:2",
       "from_ports": [
         "drill:2"
@@ -271,11 +304,14 @@
       "terminal": null
     },
     {
-      "key": "placement:drill:3/coal",
+      "key": "placement:drill:3/1",
       "via": "placement",
       "entity": "drill:3",
       "group": null,
-      "item": "coal",
+      "item": {
+        "name": "coal",
+        "quality": "normal"
+      },
       "from": "drill:3",
       "from_ports": [
         "drill:3"
@@ -288,11 +324,14 @@
       "terminal": null
     },
     {
-      "key": "placement:drill:4/coal",
+      "key": "placement:drill:4/1",
       "via": "placement",
       "entity": "drill:4",
       "group": null,
-      "item": "coal",
+      "item": {
+        "name": "coal",
+        "quality": "normal"
+      },
       "from": "drill:4",
       "from_ports": [
         "drill:4"
@@ -312,51 +351,60 @@
     "machine:1",
     "drill:2",
     "machine:2",
-    "belt:1/lane:2#grenade",
+    "belt:1/lane:2#2",
     "drill:3",
     "machine:4",
     "drill:4",
     "machine:5",
-    "belt:1/lane:1#grenade",
+    "belt:1/lane:1#2",
     "sink"
   ],
   "shared": {
     "out": [
       {
         "at": "machine:3",
-        "item": "iron-plate",
+        "item": {
+          "name": "iron-plate",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:3/iron-plate",
-          "inserter:4/iron-plate",
-          "inserter:5/iron-plate",
-          "inserter:6/iron-plate"
+          "inserter:3/1",
+          "inserter:4/1",
+          "inserter:5/1",
+          "inserter:6/1"
         ]
       }
     ],
     "in": [
       {
-        "at": "belt:1/lane:1#grenade",
-        "item": "grenade",
+        "at": "belt:1/lane:1#2",
+        "item": {
+          "name": "grenade",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:7/grenade",
-          "inserter:8/grenade"
+          "inserter:7/1",
+          "inserter:8/1"
         ]
       },
       {
-        "at": "belt:1/lane:2#grenade",
-        "item": "grenade",
+        "at": "belt:1/lane:2#2",
+        "item": {
+          "name": "grenade",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:1/grenade",
-          "inserter:2/grenade"
+          "inserter:1/1",
+          "inserter:2/1"
         ]
       }
     ],
     "lanes": []
   },
   "terminal": [
-    "inserter:1/grenade",
-    "inserter:2/grenade",
-    "inserter:7/grenade",
-    "inserter:8/grenade"
+    "inserter:1/1",
+    "inserter:2/1",
+    "inserter:7/1",
+    "inserter:8/1"
   ]
 }

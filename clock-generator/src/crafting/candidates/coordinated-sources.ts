@@ -1,3 +1,4 @@
+import { itemLabel } from "../../data/item-ref";
 import type { Config } from "../../config";
 import { defaultLogger, Logger } from "../../common/logger";
 import { OpenRange } from "../../data-types";
@@ -691,7 +692,7 @@ export function coordinatedSourcesClock(
         result = { ...result, region_copies: decisions };
     }
     return { ...result, coordinated_sources: { parts: Object.fromEntries(groups.map(group => [group.source, partName(group.choices[current.get(group.source)!].parts[0])])),
-        sources: sourceControlsOf(groups, current, result.always_on_reasons ?? {}, logger, config.setpoint.item) } };
+        sources: sourceControlsOf(groups, current, result.always_on_reasons ?? {}, logger, itemLabel(config.setpoint.item)) } };
 }
 
 /**

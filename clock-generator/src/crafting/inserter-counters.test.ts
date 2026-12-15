@@ -1,3 +1,4 @@
+import { itemRef } from "../data/item-ref";
 import { describe, expect, it } from "vitest";
 import path from "path";
 import { loadConfigFromFile } from "../config/loader";
@@ -13,7 +14,7 @@ const SPACE = "waiting_for_space_in_destination";
 const OFF = "disabled_by_control_behavior";
 
 /** The items in the output of a machine that places one in each tick it finishes a craft, as a recorded stock holds them */
-const placedAtFinish = (products_finished: number[]) => ({ "iron-plate": products_finished.map((done, tick) => done > (products_finished[tick - 1] ?? 0) ? 1 : 0) });
+const placedAtFinish = (products_finished: number[]) => [{ item: itemRef("iron-plate"), series: products_finished.map((done, tick) => done > (products_finished[tick - 1] ?? 0) ? 1 : 0) }];
 
 /** A stock of one inserter and one machine, `machine:1`, that finishes a craft in each of `crafts_at` */
 function stockOf(states: string[], held: number[], crafts_at: number[] = [], inserter_id = "inserter:1", at_pickup_in: number[] = [], places_results = false): StockRecording {
@@ -21,8 +22,8 @@ function stockOf(states: string[], held: number[], crafts_at: number[] = [], ins
     const products_finished = states.map((_, tick) => finished += crafts_at.filter(it => it === tick).length);
     return {
         ticks: states.length,
-        machines: [{ machine_id: "machine:1", products_finished, crafts_started: states.map(() => 0), outputs: places_results ? placedAtFinish(products_finished) : {} }],
-        inserters: [{ inserter_id, held, held_item: held.map(count => count > 0 ? "iron-plate" : ""), factorio_state: states, at_pickup: states.map((_, tick) => at_pickup_in.includes(tick)) }],
+        machines: [{ machine_id: "machine:1", products_finished, crafts_started: states.map(() => 0), outputs: places_results ? placedAtFinish(products_finished) : [] }],
+        inserters: [{ inserter_id, held, held_item: held.map(count => count > 0 ? itemRef("iron-plate") : null), factorio_state: states, at_pickup: states.map((_, tick) => at_pickup_in.includes(tick)) }],
     } as unknown as StockRecording;
 }
 
@@ -152,8 +153,8 @@ describe("inserter counters", () => {
     it("splits the wake-ups by the list that woke the inserter, and the parts add up to the wake-ups", () => {
         const stock = {
             ticks: 6,
-            machines: [1, 2].map(number => ({ machine_id: `machine:${number}`, crafts_started: [0, 1, 1, 2, 2, 3], products_finished: [0, 0, 1, 1, 2, 2], outputs: number === 1 ? { "iron-plate": [0, 0, 0, 0, 1, 0] } : {} })),
-            inserters: [{ inserter_id: "inserter:1", held: [0, 0, 0, 0, 0, 0], held_item: ["", "", "", "", "", ""], factorio_state: [SPACE, SPACE, SOURCE, SOURCE, SOURCE, SOURCE] }],
+            machines: [1, 2].map(number => ({ machine_id: `machine:${number}`, crafts_started: [0, 1, 1, 2, 2, 3], products_finished: [0, 0, 1, 1, 2, 2], outputs: number === 1 ? [{ item: itemRef("iron-plate"), series: [0, 0, 0, 0, 1, 0] }] : [] })),
+            inserters: [{ inserter_id: "inserter:1", held: [0, 0, 0, 0, 0, 0], held_item: [null, null, null, null, null, null], factorio_state: [SPACE, SPACE, SOURCE, SOURCE, SOURCE, SOURCE] }],
         } as unknown as StockRecording;
         const { wake_ups, counters } = countersOfStock(stock, [inserter({ sink_machine_id: "machine:2", drop_kind: "machine" })], 0, BUILD);
         // asleep on the sink list after ticks 0 and 1: machine 2 starts a craft in tick 1; on the source list after ticks 2 to 4, and still on the

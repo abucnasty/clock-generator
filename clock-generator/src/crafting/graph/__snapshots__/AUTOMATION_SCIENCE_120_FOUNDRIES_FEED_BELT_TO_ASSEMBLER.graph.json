@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER",
   "target": {
-    "item": "automation-science-pack",
+    "item": {
+      "name": "automation-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 40,
@@ -14,28 +17,28 @@
       "key": "belt:1/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:1#copper-plate"
+        "belt:1/lane:1#2"
       ]
     },
     {
       "key": "belt:1/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:2#iron-gear-wheel"
+        "belt:1/lane:2#3"
       ]
     },
     {
       "key": "belt:2/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:1#automation-science-pack"
+        "belt:2/lane:1#1"
       ]
     },
     {
       "key": "belt:2/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:2#automation-science-pack"
+        "belt:2/lane:2#1"
       ]
     },
     {
@@ -61,16 +64,19 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/iron-gear-wheel",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "iron-gear-wheel",
+      "item": {
+        "name": "iron-gear-wheel",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
       ],
-      "to": "belt:1/lane:2#iron-gear-wheel",
+      "to": "belt:1/lane:2#3",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -81,16 +87,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:2/copper-plate",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "copper-plate",
+      "item": {
+        "name": "copper-plate",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "from_ports": [
         "machine:2"
       ],
-      "to": "belt:1/lane:1#copper-plate",
+      "to": "belt:1/lane:1#2",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -101,14 +110,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:3/iron-gear-wheel",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "iron-gear-wheel",
-      "from": "belt:1/lane:2#iron-gear-wheel",
+      "item": {
+        "name": "iron-gear-wheel",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:2#3",
       "from_ports": [
-        "belt:1/lane:2#iron-gear-wheel"
+        "belt:1/lane:2#3"
       ],
       "to": "machine:3",
       "lands_in": "ingredients",
@@ -121,14 +133,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:3/copper-plate",
+      "key": "inserter:3/2",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "copper-plate",
-      "from": "belt:1/lane:1#copper-plate",
+      "item": {
+        "name": "copper-plate",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:1#2",
       "from_ports": [
-        "belt:1/lane:1#copper-plate"
+        "belt:1/lane:1#2"
       ],
       "to": "machine:3",
       "lands_in": "ingredients",
@@ -141,16 +156,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:4/automation-science-pack",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "automation-science-pack",
+      "item": {
+        "name": "automation-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
       ],
-      "to": "belt:2/lane:1#automation-science-pack",
+      "to": "belt:2/lane:1#1",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -163,13 +181,13 @@
   ],
   "components": [],
   "order": [
-    "belt:2/lane:2#automation-science-pack",
+    "belt:2/lane:2#1",
     "machine:1",
-    "belt:1/lane:2#iron-gear-wheel",
+    "belt:1/lane:2#3",
     "machine:2",
-    "belt:1/lane:1#copper-plate",
+    "belt:1/lane:1#2",
     "machine:3",
-    "belt:2/lane:1#automation-science-pack",
+    "belt:2/lane:1#1",
     "sink"
   ],
   "shared": {
@@ -178,6 +196,6 @@
     "lanes": []
   },
   "terminal": [
-    "inserter:4/automation-science-pack"
+    "inserter:4/1"
   ]
 }

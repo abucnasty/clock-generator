@@ -1,3 +1,4 @@
+import { itemRef } from "../data/item-ref";
 import { RuleCountInput } from "../crafting/rule-count-stock";
 import { EndKind } from "../crafting/rule-count";
 import { EntityId } from "../entities";
@@ -58,7 +59,7 @@ export function ruleCountInputOfRecording(
             sink_kind: inserter.sink.type satisfies EndKind,
             source_machine_id: source_is_machine ? recordedMachineId(inserter.source.id, match) : null,
             sink_machine_id: sink_is_machine ? recordedMachineId(inserter.sink.id, match) : null,
-            items: [...items].sort(),
+            items: [...items].sort().map(name => itemRef(name)),
             wired: wired(inserter_id),
             states: expandChangeList(inserter.samples.status, recording.sample_count, ""),
             held: inserter.samples.held_count,

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import type { SerializableMachineFacts } from 'clock-generator/browser';
@@ -10,10 +11,10 @@ import type { BeltFormData } from '../utils/configForm/formData';
 
 // the facts of the machine as it was saved, while those of the draft are on their way
 const facts = vi.hoisted(() => ({ error: null, updating: true, facts: {
-    recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0, type: 'assembling-machine', output_item: 'stale-fact',
+    recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0, type: 'assembling-machine', output_item: { name: "stale-fact", quality: "normal" },
     output_per_craft: 1, output_rate_per_second: 1, output_block_size: 1, overload_multiplier: 1,
     ticks_per_craft: 60, ticks_per_bonus_craft: 60, insertion_duration_ticks: 1, inputs: [],
-    outputs: [{ item_name: 'stale-fact', amount_per_craft: 1, rate_per_second: 1, rate_ratio: { numerator: 1, denominator: 1 }, output_block_size: 1, stochastic: false }],
+    outputs: [{ item_name: { name: "stale-fact", quality: "normal" }, amount_per_craft: 1, rate_per_second: 1, rate_ratio: { numerator: 1, denominator: 1 }, output_block_size: 1, stochastic: false }],
 } as SerializableMachineFacts }));
 vi.mock('../hooks/useMachineFacts', () => ({ useMachineFacts: () => facts }));
 
@@ -45,7 +46,7 @@ const flushFrames = () => {
 };
 const actions = [
     ['Edit Inserter 7', 'onEditInserter', [7]],
-    ['Fix output route', 'onFixOutput', [1, 'missing-product']],
+    ['Fix output route', 'onFixOutput', [1, fixtureItem('missing-product')]],
 ] as const;
 
 beforeEach(() => {
@@ -60,11 +61,11 @@ beforeEach(() => {
     const machine = { ...config.machines[0], recipe: 'iron-gear-wheel', prototype: 'assembling-machine-1' };
     props = {
         open: true, onClose: vi.fn(), entityType: 'machine', entityId: 1, machines: [machine], inserters: [], belts: [], chests: [],
-        recipeNames: ['iron-gear-wheel'], itemNames: [], minedItemNames: [], getRecipeInfo: () => ({ ingredients: [], results: ['current-fallback'] }),
+        recipeNames: ['iron-gear-wheel'], itemNames: [], minedItemNames: [], getRecipeInfo: () => ({ ingredients: [], results: [fixtureItem('current-fallback')] }),
         onPatchMachine: vi.fn(), onUpdateInserter: vi.fn(), onUpdateBelt: vi.fn(), onUpdateChest: vi.fn(), onSwitchChestType: vi.fn(),
         outputTransfers: [{ source: { type: 'machine', id: 1 }, physical_target: { type: 'chest', id: 1 }, mechanism: 'result-placement', status: 'known', results: [
-            { item_name: 'iron-gear-wheel', direct: 'accepted', inserters: [{ inserter_id: 7, target: { type: 'chest', id: 1 } }], coverage: 'covered' },
-            { item_name: 'missing-product', direct: 'rejected', inserters: [], coverage: 'missing' },
+            { item_name: { name: "iron-gear-wheel", quality: "normal" }, direct: 'accepted', inserters: [{ inserter_id: 7, target: { type: 'chest', id: 1 } }], coverage: 'covered' },
+            { item_name: { name: "missing-product", quality: "normal" }, direct: 'rejected', inserters: [], coverage: 'missing' },
         ] }],
         onFixOutput: vi.fn(), onEditInserter: vi.fn(),
     } as Props;
@@ -77,7 +78,7 @@ it('clears unsaved changes when a drill returns to its original machine', async 
         onUpdateDrill: vi.fn(),
         machines: [props.machines[0], { ...props.machines[0], id: 2, _uuid: 'other-machine' }],
         drills: [{
-            id: 1, _uuid: 'drill', type: 'electric-mining-drill', mined_item_name: 'stone', speed_bonus: 0, productivity: 0,
+            id: 1, _uuid: 'drill', type: 'electric-mining-drill', mined_item_name: { name: "stone", quality: "normal" }, speed_bonus: 0, productivity: 0,
             target: { type: 'machine', id: 1, stop_margin: 20 },
         }],
     });
@@ -171,7 +172,7 @@ describe('EntityEditDialog route actions', () => {
         await close();
         expect(props.onFixOutput).not.toHaveBeenCalled();
         flushFrames();
-        expect(props.onFixOutput).toHaveBeenCalledExactlyOnceWith(1, 'missing-product');
+        expect(props.onFixOutput).toHaveBeenCalledExactlyOnceWith(1, fixtureItem('missing-product'));
     });
 
     it('withholds stale machine facts while updating and shows the recipe fallback items', () => {
@@ -182,7 +183,7 @@ describe('EntityEditDialog route actions', () => {
 });
 
 describe('a belt edited from the diagram', () => {
-    const belt: BeltFormData = { id: 1, _uuid: 'b1', type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 4 }, { ingredient: 'copper-plate', stack_size: 4, lane_end: { kind: 'infinite' } }] };
+    const belt: BeltFormData = { id: 1, _uuid: 'b1', type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: 'infinite' } }] };
     const roles = [{ belt_id: 1, lane: 1 as const, role: 'input' as const }, { belt_id: 1, lane: 2 as const, role: 'input' as const }];
 
     it('shows the Lanes fields of the Belts section, with the engine\'s values in grey', () => {
@@ -203,7 +204,7 @@ describe('a belt edited from the diagram', () => {
     });
 
     it('shows only what the draft states once its items differ from the belt\'s, as the roles are of the items', () => {
-        const draft = { ...belt, lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, belt.lanes[1]!] as BeltFormData['lanes'] };
+        const draft = { ...belt, lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, belt.lanes[1]!] as BeltFormData['lanes'] };
         const facts = draftLaneFactsOf(draft, [belt], roles, undefined)!;
         expect(facts.of(1, 1)).toMatchObject({ role: undefined, end: undefined });
         expect(draftLaneFactsOf(belt, [belt], roles, undefined)!.of(1, 1)).toMatchObject({ role: 'input', end: 'dead_end' });
@@ -212,7 +213,7 @@ describe('a belt edited from the diagram', () => {
 
 describe('EntityEditDialog of an infinity chest that a belt pickup fills', () => {
     it('offers no Enable removal once removal is turned off', async () => {
-        const belt: BeltFormData = { id: 1, _uuid: 'belt-1', type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: 'iron-plate', stack_size: 4 }] };
+        const belt: BeltFormData = { id: 1, _uuid: 'belt-1', type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }] };
         const { user } = Render({
             entityType: 'chest', entityId: 1, belts: [belt],
             chests: [{ id: 1, _uuid: 'chest-1', type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],

@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "iron-plate",
+    "item": { "name": "iron-plate", "quality": "normal" },
     "items_per_second": 80.78,
     "copies": 1
   },
@@ -38,7 +38,7 @@
       {
         "id": 1,
         "type": "big-mining-drill",
-        "mined_item_name": "iron-ore",
+        "mined_item_name": { "name": "iron-ore", "quality": "normal" },
         "speed_bonus": 17.5,
         "productivity": 79990.00000001134,
         "target": {
@@ -137,11 +137,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "iron-plate",
+          "ingredient": { "name": "iron-plate", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "iron-plate",
+          "ingredient": { "name": "iron-plate", "quality": "normal" },
           "stack_size": 4
         }
       ]

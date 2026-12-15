@@ -1,3 +1,4 @@
+import { itemRef, type ItemRef } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import type { ClockAlternativeView } from '../worker/types';
 import {
@@ -30,7 +31,7 @@ import {
 
 /** A clock with `entries` transfers and as many transitions, and a blueprint of `blueprint` characters */
 function fakeClock(id: string, { entries = 0, blueprint = 100 }: { entries?: number; blueprint?: number } = {}): ClockAlternativeView {
-    const transfers = Array.from({ length: entries }, (_, i) => ({ item_name: 'iron-plate', start_tick: i, end_tick: i + 1, amount: 1 }));
+    const transfers = Array.from({ length: entries }, (_, i) => ({ item_name: itemRef('iron-plate'), start_tick: i, end_tick: i + 1, amount: 1 }));
     const columns = { tick: new Int32Array(entries), from: new Uint8Array(entries), to: new Uint8Array(entries), reason: new Uint32Array(entries),
         state_tick: new Int32Array(0), state: new Uint8Array(0) };
     return {
@@ -50,7 +51,7 @@ function fakeClock(id: string, { entries = 0, blueprint = 100 }: { entries?: num
 
 function fakeResults(key: string, { stopped = false, clocks = [fakeClock('a'), fakeClock('b')] }: { stopped?: boolean; clocks?: ClockAlternativeView[] } = {}): KeptResults {
     return {
-        generatedFor: { key, recipe: 'r', itemsPerSecond: 1, generatedAt: 0 },
+        generatedFor: { key, item: itemRef('r'), itemsPerSecond: 1, generatedAt: 0 },
         generationAssumptions: { startDependenceRequested: false, complete: !stopped },
         alternatives: clocks,
         pickRule: null,
@@ -189,7 +190,7 @@ describe('selectionAfterRun', () => {
 /** A build as the page holds it: a target, a machine, and two inserters that differ */
 function form(): ConfigFormData {
     let config = createDefaultConfig();
-    config = edits.updateSetpoint(config, 'item', 'logistic-science-pack');
+    config = edits.updateSetpoint(config, 'item', itemRef('logistic-science-pack'));
     config = edits.updateSetpoint(config, 'items_per_second', 240);
     config = edits.updateMachine(config, 0, 'recipe', 'logistic-science-pack');
     config = edits.addInserter(edits.addInserter(config));
@@ -216,7 +217,7 @@ describe('isStale', () => {
     it('marks results stale after edits to the generated build', () => {
         const cases: [string, Edit][] = [
             ['the target rate goes from 240 to 200', (config) => edits.updateSetpoint(config, 'items_per_second', 200)],
-            ['the recipe changes', (config) => edits.updateSetpoint(config, 'item', 'automation-science-pack')],
+            ['the recipe changes', (config) => edits.updateSetpoint(config, 'item', itemRef('automation-science-pack'))],
             ['a machine is added', (config) => edits.addMachine(config)],
             ['the inserters are reordered', (config) => edits.reorderInserters(config, 0, 1)],
             ['an override changes', (config) => edits.updateOverrides(config, 'lcm', 120)],
@@ -243,13 +244,15 @@ describe('isStale', () => {
 describe('generatedForOf', () => {
     it('keeps the recipe, rate and key of the config it was given, whatever the form does later', () => {
         let config = form();
-        const generatedFor = generatedForOf(formDataToConfig(config), 1_000);
+        const snapshot = formDataToConfig(config);
+        const generatedFor = generatedForOf(snapshot, 1_000);
         const key = keyOf(config);
         config = edits.updateSetpoint(config, 'items_per_second', 200);
-        config = edits.updateSetpoint(config, 'item', 'automation-science-pack');
+        config = edits.updateSetpoint(config, 'item', itemRef('automation-science-pack'));
         expect(generatedFor).toEqual({
             key,
-            recipe: 'logistic-science-pack',
+            config: snapshot,
+            item: itemRef('logistic-science-pack'),
             itemsPerSecond: 240,
             generatedAt: 1_000,
         });
@@ -271,7 +274,7 @@ const NEXT_DAY = new Date(2026, 9, 13, 9, 0).getTime();
 
 /** Clocks made at 14:02 for 240 logistic science packs a second */
 const madeFor = (fields: Partial<GeneratedFor> = {}): GeneratedFor =>
-    ({ key: '', recipe: 'logistic-science-pack', itemsPerSecond: 240, generatedAt: MADE, ...fields });
+    ({ key: '', item: itemRef('logistic-science-pack'), itemsPerSecond: 240, generatedAt: MADE, ...fields });
 
 describe('madeAtText', () => {
     it('formats when the result was made', () => {
@@ -306,8 +309,8 @@ describe('staleResultsMessage', () => {
     });
 
     it('says the recipe by its game name when given a label function', () => {
-        const label = (id: string) => (id === 'logistic-science-pack' ? 'Logistic science pack' : id);
-        expect(staleResultsMessage(madeFor(), [], { ...options, recipeLabel: label })).toBe(
+        const label = (item: ItemRef) => item.name === 'logistic-science-pack' ? 'Logistic science pack' : item.name;
+        expect(staleResultsMessage(madeFor(), [], { ...options, itemLabel: label })).toBe(
             'These clocks are for logistic science pack at 240/s, made at 14:02. Your build has changed since.');
         expect(generatedForText(madeFor(), label)).toBe('logistic science pack at 240/s');
     });
@@ -326,7 +329,7 @@ describe('staleCopyMessage', () => {
             ['says the build has changed when no change is listed', [], LATER_THAT_DAY, 'made at 14:02. Your build has changed since, so'],
         ];
         for (const [, changes, now, since] of cases) {
-            expect(staleCopyMessage(madeFor({ recipe: 'r' }), changes, { now, locale: 'en-GB' })).toBe(
+            expect(staleCopyMessage(madeFor({ item: itemRef('r') }), changes, { now, locale: 'en-GB' })).toBe(
                 `This blueprint is for r at 240/s, ${since} this clock may not work in your build. Generate again to get a clock for the build you have now.`);
         }
     });

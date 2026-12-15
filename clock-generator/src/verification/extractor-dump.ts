@@ -1,3 +1,4 @@
+import { itemRef } from "../data/item-ref";
 import * as fs from "fs";
 import * as readline from "readline";
 import * as zlib from "zlib";
@@ -417,7 +418,7 @@ export async function readExtractorDump(base: string, samples_base: string = bas
             sink_kind: kindOf(sink_entity),
             source_machine_id: source_unit !== null && with_data.has(source_unit) ? String(source_unit) : null,
             sink_machine_id: sink_unit !== null && with_data.has(sink_unit) ? String(sink_unit) : null,
-            items: [...names].sort(),
+            items: [...names].sort().map(name => itemRef(name)),
             wired: inserter.wired,
             states: expandChanges(record.s, length, STATUS_UNKNOWN).map(code => statusName(code, statusNames)),
             held: expandChanges(record.h, length, inserter.hand?.count ?? 0),

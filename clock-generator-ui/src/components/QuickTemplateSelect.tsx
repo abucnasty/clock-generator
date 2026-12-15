@@ -2,6 +2,7 @@ import { NumberField } from './NumberField';
 import { Box, Button, Typography } from '@mui/material';
 import { OptionWithNote, SelectField } from './SelectField';
 import type { TargetType } from 'clock-generator/light';
+import { sameItem, type ItemRef } from "clock-generator/light";
 import { useEffect, useRef, useState } from 'react';
 import type { RuleSet } from '../hooks/useConfigForm';
 import { BUTTON_NAMES, SELECT_NAMES } from '../utils/a11yLabels';
@@ -16,7 +17,6 @@ import {
     type RuleTemplate,
 } from '../utils/ruleTemplates';
 import { ItemPickerField } from './ItemPickerField';
-import { keyOfRef, refOfKey } from '../utils/itemBridge';
 
 type EndType = typeof TargetType[keyof typeof TargetType];
 
@@ -34,9 +34,9 @@ interface QuickTemplateSelectProps {
     sourceType: EndType;
     sinkType: EndType;
     /** The items the inserter moves, the first of which the item picker starts on */
-    movedItems: string[];
+    movedItems: ItemRef[];
     /** The items of the inserter's two ends, which the item picker offers */
-    availableItems: string[];
+    availableItems: ItemRef[];
     stackSize?: number;
     /** The rule set and latch a template would replace */
     ruleSet: RuleSet;
@@ -64,7 +64,7 @@ export function QuickTemplateSelect({
 }: QuickTemplateSelectProps) {
     const templates = templatesFor(sourceType, sinkType);
     const [chosen, setChosen] = useState<RuleTemplate | null>(null);
-    const [item, setItem] = useState('');
+    const [item, setItem] = useState<ItemRef | null>(null);
     const [amount, setAmount] = useState('');
     const [tried, setTried] = useState(false);
     // the Select's handle, whose focus() focuses the list button
@@ -100,7 +100,7 @@ export function QuickTemplateSelect({
         const template = templates.find((t) => t.id === id);
         if (!template) return;
         setChosen(template);
-        setItem(movedItems.find((moved) => availableItems.includes(moved)) ?? '');
+        setItem(movedItems.find((moved) => availableItems.some(available => sameItem(available, moved))) ?? null);
         setAmount(`${defaultAmount(stackSize)}`);
         setTried(false);
         focusAfterRender.current = 'step';
@@ -149,9 +149,9 @@ export function QuickTemplateSelect({
                     <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'flex-start' }}>
                         {chosen.needsItem && (
                             <ItemPickerField
-                                value={refOfKey(item)}
-                                options={availableItems}
-                                onChange={(value) => setItem(keyOfRef(value))}
+                                value={item}
+                                options={[...new Set(availableItems.map(available => available.name))]}
+                                onChange={(value) => setItem(value)}
                                 label={STEP_COPY.item}
                                 inputAriaLabel={STEP_COPY.item}
                                 inputId={itemId}

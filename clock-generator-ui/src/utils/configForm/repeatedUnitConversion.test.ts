@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { expect, it } from 'vitest';
 import { planRepeatedUnitConversion, type Config } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from './configMapping';
@@ -5,9 +6,9 @@ import { applyRepeatedUnitConversion } from './repeatedUnitConversion';
 
 it('remaps ground inserter notes from the retained copy and removes notes from collapsed copies', () => {
     const machines = [4, 5].map(id => ({ id, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }));
-    const lane = (ingredient: string) => ({ ingredient, stack_size: 1 });
+    const lane = (name: string) => ({ ingredient: fixtureItem(name), stack_size: 1 });
     const config: Config = {
-        setpoint: { item: 'iron-gear-wheel', items_per_second: 4, copies: 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 4, copies: 1 },
         machines,
         belts: [
             { id: 1, type: 'transport-belt', lanes: [lane('iron-plate'), lane('iron-plate')] },

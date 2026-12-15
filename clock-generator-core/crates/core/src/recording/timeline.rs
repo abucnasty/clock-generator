@@ -194,7 +194,6 @@ impl Timeline {
         let mut entities: Vec<(String, Vec<Signal>)> = Vec::new();
         let mut counters = Vec::new();
         let signal = |id: String, read: Read| Signal { id, read, ticks: Vec::new(), values: Vec::new() };
-        let name = |item: Item| world.items[item].clone();
         let copy_of = |id: &str| {
             if !has_copies {
                 return 0;
@@ -224,10 +223,10 @@ impl Timeline {
                 let mut signals = Vec::new();
                 for input in &machine.inputs {
                     let kind = if input.self_kept { InvKind::SelfIngredients } else { InvKind::Inventory };
-                    signals.push(signal(format!("input:{}", name(input.item)), Read::Input(m, kind, input.item)));
+                    signals.push(signal(format!("input:{}", input.item), Read::Input(m, kind, input.item)));
                 }
                 for &(item, _) in &machine.results {
-                    signals.push(signal(format!("output:{}", name(item)), Read::Output(m, item)));
+                    signals.push(signal(format!("output:{}", item), Read::Output(m, item)));
                 }
                 signals.push(signal("state".into(), Read::MachineState(m)));
                 signals.push(signal("craft".into(), Read::Craft(m)));
@@ -244,7 +243,7 @@ impl Timeline {
                 entities.push((labels.machines[m].clone(), signals));
             }
             while let Some((_, c, (id, items))) = containers.next_if(|entity| entity.0 == copy) {
-                let signals = items.iter().map(|&item| signal(format!("stock:{}", name(item)), Read::Stock(c, item))).collect();
+                let signals = items.iter().map(|&item| signal(format!("stock:{}", item), Read::Stock(c, item))).collect();
                 entities.push((id.clone(), signals));
             }
             while let Some((_, k)) = inserters.next_if(|entity| entity.0 == copy) {
@@ -334,12 +333,12 @@ impl Timeline {
     /// the run's ticks before the recording and recorded ticks
     pub fn value(&self, world: &World, requested_ticks: f64, ticks_before_recording: f64) -> Value {
         use crate::codec::codec_number as n;
-        let name = |item: Option<Item>| Value::String(item.map_or_else(String::new, |i| world.items[i].clone()));
+        let index = |item: Option<Item>| serde_json::json!(item);
         let val = |v: Val| match v {
             Val::Num(x) => n(x),
             Val::State(code) => Value::String(FACTORIO_STATE_NAMES[code as usize].into()),
             Val::Drill(code) => Value::String(if code == crate::world::DRILL_WORKING { "WORKING" } else { "DISABLED" }.into()),
-            Val::Item(item) => name(item),
+            Val::Item(item) => index(item),
         };
         let entities: Vec<Value> = self
             .entities
@@ -352,16 +351,11 @@ impl Timeline {
                 Value::Array(vec![Value::String(id.clone()), Value::Array(signals)])
             })
             .collect();
-        let undefined = serde_json::json!({"~": "u"});
         let events: Vec<Value> = self
             .events
             .iter()
             .map(|e| {
-                let item = match e.item {
-                    None => Value::Null,
-                    Some(None) if e.kind == "pickup" => undefined.clone(),
-                    Some(item) => name(item),
-                };
+                let item = index(e.item.flatten());
                 Value::Array(vec![Value::String(self.entities[e.entity].0.clone()), Value::String(e.kind.into()), n(e.tick), n(e.amount), item])
             })
             .collect();
@@ -370,6 +364,7 @@ impl Timeline {
             "truncated": self.clipped,
             "requested_ticks": n(requested_ticks),
             "ticks_before_recording": n(ticks_before_recording),
+            "items": world.items,
             "entities": entities,
             "events": events,
         })

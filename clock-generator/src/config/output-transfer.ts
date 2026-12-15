@@ -1,6 +1,8 @@
+import { sameItem } from "../data/item-ref";
+import { type ItemRef } from "../data/item-ref";
 import type { ChestConfig, Config, InserterConfig } from './schema';
 import { FactorioDataService } from '../data/factorio-data-service';
-import { recipeItemQuality } from '../data/item-key';
+import { itemRef, recipeItemQuality } from '../data/item-ref';
 import { expectedAmount, recipeWithItemQuality } from '../entities/machine/recipe/recipe-metadata';
 import { machinePlacesResults } from './machine-prototype';
 import { filtersExclude } from './inserter-filters';
@@ -11,7 +13,7 @@ import { dropSpotLaneOf } from '../entities/inserter/inserter';
 
 export interface OutputTransferTarget { type: 'machine' | 'belt' | 'chest'; id: number }
 export interface OutputTransferResult {
-    item_name: string;
+    item_name: ItemRef;
     direct: 'accepted' | 'rejected' | 'none' | 'unknown';
     /** Candidate real routes. Direct placement has priority; these do not promise a selectable split. */
     inserters: { inserter_id: number; target: OutputTransferTarget }[];
@@ -33,18 +35,18 @@ export function recipeForItemTransfers(machine: { recipe: string; recipe_quality
 }
 
 /** Configured acceptance, not free space or a promise of downstream removal. */
-function configuredChestAcceptance(chest: ChestConfig, item: string): boolean | undefined {
-    if (chest.type === 'infinity-chest') return chest.remove_unfiltered_items === true || filterRowsOf(chest).some(filter => filter.item_name === item);
-    if (chest.type === 'buffer-chest') return chest.item_filter === item;
+function configuredChestAcceptance(chest: ChestConfig, item: ItemRef): boolean | undefined {
+    if (chest.type === 'infinity-chest') return chest.remove_unfiltered_items === true || filterRowsOf(chest).some(filter => sameItem(filter.item_name, item));
+    if (chest.type === 'buffer-chest') return sameItem(chest.item_filter, item);
     if (chest.type === 'rocket-silo') return true;
     const filters = new Map((chest.slot_filters ?? []).map(filter => [filter.slot, filter.item]));
-    if ([...filters.values()].includes(item)) return true;
+    if ([...filters.values()].some(entry => sameItem(entry, item))) return true;
     try { return filters.size < FactorioDataService.containerSlots(chest.type, ('quality' in chest ? chest.quality : undefined) ?? 'normal'); }
     catch { return undefined; }
 }
 
 /** Existing ordinary-source coverage treats unavailable slot-count data conservatively. */
-export function chestAcceptsItem(chest: ChestConfig, item: string): boolean {
+export function chestAcceptsItem(chest: ChestConfig, item: ItemRef): boolean {
     return configuredChestAcceptance(chest, item) ?? true;
 }
 
@@ -52,7 +54,7 @@ export function chestAcceptsItem(chest: ChestConfig, item: string): boolean {
 type Topology = Pick<Config, 'machines' | 'belts' | 'chests' | 'inserters' | 'drills'>;
 
 /** undefined means missing entities or unavailable data, never assumed acceptance. */
-function targetAcceptsItem(target: OutputTransferTarget, item: string, config: Topology, direct: boolean): boolean | undefined {
+function targetAcceptsItem(target: OutputTransferTarget, item: ItemRef, config: Topology, direct: boolean): boolean | undefined {
     if (target.type === 'chest') {
         const chest = config.chests?.find(chest => chest.id === target.id);
         return chest === undefined ? undefined : configuredChestAcceptance(chestAsModelled(config, chest), item);
@@ -67,13 +69,13 @@ function targetAcceptsItem(target: OutputTransferTarget, item: string, config: T
     const machine = config.machines.find(machine => machine.id === target.id);
     if (machine === undefined) return undefined;
     try {
-        if (recipeForItemTransfers(machine).ingredients.some(input => input.name === item)) return true;
+        if (recipeForItemTransfers(machine).ingredients.some(input => sameItem(input.name, item))) return true;
         if (direct) return false;
-        return machineFuelOf(machine, config) === item;
+        return sameItem(machineFuelOf(machine, config), item);
     } catch { return undefined; }
 }
 
-export function outputInserterAcceptsItem(inserter: InserterConfig, item: string, config: Topology): boolean | undefined {
+export function outputInserterAcceptsItem(inserter: InserterConfig, item: ItemRef, config: Topology): boolean | undefined {
     if (filtersExclude(inserter, item)) return false;
     const { sink } = inserter;
     if (sink.type === 'belt' && sink.drop !== undefined) {
@@ -89,7 +91,7 @@ export function outputInserterAcceptsItem(inserter: InserterConfig, item: string
  */
 export function deriveOutputTransfers(config: Config): OutputTransferSummary[] {
     const summarize = (source: OutputTransferSummary['source'], physical_target: OutputTransferSummary['physical_target'],
-        mechanism: OutputTransferSummary['mechanism'], items: string[] | undefined): OutputTransferSummary => {
+        mechanism: OutputTransferSummary['mechanism'], items: ItemRef[] | undefined): OutputTransferSummary => {
         let unavailable = items === undefined;
         const results = (items ?? []).map((item): OutputTransferResult => {
             const accepts = physical_target === null ? false : mechanism === 'inserters' ? undefined : targetAcceptsItem(physical_target, item, config, true);
@@ -113,7 +115,7 @@ export function deriveOutputTransfers(config: Config): OutputTransferSummary[] {
     };
     return [
         ...config.machines.map(machine => {
-            let items: string[] | undefined;
+            let items: ItemRef[] | undefined;
             try {
                 const results = recipeForItemTransfers(machine).results;
                 const main = results.reduce((best, result, index) => expectedAmount(result) > expectedAmount(results[best]) ? index : best, 0);
@@ -124,8 +126,8 @@ export function deriveOutputTransfers(config: Config): OutputTransferSummary[] {
             return summarize({ type: 'machine', id: machine.id }, machine.result_target ?? null, mechanism, items);
         }),
         ...(config.drills?.configs ?? []).map(drill => {
-            let items: string[] | undefined;
-            try { items = [FactorioDataService.getResourceOrThrow(drill.mined_item_name).minable.result]; } catch { /* Unknown resource. */ }
+            let items: ItemRef[] | undefined;
+            try { items = [itemRef(FactorioDataService.getResourceOrThrow(drill.mined_item_name.name).minable.result, drill.mined_item_name.quality)]; } catch { /* Unknown resource. */ }
             return summarize({ type: 'drill', id: drill.id }, drill.target, 'mining-drop', items);
         }),
     ];

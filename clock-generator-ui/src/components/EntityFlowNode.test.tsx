@@ -36,7 +36,7 @@ it.each([
 ])('draws $what with an icon per lane and no key twice', ({ id, inserters, element }) => {
     const { nodes } = buildFlowGraph(form.machines, inserters, form.belts, form.chests, form.drills?.configs ?? []);
     const node = nodes.find(candidate => candidate.id === id)!;
-    expect((node.data as EntityNodeData | InserterNodeData).filterIcons).toEqual(['lithium-plate', 'lithium-plate']);
+    expect((node.data as EntityNodeData | InserterNodeData).filterIcons).toEqual([{ name: "lithium-plate", quality: "normal" }, { name: "lithium-plate", quality: "normal" }]);
     draw(element(node), 'lithium-plate');
     expect(screen.getAllByRole('img', { name: 'Lithium plate' })).toHaveLength(2);
     expect(consoleError).not.toHaveBeenCalled();

@@ -39,7 +39,7 @@ export function gearRow(options: GearRowOptions): Config {
         position: { x: 0.5 + index, y: -2.5 }, direction: 0,
     }));
     const feeder_chests = [0, 1, 2, 3].map(index => ({
-        type: 'infinity-chest' as const, id: index + 1, item_filter: [{ item_name: 'iron-plate', request_count: 100 }], remove_unfiltered_items: false,
+        type: 'infinity-chest' as const, id: index + 1, item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }], remove_unfiltered_items: false,
         position: { x: 0.5 + index, y: -3.5 },
     }));
     const row = machines.flatMap(machine => [
@@ -61,13 +61,13 @@ export function gearRow(options: GearRowOptions): Config {
         position: { x: machine.position.x, y: 4.5 },
     }));
     return {
-        setpoint: { item: 'iron-gear-wheel', items_per_second: options.items_per_second_each * options.machines, copies: 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: options.items_per_second_each * options.machines, copies: 1 },
         machines,
         inserters: [...feeders, ...row],
         belts: [
             { id: 1, type: 'turbo-transport-belt', flow_direction: 4, lanes: [
-                { ingredient: 'iron-plate', stack_size: 4, lane_end: { kind: 'dead_end' } },
-                { ingredient: '', stack_size: 4 },
+                { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: 'dead_end' } },
+                { ingredient: null, stack_size: 4 },
             ] },
         ],
         chests: [...feeder_chests, ...output_chests],

@@ -1,3 +1,4 @@
+import { sameItem } from "clock-generator/light";
 import type { InserterCoverageIssue, OutputTransferSummary } from 'clock-generator/browser';
 import { infinityBeltVerdict } from 'clock-generator/light';
 import { isInfinityChest, type BeltBufferBuild, type ChestFormData } from './configForm/formData';
@@ -13,7 +14,7 @@ export function directReceiverRemovalOptions(issues: readonly InserterCoverageIs
         if (issue.kind !== 'missing_output_inserter') continue;
         const transfer = transfers?.find(row => row.source.type === 'machine' && row.source.id === issue.machine_id);
         if (transfer?.status !== 'known' || transfer.mechanism !== 'result-placement' || transfer.physical_target?.type !== 'chest'
-            || !transfer.results.some(result => result.item_name === issue.item_name && result.direct === 'rejected')) continue;
+            || !transfer.results.some(result => sameItem(result.item_name, issue.item_name) && result.direct === 'rejected')) continue;
         receivers.add(transfer.physical_target.id);
     }
     return chests.flatMap((chest, index) => receivers.has(chest.id) && isInfinityChest(chest) && !chest.remove_unfiltered_items

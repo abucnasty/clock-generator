@@ -83,7 +83,7 @@ fn form_of(config: &Config) -> Value {
         "side_loads": side_loads,
         "splitters": splitters,
         "drops": drops,
-        "copies": config.setpoint["copies"],
+        "copies": config.setpoint.copies.map(|copies| if copies.fract() == 0.0 { json!(copies as u64) } else { json!(copies) }),
         "end_lines": join.infinite_end_lines,
     })
 }

@@ -1,3 +1,4 @@
+import { compareItems, ItemMap, ItemSet, type ItemRef } from "clock-generator/light";
 import { COLOR_BLIND_PALETTE as colors } from '../components/colors';
 
 /** Browser rendering of belt-charts/src/charts/constants.ts and styles.ts (belt-charts 1.24). */
@@ -12,8 +13,8 @@ const ITEM_COLORS = [colors.blue, colors.orange, colors.green, colors.skyBlue, c
 const PATTERNS: ChartPattern[] = ['solid', 'diagonal', 'dots', 'horizontal'];
 
 /** Matching belt-charts: reuse hues with a new pattern before repeating a colour/pattern pair. */
-export function itemChartStyles(items: Iterable<string>): Map<string, ItemChartStyle> {
-    return new Map([...new Set(items)].sort().map((item, index) => [item, {
+export function itemChartStyles(items: Iterable<ItemRef>): ItemMap<ItemChartStyle> {
+    return new ItemMap([...new ItemSet(items)].sort(compareItems).map((item, index) => [item, {
         color: ITEM_COLORS[index % ITEM_COLORS.length],
         pattern: PATTERNS[Math.floor(index / ITEM_COLORS.length) % PATTERNS.length],
     }]));

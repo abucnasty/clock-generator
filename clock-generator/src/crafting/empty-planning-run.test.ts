@@ -74,12 +74,12 @@ function meetsThePredicate(result: BlueprintGenerationResult): boolean {
         && check.actual_output_items === 0 && check.expected_output_items > 0 && (check.as_built === undefined || check.as_built.actual_output_items > 0);
 }
 
-const lane = (ingredient: string, infinite: boolean) => ({ ingredient, stack_size: 4, ...(infinite ? { lane_end: { kind: "infinite" } } : {}) });
+const lane = (name: string, infinite: boolean) => ({ ingredient: name ? { name, quality: "normal" } : null, stack_size: 4, ...(infinite ? { lane_end: { kind: "infinite" } } : {}) });
 const ALWAYS = { overrides: { enable_control: { mode: "ALWAYS" } } };
 
 /** The machine makes 1 gear per second with both inserters always enabled, matching the setpoint. */
 const gears = () => parseConfig(JSON.stringify({
-    setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+    setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
     machines: [{ id: 1, recipe: "iron-gear-wheel", prototype: "assembling-machine-3", crafting_speed: 0.5, productivity: 0 }],
     belts: [
         { id: 1, type: "transport-belt", lanes: [lane("iron-plate", true), lane("iron-plate", true)] },
@@ -197,12 +197,12 @@ describe("a chest drill fallback whose planning run moved nothing", () => {
     const stack = (source: object, sink: object, extra: object = {}) => ({ source, sink, prototype: "stack-inserter", quality: "legendary", stack_size: 16, ...extra });
     /** A big mining drill on iron ore into a car, and two furnaces fed from it by inserters on AUTO; the furnaces' output inserters always enabled */
     const drillIntoChest = () => parseConfig(JSON.stringify({
-        setpoint: { item: "iron-plate", items_per_second: 80, copies: 1 },
+        setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 80, copies: 1 },
         machines: [1, 2].map(id => ({ id, recipe: "iron-plate", crafting_speed: 86.18, productivity: 50, prototype: "electric-furnace" })),
-        drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: "iron-ore", speed_bonus: 17.5, productivity: 80000, target: { type: "chest", id: 1 } }] },
+        drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 17.5, productivity: 80000, target: { type: "chest", id: 1 } }] },
         inserters: [stack({ type: "chest", id: 1 }, { type: "machine", id: 1 }), stack({ type: "chest", id: 1 }, { type: "machine", id: 2 }),
             stack({ type: "machine", id: 1 }, { type: "belt", id: 1 }, ALWAYS), stack({ type: "machine", id: 2 }, { type: "belt", id: 1 }, ALWAYS)],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4 }, { ingredient: "iron-plate", stack_size: 4 }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }] }],
         chests: [{ id: 1, type: "car" }],
     }));
     /** The fallback a call was made for, told by the drill's settings in its config (chestDrillFallbackConfig) */

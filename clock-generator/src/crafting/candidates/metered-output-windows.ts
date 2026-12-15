@@ -1,3 +1,5 @@
+import { stockSeriesOf } from "../machine-stock";
+import { sameItem } from "../../data/item-ref";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { OpenRange } from "../../data-types";
 import { Entity, EntityId, handSizeFor } from "../../entities";
@@ -65,7 +67,7 @@ export function meteredOutputWindows(plan: UnclockedRun, windows: SerializableCl
         const ranges = windows[id];
         if (feeding.length !== 1 || !EntityId.isBelt(arm.sink.entity_id) || !EntityId.isMachine(arm.source.entity_id)
             || !fullHandOf(arm.metadata.type).elsewhere || !transfer || transfer.item_transfers.length !== 1
-            || transfer.item_transfers[0].item_name !== item || !ranges?.length
+            || !sameItem(transfer.item_transfers[0].item_name, item) || !ranges?.length
             || handSizeFor(arm, item) !== transfer.stack_size
             || plan.run.always_enabled_by_config.has(id) || plan.run.inserter_clocks.has(id)) {
             retain("unsupported_route");
@@ -90,7 +92,7 @@ export function meteredOutputWindows(plan: UnclockedRun, windows: SerializableCl
             continue;
         }
         const held = stock?.inserters.find(series => series.inserter_id === id)?.held;
-        const source = stock?.machines.find(series => series.machine_id === arm.source.entity_id.id)?.outputs[item];
+        const source = stockSeriesOf(stock?.machines.find(series => series.machine_id === arm.source.entity_id.id)?.outputs, item);
         const from = check.first_judged_tick, origin = check.clock_tick_at_first_judged, cycles = check.long_run_cycle_window_cycles;
         if (!check.long_run_proven || !held || !source || from === undefined || origin === undefined || !cycles
             || from + cycles * period > held.length || from + cycles * period > source.length) {

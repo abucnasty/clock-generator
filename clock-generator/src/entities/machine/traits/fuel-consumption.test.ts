@@ -5,13 +5,13 @@ import { FactorioDataService } from "../../../data";
 import { modelledBurnerOf } from "../../traits/energy";
 
 /** The biochamber's burner as the engine burned it before it was read from the data: 500 kW on 2 MJ nutrients */
-const NUTRIENTS: Fuel = { item_name: "nutrients", fuel_value_mj: 2 };
+const NUTRIENTS: Fuel = { item_name: { name: "nutrients", quality: "normal" }, fuel_value_mj: 2 };
 const biochamber: BurnerEnergySource = { energy_usage_kw: 500, effectivity: 1, fuels: [NUTRIENTS] };
 
 describe("FuelConsumption", () => {
     it("burns 0.25 nutrients/s at 500kW with 2MJ nutrients", () => {
         const c = FuelConsumption.fromCraftingSpeed(biochamber, NUTRIENTS, 2, 4);
-        expect(c.item).toBe("nutrients");
+        expect(c.item).toEqual({ name: "nutrients", quality: "normal" });
         expect(c.rate_per_second).toBeCloseTo(0.25);
         expect(c.rate_per_tick).toBeCloseTo(0.25 / 60);
         // 4s recipe at speed 2 = 2s per craft
@@ -42,12 +42,12 @@ describe("FuelConsumption", () => {
 
     it("works for any energy source and fuel", () => {
         const c = FuelConsumption.fromCraftingSpeed(
-            { energy_usage_kw: 90, effectivity: 1, fuels: [{ item_name: "coal", fuel_value_mj: 4 }] },
-            { item_name: "coal", fuel_value_mj: 4 },
+            { energy_usage_kw: 90, effectivity: 1, fuels: [{ item_name: { name: "coal", quality: "normal" }, fuel_value_mj: 4 }] },
+            { item_name: { name: "coal", quality: "normal" }, fuel_value_mj: 4 },
             1,
             1,
         );
-        expect(c.item).toBe("coal");
+        expect(c.item).toEqual({ name: "coal", quality: "normal" });
         expect(c.rate_per_second).toBeCloseTo(0.0225);
     });
 });
@@ -71,15 +71,15 @@ describe("BurnerEnergySource", () => {
     it("takes each burner's usage and the items of its fuel categories from the data", () => {
         expect(burnerOf("stone-furnace")).toMatchObject({ energy_usage_kw: 90, effectivity: 1 });
         expect(burnerOf("steel-furnace")).toMatchObject({ energy_usage_kw: 90, effectivity: 1 });
-        expect(burnerOf("captive-biter-spawner")).toMatchObject({ energy_usage_kw: 100, effectivity: 1, fuels: [{ item_name: "bioflux", fuel_value_mj: 6 }] });
+        expect(burnerOf("captive-biter-spawner")).toMatchObject({ energy_usage_kw: 100, effectivity: 1, fuels: [{ item_name: { name: "bioflux", quality: "normal" }, fuel_value_mj: 6 }] });
         const chemical = burnerOf("stone-furnace")!.fuels.map(fuel => fuel.item_name);
-        expect(chemical).toEqual(expect.arrayContaining(["coal", "wood", "solid-fuel", "rocket-fuel"]));
-        expect(chemical).not.toContain("nutrients");
+        expect(chemical).toEqual(expect.arrayContaining([{ name: "coal", quality: "normal" }, { name: "wood", quality: "normal" }, { name: "solid-fuel", quality: "normal" }, { name: "rocket-fuel", quality: "normal" }]));
+        expect(chemical).not.toContainEqual({ name: "nutrients", quality: "normal" });
     });
 
     it("defaults to the first fuel and rejects fuels the source does not accept", () => {
         expect(BurnerEnergySource.selectFuel(biochamber)).toBe(NUTRIENTS);
-        expect(BurnerEnergySource.selectFuel(biochamber, "nutrients")).toBe(NUTRIENTS);
-        expect(() => BurnerEnergySource.selectFuel(biochamber, "coal")).toThrow("Unsupported fuel coal; accepted fuels: nutrients");
+        expect(BurnerEnergySource.selectFuel(biochamber, { name: "nutrients", quality: "normal" })).toBe(NUTRIENTS);
+        expect(() => BurnerEnergySource.selectFuel(biochamber, { name: "coal", quality: "normal" })).toThrow("Unsupported fuel coal; accepted fuels: nutrients");
     });
 });

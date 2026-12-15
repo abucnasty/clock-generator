@@ -1,3 +1,4 @@
+import { ItemSet, sameItem } from "../data/item-ref";
 import { z } from "zod";
 import { pipe } from "fp-ts/function";
 import * as O from "fp-ts/Option";
@@ -11,8 +12,7 @@ import { fraction } from "../data-types/fraction";
 import { terminalFluidProducts } from "./setpoint-check";
 import { setpointOutputOf } from "../data/setpoint-output";
 import { fluidSetpointProductOf } from "./setpoint-refusal";
-import { recipeItemQuality } from "../data/item-key";
-import { renameRecipeToItem } from "./setpoint-item";
+import { compareItems, recipeItemQuality, type ItemRef } from "../data/item-ref";
 import { BeltConfig, ChestConfig, Config, ConfigSchema, InserterConfig, MachineConfiguration, MiningDrillConfig, TargetProductionRateConfig, TargetProductionRateConfigSchema } from "./schema";
 
 /**
@@ -60,26 +60,24 @@ type NumericTarget = TargetProductionRateConfig & { items_per_second: number };
 const SuggestedTargetSchema = z.object({
     ...TargetProductionRateConfigSchema.shape,
     items_per_second: z.number().positive(),
-    item: TargetProductionRateConfigSchema.shape.item.min(1),
 });
 
 /** The `suggested_target` of a sidecar export, None when it is missing or not a valid target. Never throws. */
 export function parseSuggestedTarget(raw: unknown): O.Option<NumericTarget> {
-    // the Sidecar writes `recipe`, as before: it is read as the item
-    const result = SuggestedTargetSchema.safeParse(renameRecipeToItem(raw));
+    const result = SuggestedTargetSchema.safeParse(raw);
     return result.success ? O.some(result.data) : O.none;
 }
 
 /** One recipe of the selection: its main product, what its machines make of it per second and what it consumes */
 interface RecipeGroup {
     readonly recipe: string;
-    readonly product: string;
-    readonly ingredients: ReadonlySet<string>;
+    readonly product: ItemRef;
+    readonly ingredients: ItemSet;
     readonly items_per_second: number;
     readonly fluid: boolean;
 }
 
-export function pastedMachineFacts(machine: MachineConfiguration, target?: string): ReturnType<typeof computeMachineFacts> | null {
+export function pastedMachineFacts(machine: MachineConfiguration, target?: ItemRef): ReturnType<typeof computeMachineFacts> | null {
     try {
         return computeMachineFacts({
             recipe: machine.recipe,
@@ -97,7 +95,7 @@ export function pastedMachineFacts(machine: MachineConfiguration, target?: strin
 }
 
 /** The recipe of these machines with its main product and their total rate, or null when there is nothing to count */
-function recipeGroupOf(machines: readonly MachineConfiguration[], target?: string): RecipeGroup | null {
+function recipeGroupOf(machines: readonly MachineConfiguration[], target?: ItemRef): RecipeGroup | null {
     const machine = machines[0];
     let metadata: RecipeMetadata;
     try {
@@ -116,7 +114,7 @@ function recipeGroupOf(machines: readonly MachineConfiguration[], target?: strin
     return {
         recipe: machine.recipe,
         product: metadata.output.name,
-        ingredients: new Set(metadata.raw.ingredients.map(ingredient => ingredient.name)),
+        ingredients: new ItemSet(metadata.raw.ingredients.map(ingredient => ingredient.name)),
         items_per_second: rates.reduce((sum, rate) => sum + rate, 0),
         fluid: metadata.output.type === "fluid",
     };
@@ -137,7 +135,7 @@ function recipeGroupOf(machines: readonly MachineConfiguration[], target?: strin
  * 6. Sum the rates of the recipe's machines, or of all recipes making the selected fluid. Copies is 1.
  */
 export function inferSuggestedTarget(
-    machines: readonly MachineConfiguration[], internalItems?: ReadonlySet<string>, picked?: string,
+    machines: readonly MachineConfiguration[], internalItems?: ItemSet, picked?: ItemRef,
     fluids = terminalFluidProducts(machines.map(machine => machine.recipe)),
 ): O.Option<NumericTarget> {
     const by_recipe = new Map<string, MachineConfiguration[]>();
@@ -145,13 +143,13 @@ export function inferSuggestedTarget(
         const group = JSON.stringify([machine.recipe, machine.use_recipe_quality ? machine.recipe_quality ?? "normal" : "normal"]);
         by_recipe.set(group, [...(by_recipe.get(group) ?? []), machine]);
     }
-    const target = picked !== undefined && fluids.includes(picked) ? picked : undefined;
+    const target = picked !== undefined && fluids.some(entry => sameItem(entry, picked)) ? picked : undefined;
     const groups = [...by_recipe.values()]
         .map(of_recipe => recipeGroupOf(of_recipe, target))
         .filter((group): group is RecipeGroup => group !== null);
 
     const terminal = eligibleRecipeGroups(groups, internalItems, fluids);
-    const selected = terminal.filter(group => group.fluid && group.product === picked);
+    const selected = terminal.filter(group => group.fluid && sameItem(group.product, picked));
     const items = terminal.filter(group => !group.fluid);
     const final = selected.length > 0 ? selected : items.length > 0 ? items : terminal;
     if (final.length === 0) {
@@ -161,17 +159,16 @@ export function inferSuggestedTarget(
         if (group.items_per_second !== best.items_per_second) {
             return group.items_per_second > best.items_per_second ? group : best;
         }
-        if (group.product !== best.product) {
-            return group.product < best.product ? group : best;
-        }
+        const order = compareItems(group.product, best.product);
+        if (order !== 0) return order < 0 ? group : best;
         return group.recipe < best.recipe ? group : best;
     });
-    const rate = best.fluid ? final.filter(group => group.product === best.product).reduce((sum, group) => sum + group.items_per_second, 0) : best.items_per_second;
+    const rate = best.fluid ? final.filter(group => sameItem(group.product, best.product)).reduce((sum, group) => sum + group.items_per_second, 0) : best.items_per_second;
     return O.some({ item: best.product, items_per_second: rate, copies: 1 });
 }
 
-function eligibleRecipeGroups(groups: readonly RecipeGroup[], internalItems: ReadonlySet<string> | undefined, fluids: readonly string[]): RecipeGroup[] {
-    return groups.filter(group => group.fluid ? fluids.includes(group.product) :
+function eligibleRecipeGroups(groups: readonly RecipeGroup[], internalItems: ItemSet | undefined, fluids: readonly ItemRef[]): RecipeGroup[] {
+    return groups.filter(group => group.fluid ? fluids.some(fluid => sameItem(fluid, group.product)) :
         !internalItems?.has(group.product) && !groups.some(other => other.recipe !== group.recipe && other.ingredients.has(group.product)));
 }
 
@@ -185,12 +182,12 @@ function eligibleRecipeGroups(groups: readonly RecipeGroup[], internalItems: Rea
  *
  * The rule is mirrored in the recorder mod (`clock-generator-recorder/scripts/describe/suggested-target.lua`); change both together.
  */
-function outputBeltOf(product: string, machines: readonly MachineConfiguration[], outputs: PastedOutputs): { belt_id: number; items_per_second: number } | null {
-    const making = machines.filter(machine => outputs.target_producers?.has(machine.id) ?? pastedMachineFacts(machine)?.output_item === product);
+function outputBeltOf(product: ItemRef, machines: readonly MachineConfiguration[], outputs: PastedOutputs): { belt_id: number; items_per_second: number } | null {
+    const making = machines.filter(machine => outputs.target_producers?.has(machine.id) ?? sameItem(pastedMachineFacts(machine)?.output_item, product));
     if (making.length === 0 || making.some(machine => machine.result_target !== undefined)) return null;
     const ids = new Set(making.map(machine => machine.id));
     const carrying = outputs.inserters.filter(inserter => inserter.source.type === "machine" && ids.has(inserter.source.id)
-        && (inserter.filters === undefined || inserter.filters.length === 0 || inserter.filters.includes(product)));
+        && (inserter.filters === undefined || inserter.filters.length === 0 || inserter.filters.some(entry => sameItem(entry, product))));
     const fed = new Set(carrying.map(inserter => inserter.source.id));
     if (making.some(machine => !fed.has(machine.id))) return null;
     const belt_ids = new Set(carrying.map(inserter => inserter.sink.type === "belt" ? inserter.sink.id : null));
@@ -280,13 +277,13 @@ function heldToOutputLines(suggestion: SuggestedTarget, planned: Planned | null)
 }
 
 /** What the pasted machines whose main product it is make of a product together at their maximum (rule 6 above) */
-function machinesRateOf(product: string, machines: readonly MachineConfiguration[], outputs: PastedOutputs): number {
+function machinesRateOf(product: ItemRef, machines: readonly MachineConfiguration[], outputs: PastedOutputs): number {
     const producers = outputs.target_producers;
     if (producers !== undefined) return machines.reduce((sum, machine) => sum + (producers.has(machine.id)
-        ? pastedMachineFacts(machine)?.outputs?.find(output => output.item_name === product)?.rate_per_second ?? 0 : 0), 0);
+        ? pastedMachineFacts(machine)?.outputs?.find(output => sameItem(output.item_name, product))?.rate_per_second ?? 0 : 0), 0);
     return machines.reduce((sum, machine) => {
         const facts = pastedMachineFacts(machine);
-        return sum + (facts?.output_item === product ? facts.output_rate_per_second : 0);
+        return sum + (facts !== null && sameItem(facts.output_item, product) ? facts.output_rate_per_second : 0);
     }, 0);
 }
 
@@ -325,7 +322,7 @@ function heldToBuild(suggestion: SuggestedTarget, machines: readonly MachineConf
  */
 export function suggestedTargetOf(
     raw: unknown, machines: readonly MachineConfiguration[], outputs?: PastedOutputs, rest?: PastedRest,
-    internalItems?: ReadonlySet<string>, picked?: string, terminal?: NumericTarget, fluids?: string[],
+    internalItems?: ItemSet, picked?: ItemRef, terminal?: NumericTarget, fluids?: ItemRef[],
 ): O.Option<SuggestedTarget> {
     return pipe(
         parseSuggestedTarget(raw),
@@ -334,7 +331,7 @@ export function suggestedTargetOf(
             terminal === undefined ? inferSuggestedTarget(machines, internalItems, picked, fluids) : O.some(terminal),
             O.map((target): SuggestedTarget => ({
                 target, source: "inferred",
-                ...(machines.some(machine => fluidSetpointProductOf(setpointOutputOf(machine.recipe)) === target.item)
+                ...(machines.some(machine => sameItem(fluidSetpointProductOf(setpointOutputOf(machine.recipe)), target.item))
                     && { product_kind: "fluid" }),
             })),
         )),

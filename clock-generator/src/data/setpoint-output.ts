@@ -1,6 +1,7 @@
-import { expectedAmount, fixedFluidProduct } from "../entities/machine/recipe/recipe-metadata";
+import { expectedAmount, fixedFluidProduct, recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
 import { FactorioDataService } from "./factorio-data-service";
 import type { Ingredient, Recipe } from "./factorio-data-types";
+import { ItemSet, type ItemRef } from "./item-ref";
 
 /**
  * The item that a setpoint counts for a recipe, and the items the user can choose it from.
@@ -12,7 +13,7 @@ import type { Ingredient, Recipe } from "./factorio-data-types";
  * A recipe with a fixed fluid from solid inputs offers that fluid in the made setpoint.
  */
 export type SetpointOutput =
-    | { kind: "output"; item: string; choices: string[]; product_kind?: "fluid"; fluid_choice?: string }
+    | { kind: "output"; item: ItemRef; choices: ItemRef[]; product_kind?: "fluid"; fluid_choice?: ItemRef }
     | { kind: "none" };
 
 /**
@@ -27,7 +28,7 @@ export type SetpointOutput =
  * The recipe's `main_product` is not read: the two bacteria recipes name the bacterium, which comes by chance at 0.1,
  * while their machines count spoilage, the largest result; the output is spoilage, with the bacterium to choose.
  */
-export function setpointOutputOfRecipe(recipe: Recipe): SetpointOutput {
+export function setpointOutputOfRecipe(recipe: Recipe<ItemRef>): SetpointOutput {
     // a recipe without results is an empty Lua table in the dump, which is {} in JSON
     const products = Array.isArray(recipe.results) ? recipe.results : [];
     const inputs = Array.isArray(recipe.ingredients) ? recipe.ingredients : [];
@@ -43,7 +44,7 @@ export function setpointOutputOfRecipe(recipe: Recipe): SetpointOutput {
         }
         return { kind: "output", item: results[0].name, choices: [results[0].name] };
     }
-    const ingredients = new Set(inputs.map(ingredient => ingredient.name));
+    const ingredients = new ItemSet(inputs.map(ingredient => ingredient.name));
     const givesBackIngredient = results.some(result => result.shared_probability !== undefined && ingredients.has(result.name));
     const choosable = givesBackIngredient ? [] : results.filter(result => !((result.ignored_by_stats ?? 0) > 0) && !ingredients.has(result.name));
     if (choosable.length === 0) {
@@ -53,7 +54,7 @@ export function setpointOutputOfRecipe(recipe: Recipe): SetpointOutput {
 }
 
 /** The result with the largest expected amount per craft, the first on a tie: what a machine on the recipe counts */
-function largestOf(results: readonly Ingredient[]): Ingredient {
+function largestOf(results: readonly Ingredient<ItemRef>[]): Ingredient<ItemRef> {
     return results.reduce((best, result) => expectedAmount(result) > expectedAmount(best) ? result : best);
 }
 
@@ -61,7 +62,7 @@ function largestOf(results: readonly Ingredient[]): Ingredient {
 export function setpointOutputOf(recipe: string): SetpointOutput | null {
     try {
         const found = FactorioDataService.findRecipe(recipe);
-        return found === null ? null : setpointOutputOfRecipe(found);
+        return found === null ? null : setpointOutputOfRecipe(recipeWithItemQuality(found));
     } catch {
         return null;
     }

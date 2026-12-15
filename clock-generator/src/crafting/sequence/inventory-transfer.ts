@@ -1,7 +1,8 @@
+import { type ItemRef } from "../../data/item-ref";
 import { OpenRange } from "../../data-types";
 
 export interface InventoryTransfer {
-    item_name: string;
+    item_name: ItemRef;
     tick_range: OpenRange;
     amount: number;
     /**

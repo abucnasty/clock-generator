@@ -1,3 +1,4 @@
+import { itemRef } from "../data/item-ref";
 import { expect, it } from "vitest";
 import { parseConfig } from "../config/loader";
 import { verdictWithCopies } from "./copies-verdict";
@@ -7,15 +8,16 @@ import { outputSwingLimitOf } from "./plan/output-swing-limit";
 import { copiesSpanOf, ladderInputsOf } from "./shared-lane-verdict";
 
 it("can judge zero wait on shared buffers whose downstream inserters miss free-cadence puts", async () => {
-    const item = "copper-cable";
+    const recipe = "copper-cable";
+    const item = itemRef(recipe);
     const inserter = { prototype: "stack-inserter", quality: "legendary", stack_size: 16 };
     const copies = [1, 2];
     const config = await parseConfig(JSON.stringify({
         setpoint: { item, copies: 2, items_per_second: 60, copy_offset: { x: 0, y: 4 } },
-        machines: copies.map(id => ({ id, prototype: "assembling-machine-3", recipe: item, crafting_speed: 6,
+        machines: copies.map(id => ({ id, prototype: "assembling-machine-3", recipe, crafting_speed: 6,
             productivity: 0, position: { x: (id - 1) * 4, y: 0 } })),
         chests: copies.map(id => ({ id, type: "infinity-chest", position: { x: (id - 1) * 4, y: -3 },
-            item_filter: [{ item_name: "copper-plate", request_count: 100 }] })),
+            item_filter: [{ item_name: { name: "copper-plate", quality: "normal" }, request_count: 100 }] })),
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: item, stack_size: 4 }, { ingredient: item, stack_size: 4 }] }],
         inserters: [
             ...copies.map(id => ({ ...inserter, id, position: { x: (id - 1) * 4, y: -2 },

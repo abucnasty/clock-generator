@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ConfigPaths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import type { Config } from "../../config/schema";
+import { itemLabel, sameItem, type ItemRef } from "../../data/item-ref";
 import { Duration } from "../../data-types/duration";
 import Fraction, { fraction } from "../../data-types/fraction";
 import type { MachineNode } from "../../data-types/planner-facts";
@@ -29,7 +30,7 @@ const MADE_SWINGS = [fraction(1), fraction(2), fraction(3), fraction(7, 3), frac
 function linesOf(map: EntityTransferCountMap): string[] {
     return map.entries_array().map(([id, it]) => [
         id.id,
-        it.item_transfers.map(transfer => `${transfer.item_name} ${transfer.transfer_count}`).join(", "),
+        it.item_transfers.map(transfer => `${itemLabel(transfer.item_name)} ${transfer.transfer_count}`).join(", "),
         `total ${it.total_transfer_count}`,
         ...(it.needed_transfer_count === undefined ? [] : [`needed ${it.needed_transfer_count}`]),
         `hand ${it.stack_size}`,
@@ -67,7 +68,7 @@ function casesOf(config: Config): Case[] {
             balance: () => destroyedTargetBalance(machines, registry, config, item, fraction(hands), craftsOf),
         }));
     }
-    const machines = registry.getAll().filter(Entity.isMachine).filter(it => it.output.item_name === item);
+    const machines = registry.getAll().filter(Entity.isMachine).filter(it => sameItem(it.output.item_name, item));
     const stack = handSizeFor(buildOutputInsertersOf(machines[0], registry)[0], item);
     const ticks_per_swing = fraction(stack).divide(target.machine_production_rate.amount_per_tick.divide(machines.length));
     return MADE_SWINGS.map(swings => {
@@ -90,7 +91,7 @@ const samples = Object.entries(ConfigPaths);
  * steel furnace takes, and so the iron furnace half the ore it needs (the simulator judges the clock).
  */
 const KNOWN_SHORT: Record<string, readonly string[]> = {
-    STEEL_PLATE_26_WAGON_CHEST: ["input:machine:iron-plate#iron-ore: 65/6 < 65/3"],
+    STEEL_PLATE_26_WAGON_CHEST: ["input:machine:iron-plate#1: 65/6 < 65/3"],
 };
 
 describe("the balance equations of a cycle", () => {
@@ -115,8 +116,8 @@ describe("the balance equations of a cycle", () => {
             const run = casesOf(config)[0];
             const balance = run.balance();
             const machine = new Map(facts.nodes.flatMap(node => node.kind === "machine" ? [[node.key, node] as const] : []));
-            const perCraft = (node: MachineNode, item: string) => {
-                const result = node.yield.results.find(it => it.item === item)!;
+            const perCraft = (node: MachineNode, item: ItemRef) => {
+                const result = node.yield.results.find(it => sameItem(it.item, item))!;
                 return fraction(result.per_craft.numerator, result.per_craft.denominator);
             };
             const main = (node: MachineNode) => node.yield.results.find(it => it.main)!.item;
@@ -128,15 +129,15 @@ describe("the balance equations of a cycle", () => {
                     return made.divide(perCraft(placer, main(placer))).multiply(perCraft(placer, edge.item));
                 }
                 const transfer = balance.transfers.find(it => it.entity === edge.entity);
-                const hands = (transfer?.items ?? []).filter(it => it.item === edge.item).reduce((sum, it) => sum.add(it.hands), fraction(0));
+                const hands = (transfer?.items ?? []).filter(it => sameItem(it.item, edge.item)).reduce((sum, it) => sum.add(it.hands), fraction(0));
                 return hands.multiply(edge.hand ?? DRILL_ITEMS_PER_SWING);
             };
             // fuel brought by an inserter of its own has a clock of its own: the cycle does not plan it
             const ownFuel = (demand: ReturnType<typeof demandOf>["demands"][number]) => demand.kind === "input"
                 && demand.edges.every(edge => {
                     const sink = machine.get(edge.to);
-                    return sink?.energy.fuel?.item === edge.item && !sink.production.inputs.some(input => input.item === edge.item)
-                        && graph.edges.filter(other => other.entity === edge.entity).every(other => other.item === edge.item);
+                    return sink !== undefined && sameItem(sink.energy.fuel?.item, edge.item) && !sink.production.inputs.some(input => sameItem(input.item, edge.item))
+                        && graph.edges.filter(other => other.entity === edge.entity).every(other => sameItem(other.item, edge.item));
                 });
             const short: string[] = [];
             for (const demand of demandOf(facts, graph).demands) {

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, fireEvent, isInaccessible, render, screen, within } from '@testing-library/react';
 import { ConfigSchema, type Config, type ConfigValidation, type OutputTransferSummary, type SerializableMachineFacts } from 'clock-generator/browser';
-import { reasonString } from 'clock-generator/light';
+import { itemRef as fixtureItem, reasonString, sameItem, type ItemRef } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import factorioData from '../../clock-generator/resources/data-filtered.json?raw';
 import cultivation from '../../clock-generator/resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.json?raw';
@@ -208,7 +208,7 @@ describe('the blank build introduction', () => {
 
 /** A gear assembler fed from a chest by inserter 1 and emptied into a chest by inserter 2; neither inserter states its kind or quality */
 const FILE = {
-    format: 1, setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+    format: 2, setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
     machines: [{ id: 1, recipe: 'iron-gear-wheel', prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 }],
     belts: [],
     inserters: [
@@ -216,7 +216,7 @@ const FILE = {
         { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 } },
     ],
     chests: [
-        { id: 1, type: 'infinity-chest', item_filter: [{ item_name: 'iron-plate', request_count: 100 }] },
+        { id: 1, type: 'infinity-chest', item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] },
         { id: 2, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
     ],
 };
@@ -348,7 +348,7 @@ describe('the Build check after an inserter edit', { timeout: 20_000 }, () => {
     const type = 'Type, Inserter 1';
     const quality = 'Quality, Inserter 1';
     const override = 'Override stack size, Inserter 1';
-    const refusal = /picking up from a belt with an epic long-handed-inserter \(hand 4, belt stack 4, turbo-transport-belt\) is not supported yet/;
+    const refusal = /picking up from a belt with an epic Long-handed inserter \(hand 4, belt stack 4, turbo-transport-belt\) is not supported yet/;
     const advisory = 'Belt pickup not tested';
     const buildCheck = () => document.getElementById('build-validation');
     const issue = (name: string | RegExp) => {
@@ -372,7 +372,7 @@ describe('the Build check after an inserter edit', { timeout: 20_000 }, () => {
     }
 
     it('updates the fallback advisory when only the output lines change', async () => {
-        const marked = { ...FILE, belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 4 }, { ingredient: 'iron-gear-wheel', stack_size: 4 }] }],
+        const marked = { ...FILE, belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }] }],
             inserters: [FILE.inserters[0], { ...FILE.inserters[1], sink: { type: 'belt', id: 1, drop_capture: { status: 'side-loaded', tiles: 2 } } }] };
         await opened(marked);
         await advance(220);
@@ -386,7 +386,7 @@ describe('the Build check after an inserter edit', { timeout: 20_000 }, () => {
     });
 
     it('shows and clears the Epic long-handed pickup refusal and blocks Generate while it is present', async () => {
-        await opened({ format: 1, ...straightTurboPickup(1) });
+        await opened({ format: 2, ...straightTurboPickup(1) });
         const { fields, commit } = await openEditor('list');
         await pick(fields, type, 'Long-handed inserter');
         await pick(fields, quality, 'Epic');
@@ -409,7 +409,7 @@ describe('the Build check after an inserter edit', { timeout: 20_000 }, () => {
     });
 
     it('shows and clears the Normal bulk pickup advisory and permits Check with it present', async () => {
-        await opened({ format: 1, ...straightTurboPickup(2) });
+        await opened({ format: 2, ...straightTurboPickup(2) });
         const { fields, commit } = await openEditor('dialog');
         await pick(fields, type, 'Bulk inserter');
         await pick(fields, quality, 'Normal');
@@ -436,28 +436,28 @@ describe('the Build check after an inserter edit', { timeout: 20_000 }, () => {
 });
 
 describe('qualified items', { timeout: 20_000 }, () => {
-    const normal = 'iron-plate';
-    const uncommon = 'iron-plate/uncommon';
-    const coProduct = 'jellynut-seed/uncommon';
+    const normal = { name: 'iron-plate', quality: 'normal' } as const;
+    const uncommon = { name: 'iron-plate', quality: 'uncommon' } as const;
+    const coProduct = { name: 'jellynut-seed', quality: 'uncommon' } as const;
     const gameNames = names({ 'iron-plate': 'Iron plate', 'jellynut-seed': 'Jellynut seed' });
     const recipe = 'iron-plate';
     const reason = { code: 'not-counted-yet' as const, item: coProduct, choice: uncommon };
     const diagnostics: NonNullable<ValidationFailedResponse['diagnostics']> = [
         { kind: 'field', path: ['setpoint', 'item'], message: reasonString(reason), reason },
-        { kind: 'refusal', opening: `Check refused ${coProduct}.`, problems: [`The build makes ${uncommon}.`] },
+        { kind: 'refusal', opening: 'Check refused Uncommon jellynut seed.', problems: ['The build makes Uncommon iron plate.'] },
     ];
     const checked = vi.fn((message: Extract<WorkerRequest, { type: 'validate' }>): ValidationFailedResponse => ({
         type: 'validation-failed', requestId: message.requestId, message: reasonString(reason), diagnostics,
     }));
 
-    it('opens a format-1 build on its saved uncommon output in the Item field, and saves each item picked with its quality', async () => {
+    it('opens a format-2 build on its saved uncommon output in the Item field, and saves each item picked with its quality', async () => {
         answerQuery = async query => query.kind === 'lookups' || query.kind === 'config-file'
             ? queryWorker(query) : new Promise(() => {});
         const { container } = render(<MessageProvider><App /></MessageProvider>);
         await act(async () => {});
         const base = { recipe, prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 };
         const config = {
-            format: 1, setpoint: { item: uncommon, items_per_second: 1, copies: 1 },
+            format: 2, setpoint: { item: uncommon, items_per_second: 1, copies: 1 },
             machines: [
                 { id: 1, ...base, recipe_quality: 'rare' },
                 { id: 2, ...base, recipe_quality: 'uncommon', use_recipe_quality: true },
@@ -474,7 +474,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
         expect(setpoint.queryByRole('combobox', { name: 'Output' })).toBeNull();
         expect(setpoint.queryByText('Recipe', { selector: 'label' })).toBeNull();
         const saved = () => JSON.parse(localStorage.getItem(buildKey(sessionStorage.getItem(TAB_BUILD_KEY)!))!);
-        expect(saved().setpoint.item).toBe(uncommon);
+        expect(saved().setpoint.item).toEqual(uncommon);
 
         /** Opens the Item picker, clicks the entry of the build's tab by its name, and applies it */
         const pick = async (tab: string, name: string) => {
@@ -486,14 +486,14 @@ describe('qualified items', { timeout: 20_000 }, () => {
             await act(async () => { fireEvent.click(within(picker).getByRole('button', { name: 'Apply' })); });
         };
         await pick('Made by this build', 'Iron plate');
-        expect(saved().setpoint.item).toBe(normal);
+        expect(saved().setpoint.item).toEqual(normal);
         await pick('Made by this build', 'Uncommon iron plate');
-        expect(saved().setpoint.item).toBe(uncommon);
+        expect(saved().setpoint.item).toEqual(uncommon);
 
         fireEvent.mouseDown(setpoint.getByRole('combobox', { name: 'Counts' }), { button: 0 });
         fireEvent.click(screen.getByRole('option', { name: 'Items destroyed' }));
         await pick('Used by this build', 'Uncommon iron ore');
-        expect(saved().setpoint.item).toBe('iron-ore/uncommon');
+        expect(saved().setpoint.item).toEqual({ name: 'iron-ore', quality: 'uncommon' });
     });
 
     it('offers items and, for an item made, fluids as the Setpoint, never a resource, and gives a fluid its unit by its kind', async () => {
@@ -502,7 +502,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
         const { container } = render(<MessageProvider><App /></MessageProvider>);
         await act(async () => {});
         const config = {
-            format: 1, setpoint: { item: normal, items_per_second: 1, copies: 1 },
+            format: 2, setpoint: { item: normal, items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe, prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 }],
             belts: [], inserters: [], chests: [],
         };
@@ -525,14 +525,14 @@ describe('qualified items', { timeout: 20_000 }, () => {
         expect(await found('molten iron')).toContain('Molten iron');
         await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Molten iron' })); });
         await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Apply' })); });
-        expect(saved().setpoint.item).toBe('molten-iron');
+        expect(saved().setpoint.item).toEqual(fixtureItem('molten-iron'));
         // no machine of the build makes it: the unit is still the fluid's
         expect(setpoint.getByRole('textbox', { name: 'Fluid per Second' })).toBeDefined();
 
         // an item destroyed is never a fluid: the fluid goes, and the picker offers none
         fireEvent.mouseDown(setpoint.getByRole('combobox', { name: 'Counts' }), { button: 0 });
         await act(async () => { fireEvent.click(screen.getByRole('option', { name: 'Items destroyed' })); });
-        expect(saved().setpoint).toMatchObject({ item: '', counts: 'destroyed' });
+        expect(saved().setpoint).toMatchObject({ item: null, counts: 'destroyed' });
         expect(itemField().value).toBe('');
         expect(setpoint.getByRole('textbox', { name: 'Items per Second' })).toBeDefined();
         await act(async () => { fireEvent.click(itemField()); });
@@ -545,15 +545,15 @@ describe('qualified items', { timeout: 20_000 }, () => {
         const params = { recipe, crafting_speed: 1, productivity: 0, recipe_quality: 'uncommon' as const };
         const qualified = await queryWorker({ kind: 'machine-facts', params: { ...params, use_recipe_quality: true } });
         const legacy = await queryWorker({ kind: 'machine-facts', params });
-        expect(qualified).toMatchObject({ recipe, output_item: uncommon, inputs: [{ item_name: 'iron-ore/uncommon' }] });
-        expect(legacy).toMatchObject({ recipe, output_item: normal, inputs: [{ item_name: 'iron-ore' }] });
+        expect(qualified).toMatchObject({ recipe, output_item: uncommon, inputs: [{ item_name: { name: "iron-ore", quality: "uncommon" } }] });
+        expect(legacy).toMatchObject({ recipe, output_item: normal, inputs: [{ item_name: { name: "iron-ore", quality: "normal" } }] });
         const { recipeVariants } = await queryWorker({ kind: 'lookups' });
         expect(recipeVariants.get('molten-iron-from-lava')?.get('uncommon')?.output).toMatchObject({
-            item: 'stone/uncommon', choices: ['molten-iron', 'stone/uncommon'], fluid_choice: 'molten-iron',
+            item: { name: "stone", quality: "uncommon" }, choices: [{ name: "molten-iron", quality: "normal" }, { name: "stone", quality: "uncommon" }], fluid_choice: { name: "molten-iron", quality: "normal" },
         });
     });
 
-    const transfer = (item_name: string, inserter_id: number): OutputTransferSummary => ({
+    const transfer = (item_name: ItemRef, inserter_id: number): OutputTransferSummary => ({
         source: { type: 'machine', id: 1 }, physical_target: null, mechanism: 'inserters', status: 'known',
         results: [{ item_name, direct: 'none', coverage: 'covered', inserters: [{ inserter_id, target: { type: 'chest', id: 1 } }] }],
     });
@@ -614,12 +614,12 @@ describe('qualified items', { timeout: 20_000 }, () => {
     it('projects the full kick-start key for normal and uncommon replay recipes', async () => {
         for (const qualified of [false, true]) {
             const base: Config = JSON.parse(cultivation);
-            const item = qualified ? 'iron-bacteria/uncommon' : 'iron-bacteria';
+            const item = fixtureItem('iron-bacteria', qualified ? 'uncommon' : 'normal');
             const config = ConfigSchema.parse({
                 ...base, setpoint: { ...base.setpoint, item },
                 machines: base.machines.map(machine => ({ ...machine, ...(qualified && { recipe_quality: 'uncommon', use_recipe_quality: true }) })),
                 belts: base.belts.map(belt => ({ ...belt, lanes: belt.lanes.map(lane => ({
-                    ...lane, ingredient: qualified && lane.ingredient === 'bioflux' ? 'bioflux/uncommon' : lane.ingredient,
+                    ...lane, ingredient: qualified && sameItem(lane.ingredient, fixtureItem('bioflux')) ? fixtureItem('bioflux', 'uncommon') : lane.ingredient,
                 })) })),
                 chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: item, request_count: 1 }] }],
                 overrides: { ...base.overrides, kick_start_items: 3 },
@@ -638,7 +638,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
         const { container } = render(<MessageProvider><App /></MessageProvider>);
         await act(async () => {});
         const config = {
-            format: 1, setpoint: { item: coProduct, items_per_second: 1, copies: 1 },
+            format: 2, setpoint: { item: coProduct, items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe, prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 }],
             belts: [], inserters: [{ id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } }],
             chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
@@ -663,7 +663,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
         await act(async () => { await vi.advanceTimersByTimeAsync(200); });
         expect(document.activeElement).toBe(screen.getByRole('button', { name: TARGET_ITEM_NAME }));
         expect(checked.mock.results[0].value.diagnostics?.[0]).toMatchObject({
-            path: ['setpoint', 'item'], reason: { item: 'jellynut-seed/uncommon', choice: 'iron-plate/uncommon' },
+            path: ['setpoint', 'item'], reason: { item: coProduct, choice: uncommon },
         });
     });
 });

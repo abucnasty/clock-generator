@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import { INSTALL_COPY, firstLineOf, installSteps, wiringList, wiringRowKey, type InstallStep, type InstallStepId, type WiringMoves } from './installSteps';
 
@@ -90,9 +91,9 @@ describe('installSteps', () => {
 
 describe('wiringList', () => {
     const moves: Record<string, WiringMoves> = {
-        'inserter:1': { items: ['iron-plate'], route: 'Belt 1 to Machine 1', from: { label: 'Belt 1' }, to: { label: 'Machine 1', recipe: 'iron-gear-wheel' } },
-        'inserter:2': { items: ['copper-cable'], route: 'Machine 2 to Machine 1' },
-        'drill:1': { items: ['stone'], route: 'into Machine 3', to: { label: 'Machine 3', recipe: 'rail' } },
+        'inserter:1': { items: [fixtureItem('iron-plate')], route: 'Belt 1 to Machine 1', from: { label: 'Belt 1' }, to: { label: 'Machine 1', recipe: 'iron-gear-wheel' } },
+        'inserter:2': { items: [fixtureItem('copper-cable')], route: 'Machine 2 to Machine 1' },
+        'drill:1': { items: [fixtureItem('stone')], route: 'into Machine 3', to: { label: 'Machine 3', recipe: 'rail' } },
     };
     const none = { items: [], route: '' };
     const movesOf = (id: string) => moves[id] ?? none;
@@ -106,12 +107,12 @@ describe('wiringList', () => {
         const cases = [
             ['gives each inserter its item ids (shown as icons), its ends and the recipe of a machine, one entry each', { wiring: [[2, 1], [3]], drills: [] }, [
                 [
-                    { label: 'Inserter 1', items: ['iron-plate'], route: 'Belt 1 to Machine 1', from: { label: 'Belt 1' }, to: { label: 'Machine 1', recipe: 'iron-gear-wheel' } },
-                    { label: 'Inserter 2', items: ['copper-cable'], route: 'Machine 2 to Machine 1' },
+                    { label: 'Inserter 1', items: [fixtureItem('iron-plate')], route: 'Belt 1 to Machine 1', from: { label: 'Belt 1' }, to: { label: 'Machine 1', recipe: 'iron-gear-wheel' } },
+                    { label: 'Inserter 2', items: [fixtureItem('copper-cable')], route: 'Machine 2 to Machine 1' },
                 ],
                 [{ label: 'Inserter 3', items: [], route: '' }],
             ]],
-            ['gives a drill its item and where it mines into', { wiring: [], drills: [[1]] }, [[{ label: 'Drill 1', items: ['stone'], route: 'into Machine 3', to: { label: 'Machine 3', recipe: 'rail' } }]]],
+            ['gives a drill its item and where it mines into', { wiring: [], drills: [[1]] }, [[{ label: 'Drill 1', items: [fixtureItem('stone')], route: 'into Machine 3', to: { label: 'Machine 3', recipe: 'rail' } }]]],
         ] satisfies [unknown, unknown, unknown, ...unknown[]][];
         for (const [, facts, entries] of cases) {
             expect(wiringList(facts, movesOf).map(it => it.entries)).toEqual(entries);

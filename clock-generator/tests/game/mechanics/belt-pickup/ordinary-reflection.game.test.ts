@@ -35,8 +35,8 @@ for (const speed of BELT_SPEEDS) for (const geometry of ["straight-belt", "under
                 input.source.pickup_length = length;
                 input.source.pickup_layout = geometry === "straight-belt" ? "side-straight" : geometry === "underground-entrance" ? "side-entrance" : "side-exit";
                 input.source.near_lane = 2;
-                input.filters = ["accumulator"];
-                config.belts.find(belt => belt.id === input.source.id)!.lanes.forEach(lane => {lane.ingredient = "accumulator";});
+                input.filters = [{ name: "accumulator", quality: "normal" }];
+                config.belts.find(belt => belt.id === input.source.id)!.lanes.forEach(lane => {lane.ingredient = { name: "accumulator", quality: "normal" };});
                 let blueprint = useAccumulatorsOnBothLanes(fs.readFileSync(path.join(fixture, `${geometry}.scaffold`), "utf8"));
                 if (backed) blueprint = makeInputBeltBackedUp(blueprint);
                 blueprint = reflectOrdinaryPickup(ordinaryAtSpeed(blueprint, speed));

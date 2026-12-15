@@ -36,7 +36,7 @@ function simulatorMachine(scenario: LimitScenarioInfo): Machine {
     });
 }
 
-const simulatorLimit = (scenario: LimitScenarioInfo) => simulatorMachine(scenario).inputs.getOrThrow(scenario.ingredient).automated_insertion_limit.quantity;
+const simulatorLimit = (scenario: LimitScenarioInfo) => simulatorMachine(scenario).inputs.getOrThrow({ name: scenario.ingredient, quality: 'normal' }).automated_insertion_limit.quantity;
 
 const plain = (trials: Trial[]) => trials.filter(trial => trial.bump === undefined);
 const bumped = (trials: Trial[]) => trials.filter(trial => trial.bump !== undefined);

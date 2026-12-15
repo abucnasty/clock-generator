@@ -1,5 +1,6 @@
 import path from "path";
 import { readFileSync } from "node:fs";
+import { itemRef } from "../../src/data/item-ref";
 import { expect, test } from "vitest";
 import { loadCore, openCoreJob } from "../../src/core-node";
 import { CollectingLogger } from "../../src/common/logger";
@@ -18,11 +19,11 @@ import { coreAddonFile } from "./core-backend";
  * The expected values were captured with the TypeScript simulator, including the planning fuel series.
  */
 const chestFed = (stock: readonly string[], fuel?: string): Config => ConfigSchema.parse({
-    setpoint: { item: "iron-plate", items_per_second: 0.1, copies: 1 },
-    machines: [{ id: 1, recipe: "iron-plate", crafting_speed: 1, productivity: 0, prototype: "stone-furnace", ...(fuel && { fuel }) }],
+    setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 0.1, copies: 1 },
+    machines: [{ id: 1, recipe: "iron-plate", crafting_speed: 1, productivity: 0, prototype: "stone-furnace", ...(fuel && { fuel: itemRef(fuel) }) }],
     belts: [],
     chests: [
-        { type: "infinity-chest", id: 1, item_filter: stock.map(item_name => ({ item_name, request_count: item_name === "iron-ore" ? 100 : 50 })) },
+        { type: "infinity-chest", id: 1, item_filter: stock.map(name => ({ item_name: itemRef(name), request_count: name === "iron-ore" ? 100 : 50 })) },
         { type: "infinity-chest", id: 2, item_filter: [], remove_unfiltered_items: true },
     ],
     inserters: [
@@ -32,17 +33,17 @@ const chestFed = (stock: readonly string[], fuel?: string): Config => ConfigSche
 });
 /** A steel furnace on iron plates: ore from one belt, coal from another, the plates out on a third (src/crafting/burner-fuel.test.ts) */
 const beltFed = (fuel?: string, machine = 1): Config => ConfigSchema.parse({
-    setpoint: { item: "iron-plate", items_per_second: 0.3, copies: 1 },
-    machines: [{ id: machine, recipe: "iron-plate", productivity: 0, crafting_speed: 2, prototype: "steel-furnace", ...(fuel && { fuel }) }],
+    setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 0.3, copies: 1 },
+    machines: [{ id: machine, recipe: "iron-plate", productivity: 0, crafting_speed: 2, prototype: "steel-furnace", ...(fuel && { fuel: itemRef(fuel) }) }],
     inserters: [
         { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: machine }, stack_size: 1 },
         { id: 2, source: { type: "machine", id: machine }, sink: { type: "belt", id: 2 }, stack_size: 1 },
         { id: 3, source: { type: "belt", id: 3 }, sink: { type: "machine", id: machine }, stack_size: 1 },
     ],
     belts: [
-        { id: 1, type: "transport-belt", lanes: [{ ingredient: "iron-ore", stack_size: 1, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 1 }] },
-        { id: 2, type: "transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 1 }, { ingredient: "iron-plate", stack_size: 1 }] },
-        { id: 3, type: "transport-belt", lanes: [{ ingredient: "coal", stack_size: 1, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 1 }] },
+        { id: 1, type: "transport-belt", lanes: [{ ingredient: { name: "iron-ore", quality: "normal" }, stack_size: 1, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 1 }] },
+        { id: 2, type: "transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }] },
+        { id: 3, type: "transport-belt", lanes: [{ ingredient: { name: "coal", quality: "normal" }, stack_size: 1, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 1 }] },
     ],
 });
 const options = (): RunOptions => ({ logger: new CollectingLogger() });
@@ -122,29 +123,29 @@ test.each(chestCases)("a chest-fed burner with $name coal matches the TypeScript
 
 test("a direct coal drill on a burner keeps the specific native placement refusal", () => {
     const config = beltFed();
-    config.belts[2].lanes[0].ingredient = "solid-fuel";
-    config.drills = { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: "coal", speed_bonus: 0, productivity: 0, target: { type: "machine", id: 1 } }] };
+    config.belts[2].lanes[0].ingredient = { name: "solid-fuel", quality: "normal" };
+    config.drills = { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: { name: "coal", quality: "normal" }, speed_bonus: 0, productivity: 0, target: { type: "machine", id: 1 } }] };
     const refused = "drill:1: a drill into a machine with a self ingredient or a fuel slot (its placement port is not ported for them)";
     expect(coreAnswer(config)).toEqual({ ok: false, refused, panic: false });
-    config.machines[0].fuel = "solid-fuel";
+    config.machines[0].fuel = { name: "solid-fuel", quality: "normal" };
     expect(coreAnswer(config)).toEqual({ ok: false, refused, panic: false });
 });
 
 test("a generation run requires the inserted fuel even when a chest stocks it", () => {
     const config = chestFed(["iron-ore", "coal"], "coal");
-    config.inserters[0].filters = ["iron-ore"];
-    expect(coreAnswer(config)).toEqual({ ok: false, refused: "Machine 1 (iron-plate): missing input inserter for 'coal'", panic: false });
+    config.inserters[0].filters = [{ name: "iron-ore", quality: "normal" }];
+    expect(coreAnswer(config)).toEqual({ ok: false, refused: 'Machine 1 (iron-plate): missing input inserter for Item "Coal" (normal quality)', panic: false });
 });
 
 test("a burner supplied no fuel: the core refuses it by name and TypeScript's own error is thrown", () => {
     const config = chestFed(["iron-ore"]);
-    expect(coreAnswer(config)).toEqual({ ok: false, refused: REFUSAL, panic: false });
+    expect(coreAnswer(config)).toEqual({ ok: false, refused: 'Machine 1 (iron-plate): missing input inserter for Item "Wood" (normal quality)', panic: false });
 
     // Ordinary generation reports the coverage error before calling the native binding.
     const cored = thrownBy(() => runBuild(config, options()));
     expect(runBackendCounts()?.answered.seam).toBe(0);
 
-    expect(reference.refused.issues).toMatchObject([{ kind: "missing_input_inserter", machine_id: 1, recipe: "iron-plate", item_name: "wood", is_fuel: true }]);
+    expect(reference.refused.issues).toMatchObject([{ kind: "missing_input_inserter", machine_id: 1, recipe: "iron-plate", item_name: { name: "wood", quality: "normal" }, is_fuel: true }]);
     expect(reference.refused.message).toBe(`Missing inserter coverage (1 issue):\n  - ${REFUSAL}`);
     expect(cored.error).toBeInstanceOf(InserterCoverageError);
     expect(cored.value).toEqual(reference.refused);

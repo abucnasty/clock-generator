@@ -8,6 +8,7 @@ import { disturbanceTrialOf, runClockOnBuild } from "../../crafting/trial";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
 import { importBlueprint, type ImportInputs } from "../index";
 import type { FactorioData } from "../../data/factorio-data-types";
+import { itemRef } from "../../data/item-ref";
 import { pasteConfigOf, type PasteSetpoint } from "../../../tests/import/paste-clock/paste-clock-helpers";
 
 const data = JSON.parse(readFileSync(resolve(__dirname, "../../../resources/data-filtered.json"), "utf8")) as FactorioData;
@@ -47,7 +48,7 @@ function check(config: unknown): unknown {
     }
 }
 
-const molten = { item: "molten-iron", items_per_second: 37.5, copies: 1 };
+const molten = { item: itemRef("molten-iron"), items_per_second: 37.5, copies: 1 };
 
 it("accepts the terminal mixed molten-iron target and refuses it with a fluid consumer", () => {
     const terminal = check(paste("iron", molten));
@@ -69,7 +70,7 @@ it("limits the fluid target by the stone taker's capacity", () => {
 });
 
 it("refuses a wrong or destroyed fluid target on the lava foundry", () => {
-    expect(check(paste("iron", { ...molten, item: "molten-copper" }))).toMatchObject({
+    expect(check(paste("iron", { ...molten, item: { name: "molten-copper", quality: "normal" } }))).toMatchObject({
         message: "No machine with output item molten-copper found",
     });
     expect(check(paste("iron", { ...molten, counts: "destroyed" }))).toMatchObject({
@@ -80,7 +81,7 @@ it("refuses a wrong or destroyed fluid target on the lava foundry", () => {
 it.each([["iron", 1, 30], ["copper", 1, 45], ["iron", 2, 30]] as const)(
     "generates molten %s at 37.5 fluid/s per copy across %i copies",
     (metal, copies, stonePer1200) => {
-        const raw = paste(metal, { item: `molten-${metal}`, items_per_second: 37.5 * copies, copies });
+        const raw = paste(metal, { item: itemRef(`molten-${metal}`), items_per_second: 37.5 * copies, copies });
         let clock: ClockAlternative | string;
         try {
             const plan = planClockAlternatives(ConfigSchema.parse(raw), { logger: quiet });
@@ -118,7 +119,7 @@ it.each([["iron", 1, 30], ["copper", 1, 45], ["iron", 2, 30]] as const)(
 
 it("reports no recovery when an unemptied 48-slot stone chest fills", () => {
     const finite = ConfigSchema.parse(paste("iron", molten, { steelSink: true }));
-    expect(finite.chests).toContainEqual(expect.objectContaining({ type: "buffer-chest", item_filter: "stone", storage_size: 48 }));
+    expect(finite.chests).toContainEqual(expect.objectContaining({ type: "buffer-chest", item_filter: { name: "stone", quality: "normal" }, storage_size: 48 }));
     const plan = planClockAlternatives(finite, { logger: quiet });
     const clock = plan.primary?.alternatives[0];
     expect(clock).toMatchObject({
@@ -133,8 +134,8 @@ it("reports no recovery when an unemptied 48-slot stone chest fills", () => {
     expect(recovered).toMatchObject({
         survives: true,
         losses: [
-            { loss: { kind: "supply", item: "calcite" }, planned_trials: 16, recovers: true },
-            { loss: { kind: "output", item: "stone" }, planned_trials: 16, recovers: true },
+            { loss: { kind: "supply", item: { name: "calcite", quality: "normal" } }, planned_trials: 16, recovers: true },
+            { loss: { kind: "output", item: { name: "stone", quality: "normal" } }, planned_trials: 16, recovers: true },
         ],
     });
 });
@@ -142,7 +143,7 @@ it("reports no recovery when an unemptied 48-slot stone chest fills", () => {
 it.each([["iron", 1.5], ["copper", 2.25]] as const)(
     "keeps stone as an item target on the %s lava fixture",
     (metal, rate) => {
-        const raw = paste(metal, { item: "stone", items_per_second: rate, copies: 1 });
+        const raw = paste(metal, { item: { name: "stone", quality: "normal" }, items_per_second: rate, copies: 1 });
         expect(check(raw)).toBe("valid");
         const generated = generateClockForConfig(ConfigSchema.parse(raw), { logger: quiet, verify_as_built: true });
         expect(generated.stability_check.expected_output_items).toBeCloseTo(rate * generated.simulation_duration.ticks / 60);

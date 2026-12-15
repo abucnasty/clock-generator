@@ -1,3 +1,4 @@
+import { sameItem } from "clock-generator/light";
 import type { InserterCoverageIssue } from 'clock-generator/browser';
 import { infinityBeltVerdict, isBeltChestOfNoItem } from 'clock-generator/light';
 import { chestLabel } from './entityLabel';
@@ -37,7 +38,7 @@ export function coverageHandledByChestIssue(issue: Pick<InserterCoverageIssue, '
     return issue.kind === 'missing_output_inserter' && warnings.some(warning => warning.kind === 'removal-disabled'
         && inserters.some(inserter => inserter.source.type === 'machine' && inserter.source.id === issue.machine_id
             && inserter.sink.type === 'chest' && inserter.sink.id === warning.chest.id
-            && (!inserter.filters?.length || inserter.filters.includes(issue.item_name))));
+            && (!inserter.filters?.length || inserter.filters.some(entry => sameItem(entry, issue.item_name)))));
 }
 
 export function outputChestIssueTitle({ kind, chest }: OutputChestIssue): string {

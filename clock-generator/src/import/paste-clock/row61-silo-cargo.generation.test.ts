@@ -1,17 +1,18 @@
+import { itemRef } from "../../data/item-ref";
 import { expect, it } from "vitest";
 import { ConfigSchema } from "../../config/schema";
 import { generateClockForConfig, validateConfig } from "../../crafting/generate-blueprint";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
 import { askCorePart, type PartHand, type PartStep } from "../../../tests/core/core-part";
 
-const plate = "iron-plate";
-const gears = "iron-gear-wheel";
+const plate = itemRef("iron-plate");
+const gears = itemRef("iron-gear-wheel");
 const hand = { prototype: "stack-inserter", quality: "legendary", stack_size: 16 };
 const source = { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" };
 const chain = {
     setpoint: { item: gears, items_per_second: 4, copies: 1 },
-    machines: [{ id: 1, prototype: "assembling-machine-3", quality: "legendary", recipe: gears, crafting_speed: 3.125, productivity: 0 }],
-    belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: plate, stack_size: 4, lane_end: { kind: "dead_end" } }, { ingredient: "", stack_size: 4 }] }],
+    machines: [{ id: 1, prototype: "assembling-machine-3", quality: "legendary", recipe: gears.name, crafting_speed: 3.125, productivity: 0 }],
+    belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: plate, stack_size: 4, lane_end: { kind: "dead_end" } }, { ingredient: null, stack_size: 4 }] }],
     inserters: [
         { ...hand, id: 1, source, sink: { type: "machine", id: 1 } },
         { ...hand, id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 } },

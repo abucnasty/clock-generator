@@ -11,15 +11,15 @@ const T = 120;
 /** One copy of a gear build: an iron plate lane into an assembler; `takers` output inserters take its gears, each into a chest of its own */
 function gearConfig(takers = 1): Config {
     return ConfigSchema.parse({
-        setpoint: { item: "iron-gear-wheel", items_per_second: 2.5, copies: 1, copy_offset: { x: 4, y: 0 } },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 2.5, copies: 1, copy_offset: { x: 4, y: 0 } },
         machines: [{ id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1.25, position: { x: 0.5, y: -2 } }],
         inserters: [
             { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, position: { x: 0.5, y: 0.5 } },
             ...Array.from({ length: takers }, (_, index) => ({ id: 2 + index, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 + index }, stack_size: 4,
                 position: { x: index - 0.5, y: -4 } })),
         ],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 4 }] }],
-        chests: Array.from({ length: takers }, (_, index) => ({ type: "buffer-chest", id: 1 + index, storage_size: 4800, item_filter: "iron-gear-wheel" })),
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 4 }] }],
+        chests: Array.from({ length: takers }, (_, index) => ({ type: "buffer-chest", id: 1 + index, storage_size: 4800, item_filter: { name: "iron-gear-wheel", quality: "normal" } })),
     }) as Config;
 }
 

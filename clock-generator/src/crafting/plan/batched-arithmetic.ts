@@ -1,3 +1,4 @@
+import { sameItem } from "../../data/item-ref";
 import { composedPeriod } from "../../config/setpoint-rate";
 import { OpenRange } from "../../data-types";
 import { Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";
@@ -92,7 +93,7 @@ function swingOf(inserter: Inserter, registry: ReadableEntityRegistry): WalkSwin
     let pickup = animation.pickup.ticks;
     const source = registry.getEntityByIdOrThrow(inserter.source.entity_id);
     if (Entity.isBelt(source)) {
-        const lanes = source.lanes.filter(lane => inserter.filtered_items.has(lane.ingredient_name));
+        const lanes = source.lanes.filter(lane => lane.ingredient_name !== null && inserter.filtered_items.has(lane.ingredient_name));
         const lane_stack = Math.min(...(lanes.length > 0 ? lanes : source.lanes).map(lane => lane.stack_size));
         pickup = Math.max(pickup, Math.ceil(inserter.metadata.stack_size / lane_stack));
     }
@@ -244,7 +245,7 @@ export function batchedSwingsWindowsByArithmetic(input: ArithmeticWindowsInput):
         });
         const fillers: WalkHand[] = fillersOf(next).map(filler => {
             const source = registry.getEntityByIdOrThrow(filler.source.entity_id);
-            const items = Array.from(filler.filtered_items).filter(item => facts.inputs.some(input => input.item_name === item));
+            const items = Array.from(filler.filtered_items).filter(item => facts.inputs.some(input => sameItem(input.item_name, item)));
             if (items.length === 0) {
                 refuse(`${capitalized(inserterInRefusal(filler.entity_id.id, inserters))} brings nothing ${machineInRefusal(next.entity_id, machines)} takes`);
             }

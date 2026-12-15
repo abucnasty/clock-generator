@@ -124,7 +124,7 @@ describe("why the selected clock does not meet goal 1", () => {
 
     it("leaves the spare time out where the trial that broke the clock did not fall short: it put down more than its expected output", () => {
         const spare_time = { machine: "the assembling machine that makes grenade", spare_ticks: 2, working_ticks: 97, recovery_window_cycles: 40 };
-        const count = (over: boolean) => ({ loss: { kind: "output" as const, items: ["grenade"] }, planned: 16, run: 16, recovered: 1,
+        const count = (over: boolean) => ({ loss: { kind: "output" as const, items: [{ name: "grenade", quality: "normal" as const }] }, planned: 16, run: 16, recovered: 1,
             first_not_recovered: { cut_at: 0, loss_ticks: 32000, until_stopped: true, ...(over && { over: true as const }) } });
         const broken = (trial_counts: ReturnType<typeof count>[]) => whyNotStable([noRecovery(["grenade is not taken away"], {
             spare_time, assessment: { holds: true, items_per_second: 7.5, disturbance_trial: { survives: false, broken_by: ["grenade is not taken away"], trial_counts } },
@@ -256,7 +256,7 @@ describe("why no clock is stable, where a clock with no enable windows is listed
     });
 });
 
-const chest1: FullOutputChest = { chest_id: 1, chest_type: ChestType.BUFFER_CHEST, name: "Chest 1", item: "electromagnetic-science-pack",
+const chest1: FullOutputChest = { chest_id: 1, chest_type: ChestType.BUFFER_CHEST, name: "Chest 1", item: { name: "electromagnetic-science-pack", quality: "normal" },
     item_label: "electromagnetic science pack", held: 9600, capacity: 9600, inserter_ids: [1, 2] };
 
 describe("an output chest that fills up", () => {
@@ -294,7 +294,7 @@ describe("an output chest that fills up", () => {
     });
 
     it("names each chest, a car by its type, and an inserter alone in the singular", () => {
-        const car: FullOutputChest = { ...chest1, chest_id: 2, chest_type: ChestType.CAR, name: "Car 2", item: "iron-plate", item_label: "iron plate",
+        const car: FullOutputChest = { ...chest1, chest_id: 2, chest_type: ChestType.CAR, name: "Car 2", item: { name: "iron-plate", quality: "normal" }, item_label: "iron plate",
             held: 79999, capacity: 80000, inserter_ids: [3] };
         const message = whyNotStable([full([chest1, car])], 0, { ...build, not_made: [] })!.message;
         expect(message).toContain("Chest 1 fills up. Nothing takes any electromagnetic science pack out of it, so it holds 9,600 of 9,600 and "
@@ -325,7 +325,7 @@ describe("an output chest that fills up", () => {
     });
 });
 
-const circuits: ExportShortfall = { belt_id: 2, item: "electronic-circuit", item_label: "electronic circuit", expected_per_second: 80, delivered_per_second: 73.4,
+const circuits: ExportShortfall = { belt_id: 2, item: { name: "electronic-circuit", quality: "normal" }, item_label: "electronic circuit", expected_per_second: 80, delivered_per_second: 73.4,
     inserter_ids: [16, 17] };
 
 describe("an export belt that gets less than it is taken off at", () => {
@@ -405,8 +405,8 @@ describe("results that are not all taken out of the container a machine places t
     const taken = (overrides: Partial<WhyNotStableClock> = {}) => clock({ label: "Exhaust: 12 hands brought in each output cycle", verdict: "unstable",
         meets_target_rate: false, assessment: { holds: false, items_per_second: 2, disturbance_trial: null },
         results_taken: [{ machine_id: "machine:1", machine_name: "recycler that makes scrap recycling", waiting_ticks: 240, takers: [
-            { items: ["iron-gear-wheel"], inserter_ids: ["inserter:1"], expected_items: 2150.4, taken_items: 2144, short: false },
-            { items: ["processing-unit", "holmium-ore"], item_labels: ["processing unit", "holmium ore"], inserter_ids: ["inserter:10"], expected_items: 107.5,
+            { items: [{ name: "iron-gear-wheel", quality: "normal" }], inserter_ids: ["inserter:1"], expected_items: 2150.4, taken_items: 2144, short: false },
+            { items: [{ name: "processing-unit", quality: "normal" }, { name: "holmium-ore", quality: "normal" }], item_labels: ["processing unit", "holmium ore"], inserter_ids: ["inserter:10"], expected_items: 107.5,
                 taken_items: 52, short: true },
         ] }], ...overrides });
 
@@ -434,7 +434,7 @@ describe("why the selected clock does not meet goal 1 where a copy's side belt i
     it("names the full join, not a lane the copies share", () => {
         const text = "The side belt of copy 4 from the entry is full at its join onto the output belt. Its output inserter waits for room in "
             + "80 of its 320 swings in 60 window cycles. It misses 40 of the 360 swings its target needs.";
-        const loss = { belt_id: 1, lane: 1, lane_end: "dead_end" as const, run_as: "dead_end" as const, item: "iron-gear-wheel", copies: 9, copy: 4,
+        const loss = { belt_id: 1, lane: 1, lane_end: "dead_end" as const, run_as: "dead_end" as const, item: { name: "iron-gear-wheel", quality: "normal" as const }, copies: 9, copy: 4,
             inserter_id: 1, items: 2688, alone_items: 3024, swings: 168, alone_swings: 189, short_swings: 0, window_cycles: 60, flow: { x: 1, y: 0 },
             join_full: { held_hands: 80, hands: 320, target_swings: 360 }, text };
         const unstable = clock({ verdict: "unstable", meets_target_rate: false,

@@ -1,6 +1,7 @@
 import path from "path";
 import {expect} from "vitest";
 import {Config, ConfigSchema} from "../../../src/config";
+import {itemRef} from "../../../src/data/item-ref";
 import {FactorioBlueprintFile} from "../../../src/blueprints/blueprint";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";
 import {Recording} from "../../../src/verification/recording";
@@ -44,16 +45,16 @@ export function blockedOutputClockCases(): BlockedOutputClockCase[] {
 export function blockedOutputClockConfig(variant: BlockedOutputClockCase): Config {
     const product = "iron-gear-wheel";
     return ConfigSchema.parse({
-        setpoint: {item: product, items_per_second: BLOCKED_OUTPUT_TARGET, copies: 1},
+        setpoint: {item: itemRef(product), items_per_second: BLOCKED_OUTPUT_TARGET, copies: 1},
         machines: [{id: 1, prototype: "assembling-machine-3", recipe: product, crafting_speed: BLOCKED_OUTPUT_CRAFTING_SPEED, productivity: 0}],
         inserters: [
             {id: 1, source: {type: "machine", id: 1}, sink: {type: "belt", id: 1}, stack_size: 16},
             {id: 2, source: {type: "chest", id: 1}, sink: {type: "machine", id: 1}, stack_size: 16},
         ],
         belts: [{id: 1, type: `${variant.speed.prefix}transport-belt`, lanes: [
-            {ingredient: product, stack_size: variant.stackSize}, {ingredient: "", stack_size: variant.stackSize},
+            {ingredient: itemRef(product), stack_size: variant.stackSize}, {ingredient: null, stack_size: variant.stackSize},
         ]}],
-        chests: [{type: "infinity-chest", id: 1, item_filter: [{item_name: "iron-plate", request_count: 100}]}],
+        chests: [{type: "infinity-chest", id: 1, item_filter: [{item_name: itemRef("iron-plate"), request_count: 100}]}],
     });
 }
 
@@ -93,7 +94,7 @@ export function assertBlockedOutputHardware(recording: Recording, config: Config
     expect(drops.length).toBeGreaterThan(0);
     expect(drops.every(count => count === variant.stackSize)).toBe(true);
     expect(Math.max(...counts)).toBe(variant.stackSize === 3 ? 15 : 16);
-    expect(output[0].samples.held_item.map(([, item]) => item).filter(Boolean).every(item => item === config.setpoint.item)).toBe(true);
+    expect(output[0].samples.held_item.map(([, item]) => item).filter(Boolean).every(item => item === config.setpoint.item.name)).toBe(true);
 }
 
 export function blockedOutputClockScenario(variant: BlockedOutputClockCase): PickupClockScenario {

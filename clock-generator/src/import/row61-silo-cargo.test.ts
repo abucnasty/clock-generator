@@ -4,6 +4,7 @@ import pako from "pako";
 import { expect, it } from "vitest";
 import { ConfigSchema } from "../config/schema";
 import { beltPickupSinkRefusal, insertersScopeProblem } from "../config/inserter-scope";
+import { itemRef } from "../data/item-ref";
 import type { FactorioData } from "../data/factorio-data-types";
 import { importBlueprint, type ImportInputs, type ImportOutcome } from "./index";
 import { pasteConfigOf } from "../../tests/import/paste-clock/paste-clock-helpers";
@@ -19,7 +20,7 @@ const feeder = (first: number, x: number, y: number, name: string, quality: stri
 ];
 
 function paste({ feed, filter, item = "iron-plate", recipe_quality = "rare", otherNormal = false, answers = {}, takerQuality = "legendary" }:
-    { feed?: string; filter?: string; item?: string; recipe_quality?: string; otherNormal?: boolean; answers?: Record<string, string>; takerQuality?: string }): ImportOutcome {
+    { feed?: string; filter?: string; item?: string; recipe_quality?: string; otherNormal?: boolean; answers?: ImportInputs["answers"]; takerQuality?: string }): ImportOutcome {
     const belt = (id: number, x: number, y: number) => at(id, "turbo-transport-belt", x, y, { direction: 4 });
     const entities = [
         // The chest behind the belt closes its mouth so the feeder supplies the only loaded lane.
@@ -44,10 +45,10 @@ it.each([
     expect(build.kind).toBe("build");
     if (build.kind !== "build") return;
     const idOf = (number: number) => build.entities.find(e => e.entity_number === number)?.row?.id;
-    expect(build.belts.find(belt => belt.id === idOf(4))?.lanes.map(lane => lane.ingredient)).toContain("iron-plate/rare");
+    expect(build.belts.find(belt => belt.id === idOf(4))?.lanes.map(lane => lane.ingredient)).toContainEqual({ name: "iron-plate", quality: "rare" });
     expect(build.inserters.find(arm => arm.id === idOf(6))).toMatchObject({
         source: { type: "belt", id: idOf(4) }, sink: { type: "chest", id: idOf(7) },
-        ...(options.filter && { filters: ["iron-plate/rare"] }),
+        ...(options.filter && { filters: [itemRef("iron-plate", "rare")] }),
     });
 });
 
@@ -57,12 +58,12 @@ it("settles filter-only cargo with the full lane answer", () => {
     if (first.kind !== "build") return;
     const questions = first.questions.filter(question => question.kind === "lane-item");
     expect(questions.length).toBeGreaterThan(0);
-    const answers = { [questions[0].key]: "iron-plate/rare" };
+    const answers = { [questions[0].key]: itemRef("iron-plate", "rare") };
     const settled = paste({ filter: "rare", answers });
     expect(settled.kind).toBe("build");
     if (settled.kind !== "build") return;
     expect(settled.questions).toEqual([]);
-    expect(settled.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient))).toContain("iron-plate/rare");
+    expect(settled.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient))).toContainEqual({ name: "iron-plate", quality: "rare" });
 });
 
 it.each([
@@ -79,7 +80,7 @@ it("keeps matched rare rocket fuel classified as recipe input", () => {
     expect(rare.kind).toBe("build");
     if (rare.kind !== "build") return;
     expect(beltPickupSinkRefusal(ConfigSchema.parse(pasteConfigOf(rare, {
-        item: "iron-gear-wheel", copies: 1, items_per_second: 1,
+        item: { name: "iron-gear-wheel", quality: "normal" }, copies: 1, items_per_second: 1,
     })))).toMatchObject({ inserters: [expect.objectContaining({ reason: "silo-recipe" })] });
 });
 
@@ -88,7 +89,7 @@ it("preserves the recorded pickup limits for qualified cargo", () => {
     expect(build.kind).toBe("build");
     if (build.kind !== "build") return;
     expect(beltPickupSinkRefusal(ConfigSchema.parse(pasteConfigOf(build, {
-        item: "iron-gear-wheel", copies: 1, items_per_second: 1,
+        item: { name: "iron-gear-wheel", quality: "normal" }, copies: 1, items_per_second: 1,
     })))).toMatchObject({ inserters: [expect.objectContaining({ reason: "silo-cargo-unproven" })] });
 });
 
@@ -110,9 +111,9 @@ it.each([
     expect(drop).toMatchObject({ piece: 3, line: expect.any(Number) });
     const line = build.layout.lines.find(layout => layout.belt === belt?.id);
     const laneIndex = line?.lane_lines?.findIndex(lane => lane === drop?.line) ?? -1;
-    expect(belt?.lanes[laneIndex]?.ingredient).toBe(options.item);
-    expect(belt?.lanes.map(lane => lane.ingredient).filter(Boolean)).toEqual([options.item]);
-    const config = ConfigSchema.parse(pasteConfigOf(build, { item: "iron-gear-wheel", copies: 1, items_per_second: 1 }));
+    expect(belt?.lanes[laneIndex]?.ingredient).toEqual(itemRef(options.item));
+    expect(belt?.lanes.map(lane => lane.ingredient).filter(Boolean)).toEqual([itemRef(options.item)]);
+    const config = ConfigSchema.parse(pasteConfigOf(build, { item: { name: "iron-gear-wheel", quality: "normal" }, copies: 1, items_per_second: 1 }));
     expect(config.chests).toContainEqual(expect.objectContaining({ id: idOf(7), type: "rocket-silo", recipe_quality: options.recipe_quality }));
     expect(insertersScopeProblem(config)).toBeNull();
 });

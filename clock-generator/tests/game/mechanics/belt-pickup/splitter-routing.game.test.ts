@@ -114,8 +114,8 @@ for (const speed of BELT_SPEEDS) for (const variant of [
         if (variant.filter) {
             const machine = `machine:${config.machines[0].id}`;
             const final = report.samples.at(-1)!;
-            const steps: PartStep[] = Object.values(final.inputs).map(item => ({set: {machine, item: item.name, quantity: item.count}}));
-            const {answers} = askCorePart(config, [...steps, {blocked: {machine, item: variant.filter}}]);
+            const steps: PartStep[] = Object.values(final.inputs).map(item => ({set: {machine, item: { name: item.name, quality: "normal" as const }, quantity: item.count}}));
+            const {answers} = askCorePart(config, [...steps, {blocked: {machine, item: { name: variant.filter, quality: "normal" }}}]);
             expect(answers.at(-1)).toBe(true);
             expect(final.held).toBe(0);
             expect(final.lines.slice(6).flatMap(stacks).some(s => s.item === variant.filter)).toBe(true);

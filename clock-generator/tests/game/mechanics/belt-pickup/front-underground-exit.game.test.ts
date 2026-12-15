@@ -54,7 +54,7 @@ for (const speed of BELT_SPEEDS) for (const { label, swapped, sameItem, mirrored
                 blueprint = swapElectromagneticIngredientFeeds(blueprint);
             }
             if (sameItem) {
-                for (const lane of config.belts.find(belt => belt.id === 2)!.lanes) lane.ingredient = "accumulator";
+                for (const lane of config.belts.find(belt => belt.id === 2)!.lanes) lane.ingredient = { name: "accumulator", quality: "normal" };
                 blueprint = useAccumulatorsOnBothLanes(blueprint);
             }
             if (!mirrored) blueprint = flipFrontUndergroundInput(blueprint);

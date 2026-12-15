@@ -41,7 +41,7 @@ impl DropsRecord {
     /// World (`hand_size_of`, which is `handSizeFor`: the hand by item, else the configured hand)
     pub fn value(&self, world: &World) -> Value {
         let items = &world.items;
-        let name = |i: Option<Item>| i.map_or(String::new(), |i| items[i].clone());
+        let name = |i: Option<Item>| i.map(|i| &items[i]);
         let hands = |h: &[Hand]| Value::Array(h.iter().map(|&(tick, item, n)| json!({"tick": tick, "item": name(item), "items": n})).collect());
         Value::Array(
             self.every

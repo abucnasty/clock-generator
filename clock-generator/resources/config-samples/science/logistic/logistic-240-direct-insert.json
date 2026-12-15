@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "logistic-science-pack",
+    "item": { "name": "logistic-science-pack", "quality": "normal" },
     "items_per_second": 240,
     "copies": 6,
     "copy_offset": {
@@ -58,7 +58,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "logistic-science-pack"
+        { "name": "logistic-science-pack", "quality": "normal" }
       ],
       "id": 1
     },
@@ -135,7 +135,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "logistic-science-pack"
+        { "name": "logistic-science-pack", "quality": "normal" }
       ],
       "id": 7
     },
@@ -160,11 +160,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "logistic-science-pack",
+          "ingredient": { "name": "logistic-science-pack", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 4
         }
       ]
@@ -174,11 +174,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "logistic-science-pack",
+          "ingredient": { "name": "logistic-science-pack", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 4
         }
       ]
@@ -189,14 +189,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "inserter",
+          "ingredient": { "name": "inserter", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -210,14 +210,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "inserter",
+          "ingredient": { "name": "inserter", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"

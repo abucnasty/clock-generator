@@ -1,3 +1,4 @@
+import { compareItems, ItemSet } from "clock-generator/light";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import {
@@ -18,7 +19,7 @@ import {
 } from '@mui/material';
 import { Abc, Code, FullscreenExit, LocalCafe } from '@mui/icons-material';
 import type { ChestType, Config, InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
-import { modeledFluidProducts, rateText, refusalOfPickIn, type SetpointOutput } from 'clock-generator/light';
+import { sameItem, type ItemRef, modeledFluidProducts, rateText, refusalOfPickIn, type SetpointOutput } from 'clock-generator/light';
 import { minedItemNamesOf } from './utils/minedItems';
 import { FLUIDS } from './utils/fluids';
 import { useSimulationWorker } from './hooks/useSimulationWorker';
@@ -96,7 +97,7 @@ import { developerToolsInitial, readDeveloperTools, writeDeveloperTools } from '
 import { createAppTheme } from './theme/theme';
 import { useResolvedColorScheme } from './hooks/useResolvedColorScheme';
 import { nextStepOf } from './utils/nextStep';
-import { itemName, nameIdsInText, nameQualifiedItemsInText, recipeName, type GameNames } from './utils/gameNames';
+import { itemName, nameIdsInText, type GameNames } from './utils/gameNames';
 import { GameNamesContext, SearchOnlyRecipesContext } from './hooks/useGameNames';
 import { CraftingMachinesContext } from './hooks/useCraftingMachines';
 import type { CraftingMachineData, LiveCoverage } from './worker/types';
@@ -417,11 +418,10 @@ function App() {
     const resultsAreStale = isStale(generatedFor, configKey);
     const staleFor = resultsAreStale ? generatedFor : null;
     // what changed since the clocks on screen were made, for the stale banner and the Copy-old dialog
-    const recipeLabel = useCallback((id: string) => recipeName(gameNames, id), [gameNames]);
-    const itemLabel = useCallback((id: string) => itemName(gameNames, id), [gameNames]);
+    const itemLabel = useCallback((id: string | ItemRef) => itemName(gameNames, id), [gameNames]);
     const staleChanges = useMemo(
-        () => (staleFor ? buildChangesText(JSON.parse(staleFor.key) as Config, engineConfig, 3, recipeLabel, (id) => itemName(gameNames, id)) : []),
-        [staleFor, engineConfig, recipeLabel, gameNames],
+        () => (staleFor?.config ? buildChangesText(staleFor.config, engineConfig, 3, (item) => itemName(gameNames, item)) : []),
+        [staleFor, engineConfig, gameNames],
     );
     // the key of the form as last rendered: a build replaced as a whole still has it when its replacement is handled
     const configKeyRef = useRef(configKey);
@@ -576,8 +576,8 @@ function App() {
     const feasibleMax = useTargetRateMax(engineConfig, isInitialized);
     const machinesMax = useMemo(() => rateMaxOf(machinesOnlyMax, feasibleMax, config.setpoint.items_per_second), [machinesOnlyMax, feasibleMax, config.setpoint.items_per_second]);
     const { destroyedItemNames, eligibleOutputs, configuredOutputs, machineRecipes } = useMemo(() => {
-        const inputs = new Set<string>();
-        const eligible = new Set<string>();
+        const inputs = new ItemSet();
+        const eligible = new ItemSet();
         const outputs = new Map<string, SetpointOutput | null>();
         for (const machine of config.machines) {
             if (!machine.recipe) continue;
@@ -591,23 +591,23 @@ function App() {
             // A setpoint can count the machine's primary result or its supported fluid choice.
             eligible.add(output.item);
             if (output.fluid_choice !== undefined) eligible.add(output.fluid_choice);
-            if (previous?.kind === 'output' && previous.item !== output.item) {
+            if (previous?.kind === 'output' && !sameItem(previous.item, output.item)) {
                 outputs.set(machine.recipe, {
                     ...previous,
-                    choices: [...new Set([...previous.choices, previous.item, ...output.choices, output.item])],
+                    choices: [...new ItemSet([...previous.choices, previous.item, ...output.choices, output.item])],
                 });
             }
         }
         return {
-            destroyedItemNames: [...inputs].sort(), eligibleOutputs: [...eligible],
+            destroyedItemNames: [...inputs].sort(compareItems), eligibleOutputs: [...eligible],
             configuredOutputs: outputs, machineRecipes: [...outputs.keys()],
         };
     }, [config.machines, getRecipeInfo]);
     const recipeOutputOf = useCallback((recipe: string) => configuredOutputs.get(recipe) ?? null, [configuredOutputs]);
-    // the unit is the product's own: a fluid's, whether or not a machine of the build makes it
-    const fluidSetpoint = targetCounts === 'made' && FLUIDS.has(config.setpoint.item);
+    // The unit belongs to the product, even before a machine making it has been added.
+    const fluidSetpoint = targetCounts === 'made' && config.setpoint.item !== null && FLUIDS.has(config.setpoint.item.name);
     // a setpoint item the machines make, but not as the output the engine counts, is refused with the one it counts
-    const setpointReason = targetCounts === 'made' ? refusalOfPickIn(config.setpoint.item, machineRecipes, recipeOutputOf) : null;
+    const setpointReason = targetCounts === 'made' && config.setpoint.item !== null ? refusalOfPickIn(config.setpoint.item, machineRecipes, recipeOutputOf) : null;
     // what a drill can mine: the resources that are items
     const minedItemNames = useMemo(() => minedItemNamesOf(resourceNames, itemNames), [resourceNames, itemNames]);
     // what keeps the build from being clocked, and so where Generate goes instead
@@ -626,6 +626,7 @@ function App() {
         groundInserters: config._ground_inserters,
         lanesExactlyFull: checkedCoverage?.lanesExactlyFull, lanesExactlyFullInserters: checkedCoverage?.lanesExactlyFullInserters, copyGapNeeded: checkedCoverage?.copyGapNeeded,
         machinePrototypes: checkedCoverage?.machinePrototypes?.map(issue => ({ ...issue, message: nameIdsInText(gameNames, issue.message) })), repeatedCopies: repeatedCopiesText, chests: config.chests, inserters: config.inserters, machines: config.machines, belts: config.belts, chestIssues,
+        names: gameNames,
         coverageText: issue => (issue.kind === 'missing_input_inserter' ? PROBLEM_TEXT.missingInput : PROBLEM_TEXT.missingOutput)(
             issue.machine_id, issue.item_name, id => itemName(gameNames, id)),
         failure: validation.status === 'invalid' && checkStatus === 'invalid' && !validation.crashed
@@ -633,8 +634,8 @@ function App() {
             : error && errorRecovery?.sourceConfigKey === configKey ? { message: error } : undefined,
     }).map(issue => ({
         ...issue,
-        text: nameQualifiedItemsInText(gameNames, issue.text),
-        lead: issue.lead === undefined ? undefined : nameQualifiedItemsInText(gameNames, issue.lead),
+        text: nameIdsInText(gameNames, issue.text),
+        lead: issue.lead === undefined ? undefined : nameIdsInText(gameNames, issue.lead),
     })), [config.setpoint, config.machines, config.chests, config.inserters, config.belts, config._ground_inserters, checkedCoverage, checkedPlan, chestIssues, machinesMax, fluidSetpoint, gameNames, validation, checkStatus, error, errorRecovery, configKey, outputGenerationIssues, repeatedCopiesText]);
     const problems = useMemo(() => validationIssues.filter(issue => issue.blocksGeneration), [validationIssues]);
     const invalid_rate = problems.some(problem => problem.fieldTarget?.kind === 'target-rate');
@@ -698,7 +699,7 @@ function App() {
         }
         focusTargetOnPage(target);
     }, [cancelRestore, diagramFullscreen, focusTargetOnPage]);
-    const fixOutputRoute = useCallback((machineId: number, item: string) => {
+    const fixOutputRoute = useCallback((machineId: number, item: ItemRef) => {
         if (!checkedCoverage?.refusal) {
             // The panel's output facts may settle before coverage. Resolve the
             // requested item against diagnostics already rendered on the page.
@@ -946,7 +947,7 @@ function App() {
         onAddChest: addChest,
         onAddDrill: addDrill,
     };
-    const handleExcludeChange = useCallback((items: string[]) => {
+    const handleExcludeChange = useCallback((items: ItemRef[]) => {
         // an out-of-date plan numbers the inserters as they were, which a delete or reorder has since moved
         if (validation.status === 'valid' && checkStatus === 'valid') {
             revalidateOnChangeRef.current = true;
@@ -1049,7 +1050,7 @@ function App() {
         .map((build) => ({
             id: build.id,
             title: titles.get(build.id) ?? UNTITLED_BUILD,
-            secondary: build.name !== null && build.recipe !== '' ? itemTitle(build.recipe, itemLabel) : null,
+            secondary: build.name !== null && build.item !== null ? itemTitle(build.item, itemLabel) : null,
             // a saved build that is not read for its format: listed with Download and Remove, never opened
             refused: library.refused.get(build.id) ?? null,
         })), [library.builds, library.refused, titles, itemLabel]);
@@ -1100,7 +1101,7 @@ function App() {
     const handleRenameBuild = useCallback(() => setRenaming((state) => ({ key: state.key + 1, open: true })), []);
     const closeRename = useCallback(() => setRenaming((state) => ({ ...state, open: false })), []);
     // the field starts from the name shown; left as the recipe's name, the build stays named after its recipe
-    const automaticName = library.currentMeta.recipe === '' ? UNTITLED_BUILD : itemTitle(library.currentMeta.recipe, itemLabel);
+    const automaticName = library.currentMeta.item === null ? UNTITLED_BUILD : itemTitle(library.currentMeta.item, itemLabel);
     const handleRenameSave = useCallback((text: string) => {
         const typed = cleanName(text);
         const name = typed === automaticName ? null : typed;
@@ -1172,7 +1173,7 @@ function App() {
     }
     const sharedReplacesBlank = blankBuild && library.currentMeta.name === null;
     const sharedTitle = (build: SharedBuild) => build.name
-        ?? (build.config.setpoint.item === '' ? UNTITLED_BUILD : itemTitle(build.config.setpoint.item, itemLabel));
+        ?? (build.config.setpoint.item === null ? UNTITLED_BUILD : itemTitle(build.config.setpoint.item, itemLabel));
     const handleOpenShared = useCallback(() => {
         const build = shared.accept();
         if (!build) return;
@@ -1180,7 +1181,7 @@ function App() {
         const previous = library.currentMeta;
         const replaceId = sharedReplacesBlank ? previous.id : undefined;
         const title = build.name
-            ?? (build.config.setpoint.item === '' ? UNTITLED_BUILD : itemTitle(build.config.setpoint.item, itemLabel));
+            ?? (build.config.setpoint.item === null ? UNTITLED_BUILD : itemTitle(build.config.setpoint.item, itemLabel));
         // the build the link added, which its Undo takes out again (none when it took the empty build's place)
         const added: { id?: string } = {};
         const complete = offerUndoOfBuild(sharedOpenedMessage(title), {
@@ -1380,13 +1381,13 @@ function App() {
                                 usedItems={destroyedItemNames}
                                 fluid={fluidSetpoint}
                                 reason={setpointReason}
-                                modeledFluid={modeledFluidProducts(engineConfig.fluid_topology).includes(engineConfig.setpoint.item)}
+                                modeledFluid={modeledFluidProducts(engineConfig.fluid_topology).some(fluid => sameItem(fluid, engineConfig.setpoint.item))}
                                 onItemChange={(item) => updateSetpoint('item', item)}
                                 onItemsPerSecondChange={(value) => updateSetpoint('items_per_second', value)}
                                 onCountsChange={(counts) => {
                                     updateSetpoint('counts', counts === 'made' ? undefined : counts);
                                     // an item destroyed is never a fluid: the field asks for an item again
-                                    if (counts === 'destroyed' && FLUIDS.has(config.setpoint.item)) updateSetpoint('item', '');
+                                    if (counts === 'destroyed' && config.setpoint.item !== null && FLUIDS.has(config.setpoint.item.name)) updateSetpoint('item', null);
                                 }}
                                 onCopiesChange={(value) => updateSetpoint('copies', value)}
                                 copyOffset={config.setpoint.copy_offset}

@@ -3,6 +3,7 @@ import { CompareArrows } from '@mui/icons-material';
 import { formatNumberText } from '../../utils/numberText';
 import { timingColor } from '../../theme/timingPaint';
 import { memo, useId, useMemo, useRef, useState, type ReactNode, type KeyboardEvent } from 'react';
+import type { ItemMap, ItemRef } from "clock-generator/light";
 import type { Config } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '../../worker/types';
 import type { ItemChartStyle } from '../../theme/beltCharts';
@@ -66,9 +67,9 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
     onSelect(index: number): void;
     onCompare(index: number | null): void;
     config: Config | null;
-    styles: Map<string, ItemChartStyle>;
-    itemLabel(id: string): string;
-    known?: Map<string, string[]>;
+    styles: ItemMap<ItemChartStyle>;
+    itemLabel(item: ItemRef): string;
+    known?: Map<string, ItemRef[]>;
 }) {
     const down = useTheme().breakpoints.down('md');
     const groups = useMemo(() => {

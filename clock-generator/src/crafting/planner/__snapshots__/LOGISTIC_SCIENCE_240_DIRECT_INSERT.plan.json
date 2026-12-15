@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "LOGISTIC_SCIENCE_240_DIRECT_INSERT",
   "target": {
-    "item": "logistic-science-pack",
+    "item": {
+      "name": "logistic-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 40,
@@ -11,11 +14,11 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "belt:3/lane:1#inserter",
+      "vertex": "belt:3/lane:1#1",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:4/lane:2#inserter",
+      "vertex": "belt:4/lane:2#1",
       "kind": "nothing-drops-on"
     }
   ],
@@ -27,19 +30,19 @@
         "machine:4",
         "machine:3",
         "machine:2",
-        "belt:1/lane:1#logistic-science-pack",
+        "belt:1/lane:1#4",
         "machine:5",
-        "belt:2/lane:1#logistic-science-pack"
+        "belt:2/lane:1#4"
       ],
       "edges": [
-        "inserter:1/logistic-science-pack",
-        "inserter:2/inserter",
-        "inserter:3/iron-plate",
-        "inserter:4/transport-belt",
-        "inserter:5/iron-gear-wheel",
-        "inserter:6/transport-belt",
-        "inserter:7/logistic-science-pack",
-        "inserter:8/inserter"
+        "inserter:1/1",
+        "inserter:2/1",
+        "inserter:3/1",
+        "inserter:4/1",
+        "inserter:5/1",
+        "inserter:6/1",
+        "inserter:7/1",
+        "inserter:8/1"
       ],
       "window_cycles": [
         {"swings":4,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":192,"denominator":1},"cycles":3,"window_cycle_ticks":576,"kept":true},

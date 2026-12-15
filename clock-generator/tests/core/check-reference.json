@@ -8,7 +8,7 @@
           "entity_number": 2,
           "item_transfers": [
             {
-              "item_name": "automation-science-pack",
+              "item_name": {"name": "automation-science-pack", "quality": "normal"},
               "numerator": 4,
               "denominator": 1
             }
@@ -21,12 +21,12 @@
           "entity_number": 1,
           "item_transfers": [
             {
-              "item_name": "copper-plate",
+              "item_name": {"name": "copper-plate", "quality": "normal"},
               "numerator": 2,
               "denominator": 1
             },
             {
-              "item_name": "iron-gear-wheel",
+              "item_name": {"name": "iron-gear-wheel", "quality": "normal"},
               "numerator": 2,
               "denominator": 1
             }
@@ -39,7 +39,7 @@
           "entity_number": 3,
           "item_transfers": [
             {
-              "item_name": "copper-plate",
+              "item_name": {"name": "copper-plate", "quality": "normal"},
               "numerator": 1,
               "denominator": 1
             }
@@ -52,7 +52,7 @@
           "entity_number": 4,
           "item_transfers": [
             {
-              "item_name": "copper-plate",
+              "item_name": {"name": "copper-plate", "quality": "normal"},
               "numerator": 1,
               "denominator": 1
             }
@@ -65,7 +65,7 @@
           "entity_number": 5,
           "item_transfers": [
             {
-              "item_name": "iron-gear-wheel",
+              "item_name": {"name": "iron-gear-wheel", "quality": "normal"},
               "numerator": 1,
               "denominator": 1
             }
@@ -78,7 +78,7 @@
           "entity_number": 6,
           "item_transfers": [
             {
-              "item_name": "iron-gear-wheel",
+              "item_name": {"name": "iron-gear-wheel", "quality": "normal"},
               "numerator": 1,
               "denominator": 1
             }
@@ -103,7 +103,7 @@
           "entity_number": 2,
           "item_transfers": [
             {
-              "item_name": "electromagnetic-science-pack",
+              "item_name": {"name": "electromagnetic-science-pack", "quality": "normal"},
               "numerator": 602,
               "denominator": 1
             }
@@ -116,7 +116,7 @@
           "entity_number": 4,
           "item_transfers": [
             {
-              "item_name": "electromagnetic-science-pack",
+              "item_name": {"name": "electromagnetic-science-pack", "quality": "normal"},
               "numerator": 602,
               "denominator": 1
             }
@@ -129,7 +129,7 @@
           "entity_number": 1,
           "item_transfers": [
             {
-              "item_name": "electromagnetic-science-pack",
+              "item_name": {"name": "electromagnetic-science-pack", "quality": "normal"},
               "numerator": 602,
               "denominator": 1
             }
@@ -142,7 +142,7 @@
           "entity_number": 3,
           "item_transfers": [
             {
-              "item_name": "electromagnetic-science-pack",
+              "item_name": {"name": "electromagnetic-science-pack", "quality": "normal"},
               "numerator": 602,
               "denominator": 1
             }
@@ -155,7 +155,7 @@
           "entity_number": 5,
           "item_transfers": [
             {
-              "item_name": "accumulator",
+              "item_name": {"name": "accumulator", "quality": "normal"},
               "numerator": 2408,
               "denominator": 11
             }
@@ -168,7 +168,7 @@
           "entity_number": 7,
           "item_transfers": [
             {
-              "item_name": "supercapacitor",
+              "item_name": {"name": "supercapacitor", "quality": "normal"},
               "numerator": 2408,
               "denominator": 11
             }
@@ -181,12 +181,12 @@
           "entity_number": 11,
           "item_transfers": [
             {
-              "item_name": "superconductor",
+              "item_name": {"name": "superconductor", "quality": "normal"},
               "numerator": 38528,
               "denominator": 121
             },
             {
-              "item_name": "holmium-plate",
+              "item_name": {"name": "holmium-plate", "quality": "normal"},
               "numerator": 38528,
               "denominator": 121
             }
@@ -199,7 +199,7 @@
           "entity_number": 12,
           "item_transfers": [
             {
-              "item_name": "battery",
+              "item_name": {"name": "battery", "quality": "normal"},
               "numerator": 19264,
               "denominator": 121
             }
@@ -212,7 +212,7 @@
           "entity_number": 10,
           "item_transfers": [
             {
-              "item_name": "processing-unit",
+              "item_name": {"name": "processing-unit", "quality": "normal"},
               "numerator": 77056,
               "denominator": 605
             }
@@ -225,7 +225,7 @@
           "entity_number": 6,
           "item_transfers": [
             {
-              "item_name": "supercapacitor",
+              "item_name": {"name": "supercapacitor", "quality": "normal"},
               "numerator": 2408,
               "denominator": 11
             }
@@ -238,7 +238,7 @@
           "entity_number": 8,
           "item_transfers": [
             {
-              "item_name": "accumulator",
+              "item_name": {"name": "accumulator", "quality": "normal"},
               "numerator": 2408,
               "denominator": 11
             }

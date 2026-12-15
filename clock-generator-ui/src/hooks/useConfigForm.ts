@@ -1,3 +1,4 @@
+import type { ItemRef } from "clock-generator/light";
 import { useCallback, useMemo } from 'react';
 import type {
     ChestType,
@@ -104,8 +105,8 @@ interface UseConfigFormResult {
     reorderDrills: (fromIndex: number, toIndex: number) => void;
     
     // Overrides
-    updateOverrides: (field: keyof NonNullable<ConfigFormData['overrides']>, value: number | boolean | string | string[] | undefined) => void;
-    updateIgnoredIngredients: (items: string[], transferPlan: SerializableTransferPlan) => void;
+    updateOverrides: (field: Parameters<typeof formEdits.updateOverrides>[1], value: Parameters<typeof formEdits.updateOverrides>[2]) => void;
+    updateIgnoredIngredients: (items: ItemRef[], transferPlan: SerializableTransferPlan) => void;
     
     // Import/Export
     importConfig: (config: Config, prototypeSource?: MachineFormData['_prototype_source']) => void;

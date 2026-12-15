@@ -1,3 +1,6 @@
+import { ItemSet } from "../../data/item-ref";
+import { ItemMap, sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 /**
  * The demand of the feasibility pass (P3 design 3.2): what a build must make, bring in and carry a second at its target,
  * as lower bounds, from its planner facts and graph alone. Every figure here is a true bound or a sum of them: a crafts
@@ -63,7 +66,7 @@ export interface ProducerGroup {
     readonly recipe: string;
     readonly members: readonly ProducerNode[];
     /** What a craft makes of each result with a positive yield, productivity as configured (A25) */
-    readonly yields: ReadonlyMap<string, Fraction>;
+    readonly yields: ItemMap<Fraction>;
 }
 
 /** A demand's roots: where what it carries comes from */
@@ -82,7 +85,7 @@ export type DemandKind = "target" | "export" | "destroyed" | "input";
 export interface Demand {
     readonly key: string;
     readonly kind: DemandKind;
-    readonly item: string;
+    readonly item: ItemRef;
     /** The group whose machines take it in ("input") */
     readonly consumer: string | null;
     /** Items a second; for an input, the consumer's crafts times what a craft takes */
@@ -97,7 +100,7 @@ export interface Demand {
 /** A loop that cannot make what is asked of it, whatever it crafts (S3): one row per group of the certificate */
 export interface LoopTrap {
     readonly groups: readonly ProducerGroup[];
-    readonly rows: readonly { readonly group: string; readonly item: string; readonly gives: Fraction; readonly takes: Fraction }[];
+    readonly rows: readonly { readonly group: string; readonly item: ItemRef; readonly gives: Fraction; readonly takes: Fraction }[];
 }
 
 /** The graph and the facts, indexed */
@@ -130,8 +133,8 @@ const pushTo = <K, V>(map: Map<K, V[]>, key: K, value: V) => {
  * craft at 1601/96 crafts a second is 40715535479657/887784090863 a second, not 17611/384): `refuses` (checks.ts)
  * allows for the floats' noise
  */
-export function yieldsOf(node: ProducerNode): Map<string, Fraction> {
-    return new Map(node.yield.results.filter(result => result.expected_per_craft > 0)
+export function yieldsOf(node: ProducerNode): ItemMap<Fraction> {
+    return new ItemMap<Fraction>(node.yield.results.filter(result => result.expected_per_craft > 0)
         .map(result => [result.item, fraction(result.expected_per_craft)]));
 }
 
@@ -176,14 +179,14 @@ export function buildViewOf(facts: PlannerFacts, graph: PlannerGraph): BuildView
  * What a craft of a machine takes of each item: its ingredients, and its fuel where the fuel is modelled and an edge
  * brings it (the facts: fuel comes by edge wherever an in-edge carries the machine's fuel item, whatever its `lands_in`)
  */
-export function takesPerCraft(view: BuildView, member: ProducerNode): Map<string, Fraction> {
-    const takes = new Map<string, Fraction>();
-    const add = (item: string, amount: Fraction) => takes.set(item, (takes.get(item) ?? ZERO).add(amount));
+export function takesPerCraft(view: BuildView, member: ProducerNode): ItemMap<Fraction> {
+    const takes = new ItemMap<Fraction>();
+    const add = (item: ItemRef, amount: Fraction) => takes.set(item, (takes.get(item) ?? ZERO).add(amount));
     for (const input of member.production.inputs) {
         if (input.per_craft > 0) add(input.item, fraction(input.per_craft));
     }
     const fuel = member.energy.fuel;
-    if (member.energy.fuel_modelled && fuel !== null && fuel.per_craft > 0 && (view.into.get(member.key) ?? []).some(edge => edge.item === fuel.item)) {
+    if (member.energy.fuel_modelled && fuel !== null && fuel.per_craft > 0 && (view.into.get(member.key) ?? []).some(edge => sameItem(edge.item, fuel.item))) {
         add(fuel.item, fraction(fuel.per_craft));
     }
     return takes;
@@ -194,17 +197,17 @@ export function takesPerCraft(view: BuildView, member: ProducerNode): Map<string
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** Whether an item can appear in a node by spoiling: something it holds spoils into it, which no edge carries */
-export function spoilsInto(node: PlannerNode, item: string): boolean {
-    return node.kind !== "drill" && node.spoilage.items.some(it => it.spoil_result === item);
+export function spoilsInto(node: PlannerNode, item: ItemRef): boolean {
+    return node.kind !== "drill" && node.spoilage.items.some(it => sameItem(it.spoil_result, item));
 }
 
 /** Whether a lane brings an item from outside: it lists the item and consumers outside do not empty it */
-export function laneBrings(node: PlannerNode, item: string): boolean {
-    return node.kind === "lane" && node.lane.item === item && !(node.lane.export_per_second !== null && node.lane.export_per_second > 0);
+export function laneBrings(node: PlannerNode, item: ItemRef): boolean {
+    return node.kind === "lane" && sameItem(node.lane.item, item) && !(node.lane.export_per_second !== null && node.lane.export_per_second > 0);
 }
 
 /** The roots of an item at a vertex: a producer, a lane from outside, or what feeds a port that passes it on */
-export function rootsOf(view: BuildView, vertices: readonly string[], item: string): Roots {
+export function rootsOf(view: BuildView, vertices: readonly string[], item: ItemRef): Roots {
     const producers = new Set<string>();
     const lanes = new Map<string, Fraction>();
     let unbounded = false;
@@ -223,13 +226,13 @@ export function rootsOf(view: BuildView, vertices: readonly string[], item: stri
             else unbounded = true;
             return;
         }
-        const fed = (view.into.get(vertex) ?? []).filter(edge => edge.item === item);
+        const fed = (view.into.get(vertex) ?? []).filter(edge => sameItem(edge.item, item));
         let outside = false;
         if (laneBrings(node, item)) {
             lanes.set(vertex, exact((node as Extract<PlannerNode, { kind: "lane" }>).lane.items_per_second_ceiling));
             outside = true;
         }
-        if (node.kind === "container" && node.storage.constant_supply && node.storage.gives.includes(item)) {
+        if (node.kind === "container" && node.storage.constant_supply && node.storage.gives.some(entry => sameItem(entry, item))) {
             unbounded = true;
             outside = true;
         }
@@ -249,12 +252,12 @@ export function rootsOf(view: BuildView, vertices: readonly string[], item: stri
  * Whether every way a machine's result leaves it leads back into the machine: through the container it places into and the
  * inserters that take it out of there, as the ore voider's car (then every one it makes comes back)
  */
-export function comesAllBack(view: BuildView, machine: string, item: string): boolean {
+export function comesAllBack(view: BuildView, machine: string, item: ItemRef): boolean {
     const seen = new Set<string>();
     const back = (vertex: string): boolean => {
         if (seen.has(vertex)) return true;
         seen.add(vertex);
-        const out = (view.out_of.get(vertex) ?? []).filter(edge => edge.item === item);
+        const out = (view.out_of.get(vertex) ?? []).filter(edge => sameItem(edge.item, item));
         return out.length > 0 && out.every(edge => edge.terminal === null
             && (edge.to === machine || (edge.to.includes("#") && back(edge.to))));
     };
@@ -276,7 +279,7 @@ export function destroyersOf(view: BuildView): Destroyer[] {
     const terminal = view.carrying.filter(edge => edge.terminal === "destroyed");
     return [...new Set(terminal.map(edge => edge.to))].map(key => {
         const member = view.node.get(key) as MachineNode;
-        const uses = member.production.inputs.filter(input => input.item === target.item).reduce((sum, input) => sum.add(fraction(input.per_craft)), ZERO);
+        const uses = member.production.inputs.filter(input => sameItem(input.item, target.item)).reduce((sum, input) => sum.add(fraction(input.per_craft)), ZERO);
         const made = view.group_of.get(key)!.yields.get(target.item);
         return {
             member,
@@ -293,7 +296,7 @@ export function destroyersOf(view: BuildView): Destroyer[] {
 
 /** Why a group must craft so much: so much of an item a second at so much a craft */
 export interface CraftsBasis {
-    readonly item: string;
+    readonly item: ItemRef;
     readonly per_second: Fraction;
     readonly per_craft: Fraction;
     /** "made": charged to it; "loop": made in a loop, some of it going back; "destroyed": the target it destroys */
@@ -307,7 +310,7 @@ export interface DemandResult {
     /** Why, for each group with crafts above zero */
     readonly basis: ReadonlyMap<string, CraftsBasis>;
     /** What a craft of each group takes, at least, of each item (the least over its machines) */
-    readonly takes: ReadonlyMap<string, ReadonlyMap<string, Fraction>>;
+    readonly takes: ReadonlyMap<string, ItemMap<Fraction>>;
     readonly demands: readonly Demand[];
     readonly destroyers: readonly Destroyer[];
     readonly loop_traps: readonly LoopTrap[];
@@ -317,7 +320,7 @@ export interface DemandResult {
 interface DemandSkeleton {
     readonly key: string;
     readonly kind: DemandKind;
-    readonly item: string;
+    readonly item: ItemRef;
     readonly consumer: string | null;
     readonly fixed: Fraction | null;
     readonly per_craft: Fraction | null;
@@ -329,13 +332,13 @@ interface DemandSkeleton {
 /** A demand's charge to its one producer group: the amount less what its lanes from outside can bring */
 interface Charge {
     readonly group: string;
-    readonly item: string;
+    readonly item: ItemRef;
     readonly skeleton: DemandSkeleton;
     /** What the lanes from outside can bring */
     readonly lanes: Fraction;
 }
 
-function skeletonsOf(view: BuildView, takes: ReadonlyMap<string, ReadonlyMap<string, Fraction>>): DemandSkeleton[] {
+function skeletonsOf(view: BuildView, takes: ReadonlyMap<string, ItemMap<Fraction>>): DemandSkeleton[] {
     const { facts, carrying } = view;
     const target = facts.target;
     const skeletons: DemandSkeleton[] = [];
@@ -348,7 +351,7 @@ function skeletonsOf(view: BuildView, takes: ReadonlyMap<string, ReadonlyMap<str
 
     if (target.counts === "made") {
         add({ key: "target", kind: "target", item: target.item, consumer: null, fixed: exact(target.per_copy), per_craft: null, belt: null,
-            edges: carrying.filter(edge => edge.terminal !== null && edge.terminal !== "destroyed" && edge.item === target.item) });
+            edges: carrying.filter(edge => edge.terminal !== null && edge.terminal !== "destroyed" && sameItem(edge.item, target.item)) });
     } else {
         add({ key: "destroyed", kind: "destroyed", item: target.item, consumer: null, fixed: exact(target.per_copy), per_craft: null, belt: null,
             edges: carrying.filter(edge => edge.terminal === "destroyed") });
@@ -359,42 +362,48 @@ function skeletonsOf(view: BuildView, takes: ReadonlyMap<string, ReadonlyMap<str
     // it is left out, as is the target's own item. An output inserter has a terminal edge of the target; an inserter
     // fills a belt with an item where it drops onto the belt and the item is among those it carries
     const outputs = new Set(target.counts === "made"
-        ? carrying.filter(edge => edge.terminal !== null && edge.terminal !== "destroyed" && edge.item === target.item).map(edge => edge.entity)
+        ? carrying.filter(edge => edge.terminal !== null && edge.terminal !== "destroyed" && sameItem(edge.item, target.item)).map(edge => edge.entity)
         : []);
-    const fillsBelt = (belt: string, item: string) => facts.edges.filter(edge => edge.via === "inserter"
-        && view.node.get(edge.to)?.kind === "lane" && (view.node.get(edge.to) as LaneNode).entity === belt && edge.hand.items.includes(item))
+    const fillsBelt = (belt: string, item: ItemRef) => facts.edges.filter(edge => edge.via === "inserter"
+        && view.node.get(edge.to)?.kind === "lane" && (view.node.get(edge.to) as LaneNode).entity === belt && edge.hand.items.some(entry => sameItem(entry, item)))
         .map(edge => edge.entity);
-    const per_belt = new Map<string, { belt: string; item: string; amount: Fraction }>();
+    const per_belt = new Map<string, ItemMap<Fraction>>();
     for (const node of facts.nodes) {
-        if (node.kind !== "lane" || node.lane.item === null || node.lane.item === "" || !(node.lane.export_per_second !== null && node.lane.export_per_second > 0)) continue;
-        const key = `${node.entity}#${node.lane.item}`;
-        const amount = (per_belt.get(key)?.amount ?? ZERO).add(fraction(node.lane.export_per_second));
-        per_belt.set(key, { belt: node.entity, item: node.lane.item, amount });
+        if (node.kind !== "lane" || node.lane.item === null || !(node.lane.export_per_second !== null && node.lane.export_per_second > 0)) continue;
+        const items = per_belt.get(node.entity) ?? new ItemMap<Fraction>();
+        items.set(node.lane.item, (items.get(node.lane.item) ?? ZERO).add(fraction(node.lane.export_per_second)));
+        per_belt.set(node.entity, items);
     }
-    for (const [key, { belt, item, amount }] of per_belt) {
-        if (target.counts === "made" && item === target.item) continue;
-        if (fillsBelt(belt, item).some(entity => outputs.has(entity))) continue;
-        add({ key: `export:${key}`, kind: "export", item, consumer: null, fixed: amount, per_craft: null, belt,
-            edges: carrying.filter(edge => edge.terminal === "export-lane" && edge.item === item && view.node.get(nodeKeyOf(edge.to))?.entity === belt) });
+    for (const [belt, items] of per_belt) {
+        let index = 0;
+        for (const [item, amount] of items) {
+            index++;
+            if (target.counts === "made" && sameItem(item, target.item)) continue;
+            if (fillsBelt(belt, item).some(entity => outputs.has(entity))) continue;
+            add({ key: `export:${belt}#${index}`, kind: "export", item, consumer: null, fixed: amount, per_craft: null, belt,
+                edges: carrying.filter(edge => edge.terminal === "export-lane" && sameItem(edge.item, item) && view.node.get(nodeKeyOf(edge.to))?.entity === belt) });
+        }
     }
 
     // a machine's input that something it holds spoils into can come without an edge: no demand on the edges (a lower bound)
     for (const group of view.groups) {
         const members = new Set(group.members.map(member => member.key));
+        let index = 0;
         for (const [item, per_craft] of takes.get(group.key)!) {
+            index++;
             if (group.members.some(member => spoilsInto(member, item))) continue;
-            add({ key: `input:${group.key}#${item}`, kind: "input", item, consumer: group.key, fixed: null, per_craft, belt: null,
-                edges: carrying.filter(edge => members.has(edge.to) && edge.item === item) });
+            add({ key: `input:${group.key}#${index}`, kind: "input", item, consumer: group.key, fixed: null, per_craft, belt: null,
+                edges: carrying.filter(edge => members.has(edge.to) && sameItem(edge.item, item)) });
         }
     }
     return skeletons;
 }
 
 /** The least of what a craft of each member of a group takes of each item */
-function groupTakes(view: BuildView, group: ProducerGroup): Map<string, Fraction> {
+function groupTakes(view: BuildView, group: ProducerGroup): ItemMap<Fraction> {
     const per_member = group.members.map(member => takesPerCraft(view, member));
-    const items = new Set(per_member.flatMap(takes => [...takes.keys()]));
-    return new Map([...items].map(item => [item, per_member.map(takes => takes.get(item) ?? ZERO).reduce((a, b) => above(a, b) ? b : a)] as const)
+    const items = new ItemSet(per_member.flatMap(takes => [...takes.keys()]));
+    return new ItemMap([...items].map(item => [item, per_member.map(takes => takes.get(item) ?? ZERO).reduce((a, b) => above(a, b) ? b : a)] as const)
         .filter(([, amount]) => amount.getNumerator > 0));
 }
 
@@ -461,7 +470,7 @@ export function demandOf(facts: PlannerFacts, graph: PlannerGraph): DemandResult
 
     const basis = new Map<string, CraftsBasis>();
     const target_yield = new Map(view.groups.filter(group => facts.target.counts === "made" && group.members[0].yield.results
-        .some(result => result.item === facts.target.item && result.product_kind === "fluid"))
+        .some(result => sameItem(result.item, facts.target.item) && result.product_kind === "fluid"))
         .map(group => [group.key, group.yields.get(facts.target.item)!.multiply(group.members.length)] as const));
     const total_fluid = sumOf([...target_yield.values()])!;
 
@@ -506,20 +515,24 @@ export function demandOf(facts: PlannerFacts, graph: PlannerGraph): DemandResult
         const inside = new Set(unit.map(group => group.key));
         // what each item of each group is charged from outside the unit, and the coefficients of the unit's own inputs
         // charged to it with no lane from outside (a lane makes the charge no longer linear: left out, a lower bound)
-        const outside = new Map<string, Fraction>();
-        const coefficient = new Map<string, Fraction>();
+        const outside = new Map<string, ItemMap<Fraction>>();
+        const coefficient = new Map<string, ItemMap<Map<string, Fraction>>>();
         for (const charge of charges) {
             if (!inside.has(charge.group)) continue;
-            const key = `${charge.group}\n${charge.item}`;
             const consumer = charge.skeleton.consumer;
             if (consumer !== null && inside.has(consumer)) {
                 if (charge.lanes.getNumerator === 0) {
-                    const at = `${key}\n${consumer}`;
-                    coefficient.set(at, (coefficient.get(at) ?? ZERO).add(charge.skeleton.per_craft!));
+                    const items = coefficient.get(charge.group) ?? new ItemMap<Map<string, Fraction>>();
+                    const consumers = items.get(charge.item) ?? new Map<string, Fraction>();
+                    consumers.set(consumer, (consumers.get(consumer) ?? ZERO).add(charge.skeleton.per_craft!));
+                    items.set(charge.item, consumers);
+                    coefficient.set(charge.group, items);
                 }
                 continue;
             }
-            outside.set(key, (outside.get(key) ?? ZERO).add(less(amountOf(charge.skeleton), charge.lanes)));
+            const items = outside.get(charge.group) ?? new ItemMap<Fraction>();
+            items.set(charge.item, (items.get(charge.item) ?? ZERO).add(less(amountOf(charge.skeleton), charge.lanes)));
+            outside.set(charge.group, items);
         }
         // what a group must craft for what it is charged from outside the unit, and the target it destroys
         const direct = (group: ProducerGroup): CraftsBasis | null => {
@@ -534,7 +547,7 @@ export function demandOf(facts: PlannerFacts, graph: PlannerGraph): DemandResult
                 };
             }
             for (const [item, made] of group.yields) {
-                const per_second = outside.get(`${group.key}\n${item}`) ?? ZERO;
+                const per_second = outside.get(group.key)?.get(item) ?? ZERO;
                 if (best === null ? per_second.getNumerator > 0 : above(per_second.divide(made), best.per_second.divide(best.per_craft))) {
                     best = { item, per_second, per_craft: made, how: "made" };
                 }
@@ -547,7 +560,7 @@ export function demandOf(facts: PlannerFacts, graph: PlannerGraph): DemandResult
             if (it !== null) basis.set(group.key, it);
         };
         const looping = unit.map(group => [...group.yields.keys()].find(item =>
-            unit.some(consumer => coefficient.has(`${group.key}\n${item}\n${consumer.key}`))) ?? null);
+            coefficient.get(group.key)?.has(item) === true) ?? null);
         if (looping.every(item => item === null)) {
             unit.forEach(group => settle(group, direct(group)));
             continue;
@@ -558,10 +571,10 @@ export function demandOf(facts: PlannerFacts, graph: PlannerGraph): DemandResult
         const matrix = unit.map((group, row) => unit.map((other, column) => {
             const item = looping[row];
             if (item === null) return fraction(row === column ? 1 : 0);
-            const taken = coefficient.get(`${group.key}\n${item}\n${other.key}`) ?? ZERO;
+            const taken = coefficient.get(group.key)?.get(item)?.get(other.key) ?? ZERO;
             return (row === column ? group.yields.get(item)! : ZERO).subtract(taken);
         }));
-        const rhs = unit.map((group, row) => looping[row] === null ? craftsOf(direct(group)) : outside.get(`${group.key}\n${looping[row]}`) ?? ZERO);
+        const rhs = unit.map((group, row) => looping[row] === null ? craftsOf(direct(group)) : outside.get(group.key)?.get(looping[row]!) ?? ZERO);
         const solved = solveWithoutExchanges(matrix, rhs);
         if ("solution" in solved) {
             unit.forEach((group, row) => {
@@ -579,7 +592,7 @@ export function demandOf(facts: PlannerFacts, graph: PlannerGraph): DemandResult
                 group: group.key,
                 item: looping[row]!,
                 gives: group.yields.get(looping[row]!)!,
-                takes: unit.reduce((sum, other) => sum.add(coefficient.get(`${group.key}\n${looping[row]}\n${other.key}`) ?? ZERO), ZERO),
+                takes: unit.reduce((sum, other) => sum.add(coefficient.get(group.key)?.get(looping[row]!)?.get(other.key) ?? ZERO), ZERO),
             }] : []);
             loop_traps.push({ groups: unit.filter(group => rows.some(row => row.group === group.key)), rows });
         }

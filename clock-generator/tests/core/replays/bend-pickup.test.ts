@@ -1,4 +1,5 @@
 import path from "path";
+import { itemRef, type ItemRef } from "../../../src/data/item-ref";
 import { expect, test } from "vitest";
 import { askCorePart, type PartBuild, type PartHand, type PartStep, type PartStock } from "../core-part";
 import { callCorePart } from "../core-backend";
@@ -16,23 +17,23 @@ const BEND = path.join(__dirname, "../../game/mechanics/belt-bend");
 const native = readCommittedJson(path.join(BEND, "right-upstream-hands.json.zst")) as { line_lengths: number[]; clips: Clip[] };
 const INSERTER = "inserter:1";
 
-function config(item: string) {
+function config(item: string, inside: ItemRef | null = itemRef("superconductor")) {
     return {
-        setpoint: { item: "supercapacitor", items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "supercapacitor", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: "supercapacitor", crafting_speed: 89.625, productivity: 175 }],
         inserters: [{ id: 1, prototype: "stack-inserter", quality: "legendary", stack_size: 16,
             source: { type: "belt", id: 1, pickup_layout: "bend-right-upstream", near_lane: 1 },
-            sink: { type: "machine", id: 1 }, filters: [item] }],
+            sink: { type: "machine", id: 1 }, filters: [itemRef(item)] }],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: [
-            { ingredient: "superconductor", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "holmium-plate", stack_size: 4, lane_end: { kind: "infinite" } }] }],
+            { ingredient: inside, stack_size: 4, lane_end: { kind: "infinite" } },
+            { ingredient: itemRef("holmium-plate"), stack_size: 4, lane_end: { kind: "infinite" } }] }],
     };
 }
 const pickupOf = (build: PartBuild) => build.inserters.find(i => i.id === INSERTER)!.belt_pickup!;
 
 function rawLeftOpen(pickup_lane_lines: number[]) {
-    const raw = config("holmium-plate");
     // lane 1 is empty: the holmium plate is on the outer line only
-    raw.belts[0].lanes[0] = { ingredient: "", stack_size: 4, lane_end: { kind: "infinite" } };
+    const raw = config("holmium-plate", null);
     const source = {
         type: "belt", id: 1, pickup_layout: "bend-left-open-side", pickup_length: 1, near_lane: 1, pickup_lane_lines,
         pickup_capture: { status: "supported", model: "belt", model_version: 4, entity_type: "transport-belt" },
@@ -70,16 +71,16 @@ test.each(row69.trials)("replays the first grab in $case", clip => {
     const lengths = physical.map(line => clip.lengths[line - 1]);
     const layout = clip.case.startsWith("left-") ? "bend-left-open-side" : "bend-right-open-side";
     const config = {
-        setpoint: { item: "iron-plate", items_per_second: 4, copies: 1 },
+        setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 4, copies: 1 },
         machines: [],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: physical.map(line => ({
-            ingredient: clip.stock[line - 1].length ? "iron-plate" : "", stack_size: 4, lane_end: { kind: "infinite" },
+            ingredient: clip.stock[line - 1].length ? itemRef("iron-plate") : null, stack_size: 4, lane_end: { kind: "infinite" },
         })) }],
         inserters: [{ id: 1, prototype: "stack-inserter", quality: "legendary", stack_size: 16,
             source: { type: "belt", id: 1, pickup_layout: layout, pickup_lane_lines: physical, near_lane: 1 },
             sink: { type: "chest", id: 1 },
         }],
-        chests: [{ id: 1, type: "buffer-chest", prototype: "steel-chest", storage_size: 48, item_filter: "iron-plate" }],
+        chests: [{ id: 1, type: "buffer-chest", prototype: "steel-chest", storage_size: 48, item_filter: { name: "iron-plate", quality: "normal" } }],
     };
     const steps: PartStep[] = physical.map((line, lane) => ({
         seed_fed: { inserter: INSERTER, lane, stacks: clip.stock[line - 1], dead_end: false },
@@ -134,16 +135,16 @@ test.each(full.trials)("replays all grabs in $case", clip => {
     const turn = clip.case.startsWith("left-") ? "left" : "right";
     const approach = clip.case.includes("-north-") ? "upstream" : clip.case.includes("-south-") ? "terminal" : "open-side";
     const config = {
-        setpoint: { item: "iron-plate", items_per_second: 4, copies: 1 },
+        setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 4, copies: 1 },
         machines: [],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: physical.map(line => ({
-            ingredient: clip.stock[line - 1].length ? "iron-plate" : "", stack_size: 4, lane_end: { kind: dead_end ? "dead_end" : "infinite" },
+            ingredient: clip.stock[line - 1].length ? itemRef("iron-plate") : null, stack_size: 4, lane_end: { kind: dead_end ? "dead_end" : "infinite" },
         })) }],
         inserters: [{ id: 1, prototype: "stack-inserter", quality: "legendary", stack_size: 16,
             source: { type: "belt", id: 1, pickup_layout: `bend-${turn}-${approach}`, pickup_lane_lines: physical, near_lane: 1 },
             sink: { type: "chest", id: 1 },
         }],
-        chests: [{ id: 1, type: "buffer-chest", prototype: "steel-chest", storage_size: 48, item_filter: "iron-plate" }],
+        chests: [{ id: 1, type: "buffer-chest", prototype: "steel-chest", storage_size: 48, item_filter: { name: "iron-plate", quality: "normal" } }],
     };
     const seeds: PartStep[] = physical.map((line, lane) => ({
         seed_fed: { inserter: INSERTER, lane, stacks: clip.stock[line - 1], dead_end },

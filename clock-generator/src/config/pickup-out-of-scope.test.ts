@@ -8,20 +8,20 @@ import { generateClockAlternatives } from "../crafting/generate-blueprint";
 import { computeMachineTargetRates } from "../crafting/machine-target-rates";
 
 const base = () => ({
-    setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+    setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
     machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
     inserters: [
         { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16 },
         { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16 },
     ],
-    belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 4 }] }],
+    belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 4 }] }],
     chests: [{ id: 1, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
 });
 const withSource = (fields: object) => {
     const config = base();
     return { ...config, inserters: [{ ...config.inserters[0], source: { ...config.inserters[0].source, ...fields } }, config.inserters[1]] };
 };
-const merge = { lane: 1, outer: { ingredient: "iron-plate", stack_size: 4 }, inner: { ingredient: "iron-plate", stack_size: 4 }, downstream_tiles: 3, outlet: "open" };
+const merge = { lane: 1, outer: { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, inner: { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, downstream_tiles: 3, outlet: "open" };
 
 /** `config` with its first inserter's belt pickup captured as unsupported for `reason`, as a capture states it */
 const captured = <C extends { inserters: { source: object }[] }>(config: C, reason: string) => ({ ...config, inserters: [
@@ -61,16 +61,16 @@ describe("a pickup from a side-loaded belt tile", () => {
 describe("an out-of-scope pickup whose side stream brings an ingredient", () => {
     // without the side stream the belt lacks copper cable: the refusal has to come before the coverage check asks for it
     const circuits = () => ({
-        setpoint: { item: "electronic-circuit", items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: "electronic-circuit", crafting_speed: 1, productivity: 0 }],
         inserters: [
             { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16 },
             { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16 },
         ],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "", stack_size: 4 }, { ingredient: "iron-plate", stack_size: 4 }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: null, stack_size: 4 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }] }],
         chests: [{ id: 1, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
     });
-    const mixedMerge = { lane: 2, outer: { ingredient: "iron-plate", stack_size: 4 }, inner: { ingredient: "copper-cable", stack_size: 4 }, downstream_tiles: 3, outlet: "open" };
+    const mixedMerge = { lane: 2, outer: { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, inner: { ingredient: { name: "copper-cable", quality: "normal" }, stack_size: 4 }, downstream_tiles: 3, outlet: "open" };
     const quiet = { log() {}, warn() {}, error() {}, debug() {} };
 
     it("is refused as out of scope, not as a missing inserter, when the config names the merge", () => {

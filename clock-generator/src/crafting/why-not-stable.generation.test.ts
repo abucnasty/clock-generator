@@ -13,7 +13,7 @@ describe("why the selected clock does not meet goal 1, as a generation says it",
         // every inserter is always enabled: each clock listed has no enable windows, so the note tells the unclocked run
         expect(generated.alternatives.every(it => it.ranking.no_enable_windows === true)).toBe(true);
         expect(generated.alternatives[generated.selected_index].result.stability_check.as_built?.full_output_chests).toEqual([{
-            chest_id: 1, chest_type: "buffer-chest", name: "Chest 1", item: "electromagnetic-science-pack", item_label: "electromagnetic science pack",
+            chest_id: 1, chest_type: "buffer-chest", name: "Chest 1", item: { name: "electromagnetic-science-pack", quality: "normal" }, item_label: "electromagnetic science pack",
             held: 9600, capacity: 9600, inserter_ids: [1, 2],
         }]);
         expect(generated.why_not_stable).toEqual({

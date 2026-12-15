@@ -60,7 +60,7 @@ describe("a saved clock for a shorter period, on the utility science 480 sample"
     beforeAll(async () => {
         const sample = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN);
         // the config the clock was planned on: the coal is out of the window cycle, and the output swings each output cycle are those of the clock
-        config = { ...sample, overrides: { ...sample.overrides, ignored_lcm_ingredients: ["coal"], terminal_swing_count: 3 } };
+        config = { ...sample, overrides: { ...sample.overrides, ignored_lcm_ingredients: [{ name: "coal", quality: "normal" }], terminal_swing_count: 3 } };
         result = clockFromWindows(config, windows, WINDOW_CYCLE, quiet);
     });
 
@@ -78,7 +78,7 @@ describe("a saved clock for a shorter period, on the utility science 480 sample"
 
     it("gets back from the coal loss whose bins read 792 and 744: every window cycle on the clock holds 768", () => {
         const report = disturbanceTrialOf(config, result.clock_windows, WINDOW_CYCLE, result.stability_check.expected_output_items, quiet);
-        const coal = report.losses.find(outcome => outcome.loss.kind === "supply" && outcome.loss.item === "coal")!;
+        const coal = report.losses.find(outcome => outcome.loss.kind === "supply" && outcome.loss.item.name === "coal" && outcome.loss.item.quality === "normal")!;
         // The bins start at the tick the coal is back, which is not where the clock counts 1: a hand drops on one side of a
         // bin's edge or the other. The takers of one machine take in the order the game serves them (docs/simulator.md),
         // which sets the cut and the share of each bin: before 0.23.0 the bins were 764/772, then 784/752 with the cut at 168.

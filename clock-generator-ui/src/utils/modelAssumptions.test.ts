@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import type { ClockAlternativeView } from '../worker/types';
 import { assumptionsText, freeLaneDropText, modeledDetails, modeledStartText, phaseChecksText } from './modelAssumptions';
@@ -30,16 +31,16 @@ describe('the model texts', () => {
     it('names a machine with a kick start or an imported fuel by its kind and its recipe', () => {
         const machines = [{ id: 3, prototype: 'biochamber', recipe: 'pentapod-egg' }, { id: 4, prototype: 'biochamber', recipe: 'pentapod-egg' },
             { id: 5, prototype: 'biochamber', recipe: 'agricultural-science-pack' }];
-        const assumptions = { machines, kickStarts: [{ machineId: 'machine:3', item: 'pentapod-egg', items: 84 }], outputDrops: [], overrides: undefined,
-            machineFuel: [{ machineId: 5, fuel: 'nutrients' }] };
+        const assumptions = { machines, kickStarts: [{ machineId: 'machine:3', item: fixtureItem('pentapod-egg'), items: 84 }], outputDrops: [], overrides: undefined,
+            machineFuel: [{ machineId: 5, fuel: fixtureItem('nutrients') }] };
         const words = (id: string) => ({ biochamber: 'Biochamber', 'pentapod-egg': 'Pentapod egg', 'agricultural-science-pack': 'Agricultural science pack',
             nutrients: 'Nutrients' } as Record<string, string>)[id] ?? id;
-        expect(modeledDetails({ assumptions } as unknown as ClockAlternativeView, words, words)).toEqual([
+        expect(modeledDetails({ assumptions } as unknown as ClockAlternativeView, item => words(item.name), words)).toEqual([
             'The biochamber (machine 3) that makes pentapod egg gets a kick start of 84 pentapod egg. Losing those items is a separate recovery question.',
             'The biochamber that makes agricultural science pack: imported fuel nutrients.',
         ]);
         const before = { ...assumptions, machines: undefined };
-        expect(modeledDetails({ assumptions: before } as unknown as ClockAlternativeView, words, words)[0]).toMatch(/^Machine 3 gets a kick start/);
+        expect(modeledDetails({ assumptions: before } as unknown as ClockAlternativeView, item => words(item.name), words)[0]).toMatch(/^Machine 3 gets a kick start/);
     });
     it('names the belt and the inserters of an output drop by their items, from the names the engine carried', () => {
         const outputDrops = [{ beltId: 1, inserterIds: [1, 2], mode: 'shared-lanes' as const }, { beltId: 2, inserterIds: [3], mode: 'free-lane' as const }];

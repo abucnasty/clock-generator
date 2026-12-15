@@ -1,3 +1,5 @@
+import { itemLabel } from "../../../data/item-ref";
+import { sameItem } from "../../../data/item-ref";
 import { ratioOf } from "../../../entities/traits/ratio";
 import { composedPeriod, exactPeriod } from "../../../config/setpoint-rate";
 import { assertMachineResultTargetsSupported } from "../../../config/output-transfer-generation";
@@ -193,7 +195,7 @@ function createPlan(
         return createDestroyedPlan(target_production_rate, entity_registry, config, config_overrides, exhaust);
     }
     const fluids = entity_registry.getAll().filter(Entity.isMachine).filter(machine =>
-        machine.output.outputBlock === null && machine.output.item_name === config.setpoint.item);
+        machine.output.outputBlock === null && sameItem(machine.output.item_name, config.setpoint.item));
     if (fluids.length > 0) return createFluidPlan(target_production_rate, fluids, entity_registry, config);
     const plan = createMadePlan(target_production_rate, entity_registry, config, max_possible_swings, config_overrides, fractional_swings, for_rates, equal_output_shares);
     if (fractional_swings) {
@@ -241,11 +243,11 @@ function createMadePlan(
     const output_machines = entity_registry
         .getAll()
         .filter(Entity.isMachine)
-        .filter(it => it.output.item_name === target_production_rate.machine_production_rate.item)
+        .filter(it => sameItem(it.output.item_name, target_production_rate.machine_production_rate.item))
 
     assert(
         output_machines.length > 0, 
-        `No machine found that produces item ${target_production_rate.machine_production_rate.item}`
+        `No machine found that produces item ${itemLabel(target_production_rate.machine_production_rate.item)}`
     );
 
     // Find output inserters for each output machine

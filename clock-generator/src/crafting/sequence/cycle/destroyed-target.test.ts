@@ -23,7 +23,7 @@ describe("a target that counts an item destroyed", () => {
     it("is counted at the inserters that bring it in from outside the build, into the machine that destroys it", async () => {
         const config = await loadConfigFromFile(FIXTURE);
         const registry = createEntityRegistryFromConfig(config);
-        const target = { item: "iron-ore", counts: "destroyed" as const };
+        const target = { item: { name: "iron-ore", quality: "normal" as const }, counts: "destroyed" as const };
         const machines = targetMachinesOf(target, registry);
         expect(machines.map(it => it.entity_id.id)).toEqual(["machine:1"]);
         // the four from the ore supply; the two from the car bring back what the recycler placed there
@@ -47,7 +47,7 @@ describe("a target that counts an item destroyed", () => {
 
     it("is what a target written as the recycler's returns is refused for, with the rate to write", async () => {
         // the cut of the benchmark as it was first written: the 400/3 ore a second the recycler gives back, as made
-        const as_cut = (config: Config): Config => ({ ...config, setpoint: { item: "iron-ore", items_per_second: 133.333333333, copies: 1 } });
+        const as_cut = (config: Config): Config => ({ ...config, setpoint: { item: { name: "iron-ore", quality: "normal" }, items_per_second: 133.333333333, copies: 1 } });
         await expect(planOf(as_cut)).rejects.toThrow("Machine 1 places the iron-ore of the target into chest:1, and the build takes all of it "
             + "back into the machine: none leaves the build, so it is not made. A machine that destroys an item it is brought is planned "
             + "on what it destroys: set `setpoint.counts` to \"destroyed\" and `items_per_second` to the iron-ore it is brought from "
@@ -56,7 +56,7 @@ describe("a target that counts an item destroyed", () => {
 
     it("names the exact requested total when refusing a target that counts recycler returns", async () => {
         const config = await loadConfigFromFile(FIXTURE);
-        config.setpoint = { item: "iron-ore", items_per_second: { numerator: 16, denominator: 7 }, copies: 2.25 };
+        config.setpoint = { item: { name: "iron-ore", quality: "normal" }, items_per_second: { numerator: 16, denominator: 7 }, copies: 2.25 };
         const message = "for the 16/7 a second it gives back";
         expect(() => plannedOutputCycleOf(config, createEntityRegistryFromConfig(config), new Map(), quiet)).toThrow(message);
         await expect(planOf(() => config)).rejects.toThrow(message);

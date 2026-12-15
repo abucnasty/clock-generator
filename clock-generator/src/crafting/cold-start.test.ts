@@ -4,7 +4,8 @@ import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { InserterStatus } from "../state";
-import type { StockRecording } from "./machine-stock";
+import { stockSeriesOf, type StockRecording } from "./machine-stock";
+import { itemRef, sameItem } from "../data/item-ref";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { DEFAULT_KICK_START_ITEMS } from "./kick-start";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
@@ -27,7 +28,7 @@ describe("a clock-only run starts as the staged scaffold does", () => {
     it("has the machines empty when the clock starts: nothing crafted, nothing in an output", () => {
         const stock = first_window_cycle();
         expect(stock.machines.every(machine => machine.products_finished[0] === 0)).toBe(true);
-        expect(stock.machines.every(machine => Object.values(machine.outputs).every(series => series[0] === 0))).toBe(true);
+        expect(stock.machines.every(machine => machine.outputs.every(({ series }) => series[0] === 0))).toBe(true);
     });
 
     it("starts the clock at its tick 0, with no free run: an inserter outside its window is disabled within a few ticks", () => {
@@ -51,7 +52,7 @@ describe("a recipe that makes its own ingredient", () => {
         const sample = await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250);
         const config = { ...sample, overrides: { ...sample.overrides, judged_start: "cold" as const, ...overrides } };
         const stock = simulateClockOnly(config, {}, 480, 1, quiet, { warmup_window_cycles: 0 });
-        return Math.max(...stock.machines.map(machine => machine.inputs["pentapod-egg"]?.[0] ?? 0));
+        return Math.max(...stock.machines.map(machine => stockSeriesOf(machine.inputs, itemRef("pentapod-egg"))?.[0] ?? 0));
     };
 
     it("is given the 200 eggs of the harness once, when the clock starts: each egg machine takes 84 of them", async () => {
@@ -76,7 +77,7 @@ describe("the seed a loop machine takes", () => {
         ).timeline_recording!;
         return registry.getAll().filter(Entity.isMachine).flatMap(machine => [...machine.looping_ingredients].map(item => {
             const entity = timeline.entities.find(it => it.id === machine.entity_id.id)!;
-            const input = entity.signals.find(signal => signal.id === `input:${item}`)!;
+            const input = entity.signals.find(signal => signal.id.startsWith("input:") && sameItem(signal.item, item))!;
             expect(input.ticks[0]).toBe(0);
             return Number(input.values[0]);
         }));

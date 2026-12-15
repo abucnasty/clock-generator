@@ -42,7 +42,7 @@ describe("fuel clocks", () => {
         // 9 nutrients, which last 210 ticks: 196 with the 14 a hand takes to arrive taken off
         const registry = await registryOf();
         const inserter = fuelOnlyInserters(registry)[0];
-        expect(fuelDeliveryTicks(inserter, registry, "nutrients")).toBe(14);
+        expect(fuelDeliveryTicks(inserter, registry, { name: "nutrients", quality: "normal" })).toBe(14);
         const clock = unplannedInserterClocks(registry, 960).get("inserter:3")!;
 
         expect(clock.own_clock).toBe(true);
@@ -97,14 +97,14 @@ describe("by-product clocks", () => {
         const registry = await registryOf();
         const inserters = byProductOnlyInserters(registry);
         expect(inserters).toHaveLength(1);
-        expect(Array.from(inserters[0].filtered_items)).toEqual(["jellynut-seed"]);
+        expect(Array.from(inserters[0].filtered_items)).toEqual([{ name: "jellynut-seed", quality: "normal" }]);
         expect(isByProductOnlyInserter(registry, inserters[0])).toBe(true);
     });
 
     it("does not take an inserter of the main product for one of a by-product", async () => {
         const registry = await registryOf();
         const jelly_inserter = registry.getAll().filter(Entity.isInserter)
-            .find(inserter => inserter.filtered_items.has("jelly"))!;
+            .find(inserter => inserter.filtered_items.has({ name: "jelly", quality: "normal" }))!;
         expect(isByProductOnlyInserter(registry, jelly_inserter)).toBe(false);
     });
 

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { FactorioDataService, regionOrbitsOfConfig, type Config, type FoundOrbit } from 'clock-generator/browser';
@@ -162,7 +163,7 @@ describe('the pictures of the Layout view', () => {
         const legend = container.querySelector('[data-layout-legend]')!;
         const belt = utility.belts.find(it => it.id === 4)!;
         const icons = [...legend.querySelectorAll('img')].map(it => it.getAttribute('src'));
-        for (const lane of belt.lanes.filter(it => it.ingredient !== '')) expect(icons).toContain(`/icons/${lane.ingredient}.png`);
+        for (const lane of belt.lanes.filter(it => it.ingredient !== null)) expect(icons).toContain(`/icons/${lane.ingredient!.name}.png`);
     });
 
     it('draws a barrel recipe with its recipe icon', () => {
@@ -308,7 +309,7 @@ describe('the pictures of a drill and a chest', () => {
             machines: [machine(1, { position: { x: 10.5, y: 10.5 }, prototype: 'assembling-machine-3' })],
             chests: [bufferChest(1, { position: { x: 20.5, y: 10.5 } }), containerChest(2, 'car', { position: { x: 30, y: 10 } })],
             inserters: [],
-            drills: { configs: [drill(1, { position: { x: 4.5, y: 10.5 }, mined_item_name: 'iron-ore', type: 'electric-mining-drill' })] },
+            drills: { configs: [drill(1, { position: { x: 4.5, y: 10.5 }, mined_item_name: { name: "iron-ore", quality: "normal" }, type: 'electric-mining-drill' })] },
         });
         const { container } = draw(form);
         const sources = (name: string) => [...within(container).getByRole('button', { name }).querySelectorAll('image')].map(it => it.getAttribute('href'));
@@ -533,7 +534,7 @@ describe("Layout lane editing", () => {
     });
 
     const lanesOf = (directions: ReadonlyMap<string, number>, candidates: readonly string[] | null = ['iron-plate', 'copper-plate']): LaneEditorBelt => ({
-        lanes: [{ id: 1, side: 'left', item: null, candidates }, { id: 2, side: 'right', item: 'iron-plate', candidates: null }],
+        lanes: [{ id: 1, side: 'left', item: null, candidates: candidates?.map(name => fixtureItem(name)) ?? null }, { id: 2, side: 'right', item: { name: "iron-plate", quality: "normal" }, candidates: null }],
         directions,
     });
     const editor = (belts: ReadonlyMap<number, LaneEditorBelt>, onEdit: LaneEditor['onEdit'] = () => {}, markedLane: number | null = null): LaneEditor =>
@@ -595,7 +596,7 @@ for (const direction of [0, 4, 8, 12]) {
             expect(group.querySelector('[data-lane-editor="2"]')?.textContent).toContain('iron-plate');
         });
 
-        it('opens the item picker of "Another item" over the editor with the focus in it, and calls back with the item key', async () => {
+        it('opens the item picker of "Another item" over the editor with the focus in it, and calls back with the item and quality', async () => {
             const onEdit = vi.fn();
             const { container, user } = draw(editor(new Map([[1, lanesOf(new Map([[tileKey(0.5, 0.5), 4]]))]]), onEdit), { selection: { kind: 'belt', id: 1 } });
             const group = within(container).getByRole('group', { name: 'Lanes of Belt 1' });
@@ -605,7 +606,7 @@ for (const direction of [0, 4, 8, 12]) {
             await user.click(within(picker).getByRole('radio', { name: 'Uncommon' }));
             await user.click(within(picker).getByRole('button', { name: 'copper-plate' }));
             await user.click(within(picker).getByRole('button', { name: 'Apply' }));
-            expect(onEdit).toHaveBeenCalledExactlyOnceWith(1, 1, 'copper-plate/uncommon');
+            expect(onEdit).toHaveBeenCalledExactlyOnceWith(1, 1, fixtureItem('copper-plate', 'uncommon'));
         });
 
         it('calls back with the belt id, the lane and the item on an edit, and changes none of the lists it was given', async () => {
@@ -615,14 +616,14 @@ for (const direction of [0, 4, 8, 12]) {
             const { container, user } = draw(editor(new Map([[1, lanesOf(new Map([[tileKey(0.5, 0.5), 4]]))]]), onEdit), { selection: { kind: 'belt', id: 1 } }, shown);
             await user.click(within(container).getByRole('button', { name: 'copper-plate for lane 1' }));
             expect(onEdit).toHaveBeenCalledTimes(1);
-            expect(onEdit).toHaveBeenCalledWith(1, 1, 'copper-plate');
+            expect(onEdit).toHaveBeenCalledWith(1, 1, fixtureItem('copper-plate'));
             expect(JSON.stringify(shown)).toBe(before);
         });
 
         it('calls back with the belt id, the lane and the rate typed, when the field is left', async () => {
             const onRate = vi.fn();
             const rated: LaneEditorBelt = { directions: new Map([[tileKey(0.5, 0.5), 4]]), lanes: [
-                { id: 1, side: 'left', item: 'iron-plate', candidates: null, rate: 40 }, { id: 2, side: 'right', item: 'iron-plate', candidates: null },
+                { id: 1, side: 'left', item: { name: "iron-plate", quality: "normal" }, candidates: null, rate: 40 }, { id: 2, side: 'right', item: { name: "iron-plate", quality: "normal" }, candidates: null },
             ] };
             const { container, user } = draw({ ...editor(new Map([[1, rated]])), onRate }, { selection: { kind: 'belt', id: 1 } });
             const field = within(container).getByRole('spinbutton', { name: 'Items a second for lane 1' }) as HTMLInputElement;
@@ -721,7 +722,7 @@ describe('the combinator of a selection', () => {
 
     it('does the same for a drill: its tag follows the inserters\' letters, and selecting it selects its combinator', () => {
         const form: ConfigFormData = {
-            setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 }, machines: [{ ...machine(1), prototype: 'assembling-machine-3', position: { x: 10.5, y: 10.5 } }],
+            setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 }, machines: [{ ...machine(1), prototype: 'assembling-machine-3', position: { x: 10.5, y: 10.5 } }],
             inserters: [inserter(1, { position: { x: 7.5, y: 9.5 }, direction: 12 })], belts: [], chests: [],
             drills: { configs: [drill(1, { position: { x: 3, y: 3 } }), drill(2, { position: { x: 3, y: 8 } })] },
         } as unknown as ConfigFormData;

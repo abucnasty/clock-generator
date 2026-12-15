@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem, sameItem } from "clock-generator/light";
 import { installBrowserSimulatorForTests } from '../test/browserSimulator';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { screen } from '@testing-library/react';
@@ -16,7 +17,7 @@ import {
 import { ChestType } from 'clock-generator/light';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
 import { addChest, switchedChest, updateChest } from './configForm/edits';
-import { type ChestFormData, type ConfigFormData, chestConfigItems } from './configForm/formData';
+import { type ChestFormData, type ConfigFormData, type SlotFilterFormData, chestConfigItems } from './configForm/formData';
 import { readConfigFile, readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
 import { decodeShareLink, encodeShareLink, readShareHash } from './shareLink';
 import { containerChest, show, infinityChest, inserter, machine, bufferChest } from '../test/fixtures';
@@ -43,10 +44,10 @@ FactorioDataService.initialize(JSON.parse(factorioData));
 /** Plates from an infinity chest into the container, from it into an assembler making gears, and out to a disposal chest */
 function build(container: Record<string, unknown>): Config {
     return {
-        setpoint: { item: 'iron-gear-wheel', items_per_second: 5, copies: 1 },
+        setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 5, copies: 1 },
         machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 3.125, productivity: 0 }],
         inserters: [
-            { id: 1, source: { type: 'chest', id: 10 }, sink: { type: 'chest', id: 1 }, stack_size: 16, filters: ['iron-plate'] },
+            { id: 1, source: { type: 'chest', id: 10 }, sink: { type: 'chest', id: 1 }, stack_size: 16, filters: [fixtureItem("iron-plate")] },
             { id: 2, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 16 },
             { id: 3, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 }, stack_size: 16 },
         ],
@@ -54,17 +55,20 @@ function build(container: Record<string, unknown>): Config {
         chests: [
             { id: 1, ...container } as NonNullable<Config['chests']>[number],
             { type: ChestType.INFINITY_CHEST, id: 2, item_filter: [], remove_unfiltered_items: true },
-            { type: ChestType.INFINITY_CHEST, id: 10, item_filter: [{ item_name: 'iron-plate', request_count: 200 }] },
+            { type: ChestType.INFINITY_CHEST, id: 10, item_filter: [{ item_name: fixtureItem("iron-plate"), request_count: 200 }] },
         ],
     };
 }
 
+// An unfinished saved row can reach the form before config validation.
+const slotWithoutItem = (slot: number) => ({ slot, item: null }) as unknown as SlotFilterFormData;
+
 const CONTAINERS = {
-    car: { type: ChestType.CAR, slot_filters: [{ slot: 1, item: 'iron-plate' }, { slot: 2, item: 'copper-plate' }], contents: [{ slot: 3, item: 'coal', count: 50 }] },
-    tank: { type: ChestType.TANK, contents: [{ slot: 80, item: 'iron-plate', count: 100 }] },
-    wagon: { type: ChestType.CARGO_WAGON, quality: 'legendary', slot_filters: [{ slot: 100, item: 'iron-plate' }] },
-    silo: { type: ChestType.ROCKET_SILO, recipe_quality: 'rare', crafting_speed: 2.5, productivity: 10, contents: [{ item: 'iron-plate', count: 100 }] },
-    blockedCar: { type: ChestType.CAR, slot_filters: [{ slot: 1, item: 'iron-plate' }, { slot: 2, blocked: true }, { slot: 3, blocked: true }] },
+    car: { type: ChestType.CAR, slot_filters: [{ slot: 1, item: fixtureItem("iron-plate") }, { slot: 2, item: fixtureItem("copper-plate") }], contents: [{ slot: 3, item: fixtureItem("coal"), count: 50 }] },
+    tank: { type: ChestType.TANK, contents: [{ slot: 80, item: fixtureItem("iron-plate"), count: 100 }] },
+    wagon: { type: ChestType.CARGO_WAGON, quality: 'legendary', slot_filters: [{ slot: 100, item: fixtureItem("iron-plate") }] },
+    silo: { type: ChestType.ROCKET_SILO, recipe_quality: 'rare', crafting_speed: 2.5, productivity: 10, contents: [{ item: fixtureItem("iron-plate"), count: 100 }] },
+    blockedCar: { type: ChestType.CAR, slot_filters: [{ slot: 1, item: fixtureItem("iron-plate") }, { slot: 2, blocked: true }, { slot: 3, blocked: true }] },
 };
 
 const containerOf = (form: ConfigFormData) => form.chests[0];
@@ -83,7 +87,7 @@ describe('cars, tanks, cargo wagons and rocket silos in the form', () => {
             if (link.kind !== 'link') throw new Error('not a share link');
             const shared = await decodeShareLink(link);
             if (shared.kind !== 'build') throw new Error('not a build');
-            expect(shared.config).toEqual({ format: 1, ...config });
+            expect(shared.config).toEqual({ format: 2, ...config });
         }
     });
 
@@ -98,15 +102,15 @@ describe('cars, tanks, cargo wagons and rocket silos in the form', () => {
 
     it('leaves out rows without an item and fields left unset, and keeps the rows the player filled in', () => {
         let form = configToFormData(build({ type: ChestType.CAR }));
-        form = updateChest(form, 0, { slot_filters: [{ slot: 1, item: '' }, { slot: 2, item: 'iron-plate' }], contents: [{ slot: 3, item: '', count: 1 }] } as Partial<ChestFormData>);
-        expect(formDataToConfig(form).chests![0]).toEqual({ id: 1, type: ChestType.CAR, slot_filters: [{ slot: 2, item: 'iron-plate' }], contents: [] });
+        form = updateChest(form, 0, { slot_filters: [slotWithoutItem(1), { slot: 2, item: fixtureItem("iron-plate") }], contents: [{ slot: 3, item: null, count: 1 }] } as Partial<ChestFormData>);
+        expect(formDataToConfig(form).chests![0]).toEqual({ id: 1, type: ChestType.CAR, slot_filters: [{ slot: 2, item: { name: "iron-plate", quality: "normal" } }], contents: [] });
         let silo = configToFormData(build(CONTAINERS.silo));
         silo = updateChest(silo, 0, { crafting_speed: undefined, productivity: undefined } as Partial<ChestFormData>);
         expect(Object.keys(formDataToConfig(silo).chests![0]).sort()).toEqual(['contents', 'id', 'recipe_quality', 'type']);
     });
 
     it('lets the generator say what is wrong with a slot, unchanged by the form', () => {
-        const form = configToFormData(build({ type: ChestType.CAR, contents: [{ slot: 81, item: 'iron-plate', count: 10 }] }));
+        const form = configToFormData(build({ type: ChestType.CAR, contents: [{ slot: 81, item: fixtureItem("iron-plate"), count: 10 }] }));
         expect(() => validateConfig(ConfigSchema.parse(formDataToConfig(form)))).toThrow('contents in slot 81, past its 80 slots');
         const refused = ConfigSchema.safeParse({ ...build(CONTAINERS.silo), chests: [{ ...CONTAINERS.silo, id: 1, storage_size: 4 }] });
         expect(refused.success).toBe(false);
@@ -128,15 +132,15 @@ describe('switching chest types', () => {
     it('keeps a silo\'s settings and a buffer chest\'s through a switch to the other and back', () => {
         const silo = formChest(CONTAINERS.silo);
         const buffer = switchedChest(silo, ChestType.BUFFER_CHEST);
-        expect(buffer).toMatchObject({ type: ChestType.BUFFER_CHEST, storage_size: 1, item_filter: '' });
-        const filled = { ...buffer, item_filter: 'iron-plate', storage_size: 8 } as ChestFormData;
+        expect(buffer).toMatchObject({ type: ChestType.BUFFER_CHEST, storage_size: 1, item_filter: null });
+        const filled = { ...buffer, item_filter: fixtureItem("iron-plate"), storage_size: 8 } as ChestFormData;
         const back = switchedChest(filled, ChestType.ROCKET_SILO);
         const { _chest_settings: _memory, _uuid: _id, ...fields } = back;
         void _memory; void _id;
         expect(fields).toEqual({ id: 1, ...CONTAINERS.silo });
-        expect(switchedChest(back, ChestType.BUFFER_CHEST)).toMatchObject({ item_filter: 'iron-plate', storage_size: 8 });
+        expect(switchedChest(back, ChestType.BUFFER_CHEST)).toMatchObject({ item_filter: fixtureItem("iron-plate"), storage_size: 8 });
         const infinity = switchedChest(back, ChestType.INFINITY_CHEST);
-        expect(infinity).toMatchObject({ type: ChestType.INFINITY_CHEST, item_filter: [{ item_name: 'iron-plate', request_count: 1 }] });
+        expect(infinity).toMatchObject({ type: ChestType.INFINITY_CHEST, item_filter: [{ item_name: fixtureItem("iron-plate"), request_count: 1 }] });
     });
 
     it('saves none of what it remembers', () => {
@@ -189,7 +193,7 @@ describe('the fields of each type', () => {
     });
 
     it('says nothing of unfiltered slots when every slot is filtered or blocked', () => {
-        showFields(containerChest(1, ChestType.CAR, { slot_filters: [...Array.from({ length: 5 }, (_, i) => ({ slot: i + 1, item: 'iron-plate' })),
+        showFields(containerChest(1, ChestType.CAR, { slot_filters: [...Array.from({ length: 5 }, (_, i) => ({ slot: i + 1, item: fixtureItem("iron-plate") })),
             ...Array.from({ length: 75 }, (_, i) => ({ slot: i + 6, blocked: true as const }))] }));
         expect(screen.getByText(slotCountsText({ filtered: 5, blocked: 75, free: 0 }))).toBeDefined();
         expect(screen.queryByText(/Unfiltered slots accept any item/)).toBeNull();
@@ -214,19 +218,19 @@ describe('the fields of each type', () => {
     it('keeps the marker painted on a blocked slot in the form and saved builds, and saves it as blocked: true', () => {
         const car = formChest(CONTAINERS.car);
         if (car.type !== ChestType.CAR) throw new Error('not a car');
-        const painted = { ...car, slot_filters: paintSlotFilters(paintSlotFilters(car.slot_filters ?? [], [2], 'deconstruction-planner'), [3], 'no-item') };
+        const painted = { ...car, slot_filters: paintSlotFilters(paintSlotFilters(car.slot_filters ?? [], [2], fixtureItem("deconstruction-planner")), [3], fixtureItem("no-item")) };
         showFields(painted);
         expect(screen.getByRole('button', { name: 'Slot 2: Blocked (deconstruction-planner)' })).toBeDefined();
         expect(screen.getByRole('button', { name: 'Slot 3: Blocked (no-item)' })).toBeDefined();
         const saved = readSavedConfig(serializeConfig({ ...configToFormData(build(CONTAINERS.car)), chests: [painted] }))!;
-        expect(containerOf(saved)).toMatchObject({ slot_filters: [{ slot: 1, item: 'iron-plate' }, { slot: 2, blocked: true, _marker: 'deconstruction-planner' }, { slot: 3, blocked: true, _marker: 'no-item' }] });
+        expect(containerOf(saved)).toMatchObject({ slot_filters: [{ slot: 1, item: { name: "iron-plate", quality: "normal" } }, { slot: 2, blocked: true, _marker: 'deconstruction-planner' }, { slot: 3, blocked: true, _marker: 'no-item' }] });
         expect(formDataToConfig(saved).chests![0]).toEqual({ ...build(CONTAINERS.car).chests![0],
-            slot_filters: [{ slot: 1, item: 'iron-plate' }, { slot: 2, blocked: true }, { slot: 3, blocked: true }] });
+            slot_filters: [{ slot: 1, item: { name: "iron-plate", quality: "normal" } }, { slot: 2, blocked: true }, { slot: 3, blocked: true }] });
     });
 
     it('shows a slot filter that names a marker as its item as that item filter, as its counts and the generator read it', () => {
-        const chest = containerChest(1, ChestType.CAR, { slot_filters: [{ slot: 1, item: 'iron-plate' }, { slot: 2, item: 'deconstruction-planner' },
-            { slot: 3, item: 'no-item' }, { slot: 4, blocked: true }] });
+        const chest = containerChest(1, ChestType.CAR, { slot_filters: [{ slot: 1, item: fixtureItem("iron-plate") }, { slot: 2, item: fixtureItem("deconstruction-planner") },
+            { slot: 3, item: fixtureItem("no-item") }, { slot: 4, blocked: true }] });
         showFields(chest);
         expect(slots().slice(0, 4)).toEqual(['Slot 1: iron-plate filter', 'Slot 2: deconstruction-planner filter', 'Slot 3: no-item filter',
             'Slot 4: Blocked (no-item)'].map(name => screen.getByRole('button', { name })));
@@ -235,7 +239,7 @@ describe('the fields of each type', () => {
 });
 
 describe('belt-fed buffer chests', () => {
-    const recipes: Record<string, RecipeInfo> = { 'iron-gear-wheel': { ingredients: ['iron-plate'], results: ['iron-gear-wheel'] } };
+    const recipes: Record<string, RecipeInfo> = { 'iron-gear-wheel': { ingredients: [fixtureItem("iron-plate")], results: [fixtureItem("iron-gear-wheel")] } };
     const recipeInfo = (name: string) => recipes[name] ?? null;
     const itemsOf = (form: ConfigFormData, id: number) =>
         inferInserterItems(form.inserters.find(it => it.id === id)!, form.machines, form.belts, form.chests, recipeInfo, form.inserters);
@@ -243,13 +247,13 @@ describe('belt-fed buffer chests', () => {
     describe('an empty infinity chest that a belt arm fills', () => {
         describe('the items an arm shows', () => {
             it('infers the incoming belt item only for the intended empty chest', () => {
-                expect(itemsOf(beltBufferForm(), 1)).toEqual(['iron-plate']);
-                expect(itemsOf(beltBufferForm(), 2)).toEqual(['iron-plate']);
+                expect(itemsOf(beltBufferForm(), 1)).toEqual([{ name: "iron-plate", quality: "normal" }]);
+                expect(itemsOf(beltBufferForm(), 2)).toEqual([{ name: "iron-plate", quality: "normal" }]);
 
                 expect(itemsOf(mixedBeltForm(), 1)).toEqual([]);
-                expect(itemsOf(plainBufferForm(), 2)).toEqual(['iron-plate']);
+                expect(itemsOf(plainBufferForm(), 2)).toEqual([{ name: "iron-plate", quality: "normal" }]);
 
-                const form = beltBufferForm({ chests: [infinityChest(1, { remove_unfiltered_items: false, item_filter: [{ item_name: 'iron-plate', request_count: 0 }] })] });
+                const form = beltBufferForm({ chests: [infinityChest(1, { remove_unfiltered_items: false, item_filter: [{ item_name: fixtureItem("iron-plate"), request_count: 0 }] })] });
                 form.inserters = form.inserters.filter(it => it.id !== 1);
                 expect(itemsOf(form, 2)).toEqual([]);
             });
@@ -258,38 +262,38 @@ describe('belt-fed buffer chests', () => {
         it('shows its item on its node in the flow graph, and says it holds it', () => {
             const form = beltBufferForm();
             const node = buildFlowGraph(form.machines, form.inserters, form.belts, form.chests).nodes.find(it => it.id === 'chest-1')!;
-            expect(node.data.filterIcons).toEqual(['iron-plate']);
+            expect(node.data.filterIcons).toEqual([fixtureItem("iron-plate")]);
             expect(node.ariaLabel).toContain('holds iron-plate');
         });
 
         it('names its item in the picker', () => {
             const form = beltBufferForm();
-            const option = entityOptionsOf(form.machines, form.belts, form.chests, { recipe: id => id, item: id => id === 'iron-plate' ? 'Iron plate' : id },
+            const option = entityOptionsOf(form.machines, form.belts, form.chests, { recipe: id => id, item: item => item.name === 'iron-plate' ? 'Iron plate' : item.name },
                 { inserters: form.inserters }).find(it => it.type === 'chest' && it.id === 1)!;
-            expect(option.ingredientIcons).toEqual(['iron-plate']);
+            expect(option.ingredientIcons).toEqual([fixtureItem("iron-plate")]);
             expect(option.sublabel).toBe('Iron plate');
         });
 
         describe('the items the timeline gives the chest', () => {
             it('are the belt\'s item', () => {
                 const config = beltBufferConfig();
-                expect((chestConfigItems as (chest: unknown, config: Config) => string[])(config.chests![0], config)).toEqual(['iron-plate']);
+                expect(chestConfigItems(config.chests![0], config)).toEqual([fixtureItem("iron-plate")]);
             });
 
             it('are the filter rows of an infinity chest that no belt arm fills, as before', () => {
                 const config = beltBufferConfig();
-                const kept = { type: 'infinity-chest', id: 1, item_filter: [{ item_name: 'copper-plate', request_count: 0 }] } as NonNullable<Config['chests']>[number];
+                const kept = { type: 'infinity-chest', id: 1, item_filter: [{ item_name: fixtureItem("copper-plate"), request_count: 0 }] } as NonNullable<Config['chests']>[number];
                 const idle = { ...config, inserters: config.inserters.filter(it => it.id !== 1), chests: [kept] };
-                expect((chestConfigItems as (chest: unknown, config: Config) => string[])(kept, idle)).toEqual(['copper-plate']);
+                expect(chestConfigItems(kept, idle)).toEqual([fixtureItem("copper-plate")]);
             });
         });
 
         describe('the repair that turns removal on for a recycler placing its results into the chest', () => {
             const recycler = (form: ConfigFormData): ConfigFormData => ({ ...form,
                 machines: [...form.machines, machine(2, { recipe: 'copper-cable-recycling', result_target: { type: 'chest', id: 1 } })] });
-            const issue: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 2, recipe: 'copper-cable-recycling', item_name: 'copper-cable', fix_options: [] };
+            const issue: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 2, recipe: 'copper-cable-recycling', item_name: fixtureItem("copper-cable"), fix_options: [] };
             const transfer: OutputTransferSummary = { source: { type: 'machine', id: 2 }, mechanism: 'result-placement', status: 'known', physical_target: { type: 'chest', id: 1 },
-                results: [{ item_name: 'copper-cable', direct: 'rejected', coverage: 'missing', inserters: [] }] };
+                results: [{ item_name: fixtureItem("copper-cable"), direct: 'rejected', coverage: 'missing', inserters: [] }] };
             const options = (form: ConfigFormData) =>
                 (directReceiverRemovalOptions as (...args: unknown[]) => unknown[])([issue], [transfer], form.chests, { inserters: form.inserters, belts: form.belts });
 
@@ -303,8 +307,8 @@ describe('belt-fed buffer chests', () => {
         });
 
         describe('a repair clicked again while coverage still describes the old form', () => {
-            const missing: InserterCoverageIssue = { kind: 'missing_input_inserter', machine_id: 1, recipe: 'iron-gear-wheel', item_name: 'iron-plate', fix_options: [] };
-            const fixes: InserterFixOption[] = [{ type: 'new_belt', item_name: 'iron-plate' }, { type: 'infinity_chest', item_name: 'iron-plate' }];
+            const missing: InserterCoverageIssue = { kind: 'missing_input_inserter', machine_id: 1, recipe: 'iron-gear-wheel', item_name: fixtureItem("iron-plate"), fix_options: [] };
+            const fixes: InserterFixOption[] = [{ type: 'new_belt', item_name: fixtureItem("iron-plate") }, { type: 'infinity_chest', item_name: fixtureItem("iron-plate") }];
             const taker = (fields: object) => (form: ConfigFormData): ConfigFormData => ({ ...form,
                 inserters: form.inserters.map(it => it.id === 2 ? inserter(2, { ...it, ...fields }) : it) });
 
@@ -312,12 +316,12 @@ describe('belt-fed buffer chests', () => {
                 for (const fix of fixes) {
                     const prev = beltBufferForm();
                     expect(applyInserterFix(prev, missing, fix)).toBe(prev);
-                    const allows = taker({ filters: ['copper-plate'], filter_mode: 'blacklist' })(beltBufferForm());
+                    const allows = taker({ filters: [fixtureItem("copper-plate")], filter_mode: 'blacklist' })(beltBufferForm());
                     expect(applyInserterFix(allows, missing, fix)).toBe(allows);
                 }
 
                 for (const fix of fixes) {
-                    const prev = taker({ filters: ['iron-plate'], filter_mode: 'blacklist' })(beltBufferForm());
+                    const prev = taker({ filters: [fixtureItem("iron-plate")], filter_mode: 'blacklist' })(beltBufferForm());
                     expect(applyInserterFix(prev, missing, fix)).not.toBe(prev);
                 }
             });
@@ -335,54 +339,54 @@ describe('inventory filter editing', () => {
     });
 
     it('paints thirty slots in either drag direction, preserves other filters and does not mutate the original', () => {
-        const filters = [{ slot: 1, item: 'iron-plate' }, { slot: 50, item: 'copper-plate' }];
-        const forward = paintSlotFilters(filters, slotRange(1, 30), 'lithium');
-        expect(forward).toEqual(paintSlotFilters(filters, slotRange(30, 1), 'lithium'));
-        expect(forward.filter(filter => filter.item === 'lithium').map(filter => filter.slot)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
+        const filters = [{ slot: 1, item: fixtureItem("iron-plate") }, { slot: 50, item: fixtureItem("copper-plate") }];
+        const forward = paintSlotFilters(filters, slotRange(1, 30), fixtureItem("lithium"));
+        expect(forward).toEqual(paintSlotFilters(filters, slotRange(30, 1), fixtureItem("lithium")));
+        expect(forward.filter(filter => sameItem(filter.item, fixtureItem("lithium"))).map(filter => filter.slot)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
         expect(forward.find(filter => filter.slot === 50)).toEqual(filters[1]);
-        expect(filters).toEqual([{ slot: 1, item: 'iron-plate' }, { slot: 50, item: 'copper-plate' }]);
+        expect(filters).toEqual([{ slot: 1, item: fixtureItem("iron-plate") }, { slot: 50, item: fixtureItem("copper-plate") }]);
     });
 
     it('clears a chosen slot without renumbering the remaining filters or dropping filters past the current inventory', () => {
-        const filters = [{ slot: 1, item: 'lithium' }, { slot: 2, item: 'iron-plate' }, { slot: 100, item: 'copper-plate' }];
+        const filters = [{ slot: 1, item: fixtureItem("lithium") }, { slot: 2, item: fixtureItem("iron-plate") }, { slot: 100, item: fixtureItem("copper-plate") }];
         expect(paintSlotFilters(filters, [1], null)).toEqual(filters.slice(1));
     });
 
     it('replaces a pasted filter instead of adding a duplicate slot', () => {
-        const filters = [{ slot: 2, item: 'iron-plate' }, { slot: 5, item: 'lithium' }];
+        const filters = [{ slot: 2, item: fixtureItem("iron-plate") }, { slot: 5, item: fixtureItem("lithium") }];
         const pasted = paintSlotFilters(filters, [2], filters[1].item);
-        expect(pasted).toEqual([{ slot: 2, item: 'lithium' }, { slot: 5, item: 'lithium' }]);
-        expect(paintSlotFilters(pasted, [2], 'lithium')).toEqual(pasted);
+        expect(pasted).toEqual([{ slot: 2, item: { name: "lithium", quality: "normal" } }, { slot: 5, item: { name: "lithium", quality: "normal" } }]);
+        expect(paintSlotFilters(pasted, [2], fixtureItem("lithium"))).toEqual(pasted);
     });
 
     it('paints a marker as a blocked slot that remembers it, and shows a blocked slot of unknown marker as No item', () => {
-        const painted = paintSlotFilters([{ slot: 1, item: 'iron-plate' }], [2, 3], 'deconstruction-planner');
-        expect(painted).toEqual([{ slot: 1, item: 'iron-plate' }, { slot: 2, blocked: true, _marker: 'deconstruction-planner' }, { slot: 3, blocked: true, _marker: 'deconstruction-planner' }]);
-        expect(painted.map(shownSlotFilter)).toEqual(['iron-plate', 'deconstruction-planner', 'deconstruction-planner']);
-        expect(shownSlotFilter({ slot: 4, blocked: true })).toBe('no-item');
-        expect(paintSlotFilters(painted, [2], 'coal')[1]).toEqual({ slot: 2, item: 'coal' });
+        const painted = paintSlotFilters([{ slot: 1, item: fixtureItem("iron-plate") }], [2, 3], fixtureItem("deconstruction-planner"));
+        expect(painted).toEqual([{ slot: 1, item: { name: "iron-plate", quality: "normal" } }, { slot: 2, blocked: true, _marker: 'deconstruction-planner' }, { slot: 3, blocked: true, _marker: 'deconstruction-planner' }]);
+        expect(painted.map(shownSlotFilter)).toEqual([{ name: "iron-plate", quality: "normal" }, { name: "deconstruction-planner", quality: "normal" }, { name: "deconstruction-planner", quality: "normal" }]);
+        expect(shownSlotFilter({ slot: 4, blocked: true })).toEqual(fixtureItem("no-item"));
+        expect(paintSlotFilters(painted, [2], fixtureItem("coal"))[1]).toEqual({ slot: 2, item: { name: "coal", quality: "normal" } });
     });
 });
 
 describe('the count of an inventory', () => {
     it('counts each slot once, filtered, blocked or free, and none past the last', () => {
         const filters = [
-            { slot: 1, item: 'iron-plate' }, { slot: 2, item: 'iron-plate' }, { slot: 3, blocked: true as const },
-            { slot: 4, item: '' }, { slot: 41, item: 'coal' }, { slot: 42, blocked: true as const },
+            { slot: 1, item: fixtureItem("iron-plate") }, { slot: 2, item: fixtureItem("iron-plate") }, { slot: 3, blocked: true as const },
+            slotWithoutItem(4), { slot: 41, item: fixtureItem("coal") }, { slot: 42, blocked: true as const },
         ];
         expect(slotCounts(filters, 40)).toEqual({ filtered: 2, blocked: 1, free: 37 });
         expect(slotCountsText(slotCounts(filters, 40))).toBe('2 filtered · 1 blocked · 37 free');
         // a wagon of 30 filtered and 10 blocked slots has none free (the UX review's wagon)
-        const wagon = [...slotRange(1, 30).map(slot => ({ slot, item: 'iron-ore' })), ...slotRange(31, 40).map(slot => ({ slot, blocked: true as const }))];
+        const wagon = [...slotRange(1, 30).map(slot => ({ slot, item: fixtureItem("iron-ore") })), ...slotRange(31, 40).map(slot => ({ slot, blocked: true as const }))];
         expect(slotCountsText(slotCounts(wagon, 40))).toBe('30 filtered · 10 blocked · 0 free');
     });
 });
 
 describe('infinity chests', () => {
     const config: Config = {
-        setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+        setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }],
-        belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 1 }, { ingredient: '', stack_size: 1 }] }],
+        belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: fixtureItem("iron-gear-wheel"), stack_size: 1 }, { ingredient: null, stack_size: 1 }] }],
         inserters: [{ id: 1, source: { type: 'belt', id: 1, pickup_length: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 4 }],
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
     };
@@ -396,7 +400,7 @@ describe('infinity chests', () => {
         if (link.kind === 'link') {
             const result = await decodeShareLink(link);
             expect(result.kind).toBe('build');
-            if (result.kind === 'build') expect(result.config).toEqual({ format: 1, ...config });
+            if (result.kind === 'build') expect(result.config).toEqual({ format: 2, ...config });
         }
     });
 
@@ -413,9 +417,9 @@ describe('infinity chests', () => {
 
     it('infers incoming items for disposal without inferring an arbitrary outgoing supply', () => {
         const form = configToFormData(config), route = form.inserters[0];
-        expect(inferInserterItems(route, form.machines, form.belts, form.chests)).toEqual(['iron-gear-wheel']);
+        expect(inferInserterItems(route, form.machines, form.belts, form.chests)).toEqual([{ name: "iron-gear-wheel", quality: "normal" }]);
         expect(inferInserterItems({ ...route, source: route.sink, sink: { type: 'belt', id: 1 } }, form.machines, form.belts, form.chests)).toEqual([]);
-        expect(entityOptionsOf(form.machines, form.belts, form.chests, { item: id => id, recipe: id => id }).find(option => option.type === 'chest')?.sublabel).toBe('Removes all incoming items');
+        expect(entityOptionsOf(form.machines, form.belts, form.chests, { item: item => item.name, recipe: id => id }).find(option => option.type === 'chest')?.sublabel).toBe('Removes all incoming items');
         const graph = buildFlowGraph(form.machines, form.inserters, form.belts, form.chests);
         expect(graph.nodes.find(node => node.id === 'chest-1')?.data.sublabel).toBe('Removes all incoming items');
     });
@@ -425,11 +429,11 @@ describe('infinity chests', () => {
         const buffer = switchedChest(form.chests[0], ChestType.BUFFER_CHEST);
         const restored = switchedChest(buffer, ChestType.INFINITY_CHEST);
         expect(restored).toMatchObject({ item_filter: [], remove_unfiltered_items: true });
-        const oldBuffer = bufferChest(2, { item_filter: 'iron-plate' });
+        const oldBuffer = bufferChest(2, { item_filter: fixtureItem("iron-plate") });
         expect(switchedChest(switchedChest(oldBuffer, ChestType.INFINITY_CHEST, true), ChestType.BUFFER_CHEST)).toMatchObject(oldBuffer);
     });
 
-    const stock = [{ item_name: 'iron-plate', request_count: 100 }];
+    const stock = [{ item_name: fixtureItem("iron-plate"), request_count: 100 }];
     it.each([
         { why: 'without filters', filters: [], remove: true },
         { why: 'with a filter, removal off', filters: stock, remove: false },
@@ -449,7 +453,7 @@ describe('infinity chests', () => {
         const parsed = ConfigSchema.parse({ ...config, chests: [{ id: 1, type: 'infinity-chest', remove_unfiltered_items: true }] });
         expect((parsed.chests![0] as { item_filter: unknown }).item_filter).toEqual([]);
         const form = configToFormData(parsed);
-        form.chests[0] = { ...form.chests[0], type: 'infinity-chest', item_filter: [{ item_name: '', request_count: 1 }] };
+        form.chests[0] = { ...form.chests[0], type: 'infinity-chest', item_filter: [{ item_name: null, request_count: 1 }] };
         expect(formDataToConfig(form).chests![0]).toEqual({ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true });
     });
 });

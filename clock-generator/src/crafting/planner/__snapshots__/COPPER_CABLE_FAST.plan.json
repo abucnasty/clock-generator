@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "COPPER_CABLE_FAST",
   "target": {
-    "item": "copper-cable",
+    "item": {
+      "name": "copper-cable",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 4,
@@ -11,11 +14,11 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "belt:1/lane:1#copper-plate",
+      "vertex": "belt:1/lane:1#2",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:1/lane:2#copper-plate",
+      "vertex": "belt:1/lane:2#2",
       "kind": "nothing-drops-on"
     }
   ],
@@ -24,11 +27,11 @@
       "key": "group:1",
       "members": [
         "machine:1",
-        "belt:2/lane:2#copper-cable"
+        "belt:2/lane:2#1"
       ],
       "edges": [
-        "inserter:1/copper-plate",
-        "inserter:2/copper-cable"
+        "inserter:1/1",
+        "inserter:2/1"
       ],
       "window_cycles": [
         {"swings":4,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":240,"denominator":1},"cycles":1,"window_cycle_ticks":240,"kept":true},

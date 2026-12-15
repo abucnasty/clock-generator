@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { itemRef, sameItem } from '../data/item-ref';
 import { loadConfigFromFile } from '../config/loader';
 import { ConfigPaths } from '../config/config-paths';
 import { TestConfigPaths } from '../../tests/configs/paths';
@@ -60,7 +61,7 @@ describe('optional timeline observer', () => {
         const recorded = recordSimulationTimeline(request);
         expect(recorded.end_tick).toBe(request.window_cycle_ticks);
         expect(recorded.events.some(event => event.kind === 'drop' && event.amount > 0 && event.item)).toBe(true);
-        expect(recorded.entities.find(e => e.id === 'machine:1')?.signals.find(s => s.id === 'input:accumulator')?.ticks[0]).toBe(0);
+        expect(recorded.entities.find(e => e.id === 'machine:1')?.signals.find(s => s.id.startsWith("input:") && sameItem(s.item, itemRef("accumulator")))?.ticks[0]).toBe(0);
         expect(recorded.ticks_before_recording).toBeGreaterThan(0);
         expect(JSON.stringify(config)).toBe(before);
         expect(() => recordSimulationTimeline({ ...request, window_cycle_ticks: 0 })).toThrow('cannot be recorded');

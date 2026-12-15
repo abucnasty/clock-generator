@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem, sameItem, type ItemRef } from "../data/item-ref";
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
@@ -147,13 +148,13 @@ const flowsWith = (part: FlowsPart = {}): BuildFlows => ({
     ...part,
 });
 
-const laneOf = (lineFirst: number, lane: 1 | 2, items: string[], source: LaneFlow["source"] = "drops", waiting = false): LaneFlow => ({ line: lineFirst, lane, items, source, waiting, read_at: "whole-line" });
-const onPiece = (piece: number, lane: 1 | 2, items: string[]): PieceLane => ({ piece, lane, items });
+const laneOf = (lineFirst: number, lane: 1 | 2, items: string[], source: LaneFlow["source"] = "drops", waiting = false): LaneFlow => ({ line: lineFirst, lane, items: items.map(name => fixtureItem(name)), source, waiting, read_at: "whole-line" });
+const onPiece = (piece: number, lane: 1 | 2, items: string[]): PieceLane => ({ piece, lane, items: items.map(name => fixtureItem(name)) });
 const question = (lineFirst: number, lane: 1 | 2, candidates: string[]): BuildFlows["questions"][number] => ({
     type: "lane-item",
     key: `lane-item:${lineFirst}:${lane}`,
     subject: { entity_number: lineFirst, lane },
-    candidates,
+    candidates: candidates.map(name => fixtureItem(name)),
 });
 
 const withWorld = (list: WorldEntity[]) => worldOf(list, UNIT_ROWS);
@@ -237,7 +238,7 @@ describe("result targets", () => {
             { entity_number: 3, recipe: "iron-plate-recycling", how: "input" },
             { entity_number: 4, recipe: "iron-plate", how: "input" },
         ],
-        chests: [{ entity_number: 5, items: ["iron-plate"] }],
+        chests: [{ entity_number: 5, items: [{ name: "iron-plate", quality: "normal" }] }],
         recyclers: [
             { entity_number: 1, mirrored: false, target: { kind: "machine", entity_number: 4 }, reason: null },
             { entity_number: 2, mirrored: false, target: { kind: "chest", entity_number: 5 }, reason: null },
@@ -271,9 +272,9 @@ describe("belts", () => {
         const [la, pa] = both(1, [1, 2, 3], "iron-plate", "copper-plate");
         const [lb, pb] = both(11, [11, 12, 13], "iron-plate", "copper-plate");
         const result = idsFor(flowsWith({ lanes: [...lb, ...la], pieces: [...pb, ...pa] }));
-        expect(result.belts.map((b) => [b.id, b.first_line, b.lines, b.signature])).toEqual([
-            [1, 1, [1], "copper-plate|iron-plate#iron-plate|copper-plate"],
-            [2, 11, [11], "copper-plate|iron-plate#iron-plate|copper-plate"],
+        expect(result.belts.map((b) => [b.id, b.first_line, b.lines, b.items, b.lanes.map(lane => lane.ingredient)])).toEqual([
+            [1, 1, [1], [fixtureItem("copper-plate"), fixtureItem("iron-plate")], [fixtureItem("iron-plate"), fixtureItem("copper-plate")]],
+            [2, 11, [11], [fixtureItem("copper-plate"), fixtureItem("iron-plate")], [fixtureItem("iron-plate"), fixtureItem("copper-plate")]],
         ]);
         expect(result.lines.map((l) => [l.line, l.belt])).toEqual([
             [1, 1],
@@ -286,9 +287,9 @@ describe("belts", () => {
         const [la, pa] = both(1, [1, 2, 3], "iron-plate", "copper-plate");
         const [lb, pb] = both(11, [11, 12, 13], "copper-plate", "iron-plate");
         const result = idsFor(flowsWith({ lanes: [...la, ...lb], pieces: [...pa, ...pb] }));
-        expect(result.belts.map((b) => [b.id, b.first_line, b.signature])).toEqual([
-            [1, 1, "copper-plate|iron-plate#iron-plate|copper-plate"],
-            [2, 11, "copper-plate|iron-plate#copper-plate|iron-plate"],
+        expect(result.belts.map((b) => [b.id, b.first_line, b.items, b.lanes.map(lane => lane.ingredient)])).toEqual([
+            [1, 1, [fixtureItem("copper-plate"), fixtureItem("iron-plate")], [fixtureItem("iron-plate"), fixtureItem("copper-plate")]],
+            [2, 11, [fixtureItem("copper-plate"), fixtureItem("iron-plate")], [fixtureItem("copper-plate"), fixtureItem("iron-plate")]],
         ]);
     });
 
@@ -299,7 +300,7 @@ describe("belts", () => {
             pieces: [onPiece(22, 1, ["iron-plate"]), onPiece(23, 2, ["copper-plate"])],
         });
         const result = idsFor(flows, l);
-        expect(result.belts[0]).toMatchObject({ items: ["copper-plate", "iron-plate"], lanes: [{ ingredient: "copper-plate" }, { ingredient: "iron-plate" }], lane_lines: null, signature: "copper-plate|iron-plate#|" });
+        expect(result.belts[0]).toMatchObject({ items: [{ name: "copper-plate", quality: "normal" }, { name: "iron-plate", quality: "normal" }], lanes: [{ ingredient: { name: "copper-plate", quality: "normal" } }, { ingredient: { name: "iron-plate", quality: "normal" } }], lane_lines: null });
         expect(result.differences).toEqual([
             { code: "splitter-or-loader-lane", entity_number: 22, lane: 1 },
             { code: "splitter-or-loader-lane", entity_number: 22, lane: 2 },
@@ -313,7 +314,7 @@ describe("belts", () => {
             pieces: [onPiece(22, 1, ["iron-plate"]), onPiece(24, 2, ["copper-plate"])],
         });
         const result = idsFor(flows, l);
-        expect(result.belts[0]).toMatchObject({ lanes: [{ ingredient: "" }, { ingredient: "copper-plate" }], lane_lines: [1, 2], signature: "copper-plate|iron-plate#|copper-plate" });
+        expect(result.belts[0]).toMatchObject({ lanes: [{ ingredient: null }, { ingredient: { name: "copper-plate", quality: "normal" } }], lane_lines: [1, 2] });
         expect(result.differences).toEqual([{ code: "splitter-or-loader-lane", entity_number: 22, lane: 1 }]);
     });
 
@@ -323,9 +324,9 @@ describe("belts", () => {
             lanes: [laneOf(22, 1, ["iron-plate"]), laneOf(22, 2, ["iron-plate"])],
             pieces: [onPiece(22, 1, ["iron-plate"]), onPiece(23, 2, ["iron-plate"])],
         });
-        expect(idsFor(flows, l).belts[0]).toMatchObject({ lanes: [{ ingredient: "iron-plate" }, { ingredient: "iron-plate" }], lane_lines: null });
+        expect(idsFor(flows, l).belts[0]).toMatchObject({ lanes: [{ ingredient: { name: "iron-plate", quality: "normal" } }, { ingredient: { name: "iron-plate", quality: "normal" } }], lane_lines: null });
         const picked = idsOf(world, [], geometryWith([ends(world, 50, 24, null)], l), flows, IDS_DATA);
-        expect(picked.belts[0]).toMatchObject({ lanes: [{ ingredient: "iron-plate" }, { ingredient: "" }], lane_lines: null });
+        expect(picked.belts[0]).toMatchObject({ lanes: [{ ingredient: { name: "iron-plate", quality: "normal" } }, { ingredient: null }], lane_lines: null });
     });
 
     it("keeps an item that stands at a loader piece and at a belt piece as the lane's item", () => {
@@ -335,27 +336,27 @@ describe("belts", () => {
             pieces: [onPiece(23, 1, ["iron-plate"]), onPiece(24, 1, ["iron-plate"]), onPiece(24, 2, ["iron-plate"])],
         });
         const result = idsFor(flows, l);
-        expect(result.belts[0]).toMatchObject({ lanes: [{ ingredient: "iron-plate" }, { ingredient: "iron-plate" }], lane_lines: [1, 2] });
+        expect(result.belts[0]).toMatchObject({ lanes: [{ ingredient: { name: "iron-plate", quality: "normal" } }, { ingredient: { name: "iron-plate", quality: "normal" } }], lane_lines: [1, 2] });
         expect(result.differences).toEqual([]);
     });
 
     it("keeps an answered lane value that no piece shows as the lane's item", () => {
         const flows = flowsWith({ lanes: [laneOf(1, 1, ["iron-plate"], "answered"), laneOf(1, 2, [], "other-lane")] });
         const result = idsFor(flows);
-        expect(result.belts[0]).toMatchObject({ items: ["iron-plate"], lanes: [{ ingredient: "iron-plate" }, { ingredient: "" }], lane_lines: [1, 2], signature: "iron-plate#iron-plate|" });
+        expect(result.belts[0]).toMatchObject({ items: [{ name: "iron-plate", quality: "normal" }], lanes: [{ ingredient: { name: "iron-plate", quality: "normal" } }, { ingredient: null }], lane_lines: [1, 2] });
     });
 
     it("numbers a line that only the takers' items name, with no item on any piece", () => {
         const flows = flowsWith({ lanes: [laneOf(1, 1, ["iron-plate"], "takers"), laneOf(1, 2, ["iron-plate"], "takers")] });
         const result = idsFor(flows);
-        expect(result.belts[0]).toMatchObject({ items: ["iron-plate"], lane_lines: [1, 2] });
+        expect(result.belts[0]).toMatchObject({ items: [{ name: "iron-plate", quality: "normal" }], lane_lines: [1, 2] });
     });
 
     it("lists an item on physical lane 2 alone as config lane 2 beside an empty lane 1, and both lanes, with lane lines [1, 2]", () => {
         const one = idsFor(flowsWith({ lanes: [laneOf(1, 1, [], "other-lane"), laneOf(1, 2, ["iron-plate"])], pieces: [onPiece(2, 2, ["iron-plate"])] }));
-        expect(one.belts[0]).toMatchObject({ lanes: [{ ingredient: "" }, { ingredient: "iron-plate" }], lane_lines: [1, 2], signature: "iron-plate#|iron-plate" });
+        expect(one.belts[0]).toMatchObject({ lanes: [{ ingredient: null }, { ingredient: { name: "iron-plate", quality: "normal" } }], lane_lines: [1, 2] });
         const two = idsFor(flowsWith({ lanes: [laneOf(1, 1, ["iron-plate"]), laneOf(1, 2, ["copper-plate"])], pieces: [onPiece(2, 1, ["iron-plate"]), onPiece(2, 2, ["copper-plate"])] }));
-        expect(two.belts[0]).toMatchObject({ lanes: [{ ingredient: "iron-plate" }, { ingredient: "copper-plate" }], lane_lines: [1, 2] });
+        expect(two.belts[0]).toMatchObject({ lanes: [{ ingredient: { name: "iron-plate", quality: "normal" } }, { ingredient: { name: "copper-plate", quality: "normal" } }], lane_lines: [1, 2] });
     });
 
     it("gives a line with no item none, and a line the flows give no value none", () => {
@@ -374,7 +375,7 @@ describe("belts", () => {
         const w = withWorld([...rowOf(1, 0), ...rowOf(11, 2), spot(50, "steel-chest", 20.5, 20.5), spot(40, "stack-inserter", 20.5, 22.5), spot(41, "stack-inserter", 20.5, 24.5)]);
         const geometry = geometryWith([ends(w, 40, 50, 1), ends(w, 41, 50, 11)], [line(1, [1, 2, 3]), line(11, [11, 12, 13])]);
         const openFlows = flowsWith({
-            chests: [{ entity_number: 50, items: ["iron-plate"] }],
+            chests: [{ entity_number: 50, items: [{ name: "iron-plate", quality: "normal" }] }],
             lanes: [laneOf(1, 1, ["a-item", "b-item"]), laneOf(1, 2, ["b-item"]), laneOf(11, 1, ["copper-plate"]), laneOf(11, 2, ["copper-plate"])],
             pieces: [onPiece(11, 1, ["copper-plate"]), onPiece(11, 2, ["copper-plate"])],
             questions: [question(1, 1, ["a-item", "b-item"])],
@@ -389,7 +390,7 @@ describe("belts", () => {
             [],
             geometry,
             flowsWith({
-                chests: [{ entity_number: 50, items: ["iron-plate"] }],
+                chests: [{ entity_number: 50, items: [{ name: "iron-plate", quality: "normal" }] }],
                 lanes: [laneOf(1, 1, ["a-item"], "answered"), laneOf(1, 2, ["b-item"]), laneOf(11, 1, ["copper-plate"]), laneOf(11, 2, ["copper-plate"])],
                 pieces: [onPiece(1, 1, ["a-item"]), onPiece(1, 2, ["b-item"]), onPiece(11, 1, ["copper-plate"]), onPiece(11, 2, ["copper-plate"])],
             }),
@@ -427,10 +428,10 @@ describe("chests", () => {
     ]);
     const flows = flowsWith({
         chests: [
-            { entity_number: 7, items: ["iron-plate"] },
-            { entity_number: 8, items: ["iron-plate"] },
-            { entity_number: 9, items: ["copper-plate"] },
-            { entity_number: 10, items: ["copper-plate", "iron-plate"] },
+            { entity_number: 7, items: [{ name: "iron-plate", quality: "normal" }] },
+            { entity_number: 8, items: [{ name: "iron-plate", quality: "normal" }] },
+            { entity_number: 9, items: [{ name: "copper-plate", quality: "normal" }] },
+            { entity_number: 10, items: [{ name: "copper-plate", quality: "normal" }, { name: "iron-plate", quality: "normal" }] },
         ],
     });
     const ids = idsOf(world, [], geometryWith([]), flows, IDS_DATA);
@@ -480,12 +481,12 @@ describe("drills", () => {
         entity_number: n,
         name: "big-mining-drill",
         target: { kind, entity_number: target },
-        candidates: ["iron-ore"],
-        ore: ore === null ? null : { item: ore, steps: ["setpoint" as const] },
+        candidates: [fixtureItem("iron-ore")],
+        ore: ore === null ? null : { item: fixtureItem(ore), steps: ["setpoint" as const] },
     });
     const flows = flowsWith({
-        machines: [{ entity_number: 10, recipe: "iron-plate", how: "ore", via: "iron-ore" }],
-        chests: [{ entity_number: 13, items: ["iron-ore"] }],
+        machines: [{ entity_number: 10, recipe: "iron-plate", how: "ore", via: { name: "iron-ore", quality: "normal" } }],
+        chests: [{ entity_number: 13, items: [{ name: "iron-ore", quality: "normal" }] }],
         drills: [drill(5, 13, "chest", "iron-ore"), drill(4, 12, "chest", "iron-ore"), drill(3, 11, "machine", "iron-ore"), drill(2, 10, "machine", null), drill(1, 10, "machine", "iron-ore")],
     });
     const ids = idsOf(world, [], geometryWith([]), flows, IDS_DATA);
@@ -522,7 +523,7 @@ describe("inserters", () => {
         { n: 2, name: "assembling-machine-2", recipe: "copper-cable" },
     ]);
     const flows = flowsWith({
-        chests: [{ entity_number: 7, items: ["iron-plate"] }],
+        chests: [{ entity_number: 7, items: [{ name: "iron-plate", quality: "normal" }] }],
         lanes: [laneOf(6, 1, ["iron-plate"]), laneOf(6, 2, ["iron-plate"])],
         pieces: [onPiece(6, 1, ["iron-plate"]), onPiece(6, 2, ["iron-plate"])],
     });
@@ -620,10 +621,10 @@ describe("purity and malformed input", () => {
     const geometry = geometryWith([ends(world, 7, 1, 2), ends(world, 8, 2, 4)], [line(4, [4, 5]), line(6, [6])]);
     const flows = flowsWith({
         machines: [{ entity_number: 2, recipe: "iron-plate", how: "input" }],
-        chests: [{ entity_number: 3, items: ["iron-plate"] }],
+        chests: [{ entity_number: 3, items: [{ name: "iron-plate", quality: "normal" }] }],
         lanes: [laneOf(4, 1, ["iron-plate"]), laneOf(4, 2, ["iron-plate"]), laneOf(6, 1, ["iron-plate"]), laneOf(6, 2, ["iron-plate"])],
         pieces: [onPiece(4, 1, ["iron-plate"]), onPiece(4, 2, ["iron-plate"]), onPiece(6, 1, ["iron-plate"]), onPiece(6, 2, ["iron-plate"])],
-        drills: [{ entity_number: 9, name: "big-mining-drill", target: { kind: "chest", entity_number: 3 }, candidates: [], ore: { item: "iron-ore", steps: ["answered"] } }],
+        drills: [{ entity_number: 9, name: "big-mining-drill", target: { kind: "chest", entity_number: 3 }, candidates: [], ore: { item: { name: "iron-ore", quality: "normal" }, steps: ["answered"] } }],
     });
     const reference = idsOf(world, entities, geometry, flows, IDS_DATA);
 
@@ -700,12 +701,15 @@ describe("purity and malformed input", () => {
 type ReadEnd = { type: string; id: number };
 type ReadFile = {
     machines?: { id: number; prototype?: string; position?: { x: number; y: number }; result_target?: ReadEnd }[];
-    belts?: { id: number; lanes?: { ingredient?: string }[] }[];
+    belts?: { id: number; lanes?: { ingredient?: string | ItemRef | null }[] }[];
     chests?: { id: number; type: string; prototype?: string; position?: { x: number; y: number } }[];
-    drills?: { configs?: { id: number; type: string; mined_item_name?: string; position?: { x: number; y: number }; target?: ReadEnd }[] };
+    drills?: { configs?: { id: number; type: string; mined_item_name?: string | ItemRef; position?: { x: number; y: number }; target?: ReadEnd }[] };
     inserters?: { prototype?: string; position?: { x: number; y: number }; direction?: number; source: ReadEnd; sink: ReadEnd }[];
-    setpoint?: { item?: string };
+    setpoint?: { item?: ItemRef };
 };
+
+const recordedItem = (item: string | ItemRef | null | undefined): ItemRef | undefined =>
+    typeof item === "string" ? item ? fixtureItem(item) : undefined : item ?? undefined;
 
 /** The drills of a read: a read with none holds an empty record where the list would be */
 const drillsOf = (file: ReadFile) => (Array.isArray(file.drills?.configs) ? file.drills!.configs : []);
@@ -789,14 +793,14 @@ function pipelineOf(entities: BlueprintEntityRead[], inputs: FlowsInputs): Pipel
     return { entities, world, geometry, flows, ids: idsOf(world, entities, geometry, flows, IDS_DATA) };
 }
 
-type Answered = { answers: Record<string, string>; fromRead: string[]; unanswered: string[]; frameNotes: string[] };
+type Answered = { answers: Record<string, ItemRef>; fromRead: string[]; unanswered: string[]; frameNotes: string[] };
 
 /**
  * The answers that the read gives to the questions of the flows, asked again after each round: a drill's ore from the read
  * drill that the frame places on it, a lane's item from the read belt that a paired read inserter names at its end on the line.
  */
-function answersFrom(entities: BlueprintEntityRead[], file: ReadFile, frames: Frame[], setpoint: string | undefined): Answered & { pipeline: Pipeline } {
-    const answers: Record<string, string> = {};
+function answersFrom(entities: BlueprintEntityRead[], file: ReadFile, frames: Frame[], setpoint: ItemRef | undefined): Answered & { pipeline: Pipeline } {
+    const answers: Record<string, ItemRef> = {};
     const fromRead: string[] = [];
     const unanswered = new Set<string>();
     const frameNotes: string[] = [];
@@ -807,12 +811,12 @@ function answersFrom(entities: BlueprintEntityRead[], file: ReadFile, frames: Fr
         if (fresh.length === 0) return { answers, fromRead, unanswered: [...unanswered], frameNotes, pipeline };
         let added = 0;
         for (const q of fresh) {
-            let value: string | undefined;
+            let value: ItemRef | undefined;
             for (const [k, frame] of frames.entries()) {
                 const hit = (list: string, number: number) => readsList.find((r) => r.list === list && entityUnderRead(entities, frame, r)?.entity_number === number);
                 if (q.type === "drill-ore") {
                     const r = hit("drills", q.subject.entity_number);
-                    value = r === undefined ? undefined : drillsOf(file)[r.index]?.mined_item_name;
+                    value = r === undefined ? undefined : recordedItem(drillsOf(file)[r.index]?.mined_item_name);
                 } else {
                     const lineOfQuestion = pipeline.geometry.lines.find((l) => l.first === q.subject.entity_number);
                     for (const end of [...pipeline.geometry.ends].sort((a, b) => a.inserter - b.inserter)) {
@@ -822,7 +826,7 @@ function answersFrom(entities: BlueprintEntityRead[], file: ReadFile, frames: Fr
                             const r = hit("inserters", end.inserter);
                             const readEnd = r === undefined ? undefined : file.inserters?.[r.index][side];
                             const belt = readEnd?.type === "belt" ? file.belts?.find((b) => b.id === readEnd.id) : undefined;
-                            if (belt?.lanes?.length === 2) value = belt.lanes[(q.subject.lane as number) - 1].ingredient;
+                            if (belt?.lanes?.length === 2) value = recordedItem(belt.lanes[(q.subject.lane as number) - 1].ingredient);
                         }
                     }
                 }
@@ -947,15 +951,15 @@ function checkUnder(entities: BlueprintEntityRead[], file: ReadFile, frame: Fram
     if (new Set(beltMap.values()).size !== beltMap.size) problems.push("the belt map is not one to one");
     let lanesEqual = 0;
     for (const [readBelt, importBelt] of beltMap) {
-        const r = file.belts?.find((b) => b.id === readBelt)?.lanes?.map((l) => l.ingredient ?? "") ?? [];
+        const r = file.belts?.find((b) => b.id === readBelt)?.lanes?.map(lane => recordedItem(lane.ingredient) ?? null) ?? [];
         const i = ids.belts.find((b) => b.id === importBelt)?.lanes.map((l) => l.ingredient) ?? [];
-        if (JSON.stringify(r) === JSON.stringify(i)) lanesEqual += 1;
-        else problems.push(`belt ${readBelt}: lanes ${JSON.stringify(r)} against ${JSON.stringify(i)}`);
+        if (r.length === i.length && r.every((item, lane) => sameItem(item, i[lane]))) lanesEqual += 1;
+        else problems.push(`belt ${readBelt}: lanes ${JSON.stringify(r.map(item => item?.name ?? ""))} against ${JSON.stringify(i.map(item => item?.name ?? ""))}`);
     }
     return { problems, counts, beltPairs: beltMap.size, ends, beltLanesEqual: { equal: lanesEqual, total: beltMap.size } };
 }
 
-type BuildRun = { name: string; entities: BlueprintEntityRead[]; file: ReadFile; frames: Frame[]; answered: Answered; pipeline: Pipeline; check: Check; tied: { frame: Frame; problems: string[]; answers: Record<string, string>; unanswered: string[]; check: Check }[] };
+type BuildRun = { name: string; entities: BlueprintEntityRead[]; file: ReadFile; frames: Frame[]; answered: Answered; pipeline: Pipeline; check: Check; tied: { frame: Frame; problems: string[]; answers: Record<string, ItemRef>; unanswered: string[]; check: Check }[] };
 
 function runBuild(build: (typeof BUILDS)[number]): BuildRun {
     const entities = decoded(path.join(SAMPLES, build.stem + ".scaffold"));
@@ -1031,7 +1035,7 @@ describe("the ids of the 7 sample builds under their frame", () => {
 
     it("takes from the read the ore of iron's drill, and asks nothing of the others: logistic 240's row lanes hold one item each past the splitters", () => {
         const answers = (name: string) => RUNS.find((r) => r.name === name)!.answered.answers;
-        expect(answers("iron")).toEqual({ "drill-ore:1": "iron-ore" });
+        expect(answers("iron")).toEqual({ "drill-ore:1": { name: "iron-ore", quality: "normal" } });
         for (const name of ["lithium", "steel", "logistic-240", "stone-brick-120", "electromagnetic-240", "productivity-module-80"]) expect(answers(name), name).toEqual({});
     });
 });

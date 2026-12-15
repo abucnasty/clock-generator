@@ -1,3 +1,5 @@
+import { sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 /**
  * The structural refusals of the feasibility pass (P3 design 3.3), each a condition over the facts and the graph:
  * - S1, a result with no way out: a machine result with a positive yield that does not spoil, whose every way out ends
@@ -14,7 +16,6 @@ import { FeasibilityIssue } from "../../config/errors";
 import type { InserterEdge } from "../../data-types/planner-facts";
 import type { GraphEdge } from "../../data-types/planner-graph";
 import { BuildView, DemandResult, nodeKeyOf } from "./demand";
-import { textWords } from "../entity-name";
 
 /** The number of an entity key, "inserter:6" -> 6 */
 export const numberOf = (key: string): number => Number(key.split("/")[0].split(":")[1]);
@@ -22,7 +23,7 @@ export const numberOf = (key: string): number => Number(key.split("/")[0].split(
 /** A machine result that cannot leave it for good */
 export interface TrappedResult {
     readonly machine: string;
-    readonly item: string;
+    readonly item: ItemRef;
     /** The port it is first dropped into, or null where nothing takes it out of the machine at all */
     readonly port: string | null;
     /** The edges that carry it into that port */
@@ -47,14 +48,14 @@ export function leaks(view: BuildView, edge: GraphEdge, seen: Set<string>): bool
     if (!edge.to.includes("#")) return true;
     if (seen.has(edge.to)) return false;
     seen.add(edge.to);
-    return (view.out_of.get(edge.to) ?? []).some(out => out.item === edge.item && leaks(view, out, seen));
+    return (view.out_of.get(edge.to) ?? []).some(out => sameItem(out.item, edge.item) && leaks(view, out, seen));
 }
 
 /**
  * Where a trapped item goes from the port it is first dropped into: the edges that move it on and the ports it stops in.
  * Every edge reached here drops into a port (none leaks), so the walk stays among ports.
  */
-function trailOf(view: BuildView, item: string, first: string): { moves: GraphEdge[]; ends: string[]; loop: boolean } {
+function trailOf(view: BuildView, item: ItemRef, first: string): { moves: GraphEdge[]; ends: string[]; loop: boolean } {
     const seen = new Set<string>();
     const moves: GraphEdge[] = [];
     const ends: string[] = [];
@@ -63,7 +64,7 @@ function trailOf(view: BuildView, item: string, first: string): { moves: GraphEd
         const port = queue.shift()!;
         if (seen.has(port)) continue;
         seen.add(port);
-        const out = (view.out_of.get(port) ?? []).filter(edge => edge.item === item);
+        const out = (view.out_of.get(port) ?? []).filter(edge => sameItem(edge.item, item));
         if (out.length === 0 && port !== first) ends.push(port);
         for (const edge of out) {
             moves.push(edge);
@@ -83,9 +84,9 @@ export function trappedResultsOf(view: BuildView): TrappedResult[] {
     for (const node of view.facts.nodes) {
         if (node.kind !== "machine") continue;
         for (const item of view.group_of.get(node.key)!.yields.keys()) {
-            if (node.spoilage.items.some(it => it.item === item)
-                || node.yield.results.some(result => result.item === item && result.product_kind === "fluid")) continue;
-            const out = (view.out_of.get(node.key) ?? []).filter(edge => edge.item === item);
+            if (node.spoilage.items.some(it => sameItem(it.item, item))
+                || node.yield.results.some(result => sameItem(result.item, item) && result.product_kind === "fluid")) continue;
+            const out = (view.out_of.get(node.key) ?? []).filter(edge => sameItem(edge.item, item));
             if (out.some(edge => leaks(view, edge, new Set()))) continue;
             const port = out.find(edge => edge.to.includes("#"))?.to ?? null;
             const trail = port === null ? { moves: [], ends: [], loop: false } : trailOf(view, item, port);
@@ -113,7 +114,7 @@ export function trappedResultIssue(view: BuildView, trap: TrappedResult, others:
         terms: {
             rule: "S1",
             machine: numberOf(trap.machine),
-            item: textWords().item(trap.item),
+            item: trap.item,
             into: trap.port === null ? null : {
                 container: numberOf(nodeKeyOf(trap.port)),
                 input_slots: trap.edges.some(edge => edge.lands_in === "input-slots"),
@@ -142,18 +143,18 @@ export function sharedHandIssues(demand: DemandResult): FeasibilityIssue[] {
         const takers = view.facts.edges.filter((edge): edge is InserterEdge => edge.via === "inserter" && edge.from === target);
         for (const inserter of [...new Set(takers.map(edge => edge.entity))]) {
             const own = takers.filter(edge => edge.entity === inserter);
-            const taken = results.filter(item => own.some(edge => edge.item === item));
+            const taken = results.filter(item => own.some(edge => sameItem(edge.item, item)));
             if (taken.length < 2 || !own[0].hand.full_hand.at_placing_source) continue;
             issues.push({
                 rule: "S2",
                 nodes: [node.key, target],
-                edges: own.filter(edge => taken.includes(edge.item)).map(edge => edge.key),
+                edges: own.filter(edge => taken.some(entry => sameItem(entry, edge.item))).map(edge => edge.key),
                 need: null,
                 capacity: null,
                 terms: {
                     rule: "S2",
                     inserter: numberOf(inserter),
-                    items: taken.map(item => textWords().item(item)),
+                    items: taken,
                     target: { type: view.node.get(target)?.kind === "machine" ? "machine" : "chest", number: numberOf(target) },
                 },
             });
@@ -176,7 +177,7 @@ export function loopTrapIssues(demand: DemandResult): FeasibilityIssue[] {
                 rule: "S3",
                 producer: trap.groups[0].kind,
                 ids: members.map(member => numberOf(member.key)),
-                rows: trap.rows.map(row => ({ item: textWords().item(row.item), gives: row.gives.toDecimal(), takes: row.takes.toDecimal() })),
+                rows: trap.rows.map(row => ({ item: row.item, gives: row.gives.toDecimal(), takes: row.takes.toDecimal() })),
             },
         };
     });

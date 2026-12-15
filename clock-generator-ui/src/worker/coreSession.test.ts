@@ -45,7 +45,7 @@ it('counts all planned output loss trials when the first stop fails', () => {
         ...fractionalLoss.options,
         disturbance_trial: {
             ...fractionalLoss.options.disturbance_trial,
-            loss: {kind: 'output', item: 'iron-gear-wheel'},
+            loss: { kind: 'output', item: { name: 'iron-gear-wheel', quality: 'normal' } },
             places: Array(65_536).fill(0.25),
             shares: Array(65_536).fill(0.5),
         },

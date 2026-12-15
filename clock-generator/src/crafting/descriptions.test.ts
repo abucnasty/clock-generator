@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import Fraction, { fraction } from "../data-types/fraction";
 import { OpenRange } from "../data-types";
+import { ItemSet, itemRef } from "../data/item-ref";
 import { fitPlayerDescription, MAX_PLAYER_DESCRIPTION_BYTES, SignalId, wasCut } from "../blueprints/components";
 import { EntityId, ReadableEntityRegistry } from "../entities";
 import { chestDrillDescriptionLines, clockDescriptionLines, deciderWindows, plannedDescriptionLines, shownWindowCycleTicks, turnLine, unplannedDescriptionLines } from "./descriptions";
@@ -32,8 +33,8 @@ describe("the description of an enabling combinator", () => {
         inserter(7, EntityId.forMachine(4), EntityId.forChest(3)),
         inserter(8, EntityId.forChest(3), EntityId.forMachine(4)),
         { entity_id: EntityId.forDrill(1), meta: { type: "big-mining-drill" }, sink_id: EntityId.forMachine(1) },
-        { entity_id: EntityId.forDrill(2), meta: { type: "big-mining-drill" }, sink_id: wagon, item: { name: "iron-ore" } },
-        { entity_id: EntityId.forDrill(3), meta: { type: "big-mining-drill" }, sink_id: chest, item: { name: "iron-ore" } },
+        { entity_id: EntityId.forDrill(2), meta: { type: "big-mining-drill" }, sink_id: wagon, item: { name: itemRef("iron-ore") } },
+        { entity_id: EntityId.forDrill(3), meta: { type: "big-mining-drill" }, sink_id: chest, item: { name: itemRef("iron-ore") } },
     ];
     const registry = {
         getEntityById: (id: EntityId) => entities.find(entity => entity.entity_id.id === id.id) ?? null,
@@ -42,7 +43,7 @@ describe("the description of an enabling combinator", () => {
     const two_windows = deciderWindows([OpenRange.from(26, 38), OpenRange.from(71, 83)], values);
     /** `swings` is the count of every entity, or one count for each */
     const planned = (ids: EntityId[], swings: Fraction | Fraction[] = fraction(2), windows = two_windows) =>
-        plannedDescriptionLines(ids, registry, ["jelly"], ids.map((entity_id, index) => ({ entity_id, swings: Array.isArray(swings) ? swings[index] : swings })), windows, "144");
+        plannedDescriptionLines(ids, registry, [{ name: "jelly", quality: "normal" }], ids.map((entity_id, index) => ({ entity_id, swings: Array.isArray(swings) ? swings[index] : swings })), windows, "144");
 
     it("keeps the summary and purpose of a 48-inserter group in Factorio's 500 bytes", () => {
         const ids = Array.from({ length: 48 }, (_, index) => EntityId.forInserter(1000 + index));
@@ -50,7 +51,7 @@ describe("the description of an enabling combinator", () => {
         const large_registry = {
             getEntityById: (id: EntityId) => [...entities, ...group].find(entity => entity.entity_id.id === id.id) ?? null,
         } as unknown as ReadableEntityRegistry;
-        const description = fitPlayerDescription(plannedDescriptionLines(ids, large_registry, ["jelly"],
+        const description = fitPlayerDescription(plannedDescriptionLines(ids, large_registry, [itemRef("jelly")],
             ids.map((entity_id, index) => ({ entity_id, swings: fraction(index % 2 + 2) })),
             two_windows, "144", turnLine(2, 676, [OpenRange.from(27, 39)], "144"), "B"));
         expect(new TextEncoder().encode(description).length).toBeLessThanOrEqual(MAX_PLAYER_DESCRIPTION_BYTES);
@@ -75,11 +76,11 @@ describe("the description of an enabling combinator", () => {
             { entity_id: second_belt, prototype: "turbo-transport-belt" },
             ...ids.map((id, index) => ({
                 ...inserter(id.number, index < 2 ? belt : index < 4 ? second_belt : machines[index].entity_id, machines[index % 4].entity_id),
-                filtered_items: new Set(index < 4 ? ["advanced-circuit", "sulfur"] : ["engine-unit"]),
+                filtered_items: new ItemSet((index < 4 ? ["advanced-circuit", "sulfur"] : ["engine-unit"]).map(name => itemRef(name))),
             })),
         ];
         const chemical = { getEntityById: (id: EntityId) => parts.find(entity => entity.entity_id.id === id.id) ?? null } as unknown as ReadableEntityRegistry;
-        const description = fitPlayerDescription(plannedDescriptionLines(ids, chemical, ["advanced-circuit", "sulfur", "engine-unit"],
+        const description = fitPlayerDescription(plannedDescriptionLines(ids, chemical, ["advanced-circuit", "sulfur", "engine-unit"].map(name => itemRef(name)),
             ids.map((entity_id, index) => ({ entity_id, swings: fraction(index < 4 ? 4 : 2) })),
             deciderWindows([OpenRange.from(50, 58)], values), "352", undefined, "B"));
         expect(description).toContain("8 inserters · Belt 1 and Belt 2 → machines · machines → machines (B)");
@@ -96,7 +97,7 @@ describe("the description of an enabling combinator", () => {
         const turbo = { entity_id: EntityId.forBelt(4), prototype: "turbo-transport-belt" };
         const express = { entity_id: EntityId.forBelt(1), prototype: "express-transport-belt" };
         const carrying = (ids: number[], source: EntityId, sink: EntityId, ...items: string[]) =>
-            ids.map(id => ({ ...inserter(id, source, sink), filtered_items: new Set(items) }));
+            ids.map(id => ({ ...inserter(id, source, sink), filtered_items: new ItemSet(items.map(name => itemRef(name))) }));
         const group = [
             ...carrying([1, 4, 11, 13, 18, 19], assembler.entity_id, turbo.entity_id, "utility-science-pack"),
             ...carrying([2, 3, 10, 12, 20, 21], turbo.entity_id, assembler.entity_id, "flying-robot-frame", "processing-unit"),
@@ -106,7 +107,7 @@ describe("the description of an enabling combinator", () => {
         const parts = [assembler, cryogenic, chemical, turbo, express, ...group];
         const build = { getEntityById: (id: EntityId) => parts.find(entity => entity.entity_id.id === id.id) ?? null } as unknown as ReadableEntityRegistry;
         const ids = group.map(entity => entity.entity_id);
-        const lines = plannedDescriptionLines(ids, build, ["utility-science-pack", "flying-robot-frame", "processing-unit", "coal", "plastic-bar"],
+        const lines = plannedDescriptionLines(ids, build, ["utility-science-pack", "flying-robot-frame", "processing-unit", "coal", "plastic-bar"].map(name => itemRef(name)),
             ids.map(entity_id => ({ entity_id, swings: entity_id.number === 7 ? fraction(45, 16) : fraction(12) })),
             deciderWindows([OpenRange.from(0, 323)], values), "324", undefined, "A");
         const description = fitPlayerDescription(lines);
@@ -126,10 +127,10 @@ describe("the description of an enabling combinator", () => {
             "electromagnetic-science-pack", "superconducting-magnet", "low-density-structure", "carbon-fiber", "holmium-plate",
             "tungsten-carbide", "fusion-power-cell", "advanced-circuit", "engine-unit", "utility-science-pack"];
         const group = ids.map(id => id.number === 8
-            ? { ...inserter(id.number, wagon, belt), filtered_items: new Set(long_items) }
+            ? { ...inserter(id.number, wagon, belt), filtered_items: new ItemSet(long_items.map(name => itemRef(name))) }
             : inserter(id.number, belt, EntityId.forMachine(1)));
         const build = { getEntityById: (id: EntityId) => group.find(entity => entity.entity_id.id === id.id) ?? registry.getEntityById(id) } as unknown as ReadableEntityRegistry;
-        const lines = plannedDescriptionLines(ids, build, ["jelly"],
+        const lines = plannedDescriptionLines(ids, build, [itemRef("jelly")],
             ids.map(entity_id => ({ entity_id, swings: fraction(entity_id.number < 5 ? 2 : 3) })),
             two_windows, "144");
         const description = fitPlayerDescription(lines);
@@ -146,15 +147,15 @@ describe("the description of an enabling combinator", () => {
             { entity_id: silo, chest_type: "rocket-silo" },
             { entity_id: rail, chest_type: "cargo-wagon" },
             ...ids.map((entity_id, index) => mode === "drills"
-                ? { entity_id, meta: { type: "big-mining-drill" }, sink_id: silo, item: { name: "tungsten-ore" } }
+                ? { entity_id, meta: { type: "big-mining-drill" }, sink_id: silo, item: { name: itemRef("tungsten-ore") } }
                 : inserter(entity_id.number, index % 2 === 0 ? rail : silo, index % 2 === 0 ? silo : rail)),
         ];
         const build = { getEntityById: (id: EntityId) => parts.find(entity => entity.entity_id.id === id.id) ?? null } as unknown as ReadableEntityRegistry;
         const turn = turnLine(675, 676, [OpenRange.from(123456, 345678), OpenRange.from(1, 12345)], "9999.5");
         const windows = deciderWindows([OpenRange.from(123456, 345678)], values,
             { modulus: 99999, signal: SignalId.virtual("signal-Z") }, 16);
-        const items = ["electromagnetic-science-pack/legendary", "promethium-science-pack/epic", "quantum-processor/rare",
-            "advanced-circuit/legendary", "superconducting-magnet/legendary"];
+        const items = [itemRef("electromagnetic-science-pack", "legendary"), itemRef("promethium-science-pack", "epic"),
+            itemRef("quantum-processor", "rare"), itemRef("advanced-circuit", "legendary"), itemRef("superconducting-magnet", "legendary")];
         const moves = ids.map((entity_id, index) => ({ entity_id, swings: fraction(index % 4 + 2) }));
         const lines = mode === "planned" ? plannedDescriptionLines(ids, build, items, moves, windows, "9999.5", turn, "YZ")
             : mode === "drills" ? chestDrillDescriptionLines(ids, build, items, windows, "9999.5", turn, "YZ")
@@ -224,13 +225,13 @@ describe("the description of an enabling combinator", () => {
     });
 
     it("gives each inserter the items it moves itself, not those of the whole combinator", () => {
-        const carrying = (id: number, source: EntityId, sink: EntityId, ...items: string[]) => ({ ...inserter(id, source, sink), filtered_items: new Set(items) });
+        const carrying = (id: number, source: EntityId, sink: EntityId, ...items: string[]) => ({ ...inserter(id, source, sink), filtered_items: new ItemSet(items.map(name => itemRef(name))) });
         const own = {
             getEntityById: (id: EntityId) => [
                 ...entities, carrying(9, belt, EntityId.forMachine(2), "plastic-bar"), carrying(10, belt, EntityId.forMachine(2), "copper-cable", "iron-plate"),
             ].find(entity => entity.entity_id.id === id.id) ?? null,
         } as unknown as ReadableEntityRegistry;
-        const lines = plannedDescriptionLines([EntityId.forInserter(9), EntityId.forInserter(10)], own, ["plastic-bar", "copper-cable", "iron-plate"],
+        const lines = plannedDescriptionLines([EntityId.forInserter(9), EntityId.forInserter(10)], own, [{ name: "plastic-bar", quality: "normal" }, { name: "copper-cable", quality: "normal" }, { name: "iron-plate", quality: "normal" }],
             [9, 10].map(id => ({ entity_id: EntityId.forInserter(id), swings: fraction(2) })), two_windows, "144");
         expect(lines.slice(0, 3)).toEqual([
             "2 inserters [item=plastic-bar] [item=copper-cable] [item=iron-plate] (9, 10)",
@@ -240,7 +241,7 @@ describe("the description of an enabling combinator", () => {
     });
 
     it("joins the inserters that share both ends, with all their items, when a line for each would not fit in the 500 bytes Factorio keeps", () => {
-        const carrying = (id: number, source: EntityId, sink: EntityId, ...items: string[]) => ({ ...inserter(id, source, sink), filtered_items: new Set(items) });
+        const carrying = (id: number, source: EntityId, sink: EntityId, ...items: string[]) => ({ ...inserter(id, source, sink), filtered_items: new ItemSet(items.map(name => itemRef(name))) });
         const foundry = { entity_id: EntityId.forMachine(11), metadata: { recipe: { name: "casting-iron" }, prototype: "foundry" } };
         const plant = { entity_id: EntityId.forMachine(12), metadata: { recipe: { name: "electronic-circuit" }, prototype: "electromagnetic-plant" } };
         const cryo = { entity_id: EntityId.forMachine(13), metadata: { recipe: { name: "plastic-bar" }, prototype: "cryogenic-plant" } };
@@ -253,7 +254,7 @@ describe("the description of an enabling combinator", () => {
             ].find(entity => entity.entity_id.id === id.id) ?? null,
         } as unknown as ReadableEntityRegistry;
         const ids = [3, 4, 11, 12].map(id => EntityId.forInserter(id));
-        const lines = plannedDescriptionLines(ids, crowded, ["copper-cable", "plastic-bar", "iron-plate"],
+        const lines = plannedDescriptionLines(ids, crowded, [{ name: "copper-cable", quality: "normal" }, { name: "plastic-bar", quality: "normal" }, { name: "iron-plate", quality: "normal" }],
             ids.map(entity_id => ({ entity_id, swings: fraction(1) })), deciderWindows([OpenRange.from(0, 11)], values), "72");
         expect(lines).toEqual([
             "4 inserters [item=copper-cable] [item=plastic-bar] [item=iron-plate] (3, 4, 11, 12)",
@@ -264,7 +265,7 @@ describe("the description of an enabling combinator", () => {
         ]);
         expect(new TextEncoder().encode(lines.join("\n")).length).toBeLessThanOrEqual(500);
         // the counts of each inserter make the line of counts long: the lines start at the numbers, and then the header has no items
-        const counted = plannedDescriptionLines(ids, crowded, ["copper-cable", "plastic-bar", "iron-plate"],
+        const counted = plannedDescriptionLines(ids, crowded, [{ name: "copper-cable", quality: "normal" }, { name: "plastic-bar", quality: "normal" }, { name: "iron-plate", quality: "normal" }],
             ids.map((entity_id, index) => ({ entity_id, swings: fraction(index + 1, 7) })), deciderWindows([OpenRange.from(0, 11), OpenRange.from(30, 41)], values), "72");
         expect(new TextEncoder().encode(counted.join("\n")).length).toBeLessThanOrEqual(500);
         expect(counted.some(line => line.endsWith("..."))).toBe(false);
@@ -276,12 +277,12 @@ describe("the description of an enabling combinator", () => {
         ]);
         // short enough in full: one line for each item
         const two = [3, 4].map(id => EntityId.forInserter(id));
-        expect(plannedDescriptionLines(two, crowded, ["copper-cable", "plastic-bar"], two.map(entity_id => ({ entity_id, swings: fraction(1) })),
+        expect(plannedDescriptionLines(two, crowded, [{ name: "copper-cable", quality: "normal" }, { name: "plastic-bar", quality: "normal" }], two.map(entity_id => ({ entity_id, swings: fraction(1) })),
             deciderWindows([OpenRange.from(0, 11)], values), "72")).toHaveLength(4);
     });
 
     it("puts the turn line after the counts, below the lines of the inserters", () => {
-        const lines = plannedDescriptionLines([EntityId.forInserter(3), EntityId.forInserter(1)], registry, ["jelly"],
+        const lines = plannedDescriptionLines([EntityId.forInserter(3), EntityId.forInserter(1)], registry, [{ name: "jelly", quality: "normal" }],
             [3, 1].map(id => ({ entity_id: EntityId.forInserter(id), swings: fraction(2) })), two_windows, "144", "Group 1 of 2: takes its turn.");
         expect(lines.map(line => line.split(":")[0])).toEqual(["2 inserters [item=jelly] (1, 3)", "Inserter 1", "Inserter 3", "2 swings each in 2 enable windows per 144-tick window cycle", "Group 1 of 2"]);
     });
@@ -303,7 +304,7 @@ describe("the description of an enabling combinator", () => {
         const one_tick = deciderWindows([OpenRange.from(27, 27), OpenRange.from(71, 83)], values);
         expect(planned([EntityId.forInserter(4)], fraction(2), one_tick)[2]).toBe("2 swings in 2 enable windows per 144-tick window cycle: open 28, 72–84");
         const by_product: InserterClock = { inserter_id: EntityId.forInserter(2), kind: "by-product", modulus: 32, own_clock: false, window: OpenRange.from(6, 6) };
-        expect(unplannedDescriptionLines([EntityId.forInserter(2)], registry, ["jellynut-seed"], by_product, OpenRange.from(7, 7), SignalId.clock)[2])
+        expect(unplannedDescriptionLines([EntityId.forInserter(2)], registry, [{ name: "jellynut-seed", quality: "normal" }], by_product, OpenRange.from(7, 7), SignalId.clock)[2])
             .toBe("Clears it: open [virtual-signal=signal-clock] 7 of every 32 ticks; outside the main plan");
     });
 
@@ -324,29 +325,29 @@ describe("the description of an enabling combinator", () => {
 
     it("says of a drill into a chest that it tops that chest up, named by its icon, else by its id", () => {
         const one = deciderWindows([OpenRange.from(27, 27)], values);
-        expect(chestDrillDescriptionLines([EntityId.forDrill(2)], registry, ["iron-ore"], one, "72")).toEqual([
+        expect(chestDrillDescriptionLines([EntityId.forDrill(2)], registry, [{ name: "iron-ore", quality: "normal" }], one, "72")).toEqual([
             "1 drill [item=iron-ore] (2)",
             "Drill 2: [entity=big-mining-drill] → [item=iron-ore] → [entity=cargo-wagon]",
             "Tops the [entity=cargo-wagon] up just in time, 1 enable window per 72-tick window cycle: open 28",
             "Not counted as swings: opens just before the inserters take from the [entity=cargo-wagon]",
         ]);
-        expect(chestDrillDescriptionLines([EntityId.forDrill(3)], registry, ["iron-ore"], one, "72").slice(2)).toEqual([
+        expect(chestDrillDescriptionLines([EntityId.forDrill(3)], registry, [{ name: "iron-ore", quality: "normal" }], one, "72").slice(2)).toEqual([
             "Tops chest 2 up just in time, 1 enable window per 72-tick window cycle: open 28",
             "Not counted as swings: opens just before the inserters take from chest 2",
         ]);
-        expect(chestDrillDescriptionLines([EntityId.forDrill(2), EntityId.forDrill(3)], registry, ["iron-ore"], one, "72").at(-1))
+        expect(chestDrillDescriptionLines([EntityId.forDrill(2), EntityId.forDrill(3)], registry, [{ name: "iron-ore", quality: "normal" }], one, "72").at(-1))
             .toBe("Not counted as swings: opens just before the inserters take from it");
     });
 
     it("gives a fuel and a by-product inserter their windows as the conditions read them", () => {
         const fuel: InserterClock = { inserter_id: EntityId.forInserter(1), kind: "fuel", modulus: 192, own_clock: true, window: OpenRange.from(0, 7) };
-        expect(unplannedDescriptionLines([EntityId.forInserter(1)], registry, ["nutrients"], fuel, OpenRange.from(1, 8), null)).toEqual([
+        expect(unplannedDescriptionLines([EntityId.forInserter(1)], registry, [{ name: "nutrients", quality: "normal" }], fuel, OpenRange.from(1, 8), null)).toEqual([
             "Fuel: 1 inserter [item=nutrients] (1)",
             "Inserter 1: [entity=turbo-transport-belt] → [item=nutrients] → machine 1 [recipe=rocket-fuel-from-jelly]",
             "Open [virtual-signal=signal-clock] 1–8 of the fuel clock, once every 192 ticks; does not swing while the fuel slot is full",
         ]);
         const by_product: InserterClock = { inserter_id: EntityId.forInserter(2), kind: "by-product", modulus: 32, own_clock: false, window: OpenRange.from(6, 10) };
-        expect(unplannedDescriptionLines([EntityId.forInserter(2)], registry, ["jellynut-seed"], by_product, OpenRange.from(7, 11), SignalId.clock)).toEqual([
+        expect(unplannedDescriptionLines([EntityId.forInserter(2)], registry, [{ name: "jellynut-seed", quality: "normal" }], by_product, OpenRange.from(7, 11), SignalId.clock)).toEqual([
             "By-product: 1 inserter [item=jellynut-seed] (2)",
             "Inserter 2: machine 1 [recipe=rocket-fuel-from-jelly] → [item=jellynut-seed] → [entity=turbo-transport-belt]",
             "Clears it: open [virtual-signal=signal-clock] 7–11 of every 32 ticks; outside the main plan",
@@ -357,7 +358,7 @@ describe("the description of an enabling combinator", () => {
 describe("the letter at the end of the first line of an enabling combinator", () => {
     const machine = (id: number, recipe: string, prototype: string) => ({ entity_id: EntityId.forMachine(id), metadata: { recipe: { name: recipe }, prototype } });
     const carrying = (id: number, source: EntityId, sink: EntityId, ...items: string[]) =>
-        ({ entity_id: EntityId.forInserter(id), source: { entity_id: source }, sink: { entity_id: sink }, filtered_items: new Set(items) });
+        ({ entity_id: EntityId.forInserter(id), source: { entity_id: source }, sink: { entity_id: sink }, filtered_items: new ItemSet(items.map(name => itemRef(name))) });
     const belt = { entity_id: EntityId.forBelt(1), prototype: "turbo-transport-belt" };
     const foundry = machine(11, "casting-iron", "foundry");
     const plant = machine(12, "electronic-circuit", "electromagnetic-plant");
@@ -368,7 +369,7 @@ describe("the letter at the end of the first line of an enabling combinator", ()
         carrying(1, belt.entity_id, plant.entity_id, "iron-plate"),
         carrying(3, foundry.entity_id, store.entity_id, "copper-cable"), carrying(4, cryo.entity_id, store.entity_id, "plastic-bar"),
         carrying(11, foundry.entity_id, plant.entity_id, "iron-plate"), carrying(12, foundry.entity_id, plant.entity_id, "copper-cable"),
-        { entity_id: EntityId.forDrill(2), meta: { type: "big-mining-drill" }, sink_id: store.entity_id, item: { name: "iron-ore" } },
+        { entity_id: EntityId.forDrill(2), meta: { type: "big-mining-drill" }, sink_id: store.entity_id, item: { name: itemRef("iron-ore") } },
     ];
     const registry = { getEntityById: (id: EntityId) => entities.find(entity => entity.entity_id.id === id.id) ?? null } as unknown as ReadableEntityRegistry;
     const values = (ranges: OpenRange[]) => ranges.map(range => OpenRange.from(range.start_inclusive + 1, range.end_inclusive + 1));
@@ -376,7 +377,7 @@ describe("the letter at the end of the first line of an enabling combinator", ()
     const bytes = (lines: string[]) => new TextEncoder().encode(lines.join("\n")).length;
     const planned = (ids: number[], letter?: string, window_cycle_text = "72") => {
         const entity_ids = ids.map(id => EntityId.forInserter(id));
-        return plannedDescriptionLines(entity_ids, registry, ["copper-cable", "plastic-bar", "iron-plate"],
+        return plannedDescriptionLines(entity_ids, registry, [{ name: "copper-cable", quality: "normal" }, { name: "plastic-bar", quality: "normal" }, { name: "iron-plate", quality: "normal" }],
             entity_ids.map(entity_id => ({ entity_id, swings: fraction(1) })), windows, window_cycle_text, undefined, letter);
     };
 
@@ -390,13 +391,13 @@ describe("the letter at the end of the first line of an enabling combinator", ()
 
     it("ends the header of a drill, a drill into a chest, a fuel and a by-product inserter in its letter", () => {
         const one = deciderWindows([OpenRange.from(27, 27)], values);
-        const drill = chestDrillDescriptionLines([EntityId.forDrill(2)], registry, ["iron-ore"], one, "72", undefined, "AA");
+        const drill = chestDrillDescriptionLines([EntityId.forDrill(2)], registry, [{ name: "iron-ore", quality: "normal" }], one, "72", undefined, "AA");
         expect(drill[0]).toBe("1 drill [item=iron-ore] (2) (AA)");
-        expect(drill.slice(1)).toEqual(chestDrillDescriptionLines([EntityId.forDrill(2)], registry, ["iron-ore"], one, "72").slice(1));
+        expect(drill.slice(1)).toEqual(chestDrillDescriptionLines([EntityId.forDrill(2)], registry, [{ name: "iron-ore", quality: "normal" }], one, "72").slice(1));
         const fuel: InserterClock = { inserter_id: EntityId.forInserter(1), kind: "fuel", modulus: 192, own_clock: true, window: OpenRange.from(0, 7) };
-        expect(unplannedDescriptionLines([EntityId.forInserter(1)], registry, ["nutrients"], fuel, OpenRange.from(1, 8), null, undefined, "G")[0]).toBe("Fuel: 1 inserter [item=nutrients] (1) (G)");
+        expect(unplannedDescriptionLines([EntityId.forInserter(1)], registry, [{ name: "nutrients", quality: "normal" }], fuel, OpenRange.from(1, 8), null, undefined, "G")[0]).toBe("Fuel: 1 inserter [item=nutrients] (1) (G)");
         const by_product: InserterClock = { inserter_id: EntityId.forInserter(1), kind: "by-product", modulus: 32, own_clock: false, window: OpenRange.from(6, 10) };
-        expect(unplannedDescriptionLines([EntityId.forInserter(1)], registry, ["jellynut-seed"], by_product, OpenRange.from(7, 11), SignalId.clock, undefined, "B")[0])
+        expect(unplannedDescriptionLines([EntityId.forInserter(1)], registry, [{ name: "jellynut-seed", quality: "normal" }], by_product, OpenRange.from(7, 11), SignalId.clock, undefined, "B")[0])
             .toBe("By-product: 1 inserter [item=jellynut-seed] (1) (B)");
     });
 
@@ -418,7 +419,7 @@ describe("the letter at the end of the first line of an enabling combinator", ()
 
 describe("the description of the clock", () => {
     it("gives the rate of every copy and of one, and how to wire the rest", () => {
-        expect(clockDescriptionLines({ item_name: "iron-plate", items_per_second: 120, copies: 7, window_cycle_text: "Period 336 ticks; counts 1–336", drills: true,
+        expect(clockDescriptionLines({ item_name: { name: "iron-plate", quality: "normal" }, items_per_second: 120, copies: 7, window_cycle_text: "Period 336 ticks; counts 1–336", drills: true,
             not_clocked: { inserters: [], drills: [] } })).toEqual([
             "Clock for [item=iron-plate] 120/s over 7 copies (17.143/s each). Period 336 ticks; counts 1–336",
             "Wire every other combinator's output to the inserters and drills it names, in every copy; set them Enable if Anything > 0, drills with Read resources off",
@@ -427,7 +428,7 @@ describe("the description of the clock", () => {
     });
 
     it("lists the inserters and drills not on the clock before the generator's line, when that fits", () => {
-        const lines = (inserters: number[]) => clockDescriptionLines({ item_name: "iron-plate", items_per_second: 80, copies: 1,
+        const lines = (inserters: number[]) => clockDescriptionLines({ item_name: { name: "iron-plate", quality: "normal" }, items_per_second: 80, copies: 1,
             window_cycle_text: "Period 72 ticks; counts 1–72", drills: false, not_clocked: { inserters, drills: [1] } });
         expect(lines([5, 8, 11]).slice(2)).toEqual([
             "Not on the clock, so not wired: inserters 5, 8, 11; drill 1",

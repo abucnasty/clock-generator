@@ -1,3 +1,4 @@
+import { compareItems, sameItem } from "../data/item-ref";
 /**
  * A deadlock a build can get into whatever its clock is (GOALS.md, "Two inserters that bring the same item"): when
  * two inserters bring the same item to a machine, one of them can be left holding it, with the item at its insertion
@@ -50,7 +51,7 @@ export function sharedItemDeadlockRisks(entity_registry: Pick<ReadableEntityRegi
                 }
                 const sharing = (inserter: typeof first): SharedItemInserter => ({
                     inserter_id: inserter.entity_id.number,
-                    other_items: Array.from(inserter.filtered_items).filter(other => other !== item),
+                    other_items: Array.from(inserter.filtered_items).filter(other => !sameItem(other, item)),
                 });
                 const inserters = [sharing(first), sharing(second)].sort((a, b) => a.inserter_id - b.inserter_id) as [SharedItemInserter, SharedItemInserter];
                 const machine_id = first.sink.entity_id.number;
@@ -58,7 +59,7 @@ export function sharedItemDeadlockRisks(entity_registry: Pick<ReadableEntityRegi
             }
         }
     });
-    return risks.sort((a, b) => a.machine_id - b.machine_id || a.inserters[0].inserter_id - b.inserters[0].inserter_id || a.item.localeCompare(b.item));
+    return risks.sort((a, b) => a.machine_id - b.machine_id || a.inserters[0].inserter_id - b.inserters[0].inserter_id || compareItems(a.item, b.item));
 }
 
 /**

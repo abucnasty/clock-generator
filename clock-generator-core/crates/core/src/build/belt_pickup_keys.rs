@@ -8,6 +8,7 @@
 //! item on one lane (near or far): normal and legendary quality, the research hand, a turbo belt, belt stacks of 4.
 
 use super::Belt;
+use crate::ItemRef;
 /// The recorded hands of each kind; the last is the research hand
 const RECORDED_HANDS: [(&str, &[f64]); 5] = [
     ("inserter", &[1.0, 4.0]),
@@ -32,11 +33,11 @@ pub(super) struct BeltPickup<'a> {
     pub layout: &'a str,
     pub near_lane: Option<u8>,
     /// The belt's lanes in the config's order: item, belt stack size, and the end the config states (true a dead end)
-    pub lanes: Vec<(&'a str, f64, Option<bool>)>,
+    pub lanes: Vec<(Option<&'a ItemRef>, f64, Option<bool>)>,
     /// For each lane, whether the config states its end as unknown
     pub unknown: Vec<bool>,
     /// The items the inserter carries, each with the hand it takes it with
-    pub items: Vec<(&'a str, f64)>,
+    pub items: Vec<(&'a ItemRef, f64)>,
 }
 
 fn recorded_hands(kind: &str, straight_both: bool) -> &'static [f64] {
@@ -60,14 +61,14 @@ fn admitted(kind: &str, quality: &str, hand: f64, belt: &str, stack: f64, backed
 }
 
 /// The recorded arm and stock for bends with explicit physical lines.
-pub(super) fn mapped_bend_refusal(kind: &str, quality: &str, hand: f64, belt: &Belt, items: &[String], terminal: bool) -> Result<(), &'static str> {
+pub(super) fn mapped_bend_refusal(kind: &str, quality: &str, hand: f64, belt: &Belt, items: &[ItemRef], terminal: bool) -> Result<(), &'static str> {
     if belt.speed != 60.0 {
         return Err("This bend pickup requires a turbo belt.");
     }
     if kind != "stack-inserter" || quality != "legendary" || hand != 16.0 {
         return Err("This bend pickup requires a legendary stack inserter with a hand of 16.");
     }
-    let carried: Vec<_> = belt.lanes.iter().filter(|lane| !lane.item.is_empty() && items.contains(&lane.item)).collect();
+    let carried: Vec<_> = belt.lanes.iter().filter(|lane| lane.item.as_ref().is_some_and(|item| items.contains(item))).collect();
     if carried.iter().any(|lane| lane.stack != 4.0) {
         return Err("This bend pickup requires belt stacks of four.");
     }
@@ -93,8 +94,9 @@ pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
     if p.kind == "stack-inserter" && p.quality == "legendary" {
         return None;
     }
-    let carried: Vec<&(&str, f64, Option<bool>)> = p.lanes.iter().filter(|l| !l.0.is_empty() && p.items.iter().any(|i| i.0 == l.0)).collect();
-    let hand = carried.first().and_then(|l| p.items.iter().find(|i| i.0 == l.0)).or(p.items.first()).map_or(0.0, |i| i.1);
+    let carried: Vec<_> = p.lanes.iter().filter(|lane| p.items.iter().any(|(item, _)| Some(*item) == lane.0)).collect();
+    let hand = carried.first().and_then(|lane| p.items.iter().find(|(item, _)| Some(*item) == lane.0))
+        .or(p.items.first()).map_or(0.0, |i| i.1);
     let belt = RECORDED_BELTS.iter().find(|(s, _)| *s == p.belt_speed).map(|(_, b)| *b);
     let mut stacks: Vec<f64> = Vec::new();
     for l in &carried {
@@ -142,7 +144,7 @@ pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
         return refused();
     }
     // an end stated as unknown is built as an infinite end: it runs only beside another unknown end
-    let unknown = |l: &&(&str, f64, Option<bool>)| p.lanes.iter().position(|o| std::ptr::eq(o, *l)).is_some_and(|k| p.unknown.get(k) == Some(&true));
+    let unknown = |l: &&(Option<&ItemRef>, f64, Option<bool>)| p.lanes.iter().position(|o| std::ptr::eq(o, *l)).is_some_and(|k| p.unknown.get(k) == Some(&true));
     if carried.iter().any(unknown) && !carried.iter().all(unknown) {
         return refused();
     }
@@ -160,9 +162,13 @@ pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::LazyLock;
+
+    static IRON_PLATE: LazyLock<ItemRef> = LazyLock::new(|| ItemRef::normal("iron-plate"));
+    static COPPER_PLATE: LazyLock<ItemRef> = LazyLock::new(|| ItemRef::normal("copper-plate"));
 
     fn pickup<'a>(kind: &'a str, quality: &'a str, hand: f64, end: Option<bool>) -> BeltPickup<'a> {
-        BeltPickup { kind, quality, belt_speed: 60.0, layout: "side-straight", near_lane: Some(1), lanes: vec![("iron-plate", 4.0, end), ("iron-plate", 4.0, end)], unknown: vec![false, false], items: vec![("iron-plate", hand)] }
+        BeltPickup { kind, quality, belt_speed: 60.0, layout: "side-straight", near_lane: Some(1), lanes: vec![(Some(&IRON_PLATE), 4.0, end), (Some(&IRON_PLATE), 4.0, end)], unknown: vec![false, false], items: vec![(&IRON_PLATE, hand)] }
     }
 
     #[test]
@@ -179,8 +185,8 @@ mod tests {
     fn the_legendary_stack_inserter_is_never_refused_and_a_hand_not_recorded_runs() {
         let mut legacy = pickup("stack-inserter", "legendary", 20.0, None);
         legacy.layout = "bend-right-upstream";
-        legacy.lanes[1] = ("copper-plate", 2.0, None);
-        legacy.items.push(("copper-plate", 20.0));
+        legacy.lanes[1] = (Some(&COPPER_PLATE), 2.0, None);
+        legacy.items.push((&COPPER_PLATE, 20.0));
         assert_eq!(refusal(&legacy), None);
         assert_eq!(refusal(&pickup("bulk-inserter", "epic", 11.0, Some(true))), None);
         assert_eq!(refusal(&pickup("bulk-inserter", "epic", 6.0, Some(true))), None);
@@ -198,8 +204,8 @@ mod tests {
         let mut mixed_stacks = base();
         mixed_stacks.lanes[1].1 = 2.0;
         let mut two_items = base();
-        two_items.lanes[1].0 = "copper-plate";
-        two_items.items.push(("copper-plate", 12.0));
+        two_items.lanes[1].0 = Some(&COPPER_PLATE);
+        two_items.items.push((&COPPER_PLATE, 12.0));
         let mut underground_rare = pickup("bulk-inserter", "rare", 12.0, Some(true));
         underground_rare.layout = "side-entrance";
         for refused in [layout, tier, stack, mixed_stacks, two_items, underground_rare, pickup("burner-inserter", "normal", 4.0, Some(true))] {
@@ -207,7 +213,7 @@ mod tests {
         }
         // one item on one lane: the lane near to the inserter, or the far one
         let mut one_lane = pickup("long-handed-inserter", "legendary", 4.0, Some(false));
-        one_lane.lanes[1].0 = "copper-plate";
+        one_lane.lanes[1].0 = Some(&COPPER_PLATE);
         assert_eq!(refusal(&one_lane), None);
         one_lane.near_lane = Some(2);
         assert_eq!(refusal(&one_lane), None, "the far lane, moving");
@@ -247,7 +253,7 @@ mod tests {
         assert_eq!(refusal(&mixed), None);
         mixed.unknown = vec![false, false];
         // the item on one lane: the other lane's end is not the pickup's
-        mixed.lanes[1] = ("copper-plate", 1.0, Some(false));
+        mixed.lanes[1] = (Some(&COPPER_PLATE), 1.0, Some(false));
         mixed.belt_speed = 60.0;
         mixed.lanes.iter_mut().for_each(|l| l.1 = 4.0);
         assert_eq!(refusal(&mixed), None);
@@ -257,7 +263,7 @@ mod tests {
     fn a_recorded_hand_without_a_recording_for_its_lane_use_is_refused() {
         // hand 1 is a recorded hand of the basic inserter; the item on one lane was recorded with hand 4 only
         let mut one_lane = pickup("inserter", "normal", 4.0, Some(true));
-        one_lane.lanes[1] = ("copper-plate", 4.0, Some(true));
+        one_lane.lanes[1] = (Some(&COPPER_PLATE), 4.0, Some(true));
         assert_eq!(refusal(&one_lane), None);
         one_lane.items[0].1 = 1.0;
         assert!(refusal(&one_lane).is_some());

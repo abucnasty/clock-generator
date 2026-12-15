@@ -1,7 +1,6 @@
 import { formatRateText } from './numberText';
 import { productKindOf } from './fluids';
-import { canonicalRate } from 'clock-generator/light';
-import type { SetpointRate } from 'clock-generator/light';
+import { canonicalRate, itemLabel, type ItemRef, type SetpointRate } from 'clock-generator/light';
 import type { Config } from 'clock-generator/browser';
 import type { TargetCounts } from './targetCounts';
 import { nameInSentence } from './entityLabel';
@@ -24,7 +23,8 @@ export const STALE_GENERATE_AGAIN = 'Generate again';
  */
 export interface GeneratedFor {
     key: string;
-    recipe: string;
+    config?: Config;
+    item: ItemRef;
     itemsPerSecond: SetpointRate;
     /** What the rate counts, when it is the item destroyed; none, the item made */
     counts?: TargetCounts;
@@ -42,7 +42,8 @@ export function configKeyOf(config: Config): string {
 export function generatedForOf(config: Config, at: number = Date.now()): GeneratedFor {
     return {
         key: configKeyOf(config),
-        recipe: config.setpoint.item,
+        config: structuredClone(config),
+        item: config.setpoint.item,
         itemsPerSecond: config.setpoint.items_per_second,
         ...(config.setpoint.counts === 'destroyed' && { counts: 'destroyed' as const }),
         generatedAt: at,
@@ -59,8 +60,8 @@ export function isStale(generatedFor: GeneratedFor | null, currentKey: string): 
  * target that counts the item destroyed); `recipeLabel` gives the recipe's game name, which a sentence writes with its first
  * letter lower case
  */
-export function generatedForText({ recipe, itemsPerSecond, counts }: GeneratedFor, recipeLabel: (id: string) => string = (id) => id, locale?: Intl.LocalesArgument): string {
-    return `${nameInSentence(recipeLabel(recipe))} at ${formatRateText(itemsPerSecond, { productKind: productKindOf(recipe), locale })}${counts === 'destroyed' ? ' destroyed' : ''}`;
+export function generatedForText({ item, itemsPerSecond, counts }: GeneratedFor, label: (item: ItemRef) => string = itemLabel, locale?: Intl.LocalesArgument): string {
+    return `${nameInSentence(label(item))} at ${formatRateText(itemsPerSecond, { productKind: productKindOf(item), locale })}${counts === 'destroyed' ? ' destroyed' : ''}`;
 }
 
 /** "made at 14:02" for clocks made today, "made on 12 Oct" for clocks made before, in the player's own format */
@@ -88,13 +89,13 @@ interface StaleTextOptions {
     /** Now, for whether the clocks were made today */
     now?: number;
     /** The recipe's game name */
-    recipeLabel?: (id: string) => string;
+    itemLabel?: (item: ItemRef) => string;
     locale?: string;
 }
 
 /** "{recipe} at {rate}/s, made at 14:02" */
-function madeForText(generatedFor: GeneratedFor, { now = Date.now(), recipeLabel = (id) => id, locale }: StaleTextOptions): string {
-    return `${generatedForText(generatedFor, recipeLabel, locale)}, ${madeAtText(generatedFor.generatedAt, now, locale)}`;
+function madeForText(generatedFor: GeneratedFor, { now = Date.now(), itemLabel: label = itemLabel, locale }: StaleTextOptions): string {
+    return `${generatedForText(generatedFor, label, locale)}, ${madeAtText(generatedFor.generatedAt, now, locale)}`;
 }
 
 /**

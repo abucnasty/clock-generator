@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { SerializableMachineFacts } from 'clock-generator/browser';
@@ -9,10 +10,10 @@ import { LayoutView } from './LayoutView';
 
 // the machine's facts come from the worker; the dialog's fields only need them to be there
 const facts = vi.hoisted(() => ({ error: null, updating: false, facts: {
-    recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0, type: 'assembling-machine', output_item: 'iron-gear-wheel',
+    recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0, type: 'assembling-machine', output_item: { name: "iron-gear-wheel", quality: "normal" },
     output_per_craft: 1, output_rate_per_second: 1, output_block_size: 1, overload_multiplier: 1,
     ticks_per_craft: 60, ticks_per_bonus_craft: 60, insertion_duration_ticks: 1, inputs: [],
-    outputs: [{ item_name: 'iron-gear-wheel', amount_per_craft: 1, rate_per_second: 1, rate_ratio: { numerator: 1, denominator: 1 }, output_block_size: 1, stochastic: false }],
+    outputs: [{ item_name: { name: "iron-gear-wheel", quality: "normal" }, amount_per_craft: 1, rate_per_second: 1, rate_ratio: { numerator: 1, denominator: 1 }, output_block_size: 1, stochastic: false }],
 } as SerializableMachineFacts }));
 vi.mock('../hooks/useMachineFacts', () => ({ useMachineFacts: () => facts }));
 
@@ -34,7 +35,7 @@ const form = build({
 /** What the page gives the Diagram's dialog, each change a mock to check */
 const dialogProps = (): EntityDialogProps => ({
     machines: form.machines, inserters: form.inserters, belts: form.belts, chests: form.chests, drills: form.drills!.configs,
-    recipeNames: ['iron-gear-wheel'], itemNames: ['iron-plate'], minedItemNames: [], getRecipeInfo: () => ({ ingredients: [], results: ['iron-gear-wheel'] }),
+    recipeNames: ['iron-gear-wheel'], itemNames: ['iron-plate'], minedItemNames: [], getRecipeInfo: () => ({ ingredients: [], results: [fixtureItem('iron-gear-wheel')] }),
     onPatchMachine: vi.fn(), onUpdateInserter: vi.fn(), onUpdateBelt: vi.fn(), onUpdateChest: vi.fn(), onSwitchChestType: vi.fn(), onUpdateDrill: vi.fn(),
     onDeleteMachine: vi.fn(), onDeleteInserter: vi.fn(), onDeleteBelt: vi.fn(), onDeleteChest: vi.fn(), onDeleteDrill: vi.fn(),
 });

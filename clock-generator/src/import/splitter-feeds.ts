@@ -1,4 +1,5 @@
 import type { SplitterFeed } from "../config/schema";
+import { sameItem } from "../data/item-ref";
 import type { BlueprintEntityRead } from "./blueprint-entities";
 import { nextLanes, type DropHand } from "./flows";
 import type { BuildGeometry } from "./geometry";
@@ -46,7 +47,7 @@ export function splitterFeedsOf(
                     if (taker.source.id === arm.sink.id) continue;
                     const belt = beltOf.get(taker.source.id);
                     const index = belt?.lane_lines?.indexOf(physical);
-                    if (index === undefined || index < 0 || belt?.lanes[index]?.ingredient !== item) continue;
+                    if (index === undefined || index < 0 || !sameItem(belt?.lanes[index]?.ingredient, item)) continue;
                     const routes = feeds.get(taker.entity_number) ?? [];
                     routes.push({ inserter: arm.id, belt: arm.sink.id, lane: index === 0 ? 1 : 2, item });
                     feeds.set(taker.entity_number, routes);

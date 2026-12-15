@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "PRODUCTION_SCIENCE_120_TWO_BELTS",
   "target": {
-    "item": "production-science-pack",
+    "item": {
+      "name": "production-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 120,
@@ -14,7 +17,7 @@
       "key": "belt:1/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:1#production-science-pack"
+        "belt:1/lane:1#3"
       ]
     },
     {
@@ -26,14 +29,14 @@
       "key": "belt:2/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:1#productivity-module"
+        "belt:2/lane:1#4"
       ]
     },
     {
       "key": "belt:2/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:2#electric-furnace"
+        "belt:2/lane:2#1"
       ]
     },
     {
@@ -69,16 +72,19 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/production-science-pack",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "production-science-pack",
+      "item": {
+        "name": "production-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
       ],
-      "to": "belt:1/lane:1#production-science-pack",
+      "to": "belt:1/lane:1#3",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -89,11 +95,14 @@
       "terminal": "output-lane"
     },
     {
-      "key": "inserter:2/iron-stick",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "iron-stick",
+      "item": {
+        "name": "iron-stick",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "from_ports": [
         "machine:4"
@@ -109,11 +118,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:3/rail",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "rail",
+      "item": {
+        "name": "rail",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "from_ports": [
         "machine:2"
@@ -129,11 +141,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:4/steel-plate",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "steel-plate",
+      "item": {
+        "name": "steel-plate",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
@@ -149,14 +164,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:5/productivity-module",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "productivity-module",
-      "from": "belt:2/lane:1#productivity-module",
+      "item": {
+        "name": "productivity-module",
+        "quality": "normal"
+      },
+      "from": "belt:2/lane:1#4",
       "from_ports": [
-        "belt:2/lane:1#productivity-module"
+        "belt:2/lane:1#4"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -169,14 +187,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:5/electric-furnace",
+      "key": "inserter:5/2",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "electric-furnace",
-      "from": "belt:2/lane:2#electric-furnace",
+      "item": {
+        "name": "electric-furnace",
+        "quality": "normal"
+      },
+      "from": "belt:2/lane:2#1",
       "from_ports": [
-        "belt:2/lane:2#electric-furnace"
+        "belt:2/lane:2#1"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -189,11 +210,14 @@
       "terminal": null
     },
     {
-      "key": "placement:drill:1/stone",
+      "key": "placement:drill:1/1",
       "via": "placement",
       "entity": "drill:1",
       "group": null,
-      "item": "stone",
+      "item": {
+        "name": "stone",
+        "quality": "normal"
+      },
       "from": "drill:1",
       "from_ports": [
         "drill:1"
@@ -208,14 +232,14 @@
   ],
   "components": [],
   "order": [
-    "belt:2/lane:1#productivity-module",
-    "belt:2/lane:2#electric-furnace",
+    "belt:2/lane:1#4",
+    "belt:2/lane:2#1",
     "machine:3",
     "machine:4",
     "drill:1",
     "machine:2",
     "machine:1",
-    "belt:1/lane:1#production-science-pack",
+    "belt:1/lane:1#3",
     "sink"
   ],
   "shared": {
@@ -224,6 +248,6 @@
     "lanes": []
   },
   "terminal": [
-    "inserter:1/production-science-pack"
+    "inserter:1/1"
   ]
 }

@@ -1,3 +1,5 @@
+import { ItemSet, sameItem } from "../data/item-ref";
+import { type ItemRef } from "../data/item-ref";
 import { machineFuelOf } from "./supplied-fuel";
 import { effectiveHandSize } from "../entities/inserter/inserter";
 import { beltPickupCalibrationOf, configuredHandSize } from "../entities/inserter/metadata/inserter-spec";
@@ -19,7 +21,7 @@ import { beltNameInText, capitalized, inserterNameInText, NO_BUILD, textWords, t
 export interface UncalibratedBeltPickup {
     inserter_id: number;
     belt_id: number;
-    item: string;
+    item: ItemRef;
     /** The stack sizes other than 4 of the belt's lanes that carry the item, smallest first; empty when all are 4 */
     lane_stack_sizes: number[];
     /** The inserter's hand for the item, when it is not 16 */
@@ -39,13 +41,13 @@ export interface UncalibratedBeltPickup {
 }
 
 /** What the sink of an inserter takes of an item, as the coverage check reads it: a machine its ingredients and fuel */
-function sinkTakes(config: Config, inserter: InserterConfig, item: string): boolean {
+function sinkTakes(config: Config, inserter: InserterConfig, item: ItemRef): boolean {
     const sink = inserter.sink;
     if (sink.type === "machine") {
         const machine = config.machines.find(it => it.id === sink.id);
         if (machine === undefined) return false;
-        return recipeForItemTransfers(machine).ingredients.some(it => it.name === item)
-            || machineFuelOf(machine, config) === item;
+        return recipeForItemTransfers(machine).ingredients.some(it => sameItem(it.name, item))
+            || sameItem(machineFuelOf(machine, config), item);
     }
     if (sink.type === "chest") {
         const chest = config.chests?.find(it => it.id === sink.id);
@@ -63,13 +65,13 @@ function otherInserterPickupsOf(config: Config, inserter: InserterConfig, insert
     const cell = cellOf(config, inserter);
     if (cell === null || cell.outcome === "legacy" || cell.outcome === "refused") return [];
     const item = cell.outcome === "admitted" ? cell.keys.length === 0 ? null : belt.lanes.map(lane => lane.ingredient)
-        .find(it => it !== "" && !filtersExclude(inserter, it) && sinkTakes(config, inserter, it)) ?? null : cell.item;
+        .find(it => it !== null && !filtersExclude(inserter, it) && sinkTakes(config, inserter, it)) ?? null : cell.item;
     if (item === null) return [];
-    const carried = belt.lanes.filter(lane => lane.ingredient === item);
+    const carried = belt.lanes.filter(lane => sameItem(lane.ingredient, item));
     const underfed = carried.some(lane => lane.supply_rate !== undefined
         && lane.supply_rate < laneItemsPerSecond(beltSpeedOf(belt.type), lane.stack_size).toDecimal());
     // as the run decides it: a lane that two or more takers take from together (shared-lane-lanes.ts)
-    const shared = modelLanesOf(config).some(lane => lane.belt_id === belt.id && lane.shared && belt.lanes[lane.lane - 1]?.ingredient === item);
+    const shared = modelLanesOf(config).some(lane => lane.belt_id === belt.id && lane.shared && sameItem(belt.lanes[lane.lane - 1]?.ingredient, item));
     const lane_supply = underfed ? "underfed" : shared ? "shared" : undefined;
     const hand_size = cell.outcome === "hand not recorded" ? cell.hand : null;
     if (hand_size === null && lane_supply === undefined) return [];
@@ -88,10 +90,10 @@ function uncalibratedPickupsOf(config: Config, inserter: InserterConfig, inserte
     if (belt === undefined) return [];
     if (calibration === null) return otherInserterPickupsOf(config, inserter, inserter_id, belt);
     const hand = configuredHandSize(inserter);
-    const items = [...new Set(belt.lanes.map(lane => lane.ingredient))]
+    const items = [...new ItemSet(belt.lanes.flatMap(lane => lane.ingredient === null ? [] : [lane.ingredient]))]
         .filter(item => !filtersExclude(inserter, item) && sinkTakes(config, inserter, item));
     return items.flatMap(item => {
-        const lane_stack_sizes = [...new Set(belt.lanes.filter(lane => lane.ingredient === item).map(lane => lane.stack_size))]
+        const lane_stack_sizes = [...new Set(belt.lanes.filter(lane => sameItem(lane.ingredient, item)).map(lane => lane.stack_size))]
             .filter(size => size !== calibration.belt_stack_size).sort((a, b) => a - b);
         // the simulator's own pickup hand: the item's stack size cuts it, the belt stack does not
         const item_hand = effectiveHandSize(hand, item);

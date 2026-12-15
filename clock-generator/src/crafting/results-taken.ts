@@ -1,3 +1,5 @@
+import { sameItem } from "../data/item-ref";
+import { type ItemRef } from "../data/item-ref";
 import { Entity, Machine, ReadableEntityRegistry } from "../entities";
 import { StockRecording } from "./machine-stock";
 import { machineNameOf } from "./machine-name";
@@ -5,7 +7,7 @@ import { textWords } from "./entity-name";
 
 /** What the inserters that take the same results out of a machine's result target took over a span of a run */
 export interface ResultTakersOutcome {
-    items: string[];
+    items: ItemRef[];
     /** The items by their game names, as a sentence has them ("holmium ore"); absent from results made before they were kept */
     item_labels?: string[];
     inserter_ids: string[];
@@ -71,21 +73,20 @@ export function resultsTakenOf(
         const ticks = last + 1 - from_tick;
         let waiting_ticks = 0;
         for (let tick = from_tick; tick <= last; tick++) {
-            if (Object.values(series.outputs).some(counts => counts[tick] > 0)) {
+            if (series.outputs.some(({ series }) => series[tick] > 0)) {
                 waiting_ticks++;
             }
         }
         const takers = inserters.filter(inserter => inserter.source.entity_id.id === machine.result_target.id);
-        const groups = new Map<string, { items: string[]; inserter_ids: string[]; hand: number }>();
+        const groups: { items: ItemRef[]; inserter_ids: string[]; hand: number }[] = [];
         for (const taker of takers) {
             const items = machine.outputs.map(output => output.item_name).filter(item => taker.filtered_items.has(item));
-            const key = items.join();
-            const group = groups.get(key) ?? { items, inserter_ids: [], hand: taker.metadata.stack_size };
-            group.inserter_ids.push(taker.entity_id.id);
-            groups.set(key, group);
+            const group = groups.find(group => group.items.length === items.length && group.items.every((item, at) => sameItem(item, items[at])));
+            if (group === undefined) groups.push({ items, inserter_ids: [taker.entity_id.id], hand: taker.metadata.stack_size });
+            else group.inserter_ids.push(taker.entity_id.id);
         }
-        const outcomes = Array.from(groups.values()).map(group => {
-            const per_craft = group.items.reduce((sum, item) => sum + machine.outputs.find(it => it.item_name === item)!.amount_per_craft.toDecimal(), 0);
+        const outcomes = groups.map(group => {
+            const per_craft = group.items.reduce((sum, item) => sum + machine.outputs.find(it => sameItem(it.item_name, item))!.amount_per_craft.toDecimal(), 0);
             const expected_items = per_craft * crafts;
             const taken_items = group.inserter_ids.reduce((sum, id) => sum + dropped(id), 0);
             const per_window_cycle = ticks > 0 ? expected_items * window_cycle_ticks / ticks : 0;

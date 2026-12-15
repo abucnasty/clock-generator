@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "ADVANCED_CIRCUIT_240",
   "target": {
-    "item": "advanced-circuit",
+    "item": {
+      "name": "advanced-circuit",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 80,
@@ -11,19 +14,19 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "belt:1/lane:1#electronic-circuit",
+      "vertex": "belt:1/lane:1#4",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:3/lane:1#coal",
+      "vertex": "belt:3/lane:1#2",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:3/lane:2#coal",
+      "vertex": "belt:3/lane:2#2",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:4/lane:1#electronic-circuit",
+      "vertex": "belt:4/lane:1#4",
       "kind": "nothing-drops-on"
     }
   ],
@@ -34,21 +37,21 @@
         "machine:1",
         "machine:3",
         "machine:2",
-        "belt:2/lane:1#advanced-circuit",
+        "belt:2/lane:1#1",
         "machine:5",
         "machine:4",
-        "belt:5/lane:1#advanced-circuit"
+        "belt:5/lane:1#1"
       ],
       "edges": [
-        "inserter:1/electronic-circuit",
-        "inserter:2/advanced-circuit",
-        "inserter:3/copper-cable",
-        "inserter:4/plastic-bar",
-        "inserter:5/coal",
-        "inserter:6/plastic-bar",
-        "inserter:7/copper-cable",
-        "inserter:8/electronic-circuit",
-        "inserter:9/advanced-circuit"
+        "inserter:1/1",
+        "inserter:2/1",
+        "inserter:3/1",
+        "inserter:4/1",
+        "inserter:5/1",
+        "inserter:6/1",
+        "inserter:7/1",
+        "inserter:8/1",
+        "inserter:9/1"
       ],
       "window_cycles": [
         {"swings":3,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":72,"denominator":1},"cycles":11,"window_cycle_ticks":792,"kept":true},

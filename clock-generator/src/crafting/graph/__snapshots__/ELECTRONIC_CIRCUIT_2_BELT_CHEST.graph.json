@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "ELECTRONIC_CIRCUIT_2_BELT_CHEST",
   "target": {
-    "item": "electronic-circuit",
+    "item": {
+      "name": "electronic-circuit",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 2,
@@ -14,14 +17,14 @@
       "key": "belt:1/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:1#iron-plate"
+        "belt:1/lane:1#3"
       ]
     },
     {
       "key": "belt:1/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:2#iron-plate"
+        "belt:1/lane:2#3"
       ]
     },
     {
@@ -33,21 +36,21 @@
       "key": "chest:1",
       "kind": "container",
       "ports": [
-        "chest:1#iron-plate"
+        "chest:1#3"
       ]
     },
     {
       "key": "chest:2",
       "kind": "container",
       "ports": [
-        "chest:2#copper-cable"
+        "chest:2#1"
       ]
     },
     {
       "key": "chest:3",
       "kind": "container",
       "ports": [
-        "chest:3#electronic-circuit"
+        "chest:3#2"
       ]
     },
     {
@@ -58,17 +61,20 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/iron-plate",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "iron-plate",
-      "from": "belt:1/lane:1#iron-plate",
+      "item": {
+        "name": "iron-plate",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:1#3",
       "from_ports": [
-        "belt:1/lane:1#iron-plate",
-        "belt:1/lane:2#iron-plate"
+        "belt:1/lane:1#3",
+        "belt:1/lane:2#3"
       ],
-      "to": "chest:1#iron-plate",
+      "to": "chest:1#3",
       "lands_in": "storage",
       "hand": 16,
       "floor_cycle": 11,
@@ -79,14 +85,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:2/iron-plate",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "iron-plate",
-      "from": "chest:1#iron-plate",
+      "item": {
+        "name": "iron-plate",
+        "quality": "normal"
+      },
+      "from": "chest:1#3",
       "from_ports": [
-        "chest:1#iron-plate"
+        "chest:1#3"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -99,14 +108,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:3/copper-cable",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "copper-cable",
-      "from": "chest:2#copper-cable",
+      "item": {
+        "name": "copper-cable",
+        "quality": "normal"
+      },
+      "from": "chest:2#1",
       "from_ports": [
-        "chest:2#copper-cable"
+        "chest:2#1"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -119,16 +131,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:4/electronic-circuit",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "electronic-circuit",
+      "item": {
+        "name": "electronic-circuit",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
       ],
-      "to": "chest:3#electronic-circuit",
+      "to": "chest:3#2",
       "lands_in": "storage",
       "hand": 16,
       "floor_cycle": 8,
@@ -141,12 +156,12 @@
   ],
   "components": [],
   "order": [
-    "belt:1/lane:1#iron-plate",
-    "belt:1/lane:2#iron-plate",
-    "chest:1#iron-plate",
-    "chest:2#copper-cable",
+    "belt:1/lane:1#3",
+    "belt:1/lane:2#3",
+    "chest:1#3",
+    "chest:2#1",
     "machine:1",
-    "chest:3#electronic-circuit",
+    "chest:3#2",
     "sink"
   ],
   "shared": {
@@ -155,6 +170,6 @@
     "lanes": []
   },
   "terminal": [
-    "inserter:4/electronic-circuit"
+    "inserter:4/1"
   ]
 }

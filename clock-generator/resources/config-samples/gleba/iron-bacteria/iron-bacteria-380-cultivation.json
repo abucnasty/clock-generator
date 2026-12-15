@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "iron-bacteria",
+    "item": { "name": "iron-bacteria", "quality": "normal" },
     "items_per_second": 380,
     "copies": 1
   },
@@ -130,14 +130,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "bioflux",
+          "ingredient": { "name": "bioflux", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "infinite"
           }
         },
         {
-          "ingredient": "nutrients",
+          "ingredient": { "name": "nutrients", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "infinite"
@@ -152,7 +152,7 @@
       "id": 1,
       "item_filter": [
         {
-          "item_name": "iron-bacteria",
+          "item_name": { "name": "iron-bacteria", "quality": "normal" },
           "request_count": 1
         }
       ]

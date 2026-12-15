@@ -79,7 +79,7 @@ describe("the output line of a config that states output_lines", () => {
         copies: 1,
         fallbacks: [{ inserter: 6, copy: 1, entity: 32, rule: "drop-no-rule", reason: "No rule places this drop." }],
     };
-    const config: OutputLineConfig = { setpoint: { item: "x", copies: 1 }, inserters: [], belts: [], output_lines: graph };
+    const config: OutputLineConfig = { setpoint: { item: { name: "x", quality: "normal" }, copies: 1 }, inserters: [], belts: [], output_lines: graph };
 
     it("is the section's layout in the join model's words, with its drops by inserter and copy", () => {
         const line = outputLineOf(config)!;

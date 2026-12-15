@@ -1,9 +1,10 @@
+import { type ItemMap, type ItemRef } from "../../data/item-ref";
 import { FactorioDataService } from "../../data";
 import { fullResearchHandSize } from "../inserter/metadata/inserter-spec";
 
 /** What an inserter moves of an item a swing */
 export interface HandItem {
-    readonly item: string;
+    readonly item: ItemRef;
     readonly hand: number;
 }
 
@@ -22,7 +23,7 @@ export interface HandTrait {
      */
     readonly by_item: readonly HandItem[];
     /** The items it carries, in the order it takes them (its nearest lane first where it names it) */
-    readonly items: readonly string[];
+    readonly items: readonly ItemRef[];
     /**
      * Whether it waits for a full hand before it swings: at a machine that places its results itself, and elsewhere
      * (fullHandOf, which the Hand's pickup rule is bound to at build: simulation/archetypes/inserter.ts).
@@ -56,7 +57,7 @@ export function fullHandOf(prototype: string): FullHand {
     return { at_placing_source: waits, elsewhere: waits };
 }
 
-export function inserterHand(prototype: string, quality: string, nominal: number, hand_sizes: ReadonlyMap<string, number>): HandTrait {
+export function inserterHand(prototype: string, quality: string, nominal: number, hand_sizes: ItemMap<number>): HandTrait {
     const data = FactorioDataService.findInserterOrThrow(prototype);
     return {
         prototype,

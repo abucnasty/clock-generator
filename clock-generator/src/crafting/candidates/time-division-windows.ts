@@ -1,3 +1,4 @@
+import { sameItem } from "../../data/item-ref";
 import assert from "../../common/assert";
 import { CodedError, reasonOf } from "../maker-log";
 import { Config } from "../../config";
@@ -94,7 +95,7 @@ function evenTurnOffset(
     const source = entity_registry.getEntityByIdOrThrow(inserter.source.entity_id) as Machine;
     const recipe_of = (it: Inserter) => (entity_registry.getEntityByIdOrThrow(it.sink.entity_id) as Machine).metadata.recipe.name;
     const handsOf = (it: Inserter) => Math.round((transfers.get(it.entity_id.id)?.total_transfer_count.toDecimal() ?? 0) * recipe_lcm);
-    const item = Array.from(inserter.filtered_items).find(name => source.outputs.some(output => output.item_name === name));
+    const item = Array.from(inserter.filtered_items).find(name => source.outputs.some(output => sameItem(output.item_name, name)));
     if (item === undefined) return 0;
     const of_item = entity_registry.getAll().filter(Entity.isInserter).filter(it => it.source.entity_id.id === source.entity_id.id
         && EntityId.isMachine(it.sink.entity_id) && it.filtered_items.has(item));

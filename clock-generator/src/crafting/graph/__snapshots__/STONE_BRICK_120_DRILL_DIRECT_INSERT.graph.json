@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "STONE_BRICK_120_DRILL_DIRECT_INSERT",
   "target": {
-    "item": "stone-brick",
+    "item": {
+      "name": "stone-brick",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 40,
@@ -14,7 +17,7 @@
       "key": "belt:1/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:1#stone-brick"
+        "belt:1/lane:1#2"
       ]
     },
     {
@@ -40,16 +43,19 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/stone-brick",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "stone-brick",
+      "item": {
+        "name": "stone-brick",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
       ],
-      "to": "belt:1/lane:1#stone-brick",
+      "to": "belt:1/lane:1#2",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -60,11 +66,14 @@
       "terminal": "output-lane"
     },
     {
-      "key": "placement:drill:1/stone",
+      "key": "placement:drill:1/1",
       "via": "placement",
       "entity": "drill:1",
       "group": null,
-      "item": "stone",
+      "item": {
+        "name": "stone",
+        "quality": "normal"
+      },
       "from": "drill:1",
       "from_ports": [
         "drill:1"
@@ -81,7 +90,7 @@
   "order": [
     "drill:1",
     "machine:1",
-    "belt:1/lane:1#stone-brick",
+    "belt:1/lane:1#2",
     "sink"
   ],
   "shared": {
@@ -90,6 +99,6 @@
     "lanes": []
   },
   "terminal": [
-    "inserter:1/stone-brick"
+    "inserter:1/1"
   ]
 }

@@ -1,3 +1,4 @@
+import { type ItemRef } from "../data/item-ref";
 import type { Config } from "../config";
 import type { ClockAlternative, ClockAlternativesResult } from "./alternatives";
 import { isNotChecked, type SharedLaneLoss } from "./shared-lane-verdict";
@@ -19,11 +20,11 @@ import { wakeUpsCountOf } from "./wake-ledger";
 interface LaneName {
     belt_id: number;
     lane: number;
-    item: string;
+    item: ItemRef | null;
 }
 
 const laneNameOf = (config: Config, belt_id: number, lane: number): LaneName =>
-    ({ belt_id, lane, item: config.belts.find(belt => belt.id === belt_id)?.lanes[lane - 1]?.ingredient ?? "" });
+    ({ belt_id, lane, item: config.belts.find(belt => belt.id === belt_id)?.lanes[lane - 1]?.ingredient ?? null });
 
 /** The `job` event: the copies, where they stand, the lanes they share and the lanes whose end is not known */
 export function jobEvent(config: Config): MakerLogEvent {
@@ -38,7 +39,7 @@ export function jobEvent(config: Config): MakerLogEvent {
 
 /** The swings the copies lose on each lane: the lane, its item, the copies that lose, the takers that lose and the swings they lose */
 function laneLossesOf(config: Config, losses: readonly SharedLaneLoss[]) {
-    const rows = new Map<string, { belt_id: number; lane: number; item: string; copies: number[]; takers_losing: number; swings_lost: number }>();
+    const rows = new Map<string, { belt_id: number; lane: number; item: ItemRef; copies: number[]; takers_losing: number; swings_lost: number }>();
     for (const loss of losses) {
         const key = `${loss.belt_id}/${loss.lane}`;
         const row = rows.get(key) ?? { ...laneNameOf(config, loss.belt_id, loss.lane), item: loss.item, copies: [], takers_losing: 0, swings_lost: 0 };

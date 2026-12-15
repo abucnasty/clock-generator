@@ -1,4 +1,6 @@
 /** A saved build written from the measured box profiles and the passive connections. */
+import { itemRef as fixtureItem } from '../../src/data/item-ref';
+
 export function fluidRateHandConfig(metal: "iron" | "copper", copies = 1) {
     const copper = metal === "copper";
     const casting = copper ? { x: 13.5, y: 0.5 } : { x: 0.5, y: -5.5 };
@@ -60,7 +62,7 @@ export function fluidRateHandConfig(metal: "iron" | "copper", copies = 1) {
     const bulk = { prototype: "bulk-inserter", quality };
     const casterArm = { x: casting.x + 3, y: casting.y };
     return {
-        setpoint: { item: fluid, items_per_second: 25 * copies, copies },
+        setpoint: { item: fixtureItem(fluid), items_per_second: 25 * copies, copies },
         machines: [{ ...melter, id: 1 }, { ...caster, id: 2 }],
         belts: [],
         inserters: [
@@ -73,9 +75,9 @@ export function fluidRateHandConfig(metal: "iron" | "copper", copies = 1) {
         ],
         chests: [
             { id: 1, type: "infinity-chest", position: { x: -0.5, y: 4.5 },
-                item_filter: [{ item_name: `${metal}-ore`, request_count: 50 }], remove_unfiltered_items: false },
+                item_filter: [{ item_name: fixtureItem(`${metal}-ore`), request_count: 50 }], remove_unfiltered_items: false },
             { id: 2, type: "infinity-chest", position: { x: 1.5, y: 4.5 },
-                item_filter: [{ item_name: "calcite", request_count: 10 }], remove_unfiltered_items: false },
+                item_filter: [{ item_name: fixtureItem('calcite'), request_count: 10 }], remove_unfiltered_items: false },
             { id: 3, type: "infinity-chest", position: { x: casting.x + 4, y: casting.y }, item_filter: [], remove_unfiltered_items: true },
         ],
         fluid_topology,

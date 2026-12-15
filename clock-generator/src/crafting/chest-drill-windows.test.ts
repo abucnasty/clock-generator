@@ -25,11 +25,11 @@ interface Build {
  */
 function build(it: Build = {}): Config {
     const furnaces = it.furnaces ?? 2;
-    const drill = (id: number) => ({ id, type: 'big-mining-drill', mined_item_name: 'iron-ore', speed_bonus: it.speed_bonus ?? 17.5,
+    const drill = (id: number) => ({ id, type: 'big-mining-drill', mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: it.speed_bonus ?? 17.5,
         productivity: it.productivity ?? 80000, target: { type: 'chest', id: 1 }, ...(it.drill_overrides ? { overrides: it.drill_overrides } : {}) });
     const ids = Array.from({ length: furnaces }, (_, index) => index + 1);
     return ConfigSchema.parse({
-        setpoint: { item: 'iron-plate', items_per_second: it.items_per_second ?? 80, copies: 1 },
+        setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: it.items_per_second ?? 80, copies: 1 },
         machines: ids.map(id => ({ id, recipe: 'iron-plate', crafting_speed: 86.18, productivity: 50, prototype: 'electric-furnace' })),
         drills: { configs: [drill(1), ...(it.second_drill ? [drill(2)] : [])] },
         inserters: [
@@ -37,9 +37,9 @@ function build(it: Build = {}): Config {
             ...ids.map(id => stack({ type: 'machine', id }, { type: 'belt', id: 1 })),
             ...(it.filler ? [stack({ type: 'chest', id: 2 }, { type: 'chest', id: 1 })] : []),
         ],
-        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: 'iron-plate', stack_size: 4 }] }],
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }] }],
         chests: [it.chest ?? { id: 1, type: 'car' },
-            ...(it.filler ? [{ id: 2, type: 'infinity-chest', item_filter: [{ item_name: 'iron-ore', request_count: 50 }] }] : [])],
+            ...(it.filler ? [{ id: 2, type: 'infinity-chest', item_filter: [{ item_name: { name: "iron-ore", quality: "normal" }, request_count: 50 }] }] : [])],
     });
 }
 
@@ -55,14 +55,14 @@ describe('the windows of a drill into a chest', () => {
         // 617 ore a tick against 64 a window cycle: the window drops what the drill holds, and it mines again once in ten window cycles
         const { windows, drills } = chestDrillWindows(build(), windowsOf(CAR_WINDOWS), 72);
         expect(pairs(windows.get('drill:1'))).toEqual([[27, 27]]);
-        expect(drills).toEqual([{ drill_id: 1, chest_id: 1, chest_type: 'car', item: 'iron-ore', planned: true, enabled_ticks: 1, window_count: 1 }]);
+        expect(drills).toEqual([{ drill_id: 1, chest_id: 1, chest_type: 'car', item: { name: "iron-ore", quality: "normal" }, planned: true, enabled_ticks: 1, window_count: 1 }]);
         // the inserters' windows are not touched
         expect(pairs(windows.get('inserter:1'))).toEqual([[28, 41]]);
     });
 
     it('are several where the chest does not hold what is taken between two of them', () => {
         // a buffer chest of one stack: 50 ore of room against 32 + 32 a window cycle, taken in two windows
-        const config = build({ chest: { id: 1, type: 'buffer-chest', storage_size: 1, item_filter: 'iron-ore' } });
+        const config = build({ chest: { id: 1, type: 'buffer-chest', storage_size: 1, item_filter: { name: "iron-ore", quality: "normal" } } });
         const taken = windowsOf({ ...CAR_WINDOWS, 'inserter:1': [[10, 20]], 'inserter:2': [[40, 50]] });
         const { windows } = chestDrillWindows(config, taken, 72);
         // each window two ticks: when the hold runs out in a window's first tick the drill drops what is left and mines,
@@ -128,20 +128,20 @@ describe('a drill into a chest stays always enabled', () => {
 
     it('where another drill fills the same chest with the same item', () => {
         const because = always(build({ second_drill: true })).always_enabled_because!;
-        expect(because).toEqual({ kind: 'other-drill', drill_number: 2, item: 'iron-ore' });
+        expect(because).toEqual({ kind: 'other-drill', drill_number: 2, item: { name: "iron-ore", quality: "normal" } });
         expect(chestDrillBecause(because)).toBe('drill 2 fills the same chest with iron ore too');
     });
 
     it('where an inserter fills the same chest with the same item', () => {
         const because = always(build({ filler: true })).always_enabled_because!;
-        expect(because).toEqual({ kind: 'filler', inserter_number: 5, item: 'iron-ore' });
+        expect(because).toEqual({ kind: 'filler', inserter_number: 5, item: { name: "iron-ore", quality: "normal" } });
         expect(chestDrillBecause(because)).toBe('inserter 5 fills the same chest with iron ore too');
     });
 
     it('where a taker of the chest has no window', () => {
         const windows = windowsOf({ 'inserter:2': [[28, 41]] });
         const because = always(build(), windows).always_enabled_because!;
-        expect(because).toEqual({ kind: 'taker-without-window', inserter_number: 1, item: 'iron-ore' });
+        expect(because).toEqual({ kind: 'taker-without-window', inserter_number: 1, item: { name: "iron-ore", quality: "normal" } });
         expect(chestDrillBecause(because)).toBe('inserter 1 takes iron ore out of the chest with no enable window');
     });
 });
@@ -149,8 +149,8 @@ describe('a drill into a chest stays always enabled', () => {
 describe('the drill into a chest that the windows are replayed with (the recordings of the drill-chest family)', () => {
     /** A legendary steel chest's 6,000 ore, as a buffer chest of 120 stacks, full, after a take; the drill holding `hold` */
     function refill(productivity: number, take: number, hold: number): number {
-        const config = build({ speed_bonus: 5, productivity, chest: { id: 1, type: 'buffer-chest', storage_size: 120, item_filter: 'iron-ore' } });
-        const container = 'chest:1', drill = 'drill:1', item = 'iron-ore';
+        const config = build({ speed_bonus: 5, productivity, chest: { id: 1, type: 'buffer-chest', storage_size: 120, item_filter: { name: "iron-ore", quality: "normal" } } });
+        const container = 'chest:1', drill = 'drill:1', item = { name: 'iron-ore', quality: 'normal' as const };
         const steps: PartStep[] = [{container_set: {container, item, quantity: 6000 - take}}, {drill_hold: {drill, quantity: hold}}];
         for (let tick = 1; tick <= 10; tick++) steps.push({drill_tick: {drill, tick, enabled: true}}, {container: {container, item}});
         const counts = askCorePart(config, steps).answers.slice(2).filter((_, i) => i % 2 === 1);

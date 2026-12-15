@@ -3,6 +3,7 @@
  * alternative carries. Every number here comes from the engine; the view counts no wake-ups of its own, so a changed
  * engine definition of a wake-up flows through unchanged. The words are in `wakeWindowCopy.ts`.
  */
+import type { ItemRef } from 'clock-generator/light';
 import type { AlwaysOnReason } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '../worker/types';
 import { entityLabel, type LabelKind } from './entityLabel';
@@ -34,7 +35,7 @@ export interface OwnClock {
     windowTicks: number;
     everyTicks: number;
     perMinute: number;
-    item: string;
+    item: ItemRef;
 }
 
 /** One end of a route as the wiring reference names it: "Belt 1", "Machine 2" and the id of the recipe a machine makes */
@@ -50,8 +51,8 @@ export interface WakeWindowRow {
     number: number;
     /** "Inserter 3" */
     label: string;
-    /** The ids of the items it moves, "iron-plate"; empty when the run does not say. The screen shows them as icons. */
-    items: string[];
+    /** The items it moves; empty when the run does not say. The screen shows them as icons. */
+    items: ItemRef[];
     /** Between what, "Belt 1 to Machine 2"; a drill's "into Machine 1"; empty when the run does not say */
     route: string;
     /** The ends of the route, by name and recipe; absent when the run does not say (a drill has no source end) */

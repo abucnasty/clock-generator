@@ -10,6 +10,7 @@ import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { OutputCyclePlan, plannedTerminalSwingCount } from './sequence/cycle/output-cycle';
 import { EntityTransferCountMap } from './sequence/cycle/swing-counts';
 import { TargetProductionRate } from './target-production-rate';
+import { itemRef, sameItem } from '../data/item-ref';
 import { fraction } from '../data-types/fraction';
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };
@@ -194,9 +195,9 @@ describe('automatic whole-swing period eligibility', () => {
 });
 
 describe('strict period limits and existing arithmetic policies', () => {
-    const plain = (): Config => ({ setpoint: { item: 'iron-plate', items_per_second: 16, copies: 1 },
+    const plain = (): Config => ({ setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 16, copies: 1 },
         machines: [{ id: 1, recipe: 'iron-plate', productivity: 0, crafting_speed: 100 }], belts: [],
-        chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: 'iron-ore', request_count: 100 }] },
+        chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: { name: "iron-ore", quality: "normal" }, request_count: 100 }] },
             { id: 2, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
         inserters: [{ source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 } },
             { source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 } }] });
@@ -226,21 +227,21 @@ describe('strict period limits and existing arithmetic policies', () => {
 
     it('recomputes rounded burner fuel and honors ignored ingredients instead of scaling a previous period', async () => {
         const config = await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250);
-        config.overrides = { ignored_lcm_ingredients: ['nutrients'] };
+        config.overrides = { ignored_lcm_ingredients: [{ name: "nutrients", quality: "normal" }] };
         const registry = createEntityRegistryFromConfig(config), target = TargetProductionRate.fromConfig(config.setpoint);
         const at = (count: number) => OutputCyclePlan.create(target, registry, config, fraction(count));
         const seven = at(7), six = at(6);
         const fuelAt = (plan: typeof seven) => [...plan.entity_transfer_map.values()].find(row => row.entity.entity_id.number === 11)!
-            .item_transfers.find(item => item.item_name === 'nutrients')!.transfer_count;
+            .item_transfers.find(item => sameItem(item.item_name, itemRef("nutrients")))!.transfer_count;
         // Existing fuel rounding: seven swings carry 3/5 hands, not six swings' fuel scaled by 7/6.
         expect(fuelAt(seven).toString()).toBe('3/5');
         expect(fuelAt(six).multiply(fraction(7, 6)).toString()).not.toBe('3/5');
         const rows = [...wholeSwingWindowCyclesBelow(snapshotOf(config, 8), 500000)];
         expect(rows[0]).toMatchObject({ terminal_swing_count: 7,
-            computed_lcm: EntityTransferCountMap.lcm(seven.entity_transfer_map, ['nutrients']),
-            window_cycle_ticks: OutputCyclePlan.ticksOfCycles(seven, EntityTransferCountMap.lcm(seven.entity_transfer_map, ['nutrients'])) });
+            computed_lcm: EntityTransferCountMap.lcm(seven.entity_transfer_map, [{ name: "nutrients", quality: "normal" }]),
+            window_cycle_ticks: OutputCyclePlan.ticksOfCycles(seven, EntityTransferCountMap.lcm(seven.entity_transfer_map, [{ name: "nutrients", quality: "normal" }])) });
         expect(rows[1]).toMatchObject({ terminal_swing_count: 6,
-            computed_lcm: EntityTransferCountMap.lcm(six.entity_transfer_map, ['nutrients']) });
+            computed_lcm: EntityTransferCountMap.lcm(six.entity_transfer_map, [{ name: "nutrients", quality: "normal" }]) });
         const immutable = snapshotOf(config, 3);
         config.overrides.lcm = 1000;
         expect([...wholeSwingWindowCyclesBelow(immutable, 500000)][0].effective_lcm).not.toBe(1000);

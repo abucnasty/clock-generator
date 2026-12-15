@@ -1,3 +1,4 @@
+import { itemRef, type ItemRef } from "../data/item-ref";
 import type { Config } from "../config";
 import { returnTicksOf, WakeListener, WakeUps, wakeUps, WatchedMachine, WatchingInserter } from "../crafting/wake-ups";
 import { TrueStartStanding, trueStartStandingOf } from "../crafting/true-start-standing";
@@ -44,7 +45,7 @@ export function wakeUpsOfRecording(
     const belt_lines = registry === null ? new Map() : beltLinesOf(registry);
     const return_ticks = new Map(configured.map(inserter => [inserter.entity_id.id, returnTicksOf(inserter.animation.rotation.ticks)] as const));
     // the rule "kept-lists" reads the hands and the outputs: a hand holds what the config gives it, else what the game recorded
-    const hand_sizes = new Map(configured.map(inserter => [inserter.entity_id.id, (item_name: string) => handSizeFor(inserter, item_name)] as const));
+    const hand_sizes = new Map(configured.map(inserter => [inserter.entity_id.id, (item: ItemRef) => handSizeFor(inserter, item)] as const));
     const machine_standings: RecordingWakeUps["machine_standings"] = [];
     const machines: WatchedMachine[] = recording.machines.flatMap(machine => {
         const machine_id = recordedMachineId(machine.id, match);
@@ -61,7 +62,7 @@ export function wakeUpsOfRecording(
         });
         return [{
             machine_id, products_finished: machine.samples.products_finished, true_starts: ingredients ?? read?.true_starts,
-            outputs: machine.samples.outputs,
+            outputs: Object.entries(machine.samples.outputs).map(([name, series]) => ({ item: itemRef(name), series })),
             ...(fuel !== null && fuel),
         }];
     });
@@ -78,7 +79,7 @@ export function wakeUpsOfRecording(
             states: expandChangeList(inserter.samples.status, recording.sample_count, ""),
             ...(return_ticks.has(inserter_id) && { held: inserter.samples.held_count, return_ticks: return_ticks.get(inserter_id) }),
             held: inserter.samples.held_count,
-            held_item: expandChangeList(inserter.samples.held_item, recording.sample_count, ""),
+            held_item: expandChangeList(inserter.samples.held_item, recording.sample_count, "").map(name => name === "" ? null : itemRef(name)),
             hand_size_of: hand_sizes.get(inserter_id) ?? (() => inserter.stack_size),
             ...(belt_lines.has(inserter_id) && { belt_lines: belt_lines.get(inserter_id)! }),
             // the room at its drop spot after the tick before, when it was updated

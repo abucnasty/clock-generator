@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseConfig } from "../config/loader";
 import { configFormatProblem } from "../config/format";
 import type { Recipe } from "../data";
-import { itemPrototypeName, recipeItemQuality } from "../data/item-key";
+import { itemRef, recipeItemQuality } from "../data/item-ref";
 import { Machine } from "../entities/machine/machine";
 import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
 import { generateClockAlternatives } from "./generate-blueprint";
@@ -16,21 +16,24 @@ const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
  * One biochamber on jellynut-processing with an inserter for each of its two ingredients (the jellynut and the nutrients
  * that fuel it), one that puts the jelly on a belt and one that puts the seed it also makes on another
  */
-function jellynutBuild(setpoint_recipe: string, counts?: "made" | "destroyed"): string {
-    const supply = (id: number, ingredient: string) => ({ id, type: "transport-belt", flow_direction: 0,
-        lanes: [{ ingredient, stack_size: 1, lane_end: { kind: "unknown" } }, { ingredient, stack_size: 1, lane_end: { kind: "unknown" } }] });
+function jellynutBuild(itemName: string, counts?: "made" | "destroyed"): string {
+    const supply = (id: number, name: string) => {
+        const lane = { ingredient: itemRef(name), stack_size: 1, lane_end: { kind: "unknown" } };
+        return { id, type: "transport-belt", flow_direction: 0, lanes: [lane, lane] };
+    };
     return JSON.stringify({
-        setpoint: { item: setpoint_recipe, items_per_second: 1, copies: 1, ...(counts === undefined ? {} : { counts }) },
+        format: 2,
+        setpoint: { item: itemRef(itemName), items_per_second: 1, copies: 1, ...(counts === undefined ? {} : { counts }) },
         machines: [{ id: 1, recipe: "jellynut-processing", productivity: 0, crafting_speed: 2, prototype: "biochamber" }],
         inserters: [
             { id: 1, source: { type: "belt", id: 3, pickup_length: 1 }, sink: { type: "machine", id: 1 }, stack_size: 1 },
             { id: 2, source: { type: "belt", id: 4, pickup_length: 1 }, sink: { type: "machine", id: 1 }, stack_size: 1 },
-            { id: 3, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, stack_size: 1, filters: ["jelly"] },
-            { id: 4, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 2 }, stack_size: 1, filters: ["jellynut-seed"] },
+            { id: 3, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, stack_size: 1, filters: [{ name: "jelly", quality: "normal" }] },
+            { id: 4, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 2 }, stack_size: 1, filters: [{ name: "jellynut-seed", quality: "normal" }] },
         ],
         belts: [
-            { id: 1, type: "transport-belt", lanes: [{ ingredient: "jelly", stack_size: 1 }, { ingredient: "jelly", stack_size: 1 }] },
-            { id: 2, type: "transport-belt", lanes: [{ ingredient: "jellynut-seed", stack_size: 1 }, { ingredient: "jellynut-seed", stack_size: 1 }] },
+            { id: 1, type: "transport-belt", lanes: [{ ingredient: { name: "jelly", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "jelly", quality: "normal" }, stack_size: 1 }] },
+            { id: 2, type: "transport-belt", lanes: [{ ingredient: { name: "jellynut-seed", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "jellynut-seed", quality: "normal" }, stack_size: 1 }] },
             supply(3, "jellynut"),
             supply(4, "nutrients"),
         ],
@@ -38,25 +41,24 @@ function jellynutBuild(setpoint_recipe: string, counts?: "made" | "destroyed"): 
     });
 }
 
-describe("a setpoint named by a recipe", () => {
-    it("finds the machines that make the recipe's main product", async () => {
-        const config = await parseConfig(jellynutBuild("jellynut-processing"));
-        expect(() => maxSwingsOfPreparedBuild(config, quiet, false)).not.toThrow();
-        expect(targetItemOf(config.setpoint).item).toBe("jelly");
+describe("a setpoint names the item made by a recipe", () => {
+    it("refuses the recipe-only prototype name", async () => {
+        await expect(parseConfig(jellynutBuild("jellynut-processing"))).rejects.toThrow(/jellynut-processing/);
     });
 
-    it("finds the same machines as a setpoint named by the item", async () => {
+    it("finds the machines that make the requested item", async () => {
         const config = await parseConfig(jellynutBuild("jelly"));
         expect(() => maxSwingsOfPreparedBuild(config, quiet, false)).not.toThrow();
-        expect(targetItemOf(config.setpoint).item).toBe("jelly");
+        expect(targetItemOf(config.setpoint).item).toEqual({ name: "jelly", quality: "normal" });
     });
 });
 
-function gearBuild(qualified: boolean, suffix = qualified ? "/uncommon" : "") {
-    const plate = `iron-plate${suffix}`;
-    const gear = `iron-gear-wheel${suffix}`;
+function gearBuild(qualified: boolean) {
+    const quality = qualified ? "uncommon" : "normal";
+    const plate = itemRef("iron-plate", quality);
+    const gear = itemRef("iron-gear-wheel", quality);
     return {
-        format: 1,
+        format: 2,
         setpoint: { item: gear, items_per_second: 1, copies: 1 },
         machines: [{
             id: 1, recipe: "iron-gear-wheel", prototype: "assembling-machine-3",
@@ -66,7 +68,7 @@ function gearBuild(qualified: boolean, suffix = qualified ? "/uncommon" : "") {
         belts: [],
         chests: [
             { type: "infinity-chest", id: 1, item_filter: [
-                ...(qualified ? [{ item_name: "iron-plate", request_count: 50 }] : []),
+                ...(qualified ? [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 50 }] : []),
                 { item_name: plate, request_count: 50 },
             ] },
             { type: "buffer-chest", id: 2, storage_size: 10, item_filter: gear },
@@ -84,9 +86,9 @@ describe("item quality in a direct config", () => {
     it("plans the exact uncommon ingredient and product of an opted-in assembler", async () => {
         const config = await parseConfig(JSON.stringify(gearBuild(true)));
         const recipe = Machine.fromConfig(config.machines[0], config.setpoint.item).metadata.recipe;
-        expect([...recipe.inputsPerCraft.keys()]).toEqual(["iron-plate/uncommon"]);
-        expect(recipe.output.name).toBe("iron-gear-wheel/uncommon");
-        expect(targetItemOf(config.setpoint).item).toBe("iron-gear-wheel/uncommon");
+        expect([...recipe.inputsPerCraft.keys()]).toEqual([itemRef("iron-plate", "uncommon")]);
+        expect(recipe.output.name).toEqual({ name: "iron-gear-wheel", quality: "uncommon" });
+        expect(targetItemOf(config.setpoint).item).toEqual({ name: "iron-gear-wheel", quality: "uncommon" });
         expect(maxSwingsOfPreparedBuild(config, quiet, false).toDecimal()).toBeGreaterThan(0);
     });
 
@@ -102,40 +104,41 @@ describe("item quality in a direct config", () => {
         );
         const config = await parseConfig(JSON.stringify(mixed));
         const recipes = config.machines.map(machine => Machine.fromConfig(machine).metadata.recipe);
-        expect(recipes.map(recipe => [...recipe.inputsPerCraft.keys()])).toEqual([["iron-plate/uncommon"], ["iron-plate"]]);
-        expect(recipes.map(recipe => recipe.output.name)).toEqual(["iron-gear-wheel/uncommon", "iron-gear-wheel"]);
+        expect(recipes.map(recipe => [...recipe.inputsPerCraft.keys()])).toEqual([[itemRef("iron-plate", "uncommon")], [itemRef("iron-plate")]]);
+        expect(recipes.map(recipe => recipe.output.name)).toEqual([itemRef("iron-gear-wheel", "uncommon"), itemRef("iron-gear-wheel")]);
         const { crafts } = corePrepare(config, false);
         expect(crafts.map(([id]) => id)).toEqual(["machine:1", "machine:2"]);
         expect(crafts[0][1]).toBeGreaterThan(0);
         expect(crafts[1][1]).toBe(crafts[0][1]);
     });
 
-    it("loads explicit normal keys as bare keys", async () => {
-        const config = await parseConfig(JSON.stringify(gearBuild(false, "/normal")));
-        expect(config.setpoint.item).toBe("iron-gear-wheel");
-        expect(config.inserters[0].filters).toEqual(["iron-plate"]);
-        expect(config.chests?.[1]).toMatchObject({ item_filter: "iron-gear-wheel" });
+    it("loads explicit normal quality on the setpoint and filters", async () => {
+        const config = await parseConfig(JSON.stringify(gearBuild(false)));
+        expect(config.setpoint.item).toEqual({ name: "iron-gear-wheel", quality: "normal" });
+        expect(config.inserters[0].filters).toEqual([itemRef("iron-plate")]);
+        expect(config.chests?.[1]).toMatchObject({ item_filter: itemRef("iron-gear-wheel") });
     });
 
     it("refuses an unknown item quality", async () => {
         const config = {
-            setpoint: { item: "iron-gear-wheel/unknown", items_per_second: 1, copies: 1 },
+            format: 2,
+            setpoint: { item: { name: "iron-gear-wheel", quality: "unknown" }, items_per_second: 1, copies: 1 },
             machines: [], inserters: [], belts: [],
         };
-        await expect(parseConfig(JSON.stringify(config))).rejects.toThrow("Configuration check failed at 'setpoint.item': Invalid input");
+        await expect(parseConfig(JSON.stringify(config))).rejects.toThrow("Configuration check failed at 'setpoint.item.quality': Invalid option");
     });
 
-    it("keeps the format-1 legacy recipe label and selected clock", async () => {
+    it("keeps the unqualified recipe and selected clock without the recipe quality opt-in", async () => {
         const fixture = gearBuild(false);
         expect(configFormatProblem(fixture)).toBeNull();
         const config = await parseConfig(JSON.stringify(fixture));
-        const roundTrip = { format: 1, ...config };
+        const roundTrip = { format: 2, ...config };
         expect(configFormatProblem(roundTrip)).toBeNull();
         expect(await parseConfig(JSON.stringify(roundTrip))).toEqual(config);
         expect(config.machines[0].recipe_quality).toBe("uncommon");
         const recipe = Machine.fromConfig(config.machines[0], config.setpoint.item).metadata.recipe;
-        expect([...recipe.inputsPerCraft.keys()]).toEqual(["iron-plate"]);
-        expect(recipe.output.name).toBe("iron-gear-wheel");
+        expect([...recipe.inputsPerCraft.keys()]).toEqual([itemRef("iron-plate")]);
+        expect(recipe.output.name).toEqual({ name: "iron-gear-wheel", quality: "normal" });
         const clocks = generateClockAlternatives(config, { logger: quiet });
         const selected = clocks.alternatives[clocks.selected_index];
         expect(selected).toMatchObject({
@@ -161,13 +164,13 @@ describe("item quality refusals", () => {
         results: [{ type: "item", name: "iron-gear-wheel", amount: 1 }],
     };
 
-    it("refuses an invalid item key", () => {
-        expect(() => itemPrototypeName("/uncommon")).toThrow("Invalid item key: /uncommon");
+    it("refuses an invalid item reference", () => {
+        expect(() => itemRef("/uncommon")).toThrow("expected an item with a name and quality");
     });
 
     it("refuses an invalid item prototype name", () => {
         const invalid = { ...recipe, ingredients: [{ ...recipe.ingredients[0], name: "iron/plate" }] };
-        expect(() => recipeWithItemQuality(invalid, "uncommon")).toThrow("Invalid item prototype name: iron/plate");
+        expect(() => recipeWithItemQuality(invalid, "uncommon")).toThrow("expected an item with a name and quality");
     });
 
     it("refuses an unknown opted-in recipe quality", () => {

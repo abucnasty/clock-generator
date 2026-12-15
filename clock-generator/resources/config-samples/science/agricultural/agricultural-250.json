@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "agricultural-science-pack",
+    "item": { "name": "agricultural-science-pack", "quality": "normal" },
     "items_per_second": 250,
     "copies": 5,
     "copy_offset": {
@@ -236,14 +236,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "bioflux",
+          "ingredient": { "name": "bioflux", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "nutrients",
+          "ingredient": { "name": "nutrients", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -257,14 +257,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "bioflux",
+          "ingredient": { "name": "bioflux", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "nutrients",
+          "ingredient": { "name": "nutrients", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -279,7 +279,7 @@
       "id": 1,
       "item_filter": [
         {
-          "item_name": "agricultural-science-pack",
+          "item_name": { "name": "agricultural-science-pack", "quality": "normal" },
           "request_count": 1
         }
       ],

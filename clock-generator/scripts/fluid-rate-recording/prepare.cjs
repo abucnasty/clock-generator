@@ -67,7 +67,7 @@ async function prepare(metal, input, output) {
     require("../../dist/data/factorio-data-file");
     FactorioDataService.initialize(data);
     const config = await loadConfigFromFile(files.config);
-    assert.equal(config.setpoint.item, `molten-${metal}`);
+    assert.deepEqual(config.setpoint.item, { name: `molten-${metal}`, quality: "normal" });
     assert.equal(config.setpoint.copies, 1);
     const source = require(path.join(engine, "src/import/fixtures/fluid-rate", metal + ".json"));
     const fixture = reference.chains.find(item => item.name === metal);

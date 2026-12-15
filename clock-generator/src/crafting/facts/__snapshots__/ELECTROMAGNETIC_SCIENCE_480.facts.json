@@ -1,7 +1,10 @@
 {
   "schema": 1,
   "target": {
-    "item": "electromagnetic-science-pack",
+    "item": {
+      "name": "electromagnetic-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "items_per_second": 480,
     "copies": 1,
@@ -20,7 +23,10 @@
         "belt": "belt:1",
         "lane": 1,
         "listed": true,
-        "item": "accumulator",
+        "item": {
+          "name": "accumulator",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -46,7 +52,10 @@
         "belt": "belt:1",
         "lane": 2,
         "listed": true,
-        "item": "supercapacitor",
+        "item": {
+          "name": "supercapacitor",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -72,7 +81,10 @@
         "belt": "belt:2",
         "lane": 1,
         "listed": true,
-        "item": "supercapacitor",
+        "item": {
+          "name": "supercapacitor",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -98,7 +110,10 @@
         "belt": "belt:2",
         "lane": 2,
         "listed": true,
-        "item": "accumulator",
+        "item": {
+          "name": "accumulator",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -124,7 +139,10 @@
         "belt": "belt:3",
         "lane": 1,
         "listed": true,
-        "item": "electromagnetic-science-pack",
+        "item": {
+          "name": "electromagnetic-science-pack",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -150,7 +168,10 @@
         "belt": "belt:3",
         "lane": 2,
         "listed": true,
-        "item": "electromagnetic-science-pack",
+        "item": {
+          "name": "electromagnetic-science-pack",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -176,7 +197,10 @@
         "belt": "belt:4",
         "lane": 1,
         "listed": true,
-        "item": "electromagnetic-science-pack",
+        "item": {
+          "name": "electromagnetic-science-pack",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -202,7 +226,10 @@
         "belt": "belt:4",
         "lane": 2,
         "listed": true,
-        "item": "electromagnetic-science-pack",
+        "item": {
+          "name": "electromagnetic-science-pack",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -237,13 +264,19 @@
         "ticks_per_bonus": 9.591230874628911,
         "inputs": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
@@ -258,7 +291,10 @@
       "yield": {
         "results": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -283,12 +319,18 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -298,7 +340,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 14,
             "held_limit": 14,
@@ -344,13 +389,19 @@
         "ticks_per_bonus": 9.591230874628911,
         "inputs": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
@@ -365,7 +416,10 @@
       "yield": {
         "results": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -390,12 +444,18 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -405,7 +465,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 14,
             "held_limit": 14,
@@ -451,13 +514,19 @@
         "ticks_per_bonus": 9.591230874628911,
         "inputs": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
@@ -472,7 +541,10 @@
       "yield": {
         "results": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -497,12 +569,18 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -512,7 +590,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 14,
             "held_limit": 14,
@@ -558,13 +639,19 @@
         "ticks_per_bonus": 9.591230874628911,
         "inputs": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
@@ -579,7 +666,10 @@
       "yield": {
         "results": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -604,12 +694,18 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -619,7 +715,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 14,
             "held_limit": 14,
@@ -665,13 +764,19 @@
         "ticks_per_bonus": 9.591230874628911,
         "inputs": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
@@ -686,7 +791,10 @@
       "yield": {
         "results": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -711,12 +819,18 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -726,7 +840,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 14,
             "held_limit": 14,
@@ -772,13 +889,19 @@
         "ticks_per_bonus": 9.591230874628911,
         "inputs": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
@@ -793,7 +916,10 @@
       "yield": {
         "results": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -818,12 +944,18 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -833,7 +965,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 14,
             "held_limit": 14,
@@ -879,13 +1014,19 @@
         "ticks_per_bonus": 9.591230874628911,
         "inputs": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
@@ -900,7 +1041,10 @@
       "yield": {
         "results": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -925,12 +1069,18 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -940,7 +1090,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 14,
             "held_limit": 14,
@@ -986,13 +1139,19 @@
         "ticks_per_bonus": 9.591230874628911,
         "inputs": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
@@ -1007,7 +1166,10 @@
       "yield": {
         "results": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -1032,12 +1194,18 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -1047,7 +1215,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 14,
             "held_limit": 14,
@@ -1093,13 +1264,19 @@
         "ticks_per_bonus": 9.591230874628911,
         "inputs": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
@@ -1114,7 +1291,10 @@
       "yield": {
         "results": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -1139,12 +1319,18 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -1154,7 +1340,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 14,
             "held_limit": 14,
@@ -1200,13 +1389,19 @@
         "ticks_per_bonus": 9.591230874628911,
         "inputs": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
@@ -1221,7 +1416,10 @@
       "yield": {
         "results": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -1246,12 +1444,18 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -1261,7 +1465,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 14,
             "held_limit": 14,
@@ -1307,13 +1514,19 @@
         "ticks_per_bonus": 9.591230874628911,
         "inputs": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
@@ -1328,7 +1541,10 @@
       "yield": {
         "results": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -1353,12 +1569,18 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -1368,7 +1590,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 14,
             "held_limit": 14,
@@ -1414,13 +1639,19 @@
         "ticks_per_bonus": 9.591230874628911,
         "inputs": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
@@ -1435,7 +1666,10 @@
       "yield": {
         "results": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -1460,12 +1694,18 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -1475,7 +1715,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 14,
             "held_limit": 14,
@@ -1521,13 +1764,19 @@
         "ticks_per_bonus": 9.591230874628911,
         "inputs": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
@@ -1542,7 +1791,10 @@
       "yield": {
         "results": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -1567,12 +1819,18 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -1582,7 +1840,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 14,
             "held_limit": 14,
@@ -1628,13 +1889,19 @@
         "ticks_per_bonus": 9.591230874628911,
         "inputs": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
@@ -1649,7 +1916,10 @@
       "yield": {
         "results": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -1674,12 +1944,18 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -1689,7 +1965,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 14,
             "held_limit": 14,
@@ -1735,13 +2014,19 @@
         "ticks_per_bonus": 9.591230874628911,
         "inputs": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
@@ -1756,7 +2041,10 @@
       "yield": {
         "results": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -1781,12 +2069,18 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -1796,7 +2090,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 14,
             "held_limit": 14,
@@ -1842,13 +2139,19 @@
         "ticks_per_bonus": 9.591230874628911,
         "inputs": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.9475,
             "per_tick": 0.18245833333333333
@@ -1863,7 +2166,10 @@
       "yield": {
         "results": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -1888,12 +2194,18 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -1903,7 +2215,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 14,
             "held_limit": 14,
@@ -1940,13 +2255,19 @@
         "chest_type": "infinity-chest",
         "capacity_by_item": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "capacity": null
           }
         ],
         "accepts": "any",
         "gives": [
-          "supercapacitor"
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "items_put_in": [],
         "never_refuses": true,
@@ -1968,13 +2289,19 @@
         "chest_type": "infinity-chest",
         "capacity_by_item": [
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "capacity": null
           }
         ],
         "accepts": "any",
         "gives": [
-          "accumulator"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          }
         ],
         "items_put_in": [],
         "never_refuses": true,
@@ -1996,13 +2323,19 @@
         "chest_type": "infinity-chest",
         "capacity_by_item": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "capacity": null
           }
         ],
         "accepts": "any",
         "gives": [
-          "supercapacitor"
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "items_put_in": [],
         "never_refuses": true,
@@ -2024,13 +2357,19 @@
         "chest_type": "infinity-chest",
         "capacity_by_item": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "capacity": null
           }
         ],
         "accepts": "any",
         "gives": [
-          "supercapacitor"
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "items_put_in": [],
         "never_refuses": true,
@@ -2052,13 +2391,19 @@
         "chest_type": "infinity-chest",
         "capacity_by_item": [
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "capacity": null
           }
         ],
         "accepts": "any",
         "gives": [
-          "accumulator"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          }
         ],
         "items_put_in": [],
         "never_refuses": true,
@@ -2080,13 +2425,19 @@
         "chest_type": "infinity-chest",
         "capacity_by_item": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "capacity": null
           }
         ],
         "accepts": "any",
         "gives": [
-          "supercapacitor"
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "items_put_in": [],
         "never_refuses": true,
@@ -2102,11 +2453,14 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/supercapacitor",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
       "from": "chest:1",
       "to": "belt:1/lane:2",
       "from_lanes": [],
@@ -2118,7 +2472,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "supercapacitor"
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2157,11 +2514,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:2/accumulator",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "chest:2",
       "to": "belt:1/lane:1",
       "from_lanes": [],
@@ -2173,7 +2533,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2212,11 +2575,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:3/accumulator",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "chest:2",
       "to": "belt:2/lane:2",
       "from_lanes": [],
@@ -2228,7 +2594,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2267,11 +2636,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:4/supercapacitor",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
       "from": "chest:3",
       "to": "belt:2/lane:1",
       "from_lanes": [],
@@ -2283,7 +2655,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "supercapacitor"
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2322,11 +2697,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:5/supercapacitor",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
       "from": "chest:4",
       "to": "belt:1/lane:2",
       "from_lanes": [],
@@ -2338,7 +2716,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "supercapacitor"
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2377,11 +2758,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:6/accumulator",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "chest:5",
       "to": "belt:1/lane:1",
       "from_lanes": [],
@@ -2393,7 +2777,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2432,11 +2819,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:7/accumulator",
+      "key": "inserter:7/1",
       "via": "inserter",
       "entity": "inserter:7",
       "group": "inserter:7",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "chest:5",
       "to": "belt:2/lane:2",
       "from_lanes": [],
@@ -2448,7 +2838,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2487,11 +2880,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:8/supercapacitor",
+      "key": "inserter:8/1",
       "via": "inserter",
       "entity": "inserter:8",
       "group": "inserter:8",
-      "item": "supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
       "from": "chest:6",
       "to": "belt:2/lane:1",
       "from_lanes": [],
@@ -2503,7 +2899,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "supercapacitor"
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2542,11 +2941,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:9/accumulator",
+      "key": "inserter:9/1",
       "via": "inserter",
       "entity": "inserter:9",
       "group": "inserter:9",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:1",
       "from_lanes": [
@@ -2560,8 +2962,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2600,11 +3008,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:9/supercapacitor",
+      "key": "inserter:9/2",
       "via": "inserter",
       "entity": "inserter:9",
       "group": "inserter:9",
-      "item": "supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:2",
       "to": "machine:1",
       "from_lanes": [
@@ -2618,8 +3029,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2658,11 +3075,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:10/accumulator",
+      "key": "inserter:10/1",
       "via": "inserter",
       "entity": "inserter:10",
       "group": "inserter:10",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:2",
       "to": "machine:2",
       "from_lanes": [
@@ -2676,8 +3096,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2716,11 +3142,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:10/supercapacitor",
+      "key": "inserter:10/2",
       "via": "inserter",
       "entity": "inserter:10",
       "group": "inserter:10",
-      "item": "supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:1",
       "to": "machine:2",
       "from_lanes": [
@@ -2734,8 +3163,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2774,11 +3209,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:11/electromagnetic-science-pack",
+      "key": "inserter:11/1",
       "via": "inserter",
       "entity": "inserter:11",
       "group": "inserter:11",
-      "item": "electromagnetic-science-pack",
+      "item": {
+        "name": "electromagnetic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "to": "belt:3/lane:1",
       "from_lanes": [],
@@ -2790,7 +3228,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2838,11 +3279,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:12/electromagnetic-science-pack",
+      "key": "inserter:12/1",
       "via": "inserter",
       "entity": "inserter:12",
       "group": "inserter:12",
-      "item": "electromagnetic-science-pack",
+      "item": {
+        "name": "electromagnetic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "to": "belt:4/lane:1",
       "from_lanes": [],
@@ -2854,7 +3298,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2902,11 +3349,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:13/accumulator",
+      "key": "inserter:13/1",
       "via": "inserter",
       "entity": "inserter:13",
       "group": "inserter:13",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:3",
       "from_lanes": [
@@ -2920,8 +3370,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2960,11 +3416,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:13/supercapacitor",
+      "key": "inserter:13/2",
       "via": "inserter",
       "entity": "inserter:13",
       "group": "inserter:13",
-      "item": "supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:2",
       "to": "machine:3",
       "from_lanes": [
@@ -2978,8 +3437,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3018,11 +3483,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:14/accumulator",
+      "key": "inserter:14/1",
       "via": "inserter",
       "entity": "inserter:14",
       "group": "inserter:14",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:2",
       "to": "machine:4",
       "from_lanes": [
@@ -3036,8 +3504,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3076,11 +3550,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:14/supercapacitor",
+      "key": "inserter:14/2",
       "via": "inserter",
       "entity": "inserter:14",
       "group": "inserter:14",
-      "item": "supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:1",
       "to": "machine:4",
       "from_lanes": [
@@ -3094,8 +3571,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3134,11 +3617,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:15/electromagnetic-science-pack",
+      "key": "inserter:15/1",
       "via": "inserter",
       "entity": "inserter:15",
       "group": "inserter:15",
-      "item": "electromagnetic-science-pack",
+      "item": {
+        "name": "electromagnetic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "to": "belt:3/lane:1",
       "from_lanes": [],
@@ -3150,7 +3636,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3198,11 +3687,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:16/electromagnetic-science-pack",
+      "key": "inserter:16/1",
       "via": "inserter",
       "entity": "inserter:16",
       "group": "inserter:16",
-      "item": "electromagnetic-science-pack",
+      "item": {
+        "name": "electromagnetic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "to": "belt:4/lane:1",
       "from_lanes": [],
@@ -3214,7 +3706,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3262,11 +3757,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:17/accumulator",
+      "key": "inserter:17/1",
       "via": "inserter",
       "entity": "inserter:17",
       "group": "inserter:17",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:5",
       "from_lanes": [
@@ -3280,8 +3778,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3320,11 +3824,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:17/supercapacitor",
+      "key": "inserter:17/2",
       "via": "inserter",
       "entity": "inserter:17",
       "group": "inserter:17",
-      "item": "supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:2",
       "to": "machine:5",
       "from_lanes": [
@@ -3338,8 +3845,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3378,11 +3891,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:18/accumulator",
+      "key": "inserter:18/1",
       "via": "inserter",
       "entity": "inserter:18",
       "group": "inserter:18",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:2",
       "to": "machine:6",
       "from_lanes": [
@@ -3396,8 +3912,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3436,11 +3958,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:18/supercapacitor",
+      "key": "inserter:18/2",
       "via": "inserter",
       "entity": "inserter:18",
       "group": "inserter:18",
-      "item": "supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:1",
       "to": "machine:6",
       "from_lanes": [
@@ -3454,8 +3979,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3494,11 +4025,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:19/electromagnetic-science-pack",
+      "key": "inserter:19/1",
       "via": "inserter",
       "entity": "inserter:19",
       "group": "inserter:19",
-      "item": "electromagnetic-science-pack",
+      "item": {
+        "name": "electromagnetic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:5",
       "to": "belt:3/lane:1",
       "from_lanes": [],
@@ -3510,7 +4044,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3558,11 +4095,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:20/electromagnetic-science-pack",
+      "key": "inserter:20/1",
       "via": "inserter",
       "entity": "inserter:20",
       "group": "inserter:20",
-      "item": "electromagnetic-science-pack",
+      "item": {
+        "name": "electromagnetic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:6",
       "to": "belt:4/lane:1",
       "from_lanes": [],
@@ -3574,7 +4114,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3622,11 +4165,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:21/accumulator",
+      "key": "inserter:21/1",
       "via": "inserter",
       "entity": "inserter:21",
       "group": "inserter:21",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:7",
       "from_lanes": [
@@ -3640,8 +4186,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3680,11 +4232,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:21/supercapacitor",
+      "key": "inserter:21/2",
       "via": "inserter",
       "entity": "inserter:21",
       "group": "inserter:21",
-      "item": "supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:2",
       "to": "machine:7",
       "from_lanes": [
@@ -3698,8 +4253,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3738,11 +4299,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:22/accumulator",
+      "key": "inserter:22/1",
       "via": "inserter",
       "entity": "inserter:22",
       "group": "inserter:22",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:2",
       "to": "machine:8",
       "from_lanes": [
@@ -3756,8 +4320,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3796,11 +4366,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:22/supercapacitor",
+      "key": "inserter:22/2",
       "via": "inserter",
       "entity": "inserter:22",
       "group": "inserter:22",
-      "item": "supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:1",
       "to": "machine:8",
       "from_lanes": [
@@ -3814,8 +4387,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3854,11 +4433,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:23/electromagnetic-science-pack",
+      "key": "inserter:23/1",
       "via": "inserter",
       "entity": "inserter:23",
       "group": "inserter:23",
-      "item": "electromagnetic-science-pack",
+      "item": {
+        "name": "electromagnetic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:7",
       "to": "belt:3/lane:1",
       "from_lanes": [],
@@ -3870,7 +4452,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3918,11 +4503,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:24/electromagnetic-science-pack",
+      "key": "inserter:24/1",
       "via": "inserter",
       "entity": "inserter:24",
       "group": "inserter:24",
-      "item": "electromagnetic-science-pack",
+      "item": {
+        "name": "electromagnetic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:8",
       "to": "belt:4/lane:1",
       "from_lanes": [],
@@ -3934,7 +4522,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3982,11 +4573,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:25/accumulator",
+      "key": "inserter:25/1",
       "via": "inserter",
       "entity": "inserter:25",
       "group": "inserter:25",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:9",
       "from_lanes": [
@@ -4000,8 +4594,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -4040,11 +4640,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:25/supercapacitor",
+      "key": "inserter:25/2",
       "via": "inserter",
       "entity": "inserter:25",
       "group": "inserter:25",
-      "item": "supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:2",
       "to": "machine:9",
       "from_lanes": [
@@ -4058,8 +4661,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -4098,11 +4707,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:26/accumulator",
+      "key": "inserter:26/1",
       "via": "inserter",
       "entity": "inserter:26",
       "group": "inserter:26",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:2",
       "to": "machine:10",
       "from_lanes": [
@@ -4116,8 +4728,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -4156,11 +4774,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:26/supercapacitor",
+      "key": "inserter:26/2",
       "via": "inserter",
       "entity": "inserter:26",
       "group": "inserter:26",
-      "item": "supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:1",
       "to": "machine:10",
       "from_lanes": [
@@ -4174,8 +4795,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -4214,11 +4841,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:27/electromagnetic-science-pack",
+      "key": "inserter:27/1",
       "via": "inserter",
       "entity": "inserter:27",
       "group": "inserter:27",
-      "item": "electromagnetic-science-pack",
+      "item": {
+        "name": "electromagnetic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:9",
       "to": "belt:3/lane:1",
       "from_lanes": [],
@@ -4230,7 +4860,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -4278,11 +4911,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:28/electromagnetic-science-pack",
+      "key": "inserter:28/1",
       "via": "inserter",
       "entity": "inserter:28",
       "group": "inserter:28",
-      "item": "electromagnetic-science-pack",
+      "item": {
+        "name": "electromagnetic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:10",
       "to": "belt:4/lane:1",
       "from_lanes": [],
@@ -4294,7 +4930,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -4342,11 +4981,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:29/accumulator",
+      "key": "inserter:29/1",
       "via": "inserter",
       "entity": "inserter:29",
       "group": "inserter:29",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:11",
       "from_lanes": [
@@ -4360,8 +5002,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -4400,11 +5048,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:29/supercapacitor",
+      "key": "inserter:29/2",
       "via": "inserter",
       "entity": "inserter:29",
       "group": "inserter:29",
-      "item": "supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:2",
       "to": "machine:11",
       "from_lanes": [
@@ -4418,8 +5069,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -4458,11 +5115,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:30/accumulator",
+      "key": "inserter:30/1",
       "via": "inserter",
       "entity": "inserter:30",
       "group": "inserter:30",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:2",
       "to": "machine:12",
       "from_lanes": [
@@ -4476,8 +5136,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -4516,11 +5182,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:30/supercapacitor",
+      "key": "inserter:30/2",
       "via": "inserter",
       "entity": "inserter:30",
       "group": "inserter:30",
-      "item": "supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:1",
       "to": "machine:12",
       "from_lanes": [
@@ -4534,8 +5203,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -4574,11 +5249,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:31/electromagnetic-science-pack",
+      "key": "inserter:31/1",
       "via": "inserter",
       "entity": "inserter:31",
       "group": "inserter:31",
-      "item": "electromagnetic-science-pack",
+      "item": {
+        "name": "electromagnetic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:11",
       "to": "belt:3/lane:1",
       "from_lanes": [],
@@ -4590,7 +5268,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -4638,11 +5319,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:32/electromagnetic-science-pack",
+      "key": "inserter:32/1",
       "via": "inserter",
       "entity": "inserter:32",
       "group": "inserter:32",
-      "item": "electromagnetic-science-pack",
+      "item": {
+        "name": "electromagnetic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:12",
       "to": "belt:4/lane:1",
       "from_lanes": [],
@@ -4654,7 +5338,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -4702,11 +5389,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:33/accumulator",
+      "key": "inserter:33/1",
       "via": "inserter",
       "entity": "inserter:33",
       "group": "inserter:33",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:13",
       "from_lanes": [
@@ -4720,8 +5410,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -4760,11 +5456,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:33/supercapacitor",
+      "key": "inserter:33/2",
       "via": "inserter",
       "entity": "inserter:33",
       "group": "inserter:33",
-      "item": "supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:2",
       "to": "machine:13",
       "from_lanes": [
@@ -4778,8 +5477,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -4818,11 +5523,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:34/accumulator",
+      "key": "inserter:34/1",
       "via": "inserter",
       "entity": "inserter:34",
       "group": "inserter:34",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:2",
       "to": "machine:14",
       "from_lanes": [
@@ -4836,8 +5544,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -4876,11 +5590,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:34/supercapacitor",
+      "key": "inserter:34/2",
       "via": "inserter",
       "entity": "inserter:34",
       "group": "inserter:34",
-      "item": "supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:1",
       "to": "machine:14",
       "from_lanes": [
@@ -4894,8 +5611,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -4934,11 +5657,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:35/electromagnetic-science-pack",
+      "key": "inserter:35/1",
       "via": "inserter",
       "entity": "inserter:35",
       "group": "inserter:35",
-      "item": "electromagnetic-science-pack",
+      "item": {
+        "name": "electromagnetic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:13",
       "to": "belt:3/lane:1",
       "from_lanes": [],
@@ -4950,7 +5676,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -4998,11 +5727,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:36/electromagnetic-science-pack",
+      "key": "inserter:36/1",
       "via": "inserter",
       "entity": "inserter:36",
       "group": "inserter:36",
-      "item": "electromagnetic-science-pack",
+      "item": {
+        "name": "electromagnetic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:14",
       "to": "belt:4/lane:1",
       "from_lanes": [],
@@ -5014,7 +5746,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -5062,11 +5797,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:37/accumulator",
+      "key": "inserter:37/1",
       "via": "inserter",
       "entity": "inserter:37",
       "group": "inserter:37",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:15",
       "from_lanes": [
@@ -5080,8 +5818,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -5120,11 +5864,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:37/supercapacitor",
+      "key": "inserter:37/2",
       "via": "inserter",
       "entity": "inserter:37",
       "group": "inserter:37",
-      "item": "supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:2",
       "to": "machine:15",
       "from_lanes": [
@@ -5138,8 +5885,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -5178,11 +5931,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:38/accumulator",
+      "key": "inserter:38/1",
       "via": "inserter",
       "entity": "inserter:38",
       "group": "inserter:38",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:2",
       "to": "machine:16",
       "from_lanes": [
@@ -5196,8 +5952,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -5236,11 +5998,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:38/supercapacitor",
+      "key": "inserter:38/2",
       "via": "inserter",
       "entity": "inserter:38",
       "group": "inserter:38",
-      "item": "supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:1",
       "to": "machine:16",
       "from_lanes": [
@@ -5254,8 +6019,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator",
-          "supercapacitor"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          },
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -5294,11 +6065,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:39/electromagnetic-science-pack",
+      "key": "inserter:39/1",
       "via": "inserter",
       "entity": "inserter:39",
       "group": "inserter:39",
-      "item": "electromagnetic-science-pack",
+      "item": {
+        "name": "electromagnetic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:15",
       "to": "belt:3/lane:1",
       "from_lanes": [],
@@ -5310,7 +6084,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -5358,11 +6135,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:40/electromagnetic-science-pack",
+      "key": "inserter:40/1",
       "via": "inserter",
       "entity": "inserter:40",
       "group": "inserter:40",
-      "item": "electromagnetic-science-pack",
+      "item": {
+        "name": "electromagnetic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:16",
       "to": "belt:4/lane:1",
       "from_lanes": [],
@@ -5374,7 +6154,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -5427,8 +6210,11 @@
       "group": "inserter:1",
       "edges": [
         {
-          "edge": "inserter:1/supercapacitor",
-          "item": "supercapacitor",
+          "edge": "inserter:1/1",
+          "item": {
+            "name": "supercapacitor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5438,8 +6224,11 @@
       "group": "inserter:2",
       "edges": [
         {
-          "edge": "inserter:2/accumulator",
-          "item": "accumulator",
+          "edge": "inserter:2/1",
+          "item": {
+            "name": "accumulator",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5449,8 +6238,11 @@
       "group": "inserter:3",
       "edges": [
         {
-          "edge": "inserter:3/accumulator",
-          "item": "accumulator",
+          "edge": "inserter:3/1",
+          "item": {
+            "name": "accumulator",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5460,8 +6252,11 @@
       "group": "inserter:4",
       "edges": [
         {
-          "edge": "inserter:4/supercapacitor",
-          "item": "supercapacitor",
+          "edge": "inserter:4/1",
+          "item": {
+            "name": "supercapacitor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5471,8 +6266,11 @@
       "group": "inserter:5",
       "edges": [
         {
-          "edge": "inserter:5/supercapacitor",
-          "item": "supercapacitor",
+          "edge": "inserter:5/1",
+          "item": {
+            "name": "supercapacitor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5482,8 +6280,11 @@
       "group": "inserter:6",
       "edges": [
         {
-          "edge": "inserter:6/accumulator",
-          "item": "accumulator",
+          "edge": "inserter:6/1",
+          "item": {
+            "name": "accumulator",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5493,8 +6294,11 @@
       "group": "inserter:7",
       "edges": [
         {
-          "edge": "inserter:7/accumulator",
-          "item": "accumulator",
+          "edge": "inserter:7/1",
+          "item": {
+            "name": "accumulator",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5504,8 +6308,11 @@
       "group": "inserter:8",
       "edges": [
         {
-          "edge": "inserter:8/supercapacitor",
-          "item": "supercapacitor",
+          "edge": "inserter:8/1",
+          "item": {
+            "name": "supercapacitor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5515,14 +6322,20 @@
       "group": "inserter:9",
       "edges": [
         {
-          "edge": "inserter:9/accumulator",
-          "item": "accumulator",
+          "edge": "inserter:9/1",
+          "item": {
+            "name": "accumulator",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:9/supercapacitor",
-          "item": "supercapacitor",
+          "edge": "inserter:9/2",
+          "item": {
+            "name": "supercapacitor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5532,14 +6345,20 @@
       "group": "inserter:10",
       "edges": [
         {
-          "edge": "inserter:10/accumulator",
-          "item": "accumulator",
+          "edge": "inserter:10/1",
+          "item": {
+            "name": "accumulator",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:10/supercapacitor",
-          "item": "supercapacitor",
+          "edge": "inserter:10/2",
+          "item": {
+            "name": "supercapacitor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5549,8 +6368,11 @@
       "group": "inserter:11",
       "edges": [
         {
-          "edge": "inserter:11/electromagnetic-science-pack",
-          "item": "electromagnetic-science-pack",
+          "edge": "inserter:11/1",
+          "item": {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5560,8 +6382,11 @@
       "group": "inserter:12",
       "edges": [
         {
-          "edge": "inserter:12/electromagnetic-science-pack",
-          "item": "electromagnetic-science-pack",
+          "edge": "inserter:12/1",
+          "item": {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5571,14 +6396,20 @@
       "group": "inserter:13",
       "edges": [
         {
-          "edge": "inserter:13/accumulator",
-          "item": "accumulator",
+          "edge": "inserter:13/1",
+          "item": {
+            "name": "accumulator",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:13/supercapacitor",
-          "item": "supercapacitor",
+          "edge": "inserter:13/2",
+          "item": {
+            "name": "supercapacitor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5588,14 +6419,20 @@
       "group": "inserter:14",
       "edges": [
         {
-          "edge": "inserter:14/accumulator",
-          "item": "accumulator",
+          "edge": "inserter:14/1",
+          "item": {
+            "name": "accumulator",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:14/supercapacitor",
-          "item": "supercapacitor",
+          "edge": "inserter:14/2",
+          "item": {
+            "name": "supercapacitor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5605,8 +6442,11 @@
       "group": "inserter:15",
       "edges": [
         {
-          "edge": "inserter:15/electromagnetic-science-pack",
-          "item": "electromagnetic-science-pack",
+          "edge": "inserter:15/1",
+          "item": {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5616,8 +6456,11 @@
       "group": "inserter:16",
       "edges": [
         {
-          "edge": "inserter:16/electromagnetic-science-pack",
-          "item": "electromagnetic-science-pack",
+          "edge": "inserter:16/1",
+          "item": {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5627,14 +6470,20 @@
       "group": "inserter:17",
       "edges": [
         {
-          "edge": "inserter:17/accumulator",
-          "item": "accumulator",
+          "edge": "inserter:17/1",
+          "item": {
+            "name": "accumulator",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:17/supercapacitor",
-          "item": "supercapacitor",
+          "edge": "inserter:17/2",
+          "item": {
+            "name": "supercapacitor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5644,14 +6493,20 @@
       "group": "inserter:18",
       "edges": [
         {
-          "edge": "inserter:18/accumulator",
-          "item": "accumulator",
+          "edge": "inserter:18/1",
+          "item": {
+            "name": "accumulator",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:18/supercapacitor",
-          "item": "supercapacitor",
+          "edge": "inserter:18/2",
+          "item": {
+            "name": "supercapacitor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5661,8 +6516,11 @@
       "group": "inserter:19",
       "edges": [
         {
-          "edge": "inserter:19/electromagnetic-science-pack",
-          "item": "electromagnetic-science-pack",
+          "edge": "inserter:19/1",
+          "item": {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5672,8 +6530,11 @@
       "group": "inserter:20",
       "edges": [
         {
-          "edge": "inserter:20/electromagnetic-science-pack",
-          "item": "electromagnetic-science-pack",
+          "edge": "inserter:20/1",
+          "item": {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5683,14 +6544,20 @@
       "group": "inserter:21",
       "edges": [
         {
-          "edge": "inserter:21/accumulator",
-          "item": "accumulator",
+          "edge": "inserter:21/1",
+          "item": {
+            "name": "accumulator",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:21/supercapacitor",
-          "item": "supercapacitor",
+          "edge": "inserter:21/2",
+          "item": {
+            "name": "supercapacitor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5700,14 +6567,20 @@
       "group": "inserter:22",
       "edges": [
         {
-          "edge": "inserter:22/accumulator",
-          "item": "accumulator",
+          "edge": "inserter:22/1",
+          "item": {
+            "name": "accumulator",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:22/supercapacitor",
-          "item": "supercapacitor",
+          "edge": "inserter:22/2",
+          "item": {
+            "name": "supercapacitor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5717,8 +6590,11 @@
       "group": "inserter:23",
       "edges": [
         {
-          "edge": "inserter:23/electromagnetic-science-pack",
-          "item": "electromagnetic-science-pack",
+          "edge": "inserter:23/1",
+          "item": {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5728,8 +6604,11 @@
       "group": "inserter:24",
       "edges": [
         {
-          "edge": "inserter:24/electromagnetic-science-pack",
-          "item": "electromagnetic-science-pack",
+          "edge": "inserter:24/1",
+          "item": {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5739,14 +6618,20 @@
       "group": "inserter:25",
       "edges": [
         {
-          "edge": "inserter:25/accumulator",
-          "item": "accumulator",
+          "edge": "inserter:25/1",
+          "item": {
+            "name": "accumulator",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:25/supercapacitor",
-          "item": "supercapacitor",
+          "edge": "inserter:25/2",
+          "item": {
+            "name": "supercapacitor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5756,14 +6641,20 @@
       "group": "inserter:26",
       "edges": [
         {
-          "edge": "inserter:26/accumulator",
-          "item": "accumulator",
+          "edge": "inserter:26/1",
+          "item": {
+            "name": "accumulator",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:26/supercapacitor",
-          "item": "supercapacitor",
+          "edge": "inserter:26/2",
+          "item": {
+            "name": "supercapacitor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5773,8 +6664,11 @@
       "group": "inserter:27",
       "edges": [
         {
-          "edge": "inserter:27/electromagnetic-science-pack",
-          "item": "electromagnetic-science-pack",
+          "edge": "inserter:27/1",
+          "item": {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5784,8 +6678,11 @@
       "group": "inserter:28",
       "edges": [
         {
-          "edge": "inserter:28/electromagnetic-science-pack",
-          "item": "electromagnetic-science-pack",
+          "edge": "inserter:28/1",
+          "item": {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5795,14 +6692,20 @@
       "group": "inserter:29",
       "edges": [
         {
-          "edge": "inserter:29/accumulator",
-          "item": "accumulator",
+          "edge": "inserter:29/1",
+          "item": {
+            "name": "accumulator",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:29/supercapacitor",
-          "item": "supercapacitor",
+          "edge": "inserter:29/2",
+          "item": {
+            "name": "supercapacitor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5812,14 +6715,20 @@
       "group": "inserter:30",
       "edges": [
         {
-          "edge": "inserter:30/accumulator",
-          "item": "accumulator",
+          "edge": "inserter:30/1",
+          "item": {
+            "name": "accumulator",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:30/supercapacitor",
-          "item": "supercapacitor",
+          "edge": "inserter:30/2",
+          "item": {
+            "name": "supercapacitor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5829,8 +6738,11 @@
       "group": "inserter:31",
       "edges": [
         {
-          "edge": "inserter:31/electromagnetic-science-pack",
-          "item": "electromagnetic-science-pack",
+          "edge": "inserter:31/1",
+          "item": {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5840,8 +6752,11 @@
       "group": "inserter:32",
       "edges": [
         {
-          "edge": "inserter:32/electromagnetic-science-pack",
-          "item": "electromagnetic-science-pack",
+          "edge": "inserter:32/1",
+          "item": {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5851,14 +6766,20 @@
       "group": "inserter:33",
       "edges": [
         {
-          "edge": "inserter:33/accumulator",
-          "item": "accumulator",
+          "edge": "inserter:33/1",
+          "item": {
+            "name": "accumulator",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:33/supercapacitor",
-          "item": "supercapacitor",
+          "edge": "inserter:33/2",
+          "item": {
+            "name": "supercapacitor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5868,14 +6789,20 @@
       "group": "inserter:34",
       "edges": [
         {
-          "edge": "inserter:34/accumulator",
-          "item": "accumulator",
+          "edge": "inserter:34/1",
+          "item": {
+            "name": "accumulator",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:34/supercapacitor",
-          "item": "supercapacitor",
+          "edge": "inserter:34/2",
+          "item": {
+            "name": "supercapacitor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5885,8 +6812,11 @@
       "group": "inserter:35",
       "edges": [
         {
-          "edge": "inserter:35/electromagnetic-science-pack",
-          "item": "electromagnetic-science-pack",
+          "edge": "inserter:35/1",
+          "item": {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5896,8 +6826,11 @@
       "group": "inserter:36",
       "edges": [
         {
-          "edge": "inserter:36/electromagnetic-science-pack",
-          "item": "electromagnetic-science-pack",
+          "edge": "inserter:36/1",
+          "item": {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5907,14 +6840,20 @@
       "group": "inserter:37",
       "edges": [
         {
-          "edge": "inserter:37/accumulator",
-          "item": "accumulator",
+          "edge": "inserter:37/1",
+          "item": {
+            "name": "accumulator",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:37/supercapacitor",
-          "item": "supercapacitor",
+          "edge": "inserter:37/2",
+          "item": {
+            "name": "supercapacitor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5924,14 +6863,20 @@
       "group": "inserter:38",
       "edges": [
         {
-          "edge": "inserter:38/accumulator",
-          "item": "accumulator",
+          "edge": "inserter:38/1",
+          "item": {
+            "name": "accumulator",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:38/supercapacitor",
-          "item": "supercapacitor",
+          "edge": "inserter:38/2",
+          "item": {
+            "name": "supercapacitor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5941,8 +6886,11 @@
       "group": "inserter:39",
       "edges": [
         {
-          "edge": "inserter:39/electromagnetic-science-pack",
-          "item": "electromagnetic-science-pack",
+          "edge": "inserter:39/1",
+          "item": {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -5952,8 +6900,11 @@
       "group": "inserter:40",
       "edges": [
         {
-          "edge": "inserter:40/electromagnetic-science-pack",
-          "item": "electromagnetic-science-pack",
+          "edge": "inserter:40/1",
+          "item": {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }

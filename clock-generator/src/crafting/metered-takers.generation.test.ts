@@ -1,6 +1,8 @@
 import { createHash } from "crypto";
 import path from "path";
 import { OpenRange } from "../data-types";
+import { itemRef } from "../data/item-ref";
+import { stockSeriesOf } from "./machine-stock";
 import { buildAsBuiltConfig, runClockOnBuild } from "./trial";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { generateClockAlternatives, planClockAlternatives, type ClockAlternativesResult, type ClockAlternativeRun } from "./generate-blueprint";
@@ -124,7 +126,8 @@ describe("Round-Robin Polling with metered takers on a build whose foundries eac
             }
             return { held: held[tick - 1], picked, dropped, phase: series.status[tick - 1], enabled: timetable.open(tick) };
         };
-        return {arm, input: (id: number, tick: number) => stock.machines.find(it => it.machine_id === `machine:${id}`)!.inputs["low-density-structure"][tick - 1]};
+        return { arm, input: (id: number, tick: number) =>
+            stockSeriesOf(stock.machines.find(it => it.machine_id === `machine:${id}`)!.inputs, itemRef("low-density-structure"))![tick - 1] };
     }
 
     it.each([8, 9])("tests the first return against the inclusive end of a %i-tick enable window", width => {
@@ -406,18 +409,18 @@ function placementConfiguration(
     const { ingredients, result, ...source_machine } = source;
     const target_ids = [2, 3];
     return ConfigSchema.parse({
-        setpoint: { item: target.recipe, items_per_second: 40, copies: 1 },
+        setpoint: { item: itemRef(target.recipe), items_per_second: 40, copies: 1 },
         machines: [{ id: 1, ...source_machine, productivity: 0, result_target: buffer_item === undefined ? undefined : chest(3) },
             ...target_ids.map(id => ({ id, ...target, productivity: 0 }))],
-        inserters: [...ingredients.map((item, index) => ({ id: index + 1, source: chest(1), sink: machine(1), filters: [item] })),
-            ...target_ids.map(id => ({ id: id + 1, source: machine(1), sink: machine(id), filters: [result] })),
-            ...target_ids.map(id => ({ id: id + 3, source: machine(id), sink: chest(2), filters: [target.recipe] }))],
+        inserters: [...ingredients.map((item, index) => ({ id: index + 1, source: chest(1), sink: machine(1), filters: [itemRef(item)] })),
+            ...target_ids.map(id => ({ id: id + 1, source: machine(1), sink: machine(id), filters: [itemRef(result)] })),
+            ...target_ids.map(id => ({ id: id + 3, source: machine(id), sink: chest(2), filters: [itemRef(target.recipe)] }))],
         drills: drill === undefined ? undefined : { configs: drill.targets.map(id => ({
-            id: id - 1, type: "big-mining-drill", mined_item_name: drill.item, speed_bonus: 8, productivity: 0, target: machine(id),
+            id: id - 1, type: "big-mining-drill", mined_item_name: itemRef(drill.item), speed_bonus: 8, productivity: 0, target: machine(id),
         })) },
-        chests: [{ id: 1, type: "infinity-chest", item_filter: ingredients.map(item_name => ({ item_name, request_count: 100 })) },
+        chests: [{ id: 1, type: "infinity-chest", item_filter: ingredients.map(name => ({ item_name: itemRef(name), request_count: 100 })) },
             { id: 2, type: "infinity-chest", remove_unfiltered_items: true },
-            ...(buffer_item === undefined ? [] : [{ id: 3, type: "buffer-chest", item_filter: buffer_item, storage_size: 1 }])],
+            ...(buffer_item === undefined ? [] : [{ id: 3, type: "buffer-chest", item_filter: itemRef(buffer_item), storage_size: 1 }])],
         belts: [], overrides: { terminal_swing_count: output_swings, lcm: 1 },
     });
 }

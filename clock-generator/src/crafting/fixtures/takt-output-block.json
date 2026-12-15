@@ -1,7 +1,7 @@
 {
- "format": 1,
+ "format": 2,
  "setpoint": {
-  "item": "supercapacitor",
+  "item": { "name": "supercapacitor", "quality": "normal" },
   "items_per_second": 10.0,
   "copies": 1
  },
@@ -289,14 +289,14 @@
    "type": "turbo-transport-belt",
    "lanes": [
     {
-     "ingredient": "battery",
+     "ingredient": { "name": "battery", "quality": "normal" },
      "stack_size": 4,
      "lane_end": {
       "kind": "dead_end"
      }
     },
     {
-     "ingredient": "electronic-circuit",
+     "ingredient": { "name": "electronic-circuit", "quality": "normal" },
      "stack_size": 4,
      "lane_end": {
       "kind": "dead_end"
@@ -309,14 +309,14 @@
    "type": "turbo-transport-belt",
    "lanes": [
     {
-     "ingredient": "battery",
+     "ingredient": { "name": "battery", "quality": "normal" },
      "stack_size": 4,
      "lane_end": {
       "kind": "dead_end"
      }
     },
     {
-     "ingredient": "electronic-circuit",
+     "ingredient": { "name": "electronic-circuit", "quality": "normal" },
      "stack_size": 4,
      "lane_end": {
       "kind": "dead_end"
@@ -329,14 +329,14 @@
    "type": "turbo-transport-belt",
    "lanes": [
     {
-     "ingredient": "plastic-bar",
+     "ingredient": { "name": "plastic-bar", "quality": "normal" },
      "stack_size": 4,
      "lane_end": {
       "kind": "dead_end"
      }
     },
     {
-     "ingredient": "copper-plate",
+     "ingredient": { "name": "copper-plate", "quality": "normal" },
      "stack_size": 4,
      "lane_end": {
       "kind": "dead_end"
@@ -349,11 +349,11 @@
    "type": "turbo-transport-belt",
    "lanes": [
     {
-     "ingredient": "supercapacitor",
+     "ingredient": { "name": "supercapacitor", "quality": "normal" },
      "stack_size": 4
     },
     {
-     "ingredient": "supercapacitor",
+     "ingredient": { "name": "supercapacitor", "quality": "normal" },
      "stack_size": 4
     }
    ]

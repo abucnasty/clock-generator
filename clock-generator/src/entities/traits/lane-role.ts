@@ -1,4 +1,5 @@
 import type { Config } from "../../config/schema";
+import { ItemSet, type ItemRef } from "../../data/item-ref";
 
 /**
  * What the build does with a lane, from what its inserters carry: an input lane is taken from and not dropped onto, an
@@ -7,7 +8,7 @@ import type { Config } from "../../config/schema";
 export type LaneRole = "input" | "output" | "buffer";
 
 /** The items an inserter of a config carries (inserter.ts carriedItems), by its place in the config's list of inserters */
-export type CarriedItemsOf = (index: number) => ReadonlySet<string>;
+export type CarriedItemsOf = (index: number) => Iterable<ItemRef>;
 
 /** The role of each lane the belts of a config state */
 export interface LaneRolesOfBuild {
@@ -23,28 +24,32 @@ export interface LaneRolesOfBuild {
  * and so has a belt with no inserter on either lane.
  */
 export function laneRolesOf(config: Pick<Config, "belts" | "inserters" | "drills">, carried: CarriedItemsOf): LaneRolesOfBuild {
-    const taken = new Set<string>();
-    const dropped = new Set<string>();
+    const taken = new Map<number, ItemSet>();
+    const dropped = new Map<number, ItemSet>();
+    const add = (ends: Map<number, ItemSet>, id: number, item: ItemRef) => {
+        const items = ends.get(id);
+        if (items) items.add(item);
+        else ends.set(id, new ItemSet([item]));
+    };
     for (const drill of config.drills?.configs ?? []) {
-        if (drill.target.type === "belt") dropped.add(`${drill.target.id}|${drill.mined_item_name}`);
+        if (drill.target.type === "belt") add(dropped, drill.target.id, drill.mined_item_name);
     }
     config.inserters.forEach((inserter, index) => {
         for (const item of carried(index)) {
-            if (inserter.source.type === "belt") taken.add(`${inserter.source.id}|${item}`);
-            if (inserter.sink.type === "belt") dropped.add(`${inserter.sink.id}|${item}`);
+            if (inserter.source.type === "belt") add(taken, inserter.source.id, item);
+            if (inserter.sink.type === "belt") add(dropped, inserter.sink.id, item);
         }
     });
-    const roleOfItem = (belt_id: number, item: string): LaneRole | null => {
-        const is_taken = taken.has(`${belt_id}|${item}`);
-        const is_dropped = dropped.has(`${belt_id}|${item}`);
+    const roleOfItem = (belt_id: number, item: ItemRef): LaneRole | null => {
+        const is_taken = taken.get(belt_id)?.has(item);
+        const is_dropped = dropped.get(belt_id)?.has(item);
         return is_taken && is_dropped ? "buffer" : is_taken ? "input" : is_dropped ? "output" : null;
     };
     const by_belt = new Map<number, readonly (LaneRole | null)[]>();
     for (const belt of config.belts) {
-        const listed: readonly { ingredient: string }[] = belt.lanes;
-        const items = listed.map(lane => lane.ingredient);
-        const own = items.map(item => item === "" ? null : roleOfItem(belt.id, item));
-        by_belt.set(belt.id, items.map((item, index) => item !== "" ? own[index] : own[1 - index] ?? null));
+        const items = belt.lanes.map(lane => lane.ingredient);
+        const own = items.map(item => item === null ? null : roleOfItem(belt.id, item));
+        by_belt.set(belt.id, items.map((item, index) => item !== null ? own[index] : own[1 - index] ?? null));
     }
     return {
         of: (belt_id, lane) => by_belt.get(belt_id)?.[lane - 1] ?? null,

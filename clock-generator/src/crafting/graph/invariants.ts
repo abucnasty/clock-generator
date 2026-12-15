@@ -1,3 +1,6 @@
+import { itemLabel } from "../../data/item-ref";
+import { ItemSet, sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import type { InserterCoverageIssue } from "../../config/errors";
 import type { PlannerFacts } from "../../data-types/planner-facts";
 import type { PlannerGraph } from "../../data-types/planner-graph";
@@ -7,7 +10,7 @@ import { arcsOf, SINK } from "./build-graph";
 export interface UncoveredPort {
     readonly side: "input" | "output";
     readonly at: string;
-    readonly item: string;
+    readonly item: ItemRef;
 }
 
 /**
@@ -20,12 +23,12 @@ export function uncoveredPortsOf(facts: PlannerFacts, graph: PlannerGraph): Unco
     const uncovered: UncoveredPort[] = [];
     for (const node of facts.nodes) {
         if (node.kind !== "machine") continue;
-        const inputs = [...new Set([...node.production.inputs.map(input => input.item), ...node.energy.fuel === null ? [] : [node.energy.fuel.item]])];
+        const inputs = [...new ItemSet([...node.production.inputs.map(input => input.item), ...node.energy.fuel === null ? [] : [node.energy.fuel.item]])];
         for (const item of inputs) {
-            if (!carrying.some(edge => edge.to === node.key && edge.item === item)) uncovered.push({ side: "input", at: node.key, item });
+            if (!carrying.some(edge => edge.to === node.key && sameItem(edge.item, item))) uncovered.push({ side: "input", at: node.key, item });
         }
         for (const result of node.yield.results) {
-            if (result.expected_per_craft > 0 && !carrying.some(edge => edge.from_ports.includes(node.key) && edge.item === result.item)) {
+            if (result.expected_per_craft > 0 && !carrying.some(edge => edge.from_ports.includes(node.key) && sameItem(edge.item, result.item))) {
                 uncovered.push({ side: "output", at: node.key, item: result.item });
             }
         }
@@ -44,7 +47,7 @@ export function portsOfCoverageIssues(issues: readonly InserterCoverageIssue[]):
 
 const NODE_KEY = /^((machine|drill|chest):\d+|belt:\d+\/lane:[12]|sink)$/;
 const PORT_KEY = /^(chest:\d+|belt:\d+\/lane:[12])#(input:)?[^#]+$/;
-const EDGE_KEY = /^(inserter:\d+|placement:(machine|drill):\d+)\/[^#/]+$/;
+const EDGE_KEY = /^(inserter:\d+|placement:(machine|drill):\d+)\/[1-9]\d*$/;
 
 const sameAs = <T>(a: readonly T[], b: readonly T[]): boolean => a.length === b.length && a.every((value, at) => value === b[at]);
 
@@ -82,7 +85,7 @@ export function graphInvariantIssues(facts: PlannerFacts, graph: PlannerGraph, c
 
     // 3. coverage agrees with the coverage check
     if (coverage !== undefined) {
-        const line = (port: UncoveredPort) => `${port.side} ${port.at} ${port.item}`;
+        const line = (port: UncoveredPort) => `${port.side} ${port.at} ${itemLabel(port.item)}`;
         const graph_ports = uncoveredPortsOf(facts, graph).map(line).sort();
         const checked = coverage.map(line).sort();
         if (!sameAs(graph_ports, checked)) issues.push(`3: uncovered ports [${graph_ports.join(", ")}], the coverage check [${checked.join(", ")}]`);
@@ -123,7 +126,7 @@ export function graphInvariantIssues(facts: PlannerFacts, graph: PlannerGraph, c
         }
     }
     for (const edge of graph.edges) {
-        if (!EDGE_KEY.test(edge.key) || !edge.key.endsWith(`/${edge.item}`)) issues.push(`6: graph edge key ${edge.key}`);
+        if (!EDGE_KEY.test(edge.key) || !edge.key.startsWith(`${edge.via === "inserter" ? "" : "placement:"}${edge.entity}/`)) issues.push(`6: graph edge key ${edge.key}`);
     }
 
     // 7. plain JSON

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { itemRef } from "../../../src/data/item-ref";
 import { SIMULATOR_LIMITS } from "../../game/mechanics/insertion-limit/cases";
 import { type LimitRecording, type LimitScenarioInfo, loadRecording, type Trial } from "../../game/mechanics/insertion-limit/recording";
 import { askCorePart, inputLimitOf } from "../core-part";
@@ -31,12 +32,12 @@ function configOf(scenario: LimitScenarioInfo, capacity: number) {
     // a burner furnace burns coal, an item of the build (the core builds no world whose fuel no entity names)
     const burner = scenario.entity === "stone-furnace" || scenario.entity === "steel-furnace";
     return {
-        setpoint: { item: recipe, items_per_second: 0.1, copies: 1 },
-        machines: [{ id: 1, recipe, crafting_speed: scenario.crafting_speed, productivity: 0, prototype: scenario.entity, ...(burner && { fuel: "coal" }) }],
+        setpoint: { item: itemRef(recipe), items_per_second: 0.1, copies: 1 },
+        machines: [{ id: 1, recipe, crafting_speed: scenario.crafting_speed, productivity: 0, prototype: scenario.entity, ...(burner && { fuel: itemRef("coal") }) }],
         belts: [],
-        chests: [{ type: "infinity-chest", id: 1, item_filter: [{ item_name: scenario.ingredient, request_count: 100 }, ...(burner ? [{ item_name: "coal", request_count: 50 }] : [])] }],
+        chests: [{ type: "infinity-chest", id: 1, item_filter: [{ item_name: itemRef(scenario.ingredient), request_count: 100 }, ...(burner ? [{ item_name: { name: "coal", quality: "normal" }, request_count: 50 }] : [])] }],
         inserters: [{ id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: scenario.inserter,
-            stack_size: capacity, filters: [scenario.ingredient] }],
+            stack_size: capacity, filters: [itemRef(scenario.ingredient)] }],
     };
 }
 
@@ -51,7 +52,7 @@ for (const run of RUNS) describe(`${run}: ${(() => { const f = recordings[run].i
         const capacity = capacityOf(recording, scenario);
 
         test("the limit the game works to is the core's", () => {
-            const limit = inputLimitOf(askCorePart(configOf(scenario, capacity), []).build, MACHINE, scenario.ingredient);
+            const limit = inputLimitOf(askCorePart(configOf(scenario, capacity), []).build, MACHINE, itemRef(scenario.ingredient));
             const full = plain(trials).filter(trial => trial.n === 0);
             // the first stock the inserter does not pick up at is the limit, and every stock above it is the same
             const first_refused = Math.min(...full.filter(trial => !trial.dropped).map(trial => trial.s0));
@@ -62,7 +63,7 @@ for (const run of RUNS) describe(`${run}: ${(() => { const f = recordings[run].i
 
         test("the core takes a hand while the stock is under the limit and drops all of it", () => {
             const config = configOf(scenario, capacity);
-            const item = scenario.ingredient;
+            const item = itemRef(scenario.ingredient);
             const limit = inputLimitOf(askCorePart(config, []).build, MACHINE, item);
             // the stocks 0, limit - 1, limit and limit + 1, each reached by inserting onto the one before
             const stocks = [0, limit - 1, limit, limit + 1].filter(it => it >= 0);

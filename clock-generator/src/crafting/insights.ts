@@ -1,3 +1,5 @@
+import { ItemSet, sameItem } from "../data/item-ref";
+import { type ItemRef } from "../data/item-ref";
 import { assumedCopySpacings, droppedOntoSharedLanes } from "./shared-lane-verdict";
 import { buildLanesOf, sharedLanesOf } from "./checked-lanes";
 import { SerializableMachineFacts } from "../data-types/machine-facts";
@@ -93,7 +95,7 @@ function entityNamer(machines: readonly MachineToName[], build: BuildToName): (e
 /** A sentence's first letter upper case */
 const capital = capitalized;
 /** An item or a recipe as a sentence writes it (entity-name.ts, textWords); a table cell keeps the id */
-const itemInText = (id: string) => textWords().item(id);
+const itemInText = (id: ItemRef) => textWords().item(id);
 const recipeInText = (id: string) => textWords().recipe(id);
 const ticksList = (ticks: number[]) => ticks.length === 0 ? "never" : ticks.join(", ");
 
@@ -163,7 +165,7 @@ function spareTimeInsight(result: BlueprintGenerationResult, run: CompactStateTr
 /** Per ingredient: when the machine takes it, how much comes per hand and how many hands a window cycle needs */
 function insertionLimitsInsight(result: BlueprintGenerationResult, entities: CompactEntityStateTransitions[],
     nameOf: (entity: { entity_id: string; label: string }) => EntityName): ClockInsight | null {
-    const rows: { machine: EntityName; item: string; per_craft: number; limit: number; inserter: EntityName; hand: number; hands: number }[] = [];
+    const rows: { machine: EntityName; item: ItemRef; per_craft: number; limit: number; inserter: EntityName; hand: number; hands: number }[] = [];
     for (const planned of result.serializable_transfer_plan.entities) {
         const inserter = entities.find(it => it.entity_id === planned.entity_id);
         const machine = result.machine_facts.find(it => it.entity_id === inserter?.sink?.entity_id);
@@ -171,7 +173,7 @@ function insertionLimitsInsight(result: BlueprintGenerationResult, entities: Com
             continue;
         }
         for (const transfer of planned.item_transfers) {
-            const input = machine.facts.inputs.find(it => it.item_name === transfer.item_name);
+            const input = machine.facts.inputs.find(it => sameItem(it.item_name, transfer.item_name));
             if (input === undefined) {
                 continue;
             }
@@ -206,7 +208,7 @@ function insertionLimitsInsight(result: BlueprintGenerationResult, entities: Com
             + "cannot have them back to back once the machine holds the limit or more.",
         table: {
             columns: ["Machine", "Ingredient", "Per craft", "Insertion limit", "Brought by", "Per hand", "Hands each window cycle"],
-            rows: rows.map(it => [it.machine.cell, it.item, `${it.per_craft}`, `${it.limit}`, it.inserter.cell, `${it.hand}`, `${round(it.hands, 2)}`]),
+            rows: rows.map(it => [it.machine.cell, itemInText(it.item), `${it.per_craft}`, `${it.limit}`, it.inserter.cell, `${it.hand}`, `${round(it.hands, 2)}`]),
         },
     };
 }
@@ -216,7 +218,7 @@ function loopingRecipeInsight(result: BlueprintGenerationResult, entities: Compa
     nameOf: (entity: { entity_id: string; label: string }) => EntityName): ClockInsight | null {
     const rows = result.machine_facts.flatMap(({ entity_id, facts }) => {
         // Older facts without an outputs vector came from normal item recipes.
-        const outputs = new Set(facts.outputs?.map(output => output.item_name)
+        const outputs = new ItemSet(facts.outputs?.map(output => output.item_name)
             ?? recipeForItemTransfers(facts).results.map(output => output.name));
         return facts.inputs.filter(input => outputs.has(input.item_name)).map(input => ({
             machine: nameOf({ entity_id, label: entities.find(it => it.entity_id === entity_id)?.label ?? entity_id }),
@@ -242,7 +244,7 @@ function loopingRecipeInsight(result: BlueprintGenerationResult, entities: Compa
             + `prepared state. A real build needs its own initial ${itemInText(example.item)}; this seed assumption does not establish recovery after it is lost.`,
         table: {
             columns: ["Machine", "Recipe", "Item", "In per craft", "Cold trial seed"],
-            rows: rows.map(it => [it.machine.cell, it.recipe, it.item, `${round(it.per_craft, 2)}`, `${it.started_with}`]),
+            rows: rows.map(it => [it.machine.cell, it.recipe, itemInText(it.item), `${round(it.per_craft, 2)}`, `${it.started_with}`]),
         },
     };
 }
@@ -250,7 +252,7 @@ function loopingRecipeInsight(result: BlueprintGenerationResult, entities: Compa
 /** How long a machine takes to make a full hand for the inserter that empties it */
 function outputHandInsight(result: BlueprintGenerationResult, entities: CompactEntityStateTransitions[],
     nameOf: (entity: { entity_id: string; label: string }) => EntityName): ClockInsight | null {
-    const rows: { machine: EntityName; item: string; inserter: EntityName; hand: number; per_craft: number; crafts: number; ticks: number }[] = [];
+    const rows: { machine: EntityName; item: ItemRef; inserter: EntityName; hand: number; per_craft: number; crafts: number; ticks: number }[] = [];
     for (const planned of result.serializable_transfer_plan.entities) {
         const inserter = entities.find(it => it.entity_id === planned.entity_id);
         const machine = result.machine_facts.find(it => it.entity_id === inserter?.source?.entity_id);
@@ -285,7 +287,7 @@ function outputHandInsight(result: BlueprintGenerationResult, entities: CompactE
             + "crafting, and the swing completes in a later enable window. It does mean drops need not line up one to one with enable windows.",
         table: {
             columns: ["Machine", "Item", "Taken by", "Hand", "Per craft", "Crafts per hand", "Ticks per hand"],
-            rows: rows.map(it => [it.machine.cell, it.item, it.inserter.cell, `${it.hand}`, `${round(it.per_craft, 2)}`, `${round(it.crafts)}`, `${round(it.ticks)}`]),
+            rows: rows.map(it => [it.machine.cell, itemInText(it.item), it.inserter.cell, `${it.hand}`, `${round(it.per_craft, 2)}`, `${round(it.crafts)}`, `${round(it.ticks)}`]),
         },
     };
 }
@@ -689,7 +691,7 @@ export function outputLineNotJudgedInsights(config: Config, judged?: OutputLines
     let lanes;
     try {
         const candidates = config.output_lines === undefined ? sharedLanesOf(config) : buildLanesOf(config);
-        lanes = candidates.filter(lane => lane.role === "output" && lane.item === config.setpoint.item);
+        lanes = candidates.filter(lane => lane.role === "output" && sameItem(lane.item, config.setpoint.item));
     } catch {
         return [];
     }
@@ -743,7 +745,7 @@ export function regionsJoinedInsights(config: Config, regions: BuildRegions | un
         for (const { lane, inserters } of sorted) {
             const [belt, side] = lane.split("/").map(number);
             const item = config.belts.find(it => it.id === belt)?.lanes[side - 1]?.ingredient;
-            const listed = config.belts.find(it => it.id === belt)?.lanes.filter(it => it.ingredient === item).length ?? 0;
+            const listed = config.belts.find(it => it.id === belt)?.lanes.filter(it => sameItem(it.ingredient, item)).length ?? 0;
             const stated = inserters.some(key => {
                 const sink = config.inserters[keys.indexOf(key)]?.sink;
                 return sink?.type === "belt" && sink.drop !== undefined;

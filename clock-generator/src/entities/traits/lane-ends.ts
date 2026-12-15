@@ -46,7 +46,7 @@ export function withUnstatedLaneEnds<C extends Pick<Config, "belts">>(config: C,
             ...belt,
             lanes: (belt.lanes as readonly LaneOfBelt[]).map((lane, index, lanes) => {
                 const other = lanes[1 - index];
-                const inheritsEnd = lane.ingredient === "" && other !== undefined && other.ingredient !== "";
+                const inheritsEnd = lane.ingredient === null && other !== undefined && other.ingredient !== null;
                 return lane.consumption_per_second !== undefined || lane.lane_end !== undefined || inheritsEnd
                     ? lane : { ...lane, lane_end: { kind } };
             }),

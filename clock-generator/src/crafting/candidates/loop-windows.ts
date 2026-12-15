@@ -1,3 +1,7 @@
+import { sameItem } from "../../data/item-ref";
+import { stockSeriesOf } from "../machine-stock";
+import { compareItems } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import { Config } from "../../config";
 import { LOOP_WINDOW_MIN_SWINGS, underBlockMap, underBlockStretches, underBlockWindows } from "../sequence/under-block-windows";
 import { alwaysEnabledInserters } from "../sequence/unplanned-inserter-clock";
@@ -13,14 +17,14 @@ import { alwaysEnabledByConfig } from "../plan/unclocked-run";
  * Whether any of a sink's feeders can carry the sink's fuel. Every inserter has filtered items, derived from its
  * source and sink when the config sets no filters, so there is no "no filter" case to read as carrying anything.
  */
-export function anyFeederCarriesFuel(sink_feeders: readonly Inserter[], fuel_item: string | undefined): boolean {
+export function anyFeederCarriesFuel(sink_feeders: readonly Inserter[], fuel_item: ItemRef | undefined): boolean {
     return fuel_item !== undefined && sink_feeders.some(it => it.filtered_items.has(fuel_item));
 }
 
 /** An inserter edge of a loop's composite node: the inserter, the item, the vertex it takes from and the one it drops into */
 export interface LoopEdge {
     readonly inserter: string;
-    readonly item: string;
+    readonly item: ItemRef;
     readonly from: string;
     readonly to: string;
 }
@@ -93,13 +97,13 @@ export function drawWindowTicks(inserter: Inserter, limit: number, brought_per_s
 }
 
 /** Items of an item the inserters named dropped a tick over the judged part of the run (after its first third) */
-function droppedPerTick(stock: StockRecording, inserter_ids: ReadonlySet<string>, item_name: string, window_cycle_ticks: number): number {
+function droppedPerTick(stock: StockRecording, inserter_ids: ReadonlySet<string>, item_name: ItemRef, window_cycle_ticks: number): number {
     const window_cycles = Math.floor(stock.ticks / window_cycle_ticks);
     const from = Math.max(1, Math.floor(window_cycles / 3) * window_cycle_ticks), to = window_cycles * window_cycle_ticks;
     let dropped = 0;
     for (const series of stock.inserters.filter(it => inserter_ids.has(it.inserter_id))) {
         for (let tick = from; tick < to; tick++) {
-            if (series.held[tick] < series.held[tick - 1] && series.held_item[tick - 1] === item_name) {
+            if (series.held[tick] < series.held[tick - 1] && sameItem(series.held_item[tick - 1], item_name)) {
                 dropped += series.held[tick - 1] - series.held[tick];
             }
         }
@@ -110,7 +114,7 @@ function droppedPerTick(stock: StockRecording, inserter_ids: ReadonlySet<string>
 /** The windows `loopInserterWindows` proposes for an inserter that takes out of a loop */
 export interface OutOfLoopWindows {
     windows: OpenRange[];
-    item_name: string;
+    items: ItemRef[];
     /** For windows placed one a hand: the ticks of a slot, over which they may be moved together; they open at its start */
     phase_slot?: number;
 }
@@ -171,7 +175,7 @@ export function loopInserterWindows(
             logger.log(`Loop enable windows into ${sink_id}: kept always enabled, one of its inserters carries its fuel`);
             continue;
         }
-        const output = stock.machines.find(it => it.machine_id === sink_id)?.outputs[sink.output.item_name];
+        const output = stockSeriesOf(stock.machines.find(it => it.machine_id === sink_id)?.outputs, sink.output.item_name);
         const map = output === undefined || sink.output.outputBlock === null ? null
             : underBlockMap(output, sink.output.outputBlock.ingredients_blocked_at, window_cycle_ticks);
         if (map === null) {
@@ -202,7 +206,7 @@ export function loopInserterWindows(
                 const windows = OpenRange.reduceRanges(Array.from({ length: hands }, (_, k) => OpenRange.wrappedFromStartAndDuration(Math.round(k * slot), length, window_cycle_ticks)).flat());
                 logger.log(`Loop enable windows of ${inserter.entity_id.id}: ${sink_id} is under its output block in ${stretches} stretch${stretches === 1 ? "" : "es"} for its ${hands} hands, `
                     + `so ${length} ticks of every ${slot}, as long as ${sink_id} takes to draw a hand of each of its inserters under its insertion limit`);
-                result.set(inserter.entity_id.id, { windows, item_name: Array.from(inserter.filtered_items).sort().join(","), phase_slot: slot });
+                result.set(inserter.entity_id.id, { windows, items: Array.from(inserter.filtered_items).sort(compareItems), phase_slot: slot });
                 continue;
             }
             const windows = lengths.length === 0 ? null : underBlockWindows(map, min_disabled_ticks, Math.max(...lengths));
@@ -212,7 +216,7 @@ export function loopInserterWindows(
             }
             logger.log(`Loop enable windows of ${inserter.entity_id.id}: ${Math.max(...lengths)} ticks of each stretch ${sink_id} was under its output block, `
                 + `off for ${windows.shortest_off_ticks} to ${windows.longest_off_ticks} ticks at a time`);
-            result.set(inserter.entity_id.id, { windows: windows.windows, item_name: Array.from(inserter.filtered_items).sort().join(",") });
+            result.set(inserter.entity_id.id, { windows: windows.windows, items: Array.from(inserter.filtered_items).sort(compareItems) });
         }
     }
     return result;
@@ -288,8 +292,8 @@ export function inLoopInserterWindows(
     from_loop: ReadonlySet<string>,
     stock: StockRecording,
     logger: Logger,
-): Map<string, { windows: OpenRange[]; item_name: string; rule: InLoopRule }> {
-    const result = new Map<string, { windows: OpenRange[]; item_name: string; rule: InLoopRule }>();
+): Map<string, { windows: OpenRange[]; items: ItemRef[]; rule: InLoopRule }> {
+    const result = new Map<string, { windows: OpenRange[]; items: ItemRef[]; rule: InLoopRule }>();
     const registry = createEntityRegistryFromConfig(config);
     const always_enabled_by_config = alwaysEnabledByConfig(config);
     // the loops: the composite nodes of the planner graph, each with its own inserters in the order of the build
@@ -354,7 +358,7 @@ export function inLoopInserterWindows(
                 OpenRange.wrappedFromStartAndDuration(phase + Math.round(k * window_cycle_ticks / hands), length, span)).flat());
         }
         logger.log(`Loop enable windows of ${id} (${rule}): ${placed.map(range => `${range.start_inclusive}-${range.end_inclusive}`).join(", ")}`);
-        result.set(id, { windows: placed, item_name: Array.from(inserter.filtered_items).sort().join(","), rule });
+        result.set(id, { windows: placed, items: Array.from(inserter.filtered_items).sort(compareItems), rule });
     }
     return result;
 }

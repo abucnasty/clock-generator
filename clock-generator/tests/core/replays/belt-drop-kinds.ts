@@ -3,12 +3,13 @@
 // the core's inserter held after each tick and every stack it put down are set against the recording; the replay is
 // given no tick, count or lane of the recording but the writes.
 import { ConfigSchema, type Config } from "../../../src/config";
+import { itemRef } from "../../../src/data/item-ref";
 import { askPartsOfConfig, type PartDrop, type PartHand, type PartStep } from "../core-part";
 import { sideDropKey, type SideDropCell, type SideDropManifest } from "../../game/mechanics/belt-drop-timing/side-drops";
 import type { DropCase } from "../../game/mechanics/belt-drop-timing/cases";
 import type { TrimmedHand } from "../../game/mechanics/belt-drop-timing/recording";
 
-const IRON = "iron-plate", OTHER = "copper-plate";
+const IRON = itemRef("iron-plate"), OTHER = itemRef("copper-plate");
 export const INSERTER = "inserter:1", CHEST = "chest:1";
 /** 1/256 tile */
 const UNITS = 256;

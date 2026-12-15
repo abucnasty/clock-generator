@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "LITHIUM_PLATE_80_SILO_CHEST",
   "target": {
-    "item": "lithium-plate",
+    "item": {
+      "name": "lithium-plate",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 80,
@@ -11,11 +14,11 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "chest:1#holmium-plate",
+      "vertex": "chest:1#1",
       "kind": "infinity-supply"
     },
     {
-      "vertex": "chest:2#holmium-plate",
+      "vertex": "chest:2#1",
       "kind": "infinity-supply"
     }
   ],
@@ -25,32 +28,32 @@
       "members": [
         "machine:1",
         "machine:2",
-        "chest:3#lithium",
+        "chest:3#2",
         "machine:3",
         "machine:4",
         "machine:5",
         "machine:6",
         "machine:7",
         "machine:8",
-        "belt:1/lane:1#lithium-plate"
+        "belt:1/lane:1#3"
       ],
       "edges": [
-        "inserter:1/holmium-plate",
-        "inserter:2/holmium-plate",
-        "inserter:3/lithium-plate",
-        "inserter:4/lithium",
-        "inserter:5/lithium",
-        "inserter:6/lithium-plate",
-        "inserter:7/lithium",
-        "inserter:8/lithium",
-        "inserter:9/lithium",
-        "inserter:10/lithium",
-        "inserter:11/lithium-plate",
-        "inserter:12/lithium-plate",
-        "inserter:13/lithium",
-        "inserter:14/lithium",
-        "inserter:15/lithium-plate",
-        "inserter:16/lithium-plate"
+        "inserter:1/1",
+        "inserter:2/1",
+        "inserter:3/1",
+        "inserter:4/1",
+        "inserter:5/1",
+        "inserter:6/1",
+        "inserter:7/1",
+        "inserter:8/1",
+        "inserter:9/1",
+        "inserter:10/1",
+        "inserter:11/1",
+        "inserter:12/1",
+        "inserter:13/1",
+        "inserter:14/1",
+        "inserter:15/1",
+        "inserter:16/1"
       ],
       "window_cycles": [
         {"swings":6,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":432,"denominator":1},"cycles":5,"window_cycle_ticks":2160,"kept":true},

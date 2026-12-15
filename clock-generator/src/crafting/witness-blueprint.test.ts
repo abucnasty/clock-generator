@@ -2,6 +2,7 @@ import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { decompressed } from "../../tests/committed-data.cjs";
 import { parseConfig } from "../config/loader";
+import { itemRef } from "../data/item-ref";
 import { Duration, OpenRange } from "../data-types";
 import type { Config } from "../config";
 import { fraction } from "../data-types/fraction";
@@ -19,7 +20,7 @@ import type { WitnessProgram } from "./plan/witness-feed-gates";
 let config: Config;
 let registry: ReadableEntityRegistry;
 let cycle: OutputCyclePlan;
-const item = "supercapacitor";
+const item = itemRef("supercapacitor");
 let ids: string[];
 
 beforeAll(async () => {
@@ -27,8 +28,8 @@ beforeAll(async () => {
     registry = createEntityRegistryFromConfig(config);
     const arms = registry.getAll().filter(Entity.isInserter);
     ids = arms.map(arm => arm.entity_id.id);
-    arms[0].filtered_items.clear();
-    arms[0].filtered_items.add("iron-plate/legendary");
+    for (const filtered of arms[0].filtered_items) arms[0].filtered_items.delete(filtered);
+    arms[0].filtered_items.add({ name: "iron-plate", quality: "legendary" });
     cycle = { production_rate: TargetProductionRate.fromConfig(config.setpoint),
         total_duration: Duration.ofTicks(12), total_duration_ticks: fraction(12),
         entity_transfer_map: EntityTransferCountMap.fromEntries([]), fractional_swings_enabled: false, terminal_swing_count_overridden: false };

@@ -1,3 +1,4 @@
+import type { ItemRef } from 'clock-generator/light';
 import { NumberField } from './NumberField';
 import {
     Box,
@@ -10,7 +11,6 @@ import { SelectField } from './SelectField';
 import { GROUP_NAMES, SELECT_NAMES } from '../utils/a11yLabels';
 import { useFullscreen } from './FullscreenContext';
 import { ItemPickerField } from './ItemPickerField';
-import { keyOfRef, refOfKey } from '../utils/itemBridge';
 
 const VALUE_TYPES = [
     { value: ValueReferenceType.CONSTANT, label: 'Constant' },
@@ -28,7 +28,7 @@ type SourceSinkType = typeof TargetType[keyof typeof TargetType];
 interface ValueReferenceSelectorProps {
     value: ValueReference;
     onChange: (value: ValueReference) => void;
-    availableItems: string[];
+    availableItems: ItemRef[];
     sourceType: SourceSinkType;
     sinkType: SourceSinkType;
     compact?: boolean;
@@ -45,9 +45,9 @@ function getDefaultValueReference(type: ValueReference['type']): ValueReference 
         case ValueReferenceType.CONSTANT:
             return { type: ValueReferenceType.CONSTANT, value: 0 };
         case ValueReferenceType.INVENTORY_ITEM:
-            return { type: ValueReferenceType.INVENTORY_ITEM, entity: EntityReference.SINK, item_name: '' };
+            return { type: ValueReferenceType.INVENTORY_ITEM, entity: EntityReference.SINK, item_name: null };
         case ValueReferenceType.AUTOMATED_INSERTION_LIMIT:
-            return { type: ValueReferenceType.AUTOMATED_INSERTION_LIMIT, entity: EntityReference.SINK, item_name: '' };
+            return { type: ValueReferenceType.AUTOMATED_INSERTION_LIMIT, entity: EntityReference.SINK, item_name: null };
         case ValueReferenceType.OUTPUT_BLOCK:
             return { type: ValueReferenceType.OUTPUT_BLOCK, entity: EntityReference.SOURCE };
         case ValueReferenceType.CRAFTING_PROGRESS:
@@ -169,9 +169,9 @@ export function ValueReferenceSelector({
 
             {needsItemName(value.type) && 'item_name' in value && (
                 <ItemPickerField
-                    value={refOfKey(value.item_name ?? '')}
-                    options={availableItems}
-                    onChange={(newValue) => onChange({ ...value, item_name: keyOfRef(newValue) } as ValueReference)}
+                    value={value.item_name ?? null}
+                    options={[...new Set(availableItems.map(item => item.name))]}
+                    onChange={(newValue) => onChange({ ...value, item_name: newValue } as ValueReference)}
                     label="Item"
                     sx={{ width: value.item_name ? 80 : itemSelectorWidth, flexShrink: 0 }}
                     iconOnly
@@ -183,9 +183,9 @@ export function ValueReferenceSelector({
 
             {value.type === ValueReferenceType.HAND_QUANTITY && (
                 <ItemPickerField
-                    value={refOfKey(value.item_name ?? '')}
-                    options={availableItems}
-                    onChange={(newValue) => onChange({ ...value, item_name: keyOfRef(newValue) || undefined })}
+                    value={value.item_name ?? null}
+                    options={[...new Set(availableItems.map(item => item.name))]}
+                    onChange={(newValue) => onChange({ ...value, item_name: newValue || undefined })}
                     label="Item (optional)"
                     sx={{ width: value.item_name ? 80 : itemSelectorWidth, flexShrink: 0 }}
                     iconOnly

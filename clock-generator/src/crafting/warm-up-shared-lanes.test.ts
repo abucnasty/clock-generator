@@ -11,14 +11,14 @@ import { laneEndOf } from "../../tests/core/copies-trace";
  */
 function gearCopies(plates_per_second: number, copies = 2): Config {
     return ConfigSchema.parse({
-        setpoint: { item: "iron-gear-wheel", items_per_second: 2.5 * copies, copies, copy_offset: { x: 4, y: 0 } },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 2.5 * copies, copies, copy_offset: { x: 4, y: 0 } },
         machines: [{ id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1.25, position: { x: 0.5, y: -2 } }],
         inserters: [
             { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 10, position: { x: 0.5, y: 0.5 } },
             { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 5, position: { x: 1.5, y: -4 } },
         ],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 2, lane_end: { kind: "dead_end" },
-            supply_rate: plates_per_second * copies }, { ingredient: "", stack_size: 2 }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 2, lane_end: { kind: "dead_end" },
+            supply_rate: plates_per_second * copies }, { ingredient: null, stack_size: 2 }] }],
         chests: [{ type: "infinity-chest", id: 1, item_filter: [], remove_unfiltered_items: true }],
     }) as Config;
 }

@@ -29,7 +29,7 @@ export function WakeRowMoves({ row }: { row: Pick<WakeWindowRow, 'items' | 'rout
         <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'nowrap', maxWidth: '100%', verticalAlign: 'middle' }}>
             <Box component="span" sx={{ display: 'inline-flex', flexShrink: 0, gap: 0.5 }}>
                 {row.items.map((item, index) => (
-                    <Fragment key={item}>
+                    <Fragment key={index}>
                         {/* the icons stand apart on screen; a screen reader hears "Bioflux, Jelly", not one run of names */}
                         {index > 0 && <Box component="span" sx={VISUALLY_HIDDEN}>, </Box>}
                         <FactorioIcon name={item} size={20} titled fallback={<GameName id={item} />} />

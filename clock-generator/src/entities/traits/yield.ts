@@ -1,3 +1,4 @@
+import { type ItemRef } from "../../data/item-ref";
 import { Ingredient } from "../../data";
 import { Percentage } from "../../data-types";
 import type Fraction from "../../data-types/fraction";
@@ -9,7 +10,7 @@ import { Ratio, ratioOf } from "./ratio";
 
 /** One result of a craft, the main product first */
 export interface YieldResult {
-    readonly item: string;
+    readonly item: ItemRef;
     readonly product_kind?: "fluid";
     readonly amount: number;
     /** The chance a craft yields it at all (`independent_probability`, or the slice of a shared roll) */
@@ -37,7 +38,7 @@ export interface YieldTrait {
     readonly payouts_count_as_finishes: boolean | null;
 }
 
-function resultOf(result: Ingredient, main: boolean, per_craft: Fraction, per_second: Ratio): YieldResult {
+function resultOf(result: Ingredient<ItemRef>, main: boolean, per_craft: Fraction, per_second: Ratio): YieldResult {
     const roll = yieldOf(result);
     return {
         item: result.name,
@@ -70,8 +71,8 @@ export function machineYield(recipe: RecipeMetadata, crafting_rate: CraftingRate
 }
 
 /** What a drill mines: one item a craft, productivity on top (mining-drill.ts) */
-export function drillYield(item: string, crafting_rate: CraftingRate, productivity: number): YieldTrait {
-    const result: Ingredient = { type: "item", name: item, amount: crafting_rate.amount_per_craft };
+export function drillYield(item: ItemRef, crafting_rate: CraftingRate, productivity: number): YieldTrait {
+    const result: Ingredient<ItemRef> = { type: "item", name: item, amount: crafting_rate.amount_per_craft };
     const rate = ProductionRate.fromCraftingRate(item, crafting_rate, new Percentage(productivity));
     return {
         results: [resultOf(result, true, amountPerCraftOf(result, productivity), ratioOf(rate.amount_per_second))],

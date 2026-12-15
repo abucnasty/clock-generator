@@ -57,10 +57,10 @@ function chestBlueprint(variant: ChestCase): string {
 /** The build as a config: the steel chest as a buffer chest of iron ore with its slots, the drill as the game has it */
 export function chestConfig(slots: number, productivity: number, speed_bonus: number): Config {
     return ConfigSchema.parse({
-        setpoint: {item: "iron-plate", items_per_second: 1, copies: 1}, belts: [], inserters: [],
+        setpoint: {item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1}, belts: [], inserters: [],
         machines: [{id: 1, recipe: "iron-plate", crafting_speed: 1, productivity: 0, prototype: "electric-furnace"}],
-        drills: {configs: [{id: 1, type: "big-mining-drill", mined_item_name: "iron-ore", speed_bonus, productivity, target: {type: "chest", id: 1}}]},
-        chests: [{id: 1, type: "buffer-chest", storage_size: slots, item_filter: "iron-ore"}],
+        drills: {configs: [{id: 1, type: "big-mining-drill", mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus, productivity, target: {type: "chest", id: 1}}]},
+        chests: [{id: 1, type: "buffer-chest", storage_size: slots, item_filter: { name: "iron-ore", quality: "normal" }}],
     });
 }
 
@@ -73,7 +73,7 @@ interface Tick {n: number; p: number; b: number; hold: number; enabled: boolean;
  * was not disabled in row k - 1. Game row k is the simulator's k-th tick.
  */
 export function replayChest(config: Config, log: Row[], room: number): Tick[] {
-    const drill = "drill:1", container = "chest:1", item = "iron-ore";
+    const drill = "drill:1", container = "chest:1", item = { name: "iron-ore", quality: "normal" as const };
     const steps: PartStep[] = [];
     if (log[0].n > 0) steps.push({container_add: {container, item, quantity: log[0].n}});
     const reads = log.slice(1).map((_, i) => {

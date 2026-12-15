@@ -1,3 +1,5 @@
+import { itemLabel } from "../../data/item-ref";
+import { ItemMap, ItemSet, sameItem } from "../../data/item-ref";
 import { BeltPickupLayout, pickupLengthForLayout, pickupLayoutProblem } from "../../common/belt-pickup-layout";
 import { assertPickupCaptureSupported } from "../../config/pickup-capture";
 import { assertInserterInScope, cellOfFacts } from "../../config/inserter-scope";
@@ -20,7 +22,7 @@ import { machineRecipeSelection } from "../machine/machine";
 import { LaneFacts, LaneFactsOfBuild } from "../traits/lane-facts";
 
 export interface InserterTarget {
-    item_names: Set<ItemName>;
+    item_names: ItemSet;
     entity_id: EntityId;
 }
 
@@ -29,9 +31,9 @@ export interface Inserter extends Entity {
     metadata: InserterMetadata;
     sink: InserterTarget;
     source: InserterTarget;
-    filtered_items: Set<ItemName>;
+    filtered_items: ItemSet;
     /** Items per hand for each item it carries; see handSizeFor */
-    hand_sizes?: ReadonlyMap<ItemName, number>;
+    hand_sizes?: ItemMap<number>;
     animation: InserterAnimation;
     /** Where it drops on a shared output lane; omitted geometry uses an independent local tile with retained stock */
     drop?: BeltDropSpot;
@@ -110,12 +112,12 @@ export function effectiveHandSize(inserter_stack_size: number, item_name: ItemNa
  * and the processing units first once the two lanes were swapped, with the same filters both times. The pickup phase
  * takes the first item of this order its sink still takes.
  */
-export function nearestLaneFirst(items: Set<ItemName>, lanes: readonly Lane[], near_lane: 1 | 2): Set<ItemName> {
+export function nearestLaneFirst(items: ItemSet, lanes: readonly Lane[], near_lane: 1 | 2): ItemSet {
     const near_item = lanes[near_lane - 1]?.ingredient_name;
-    if (near_item === undefined || !items.has(near_item)) {
+    if (near_item == null || !items.has(near_item)) {
         return items;
     }
-    return new Set([near_item, ...items]);
+    return new ItemSet([near_item, ...items]);
 }
 
 export class InserterFactory {
@@ -167,21 +169,21 @@ export class InserterFactory {
                     // a furnace (a recycler too) picks its recipe from what it is brought (its RecipeSelection trait, by its
                     // prototype's class): another item would switch it
                     assert(sink_consumed_items.has(it) || machineRecipeSelection(machine).mode !== "by-input",
-                        `Inserter ${config.id} brings ${it} into Machine ${sink.id}, which makes ${machine.metadata.recipe.name} from `
-                        + `${Array.from(machine.inputs.keys()).join(" and ")}. A furnace or a recycler picks its recipe from the items it is `
+                        `Inserter ${config.id} brings ${itemLabel(it)} into Machine ${sink.id}, which makes ${machine.metadata.recipe.name} from `
+                        + `${Array.from(machine.inputs.keys(), item => itemLabel(item)).join(" and ")}. A furnace or a recycler picks its recipe from the items it is `
                         + "brought, so it would switch to another recipe for this one, with what the old one left in it: a build that "
                         + "brings it more than its recipe's items is not planned.");
-                    assert(sink_consumed_items.has(it), `Inserter filter ${it} is not a valid item for sink entity ${sink.id} of type ${sink.type}`);
+                    assert(sink_consumed_items.has(it), `Inserter filter ${itemLabel(it)} is not a valid item for sink entity ${sink.id} of type ${sink.type}`);
                 } else {
                     // it has to be an item of the game, or the inserter would never fire
-                    assert(FactorioDataService.hasItem(it), `Inserter filter ${it} is not an item of the game (sink entity ${sink.id} of type ${sink.type})`);
+                    assert(FactorioDataService.isItem(it.name), `Inserter filter ${itemLabel(it)} is not an item of the game (sink entity ${sink.id} of type ${sink.type})`);
                 }
             })
             if (sink.type === EntityType.CHEST) {
                 const chest = this.entity_registry.getEntityByIdOrThrow(EntityId.forChest(sink.id));
                 assertIsChest(chest);
                 if (Chest.isInfinityChest(chest)) config.filters.forEach(item =>
-                    assert(chest.acceptsItem(item), `Chest ${sink.id} does not accept ${item}. Enable Remove unfiltered items or configure that item in the chest.`));
+                    assert(chest.acceptsItem(item), `Chest ${sink.id} does not accept ${itemLabel(item)}. Enable Remove unfiltered items or configure that item in the chest.`));
             }
         }
 
@@ -206,7 +208,7 @@ export class InserterFactory {
 
         // Calculate belt drop metadata if sink is a belt
         let beltDropMetadata: BeltDropMetadata | undefined;
-        let hand_sizes: Map<ItemName, number>;
+        let hand_sizes: ItemMap<number>;
         let drop_spot: BeltDropSpot | undefined;
         if (sink.type === EntityType.BELT) {
             const belt = this.entity_registry.getEntityByIdOrThrow(EntityId.forBelt(sink.id));
@@ -335,13 +337,13 @@ export function inserterEndItems(
     source: Pick<InserterConfig["source"], "type" | "id">,
     sink: Pick<InserterConfig["sink"], "type" | "id">,
     view: InserterEndView,
-): { source_items: Set<ItemName>; sink_items: Set<ItemName> } {
-    const source_items: Set<ItemName> = new Set()
-    const sink_items: Set<ItemName> = new Set()
+): { source_items: ItemSet; sink_items: ItemSet } {
+    const source_items: ItemSet = new ItemSet()
+    const sink_items: ItemSet = new ItemSet()
 
     if (source.type === EntityType.BELT) {
         // an empty lane ("") carries no item
-        view.beltLanes(source.id).forEach(lane => { if (lane.ingredient_name !== "") source_items.add(lane.ingredient_name); })
+        view.beltLanes(source.id).forEach(lane => { if (lane.ingredient_name !== null) source_items.add(lane.ingredient_name); })
     }
     if (source.type === EntityType.MACHINE) {
         view.machineOutputs(source.id).forEach(item => source_items.add(item))
@@ -370,7 +372,7 @@ export function carriedItems(
     config: InserterConfig,
     view: InserterEndView,
     { source_items, sink_items } = inserterEndItems(config.source, config.sink, view),
-): Set<ItemName> {
+): ItemSet {
     const { source, sink, filters } = config;
     const belt_source = source.type === EntityType.BELT;
     const items = belt_source && sink.type === EntityType.CHEST && view.chestIsSilo(sink.id)
@@ -380,7 +382,7 @@ export function carriedItems(
         : filters?.length
             ? (belt_source ? filters.filter(item => source_items.has(item)) : filters)
             : [...sink_items].filter(item => source_items.has(item));
-    const carried = new Set(items);
+    const carried = new ItemSet(items);
     return source.type === EntityType.BELT && source.near_lane !== undefined
         ? nearestLaneFirst(carried, view.beltLanes(source.id), source.near_lane) : carried;
 }
@@ -392,22 +394,22 @@ export function carriedItems(
  */
 export function inserterHands(
     stack_size: number,
-    filtered_items: ReadonlySet<ItemName>,
+    filtered_items: ItemSet,
     sink?: { lanes: readonly Lane[]; prototype: string },
 ): {
-    hand_sizes: Map<ItemName, number>;
-    belt_drop?: { lane: Lane; belt_stack_size: BeltStackSize; inserter_stack_size: number; lane_of: Map<ItemName, Lane> };
+    hand_sizes: ItemMap<number>;
+    belt_drop?: { lane: Lane; belt_stack_size: BeltStackSize; inserter_stack_size: number; lane_of: ItemMap<Lane> };
 } {
-    const hand_sizes = new Map<ItemName, number>();
+    const hand_sizes = new ItemMap<number>();
     if (sink === undefined) {
         filtered_items.forEach(item_name => hand_sizes.set(item_name, effectiveHandSize(stack_size, item_name)));
         return { hand_sizes };
     }
     const sink_lanes = sink.lanes;
     const selectedLane = selectLaneForDrop(sink_lanes, filtered_items);
-    const lane_of = new Map<ItemName, Lane>();
+    const lane_of = new ItemMap<Lane>();
     filtered_items.forEach(item_name => {
-        const lane = sink_lanes.find(it => it.ingredient_name === item_name) ?? selectedLane;
+        const lane = sink_lanes.find(it => sameItem(it.ingredient_name, item_name)) ?? selectedLane;
         lane_of.set(item_name, lane);
         hand_sizes.set(item_name, effectiveHandSize(stack_size, item_name, beltDropSize(sink.prototype, lane.stack_size)));
     });
@@ -417,7 +419,7 @@ export function inserterHands(
             lane: selectedLane,
             lane_of,
             belt_stack_size: beltDropSize(sink.prototype, selectedLane.stack_size) as BeltStackSize,
-            inserter_stack_size: hand_sizes.get(selectedLane.ingredient_name)
+            inserter_stack_size: (selectedLane.ingredient_name === null ? undefined : hand_sizes.get(selectedLane.ingredient_name))
                 ?? Math.min(stack_size, ...Array.from(hand_sizes.values())),
         },
     };
@@ -428,10 +430,10 @@ export function inserterHands(
  * Prefers the lane matching a filtered item if found,
  * otherwise returns the lane with the maximum stack_size.
  */
-function selectLaneForDrop(lanes: readonly Lane[], filteredItems: ReadonlySet<ItemName>): Lane {
+function selectLaneForDrop(lanes: readonly Lane[], filteredItems: ItemSet): Lane {
     // Try to find a lane matching any of the filtered items
     for (const lane of lanes) {
-        if (filteredItems.has(lane.ingredient_name)) {
+        if (lane.ingredient_name !== null && filteredItems.has(lane.ingredient_name)) {
             return lane;
         }
     }

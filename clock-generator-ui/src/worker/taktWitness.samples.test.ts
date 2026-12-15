@@ -59,7 +59,7 @@ it('selects the timed-output witness for a supercapacitor paste at 960/11 and re
         if (pasted.kind !== 'build' || pasted.suggested_target._tag !== 'Some') throw new Error('The paste did not suggest a setpoint');
         expect(pasted.questions).toEqual([]);
         const target = targetToFill(pasted.suggested_target.value);
-        expect(target).toMatchObject({ item: 'supercapacitor', copies: 1 });
+        expect(target).toMatchObject({ item: { name: "supercapacitor", quality: "normal" }, copies: 1 });
         const form = applyPaste(createDefaultConfig(), pasted,
             { machines: true, drills: true, inserters: true, belts: true, chests: true, target: true }, target, pasted);
         const config = formDataToConfig({ ...form, setpoint: { ...form.setpoint, items_per_second: { numerator: 960, denominator: 11 } } });

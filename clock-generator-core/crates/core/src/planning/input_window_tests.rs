@@ -6,7 +6,7 @@ use serde_json::json;
 
 fn direct_feed() -> (World, Labels, PlanBuild, Plan) {
     let config = config_of_value(json!({
-        "setpoint": {"item": "transport-belt", "items_per_second": 1, "copies": 1},
+        "setpoint": {"item": {"name": "transport-belt", "quality": "normal"}, "items_per_second": 1, "copies": 1},
         "belts": [],
         "machines": [
             {"id": 1, "recipe": "iron-gear-wheel", "crafting_speed": 1, "productivity": 0},

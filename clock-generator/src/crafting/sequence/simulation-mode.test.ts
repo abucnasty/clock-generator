@@ -1,3 +1,4 @@
+import { ItemMap } from "../../data/item-ref";
 import { describe, expect, it } from "vitest";
 import { ConfigPaths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
@@ -11,7 +12,7 @@ async function lowDensityStructureInput(): Promise<{ inserter: Inserter; machine
     const inserter = registry.getEntityByIdOrThrow<Inserter>(EntityId.forInserter(5));
     const machine = registry.getEntityByIdOrThrow(inserter.sink.entity_id);
     if (!Entity.isMachine(machine)) throw new Error("inserter 5 does not put into a machine");
-    expect(machine.inputs.get("low-density-structure")?.automated_insertion_limit.quantity).toBe(15);
+    expect(machine.inputs.get({ name: "low-density-structure", quality: "normal" })?.automated_insertion_limit.quantity).toBe(15);
     return { inserter, machine };
 }
 
@@ -24,7 +25,7 @@ describe("the simulation mode of an input inserter", () => {
     // its hand of the item, not the hand its research gives: a hand of 15 fits under a limit of 15, a research hand of 16 does not
     it("is normal where its hand of the item is at most the limit, though the research hand is over it", async () => {
         const { inserter, machine } = await lowDensityStructureInput();
-        inserter.hand_sizes = new Map(Array.from(inserter.filtered_items, item => [item, 15]));
+        inserter.hand_sizes = new ItemMap(Array.from(inserter.filtered_items, item => [item, 15]));
         expect(simulationModeForInput(inserter, machine)).toBe(SimulationMode.NORMAL);
     });
 });

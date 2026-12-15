@@ -1,3 +1,4 @@
+import { sameItem, type ItemRef } from "clock-generator/light";
 import type { InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
 import { ChestType } from 'clock-generator/light';
 import { DROP_BELT_READ_ONLY, effectiveInserterStackSize, hasImportedBeltDrops } from '../inserterMetadata';
@@ -45,14 +46,14 @@ function inferStackSize(prev: ConfigFormData): number {
 }
 
 /** Whether an inserter's filters leave the item out: a whitelist without it, or a blacklist with it; no filters take every item */
-function filtersExclude(inserter: Pick<InserterFormData, 'filters' | 'filter_mode'>, item: string): boolean {
+function filtersExclude(inserter: Pick<InserterFormData, 'filters' | 'filter_mode'>, item: ItemRef): boolean {
     const filters = inserter.filters?.filter(Boolean) ?? [];
     if (filters.length === 0) return false;
-    return inserter.filter_mode === 'blacklist' ? filters.includes(item) : !filters.includes(item);
+    return inserter.filter_mode === 'blacklist' ? filters.some(entry => sameItem(entry, item)) : !filters.some(entry => sameItem(entry, item));
 }
 
 /** A repair may be clicked again while the debounced coverage result still describes the old form. */
-function hasItemConnection(config: ConfigFormData, issue: InserterCoverageIssue, item: string): boolean {
+function hasItemConnection(config: ConfigFormData, issue: InserterCoverageIssue, item: ItemRef): boolean {
     return config.inserters.some(inserter => {
         const input = issue.kind === 'missing_input_inserter';
         const machine = input ? inserter.sink : inserter.source;
@@ -61,12 +62,12 @@ function hasItemConnection(config: ConfigFormData, issue: InserterCoverageIssue,
         // an empty infinity chest that a belt pickup fills holds the belt's one item; the inserter's filters, in their mode, let it through or not
         const buffer = endpoint.type === 'chest' ? config.chests.find(chest => chest.id === endpoint.id) : undefined;
         const held = buffer ? beltBufferItemOf(buffer, config) : null;
-        if (held !== null) return held === item && !filtersExclude(inserter, item);
-        if (inserter.source.type === 'belt' ? filtersExclude(inserter, item) : inserter.filters?.length && !inserter.filters.includes(item)) return false;
-        if (endpoint.type === 'belt') return config.belts.some(belt => belt.id === endpoint.id && belt.lanes.some(lane => lane.ingredient === item));
+        if (held !== null) return sameItem(held, item) && !filtersExclude(inserter, item);
+        if (inserter.source.type === 'belt' ? filtersExclude(inserter, item) : inserter.filters?.length && !inserter.filters.some(entry => sameItem(entry, item))) return false;
+        if (endpoint.type === 'belt') return config.belts.some(belt => belt.id === endpoint.id && belt.lanes.some(lane => sameItem(lane.ingredient, item)));
         if (endpoint.type === 'chest') return config.chests.some(chest => chest.id === endpoint.id && (chest.type === ChestType.BUFFER_CHEST
-            ? chest.item_filter === item : chest.type === ChestType.INFINITY_CHEST
-                ? (!input && chest.remove_unfiltered_items) || chest.item_filter.some(filter => filter.item_name === item && (!input || filter.request_count > 0))
+            ? sameItem(chest.item_filter, item) : chest.type === ChestType.INFINITY_CHEST
+                ? (!input && chest.remove_unfiltered_items) || chest.item_filter.some(filter => sameItem(filter.item_name, item) && (!input || filter.request_count > 0))
                 // a container holds mixed items: any item, as the engine's coverage check takes it
                 : true));
         return false;
@@ -125,7 +126,7 @@ export function applyInserterFix(
     // ── the item on the empty lane of a belt that feeds the machine (input only, no new inserter needed) ─
     if (fix.type === 'fill_empty_lane') {
         const beltIdx = prev.belts.findIndex((b) => b.id === fix.belt_id);
-        const empty = beltIdx === -1 ? -1 : prev.belts[beltIdx].lanes.findIndex(lane => lane.ingredient === '');
+        const empty = beltIdx === -1 ? -1 : prev.belts[beltIdx].lanes.findIndex(lane => lane.ingredient === null);
         if (empty === -1) return prev;
         const belt = prev.belts[beltIdx];
         const lanes = [...belt.lanes] as BeltFormData['lanes'];
@@ -149,7 +150,7 @@ export function applyInserterFix(
             // a belt the machine takes from carries the item on lane 1; one it drops onto, on both lanes (no drop spot)
             lanes: [
                 { ingredient: fix.item_name, stack_size: BELT_FORM_DEFAULT_STACK_SIZE },
-                { ingredient: issue.kind === 'missing_input_inserter' ? '' : fix.item_name, stack_size: BELT_FORM_DEFAULT_STACK_SIZE },
+                { ingredient: issue.kind === 'missing_input_inserter' ? null : fix.item_name, stack_size: BELT_FORM_DEFAULT_STACK_SIZE },
             ],
         };
         const newInserter: InserterFormData = issue.kind === 'missing_input_inserter'

@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem, type ItemRef } from '../../../src/data/item-ref';
 import { timetableRecorders } from '../../../src/crafting/timetable';
 import fs from 'fs'; import path from 'path';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -266,10 +267,10 @@ describe('the switch of the maker log', () => {
         expect(without.alternatives.some(it => it.shared_lane_loss_note !== undefined)).toBe(true);
         // and a clock that loses swings on a lane its copies share says which lane, which item, which copies and how many swings
         const events = readLog(on, 'config-FLYING_ROBOT_FRAME_80');
-        const lost = events.filter(it => it.event === 'clock').flatMap(it => it.shared_lane_losses as { belt_id: number; lane: number; item: string; copies: number[]; swings_lost: number }[]);
+        const lost = events.filter(it => it.event === 'clock').flatMap(it => it.shared_lane_losses as { belt_id: number; lane: number; item: ItemRef; copies: number[]; swings_lost: number }[]);
         // from the backpressure start, the default: its fill of one window cycle is counted by the check of the shared lanes (186 from the cold start)
-        expect(lost).toContainEqual({ belt_id: 5, lane: 1, item: 'electronic-circuit', copies: [4, 5, 6], takers_losing: 3, swings_lost: 729 });
-        expect(events.find(it => it.event === 'job')!.shared_lanes).toContainEqual({ belt_id: 5, lane: 1, item: 'electronic-circuit' });
+        expect(lost).toContainEqual({ belt_id: 5, lane: 1, item: fixtureItem('electronic-circuit'), copies: [4, 5, 6], takers_losing: 3, swings_lost: 729 });
+        expect(events.find(it => it.event === 'job')!.shared_lanes).toContainEqual({ belt_id: 5, lane: 1, item: fixtureItem('electronic-circuit') });
         // the events of the first format keep their fields
         for (const [kind, fields] of Object.entries(FIRST_FORMAT_FIELDS)) {
             for (const event of events.filter(it => it.event === kind)) expect(Object.keys(event).sort()).toEqual(fields);

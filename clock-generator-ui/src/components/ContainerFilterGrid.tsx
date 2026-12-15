@@ -1,3 +1,4 @@
+import { itemRef, type ItemRef } from "clock-generator/light";
 import { Block, ContentCopy, DeleteOutline } from '@mui/icons-material';
 import { Box, Button, Typography, alpha } from '@mui/material';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -6,7 +7,6 @@ import { useAnnounce } from '../hooks/useMessages';
 import { BLOCK_MARKERS, containerSlotCount, isBlockMarker, paintSlotFilters, shownSlotFilter, slotCounts, slotCountsText, slotRange } from '../utils/containerSlotFilters';
 import type { SlotContainerFormData, SlotFilterFormData } from '../utils/configForm/formData';
 import { chestLabel, nameInSentence } from '../utils/entityLabel';
-import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { FilterItemPicker } from './FilterItemPicker';
 import { FilterSlotTrigger } from './FilterSlotTrigger';
 import { useFilterSlotPicker } from '../hooks/useFilterSlotPicker';
@@ -20,7 +20,7 @@ interface Props {
     onChange: (filters: SlotFilterFormData[]) => void;
 }
 
-interface Stroke { from: number; to: number; item: string }
+interface Stroke { from: number; to: number; item: ItemRef }
 const NO_FILTERS: SlotFilterFormData[] = [];
 
 /** Inventory-shaped filters, with Factorio copy/paste gestures and a reusable item brush. */
@@ -33,7 +33,7 @@ export function ContainerFilterGrid({ chest, itemNames, onChange }: Props) {
     const { itemLabel } = useGameNames();
     const announce = useAnnounce();
     const helpId = useId();
-    const [brush, setBrush] = useState<string | null>(null);
+    const [brush, setBrush] = useState<ItemRef | null>(null);
     const [focusSlot, setFocusSlot] = useState(1);
     const [columns, setColumns] = useState(10);
     const { picker, buttons, open, close, clear } = useFilterSlotPicker();
@@ -79,7 +79,7 @@ export function ContainerFilterGrid({ chest, itemNames, onChange }: Props) {
         };
     }, [stroke, filters, onChange, announce, itemLabel, name]);
 
-    const paint = (slots: number[], item: string | null = brush) => {
+    const paint = (slots: number[], item: ItemRef | null = brush) => {
         onChange(paintSlotFilters(filters, slots, item));
         announce(`${item ? `Set ${nameInSentence(itemLabel(item))} on` : 'Cleared'} ${slots.length} ${slots.length === 1 ? 'slot' : 'slots'}, ${name}.`);
     };
@@ -107,8 +107,8 @@ export function ContainerFilterGrid({ chest, itemNames, onChange }: Props) {
             No item and Deconstruction planner block a slot so inserters cannot fill it.
         </Typography>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
-            <ItemPickerField value={refOfKey(brush ?? '')} options={filterOptions} priority={blockPriority} lockedNames={BLOCK_MARKERS} label="Filter item"
-                inputAriaLabel={`Filter item, ${name}`} onChange={value => setBrush(value === null ? null : keyOfRef(value))}
+            <ItemPickerField value={brush ?? null} options={filterOptions} priority={blockPriority} lockedNames={BLOCK_MARKERS} label="Filter item"
+                inputAriaLabel={`Filter item, ${name}`} onChange={value => setBrush(value === null ? null : value)}
                 sx={{ flex: '1 1 180px', maxWidth: 300, minWidth: 0 }} />
             <Button size="small" color="inherit" disabled={!brush} onClick={() => paint(slotRange(rowStart, Math.min(rowStart + columns - 1, count)))}>
                 Fill row {Math.floor((currentSlot - 1) / columns) + 1}
@@ -116,7 +116,7 @@ export function ContainerFilterGrid({ chest, itemNames, onChange }: Props) {
             <Button size="small" color="inherit" disabled={!brush || filled.length === count}
                 onClick={() => paint(slotRange(1, count).filter(slot => !bySlot.get(slot)))}>Fill unfiltered slots</Button>
             <Button size="small" color="inherit" startIcon={<Block />} disabled={filled.length === count}
-                onClick={() => paint(slotRange(1, count).filter(slot => !bySlot.get(slot)), isBlockMarker(brush) ? brush : BLOCK_MARKERS[0])}>
+                onClick={() => paint(slotRange(1, count).filter(slot => !bySlot.get(slot)), isBlockMarker(brush?.name) ? brush : itemRef(BLOCK_MARKERS[0]))}>
                 Block unfiltered slots
             </Button>
             <Button size="small" color="inherit" startIcon={<DeleteOutline />} disabled={filters.length === 0}
@@ -168,7 +168,7 @@ export function ContainerFilterGrid({ chest, itemNames, onChange }: Props) {
                         userSelect: 'none', bgcolor: isBlocked ? (theme) => alpha(themeTokens(theme).role.red.main, 0.35) : undefined,
                         '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'text.primary', outlineOffset: 1, zIndex: 1 } }}>
                     {item && !isBlocked && <Box component="span" aria-hidden sx={{ display: 'flex', opacity: 0.45, filter: 'grayscale(0.4)' }}>
-                        <ItemIcon item={refOfKey(item)!} size={24} alt="" />
+                        <ItemIcon item={item} size={24} alt="" />
                     </Box>}
                 </FilterSlotTrigger>;
             })}
@@ -183,9 +183,9 @@ export function ContainerFilterGrid({ chest, itemNames, onChange }: Props) {
                 <Button size="small" color="inherit" onClick={() => onChange(filters.filter(row => row !== filter))}>Remove filter for slot {filter.slot}</Button>
             </Box>)}
         </Box>}
-        {picker && <FilterItemPicker anchor={picker.anchor} label={`Choose a slot filter, ${name}`} initialItem={refOfKey(bySlot.get(picker.slot) ?? '')}
+        {picker && <FilterItemPicker anchor={picker.anchor} label={`Choose a slot filter, ${name}`} initialItem={bySlot.get(picker.slot) ?? null}
             itemNames={filterOptions} priority={blockPriority} lockedNames={BLOCK_MARKERS} onClose={close}
             onClear={bySlot.get(picker.slot) ? () => clear(() => paint([picker.slot], null)) : undefined}
-            onApply={item => { setBrush(keyOfRef(item)); paint([picker.slot], keyOfRef(item)); close(); }} />}
+            onApply={item => { setBrush(item); paint([picker.slot], item); close(); }} />}
     </Box>;
 }

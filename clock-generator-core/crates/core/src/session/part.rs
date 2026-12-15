@@ -192,8 +192,11 @@ impl Parts {
         self.built.as_mut().ok_or_else(|| "part: a step of the build with no config".to_string())
     }
 
-    fn item(world: &World, name: &str) -> Result<usize, String> {
-        world.items.iter().position(|i| i == name).ok_or_else(|| format!("part: no item {name} in the build"))
+    fn item(world: &World, value: &OrderedJsonValue) -> Result<usize, String> {
+        let item: crate::ItemRef = value.decode().map_err(|error| format!("part: item: {error}"))?;
+        world.items.iter().position(|i| i == &item).ok_or_else(|| {
+            format!("part: no {} in the build", crate::export::item_label_in_error(&Value::Null, &item))
+        })
     }
 
     fn machine(labels: &Labels, id: &str) -> Result<usize, String> {
@@ -263,7 +266,7 @@ impl Parts {
             "insert" | "blocked" | "input" => {
                 let (world, labels) = self.built()?;
                 let m = Self::machine(labels, text(args, "machine")?)?;
-                let item = Self::item(world, text(args, "item")?)?;
+                let item = Self::item(world, arg(args, "item")?)?;
                 let machine = &mut world.machines[m];
                 let slot = machine.slot_of(item);
                 match kind.as_str() {
@@ -290,7 +293,7 @@ impl Parts {
             "hold" => {
                 let (world, labels) = self.built()?;
                 let k = Self::inserter(labels, text(args, "inserter")?)?;
-                let item = Self::item(world, text(args, "item")?)?;
+                let item = Self::item(world, arg(args, "item")?)?;
                 let quantity = number(args, "quantity")?;
                 let ins = &mut world.inserters[k];
                 ins.held = if quantity > 0.0 { Some((item, quantity)) } else { None };
@@ -618,16 +621,15 @@ impl Parts {
                 let mut read = json!({"status": a.status as u8, "progress": a.seconds / a.recipe_seconds, "buffer": buffer, "remaining": remaining, "fuel": fuel,
                     "finished": a.products_finished, "output": a.output_item.map_or(0.0, |item| a.inventory.get(item))});
                 if let Some(items) = args.get("stock") {
-                    let mut inventory = serde_json::Map::new();
-                    let mut ingredients = serde_json::Map::new();
-                    for name in items.array().ok_or("part: machine stock must be an array")? {
-                        let name = name.scalar().as_str().ok_or("part: machine stock item must be text")?;
-                        let item = Self::item(world, name)?;
-                        inventory.insert(name.into(), json!(a.inventory.get(item)));
-                        ingredients.insert(name.into(), json!(a.self_inventory.get(item)));
+                    let mut inventory = Vec::new();
+                    let mut ingredients = Vec::new();
+                    for value in items.array().ok_or("part: machine stock must be an array")? {
+                        let item = Self::item(world, value)?;
+                        inventory.push(json!({ "item": world.items[item], "quantity": a.inventory.get(item) }));
+                        ingredients.push(json!({ "item": world.items[item], "quantity": a.self_inventory.get(item) }));
                     }
-                    read["inventory"] = Value::Object(inventory);
-                    read["self_ingredients"] = Value::Object(ingredients);
+                    read["inventory"] = Value::Array(inventory);
+                    read["self_ingredients"] = Value::Array(ingredients);
                     read["blocked"] = json!(a.output_blocked());
                     read["crafts"] = json!(a.craft_count);
                     read["started"] = json!(a.crafts_started);
@@ -654,7 +656,7 @@ impl Parts {
             }
             "output_insert" => {
                 // MachineOutputPort.insert: into the output, and a live insertion tells the source subscribers
-                let item = Self::item(world, text(args, "item")?)?;
+                let item = Self::item(world, arg(args, "item")?)?;
                 let quantity = number(args, "quantity")?;
                 if quantity < 0.0 {
                     return Err(format!("part: an output insert of {quantity}"));
@@ -668,7 +670,7 @@ impl Parts {
                 Ok(Value::Null)
             }
             _ => {
-                let item = Self::item(world, text(args, "item")?)?;
+                let item = Self::item(world, arg(args, "item")?)?;
                 let quantity = number(args, "quantity")?;
                 let a = &mut world.machines[m];
                 let fuel_only = a.burner.as_ref().is_some_and(|b| b.fuel_item == item) && !a.inputs.iter().any(|i| i.item == item);
@@ -783,7 +785,7 @@ impl Parts {
             _ => {
                 let id = text(args, "container")?;
                 let c = Self::container(labels, id)?;
-                let item = Self::item(world, text(args, "item")?)?;
+                let item = Self::item(world, arg(args, "item")?)?;
                 if kind == "container" {
                     return Ok(json!(world.containers[c].current_quantity(item)));
                 }
@@ -1081,7 +1083,7 @@ mod tests {
     #[test]
     fn a_step_the_core_does_not_take_and_a_build_step_without_a_config_are_refused() {
         assert!(lone(json!([{"swing": {}}])).is_err_and(|e| e.contains("swing is not a step")));
-        assert!(lone(json!([{"blocked": {"machine": "m", "item": "i"}}])).is_err_and(|e| e.contains("no config")));
+        assert!(lone(json!([{"blocked": {"machine": "m", "item": {"name": "i", "quality": "normal"}}}])).is_err_and(|e| e.contains("no config")));
         assert!(lone(json!([{"try_place": {"traffic": 0, "tick": 0, "spot_ticks": 1}}])).is_err_and(|e| e.contains("no traffic")));
         assert!(answer(None, r#"{"cold_start":true}"#, &[], &config::FactorioGameData::default(), &no_radius()).is_err_and(|e| e.contains("unsupported option cold_start")));
         assert!(answer(None, r#"{"competing_takers_order":"ascending"}"#, &[], &config::FactorioGameData::default(), &no_radius()).is_err_and(|e| e.contains("without a config")));

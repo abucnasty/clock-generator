@@ -6,7 +6,7 @@
  * configuration without it was made before the format had a number and is no longer read. A later breaking change to
  * the configuration raises the number.
  */
-export const CONFIG_FORMAT = 1;
+export const CONFIG_FORMAT = 2;
 
 /** Why a configuration is not read: made before this format (`old`), or by a newer version (`newer`) */
 export type ConfigFormatProblem = "old" | "newer";
@@ -29,7 +29,7 @@ export function withConfigFormat<T extends object>(config: T): T & { format: typ
 /** The one line the command line gives for a configuration it does not read */
 export function configFormatMessage(problem: ConfigFormatProblem): string {
     return problem === "old"
-        ? "This configuration was made by a version of the clock generator before 0.33.0 and is no longer supported: "
+        ? "This configuration was made by a version of the clock generator before 0.34.0 and is no longer supported: "
             + "copy the build as a blueprint in Factorio and paste it on the site to make it again."
         : "This configuration was made by a newer version of the clock generator: update the clock generator to open it.";
 }

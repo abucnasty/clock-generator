@@ -4,8 +4,8 @@ import { ConfigSchema } from "./schema";
 
 describe("configFormatProblem", () => {
     it("reads a configuration of this format", () => {
-        expect(CONFIG_FORMAT).toBe(1);
-        expect(configFormatProblem({ format: 1, machines: [] })).toBeNull();
+        expect(CONFIG_FORMAT).toBe(2);
+        expect(configFormatProblem({ format: 2, machines: [] })).toBeNull();
     });
 
     it("calls a configuration without the key, or with one that is no whole number of at least 1, old", () => {
@@ -15,22 +15,27 @@ describe("configFormatProblem", () => {
     });
 
     it("calls a higher number newer", () => {
-        expect(configFormatProblem({ format: 2 })).toBe("newer");
+        expect(configFormatProblem({ format: 3 })).toBe("newer");
         expect(configFormatProblem({ format: 40 })).toBe("newer");
+    });
+
+    it("refuses format 1 and names the cutoff", () => {
+        expect(configFormatProblem({ format: 1 })).toBe("old");
+        expect(configFormatMessage("old")).toContain("before 0.34.0");
     });
 });
 
 describe("withConfigFormat", () => {
     it("puts the key first, in place of one the configuration had", () => {
-        const written = withConfigFormat({ setpoint: { item: "iron-plate" }, format: 7, machines: [] });
+        const written = withConfigFormat({ setpoint: { item: { name: "iron-plate", quality: "normal" } }, format: 7, machines: [] });
         expect(Object.keys(written)).toEqual(["format", "setpoint", "machines"]);
-        expect(written.format).toBe(1);
+        expect(written.format).toBe(2);
     });
 });
 
 describe("the key and the schema", () => {
     it("is not declared, so a parsed configuration carries none", () => {
-        const parsed = ConfigSchema.parse({ format: 1, setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [] });
+        const parsed = ConfigSchema.parse({ format: 2, setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [] });
         expect("format" in parsed).toBe(false);
     });
 });

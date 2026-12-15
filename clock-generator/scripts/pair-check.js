@@ -83,7 +83,7 @@ function validRatePair(rate) {
 
 function setpointOf(file, options = {}) {
     const base = file && file.setpoint && typeof file.setpoint === "object"
-        ? { item: file.setpoint.item, rate: file.setpoint.items_per_second }
+        ? { item: file.setpoint.item?.name, rate: file.setpoint.items_per_second }
         : file ?? {};
     const pick = name => options[name] ?? base[name] ?? null;
     const number = (name, value) => {

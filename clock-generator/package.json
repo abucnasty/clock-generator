@@ -34,7 +34,7 @@
     "test:game:watch": "FACTORIO_HARNESS_WATCH=1 vitest run --config vitest.game.config.ts tests/game/builds/scaffold-recordings.game.test.ts",
     "knip": "knip",
     "knip:prod": "knip --production --config knip.production.jsonc",
-    "lint": "eslint .",
+    "lint": "eslint . && node scripts/item-ref-guard.js tsconfig.json",
     "test:typecheck": "tsc -p tsconfig.tests.json",
     "probe": "npm run build && node scripts/capture-probe.js",
     "screenshots": "npm run build && node scripts/capture-mechanics-screenshots.js",

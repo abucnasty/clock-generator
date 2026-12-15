@@ -63,9 +63,10 @@ function cartesian<T>(groups: T[][]): T[][] {
  */
 export function matchRecordingToConfig(recording: Recording, config: Config): EntityMatch {
     const config_inserters = config.inserters.map((ins, index) => ({ ...ins, id: ins.id ?? index + 1 }));
-    const config_belt_keys = new Map(config.belts.map(b => [b.id, beltKey(b.lanes)]));
+    const configBeltLanes = config.belts.map(belt => [belt.id, belt.lanes.map(lane => ({ ingredient: lane.ingredient?.name ?? "" }))] as const);
+    const config_belt_keys = new Map(configBeltLanes.map(([id, lanes]) => [id, beltKey(lanes)]));
     const recorded_belt_keys = new Map(recording.config.belts.map(b => [b.id, beltKey(b.lanes)]));
-    const config_belt_items = new Map(config.belts.map(b => [b.id, beltItems(b.lanes)]));
+    const config_belt_items = new Map(configBeltLanes.map(([id, lanes]) => [id, beltItems(lanes)]));
     const recorded_belt_items = new Map(recording.config.belts.map(b => [b.id, beltItems(b.lanes)]));
     // what the build's own inserters drop on each belt, by what they are set to take
     const dropped_on_belt = new Map<number, Set<string>>();
@@ -139,7 +140,7 @@ export function matchRecordingToConfig(recording: Recording, config: Config): En
 
     const configKeys = (typed: boolean) => config_inserters.map(ins => ({
         id: ins.id,
-        key: `${configEndpointKey(ins.source, "source", typed)}>${configEndpointKey(ins.sink, "sink", typed)}#${filterKey(ins.filters)}`,
+        key: `${configEndpointKey(ins.source, "source", typed)}>${configEndpointKey(ins.sink, "sink", typed)}#${filterKey(ins.filters?.map(filter => filter.name))}`,
         unfiltered_key: `${configEndpointKey(ins.source, "source", typed)}>${configEndpointKey(ins.sink, "sink", typed)}`,
         has_filters: (ins.filters ?? []).length > 0,
     }));
@@ -187,7 +188,7 @@ export function matchRecordingToConfig(recording: Recording, config: Config): En
                 const filters = filterKey(recording.config.inserters[ins.id - 1]?.filters);
                 const match = config_inserters.find(c => !used.has(c.id) && c.source.type === "belt" && c.sink.type !== "belt"
                     && configEndpointKey(c.sink, "sink", typed) === sink
-                    && (filterKey(c.filters) === filters || ((c.filters ?? []).length === 0 || filters === ""))
+                    && (filterKey(c.filters?.map(filter => filter.name)) === filters || ((c.filters ?? []).length === 0 || filters === ""))
                     && recorded_items !== undefined
                     && differOnlyInDropped(recorded_items, config_belt_items.get(c.source.id) ?? new Set(), dropped_on_belt.get(ins.source.id) ?? new Set()));
                 if (match) {

@@ -1,3 +1,4 @@
+import { itemRef } from "../data/item-ref";
 import { describe, expect, it } from "vitest";
 import { removedBetween, RULE_CALL_CAVEATS, RULE_THRESHOLDS, ruleCallOf } from "./rule-call";
 import { RuleCountGroup, RuleCountRun } from "./rule-count";
@@ -6,7 +7,7 @@ import { RuleCountGroup, RuleCountRun } from "./rule-count";
 function group(key: string, inserters: number, wired: number, wake_ups: number, true_wake_ups: number = wake_ups): RuleCountGroup {
     const [role, items, recipes] = key.split(" | ");
     return {
-        key, role, items, recipes, inserters, wired, source_wake_ups: wake_ups, sink_wake_ups: 0, pickups: 0, wake_ups,
+        key, role, items: items === "-" ? [] : items.split("+").map(name => itemRef(name)), recipes, inserters, wired, source_wake_ups: wake_ups, sink_wake_ups: 0, pickups: 0, wake_ups,
         wake_ups_per_minute: 0, true_sink_wake_ups: 0, true_pickups: 0, true_wake_ups, true_wake_ups_per_minute: 0, true_start_standing: null,
     };
 }

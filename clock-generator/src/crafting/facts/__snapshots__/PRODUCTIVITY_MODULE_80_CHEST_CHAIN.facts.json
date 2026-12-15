@@ -1,7 +1,10 @@
 {
   "schema": 1,
   "target": {
-    "item": "productivity-module",
+    "item": {
+      "name": "productivity-module",
+      "quality": "normal"
+    },
     "counts": "made",
     "items_per_second": 80,
     "copies": 6,
@@ -20,7 +23,10 @@
         "belt": "belt:1",
         "lane": 1,
         "listed": true,
-        "item": "coal",
+        "item": {
+          "name": "coal",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -46,7 +52,7 @@
         "belt": "belt:1",
         "lane": 2,
         "listed": true,
-        "item": "",
+        "item": null,
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -72,7 +78,10 @@
         "belt": "belt:2",
         "lane": 1,
         "listed": true,
-        "item": "productivity-module",
+        "item": {
+          "name": "productivity-module",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -98,7 +107,7 @@
         "belt": "belt:2",
         "lane": 2,
         "listed": true,
-        "item": "",
+        "item": null,
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -133,7 +142,10 @@
         "ticks_per_bonus": 1.3684310557825716,
         "inputs": [
           {
-            "item": "coal",
+            "item": {
+              "name": "coal",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 131.5375,
             "per_tick": 2.1922916666666667
@@ -148,7 +160,10 @@
       "yield": {
         "results": [
           {
-            "item": "plastic-bar",
+            "item": {
+              "name": "plastic-bar",
+              "quality": "normal"
+            },
             "amount": 2,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -173,7 +188,10 @@
         "overload_multiplier": 100,
         "limits": [
           {
-            "item": "coal",
+            "item": {
+              "name": "coal",
+              "quality": "normal"
+            },
             "limit": 100,
             "kind": "ingredient"
           }
@@ -183,7 +201,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "plastic-bar",
+            "item": {
+              "name": "plastic-bar",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 200,
             "held_limit": 100,
@@ -229,19 +250,28 @@
         "ticks_per_bonus": 6.296064959400375,
         "inputs": [
           {
-            "item": "electronic-circuit",
+            "item": {
+              "name": "electronic-circuit",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 33.354166666666664,
             "per_tick": 0.5559027777777777
           },
           {
-            "item": "plastic-bar",
+            "item": {
+              "name": "plastic-bar",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 33.354166666666664,
             "per_tick": 0.5559027777777777
           },
           {
-            "item": "copper-cable",
+            "item": {
+              "name": "copper-cable",
+              "quality": "normal"
+            },
             "per_craft": 4,
             "per_second": 66.70833333333333,
             "per_tick": 1.1118055555555555
@@ -256,7 +286,10 @@
       "yield": {
         "results": [
           {
-            "item": "advanced-circuit",
+            "item": {
+              "name": "advanced-circuit",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -281,17 +314,26 @@
         "overload_multiplier": 21,
         "limits": [
           {
-            "item": "electronic-circuit",
+            "item": {
+              "name": "electronic-circuit",
+              "quality": "normal"
+            },
             "limit": 42,
             "kind": "ingredient"
           },
           {
-            "item": "plastic-bar",
+            "item": {
+              "name": "plastic-bar",
+              "quality": "normal"
+            },
             "limit": 42,
             "kind": "ingredient"
           },
           {
-            "item": "copper-cable",
+            "item": {
+              "name": "copper-cable",
+              "quality": "normal"
+            },
             "limit": 84,
             "kind": "ingredient"
           }
@@ -301,7 +343,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "advanced-circuit",
+            "item": {
+              "name": "advanced-circuit",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 21,
             "held_limit": 21,
@@ -347,13 +392,19 @@
         "ticks_per_bonus": 3.3317908375751966,
         "inputs": [
           {
-            "item": "advanced-circuit",
+            "item": {
+              "name": "advanced-circuit",
+              "quality": "normal"
+            },
             "per_craft": 5,
             "per_second": 45.020833333333336,
             "per_tick": 0.7503472222222223
           },
           {
-            "item": "electronic-circuit",
+            "item": {
+              "name": "electronic-circuit",
+              "quality": "normal"
+            },
             "per_craft": 5,
             "per_second": 45.020833333333336,
             "per_tick": 0.7503472222222223
@@ -368,7 +419,10 @@
       "yield": {
         "results": [
           {
-            "item": "productivity-module",
+            "item": {
+              "name": "productivity-module",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -393,12 +447,18 @@
         "overload_multiplier": 12,
         "limits": [
           {
-            "item": "advanced-circuit",
+            "item": {
+              "name": "advanced-circuit",
+              "quality": "normal"
+            },
             "limit": 60,
             "kind": "ingredient"
           },
           {
-            "item": "electronic-circuit",
+            "item": {
+              "name": "electronic-circuit",
+              "quality": "normal"
+            },
             "limit": 60,
             "kind": "ingredient"
           }
@@ -408,7 +468,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "productivity-module",
+            "item": {
+              "name": "productivity-module",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 12,
             "held_limit": 12,
@@ -462,7 +525,10 @@
       "yield": {
         "results": [
           {
-            "item": "copper-cable",
+            "item": {
+              "name": "copper-cable",
+              "quality": "normal"
+            },
             "amount": 2,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -491,7 +557,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "copper-cable",
+            "item": {
+              "name": "copper-cable",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 200,
             "held_limit": 200,
@@ -537,13 +606,19 @@
         "ticks_per_bonus": 0.8235294117647058,
         "inputs": [
           {
-            "item": "iron-plate",
+            "item": {
+              "name": "iron-plate",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 127.5,
             "per_tick": 2.125
           },
           {
-            "item": "copper-cable",
+            "item": {
+              "name": "copper-cable",
+              "quality": "normal"
+            },
             "per_craft": 3,
             "per_second": 382.5,
             "per_tick": 6.375
@@ -558,7 +633,10 @@
       "yield": {
         "results": [
           {
-            "item": "electronic-circuit",
+            "item": {
+              "name": "electronic-circuit",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -583,12 +661,18 @@
         "overload_multiplier": 100,
         "limits": [
           {
-            "item": "iron-plate",
+            "item": {
+              "name": "iron-plate",
+              "quality": "normal"
+            },
             "limit": 100,
             "kind": "ingredient"
           },
           {
-            "item": "copper-cable",
+            "item": {
+              "name": "copper-cable",
+              "quality": "normal"
+            },
             "limit": 300,
             "kind": "ingredient"
           }
@@ -598,7 +682,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "electronic-circuit",
+            "item": {
+              "name": "electronic-circuit",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 100,
             "held_limit": 100,
@@ -644,13 +731,19 @@
         "ticks_per_bonus": 0.8235294117647058,
         "inputs": [
           {
-            "item": "iron-plate",
+            "item": {
+              "name": "iron-plate",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 127.5,
             "per_tick": 2.125
           },
           {
-            "item": "copper-cable",
+            "item": {
+              "name": "copper-cable",
+              "quality": "normal"
+            },
             "per_craft": 3,
             "per_second": 382.5,
             "per_tick": 6.375
@@ -665,7 +758,10 @@
       "yield": {
         "results": [
           {
-            "item": "electronic-circuit",
+            "item": {
+              "name": "electronic-circuit",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -690,12 +786,18 @@
         "overload_multiplier": 100,
         "limits": [
           {
-            "item": "iron-plate",
+            "item": {
+              "name": "iron-plate",
+              "quality": "normal"
+            },
             "limit": 100,
             "kind": "ingredient"
           },
           {
-            "item": "copper-cable",
+            "item": {
+              "name": "copper-cable",
+              "quality": "normal"
+            },
             "limit": 300,
             "kind": "ingredient"
           }
@@ -705,7 +807,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "electronic-circuit",
+            "item": {
+              "name": "electronic-circuit",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 100,
             "held_limit": 100,
@@ -759,7 +864,10 @@
       "yield": {
         "results": [
           {
-            "item": "iron-plate",
+            "item": {
+              "name": "iron-plate",
+              "quality": "normal"
+            },
             "amount": 2,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -788,7 +896,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "iron-plate",
+            "item": {
+              "name": "iron-plate",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 100,
             "held_limit": 100,
@@ -842,7 +953,10 @@
       "yield": {
         "results": [
           {
-            "item": "copper-cable",
+            "item": {
+              "name": "copper-cable",
+              "quality": "normal"
+            },
             "amount": 2,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -871,7 +985,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "copper-cable",
+            "item": {
+              "name": "copper-cable",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 200,
             "held_limit": 200,
@@ -925,7 +1042,10 @@
       "yield": {
         "results": [
           {
-            "item": "iron-plate",
+            "item": {
+              "name": "iron-plate",
+              "quality": "normal"
+            },
             "amount": 2,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -954,7 +1074,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "iron-plate",
+            "item": {
+              "name": "iron-plate",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 100,
             "held_limit": 100,
@@ -991,18 +1114,30 @@
         "chest_type": "buffer-chest",
         "capacity_by_item": [
           {
-            "item": "copper-cable",
+            "item": {
+              "name": "copper-cable",
+              "quality": "normal"
+            },
             "capacity": 200
           }
         ],
         "accepts": [
-          "copper-cable"
+          {
+            "name": "copper-cable",
+            "quality": "normal"
+          }
         ],
         "gives": [
-          "copper-cable"
+          {
+            "name": "copper-cable",
+            "quality": "normal"
+          }
         ],
         "items_put_in": [
-          "copper-cable"
+          {
+            "name": "copper-cable",
+            "quality": "normal"
+          }
         ],
         "never_refuses": false,
         "constant_supply": false,
@@ -1023,18 +1158,30 @@
         "chest_type": "buffer-chest",
         "capacity_by_item": [
           {
-            "item": "plastic-bar",
+            "item": {
+              "name": "plastic-bar",
+              "quality": "normal"
+            },
             "capacity": 100
           }
         ],
         "accepts": [
-          "plastic-bar"
+          {
+            "name": "plastic-bar",
+            "quality": "normal"
+          }
         ],
         "gives": [
-          "plastic-bar"
+          {
+            "name": "plastic-bar",
+            "quality": "normal"
+          }
         ],
         "items_put_in": [
-          "plastic-bar"
+          {
+            "name": "plastic-bar",
+            "quality": "normal"
+          }
         ],
         "never_refuses": false,
         "constant_supply": false,
@@ -1055,18 +1202,30 @@
         "chest_type": "buffer-chest",
         "capacity_by_item": [
           {
-            "item": "advanced-circuit",
+            "item": {
+              "name": "advanced-circuit",
+              "quality": "normal"
+            },
             "capacity": 200
           }
         ],
         "accepts": [
-          "advanced-circuit"
+          {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          }
         ],
         "gives": [
-          "advanced-circuit"
+          {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          }
         ],
         "items_put_in": [
-          "advanced-circuit"
+          {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          }
         ],
         "never_refuses": false,
         "constant_supply": false,
@@ -1081,11 +1240,14 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/coal",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "coal",
+      "item": {
+        "name": "coal",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:1",
       "from_lanes": [
@@ -1099,7 +1261,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "coal"
+          {
+            "name": "coal",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1138,11 +1303,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:2/productivity-module",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "productivity-module",
+      "item": {
+        "name": "productivity-module",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "to": "belt:2/lane:1",
       "from_lanes": [],
@@ -1154,7 +1322,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "productivity-module"
+          {
+            "name": "productivity-module",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1193,11 +1364,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:3/copper-cable",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "copper-cable",
+      "item": {
+        "name": "copper-cable",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "to": "chest:1",
       "from_lanes": [],
@@ -1209,7 +1383,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "copper-cable"
+          {
+            "name": "copper-cable",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1248,11 +1425,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:4/plastic-bar",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "plastic-bar",
+      "item": {
+        "name": "plastic-bar",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "to": "chest:2",
       "from_lanes": [],
@@ -1264,7 +1444,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "plastic-bar"
+          {
+            "name": "plastic-bar",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1303,11 +1486,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:5/copper-cable",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "copper-cable",
+      "item": {
+        "name": "copper-cable",
+        "quality": "normal"
+      },
       "from": "chest:1",
       "to": "machine:2",
       "from_lanes": [],
@@ -1319,7 +1505,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "copper-cable"
+          {
+            "name": "copper-cable",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1358,11 +1547,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:6/plastic-bar",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "plastic-bar",
+      "item": {
+        "name": "plastic-bar",
+        "quality": "normal"
+      },
       "from": "chest:2",
       "to": "machine:2",
       "from_lanes": [],
@@ -1374,7 +1566,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "plastic-bar"
+          {
+            "name": "plastic-bar",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1413,11 +1608,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:7/advanced-circuit",
+      "key": "inserter:7/1",
       "via": "inserter",
       "entity": "inserter:7",
       "group": "inserter:7",
-      "item": "advanced-circuit",
+      "item": {
+        "name": "advanced-circuit",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "to": "chest:3",
       "from_lanes": [],
@@ -1429,7 +1627,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "advanced-circuit"
+          {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1468,11 +1669,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:8/advanced-circuit",
+      "key": "inserter:8/1",
       "via": "inserter",
       "entity": "inserter:8",
       "group": "inserter:8",
-      "item": "advanced-circuit",
+      "item": {
+        "name": "advanced-circuit",
+        "quality": "normal"
+      },
       "from": "chest:3",
       "to": "machine:3",
       "from_lanes": [],
@@ -1484,7 +1688,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "advanced-circuit"
+          {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1523,11 +1730,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:9/electronic-circuit",
+      "key": "inserter:9/1",
       "via": "inserter",
       "entity": "inserter:9",
       "group": "inserter:9",
-      "item": "electronic-circuit",
+      "item": {
+        "name": "electronic-circuit",
+        "quality": "normal"
+      },
       "from": "machine:5",
       "to": "machine:2",
       "from_lanes": [],
@@ -1539,7 +1749,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electronic-circuit"
+          {
+            "name": "electronic-circuit",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1578,11 +1791,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:10/electronic-circuit",
+      "key": "inserter:10/1",
       "via": "inserter",
       "entity": "inserter:10",
       "group": "inserter:10",
-      "item": "electronic-circuit",
+      "item": {
+        "name": "electronic-circuit",
+        "quality": "normal"
+      },
       "from": "machine:6",
       "to": "machine:3",
       "from_lanes": [],
@@ -1594,7 +1810,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electronic-circuit"
+          {
+            "name": "electronic-circuit",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1633,11 +1852,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:11/iron-plate",
+      "key": "inserter:11/1",
       "via": "inserter",
       "entity": "inserter:11",
       "group": "inserter:11",
-      "item": "iron-plate",
+      "item": {
+        "name": "iron-plate",
+        "quality": "normal"
+      },
       "from": "machine:7",
       "to": "machine:5",
       "from_lanes": [],
@@ -1649,7 +1871,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "iron-plate"
+          {
+            "name": "iron-plate",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1688,11 +1913,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:12/copper-cable",
+      "key": "inserter:12/1",
       "via": "inserter",
       "entity": "inserter:12",
       "group": "inserter:12",
-      "item": "copper-cable",
+      "item": {
+        "name": "copper-cable",
+        "quality": "normal"
+      },
       "from": "machine:8",
       "to": "machine:5",
       "from_lanes": [],
@@ -1704,7 +1932,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "copper-cable"
+          {
+            "name": "copper-cable",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1743,11 +1974,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:13/copper-cable",
+      "key": "inserter:13/1",
       "via": "inserter",
       "entity": "inserter:13",
       "group": "inserter:13",
-      "item": "copper-cable",
+      "item": {
+        "name": "copper-cable",
+        "quality": "normal"
+      },
       "from": "machine:8",
       "to": "machine:6",
       "from_lanes": [],
@@ -1759,7 +1993,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "copper-cable"
+          {
+            "name": "copper-cable",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1798,11 +2035,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:14/iron-plate",
+      "key": "inserter:14/1",
       "via": "inserter",
       "entity": "inserter:14",
       "group": "inserter:14",
-      "item": "iron-plate",
+      "item": {
+        "name": "iron-plate",
+        "quality": "normal"
+      },
       "from": "machine:9",
       "to": "machine:6",
       "from_lanes": [],
@@ -1814,7 +2054,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "iron-plate"
+          {
+            "name": "iron-plate",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1858,8 +2101,11 @@
       "group": "inserter:1",
       "edges": [
         {
-          "edge": "inserter:1/coal",
-          "item": "coal",
+          "edge": "inserter:1/1",
+          "item": {
+            "name": "coal",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1869,8 +2115,11 @@
       "group": "inserter:2",
       "edges": [
         {
-          "edge": "inserter:2/productivity-module",
-          "item": "productivity-module",
+          "edge": "inserter:2/1",
+          "item": {
+            "name": "productivity-module",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1880,8 +2129,11 @@
       "group": "inserter:3",
       "edges": [
         {
-          "edge": "inserter:3/copper-cable",
-          "item": "copper-cable",
+          "edge": "inserter:3/1",
+          "item": {
+            "name": "copper-cable",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1891,8 +2143,11 @@
       "group": "inserter:4",
       "edges": [
         {
-          "edge": "inserter:4/plastic-bar",
-          "item": "plastic-bar",
+          "edge": "inserter:4/1",
+          "item": {
+            "name": "plastic-bar",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1902,8 +2157,11 @@
       "group": "inserter:5",
       "edges": [
         {
-          "edge": "inserter:5/copper-cable",
-          "item": "copper-cable",
+          "edge": "inserter:5/1",
+          "item": {
+            "name": "copper-cable",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1913,8 +2171,11 @@
       "group": "inserter:6",
       "edges": [
         {
-          "edge": "inserter:6/plastic-bar",
-          "item": "plastic-bar",
+          "edge": "inserter:6/1",
+          "item": {
+            "name": "plastic-bar",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1924,8 +2185,11 @@
       "group": "inserter:7",
       "edges": [
         {
-          "edge": "inserter:7/advanced-circuit",
-          "item": "advanced-circuit",
+          "edge": "inserter:7/1",
+          "item": {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1935,8 +2199,11 @@
       "group": "inserter:8",
       "edges": [
         {
-          "edge": "inserter:8/advanced-circuit",
-          "item": "advanced-circuit",
+          "edge": "inserter:8/1",
+          "item": {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1946,8 +2213,11 @@
       "group": "inserter:9",
       "edges": [
         {
-          "edge": "inserter:9/electronic-circuit",
-          "item": "electronic-circuit",
+          "edge": "inserter:9/1",
+          "item": {
+            "name": "electronic-circuit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1957,8 +2227,11 @@
       "group": "inserter:10",
       "edges": [
         {
-          "edge": "inserter:10/electronic-circuit",
-          "item": "electronic-circuit",
+          "edge": "inserter:10/1",
+          "item": {
+            "name": "electronic-circuit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1968,8 +2241,11 @@
       "group": "inserter:11",
       "edges": [
         {
-          "edge": "inserter:11/iron-plate",
-          "item": "iron-plate",
+          "edge": "inserter:11/1",
+          "item": {
+            "name": "iron-plate",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1979,8 +2255,11 @@
       "group": "inserter:12",
       "edges": [
         {
-          "edge": "inserter:12/copper-cable",
-          "item": "copper-cable",
+          "edge": "inserter:12/1",
+          "item": {
+            "name": "copper-cable",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1990,8 +2269,11 @@
       "group": "inserter:13",
       "edges": [
         {
-          "edge": "inserter:13/copper-cable",
-          "item": "copper-cable",
+          "edge": "inserter:13/1",
+          "item": {
+            "name": "copper-cable",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -2001,8 +2283,11 @@
       "group": "inserter:14",
       "edges": [
         {
-          "edge": "inserter:14/iron-plate",
-          "item": "iron-plate",
+          "edge": "inserter:14/1",
+          "item": {
+            "name": "iron-plate",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }

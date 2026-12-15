@@ -2,13 +2,15 @@
 // entity (what timeline-recording.ts `addEntity` names: type, items, ends, notes, each signal's label, group, unit, item and
 // limit) from the config's entities, and the values the core recorded, by entity id and signal id. The shapes, key
 // orders and words are those of `TimelineRecorder`, so a recording made here equals TypeScript's by value.
+import { z } from "zod";
+import { ItemMap, isItemRef, type ItemRef } from "../../data/item-ref";
 import { Chest, Entity, handSizeFor, type EntityRegistry } from "../../entities";
 import type { TimelineEntity, TimelineEvent, TimelineRecording, TimelineRecordingOptions, TimelineSeries } from "../timeline-recording";
 
 type Details = Omit<TimelineSeries, "ticks" | "values">;
 
 /** Each entity's frame in the registry's order, with its signals' details (`addEntity`'s, timeline-recording.ts 102-161) */
-function framesOf(registry: EntityRegistry): { entity: TimelineEntity; details: Details[] }[] {
+function framesOf(registry: EntityRegistry, idOf: (item: ItemRef) => number): { entity: TimelineEntity; details: Details[] }[] {
     return registry.getAll().map(model => {
         const id = model.entity_id.id;
         const type = Entity.isMachine(model) ? "machine" : Entity.isInserter(model) ? "inserter"
@@ -19,8 +21,8 @@ function framesOf(registry: EntityRegistry): { entity: TimelineEntity; details: 
         if (Entity.isMachine(model)) {
             entity.recipe = model.metadata.recipe.name;
             entity.items = model.outputs.map(output => output.item_name);
-            for (const input of model.inputs.values()) add({ id: `input:${input.item_name}`, label: "Ingredient", group: "inventory", unit: "items", item: input.item_name, limit: input.automated_insertion_limit.quantity });
-            for (const output of model.outputs) add({ id: `output:${output.item_name}`, label: "Output", group: "inventory", unit: "items", item: output.item_name, limit: output.outputBlock.ingredients_blocked_at });
+            for (const input of model.inputs.values()) add({ id: `input:${idOf(input.item_name)}`, label: "Ingredient", group: "inventory", unit: "items", item: input.item_name, limit: input.automated_insertion_limit.quantity });
+            for (const output of model.outputs) add({ id: `output:${idOf(output.item_name)}`, label: "Output", group: "inventory", unit: "items", item: output.item_name, limit: output.outputBlock.ingredients_blocked_at });
             add({ id: "state", label: "Machine state", group: "state", unit: "state" });
             add({ id: "craft", label: "Craft progress", group: "progress", unit: "%", limit: 100 });
             add({ id: "bonus", label: "Productivity progress", group: "progress", unit: "%", limit: 100 });
@@ -48,12 +50,12 @@ function framesOf(registry: EntityRegistry): { entity: TimelineEntity; details: 
         } else if (Entity.isChest(model)) {
             entity.items = model.getItemFilters();
             const constant = Chest.isInfinityChest(model);
-            for (const item of entity.items) add({ id: `stock:${item}`, label: constant ? "Configured supply" : "Contents", group: "inventory", unit: "items", item, ...(constant ? {} : { limit: model.getCapacity(item) }) });
+            for (const item of entity.items) add({ id: `stock:${idOf(item)}`, label: constant ? "Configured supply" : "Contents", group: "inventory", unit: "items", item, ...(constant ? {} : { limit: model.getCapacity(item) }) });
             if (Chest.isInfinityChest(model)) entity.note = model.remove_unfiltered_items
                 ? (entity.items.length ? "Configured items are a constant supply. Unfiltered incoming items are removed." : "All incoming items are removed. This chest supplies no items.")
                 : "Infinity chest contents are a configured supply, not a finite inventory.";
         } else if (Entity.isBelt(model)) {
-            entity.items = model.lanes.map(lane => lane.ingredient_name);
+            entity.items = model.lanes.flatMap(lane => lane.ingredient_name === null ? [] : [lane.ingredient_name]);
             entity.note = "Input belts model a constant supply. Physical belt occupancy is not recorded; inspect connected pickups and deliveries.";
         }
         return { entity, details };
@@ -61,25 +63,42 @@ function framesOf(registry: EntityRegistry): { entity: TimelineEntity; details: 
 }
 
 /** The core's values (`Timeline::value`), its codec markers read */
-export interface CoreTimeline {
-    end_tick: number;
-    truncated: boolean;
-    requested_ticks: number;
-    ticks_before_recording: number;
-    /** By entity, `[id, [[signal id, ticks, values], ...]]` */
-    entities: [string, [string, number[], (number | string)[]][]][];
-    /** `[entity id, kind, tick, amount, item]`: item null where the kind has none, undefined where a pickup's hand is empty */
-    events: [string, TimelineEvent["kind"], number, number, string | null | undefined][];
-}
+const TimelineNumber = z.custom<number>(value => typeof value === "number");
+const TimelineItemIndex = z.number().int().nonnegative().nullable();
+const TimelineEventKind = z.enum(["pickup", "drop", "craft-start", "craft-complete", "productivity-payout", "produce"]);
+const CoreTimelineSchema = z.object({
+    end_tick: TimelineNumber,
+    truncated: z.boolean(),
+    requested_ticks: TimelineNumber,
+    ticks_before_recording: TimelineNumber,
+    items: z.array(z.custom<ItemRef>(isItemRef)),
+    entities: z.array(z.tuple([z.string(), z.array(z.tuple([
+        z.string(), z.array(TimelineNumber), z.array(z.union([TimelineNumber, z.string(), z.null()])),
+    ]))])),
+    events: z.array(z.tuple([z.string(), TimelineEventKind, TimelineNumber, TimelineNumber, TimelineItemIndex])),
+});
 
 /**
  * The run's `timeline_recording` (`TimelineRecorder.recording("clock", ...)`) from the core's values; throws where the core's
  * entities or signals are not the frame's (each signal recorded once, every one the core gave read)
  */
-export function timelineOf(registry: EntityRegistry, options: TimelineRecordingOptions, copies: number, core: CoreTimeline): TimelineRecording {
+export function timelineOf(registry: EntityRegistry, options: TimelineRecordingOptions, copies: number, answer: unknown): TimelineRecording {
+    const core = CoreTimelineSchema.parse(answer);
+    const index = new ItemMap(core.items.map((item, index) => [item, index] as const));
+    const idOf = (item: ItemRef): number => {
+        const id = index.get(item);
+        if (id === undefined) throw new Error(`timeline_recording: missing item ${JSON.stringify(item)}`);
+        return id;
+    };
+    const itemOf = (id: number | string | null): ItemRef | null => {
+        if (id === null) return null;
+        const item = typeof id === "number" ? core.items[id] : undefined;
+        if (item === undefined) throw new Error(`timeline_recording: invalid item index ${id}`);
+        return item;
+    };
     const recorded = new Map(core.entities.map(([id, signals]) => [id, new Map(signals.map(([signal, ticks, values]) => [signal, { ticks, values }]))]));
     let used = 0;
-    const frames = framesOf(registry);
+    const frames = framesOf(registry, idOf);
     for (const { entity, details } of frames) {
         const values = recorded.get(entity.id);
         if (details.length === 0 && values === undefined) continue;
@@ -88,7 +107,8 @@ export function timelineOf(registry: EntityRegistry, options: TimelineRecordingO
         for (const signal of details) {
             const series = values.get(signal.id);
             if (series === undefined) throw new Error(`timeline_recording: no signal ${signal.id} of ${entity.id} from the core`);
-            entity.signals.push({ ...signal, ticks: series.ticks, values: series.values });
+            const samples = signal.id === "hand-item" ? series.values.map(itemOf) : series.values;
+            entity.signals.push({ ...signal, ticks: series.ticks, values: samples });
         }
     }
     if (used !== recorded.size) throw new Error("timeline_recording: the core recorded an entity the config has not");
@@ -96,9 +116,9 @@ export function timelineOf(registry: EntityRegistry, options: TimelineRecordingO
     const events: TimelineEvent[] = core.events.map(([entity_id, kind, tick, amount, item]) => {
         if (kind === "pickup" || kind === "drop") {
             const inserter = by_id.get(entity_id)!;
-            return { entity_id, kind, source: inserter.source, sink: inserter.sink, tick, amount, item: item ?? undefined };
+            return { entity_id, kind, source: inserter.source, sink: inserter.sink, tick, amount, item: itemOf(item) ?? undefined };
         }
-        return kind === "produce" ? { entity_id, kind, item: item!, tick, amount } : { entity_id, kind, tick, amount };
+        return kind === "produce" ? { entity_id, kind, item: itemOf(item) ?? undefined, tick, amount } : { entity_id, kind, tick, amount };
     });
     return { version: 1, mode: "clock", start_tick: 0, end_tick: core.end_tick, window_cycle_ticks: options.window_cycle_ticks,
         requested_ticks: core.requested_ticks, ticks_before_recording: core.ticks_before_recording, ticks_per_second: 60, copies,

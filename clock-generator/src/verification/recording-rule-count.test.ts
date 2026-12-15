@@ -46,7 +46,7 @@ describe("recorded machine bindings in rule-count input", () => {
         expect(input.inserters.map(inserter => inserter.inserter_id)).toEqual(inserters);
         expect(input.inserters[0]).toEqual({
             inserter_id: inserters[0], source_kind: "machine", sink_kind: "machine",
-            source_machine_id: source, sink_machine_id: sink, items: ["gear"], wired: true,
+            source_machine_id: source, sink_machine_id: sink, items: [{ name: "gear", quality: "normal" }], wired: true,
             states: ["waiting_for_source_items", "working", "working"], held: [0, 1, 1],
         });
         if (match === undefined) {

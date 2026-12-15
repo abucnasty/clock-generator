@@ -1,9 +1,10 @@
+import { itemRef, sameItem } from "../data/item-ref";
 import { describe, it, expect } from "vitest";
 import { generateClockForConfig } from "./generate-blueprint";
 import { parseConfig } from "../config/loader";
 import { quiet } from "./generate-blueprint-test-helpers";
 
-const lane = (ingredient: string, infinite: boolean) => ({ ingredient, stack_size: 4, ...(infinite ? { lane_end: { kind: "infinite" } } : {}) });
+const lane = (name: string, infinite: boolean) => ({ ingredient: name ? itemRef(name) : null, stack_size: 4, ...(infinite ? { lane_end: { kind: "infinite" } } : {}) });
 const inserter = (id: number, source: object, sink: object, extra: object = {}) => ({ id, source, sink, stack_size: 16, ...extra });
 
 /**
@@ -11,7 +12,7 @@ const inserter = (id: number, source: object, sink: object, extra: object = {}) 
  * machine of the build uses) out to a belt of its own: the plan leaves it out, and it runs on its own clock.
  */
 const build = (seed_inserter_extra: object = {}) => JSON.stringify({
-    setpoint: { item: "jelly", items_per_second: 1, copies: 1 },
+    setpoint: { item: { name: "jelly", quality: "normal" }, items_per_second: 1, copies: 1 },
     machines: [{ id: 1, recipe: "jellynut-processing", prototype: "biochamber", crafting_speed: 2, productivity: 0 }],
     belts: [
         { id: 1, type: "turbo-transport-belt", lanes: [lane("jellynut", true), lane("jellynut", true)] },
@@ -22,8 +23,8 @@ const build = (seed_inserter_extra: object = {}) => JSON.stringify({
     inserters: [
         inserter(1, { type: "belt", id: 1, near_lane: 1 }, { type: "machine", id: 1 }),
         inserter(2, { type: "belt", id: 2, near_lane: 1 }, { type: "machine", id: 1 }),
-        inserter(3, { type: "machine", id: 1 }, { type: "belt", id: 3 }, { filters: ["jelly"] }),
-        inserter(4, { type: "machine", id: 1 }, { type: "belt", id: 4 }, { filters: ["jellynut-seed"], ...seed_inserter_extra }),
+        inserter(3, { type: "machine", id: 1 }, { type: "belt", id: 3 }, { filters: [itemRef("jelly")] }),
+        inserter(4, { type: "machine", id: 1 }, { type: "belt", id: 4 }, { filters: [itemRef("jellynut-seed")], ...seed_inserter_extra }),
     ],
     chests: [],
 });
@@ -40,7 +41,7 @@ describe("an inserter taking a by-product off the setpoint's machine", () => {
         expect(clock?.kind).toBe("by-product");
         expect(result.simulation_duration.ticks % clock!.modulus).toBe(0);
         expect(clock!.window.end).toBeLessThan(clock!.modulus);
-        expect(result.serializable_transfer_plan.entities.some(entity => entity.item_transfers.some(it => it.item_name === "jellynut-seed"))).toBe(false);
+        expect(result.serializable_transfer_plan.entities.some(entity => entity.item_transfers.some(it => sameItem(it.item_name, itemRef("jellynut-seed"))))).toBe(false);
         // a stable selection: the seed inserter's clock ran in the simulation without stalling the machine
         expect(result.stability_check.as_built?.holds ?? result.stability_check.holds).toBe(true);
     });

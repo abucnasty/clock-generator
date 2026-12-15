@@ -13,7 +13,7 @@ export function isCondition(rule: Condition | RuleSet): rule is Condition {
 
 export function createDefaultCondition(): Condition {
     return {
-        left: { type: ValueReferenceType.INVENTORY_ITEM, entity: EntityReference.SOURCE, item_name: '' },
+        left: { type: ValueReferenceType.INVENTORY_ITEM, entity: EntityReference.SOURCE, item_name: null },
         operator: ComparisonOperator.GREATER_THAN_OR_EQUAL,
         right: { type: ValueReferenceType.CONSTANT, value: 0 },
     };

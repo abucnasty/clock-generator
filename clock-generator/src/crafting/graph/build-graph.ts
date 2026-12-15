@@ -1,3 +1,5 @@
+import { compareItems, ItemMap, ItemSet, sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import type { PlannerEdge, PlannerFacts, PlannerNode, PlannerTarget } from "../../data-types/planner-facts";
 import type {
     GraphComponent,
@@ -12,32 +14,27 @@ import { Arc, condense } from "./components";
 /** The node every terminal edge goes on into: the build's outside */
 export const SINK = "sink";
 
-/** The port of a container or a lane for an item */
-const portOf = (node: string, item: string): string => `${node}#${item}`;
+type PortOf = (node: string, item: ItemRef, input?: boolean) => string;
 
-/** The port of a silo's input slots for an item */
-const inputPortOf = (node: string, item: string): string => `${node}#input:${item}`;
-
-/** The item a lane carries, where it lists one: "" (listed, carries nothing) and null (unlisted second side) are none */
-function laneItemOf(node: PlannerNode): string | null {
-    return node.kind === "lane" && node.lane.item !== null && node.lane.item !== "" ? node.lane.item : null;
+function laneItemOf(node: PlannerNode): ItemRef | null {
+    return node.kind === "lane" ? node.lane.item : null;
 }
 
 /** The vertex of a node for an item: the node itself for a machine or a drill, else its port of the item */
-function vertexOf(node: PlannerNode, item: string, lands_in: string | null = null): string {
+function vertexOf(node: PlannerNode, item: ItemRef, portOf: PortOf, lands_in: string | null = null): string {
     if (node.kind === "machine" || node.kind === "drill") return node.key;
-    return lands_in === "input-slots" ? inputPortOf(node.key, item) : portOf(node.key, item);
+    return portOf(node.key, item, lands_in === "input-slots");
 }
 
 /** An edge's ends as vertices, before it is judged terminal */
-function endsOf(edge: PlannerEdge, nodes: ReadonlyMap<string, PlannerNode>): Pick<GraphEdge, "from" | "from_ports" | "to"> {
-    const from = vertexOf(nodes.get(edge.from)!, edge.item);
+function endsOf(edge: PlannerEdge, nodes: ReadonlyMap<string, PlannerNode>, portOf: PortOf): Pick<GraphEdge, "from" | "from_ports" | "to"> {
+    const from = vertexOf(nodes.get(edge.from)!, edge.item, portOf);
     const lanes = edge.via === "inserter" ? edge.from_lanes : [];
     const sink = nodes.get(edge.to)!;
     return {
         from,
         from_ports: lanes.length > 0 ? lanes.map(lane => portOf(lane, edge.item)) : [from],
-        to: edge.lands_in === null ? sink.key : vertexOf(sink, edge.item, edge.lands_in),
+        to: edge.lands_in === null ? sink.key : vertexOf(sink, edge.item, portOf, edge.lands_in),
     };
 }
 
@@ -60,20 +57,20 @@ function terminalOf(
     // A lava foundry's stone can leave the build at its receiving chest. The simulator still checks the real chest's room.
     if (sink.kind === "container" && edge.via === "inserter" && !taken.has(to) && edge.lands_in !== "input-slots"
         && target.counts === "made" && source.kind === "machine"
-        && source.yield.results.some(result => result.product_kind === "fluid" && result.item === target.item)
-        && source.yield.results.some(result => result.product_kind !== "fluid" && result.item === edge.item)) {
+        && source.yield.results.some(result => result.product_kind === "fluid" && sameItem(result.item, target.item))
+        && source.yield.results.some(result => result.product_kind !== "fluid" && sameItem(result.item, edge.item))) {
         return "storage";
     }
     if (sink.kind === "lane") {
         // export demand is per belt and item: a drop on either side of a belt that exports the item fills it
         const exporting = [...nodes.values()].some(node => node.kind === "lane" && node.entity === sink.entity
-            && node.lane.item === edge.item && node.lane.export_per_second !== null && node.lane.export_per_second > 0);
+            && sameItem(node.lane.item, edge.item) && node.lane.export_per_second !== null && node.lane.export_per_second > 0);
         if (exporting) return "export-lane";
         if (!taken.has(to)) return "output-lane";
     }
     // a destroyed target: brought into a machine that uses it, from a container or a belt the build puts nothing into
-    if (target.counts === "destroyed" && edge.via === "inserter" && edge.item === target.item && sink.kind === "machine"
-        && sink.production.inputs.some(input => input.item === edge.item)
+    if (target.counts === "destroyed" && edge.via === "inserter" && sameItem(edge.item, target.item) && sink.kind === "machine"
+        && sink.production.inputs.some(input => sameItem(input.item, edge.item))
         && (source.kind === "container" || source.kind === "lane") && !filled.has(source.entity)) {
         return "destroyed";
     }
@@ -93,16 +90,17 @@ export function arcsOf(edge: Pick<GraphEdge, "from_ports" | "to" | "terminal">):
 }
 
 /** Entries of two or more edges per vertex and item, in registry order of the vertex, then by item */
-function sharedOf(entries: readonly { at: string; item: string; edge: string }[], rank: ReadonlyMap<string, number>): SharedVertex[] {
-    const groups = new Map<string, SharedVertex & { edges: string[] }>();
+function sharedOf(entries: readonly { at: string; item: ItemRef; edge: string }[], rank: ReadonlyMap<string, number>): SharedVertex[] {
+    const groups = new Map<string, ItemMap<SharedVertex & { edges: string[] }>>();
     for (const { at, item, edge } of entries) {
-        const key = `${at}\n${item}`;
-        if (!groups.has(key)) groups.set(key, { at, item, edges: [] });
-        const group = groups.get(key)!;
+        const items = groups.get(at) ?? new ItemMap<SharedVertex & { edges: string[] }>();
+        const group = items.get(item) ?? { at, item, edges: [] };
         if (!group.edges.includes(edge)) group.edges.push(edge);
+        items.set(item, group);
+        groups.set(at, items);
     }
-    return [...groups.values()].filter(group => group.edges.length > 1)
-        .sort((a, b) => rank.get(a.at)! - rank.get(b.at)! || (a.item < b.item ? -1 : a.item > b.item ? 1 : 0));
+    return [...groups.values()].flatMap(items => [...items.values()]).filter(group => group.edges.length > 1)
+        .sort((a, b) => rank.get(a.at)! - rank.get(b.at)! || compareItems(a.item, b.item));
 }
 
 /**
@@ -115,7 +113,14 @@ function sharedOf(entries: readonly { at: string; item: string; edge: string }[]
  */
 export function plannerGraphOf(facts: PlannerFacts, target: PlannerTarget = facts.target): PlannerGraph {
     const nodes = new Map(facts.nodes.map(node => [node.key, node]));
-    const ends = facts.edges.map(edge => endsOf(edge, nodes));
+    const items = [...new ItemSet([
+        ...facts.edges.map(edge => edge.item),
+        ...facts.nodes.flatMap(node => node.kind === "lane" && node.lane.item !== null ? [node.lane.item] : []),
+    ])].sort(compareItems);
+    const width = String(items.length).length;
+    const indices = new ItemMap(items.map((item, index) => [item, String(index + 1).padStart(width, "0")] as const));
+    const portOf: PortOf = (node, item, input = false) => `${node}#${input ? "input:" : ""}${indices.get(item)!}`;
+    const ends = facts.edges.map(edge => endsOf(edge, nodes, portOf));
     const carrying = facts.edges.flatMap((edge, at) => edge.lands_in === null ? [] : [{ edge, ...ends[at] }]);
 
     const taken = new Set(carrying.flatMap(edge => edge.from_ports));
@@ -162,7 +167,7 @@ export function plannerGraphOf(facts: PlannerFacts, target: PlannerTarget = fact
     const components: GraphComponent[] = condensed.loops.map((at, number) => {
         const members = condensed.components[at];
         const inside = new Set(members);
-        const looping_items = [...new Set(members.flatMap(member => {
+        const looping_items = [...new ItemSet(members.flatMap(member => {
             const node = nodes.get(member);
             return node?.kind === "machine" ? node.loop.looping_ingredients : [];
         }))];

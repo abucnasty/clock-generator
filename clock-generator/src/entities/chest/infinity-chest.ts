@@ -1,3 +1,5 @@
+import { itemLabel } from "../../data/item-ref";
+import { sameItem } from "../../data/item-ref";
 import { ChestType } from "../../common/entity-types";
 import { filterRowsOf } from "../../config/belt-buffer";
 import { InfinityChestConfig, InfinityFilterConfig } from "../../config/schema";
@@ -56,16 +58,16 @@ export class InfinityChest implements Chest {
      * Returns 0 if the item is not in the filter list.
      */
     public acceptsItem(item: ItemName): boolean {
-        return this.remove_unfiltered_items || this.item_filters.some(filter => filter.item_name === item);
+        return this.remove_unfiltered_items || this.item_filters.some(filter => sameItem(filter.item_name, item));
     }
 
     public getItemQuantity(itemName: ItemName): number {
-        const filter = this.item_filters.find(f => f.item_name === itemName);
+        const filter = this.item_filters.find(f => sameItem(f.item_name, itemName));
         return filter?.request_count ?? 0;
     }
 
     public toString(): string {
-        const items = this.item_filters.map(f => `${f.item_name}:${f.request_count}`).join(", ");
+        const items = this.item_filters.map(f => `${itemLabel(f.item_name)}:${f.request_count}`).join(", ");
         return `InfinityChest(${this.entity_id.id}, items=[${items}])`;
     }
 }

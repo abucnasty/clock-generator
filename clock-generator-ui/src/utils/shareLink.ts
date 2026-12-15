@@ -1,4 +1,4 @@
-import { canonicalRate, withConfigFormat } from 'clock-generator/light';
+import { canonicalRate, withConfigFormat, type ItemRef } from 'clock-generator/light';
 import type { Config } from 'clock-generator/browser';
 import { cleanName, itemTitle } from './buildLibrary';
 import { copiesText, formatRateText } from './numberText';
@@ -140,7 +140,7 @@ export function shareLinkNotice(length: number): 'ok' | 'long' | 'too-long' {
  * "Logistic science pack at 240/s · 11 copies · 1 machine, 3 inserters, 2 belts", leaving out what there is none of.
  * Without `withItem` it starts at the rate, for a build already named after its setpoint item in the line above.
  */
-export function sharedBuildSummary(config: Config, itemLabel: (id: string) => string, { withItem = true } = {}): string {
+export function sharedBuildSummary(config: Config, itemLabel: (item: ItemRef) => string, { withItem = true } = {}): string {
     const { item, items_per_second, copies, counts: targetCounts } = config.setpoint;
     const counts = [
         [config.machines.length, 'machine', 'machines'],
@@ -151,7 +151,7 @@ export function sharedBuildSummary(config: Config, itemLabel: (id: string) => st
     ] as const;
     const rate = `${formatRateText(items_per_second, { productKind: productKindOf(item) })}${targetCounts === 'destroyed' ? ' destroyed' : ''}`;
     const parts = [
-        withItem ? `${item === '' ? 'No setpoint item' : itemTitle(item, itemLabel)} at ${rate}` : rate,
+        withItem ? `${item === null ? 'No setpoint item' : itemTitle(item, itemLabel)} at ${rate}` : rate,
         copiesText(copies),
     ];
     const entities = counts.filter(([n]) => n > 0).map(([n, one, many]) => countOf(n, one, many));

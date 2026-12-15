@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "inserter",
+    "item": { "name": "inserter", "quality": "normal" },
     "items_per_second": 240,
     "copies": 3,
     "copy_offset": {
@@ -66,7 +66,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "iron-ore"
+        { "name": "iron-ore", "quality": "normal" }
       ],
       "position": {
         "x": 399.5,
@@ -85,7 +85,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "iron-ore"
+        { "name": "iron-ore", "quality": "normal" }
       ],
       "position": {
         "x": 400.5,
@@ -104,7 +104,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "iron-ore"
+        { "name": "iron-ore", "quality": "normal" }
       ],
       "position": {
         "x": 400.5,
@@ -123,7 +123,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "iron-ore"
+        { "name": "iron-ore", "quality": "normal" }
       ],
       "position": {
         "x": 399.5,
@@ -141,7 +141,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "iron-gear-wheel"
+        { "name": "iron-gear-wheel", "quality": "normal" }
       ],
       "position": {
         "x": 400.5,
@@ -159,7 +159,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "iron-plate"
+        { "name": "iron-plate", "quality": "normal" }
       ],
       "position": {
         "x": 399.5,
@@ -177,7 +177,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "iron-plate"
+        { "name": "iron-plate", "quality": "normal" }
       ],
       "position": {
         "x": 400.5,
@@ -196,7 +196,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "electronic-circuit"
+        { "name": "electronic-circuit", "quality": "normal" }
       ],
       "position": {
         "x": 398.5,
@@ -214,7 +214,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "inserter"
+        { "name": "inserter", "quality": "normal" }
       ],
       "position": {
         "x": 401.5,
@@ -232,7 +232,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "iron-plate"
+        { "name": "iron-plate", "quality": "normal" }
       ],
       "position": {
         "x": 400.5,
@@ -250,7 +250,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "iron-plate"
+        { "name": "iron-plate", "quality": "normal" }
       ],
       "position": {
         "x": 399.5,
@@ -265,14 +265,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "iron-ore",
+          "ingredient": { "name": "iron-ore", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "infinite"
           }
         },
         {
-          "ingredient": "iron-ore",
+          "ingredient": { "name": "iron-ore", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "infinite"
@@ -285,12 +285,12 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "electronic-circuit",
+          "ingredient": { "name": "electronic-circuit", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         },
         {
-          "ingredient": "electronic-circuit",
+          "ingredient": { "name": "electronic-circuit", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         }
@@ -301,11 +301,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "inserter",
+          "ingredient": { "name": "inserter", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "inserter",
+          "ingredient": { "name": "inserter", "quality": "normal" },
           "stack_size": 4
         }
       ]
@@ -316,14 +316,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "iron-ore",
+          "ingredient": { "name": "iron-ore", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "infinite"
           }
         },
         {
-          "ingredient": "iron-ore",
+          "ingredient": { "name": "iron-ore", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "infinite"

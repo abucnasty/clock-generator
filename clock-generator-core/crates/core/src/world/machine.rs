@@ -804,11 +804,11 @@ mod tests {
             let mut w = belt_machine(recipe, 16);
             let machine = &mut w.machines[0];
             assert!(!machine.takes_nothing());
-            let iron = machine.inputs.iter().find(|v| w.items[v.item] == "iron-plate").unwrap();
+            let iron = machine.inputs.iter().find(|v| w.items[v.item].name == "iron-plate").unwrap();
             machine.inventory.set(iron.item, iron.limit);
             if recipe == "electronic-circuit" {
                 assert!(!machine.takes_nothing());
-                let cable = machine.inputs.iter().find(|v| w.items[v.item] == "copper-cable").unwrap();
+                let cable = machine.inputs.iter().find(|v| w.items[v.item].name == "copper-cable").unwrap();
                 machine.inventory.set(cable.item, cable.limit);
             }
             assert!(machine.takes_nothing());

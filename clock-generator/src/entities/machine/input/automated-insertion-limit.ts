@@ -1,12 +1,13 @@
+import { type ItemRef } from "../../../data/item-ref";
 import { Ingredient } from "../../../data";
 import { OverloadMultiplier } from "../output";
 
 export interface AutomatedInsertionLimit {
     readonly quantity: number;
-    readonly item: string;
+    readonly item: ItemRef;
 }
 
-function fromIngredient(ingredient: Ingredient, machineOverloadMultiplier: OverloadMultiplier): AutomatedInsertionLimit {
+function fromIngredient(ingredient: Ingredient<ItemRef>, machineOverloadMultiplier: OverloadMultiplier): AutomatedInsertionLimit {
     const quantity = Math.ceil(ingredient.amount * machineOverloadMultiplier.overload_multiplier);
     return { quantity, item: ingredient.name };
 }

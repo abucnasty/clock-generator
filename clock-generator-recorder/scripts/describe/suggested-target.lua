@@ -22,6 +22,10 @@ require("__clock-generator-recorder__.scripts.describe.types")
 
 local suggested_target = {}
 
+local function quality_order(a, b)
+    return prototypes.quality[a].level < prototypes.quality[b].level
+end
+
 ---The amount of a product per craft, before probability
 ---@param product table An ItemProduct
 ---@return number
@@ -67,16 +71,17 @@ end
 ---@param machines MachineData[]
 ---@return SuggestedTarget|nil
 function suggested_target.find(machines)
-    -- the machines of each recipe, with the recipe names sorted so nothing depends on the order of the selection
-    local by_recipe = {}
-    local recipe_names = {}
+    local by_recipe, recipe_names = {}, {}
     for _, machine in ipairs(machines or {}) do
         if machine.recipe then
+            local quality = machine.recipe_quality or "normal"
             if not by_recipe[machine.recipe] then
                 by_recipe[machine.recipe] = {}
                 table.insert(recipe_names, machine.recipe)
             end
-            table.insert(by_recipe[machine.recipe], machine)
+            local qualities = by_recipe[machine.recipe]
+            qualities[quality] = qualities[quality] or {}
+            table.insert(qualities[quality], machine)
         end
     end
     table.sort(recipe_names)
@@ -87,27 +92,25 @@ function suggested_target.find(machines)
         local product = recipe and main_product_of(recipe)
         local energy = recipe and recipe.energy
         if product and energy and energy > 0 then
-            local rate = 0
-            local counted = 0
-            for _, machine in ipairs(by_recipe[recipe_name]) do
-                local machine_rate = output_rate_of(machine, energy, product)
-                -- a rate that is not a positive number (NaN fails both tests) is skipped, as on the site
-                if machine_rate > 0 and machine_rate < math.huge then
-                    rate = rate + machine_rate
-                    counted = counted + 1
+            local qualities = {}
+            for quality in pairs(by_recipe[recipe_name]) do table.insert(qualities, quality) end
+            table.sort(qualities, quality_order)
+            for _, quality in ipairs(qualities) do
+                local rate = 0
+                for _, machine in ipairs(by_recipe[recipe_name][quality]) do
+                    local machine_rate = output_rate_of(machine, energy, product)
+                    if machine_rate > 0 and machine_rate < math.huge then
+                        rate = rate + machine_rate
+                    end
                 end
-            end
-            if counted > 0 then
-                local ingredients = {}
-                for _, ingredient in ipairs(recipe.ingredients or {}) do
-                    ingredients[ingredient.name] = true
+                if rate > 0 then
+                    local ingredients = {}
+                    for _, ingredient in ipairs(recipe.ingredients or {}) do
+                        if ingredient.type == "item" then ingredients[ingredient.name] = true end
+                    end
+                    table.insert(groups, { recipe = recipe_name, quality = quality, product = product.name,
+                        ingredients = ingredients, items_per_second = rate })
                 end
-                table.insert(groups, {
-                    recipe = recipe_name,
-                    product = product.name,
-                    ingredients = ingredients,
-                    items_per_second = rate
-                })
             end
         end
     end
@@ -116,7 +119,7 @@ function suggested_target.find(machines)
     for _, group in ipairs(groups) do
         local intermediate = false
         for _, other in ipairs(groups) do
-            if other.recipe ~= group.recipe and other.ingredients[group.product] then
+            if other.recipe ~= group.recipe and other.quality == group.quality and other.ingredients[group.product] then
                 intermediate = true
                 break
             end
@@ -125,7 +128,9 @@ function suggested_target.find(machines)
             if best == nil
                 or group.items_per_second > best.items_per_second
                 or (group.items_per_second == best.items_per_second and group.product < best.product)
-                or (group.items_per_second == best.items_per_second and group.product == best.product and group.recipe < best.recipe) then
+                or (group.items_per_second == best.items_per_second and group.product == best.product
+                    and (quality_order(group.quality, best.quality)
+                        or (group.quality == best.quality and group.recipe < best.recipe))) then
                 best = group
             end
         end
@@ -136,7 +141,7 @@ function suggested_target.find(machines)
     end
     ---@type SuggestedTarget
     return {
-        recipe = best.product,
+        item = { name = best.product, quality = best.quality },
         items_per_second = best.items_per_second,
         copies = 1
     }
@@ -165,17 +170,18 @@ end
 ---    inserters drop onto the same belt.
 --- 3. The lanes are both lanes when the belt lists one, else the lanes that list the product, each at its stack size.
 ---@param product string The suggested product
----@param machines {id: number, recipe: string, places_results: boolean}[] The exported machines
----@param inserters {source: table, sink: table, filters: string[]|nil}[] The exported inserters, with their ends as the export gives them
----@param belts table<number, {belt_type: string, lanes: {ingredient: string|nil, stack_size: number}[]}> The exported belts by id
+---@param quality string The suggested product quality
+---@param machines {id: number, recipe: string, recipe_quality: string|nil, places_results: boolean}[] The exported machines
+---@param inserters {source: table, sink: table, filters: {name: string, quality: string}[]|nil}[] The exported inserters, with their ends as the export gives them
+---@param belts table<number, {belt_type: string, lanes: {ingredient: string|nil, ingredient_quality: string|nil, stack_size: number}[]}> The exported belts by id
 ---@return {belt_id: number, items_per_second: number}|nil
-function suggested_target.output_belt(product, machines, inserters, belts)
+function suggested_target.output_belt(product, quality, machines, inserters, belts)
     local making = {}
     local count = 0
     for _, machine in ipairs(machines) do
         local recipe = prototypes.recipe[machine.recipe]
         local main = recipe and main_product_of(recipe)
-        if main and main.name == product then
+        if main and main.name == product and (machine.recipe_quality or "normal") == quality then
             if machine.places_results then
                 return nil
             end
@@ -194,8 +200,8 @@ function suggested_target.output_belt(product, machines, inserters, belts)
             local carries = true
             if inserter.filters and #inserter.filters > 0 then
                 carries = false
-                for _, name in ipairs(inserter.filters) do
-                    if name == product then carries = true end
+                for _, filter in ipairs(inserter.filters) do
+                    if filter.name == product and filter.quality == quality then carries = true end
                 end
             end
             if carries then
@@ -219,7 +225,7 @@ function suggested_target.output_belt(product, machines, inserters, belts)
     end
     local lanes = {}
     for index, lane in ipairs(belt.lanes) do
-        if lane.ingredient == product then table.insert(lanes, index) end
+        if lane.ingredient == product and lane.ingredient_quality == quality then table.insert(lanes, index) end
     end
     if #lanes == 0 then
         return nil

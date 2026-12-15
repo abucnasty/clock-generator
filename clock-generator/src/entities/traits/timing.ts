@@ -1,3 +1,5 @@
+import { sameItem } from "../../data/item-ref";
+import { type ItemMap, type ItemRef } from "../../data/item-ref";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { InserterAnimationOverrideConfig } from "../../config";
 import { InserterAnimation } from "../inserter/inserter-animation";
@@ -20,7 +22,7 @@ export interface TimingFloor {
 
 /** An inserter's timing for one item it carries, by the lanes it takes it from and drops it on */
 export interface TimingItem {
-    readonly item: string;
+    readonly item: ItemRef;
     /** The lanes of its source belt that carry the item; none for a machine or chest source */
     readonly source_lanes: readonly string[];
     /** The lane of its sink belt its hand of the item is rounded to; null for a machine or chest sink */
@@ -50,7 +52,7 @@ export interface InserterTimingEnds {
     readonly sink: EntityType;
     readonly source_lanes: readonly LaneTrait[];
     /** The lane of the sink belt each item's hand is rounded to */
-    readonly sink_lane_of: ReadonlyMap<string, LaneTrait>;
+    readonly sink_lane_of: ItemMap<LaneTrait>;
     /** The drop onto a sink belt, timed on its lane with the hand it drops there (inserterHands) */
     readonly belt_drop?: BeltDropMetadata;
 }
@@ -60,7 +62,7 @@ export const stacksOf = (hand: number, stack: number) => Math.ceil(hand / stack)
 
 export function inserterTiming(
     hand: HandTrait,
-    filters: readonly string[],
+    filters: readonly ItemRef[],
     overrides: InserterAnimationOverrideConfig,
     ends: InserterTimingEnds,
 ): TimingTrait {
@@ -79,7 +81,7 @@ export function inserterTiming(
             pickup_to_drop: animation.pickup_to_drop.ticks,
         },
         by_item: hand.by_item.map(({ item, hand: items }) => {
-            const source_lanes = ends.source === EntityType.BELT ? ends.source_lanes.filter(lane => lane.item === item) : [];
+            const source_lanes = ends.source === EntityType.BELT ? ends.source_lanes.filter(lane => sameItem(lane.item, item)) : [];
             const sink_lane = ends.sink === EntityType.BELT ? ends.sink_lane_of.get(item) ?? null : null;
             const pickup = ends.source !== EntityType.BELT ? spec.machine.pickup.ticks
                 : calibrated && source_lanes.length > 0 ? Math.min(...source_lanes.map(lane => stacksOf(items, lane.stack))) : null;

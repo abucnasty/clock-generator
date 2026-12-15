@@ -1,9 +1,8 @@
 import Fraction, { fraction } from "../../../data-types/fraction";
 import assert from "../../../common/assert"
-import { Ingredient, ItemName, EnrichedIngredient, EnrichedRecipe, FactorioDataService, Recipe } from "../../../data";
-import { MapExtended } from "../../../data-types";
+import { Ingredient, EnrichedIngredient, EnrichedRecipe, FactorioDataService, Recipe } from "../../../data";
 import type { MachineConfiguration } from "../../../config/schema";
-import { itemKey, recipeItemQuality } from "../../../data/item-key";
+import { isItemRef, ItemMap, itemRef, recipeItemQuality, sameItem, type ItemRef, type ItemQuality } from "../../../data/item-ref";
 
 export interface IngredientRatio {
     input: EnrichedIngredient;
@@ -18,20 +17,20 @@ export interface RecipeMetadata {
     readonly output: EnrichedIngredient | FluidProduct;
     /** Every item result, with the main item first */
     readonly outputs: readonly EnrichedIngredient[];
-    readonly inputToOutputRatios: MapExtended<ItemName, IngredientRatio>;
-    readonly outputToInputRatios: MapExtended<ItemName, IngredientRatio>;
-    readonly inputsPerCraft: MapExtended<ItemName, EnrichedIngredient>;
+    readonly inputToOutputRatios: ItemMap<IngredientRatio>;
+    readonly outputToInputRatios: ItemMap<IngredientRatio>;
+    readonly inputsPerCraft: ItemMap<EnrichedIngredient>;
     readonly raw: EnrichedRecipe;
 }
 
-export type FluidProduct = Ingredient & { type: "fluid"; item?: never };
+export type FluidProduct = Ingredient<ItemRef> & { type: "fluid"; item?: never };
 
 /** A fixed fluid result that can leave the machine immediately. Lava is supplied to the two lava foundry recipes. */
-export function fixedFluidProduct(name: string, ingredients: readonly Ingredient[], results: readonly Ingredient[]): FluidProduct | undefined {
+export function fixedFluidProduct(name: string, ingredients: readonly Ingredient<ItemRef>[], results: readonly Ingredient<ItemRef>[]): FluidProduct | undefined {
     const lavaRecipe = name === "molten-iron-from-lava" || name === "molten-copper-from-lava";
     const fluids = results.filter(result => result.type === "fluid");
     if (fluids.length !== 1 || (lavaRecipe
-        ? results.length !== 2 || ingredients.some(input => input.type === "fluid" && input.name !== "lava")
+        ? results.length !== 2 || ingredients.some(input => input.type === "fluid" && input.name.name !== "lava")
         : results.length !== 1 || ingredients.some(input => input.type === "fluid"))) return undefined;
     const result = fluids[0];
     const { amount, chance, extra } = yieldOf(result);
@@ -64,8 +63,8 @@ function chanceOf(extras: ResultExtras): number {
 }
 
 /** The amount a result yields per craft on average, before productivity */
-export function expectedAmount(result: Ingredient): number {
-    const extras = result as Ingredient & ResultExtras;
+export function expectedAmount(result: Ingredient<string | ItemRef>): number {
+    const extras = result as Ingredient<string | ItemRef> & ResultExtras;
     return (result.amount + (extras.extra_count_fraction ?? 0)) * chanceOf(extras);
 }
 
@@ -73,13 +72,13 @@ export function expectedAmount(result: Ingredient): number {
  * What one roll of a result yields: `amount` with `chance`, and one more at `extra` when it comes (the parts of
  * `expectedAmount`); a chance of 1 and no extra for a result that always comes in its amount
  */
-export function yieldOf(result: Ingredient): { amount: number; chance: number; extra: number } {
-    const extras = result as Ingredient & ResultExtras;
+export function yieldOf(result: Ingredient<string | ItemRef>): { amount: number; chance: number; extra: number } {
+    const extras = result as Ingredient<string | ItemRef> & ResultExtras;
     return { amount: result.amount, chance: chanceOf(extras), extra: extras.extra_count_fraction ?? 0 };
 }
 
 /** Whether what a craft yields of a result varies: it comes by chance, or one more comes at its extra count fraction */
-export function isStochastic(result: Ingredient): boolean {
+export function isStochastic(result: Ingredient<string | ItemRef>): boolean {
     const yield_ = yieldOf(result);
     return yield_.chance < 1 || yield_.extra > 0;
 }
@@ -89,8 +88,8 @@ export function isStochastic(result: Ingredient): boolean {
  * amount. A craft yields the amount, and one more at `extra_count_fraction`, all with the result's chance, each roll on
  * its own (recorded on the recycler: the returns of a tick follow a binomial of its crafts).
  */
-export function amountVariance(result: Ingredient): number {
-    const extras = result as Ingredient & ResultExtras;
+export function amountVariance(result: Ingredient<string | ItemRef>): number {
+    const extras = result as Ingredient<string | ItemRef> & ResultExtras;
     const chance = chanceOf(extras);
     const extra = extras.extra_count_fraction ?? 0;
     const amount = result.amount;
@@ -106,8 +105,8 @@ export function amountVariance(result: Ingredient): number {
  * and 0 when neither is set. It is deducted from what a craft yields, so it never exceeds the expected amount ("any
  * excess is ignored": a chunk returned at 0.3 with 1 ignored leaves 0.3, none of it multiplied).
  */
-export function amountIgnoredByProductivity(result: Ingredient): number {
-    const extras = result as Ingredient & ResultExtras;
+export function amountIgnoredByProductivity(result: Ingredient<string | ItemRef>): number {
+    const extras = result as Ingredient<string | ItemRef> & ResultExtras;
     return Math.min(extras.ignored_by_productivity ?? extras.ignored_by_stats ?? 0, expectedAmount(result));
 }
 
@@ -116,17 +115,19 @@ function toOutput(result: EnrichedIngredient): EnrichedIngredient {
 }
 
 /** Apply the recipe's item identity to either loaded or injected recipe data. */
-export function recipeWithItemQuality<T extends Recipe>(recipe: T, quality: ReturnType<typeof recipeItemQuality>): T {
-    if (quality === undefined) return recipe;
-    if (recipe.allow_quality === false && quality !== "normal") {
+export function recipeWithItemQuality(recipe: EnrichedRecipe, quality?: ItemQuality): EnrichedRecipe;
+export function recipeWithItemQuality(recipe: Recipe<string | ItemRef>, quality?: ItemQuality): Recipe<ItemRef>;
+export function recipeWithItemQuality(recipe: Recipe<string | ItemRef> | EnrichedRecipe, quality?: ItemQuality): Recipe<ItemRef> {
+    if (recipe.allow_quality === false && quality !== undefined && quality !== "normal") {
         throw new Error(`Recipe ${recipe.name}: quality is disabled`);
     }
-    const qualify = <P extends Ingredient>(part: P): P => {
-        if (part.type === "fluid") return part;
-        if ("quality_min" in part || "quality_max" in part || "quality_change" in part) {
-            throw new Error(`Recipe ${recipe.name}: unsupported quality override on ${part.name}`);
+    const qualify = (part: Ingredient<string | ItemRef> | EnrichedIngredient): Ingredient<ItemRef> => {
+        const prototype = isItemRef(part.name) ? part.name.name : part.name;
+        if (quality !== undefined && part.type === "item" && ("quality_min" in part || "quality_max" in part || "quality_change" in part)) {
+            throw new Error(`Recipe ${recipe.name}: unsupported quality override on ${prototype}`);
         }
-        return { ...part, name: itemKey(part.name, quality) };
+        const name = itemRef(prototype, part.type === "fluid" ? "normal" : quality ?? (isItemRef(part.name) ? part.name.quality : "normal"));
+        return { ...part, name, ...("item" in part && { item: { ...part.item, name } }) };
     };
     return {
         ...recipe,
@@ -135,7 +136,7 @@ export function recipeWithItemQuality<T extends Recipe>(recipe: T, quality: Retu
     };
 }
 
-function fromRecipe(source: EnrichedRecipe, target?: string, quality?: ReturnType<typeof recipeItemQuality>): RecipeMetadata {
+function fromRecipe(source: EnrichedRecipe, target?: ItemRef, quality?: ItemQuality): RecipeMetadata {
     const recipe = recipeWithItemQuality(source, quality);
     const {
         name,
@@ -147,7 +148,7 @@ function fromRecipe(source: EnrichedRecipe, target?: string, quality?: ReturnTyp
 
     const fluid = fixedFluidProduct(name, [...ingredients, ...source.fluid_ingredients], [...results, ...source.fluid_results]);
     assert(results.length >= 1 || fluid !== undefined, source.fluid_results.length > 0
-        ? `Recipe ${name} makes only fluids (${source.fluid_results.map(it => it.name).join(", ")}): fluid products are not supported yet.`
+        ? `Recipe ${name} makes only fluids (${source.fluid_results.map(it => it.name.name).join(", ")}): fluid products are not supported yet.`
         : `Recipe ${name} has no products.`);
 
     const main_product_index = results.reduce(
@@ -157,13 +158,13 @@ function fromRecipe(source: EnrichedRecipe, target?: string, quality?: ReturnTyp
     const output = results[main_product_index];
     const outputs = output === undefined ? [] : [output, ...results.filter((_, index) => index !== main_product_index)].map(toOutput);
 
-    const output_item = fluid !== undefined && (outputs.length === 0 || fluid.name === target) ? fluid : outputs[0];
+    const output_item = fluid !== undefined && (outputs.length === 0 || sameItem(fluid.name, target)) ? fluid : outputs[0];
     // a recycling recipe's main product comes in an amount of 0 and a chance of one: its ratios go by what a craft gives on average
     const output_per_craft = fraction(expectedAmount(output_item));
 
-    const inputToOutputRatios: MapExtended<ItemName, IngredientRatio> = new MapExtended();
-    const outputToInputRatios: MapExtended<ItemName, IngredientRatio> = new MapExtended();
-    const inputsPerCraft: MapExtended<ItemName, EnrichedIngredient> = new MapExtended();
+    const inputToOutputRatios = new ItemMap<IngredientRatio>();
+    const outputToInputRatios = new ItemMap<IngredientRatio>();
+    const inputsPerCraft = new ItemMap<EnrichedIngredient>();
 
     ingredients.forEach(input => {
         inputToOutputRatios.set(input.name, {
@@ -208,12 +209,12 @@ function fromRecipe(source: EnrichedRecipe, target?: string, quality?: ReturnTyp
     };
 }
 
-function fromRecipeName(recipeName: string, target?: string, quality?: ReturnType<typeof recipeItemQuality>): RecipeMetadata {
+function fromRecipeName(recipeName: string, target?: ItemRef, quality?: ItemQuality): RecipeMetadata {
     const recipe = FactorioDataService.findRecipeOrThrow(recipeName);
     return fromRecipe(recipe, target, quality);
 }
 
-function fromConfig(config: MachineConfiguration, target?: string): RecipeMetadata {
+function fromConfig(config: MachineConfiguration, target?: ItemRef): RecipeMetadata {
     return fromRecipeName(config.recipe, target, recipeItemQuality(config));
 }
 

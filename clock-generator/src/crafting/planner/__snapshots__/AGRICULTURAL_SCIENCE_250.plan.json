@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "AGRICULTURAL_SCIENCE_250",
   "target": {
-    "item": "agricultural-science-pack",
+    "item": {
+      "name": "agricultural-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 50,
@@ -11,19 +14,19 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "belt:1/lane:1#bioflux",
+      "vertex": "belt:1/lane:1#2",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:1/lane:2#nutrients",
+      "vertex": "belt:1/lane:2#3",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:2/lane:1#bioflux",
+      "vertex": "belt:2/lane:1#2",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:2/lane:2#nutrients",
+      "vertex": "belt:2/lane:2#3",
       "kind": "nothing-drops-on"
     }
   ],
@@ -37,21 +40,21 @@
         "machine:5"
       ],
       "edges": [
-        "inserter:1/nutrients",
-        "inserter:1/bioflux",
-        "inserter:2/nutrients",
-        "inserter:2/bioflux",
-        "inserter:3/nutrients",
-        "inserter:4/nutrients",
-        "inserter:5/pentapod-egg",
-        "inserter:6/nutrients",
-        "inserter:7/nutrients",
-        "inserter:8/pentapod-egg",
-        "inserter:9/pentapod-egg",
-        "inserter:10/pentapod-egg",
-        "inserter:11/nutrients",
-        "inserter:11/bioflux",
-        "inserter:12/agricultural-science-pack"
+        "inserter:1/1",
+        "inserter:1/2",
+        "inserter:2/1",
+        "inserter:2/2",
+        "inserter:3/1",
+        "inserter:4/1",
+        "inserter:5/1",
+        "inserter:6/1",
+        "inserter:7/1",
+        "inserter:8/1",
+        "inserter:9/1",
+        "inserter:10/1",
+        "inserter:11/1",
+        "inserter:11/2",
+        "inserter:12/1"
       ],
       "window_cycles": [
         {"swings":5,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":96,"denominator":1},"cycles":5,"window_cycle_ticks":480,"kept":true},

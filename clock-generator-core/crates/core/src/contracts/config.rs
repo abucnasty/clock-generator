@@ -1,6 +1,6 @@
 //! The configuration as supplied by the caller.
 use crate::contracts::output_lines::OutputLines;
-use crate::game_data::item_key;
+use crate::{ItemRef, Quality};
 use crate::serialization::OrderedJsonValue;
 use serde::{Deserialize, Deserializer, de};
 use serde_json::Value;
@@ -17,14 +17,24 @@ pub struct Config {
     pub drills: Option<DrillsConfig>,
     /// The run layer's (lcm, swing counts, kick start items); fromConfig reads only `backed_up_belts` of it
     pub overrides: Option<Value>,
-    /// The target rate: fromConfig reads none of it for the world
-    pub setpoint: Value,
+    pub setpoint: SetpointConfig,
     /// The output belt (`OutputBeltSchema`): fromConfig does not read it; a run puts it in (build/output_belt.rs)
     pub output_belt: Option<OrderedJsonValue>,
     /// The output lines the import reads from the blueprint (`OutputLinesSchema`, contracts/output_lines.rs): decoded and
     /// refused beside `output_belt`; no run reads it yet
     pub output_lines: Option<OutputLines>,
     pub fluid_topology: Option<Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetpointConfig {
+    pub item: ItemRef,
+    #[serde(default)]
+    pub items_per_second: Value,
+    pub copies: Option<f64>,
+    pub counts: Option<String>,
+    pub copy_offset: Option<Value>,
 }
 
 #[derive(Deserialize)]
@@ -42,7 +52,8 @@ pub struct BeltConfig {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LaneConfig {
-    pub ingredient: String,
+    #[serde(default)]
+    pub ingredient: Option<ItemRef>,
     pub stack_size: f64,
     pub lane_end: Option<LaneEndConfig>,
     pub consumption_per_second: Option<Value>,
@@ -71,12 +82,12 @@ pub struct MachineConfig {
     pub productivity: f64,
     pub prototype: Option<String>,
     pub result_target: Option<OrderedJsonValue>,
-    pub fuel: Option<String>,
+    pub fuel: Option<ItemRef>,
     /// The energy consumption effect in percent (a burner's fuel burn reads it)
     pub energy_consumption_bonus: Option<f64>,
     // The supplied speed already includes machine quality.
     pub quality: Option<String>,
-    pub recipe_quality: Option<String>,
+    pub recipe_quality: Option<Quality>,
     pub use_recipe_quality: Option<bool>,
     pub position: Option<Value>,
     pub direction: Option<u8>,
@@ -90,20 +101,50 @@ pub struct ChestConfig {
     #[serde(rename = "type")]
     pub kind: String,
     /// A buffer or an infinity chest's; a slot chest (car, tank, cargo wagon) has none
-    pub item_filter: Option<OrderedJsonValue>,
+    pub item_filter: Option<ChestFilters>,
     pub remove_unfiltered_items: Option<bool>,
     /// A slot chest's members: refused by name (`chest_of`)
     pub quality: Option<OrderedJsonValue>,
-    pub slot_filters: Option<OrderedJsonValue>,
-    pub contents: Option<OrderedJsonValue>,
+    pub slot_filters: Option<Vec<SlotFilter>>,
+    pub contents: Option<Vec<ChestContents>>,
     pub storage_size: Option<f64>,
     pub prototype: Option<String>,
     pub position: Option<Value>,
     /// A rocket silo's (`RocketSiloConfig`): the quality of its fixed recipe (its input slots' items), and the crafting
     /// speed and productivity its input slots' limits are worked out with (the input slots are refused by name)
-    pub recipe_quality: Option<String>,
+    pub recipe_quality: Option<Quality>,
     pub crafting_speed: Option<f64>,
     pub productivity: Option<f64>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum ChestFilters {
+    Buffer(ItemRef),
+    Infinity(Vec<InfinityFilter>),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InfinityFilter {
+    pub item_name: ItemRef,
+    pub request_count: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SlotFilter {
+    pub slot: f64,
+    pub item: Option<ItemRef>,
+    pub blocked: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChestContents {
+    pub slot: Option<f64>,
+    pub item: ItemRef,
+    pub count: f64,
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -132,7 +173,7 @@ pub struct SplitterFeed {
     pub inserter: u64,
     pub belt: u64,
     pub lane: usize,
-    pub item: String,
+    pub item: ItemRef,
 }
 
 #[derive(Deserialize)]
@@ -190,7 +231,7 @@ pub struct InserterConfig {
     pub id: Option<u64>,
     pub source: End,
     pub sink: End,
-    pub filters: Option<Vec<String>>,
+    pub filters: Option<Vec<ItemRef>>,
     pub filter_mode: Option<String>,
     pub stack_size: Option<f64>,
     pub prototype: Option<String>,
@@ -214,7 +255,7 @@ pub struct DrillConfig {
     pub id: u64,
     #[serde(rename = "type")]
     pub kind: String,
-    pub mined_item_name: String,
+    pub mined_item_name: ItemRef,
     pub speed_bonus: f64,
     /// In percent, as a machine's
     pub productivity: f64,
@@ -286,8 +327,7 @@ pub(crate) fn config_input(text: &str) -> Res<OrderedJsonValue> {
 
 pub(crate) fn config_of_input(input: &OrderedJsonValue) -> Res<Config> {
     check_conditions(&input.clone().value())?;
-    let mut config: Config = input.decode().map_err(|e| format!("config member: {e}"))?;
-    normalize_item_keys(&mut config)?;
+    let config: Config = input.decode().map_err(|e| format!("config member: {e}"))?;
     for drill in config.drills.iter().flat_map(|drills| &drills.configs) {
         if drill.target.stop_margin.is_some() && drill.target.kind != "machine" {
             return Err(format!("drill:{}: stop_margin requires a machine target", drill.id));
@@ -305,55 +345,57 @@ pub(crate) fn config_of_input(input: &OrderedJsonValue) -> Res<Config> {
     Ok(config)
 }
 
-fn normalize_item_keys(config: &mut Config) -> Res<()> {
-    fn value(item: &mut Value) -> Res<()> {
-        if let Value::String(key) = item {
-            item_key::normalize(key)?;
-        }
-        Ok(())
-    }
-
-    fn entries(list: &mut OrderedJsonValue, member: &str) -> Res<()> {
-        if let OrderedJsonValue::Array(entries) = list {
-            for entry in entries {
-                if let OrderedJsonValue::Object(object) = entry {
-                    if let Some((_, OrderedJsonValue::Scalar(item))) = object.0.iter_mut().find(|(key, _)| key == member) {
-                        value(item)?;
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
-
-    if let Some(item) = config.setpoint.get_mut("item") {
-        value(item)?;
-    }
-    for fuel in config.machines.iter_mut().filter_map(|machine| machine.fuel.as_mut()) {
-        item_key::normalize(fuel)?;
-    }
-    for filter in config.inserters.iter_mut().flat_map(|arm| arm.filters.iter_mut().flatten()) {
-        item_key::normalize(filter)?;
-    }
-    for lane in config.belts.iter_mut().flat_map(|belt| &mut belt.lanes) {
-        item_key::normalize(&mut lane.ingredient)?;
-    }
-    for chest in config.chests.iter_mut().flatten() {
-        match &mut chest.item_filter {
-            Some(OrderedJsonValue::Scalar(item)) => value(item)?,
-            Some(filters) => entries(filters, "item_name")?,
-            None => {}
-        }
-        for list in [&mut chest.slot_filters, &mut chest.contents].into_iter().flatten() {
-            entries(list, "item")?;
-        }
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 pub fn config_of_value(value: Value) -> Res<Config> {
     config_of_input(&serde_json::from_value(value).expect("a JSON value"))
+}
+
+#[cfg(test)]
+mod format_two_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn build(item: Value, first_lane: Value) -> Value {
+        json!({
+            "setpoint": {"item": item, "items_per_second": 1, "copies": 1},
+            "machines": [],
+            "inserters": [],
+            "belts": [{"id": 1, "type": "turbo-transport-belt",
+                "lanes": [first_lane, {"stack_size": 4, "ingredient": null}]}]
+        })
+    }
+
+    #[test]
+    fn rejects_encoded_item_names() {
+        let normal_plate = json!({"name": "iron-plate"});
+        for legacy in [json!("iron-ore/uncommon"), json!({"name": "iron-ore/uncommon"})] {
+            assert!(config_of_value(build(legacy.clone(), json!({"stack_size": 4}))).is_err());
+            assert!(config_of_value(build(
+                normal_plate.clone(),
+                json!({"stack_size": 4, "ingredient": legacy}),
+            )).is_err());
+        }
+    }
+
+    #[test]
+    fn defaults_quality_and_serializes_it() {
+        let config = config_of_value(build(
+            json!({"name": "iron-plate"}),
+            json!({"stack_size": 4, "ingredient": {"name": "iron-plate"}}),
+        )).unwrap();
+        let normal_plate = json!({"name": "iron-plate", "quality": "normal"});
+        assert_eq!(serde_json::to_value(config.belts[0].lanes[0].ingredient.clone()).unwrap(), normal_plate);
+    }
+
+    #[test]
+    fn uses_null_for_empty_lanes() {
+        let plate = json!({"name": "iron-plate", "quality": "normal"});
+        for lane in [json!({"stack_size": 4}), json!({"stack_size": 4, "ingredient": null})] {
+            let config = config_of_value(build(plate.clone(), lane)).unwrap();
+            assert_eq!(serde_json::to_value(config.belts[0].lanes[0].ingredient.clone()).unwrap(), Value::Null);
+        }
+        assert!(config_of_value(build(plate, json!({"stack_size": 4, "ingredient": ""}))).is_err());
+    }
 }
 
 fn check_conditions(value: &Value) -> Res<()> {

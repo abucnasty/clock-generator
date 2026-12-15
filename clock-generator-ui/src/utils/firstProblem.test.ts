@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import type { InserterCoverageIssue } from 'clock-generator/browser';
 import { describe, expect, it } from 'vitest';
 import { createDefaultConfig, type ConfigFormData } from './configForm/formData';
@@ -22,7 +23,7 @@ type Overrides = Omit<Partial<Input>, 'setpoint'> & { setpoint?: Partial<Input['
 
 /** A build with no field problem; `setpoint` changes only the fields it gives */
 const filledIn = ({ setpoint, ...overrides }: Overrides = {}): Input => ({
-    setpoint: { item: 'logistic-science-pack', items_per_second: 240, copies: 1, ...setpoint },
+    setpoint: { item: { name: "logistic-science-pack", quality: "normal" }, items_per_second: 240, copies: 1, ...setpoint },
     machines: [{ id: 1, recipe: 'logistic-science-pack' }],
     ...overrides,
 });
@@ -51,13 +52,13 @@ describe('problemsOf', () => {
     });
 
     it('fixing the target recipe of the default build leaves the machine recipe first', () => {
-        const [first] = problemsIn(updateSetpoint(createDefaultConfig(), 'item', 'logistic-science-pack'));
+        const [first] = problemsIn(updateSetpoint(createDefaultConfig(), 'item', fixtureItem('logistic-science-pack')));
         expect(first).toEqual(machineProblem(1));
     });
 
     it('identifies invalid overrides and their fields', () => {
         const cases: [string, Overrides, Problem][] = [
-            ['a target without a recipe', { setpoint: { item: '' } }, recipeProblem],
+            ['a target without a recipe', { setpoint: { item: null } }, recipeProblem],
             ['a rate of 0', { setpoint: { items_per_second: 0 } }, rateProblem],
             ['a rate below 0', { setpoint: { items_per_second: -3 } }, rateProblem],
             ['0 copies', { setpoint: { copies: 0 } }, { text: PROBLEM_TEXT.noCopies, target: { kind: 'target-copies' } }],
@@ -70,7 +71,7 @@ describe('problemsOf', () => {
 
     it('puts the target first, then each machine without a recipe, in machine order', () => {
         const machines = [{ id: 1, recipe: 'a' }, { id: 2, recipe: '' }, { id: 3, recipe: '' }];
-        expect(problemsOf(filledIn({ setpoint: { item: '', items_per_second: 0 }, machines })))
+        expect(problemsOf(filledIn({ setpoint: { item: null, items_per_second: 0 }, machines })))
             .toEqual([recipeProblem, rateProblem, machineProblem(2), machineProblem(3)]);
     });
 });
@@ -100,7 +101,7 @@ describe('a target more than the machines can make', () => {
 describe('a target that counts the item destroyed, more than the machines can destroy', () => {
     // Machine 1 of the exact-speed ore voider: 540 crafts a second, a quarter of an ore given back by each
     const machinesMax = { machineIds: [1], perCopy: 405, perCopyRatio: { numerator: 405, denominator: 1 } };
-    const at = (items_per_second: number) => filledIn({ setpoint: { item: 'iron-ore', items_per_second, copies: 1, counts: 'destroyed' }, machinesMax });
+    const at = (items_per_second: number) => filledIn({ setpoint: { item: { name: "iron-ore", quality: "normal" }, items_per_second, copies: 1, counts: 'destroyed' }, machinesMax });
 
     it('says destroy, goes to Items per Second, and is not there for the 400 the sample asks', () => {
         expect(problemsOf(at(406))).toEqual([{ text: PROBLEM_TEXT.rateAboveMax(405, 'destroyed'), target: { kind: 'target-rate' } }]);
@@ -117,7 +118,7 @@ describe('a target that counts the item destroyed, more than the machines can de
 
     it('gives a fluid ceiling in fluid units', () => {
         const build = filledIn({
-            setpoint: { item: 'molten-iron', copies: 1, items_per_second: 94 },
+            setpoint: { item: { name: "molten-iron", quality: "normal" }, copies: 1, items_per_second: 94 },
             machinesMax: { machineIds: [1], perCopy: 93.75 },
         });
         expect(problemsOf({ ...build, fluid: true })).toEqual([{
@@ -173,7 +174,7 @@ describe('PROBLEM_TEXT', () => {
 });
 
 describe('focus targets', () => {
-    const coverageKey = { kind: 'missing_output_inserter', machine_id: 4, item_name: 'logistic-science-pack' } as const;
+    const coverageKey = { kind: 'missing_output_inserter', machine_id: 4, item_name: fixtureItem('logistic-science-pack') } as const;
     const wholeIssue: InserterCoverageIssue = { ...coverageKey, recipe: 'some-recipe', fix_options: [] };
     const elements: [FocusTarget, string][] = [
         [{ kind: 'target-item' }, ELEMENT_IDS.targetItem],
@@ -201,7 +202,7 @@ describe('focus targets', () => {
 
     it('names a machine\'s recipe and a coverage issue by what tells them apart', () => {
         expect(machineRecipeElementId(3)).toBe('machine-recipe-3');
-        expect(coverageIssueElementId(coverageKey)).toBe('coverage-issue-missing_output_inserter-4-logistic-science-pack');
+        expect(coverageIssueElementId(coverageKey)).toBe('coverage-issue-missing_output_inserter-4-logistic-science-pack-normal');
     });
 
     it('needs the List for machine fields and the Add Inserter action', () => {

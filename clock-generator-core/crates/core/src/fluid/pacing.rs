@@ -58,12 +58,10 @@ impl Layout {
         let Some(topology) = config.fluid_topology.as_ref() else {
             return Ok(None);
         };
-        let Some(fluid) = config.setpoint["item"]
-            .as_str()
-            .filter(|_| config.setpoint["counts"] != "destroyed")
-        else {
+        if config.setpoint.counts.as_deref() == Some("destroyed") {
             return Ok(None);
-        };
+        }
+        let fluid = config.setpoint.item.name.as_str();
         if !config
             .machines
             .iter()
@@ -175,8 +173,7 @@ impl Layout {
         if !has_consumer && !has_boundary {
             return Ok(None);
         }
-        if config.setpoint["copies"]
-            .as_f64()
+        if config.setpoint.copies
             .is_some_and(|copies| copies > 1.0)
             && config
                 .belts
@@ -763,7 +760,7 @@ pub(crate) struct Counts {
     payouts: i64,
     craft_phase: f64,
     bonus_phase: f64,
-    stock: Vec<(String, f64)>,
+    stock: Vec<(crate::ItemRef, f64)>,
     dry: bool,
 }
 

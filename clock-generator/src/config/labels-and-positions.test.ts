@@ -5,7 +5,7 @@ import { ConfigSchema } from "./schema";
 // buffer chest's prototype, and where inserters, drills, machines and chests stand (Sidecar 0.12.0 exports them)
 describe("labels and positions in a config", () => {
     const base = {
-        setpoint: { item: "iron-plate", items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 },
         belts: [],
     };
     const at = { x: 3.5, y: -2.5 };
@@ -17,12 +17,12 @@ describe("labels and positions in a config", () => {
                 prototype: "electric-furnace", quality: "legendary", recipe_quality: "normal", position: at }],
             inserters: [{ source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, position: at, direction: 4 }],
             chests: [
-                { type: "buffer-chest", id: 1, storage_size: 48, item_filter: "iron-ore", prototype: "steel-chest", position: at },
+                { type: "buffer-chest", id: 1, storage_size: 48, item_filter: { name: "iron-ore", quality: "normal" }, prototype: "steel-chest", position: at },
                 { type: "infinity-chest", id: 2, position: at },
                 { type: "car", id: 3, position: at },
                 { type: "rocket-silo", id: 4, position: at },
             ],
-            drills: { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: "iron-ore", speed_bonus: 0, productivity: 0,
+            drills: { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 0, productivity: 0,
                 target: { type: "chest", id: 1 }, position: at, direction: 8 }] },
         });
         expect(parsed.machines[0]).toMatchObject({ prototype: "electric-furnace", quality: "legendary", recipe_quality: "normal", position: at });

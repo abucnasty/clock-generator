@@ -1,3 +1,4 @@
+import type { ItemRef } from "clock-generator/light";
 import { Box, Button, Popover, Typography } from '@mui/material';
 import { useEffect, useLayoutEffect, useId, useRef, useState } from 'react';
 import type { InserterFormData } from '../hooks/useConfigForm';
@@ -15,8 +16,8 @@ interface BulkEditBarProps {
     selected: InserterFormData[];
     filtersOnly?: boolean;
     total: number;
-    priorityIds: string[];
-    availableItems: string[];
+    priorityIds: ItemRef[];
+    availableItems: ItemRef[];
     itemNames: string[];
     onSelectAll: () => void;
     onClear: () => void;
@@ -30,7 +31,7 @@ export function BulkEditBar({ selected, filtersOnly = false, total, priorityIds,
     const barRef = useRef<HTMLDivElement>(null);
     const [stack, setStack] = useState<number | null>(() => commonValue(selected, row => row.stack_size) ?? null);
     const [filtersAnchor, setFiltersAnchor] = useState<HTMLButtonElement | null>(null);
-    const [filters, setFilters] = useState<string[]>(() => commonValue(selected, row => row.filters) ?? []);
+    const [filters, setFilters] = useState<ItemRef[]>(() => commonValue(selected, row => row.filters) ?? []);
     const [filterDraftEdited, setFilterDraftEdited] = useState(false);
     const sharedFilters = commonValue(selected, row => row.filters);
     const empty = selected.length === 0;

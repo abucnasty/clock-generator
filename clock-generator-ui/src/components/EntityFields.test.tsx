@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
@@ -7,7 +8,7 @@ import { belt as beltRow, bufferChest, infinityChest, machine as machineRow, nam
 import { SELECT_NAMES } from '../utils/a11yLabels';
 import { BeltLaneFields, BeltStrategyField, ChestFields, MachineSettingsFields } from './EntityFields';
 
-const belt = beltRow(3, { strategy: 'export', lanes: [{ ingredient: 'iron-plate', stack_size: 8, consumption_per_second: 2 }, { ingredient: 'iron-plate', stack_size: 8 }] });
+const belt = beltRow(3, { strategy: 'export', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 8, consumption_per_second: 2 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 8 }] });
 const field = (name: string) => screen.getByRole('spinbutton', { name });
 
 it('keeps dialog machine edits within the draft whitelist and preserves numeric clear defaults', async () => {
@@ -42,7 +43,7 @@ it('switches normal belts by removing external consumption without mutating the 
     const { user } = show(<BeltStrategyField belt={belt} onChange={onChange} />);
     await user.click(screen.getByRole('combobox', { name: `${SELECT_NAMES.beltStrategy}, Belt 3` }));
     await user.click(screen.getByRole('option', { name: 'Normal' }));
-    expect(onChange).toHaveBeenCalledWith({ strategy: undefined, lanes: [{ ingredient: 'iron-plate', stack_size: 8 }, { ingredient: 'iron-plate', stack_size: 8 }] });
+    expect(onChange).toHaveBeenCalledWith({ strategy: undefined, lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 8 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 8 }] });
     expect(belt.lanes[0].consumption_per_second).toBe(2);
 });
 
@@ -56,7 +57,7 @@ it.each([false, true])('keeps imported lane geometry read-only while external co
     expect(screen.queryByRole('button', { name: /lane/i })).toBeNull();
     await user.clear(consumed[0]);
     await user.tab();
-    expect(onChange).toHaveBeenCalledWith({ lanes: [{ ingredient: 'iron-plate', stack_size: 8, consumption_per_second: undefined }, belt.lanes[1]] });
+    expect(onChange).toHaveBeenCalledWith({ lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 8, consumption_per_second: undefined }, belt.lanes[1]] });
     expect(belt.lanes[0].consumption_per_second).toBe(2);
 });
 
@@ -72,7 +73,7 @@ it('stores a fraction as a numeric consumption rate', async () => {
 
 it('opens a stored fractional rate unchanged and saves nothing on focus then blur or Enter', async () => {
     const onChange = vi.fn();
-    const stored = beltRow(3, { strategy: 'export', lanes: [{ ingredient: 'iron-plate', stack_size: 8, consumption_per_second: 16 / 7 }, { ingredient: 'iron-plate', stack_size: 8 }] });
+    const stored = beltRow(3, { strategy: 'export', lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 8, consumption_per_second: 16 / 7 }, { ingredient: fixtureItem('iron-plate'), stack_size: 8 }] });
     const { user } = show(<BeltLaneFields belt={stored} itemNames={[]} readOnly onChange={onChange} />);
     const [consumed] = screen.getAllByRole('spinbutton', { name: 'Consumed /s' });
     await user.click(consumed);
@@ -83,14 +84,14 @@ it('opens a stored fractional rate unchanged and saves nothing on focus then blu
 });
 
 it.each([false, true])('names a read-only lane with no item as having no item (dialog: %s)', dialog => {
-    const lanes = [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }];
+    const lanes = [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }];
     show(<BeltLaneFields belt={beltRow(5, { lanes: lanes as never })} itemNames={[]} readOnly dialog={dialog} onChange={vi.fn()} />);
     expect(screen.getByText('No item. Stack size: 4 (read-only).')).toBeDefined();
     expect(screen.queryByText(/Ingredient: \./)).toBeNull();
 });
 
 it.each([false, true])('preserves infinity stock zero and delegates type conversion to the caller (dialog: %s)', async dialog => {
-    const chest = infinityChest(2, { item_filter: [{ item_name: 'iron-plate', request_count: 100 }] });
+    const chest = infinityChest(2, { item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] });
     const onChange = vi.fn(), onSwitchType = vi.fn();
     const { user } = show(<ChestFields chest={chest} itemNames={['iron-plate']} dialog={dialog} onChange={onChange} onSwitchType={onSwitchType} />);
     await user.click(screen.getAllByRole('combobox')[0]);
@@ -104,26 +105,26 @@ it.each([false, true])('preserves infinity stock zero and delegates type convers
     await user.clear(quantity);
     await user.type(quantity, '0');
     await user.click(within(picker).getByRole('button', { name: 'Apply' }));
-    expect(onChange).toHaveBeenCalledWith({ item_filter: [{ item_name: 'iron-plate', request_count: 0 }] });
+    expect(onChange).toHaveBeenCalledWith({ item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 0 }] });
     expect(chest.item_filter[0].request_count).toBe(100);
     expect(chest.remove_unfiltered_items).toBe(true);
 });
 
 it('keeps buffer storage clear fallback and filter edits independent', async () => {
-    const chest = bufferChest(2, { item_filter: 'iron-plate', storage_size: 8 });
+    const chest = bufferChest(2, { item_filter: { name: "iron-plate", quality: "normal" }, storage_size: 8 });
     const onChange = vi.fn();
     const { user } = show(<ChestFields chest={chest} itemNames={[]} onChange={onChange} onSwitchType={vi.fn()} />);
     await user.clear(screen.getByLabelText('Storage Size'));
     expect(onChange).toHaveBeenCalledWith({ storage_size: 1 });
-    expect(chest.item_filter).toBe('iron-plate');
+    expect(chest.item_filter).toEqual({ name: "iron-plate", quality: "normal" });
 });
 
-const key = 'iron-plate/uncommon';
+const uncommonPlate = fixtureItem('iron-plate', 'uncommon');
 const gameNames = names({ 'iron-plate': 'Iron plate' });
 /** The ingredient of lane 1 */
 const ingredient = () => screen.getAllByRole<HTMLInputElement>('button', { name: /^Ingredient, / })[0];
 
-function editBelt(initial = 'iron-plate') {
+function editBelt(initial = fixtureItem('iron-plate')) {
     const changed = vi.fn();
     function Editor() {
         const [value, setValue] = useState({ ...belt, lanes: [{ ...belt.lanes[0], ingredient: initial }, belt.lanes[1]] } as typeof belt);
@@ -133,18 +134,18 @@ function editBelt(initial = 'iron-plate') {
     return { ...show(<Editor />, { names: gameNames }), changed };
 }
 
-it('picks the belt ingredient with its quality and stores its key', async () => {
+it('picks the belt ingredient with its quality and stores its quality', async () => {
     const { user, changed } = editBelt();
     await user.click(ingredient());
     const picker = screen.getByRole('dialog');
     await user.click(within(picker).getByRole('radio', { name: 'Uncommon' }));
     await user.click(within(picker).getByRole('button', { name: 'Apply' }));
-    expect(changed).toHaveBeenLastCalledWith({ lanes: [{ ...belt.lanes[0], ingredient: key }, belt.lanes[1]] });
+    expect(changed).toHaveBeenLastCalledWith({ lanes: [{ ...belt.lanes[0], ingredient: uncommonPlate }, belt.lanes[1]] });
     expect([ingredient().value, ingredient().closest('[title]')?.getAttribute('title')]).toEqual(['Iron plate', 'Uncommon iron plate']);
 });
 
 it('reopens a qualified belt ingredient with its name, the base icon and its quality pip', () => {
-    const { container } = editBelt(key);
+    const { container } = editBelt(uncommonPlate);
     expect([ingredient().value, ingredient().closest('[title]')?.getAttribute('title')]).toEqual(['Iron plate', 'Uncommon iron plate']);
     const field = ingredient().closest('.MuiInputBase-root')!;
     expect(field.querySelector('img[src="/icons/iron-plate.png"]')).not.toBeNull();
@@ -157,7 +158,7 @@ it.each([
     ['lane 2 picked', '', 'copper-plate'],
     ['no lane picked', '', ''],
 ])('shows both lane pickers of a belt with %s in its dialog, and no button that adds or removes a lane', (_name, one, two) => {
-    const lanes = [{ ingredient: one, stack_size: 4 }, { ingredient: two, stack_size: 4 }];
+    const lanes = [{ ingredient: one ? fixtureItem(one) : null, stack_size: 4 }, { ingredient: two ? fixtureItem(two) : null, stack_size: 4 }];
     show(<BeltLaneFields belt={beltRow(4, { lanes: lanes as never })} itemNames={['iron-plate', 'copper-plate']} readOnly={false} dialog onChange={vi.fn()} />,
         { names: gameNames });
     expect(screen.getAllByRole('button', { name: /^Ingredient, Belt 4, lane [12]$/ })).toHaveLength(2);
@@ -182,7 +183,7 @@ it('keeps a fractional storage size visible without applying it, and retains sto
 });
 
 it('requires a stated infinity stock count, including when the minimum is zero (20)', async () => {
-    const chest = infinityChest(2, { item_filter: [{ item_name: 'iron-plate', request_count: 100 }] });
+    const chest = infinityChest(2, { item_filter: [{ item_name: fixtureItem('iron-plate'), request_count: 100 }] });
     const onChange = vi.fn();
     const { user } = show(<ChestFields chest={chest} itemNames={['iron-plate']} onChange={onChange} onSwitchType={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: /^Filter 1: iron-plate/ }));
@@ -191,7 +192,7 @@ it('requires a stated infinity stock count, including when the minimum is zero (
     await user.clear(amount);
     expect(picker.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(true);
     await user.type(amount, '0{Enter}');
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({ item_filter: [{ item_name: 'iron-plate', request_count: 0 }] });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ item_filter: [{ item_name: fixtureItem('iron-plate'), request_count: 0 }] });
 });
 
 it('does not turn a fractional belt stack size into a whole one (21)', async () => {

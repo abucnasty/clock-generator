@@ -54,7 +54,7 @@ function replayCarBlock(sample: Config, run: CarBlockCase): CarBlockCase["game"]
         return { machine: `machine:${id}`, output_inserter: `inserter:${config.inserters[output].id ?? output + 1}`,
             stock: seed.plates, ingredient: seed.ore, progress: seed.crafting_progress, bonus_progress: seed.bonus_progress };
     });
-    const trace = { stock_item: "iron-plate", ingredient_item: "iron-ore", seeds, settle_ticks: 7200,
+    const trace = { stock_item: { name: "iron-plate", quality: "normal" }, ingredient_item: { name: "iron-ore", quality: "normal" }, seeds, settle_ticks: 7200,
         clock_place: ((run.seed.clock - CAR_CLOCK_SHIFT) % P + P) % P, rows: run.game.stock_1.length,
         cut_after_row: run.block_tick - run.seed.tick, restore_after_row: run.release_tick - run.seed.tick };
     const req = requestOf(built, options, {});

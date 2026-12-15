@@ -7,7 +7,7 @@ import { useGameNames } from '../hooks/useGameNames';
 import { FactorioIcon } from './FactorioIcon';
 import { ItemIcon } from './ItemIcon';
 import { QualityPip } from './QualityBadge';
-import { keyOfRef, refOfKey, type ItemQuality, type ItemRef } from '../utils/itemBridge';
+import type { ItemQuality, ItemRef } from 'clock-generator/light';
 import { FLUIDS } from '../utils/fluids';
 import { MACHINE_QUALITIES, qualityLabel } from '../utils/machinePrototype';
 import { searchIds } from '../utils/gameNames';
@@ -79,11 +79,8 @@ export function FilterItemPicker({ anchor, label, initialItem, initialQuantity =
         : FLUIDS.has(name) ? 'Fluids have no quality' : lockedNames.includes(name) ? 'Block markers have no quality' : null);
     const qualityOf = (name: string | null): ItemQuality => lockOf(name) === null ? quality : 'normal';
     const groups = useMemo(() => {
-        // an item key offers its item once, read through the format-1 bridge as the first item is
-        const bare = (id: string) => items ? refOfKey(id)?.name ?? id : id;
-        // a saved item the list no longer offers (a drill's fluid resource) stays in the field, and is not offered again here
         const saved = !items && initialName ? [initialName] : [];
-        const named = [...new Set([...saved, ...itemNames.map(bare), ...(items && allowFluids ? FLUIDS : [])])];
+        const named = [...new Set([...saved, ...itemNames, ...(items && allowFluids ? FLUIDS : [])])];
         const offeredNames = named.filter(name => !items || allowFluids || !FLUIDS.has(name));
         const offered = new Set(offeredNames);
         const known = new Set(groupData.flatMap(group => group.items));
@@ -164,7 +161,7 @@ export function FilterItemPicker({ anchor, label, initialItem, initialQuantity =
                 </Typography>
                 <Box role="group" aria-label={words.title} sx={{ mt: 1.5, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(36px, 1fr))', gap: 0.5, maxHeight: 'min(250px, max(72px, calc(100dvh - 310px)))', overflowY: 'auto', p: 0.5, bgcolor: 'action.hover' }}>
                     {shownEntries
-                        ? shownEntries.map(entry => tile(keyOfRef(entry), entry, itemLabel(keyOfRef(entry)), item === entry.name && quality === entry.quality,
+                        ? shownEntries.map((entry, index) => tile(String(index), entry, itemLabel(entry), item === entry.name && quality === entry.quality,
                             () => { setItem(entry.name); setQuality(entry.quality); }))
                         : shownRows.map((row, index) => <Fragment key={index}>
                             {index > 0 && <Box aria-hidden sx={{ gridColumn: '1 / -1', height: 6 }} />}
@@ -189,7 +186,7 @@ export function FilterItemPicker({ anchor, label, initialItem, initialQuantity =
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, my: 1.5, minWidth: 0 }}>
                     {chosen && (items ? <ItemIcon item={chosen} size={28} alt="" /> : <FactorioIcon name={chosen.name} recipe={kind === 'recipe'} size={28} alt="" />)}
                     <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{chosen ? items ? itemLabel(keyOfRef(chosen)) : nameOf(chosen.name) : words.above}</Typography>
+                        <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{chosen ? items ? itemLabel(chosen) : nameOf(chosen.name) : words.above}</Typography>
                         {item && detailOf?.(item) && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{detailOf(item)}</Typography>}
                     </Box>
                     {quantityLabel && <NumberField label={quantityLabel} size="small" draft={{ text: quantity, onChange: setQuantity }}

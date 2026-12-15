@@ -1,3 +1,4 @@
+import type { ItemRef } from "clock-generator/light";
 import { memo, useId, useState, type KeyboardEvent, type ReactNode, type Ref, type SVGProps } from 'react';
 import type { GroundInserter } from 'clock-generator/browser';
 import type { Layout, LayoutBeltTile, LayoutBox, LayoutInserter, LayoutNotClocked } from '../utils/layoutOf';
@@ -201,7 +202,7 @@ export interface BoxName {
     /** The number badge */
     id: number;
     /** The picture in the middle: a machine's recipe, a drill's ore, a chest's type */
-    icon: string;
+    icon: string | ItemRef | undefined;
     /** The picture is a recipe's, not an item's */
     recipe?: boolean;
     /** The small picture in the corner: what the machine or the drill is */
@@ -212,10 +213,10 @@ export interface BoxName {
 
 /** Native SVG icon image so pan/zoom transforms stay aligned in WebKit/Safari without foreignObject. */
 function SvgIcon({ name, recipe = false, x, y, size, fallback = null }: {
-    name: string; recipe?: boolean; x: number; y: number; size: number; fallback?: ReactNode;
+    name: string | ItemRef | undefined; recipe?: boolean; x: number; y: number; size: number; fallback?: ReactNode;
 }) {
     const [failedPath, setFailedPath] = useState<string | null>(null);
-    const iconPath = factorioIconPath(name, recipe);
+    const iconPath = name === undefined ? null : factorioIconPath(name, recipe);
     if (iconPath === null || failedPath === iconPath) return <>{fallback}</>;
     return (
         <image

@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem, type ItemRef } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import { NOTE_CODES, type ImportNote, type ImportProblem, type NoteCode, type ImportQuestion, type ImportSpeed } from 'clock-generator/browser';
 import {
@@ -8,7 +9,10 @@ import { TEMPLATES } from './researchProfiles';
 import { idsText } from './pasteText';
 import { workerAnswerOfEntities } from '../test/madeBuild';
 
-const name = (id: string) => ({ beacon: 'Beacon', 'constant-combinator': 'Constant combinator' } as Record<string, string>)[id] ?? id;
+const name = (item: string | ItemRef) => {
+    const id = typeof item === 'string' ? item : item.name;
+    return ({ beacon: 'Beacon', 'constant-combinator': 'Constant combinator' } as Record<string, string>)[id] ?? id;
+};
 
 describe('the blueprint paste\'s words', () => {
     it('tells JSON from a blueprint by the first character that is not a space', () => {
@@ -43,7 +47,7 @@ describe('the blueprint paste\'s words', () => {
         const row = { list: 'belts', id: 2 } as const;
         for (const [direction, word] of [[0, 'north'], [4, 'east'], [8, 'south'], [12, 'west']] as const) {
             const pasted: BlueprintNoteValues = {
-                belts: [{ id: 2, lanes: [{ ingredient: '', stack_size: 1 }, { ingredient: '', stack_size: 1 }], flow_direction: direction }],
+                belts: [{ id: 2, lanes: [{ ingredient: null, stack_size: 1 }, { ingredient: null, stack_size: 1 }], flow_direction: direction }],
                 inserters: [], chests: [], copy_offset: null, layout: { lines: [] },
             };
             expect(noteText({ code: 'unread:flow-direction' }, { pasted, row, copies: 1 })).toBe(
@@ -55,7 +59,7 @@ describe('the blueprint paste\'s words', () => {
     it('uses the displayed lane number for the imported end and sharing', () => {
         const row = { list: 'belts', id: 2 } as const;
         const pasted: BlueprintNoteValues = {
-            belts: [{ id: 2, lanes: [{ ingredient: 'iron-plate', stack_size: 1, lane_end: { kind: 'unknown' }, sharing: 'per_copy' }, { ingredient: '', stack_size: 1 }] }],
+            belts: [{ id: 2, lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, lane_end: { kind: 'unknown' }, sharing: 'per_copy' }, { ingredient: null, stack_size: 1 }] }],
             inserters: [], chests: [], copy_offset: null,
             layout: { lines: [{ first: 9, place: 2, belt: 2, lane_lines: [2], pieces: [] }] },
         };
@@ -70,7 +74,7 @@ describe('the blueprint paste\'s words', () => {
         ['infinite', 'lane 1 has an infinite end. Check Lane end in the Layout view.'],
     ] as const)('states a known lane end of %s', (kind, words) => {
         const pasted: BlueprintNoteValues = {
-            belts: [{ id: 2, lanes: [{ ingredient: 'iron-plate', stack_size: 1, lane_end: { kind } }, { ingredient: '', stack_size: 1 }] }],
+            belts: [{ id: 2, lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, lane_end: { kind } }, { ingredient: null, stack_size: 1 }] }],
             inserters: [], chests: [], copy_offset: null,
             layout: { lines: [{ first: 9, place: 2, belt: 2, lane_lines: [1], pieces: [] }] },
         };
@@ -149,9 +153,9 @@ describe('the blueprint paste\'s words', () => {
     });
 
     it('asks how many items a second leave a lane, with the item\'s name, and "items" while the lane\'s item is asked', () => {
-        const rate = (item: string | undefined): ImportQuestion => ({ key: 'lane-export:9:1', kind: 'lane-export', subject: { label: 'Belt 3', entity_number: 9, lane: 1, ...(item !== undefined && { item }) }, candidates: [] });
-        expect(questionText(rate('electronic-circuit'), id => id.toUpperCase())).toBe('How many ELECTRONIC-CIRCUIT a second leave Belt 3, lane 1?');
-        expect(questionText(rate(''), id => id.toUpperCase())).toBe('How many items a second leave Belt 3, lane 1?');
+        const rate = (item: string | undefined): ImportQuestion => ({ key: 'lane-export:9:1', kind: 'lane-export', subject: { label: 'Belt 3', entity_number: 9, lane: 1, ...(item ? { item: fixtureItem(item) } : {}) }, candidates: [] });
+        expect(questionText(rate('electronic-circuit'), item => item.name.toUpperCase())).toBe('How many ELECTRONIC-CIRCUIT a second leave Belt 3, lane 1?');
+        expect(questionText(rate(''), item => item.name.toUpperCase())).toBe('How many items a second leave Belt 3, lane 1?');
         expect(questionText(rate(undefined))).toBe('How many items a second leave Belt 3, lane 1?');
     });
 

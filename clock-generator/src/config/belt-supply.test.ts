@@ -7,10 +7,10 @@ import { loadConfigFromFile, parseConfig } from "./loader";
 
 describe("the belt settings of the overrides before each lane stated its end", () => {
     const configWith = (overrides: Record<string, unknown>) => JSON.stringify({
-        format: 1,
-        setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+        format: 2,
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [], inserters: [],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4 }, { ingredient: "", stack_size: 4 }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
         overrides,
     });
     const refusal = (key: string) => `\`overrides.${key}\` is not read. State the end of each lane instead: \`"lane_end": {"kind": "dead_end"}\` where the belt is backed up, \`{"kind": "infinite"}\` where it moves.`;
@@ -38,9 +38,9 @@ describe("the belt settings of the overrides before each lane stated its end", (
 
 describe("lane facts in the configuration", () => {
     const configWith = (lane: Record<string, unknown>, strategy?: "export") => ({
-        setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [], inserters: [],
-        belts: [{ id: 1, type: "turbo-transport-belt", ...(strategy && { strategy }), lanes: [{ ingredient: "iron-plate", stack_size: 4, ...lane }, { ingredient: "", stack_size: 4 }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", ...(strategy && { strategy }), lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, ...lane }, { ingredient: null, stack_size: 4 }] }],
     });
 
     it.each<[string, Record<string, unknown>]>([
@@ -54,18 +54,18 @@ describe("lane facts in the configuration", () => {
     ])("keeps %s on a lane as the file states it", async (_, lane) => {
         const input = configWith(lane);
         for (const config of [ConfigSchema.parse(input), await parseConfig(JSON.stringify(input))]) {
-            expect(config.belts[0].lanes[0]).toEqual({ ingredient: "iron-plate", stack_size: 4, ...lane });
+            expect(config.belts[0].lanes[0]).toEqual({ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, ...lane });
         }
     });
 
     it("keeps the facts of an export lane beside its consumption, and refuses a lane end there: the consumption states what leaves its end", () => {
         const lane = { consumption_per_second: 5, supply_rate: 100, sharing: "per_copy" };
-        expect(ConfigSchema.parse(configWith(lane, "export")).belts[0].lanes[0]).toEqual({ ingredient: "iron-plate", stack_size: 4, ...lane });
+        expect(ConfigSchema.parse(configWith(lane, "export")).belts[0].lanes[0]).toEqual({ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, ...lane });
         expect(ConfigSchema.safeParse(configWith({ ...lane, lane_end: { kind: "infinite" } }, "export")).success).toBe(false);
     });
 
     it("adds no lane fact to a lane that states none", () => {
-        expect(ConfigSchema.parse(configWith({})).belts[0].lanes[0]).toStrictEqual({ ingredient: "iron-plate", stack_size: 4 });
+        expect(ConfigSchema.parse(configWith({})).belts[0].lanes[0]).toStrictEqual({ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 });
     });
 
     it.each<[string, Record<string, unknown>]>([
@@ -87,7 +87,7 @@ describe("lane facts in the configuration", () => {
     });
 
     it("keeps the supply length of a lane that an inserter takes from", () => {
-        expect(ConfigSchema.parse(takenWith({ supply_tiles: 11 })).belts[0].lanes[0]).toEqual({ ingredient: "iron-plate", stack_size: 4, supply_tiles: 11 });
+        expect(ConfigSchema.parse(takenWith({ supply_tiles: 11 })).belts[0].lanes[0]).toEqual({ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, supply_tiles: 11 });
         expect(ConfigSchema.parse(takenWith({ supply_tiles: 0.25 }, { pickup_length: 0.5, pickup_layout: "front-exit" })).belts[0].lanes[0].supply_tiles).toBe(0.25);
     });
 
@@ -98,7 +98,7 @@ describe("lane facts in the configuration", () => {
 
     it("refuses a supply length on a lane that no inserter takes from, and names the lane", async () => {
         await expect(parseConfig(JSON.stringify(configWith({ supply_tiles: 11 }))))
-            .rejects.toThrow("Lane 1 of belt 1 states supply_tiles 11, and no inserter takes iron-plate from it.");
+            .rejects.toThrow('Lane 1 of belt 1 states supply_tiles 11, and no inserter takes Item "Iron plate" (normal quality) from it.');
     });
 
     it("refuses a supply length that puts the supply inside the pickup, and names the lane", async () => {
@@ -109,9 +109,9 @@ describe("lane facts in the configuration", () => {
 
 describe("the words of a lane end before the infinite end", () => {
     const configWith = (lane_end: Record<string, unknown>) => JSON.stringify({
-        setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [], inserters: [],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4, lane_end }, { ingredient: "", stack_size: 4 }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end }, { ingredient: null, stack_size: 4 }] }],
     });
 
     it("refuses an end of kind outlet, and says to state an infinite end", async () => {

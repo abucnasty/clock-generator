@@ -16,8 +16,8 @@ pub struct Seed {
 pub struct Request {
     pub(crate) settle_ticks: usize,
     pub(crate) clock_place: i64,
-    pub(crate) stock_item: String,
-    pub(crate) ingredient_item: String,
+    pub(crate) stock_item: crate::ItemRef,
+    pub(crate) ingredient_item: crate::ItemRef,
     pub(crate) seeds: Vec<Seed>,
     pub(crate) rows: usize,
     pub(crate) cut_after_row: usize,

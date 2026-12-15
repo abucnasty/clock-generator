@@ -1,3 +1,5 @@
+import { itemLabel } from "../../data/item-ref";
+import { sameItem } from "../../data/item-ref";
 import assert from "../../common/assert";
 import { orderByMachineDependencies } from "../../common/order-by-machine-dependencies";
 import type { Config } from "../../config";
@@ -75,10 +77,10 @@ export function createEntityRegistryFromConfig(given: Config, copies?: BuildCopi
         for (const output of source.outputs.filter(output => target.inputs.has(output.item_name))) {
             const another = entity_registry.getAll().some(entity =>
                 Entity.isInserter(entity) ? entity.sink.entity_id.id === target.entity_id.id && entity.filtered_items.has(output.item_name)
-                    : Entity.isDrill(entity) ? entity.sink_id.id === target.entity_id.id && entity.item.name === output.item_name
+                    : Entity.isDrill(entity) ? entity.sink_id.id === target.entity_id.id && sameItem(entity.item.name, output.item_name)
                         : Entity.isMachine(entity) && entity !== source && entity.result_target?.id === target.entity_id.id
-                            && entity.outputs.some(result => result.item_name === output.item_name));
-            assert(!another, `Machine ${target.entity_id.number} gets ${output.item_name} from Machine ${source.entity_id.number} and another source. `
+                            && entity.outputs.some(result => sameItem(result.item_name, output.item_name)));
+            assert(!another, `Machine ${target.entity_id.number} gets ${itemLabel(output.item_name)} from Machine ${source.entity_id.number} and another source. `
                 + "A clock for several sources of an item placed directly into a machine is not planned yet.");
         }
     }

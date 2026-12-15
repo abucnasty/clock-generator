@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "PRODUCTIVITY_MODULE_80_CHEST_CHAIN",
   "target": {
-    "item": "productivity-module",
+    "item": {
+      "name": "productivity-module",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 40,
@@ -11,7 +14,7 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "belt:1/lane:1#coal",
+      "vertex": "belt:1/lane:1#2",
       "kind": "nothing-drops-on"
     }
   ],
@@ -26,28 +29,28 @@
         "machine:5",
         "machine:9",
         "machine:6",
-        "chest:1#copper-cable",
-        "chest:2#plastic-bar",
+        "chest:1#3",
+        "chest:2#6",
         "machine:2",
-        "chest:3#advanced-circuit",
+        "chest:3#1",
         "machine:3",
-        "belt:2/lane:1#productivity-module"
+        "belt:2/lane:1#7"
       ],
       "edges": [
-        "inserter:1/coal",
-        "inserter:2/productivity-module",
-        "inserter:3/copper-cable",
-        "inserter:4/plastic-bar",
-        "inserter:5/copper-cable",
-        "inserter:6/plastic-bar",
-        "inserter:7/advanced-circuit",
-        "inserter:8/advanced-circuit",
-        "inserter:9/electronic-circuit",
-        "inserter:10/electronic-circuit",
-        "inserter:11/iron-plate",
-        "inserter:12/copper-cable",
-        "inserter:13/copper-cable",
-        "inserter:14/iron-plate"
+        "inserter:1/1",
+        "inserter:2/1",
+        "inserter:3/1",
+        "inserter:4/1",
+        "inserter:5/1",
+        "inserter:6/1",
+        "inserter:7/1",
+        "inserter:8/1",
+        "inserter:9/1",
+        "inserter:10/1",
+        "inserter:11/1",
+        "inserter:12/1",
+        "inserter:13/1",
+        "inserter:14/1"
       ],
       "window_cycles": [
         {"swings":2,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":144,"denominator":1},"cycles":363,"window_cycle_ticks":52272,"kept":true},

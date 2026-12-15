@@ -1,3 +1,5 @@
+import { itemLabel } from "../data/item-ref";
+import { ItemSet, compareItems, sameItem } from "../data/item-ref";
 /**
  * Whether a clock survives backpressure loss (GOALS.md, "Backpressure Loss"): an item of the build stops arriving for
  * a while, or its output stops being taken, the machines run dry or fill up, and when it comes back the build has to
@@ -57,15 +59,15 @@ export interface ExcessLoss {
 
 /** The items of an excess, each once, in the order of its machines */
 function excessItems(loss: ExcessLoss): ItemName[] {
-    return [...new Set(loss.at.map(it => it.item))];
+    return [...new ItemSet(loss.at.map(it => it.item))];
 }
 
 /** "supply:coal", "output:advanced-circuit", "none" */
 export function lossId(loss: DisturbanceTrial): string {
     if (loss.kind === "excess") {
-        return `excess:${excessItems(loss).join("+")}`;
+        return `excess:${excessItems(loss).map(item => itemLabel(item)).join("+")}`;
     }
-    return loss.kind === "none" ? loss.kind : `${loss.kind}:${loss.item}`;
+    return loss.kind === "none" ? loss.kind : `${loss.kind}:${itemLabel(loss.item)}`;
 }
 
 /** "coal stops arriving", "advanced circuit is not taken away": the item by its game name, as a sentence has it */
@@ -170,7 +172,7 @@ export function lossLimitOf(
     entity_registry: Pick<ReadableEntityRegistry, "getAll">,
     spoilTicksOf: (item: ItemName) => number | null = item => FactorioDataService.itemSpoilTicks(item),
 ): LossLimit | null {
-    const items = new Set<ItemName>();
+    const items = new ItemSet();
     for (const entity of entity_registry.getAll()) {
         if (Entity.isMachine(entity)) {
             entity.inputs.forEach((_, item) => items.add(item));
@@ -183,7 +185,7 @@ export function lossLimitOf(
         }
     }
     let first: { item: ItemName; spoil_ticks: number } | null = null;
-    for (const item of Array.from(items).sort()) {
+    for (const item of Array.from(items).sort(compareItems)) {
         const spoil_ticks = spoilTicksOf(item);
         if (spoil_ticks !== null && (first === null || spoil_ticks < first.spoil_ticks)) {
             first = { item, spoil_ticks };
@@ -393,8 +395,8 @@ export interface LossOutcome {
  */
 export function disturbanceTrialsOf(entity_registry: Pick<ReadableEntityRegistry, "getAll" | "getEntityById">, target_item?: ItemName): DisturbanceTrial[] {
     const inserters = entity_registry.getAll().filter(Entity.isInserter);
-    const supplied = new Set<ItemName>();
-    const taken_away = new Set<ItemName>();
+    const supplied = new ItemSet();
+    const taken_away = new ItemSet();
     for (const inserter of inserters) {
         const source = entity_registry.getEntityById(inserter.source.entity_id);
         if (source !== null && (Entity.isBelt(source) || (Entity.isChest(source) && Chest.isInfinityChest(source)))) {
@@ -405,7 +407,7 @@ export function disturbanceTrialsOf(entity_registry: Pick<ReadableEntityRegistry
             itemsCarried(entity_registry, inserter).forEach(item_name => taken_away.add(item_name));
         }
     }
-    const outputs = Array.from(taken_away).sort((a, b) => Number(b === target_item) - Number(a === target_item));
+    const outputs = Array.from(taken_away).sort((a, b) => Number(sameItem(b, target_item)) - Number(sameItem(a, target_item)));
     return [
         ...Array.from(supplied, item => ({ kind: "supply", item }) as const),
         ...outputs.map(item => ({ kind: "output", item }) as const),
@@ -418,7 +420,7 @@ export function isEmptiedByTheBuild(inserters: readonly { source: { entity_id: E
 }
 
 /** The items an inserter moves: its filters, or without any, what the machine it takes from makes */
-export function itemsCarried(entity_registry: Pick<ReadableEntityRegistry, "getEntityById">, inserter: { filtered_items: Set<ItemName>; source: { entity_id: EntityId } }): ItemName[] {
+export function itemsCarried(entity_registry: Pick<ReadableEntityRegistry, "getEntityById">, inserter: { filtered_items: ItemSet; source: { entity_id: EntityId } }): ItemName[] {
     if (inserter.filtered_items.size > 0) {
         return Array.from(inserter.filtered_items);
     }

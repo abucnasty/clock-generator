@@ -1,3 +1,4 @@
+import { ItemSet, itemLabel, sameItem } from "../../data/item-ref";
 /**
  * The config of one repeated group of machines of a build, cut out of it so that it can be planned alone, as if it were the
  * build: the group's machines, drills and arms; the anchor machine at its own speed and every part that matches no other; every
@@ -77,7 +78,7 @@ export function cutRegionConfig(config: Config, orbit: RegionOrbit, k: number): 
     const kept_entities = new Set([...mine, anchor_machine, ...unmatched.map(entityOf)]);
     const target = config.setpoint.item;
     const outside = config.machines.filter(machine => !any_region.has(`machine:${machine.id}`)
-        && recipeForItemTransfers(machine).results.some(result => result.name === target));
+        && recipeForItemTransfers(machine).results.some(result => sameItem(result.name, target)));
     if (outside.length > 0) return refuse("target_outside_regions", outside.map(machine => `machine:${machine.id}`).join(" "));
 
     const kept = new Set(orbit.regions[k].arms.filter(arm => arm.startsWith("inserter:")));
@@ -117,28 +118,30 @@ export function cutRegionConfig(config: Config, orbit: RegionOrbit, k: number): 
     const exportOf = (lane: Config["belts"][number]["lanes"][number]): number =>
         "consumption_per_second" in lane && lane.consumption_per_second !== undefined ? lane.consumption_per_second : 0;
     const exporting = config.belts.filter(belt => belts.has(belt.id) && shared_belts.has(`belt:${belt.id}`) && belt.lanes.some(lane => exportOf(lane) > 0));
-    const shared_exports = new Set<string>();
+    const shared_exports = new Map<number, ItemSet>();
     if (exporting.length > 0) {
         const built = graphOf(config);
         if (built === null) return refuse("shared_export", "the build's graph cannot be made");
         const region_of = new Map(orbit.regions.flatMap((region, r) => region.arms.map(arm => [arm, r] as const)));
         for (const belt of exporting) {
-            for (const item of new Set(belt.lanes.filter(lane => exportOf(lane) > 0).map(lane => lane.ingredient))) {
-                const arms = [...new Set(built.graph.edges.filter(edge => edge.via === "inserter" && edge.item === item
+            const shared = new ItemSet();
+            shared_exports.set(belt.id, shared);
+            for (const item of new ItemSet(belt.lanes.flatMap(lane => exportOf(lane) > 0 && lane.ingredient !== null ? [lane.ingredient] : []))) {
+                const arms = [...new Set(built.graph.edges.filter(edge => edge.via === "inserter" && sameItem(edge.item, item)
                     && entityOf(edge.to) === `belt:${belt.id}`).map(edge => edge.entity))].sort((a, b) => numberOf(a) - numberOf(b));
                 const per_region = orbit.regions.map((_, r) => arms.filter(arm => region_of.get(arm) === r).length);
                 // no region drops the item onto the belt: its export is not theirs, and stays whole
                 if (per_region.every(n => n === 0)) continue;
                 const outside = arms.filter(arm => !region_of.has(arm));
-                if (outside.length > 0) return refuse("shared_export", `belt:${belt.id} ${item}: ${outside.join(" ")} outside the groups`);
-                if (per_region.some(n => n !== per_region[0])) return refuse("shared_export", `belt:${belt.id} ${item}: ${per_region.join(" and ")} arms of the groups`);
-                shared_exports.add(`${belt.id}#${item}`);
+                if (outside.length > 0) return refuse("shared_export", `belt:${belt.id} ${itemLabel(item)}: ${outside.join(" ")} outside the groups`);
+                if (per_region.some(n => n !== per_region[0])) return refuse("shared_export", `belt:${belt.id} ${itemLabel(item)}: ${per_region.join(" and ")} arms of the groups`);
+                shared.add(item);
             }
         }
     }
     const shared_out = (belt: Config["belts"][number]): Config["belts"][number] => {
         if (!exporting.includes(belt)) return belt;
-        const lanes = belt.lanes.map(lane => exportOf(lane) > 0 && shared_exports.has(`${belt.id}#${lane.ingredient}`)
+        const lanes = belt.lanes.map(lane => exportOf(lane) > 0 && lane.ingredient !== null && shared_exports.get(belt.id)?.has(lane.ingredient)
             ? { ...lane, consumption_per_second: exportOf(lane) / orbit.regions.length } : lane);
         return { ...belt, lanes: lanes as typeof belt.lanes };
     };

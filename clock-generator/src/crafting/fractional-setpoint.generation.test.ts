@@ -59,7 +59,8 @@ it("keeps the exact period for every candidate, trial and installed clock before
                 fills: [{ window_cycle_ticks: 3840, held_off: 1, fill: { ticks: 3840, end: "repeat", period: 1, phase_ticks: 3838 } }],
             });
             // The copy controls now live in Rust. Compare all their original per-tick takes and stock observations.
-            expect(JSON.parse(encodeCorpus(taken).text)).toEqual(expected);
+            const wire = { ...taken, stops: taken.stops.map(stop => ({ ...stop, pickups: [...stop.pickups] })) };
+            expect(JSON.parse(encodeCorpus(wire).text)).toEqual(expected);
         } finally {
             calls.mockRestore();
         }

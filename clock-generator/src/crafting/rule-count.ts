@@ -1,3 +1,4 @@
+import { compareItems, sameItem, type ItemRef } from "../data/item-ref";
 /**
  * The count of the inserter cost series' rule (factorio-benchmarks, benchmarks/2026-10-12-inserter-cost-2.1.21,
  * closing/CLOSING-2.md and CLOSING-2-RESULT.md), and the clock-or-unwired call it gives a group of inserters.
@@ -34,7 +35,7 @@ export interface RuleCountInserter {
     /** The recipe of the sink machine, for the group's key; read from the machine given when absent */
     sink_recipe?: string;
     /** The items it moves, sorted: its filters, or the items seen in its hand */
-    items: readonly string[];
+    items: readonly ItemRef[];
     /** Wired: a circuit wire and the enable/disable condition (dump), or windows from the clock (simulation) */
     wired: boolean;
     /** The state the game shows, per index, as `FactorioInserterState` values */
@@ -97,15 +98,21 @@ export interface InserterRuleCount {
 export interface RuleCountGroupKey {
     /** "machine to belt" and so on */
     role: string;
-    /** The items sorted and joined by "+", or "-" when there are none */
-    items: string;
+    /** The items carried by the group, in item order */
+    items: ItemRef[];
     /** "source recipe > sink recipe", with "" for an end that is not a machine */
     recipes: string;
 }
 
-/** The group's key as one string, for maps */
+/** The group name shown in reports. */
 export function ruleCountGroupKeyText(key: RuleCountGroupKey): string {
-    return `${key.role} | ${key.items} | ${key.recipes}`;
+    const items = key.items.map(item => item.quality === "normal" ? item.name : `${item.name} (${item.quality})`);
+    return `${key.role} | ${items.join("+") || "-"} | ${key.recipes}`;
+}
+
+export function sameRuleCountGroup(a: RuleCountGroupKey, b: RuleCountGroupKey): boolean {
+    return a.role === b.role && a.recipes === b.recipes
+        && a.items.length === b.items.length && a.items.every((item, at) => sameItem(item, b.items[at]));
 }
 
 /** Inserters of one key, with their counts summed (wired and unwired ones together, as the series' removed() does) */
@@ -270,7 +277,7 @@ export function ruleCount(
     }
 
     const counts: InserterRuleCount[] = [];
-    const groups = new Map<string, RuleCountGroup>();
+    const groups: RuleCountGroup[] = [];
     // the index an inserter is woken at, or disabled at, for the window of a pickup: in each count, its own wake-ups
     const marked = new Uint8Array(end);
     const marked_true = new Uint8Array(end);
@@ -328,7 +335,7 @@ export function ruleCount(
             true_wake_ups_per_minute: per_minute(true_wake_ups),
         });
 
-        const items = [...inserter.items].sort().join("+") || "-";
+        const items = [...inserter.items].sort(compareItems);
         const key: RuleCountGroupKey = {
             role: `${inserter.source_kind} to ${inserter.sink_kind}`,
             items,
@@ -336,14 +343,14 @@ export function ruleCount(
                 + `${inserter.sink_kind === "machine" ? inserter.sink_recipe ?? sink?.recipe ?? "" : ""}`,
         };
         const text = ruleCountGroupKeyText(key);
-        let group = groups.get(text);
+        let group = groups.find(candidate => sameRuleCountGroup(candidate, key));
         if (group === undefined) {
             group = {
                 ...key, key: text, inserters: 0, wired: 0, source_wake_ups: 0, sink_wake_ups: 0, pickups: 0, wake_ups: 0,
                 wake_ups_per_minute: 0, true_sink_wake_ups: 0, true_pickups: 0, true_wake_ups: 0, true_wake_ups_per_minute: 0,
                 true_start_standing: null,
             };
-            groups.set(text, group);
+            groups.push(group);
         }
         group.inserters++;
         group.wired += inserter.wired ? 1 : 0;
@@ -356,12 +363,12 @@ export function ruleCount(
         group.true_wake_ups += true_wake_ups;
         group.true_start_standing = worseStanding(group.true_start_standing, sink?.standing ?? null);
     }
-    for (const group of groups.values()) {
+    for (const group of groups) {
         group.wake_ups_per_minute = per_minute(group.wake_ups);
         group.true_wake_ups_per_minute = per_minute(group.true_wake_ups);
     }
     return {
-        ticks, minutes, inserters: counts, groups: [...groups.values()], start_rule_fallback: fallback,
+        ticks, minutes, inserters: counts, groups: [...groups], start_rule_fallback: fallback,
         true_start_unknown: unknown,
     };
 }

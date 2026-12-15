@@ -6,6 +6,7 @@ import type { Config } from "../../config/schema";
 import { corePrepare } from "../plan/core-check";
 import { Duration } from "../../data-types/duration";
 import Fraction, { fraction } from "../../data-types/fraction";
+import { itemRef, sameItem } from "../../data/item-ref";
 import type { MachineNode, PlannerFacts } from "../../data-types/planner-facts";
 import { Entity } from "../../entities";
 import { plannerGraphOf } from "../graph/build-graph";
@@ -21,7 +22,7 @@ async function balanceAt(file: string, swings: number) {
     const config = await loadConfigFromFile(file) as Config;
     const registry = createEntityRegistryFromConfig(config);
     const target = TargetProductionRate.fromConfig(config.setpoint);
-    const machines = registry.getAll().filter(Entity.isMachine).filter(it => it.output.item_name === target.machine_production_rate.item);
+    const machines = registry.getAll().filter(Entity.isMachine).filter(it => sameItem(it.output.item_name, target.machine_production_rate.item));
     const ticks = fraction(16).divide(target.machine_production_rate.amount_per_tick.divide(machines.length)).multiply(swings);
     return { config, machines, ticks, balance: madeTargetBalance(machines, registry, config, fraction(swings), 16, ticks.toDecimal()) };
 }
@@ -64,9 +65,9 @@ describe("a loop of machines that uses up everything it makes", () => {
                 ? { ...node, yield: { ...node.yield, results: node.yield.results.map(result => ({ ...result, expected_per_craft: 1, per_craft: { numerator: 1, denominator: 1 } })) } } as MachineNode
                 : node),
         };
-        const science = registry.getAll().filter(Entity.isMachine).find(it => it.output.item_name === "agricultural-science-pack")!;
+        const science = registry.getAll().filter(Entity.isMachine).find(it => sameItem(it.output.item_name, itemRef("agricultural-science-pack")))!;
         const takers = outputPathOf(science, registry).feeders.map(it => ({ entity: it.entity_id.id, hand: 16 }));
-        const seed = { counts: "made", item: "agricultural-science-pack", outputs: [{ machine: science.entity_id.id, takers, feeders: [] }],
+        const seed = { counts: "made", item: itemRef("agricultural-science-pack"), outputs: [{ machine: science.entity_id.id, takers, feeders: [] }],
             swings: fraction(1), hand: 16, idle_fillers: new Map() } as const;
         expect(() => balanceOf(facts, plannerGraphOf(facts), seed)).not.toThrow();
         expect(() => balanceOf(eggs, plannerGraphOf(eggs), seed)).toThrow(LOOP_USES_ALL("machine:4"));
@@ -87,14 +88,14 @@ describe("the balance with inserters that carry nothing", () => {
         // stone bricks direct insert, and an inserter from the furnace into a buffer chest that takes only stone
         stone_bricks_and_an_empty_taker: () => {
             const it = rawOf(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
-            it.chests = [{ type: "buffer-chest", id: 1, storage_size: 10, item_filter: "stone" }];
+            it.chests = [{ type: "buffer-chest", id: 1, storage_size: 10, item_filter: { name: "stone", quality: "normal" } }];
             it.inserters.push({ source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16 });
             return it;
         },
         // the steel wagon, and an inserter into its cargo wagon from a belt of copper plate, which the wagon takes none of
         steel_wagon_and_an_empty_filler: () => {
             const it = rawOf(ConfigPaths.STEEL_PLATE_26_WAGON_CHEST);
-            it.belts.push({ id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: "copper-plate", stack_size: 4 }, { ingredient: "", stack_size: 4 }] });
+            it.belts.push({ id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] });
             it.inserters.push({ id: 6, source: { type: "belt", id: 2 }, sink: { type: "chest", id: 2 }, prototype: "stack-inserter", quality: "legendary", stack_size: 16 });
             return it;
         },
@@ -108,7 +109,7 @@ describe("the balance with inserters that carry nothing", () => {
                 lcm: validation.used_lcm,
                 window_cycle_ticks: validation.window_cycle_ticks,
                 transfers: validation.transfer_plan.entities.map(entity =>
-                    `${entity.entity_id} ${entity.item_transfers.map(it => `${it.item_name} ${it.numerator}/${it.denominator}`).join(", ")}`),
+                    `${entity.entity_id} ${entity.item_transfers.map(it => `${it.item_name.name} ${it.numerator}/${it.denominator}`).join(", ")}`),
             };
         } catch (error) {
             return { refused: (error as Error).message };
@@ -126,7 +127,7 @@ describe("the balance with inserters that carry nothing", () => {
 
     it("keeps the native refusal for an active belt pickup into the wagon", async () => {
         const moving = FIXTURES.steel_wagon_and_an_empty_filler();
-        moving.belts.find((belt: { id: number }) => belt.id === 2).lanes[0].ingredient = "iron-ore";
+        moving.belts.find((belt: { id: number }) => belt.id === 2).lanes[0].ingredient = itemRef("iron-ore");
         expect((await planOf(moving, false)).refused).toContain("Inserter 6 takes from Belt 2 and drops into Cargo wagon 2.");
         const parsed = await parseConfig(JSON.stringify(moving));
         expect(() => corePrepare(parsed, false)).toThrow("inserter:6: a belt pickup into neither a machine nor a buffer chest");
@@ -160,7 +161,7 @@ describe("the balance's machine rows, solved loop by loop", () => {
         const config = await parseConfig(JSON.stringify(raw)) as Config;
         const registry = createEntityRegistryFromConfig(config);
         const target = TargetProductionRate.fromConfig(config.setpoint);
-        const machines = registry.getAll().filter(Entity.isMachine).filter(it => it.output.item_name === target.machine_production_rate.item);
+        const machines = registry.getAll().filter(Entity.isMachine).filter(it => sameItem(it.output.item_name, target.machine_production_rate.item));
         const ticks = fraction(16).divide(target.machine_production_rate.amount_per_tick.divide(machines.length)).multiply(swings);
         const balance = madeTargetBalance(machines, registry, config, swings, 16, Duration.ofTicks(ticks.toDecimal()).ticks);
         return new Map(balance.transfers.map(it => [it.entity, it.total]));

@@ -1,3 +1,4 @@
+import { isItemRef, ItemSet } from "clock-generator/light";
 import { Box, Link, Typography, alpha, useTheme } from '@mui/material';
 import { useId, useRef, type ReactNode } from 'react';
 import type { BuildLane, CheckedLanes, MissedSwings, SharedLaneCause } from 'clock-generator/browser';
@@ -259,7 +260,7 @@ export function MissedSwingsPictures({ checked, cause, lanes, assumptions, onSel
     const copies = checked.line.copies;
     const missing = cause.headline.data.copies.map(it => it.copy);
     const labels = pictureLabelsOf(cause, named ? { named, itemLabel: id => itemLabel(id) } : undefined);
-    const shortItems = [...new Set(checked.rows.filter(row => row.state.kind === 'short').map(row => laneOf(lanes, row)?.item).filter((it): it is string => Boolean(it)))];
+    const shortItems = [...new ItemSet(checked.rows.filter(row => row.state.kind === 'short').map(row => laneOf(lanes, row)?.item).filter(isItemRef))];
     const laneItems = shortItems.map(item => nameInText(itemLabel(item)));
     const caption = named ? oneCopyCaptionOf(cause) : cause.kind === 'join'
         ? MISSED_SWINGS_COPY.joinCaption(missing, cause.swings?.kind === 'join' ? cause.swings.side_belt : true)

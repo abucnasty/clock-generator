@@ -1,7 +1,10 @@
 {
   "schema": 1,
   "target": {
-    "item": "electric-furnace",
+    "item": {
+      "name": "electric-furnace",
+      "quality": "normal"
+    },
     "counts": "made",
     "items_per_second": 20,
     "copies": 2,
@@ -20,7 +23,10 @@
         "belt": "belt:1",
         "lane": 1,
         "listed": true,
-        "item": "advanced-circuit",
+        "item": {
+          "name": "advanced-circuit",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -46,7 +52,7 @@
         "belt": "belt:1",
         "lane": 2,
         "listed": true,
-        "item": "",
+        "item": null,
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -72,7 +78,10 @@
         "belt": "belt:2",
         "lane": 1,
         "listed": true,
-        "item": "electric-furnace",
+        "item": {
+          "name": "electric-furnace",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -98,7 +107,10 @@
         "belt": "belt:2",
         "lane": 2,
         "listed": true,
-        "item": "electric-furnace",
+        "item": {
+          "name": "electric-furnace",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -133,19 +145,28 @@
         "ticks_per_bonus": 0,
         "inputs": [
           {
-            "item": "steel-plate",
+            "item": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
             "per_craft": 10,
             "per_second": 115.625,
             "per_tick": 1.9270833333333333
           },
           {
-            "item": "advanced-circuit",
+            "item": {
+              "name": "advanced-circuit",
+              "quality": "normal"
+            },
             "per_craft": 5,
             "per_second": 57.8125,
             "per_tick": 0.9635416666666666
           },
           {
-            "item": "stone-brick",
+            "item": {
+              "name": "stone-brick",
+              "quality": "normal"
+            },
             "per_craft": 10,
             "per_second": 115.625,
             "per_tick": 1.9270833333333333
@@ -160,7 +181,10 @@
       "yield": {
         "results": [
           {
-            "item": "electric-furnace",
+            "item": {
+              "name": "electric-furnace",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -185,17 +209,26 @@
         "overload_multiplier": 15,
         "limits": [
           {
-            "item": "steel-plate",
+            "item": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
             "limit": 150,
             "kind": "ingredient"
           },
           {
-            "item": "advanced-circuit",
+            "item": {
+              "name": "advanced-circuit",
+              "quality": "normal"
+            },
             "limit": 75,
             "kind": "ingredient"
           },
           {
-            "item": "stone-brick",
+            "item": {
+              "name": "stone-brick",
+              "quality": "normal"
+            },
             "limit": 150,
             "kind": "ingredient"
           }
@@ -205,7 +238,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "electric-furnace",
+            "item": {
+              "name": "electric-furnace",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 15,
             "held_limit": 15,
@@ -259,7 +295,10 @@
       "yield": {
         "results": [
           {
-            "item": "steel-plate",
+            "item": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -288,7 +327,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "steel-plate",
+            "item": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 100,
             "held_limit": 100,
@@ -334,7 +376,10 @@
         "ticks_per_bonus": 1.1994377635483366,
         "inputs": [
           {
-            "item": "stone",
+            "item": {
+              "name": "stone",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 50.0234375,
             "per_tick": 0.8337239583333333
@@ -349,7 +394,10 @@
       "yield": {
         "results": [
           {
-            "item": "stone-brick",
+            "item": {
+              "name": "stone-brick",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -374,7 +422,10 @@
         "overload_multiplier": 31,
         "limits": [
           {
-            "item": "stone",
+            "item": {
+              "name": "stone",
+              "quality": "normal"
+            },
             "limit": 62,
             "kind": "ingredient"
           }
@@ -384,7 +435,10 @@
         "rule": "stack",
         "per_result": [
           {
-            "item": "stone-brick",
+            "item": {
+              "name": "stone-brick",
+              "quality": "normal"
+            },
             "rule": "stack",
             "ingredients_blocked_at": 100,
             "held_limit": 100,
@@ -430,7 +484,10 @@
         "ticks_per_bonus": 1.1994377635483366,
         "inputs": [
           {
-            "item": "stone",
+            "item": {
+              "name": "stone",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 50.0234375,
             "per_tick": 0.8337239583333333
@@ -445,7 +502,10 @@
       "yield": {
         "results": [
           {
-            "item": "stone-brick",
+            "item": {
+              "name": "stone-brick",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -470,7 +530,10 @@
         "overload_multiplier": 31,
         "limits": [
           {
-            "item": "stone",
+            "item": {
+              "name": "stone",
+              "quality": "normal"
+            },
             "limit": 62,
             "kind": "ingredient"
           }
@@ -480,7 +543,10 @@
         "rule": "stack",
         "per_result": [
           {
-            "item": "stone-brick",
+            "item": {
+              "name": "stone-brick",
+              "quality": "normal"
+            },
             "rule": "stack",
             "ingredients_blocked_at": 100,
             "held_limit": 100,
@@ -526,7 +592,10 @@
         "ticks_per_bonus": 1.1994377635483366,
         "inputs": [
           {
-            "item": "stone",
+            "item": {
+              "name": "stone",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 50.0234375,
             "per_tick": 0.8337239583333333
@@ -541,7 +610,10 @@
       "yield": {
         "results": [
           {
-            "item": "stone-brick",
+            "item": {
+              "name": "stone-brick",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -566,7 +638,10 @@
         "overload_multiplier": 31,
         "limits": [
           {
-            "item": "stone",
+            "item": {
+              "name": "stone",
+              "quality": "normal"
+            },
             "limit": 62,
             "kind": "ingredient"
           }
@@ -576,7 +651,10 @@
         "rule": "stack",
         "per_result": [
           {
-            "item": "stone-brick",
+            "item": {
+              "name": "stone-brick",
+              "quality": "normal"
+            },
             "rule": "stack",
             "ingredients_blocked_at": 100,
             "held_limit": 100,
@@ -630,7 +708,10 @@
       "yield": {
         "results": [
           {
-            "item": "stone",
+            "item": {
+              "name": "stone",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -660,7 +741,10 @@
         "target": "machine:3",
         "per_result": [
           {
-            "item": "stone",
+            "item": {
+              "name": "stone",
+              "quality": "normal"
+            },
             "lands_in": "ingredients",
             "into_machine_stop": 126
           }
@@ -704,7 +788,10 @@
       "yield": {
         "results": [
           {
-            "item": "stone",
+            "item": {
+              "name": "stone",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -734,7 +821,10 @@
         "target": "machine:4",
         "per_result": [
           {
-            "item": "stone",
+            "item": {
+              "name": "stone",
+              "quality": "normal"
+            },
             "lands_in": "ingredients",
             "into_machine_stop": 126
           }
@@ -778,7 +868,10 @@
       "yield": {
         "results": [
           {
-            "item": "stone",
+            "item": {
+              "name": "stone",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -808,7 +901,10 @@
         "target": "machine:5",
         "per_result": [
           {
-            "item": "stone",
+            "item": {
+              "name": "stone",
+              "quality": "normal"
+            },
             "lands_in": "ingredients",
             "into_machine_stop": 126
           }
@@ -829,11 +925,14 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/advanced-circuit",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "advanced-circuit",
+      "item": {
+        "name": "advanced-circuit",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:1",
       "from_lanes": [
@@ -847,7 +946,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "advanced-circuit"
+          {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -886,11 +988,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:2/steel-plate",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "steel-plate",
+      "item": {
+        "name": "steel-plate",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "to": "machine:1",
       "from_lanes": [],
@@ -902,7 +1007,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "steel-plate"
+          {
+            "name": "steel-plate",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -941,11 +1049,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:3/stone-brick",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "stone-brick",
+      "item": {
+        "name": "stone-brick",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "to": "machine:1",
       "from_lanes": [],
@@ -957,7 +1068,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "stone-brick"
+          {
+            "name": "stone-brick",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -996,11 +1110,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:4/stone-brick",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "stone-brick",
+      "item": {
+        "name": "stone-brick",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "to": "machine:1",
       "from_lanes": [],
@@ -1012,7 +1129,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "stone-brick"
+          {
+            "name": "stone-brick",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1051,11 +1171,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:5/stone-brick",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "stone-brick",
+      "item": {
+        "name": "stone-brick",
+        "quality": "normal"
+      },
       "from": "machine:5",
       "to": "machine:1",
       "from_lanes": [],
@@ -1067,7 +1190,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "stone-brick"
+          {
+            "name": "stone-brick",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1106,11 +1232,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:6/electric-furnace",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "electric-furnace",
+      "item": {
+        "name": "electric-furnace",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "to": "belt:2/lane:1",
       "from_lanes": [],
@@ -1122,7 +1251,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electric-furnace"
+          {
+            "name": "electric-furnace",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1161,10 +1293,13 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "placement:drill:1/stone",
+      "key": "placement:drill:1/1",
       "via": "placement",
       "entity": "drill:1",
-      "item": "stone",
+      "item": {
+        "name": "stone",
+        "quality": "normal"
+      },
       "from": "drill:1",
       "to": "machine:3",
       "lands_in": "ingredients",
@@ -1173,10 +1308,13 @@
       "ceiling": null
     },
     {
-      "key": "placement:drill:2/stone",
+      "key": "placement:drill:2/1",
       "via": "placement",
       "entity": "drill:2",
-      "item": "stone",
+      "item": {
+        "name": "stone",
+        "quality": "normal"
+      },
       "from": "drill:2",
       "to": "machine:4",
       "lands_in": "ingredients",
@@ -1185,10 +1323,13 @@
       "ceiling": null
     },
     {
-      "key": "placement:drill:3/stone",
+      "key": "placement:drill:3/1",
       "via": "placement",
       "entity": "drill:3",
-      "item": "stone",
+      "item": {
+        "name": "stone",
+        "quality": "normal"
+      },
       "from": "drill:3",
       "to": "machine:5",
       "lands_in": "ingredients",
@@ -1202,8 +1343,11 @@
       "group": "inserter:1",
       "edges": [
         {
-          "edge": "inserter:1/advanced-circuit",
-          "item": "advanced-circuit",
+          "edge": "inserter:1/1",
+          "item": {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1213,8 +1357,11 @@
       "group": "inserter:2",
       "edges": [
         {
-          "edge": "inserter:2/steel-plate",
-          "item": "steel-plate",
+          "edge": "inserter:2/1",
+          "item": {
+            "name": "steel-plate",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1224,8 +1371,11 @@
       "group": "inserter:3",
       "edges": [
         {
-          "edge": "inserter:3/stone-brick",
-          "item": "stone-brick",
+          "edge": "inserter:3/1",
+          "item": {
+            "name": "stone-brick",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1235,8 +1385,11 @@
       "group": "inserter:4",
       "edges": [
         {
-          "edge": "inserter:4/stone-brick",
-          "item": "stone-brick",
+          "edge": "inserter:4/1",
+          "item": {
+            "name": "stone-brick",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1246,8 +1399,11 @@
       "group": "inserter:5",
       "edges": [
         {
-          "edge": "inserter:5/stone-brick",
-          "item": "stone-brick",
+          "edge": "inserter:5/1",
+          "item": {
+            "name": "stone-brick",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1257,8 +1413,11 @@
       "group": "inserter:6",
       "edges": [
         {
-          "edge": "inserter:6/electric-furnace",
-          "item": "electric-furnace",
+          "edge": "inserter:6/1",
+          "item": {
+            "name": "electric-furnace",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }

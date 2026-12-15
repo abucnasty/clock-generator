@@ -154,7 +154,7 @@ it('keeps an unverified imported pickup apart from an out-of-scope one', () => {
 });
 
 it('explains the fixed lane of a measured right bend in either editor', () => {
-    const belts = [belt(1, { lanes: [{ ingredient: 'superconductor', stack_size: 4 }, { ingredient: 'holmium-plate', stack_size: 4 }] })];
+    const belts = [belt(1, { lanes: [{ ingredient: { name: "superconductor", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "holmium-plate", quality: "normal" }, stack_size: 4 }] })];
     show(<>{[false, true].map(compact => <NearLaneSelect key={String(compact)} source={bend} belts={belts} compact={compact} entityLabel="Inserter 4" onChange={vi.fn()} />)}</>);
     expect(screen.getAllByRole('combobox', { name: 'Nearest lane of the belt, Inserter 4',
         description: 'This bend pickup takes from lane 1 first. Its supported layout fixes the lane.' })).toHaveLength(2);

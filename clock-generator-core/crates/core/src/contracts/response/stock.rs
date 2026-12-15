@@ -2,6 +2,7 @@
 use super::{inserter_status_name, machine_status_name};
 use crate::serialization::json_numbers::{codec_number, Number};
 use crate::states;
+use crate::ItemRef;
 use serde::ser::SerializeSeq;
 use serde::{Serialize, Serializer};
 use serde_json::{json, Value};
@@ -10,7 +11,7 @@ use std::collections::BTreeMap;
 enum Samples<'a> {
     Numbers(&'a [f64]),
     Names(&'a [u8], fn(u8) -> &'static str),
-    Items(&'a [Option<usize>], &'a [String]),
+    Items(&'a [Option<usize>], &'a [ItemRef]),
     Flags(&'a [bool]),
 }
 
@@ -41,18 +42,24 @@ impl<const RUNS: bool> Serialize for Series<'_, RUNS> {
         match self.0 {
             Samples::Numbers(v) => write(serializer, v, RUNS, |a, b| a.to_bits() == b.to_bits(), Number::from),
             Samples::Names(v, name) => write(serializer, v, RUNS, |a, b| a == b, name),
-            Samples::Items(v, items) => write(serializer, v, RUNS, |a, b| a == b, |i| i.map_or("", |k| &items[k])),
+            Samples::Items(v, items) => write(serializer, v, RUNS, |a, b| a == b, |i| i.map(|k| &items[k])),
             Samples::Flags(v) => write(serializer, v, RUNS, |a, b| a == b, |flag| flag),
         }
     }
 }
 
 #[derive(Serialize)]
+struct ItemSeries<'a, T> {
+    item: &'a ItemRef,
+    series: T,
+}
+
+#[derive(Serialize)]
 struct Machine<'a, const RUNS: bool> {
     machine_id: &'a str,
     recipe: &'a str,
-    inputs: BTreeMap<&'a str, Series<'a, RUNS>>,
-    outputs: BTreeMap<&'a str, Series<'a, RUNS>>,
+    inputs: Vec<ItemSeries<'a, Series<'a, RUNS>>>,
+    outputs: Vec<ItemSeries<'a, Series<'a, RUNS>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     fuel: Option<Option<Series<'a, RUNS>>>,
     status: Series<'a, RUNS>,
@@ -105,8 +112,8 @@ impl<'a, const RUNS: bool> From<&'a crate::stock::Stock> for Stock<'a, RUNS> {
             .map(|(m, (id, recipe))| Machine {
                 machine_id: id,
                 recipe,
-                inputs: m.inputs.iter().map(|(i, _, v)| (st.items[*i].as_str(), numbers(v))).collect(),
-                outputs: m.outputs.iter().map(|(i, v)| (st.items[*i].as_str(), numbers(v))).collect(),
+                inputs: inventory_series(m.inputs.iter().map(|(i, _, v)| (*i, numbers(v))), &st.items),
+                outputs: inventory_series(m.outputs.iter().map(|(i, v)| (*i, numbers(v))), &st.items),
                 fuel: m
                     .fuel_items
                     .as_ref()
@@ -147,18 +154,18 @@ impl<'a, const RUNS: bool> From<&'a crate::stock::Stock> for Stock<'a, RUNS> {
     }
 }
 
-/// Per ingredient, its name and series: one member a name, of two of the same name the later one's series (as
-/// `Object.fromEntries` keeps it)
-pub(crate) fn named_series<'a, T>(series: impl Iterator<Item = (crate::world::Item, &'a T)>, items: &'a [String]) -> Vec<(&'a String, &'a T)> {
-    let mut kept: Vec<(&String, &T)> = Vec::new();
-    for (item, v) in series {
-        let name = &items[item];
-        match kept.iter_mut().find(|(n, _)| *n == name) {
-            Some(e) => e.1 = v,
-            None => kept.push((name, v)),
-        }
+/// Inventory series in item order. For a repeated item, the last series is the one the inventory reader uses.
+fn inventory_series<'a, T>(series: impl Iterator<Item = (crate::world::Item, T)>, items: &'a [ItemRef]) -> Vec<ItemSeries<'a, T>> {
+    series.map(|(item, series)| (&items[item], series)).collect::<BTreeMap<_, _>>().into_iter()
+        .map(|(item, series)| ItemSeries { item, series }).collect()
+}
+
+fn expand_inventory(member: &mut Value, expand: impl Fn(&Value) -> Result<Value, String>) -> Result<(), String> {
+    for row in member.as_array_mut().ok_or("stock: inventory is not a list")? {
+        let series = row.get_mut("series").ok_or("stock: inventory entry has no series")?;
+        *series = expand(series)?;
     }
-    kept
+    Ok(())
 }
 
 /// A stock recording as TypeScript's `StockRecording`, its members in their order (machine-stock.ts 145-189, 267): the
@@ -186,15 +193,11 @@ pub fn stock_runs_expanded(runs: &Value) -> Result<Value, String> {
     }
     for list in ["machines", "inserters"] {
         for entity in out.get_mut(list).and_then(Value::as_array_mut).ok_or(format!("stock runs: no {list}"))? {
-            for (_, member) in entity.as_object_mut().ok_or("stock runs: an entity that is not an object")? {
-                match member {
-                    Value::Array(_) => *member = expand(member)?,
-                    Value::Object(items) => {
-                        for (_, series) in items {
-                            *series = expand(series)?;
-                        }
-                    }
-                    _ => {}
+            for (key, member) in entity.as_object_mut().ok_or("stock runs: an entity that is not an object")? {
+                if matches!(key.as_str(), "inputs" | "outputs") {
+                    expand_inventory(member, expand)?;
+                } else if member.is_array() {
+                    *member = expand(member)?;
                 }
             }
         }
@@ -370,8 +373,8 @@ impl Names {
 }
 
 /// The stock recording in its periodic form (asked as the member `stock_periods`):
-/// the object `stock_as_value` gives with `"form": "periods"` and `"names"` after `detail` (after `ticks` in "full"),
-/// every series as `periodic_series` makes it, the item, the game state's name and the status's name as codes into `names`
+/// The object `stock_as_value` gives with periodic series. The hand codes index `items`, with null at 0.
+/// Status and game-state codes index `names`.
 pub fn stock_as_periods(s: &crate::stock::Stock) -> Value {
     use crate::states::FACTORIO_STATE_NAMES;
     use serde_json::Map;
@@ -383,9 +386,8 @@ pub fn stock_as_periods(s: &crate::stock::Stock) -> Value {
         let mut o = Map::new();
         o.insert("machine_id".into(), json!(id));
         o.insert("recipe".into(), json!(recipe));
-        let inputs = named_series(m.inputs.iter().map(|(item, _, v)| (*item, v)), items);
-        o.insert("inputs".into(), Value::Object(inputs.into_iter().map(|(name, v)| (name.clone(), numbers(v))).collect()));
-        o.insert("outputs".into(), Value::Object(m.outputs.iter().map(|(item, v)| (items[*item].clone(), numbers(v))).collect()));
+        o.insert("inputs".into(), json!(inventory_series(m.inputs.iter().map(|(item, _, v)| (*item, numbers(v))), items)));
+        o.insert("outputs".into(), json!(inventory_series(m.outputs.iter().map(|(item, v)| (*item, numbers(v))), items)));
         match &m.fuel_items {
             Some((_, v)) => {
                 o.insert("fuel".into(), numbers(v));
@@ -421,7 +423,7 @@ pub fn stock_as_periods(s: &crate::stock::Stock) -> Value {
         let mut o = Map::new();
         o.insert("inserter_id".into(), json!(s.inserter_ids[k]));
         o.insert("held".into(), numbers(&a.held));
-        let held_item: Vec<(Val, u64)> = runs_by(&a.held_item).into_iter().map(|(i, n)| (names.code(i.map_or("", |i| items[i].as_str())), n)).collect();
+        let held_item: Vec<(Val, u64)> = runs_by(&a.held_item).into_iter().map(|(i, n)| (Val::Code(i.map_or(0, |i| i as u32 + 1)), n)).collect();
         o.insert("held_item".into(), periodic_series(&held_item));
         let status: Vec<(Val, u64)> = runs_by(&a.status).into_iter().map(|(x, n)| (names.code(inserter_status_name(x)), n)).collect();
         o.insert("status".into(), periodic_series(&status));
@@ -433,14 +435,16 @@ pub fn stock_as_periods(s: &crate::stock::Stock) -> Value {
         }
         inserters.push(Value::Object(o));
     }
-    if s.full() {
-        return json!({"ticks": s.ticks, "form": "periods", "names": names.0, "machines": machines, "inserters": inserters});
+    let item_table: Vec<Option<&ItemRef>> = std::iter::once(None).chain(items.iter().map(Some)).collect();
+    let mut stock = json!({"ticks": s.ticks, "form": "periods", "names": names.0, "items": item_table, "machines": machines, "inserters": inserters});
+    if !s.full() {
+        stock["detail"] = json!(s.detail);
     }
-    json!({"ticks": s.ticks, "detail": s.detail, "form": "periods", "names": names.0, "machines": machines, "inserters": inserters})
+    stock
 }
 
 /// The reference expander of `stock_as_periods`: the same object `stock_as_value` gives (numbers in the codec's form,
-/// names as texts), `form` and `names` dropped
+/// names as texts, items as references), with the form and its code tables dropped
 pub fn stock_periods_expanded(periods: &Value) -> Result<Value, String> {
     // a value of the wire as the codec's value: a number (a stepped one computed as the decoder does) or a name
     fn decoded(v: &Value, j: usize, step: f64, names: Option<&[Value]>) -> Result<Value, String> {
@@ -494,18 +498,19 @@ pub fn stock_periods_expanded(periods: &Value) -> Result<Value, String> {
         return Err("stock periods: no form periods".into());
     }
     let names = out.remove("names").and_then(|n| n.as_array().cloned()).ok_or("stock periods: no names")?;
+    let items = out.remove("items").and_then(|n| n.as_array().cloned()).ok_or("stock periods: no items")?;
     for list in ["machines", "inserters"] {
         for entity in out.get_mut(list).and_then(Value::as_array_mut).ok_or(format!("stock periods: no {list}"))? {
             for (key, member) in entity.as_object_mut().ok_or("stock periods: an entity that is not an object")? {
-                let coded = (key == "status" || (list == "inserters" && (key == "held_item" || key == "factorio_state"))).then_some(names.as_slice());
-                match member {
-                    Value::Array(_) => *member = expand(member, coded)?,
-                    Value::Object(items) => {
-                        for (_, series) in items {
-                            *series = expand(series, None)?;
-                        }
-                    }
-                    _ => {}
+                let coded = match key.as_str() {
+                    "status" | "factorio_state" => Some(names.as_slice()),
+                    "held_item" => Some(items.as_slice()),
+                    _ => None,
+                };
+                if matches!(key.as_str(), "inputs" | "outputs") {
+                    expand_inventory(member, |series| expand(series, None))?;
+                } else if member.is_array() {
+                    *member = expand(member, coded)?;
                 }
             }
         }
@@ -517,6 +522,39 @@ pub fn stock_periods_expanded(periods: &Value) -> Result<Value, String> {
 mod tests {
     use super::*;
     use super::super::same;
+
+    #[test]
+    fn qualified_inventory_items_keep_their_identity_in_both_wire_forms() {
+        use crate::stock::{MachineSeries, Stock};
+        let stock = Stock {
+            ticks: 2,
+            detail: "full",
+            machines: vec![MachineSeries {
+                machine: 0,
+                inputs: vec![(0, false, vec![4.0, 4.0])],
+                outputs: vec![],
+                fuel_items: None,
+                status: vec![],
+                products_finished: vec![],
+                crafts_started: vec![],
+                fluid_produced: None,
+                results_placed: None,
+                fuel: None,
+                crafting_progress: vec![],
+                bonus_progress: vec![],
+            }],
+            inserters: vec![],
+            machine_names: vec![("machine:1".into(), "iron-gear-wheel".into())],
+            inserter_ids: vec![],
+            items: vec![ItemRef { name: "iron-plate".into(), quality: crate::Quality::Uncommon }],
+        };
+        let item = json!({"name": "iron-plate", "quality": "uncommon"});
+        let runs = serde_json::to_value(super::Stock::<true>::from(&stock)).unwrap();
+        let periods = stock_as_periods(&stock);
+        assert_eq!(runs["machines"][0]["inputs"][0]["item"], item);
+        assert_eq!(periods["machines"][0]["inputs"][0]["item"], item);
+        assert!(same(&stock_runs_expanded(&runs).unwrap(), &stock_periods_expanded(&periods).unwrap()));
+    }
 
     #[test]
     fn a_run_list_splits_zero_from_minus_zero_and_expands_back() {
@@ -548,13 +586,13 @@ mod tests {
             }],
             machine_names: vec![("machine:1".into(), "gear".into())],
             inserter_ids: vec!["inserter:1".into()],
-            items: vec!["iron-plate".into(), "gear".into()],
+            items: ["iron-plate", "gear"].map(ItemRef::normal).to_vec(),
         };
         // the run lists as the answer writes them
         let runs = serde_json::to_value(super::Stock::<true>::from(&s)).unwrap();
-        assert_eq!(runs["machines"][0]["outputs"]["gear"], json!([0.0, 2, {"~": "-0"}, 1, 3.0, 3]));
+        assert_eq!(runs["machines"][0]["outputs"][0]["series"], json!([0.0, 2, {"~": "-0"}, 1, 3.0, 3]));
         assert_eq!(runs["machines"][0]["products_finished"], json!([]));
-        assert_eq!(runs["inserters"][0]["held_item"], json!(["", 2, "iron-plate", 2, "", 2]));
+        assert_eq!(runs["inserters"][0]["held_item"], json!([null, 2, ItemRef::normal("iron-plate"), 2, null, 2]));
         assert_eq!(runs["inserters"][0]["at_pickup"], json!([false, 4, true, 2]));
         assert!(same(&stock_runs_expanded(&runs).unwrap(), &stock_as_value(&s)));
     }
@@ -615,11 +653,11 @@ mod tests {
             }],
             machine_names: vec![("machine:1".into(), "gear".into())],
             inserter_ids: vec!["inserter:1".into()],
-            items: vec!["iron-plate".into(), "gear".into()],
+            items: ["iron-plate", "gear"].map(ItemRef::normal).to_vec(),
         };
         let periods = stock_as_periods(&s);
         let states = crate::states::FACTORIO_STATE_NAMES;
-        assert_eq!(periods["names"], json!(["iron-plate", "", states[0], states[1], states[2]]));
+        assert_eq!(periods["names"], json!([states[0], states[1], states[2]]));
         let back = stock_periods_expanded(&serde_json::from_str(&periods.to_string()).unwrap()).unwrap();
         assert!(same(&back, &stock_as_value(&s)));
         // the control: one repeat count less is not the old object
@@ -660,7 +698,7 @@ mod tests {
             }],
             machine_names: vec![("machine:1".into(), "gear".into())],
             inserter_ids: vec!["inserter:1".into()],
-            items: vec!["iron-plate".into(), "gear".into(), "copper-plate".into(), "coal".into()],
+            items: ["iron-plate", "gear", "copper-plate", "coal"].map(ItemRef::normal).to_vec(),
         };
         let value = stock_as_value(&s);
         // TypeScript's full recording: no `detail`; the fuel slot after the outputs; the statuses by name
@@ -669,7 +707,9 @@ mod tests {
         assert_eq!(keys, ["machine_id", "recipe", "inputs", "outputs", "fuel", "status", "products_finished", "crafts_started", "fuel_taken", "fuel_put_in", "crafting_progress", "bonus_progress"].into_iter().collect());
         assert_eq!(value["machines"][0]["status"], json!(["INGREDIENT_SHORTAGE", "WORKING", "WORKING", "OUTPUT_FULL"]));
         assert_eq!(value["inserters"][0]["status"], json!(["IDLE", "PICKUP", "SWING", "DISABLED"]));
-        assert_eq!(value["machines"][0]["inputs"]["copper-plate"][1], json!({"~": "-0"}));
+        let copper = value["machines"][0]["inputs"].as_array().unwrap().iter()
+            .find(|row| row["item"] == json!(ItemRef::normal("copper-plate"))).unwrap();
+        assert_eq!(copper["series"][1], json!({"~": "-0"}));
         let runs = serde_json::to_value(super::Stock::<true>::from(&s)).unwrap();
         assert!(runs.get("detail").is_none());
         assert_eq!(runs["machines"][0]["status"], json!(["INGREDIENT_SHORTAGE", 1, "WORKING", 2, "OUTPUT_FULL", 1]));

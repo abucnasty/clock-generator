@@ -66,7 +66,7 @@ function fuelView(inserterId: string): FuelViewData {
         modulus: 400,
         window: { start: 10, end: 15 },
         enables_per_minute: 9,
-        fuel_item: 'coal',
+        fuel_item: { name: "coal", quality: "normal" },
     };
     return { plan: { window_cycle_ticks: 600, merged_clock_ticks: 1200, machines: [], inserters: [inserter as FuelInserterPlan] }, run: null };
 }
@@ -147,11 +147,11 @@ describe('buildWakeWindowRows', () => {
         const [inserter, drill] = rowsOf({
             entities: [
                 entity('inserter:3', {
-                    items: ['iron-plate'],
+                    items: [{ name: "iron-plate", quality: "normal" }],
                     source: { entity_id: 'belt:1', entity_type: 'belt', label: 'Belt 1' },
                     sink: { entity_id: 'machine:2', entity_type: 'machine', label: 'Machine 2 (iron-gear-wheel)' },
                 }),
-                entity('drill:1', { items: ['iron-ore'], sink: { entity_id: 'furnace:4', entity_type: 'furnace', label: 'Machine 4 (iron-plate)' } }),
+                entity('drill:1', { items: [{ name: "iron-ore", quality: "normal" }], sink: { entity_id: 'furnace:4', entity_type: 'furnace', label: 'Machine 4 (iron-plate)' } }),
             ],
         }, [
             { type: 'belt', id: 1, label: 'Belt 1', icon: 'transport-belt' },
@@ -159,8 +159,8 @@ describe('buildWakeWindowRows', () => {
             { type: 'machine', id: 4, label: 'Machine 4', icon: 'electric-furnace', sublabel: 'Iron plate' },
         ]);
         // each end's word and number stay together when the row wraps
-        expect(inserter).toMatchObject({ items: ['iron-plate'], route: 'Belt\u00a01 to Machine\u00a02', source: { id: 1 }, sink: { sublabel: 'Iron gear wheel' } });
-        expect(drill).toMatchObject({ items: ['iron-ore'], route: 'into Machine\u00a04', sink: { sublabel: 'Iron plate' } });
+        expect(inserter).toMatchObject({ items: [{ name: "iron-plate", quality: "normal" }], route: 'Belt\u00a01 to Machine\u00a02', source: { id: 1 }, sink: { sublabel: 'Iron gear wheel' } });
+        expect(drill).toMatchObject({ items: [{ name: "iron-ore", quality: "normal" }], route: 'into Machine\u00a04', sink: { sublabel: 'Iron plate' } });
         expect(drill.source).toBeUndefined();
     });
 
@@ -168,13 +168,13 @@ describe('buildWakeWindowRows', () => {
         const [inserter, chest, drill] = rowsOf({
             entities: [
                 entity('inserter:3', {
-                    items: ['iron-plate'],
+                    items: [{ name: "iron-plate", quality: "normal" }],
                     source: { entity_id: 'belt:1', entity_type: 'belt', label: 'Belt 1' },
                     sink: { entity_id: 'machine:2', entity_type: 'machine', label: 'Machine 2 (iron-gear-wheel)' },
                 }),
-                entity('drill:1', { items: ['iron-ore'], sink: { entity_id: 'furnace:4', entity_type: 'furnace', label: 'Machine 4 (iron-plate)' } }),
+                entity('drill:1', { items: [{ name: "iron-ore", quality: "normal" }], sink: { entity_id: 'furnace:4', entity_type: 'furnace', label: 'Machine 4 (iron-plate)' } }),
                 entity('inserter:5', {
-                    items: ['iron-gear-wheel'],
+                    items: [{ name: "iron-gear-wheel", quality: "normal" }],
                     source: { entity_id: 'machine:2', entity_type: 'machine', label: 'Machine 2 (iron-gear-wheel)' },
                     sink: { entity_id: 'chest:1', entity_type: 'chest', label: 'Car 1' },
                 }),
@@ -201,7 +201,7 @@ describe('buildWakeWindowRows', () => {
             ['inserter:4', 'own-clock', 6 / 400],
             ['drill:1', 'always-on', 1],
         ]);
-        expect(rows[3].ownClock).toEqual({ windowTicks: 6, everyTicks: 400, perMinute: 9, item: 'coal' });
+        expect(rows[3].ownClock).toEqual({ windowTicks: 6, everyTicks: 400, perMinute: 9, item: { name: "coal", quality: "normal" } });
         expect(rows[0].onTicks).toBe(10);
     });
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ConfigPaths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { Config, ConfigSchema } from "../../config/schema";
+import { itemRef } from "../../data/item-ref";
 import { OpenRange } from "../../data-types";
 import { Entity } from "../../entities";
 import { clockBeltOf } from "../../crafting/plan/unclocked-run";
@@ -15,16 +16,16 @@ type Parts = Partial<Pick<Config, "machines" | "inserters" | "belts" | "chests" 
 
 function configOf(parts: Parts): Config {
     return ConfigSchema.parse({
-        setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [], belts: [], inserters: [], ...parts,
     }) as Config;
 }
 
 const machine = (id: number, recipe: string) => ({ id, recipe, crafting_speed: 1, productivity: 0 });
-const lane = (ingredient: string) => ({ ingredient, stack_size: 4 });
-const belt = (id: number, ...items: string[]) => ({ id, type: "turbo-transport-belt", lanes: items.map(lane) });
+const lane = (name: string) => ({ ingredient: name === "" ? null : itemRef(name), stack_size: 4 });
+const belt = (id: number, first: string, second: string) => ({ id, type: "turbo-transport-belt" as const, lanes: [lane(first), lane(second)] });
 const take = (id: number, belt_id: number, machine_id: number, filters?: string[]) =>
-    ({ id, source: { type: "belt" as const, id: belt_id }, sink: { type: "machine" as const, id: machine_id }, ...(filters && { filters }) });
+    ({ id, source: { type: "belt" as const, id: belt_id }, sink: { type: "machine" as const, id: machine_id }, ...(filters && { filters: filters.map(name => itemRef(name)) }) });
 const put = (id: number, machine_id: number, belt_id: number) =>
     ({ id, source: { type: "machine" as const, id: machine_id }, sink: { type: "belt" as const, id: belt_id } });
 
@@ -76,7 +77,7 @@ describe("the role of a lane", () => {
     it("is input for the item a belt gives and output for the item dropped onto it, on one belt (rocket fuel, belt 3)", async () => {
         const config = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60) as Config;
         const facts = laneFactsOfConfig(config);
-        expect(config.belts.find(it => it.id === 3)?.lanes.map(it => it.ingredient)).toEqual(["nutrients", "jellynut-seed"]);
+        expect(config.belts.find(it => it.id === 3)?.lanes.map(it => it.ingredient)).toEqual([{ name: "nutrients", quality: "normal" }, { name: "jellynut-seed", quality: "normal" }]);
         expect(facts.lanesOf(3).map(it => it.role)).toEqual(["input", "output"]);
         // the lanes a belt pickup takes from are still read at the belt: an inserter without filters takes from both
         expect(takenLanesOf(config).filter(it => it.belt_id === 3).map(it => it.lane)).toEqual([1, 2]);
@@ -116,7 +117,7 @@ describe("the end of a lane that states none", () => {
         const exporting = configOf({
             machines,
             belts: [belt(1, "iron-plate", ""),
-                { id: 2, type: "turbo-transport-belt", strategy: "export", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 4, consumption_per_second: 1 }, lane("iron-gear-wheel")] }] as Config["belts"],
+                { id: 2, type: "turbo-transport-belt", strategy: "export", lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4, consumption_per_second: 1 }, lane("iron-gear-wheel")] }] as Config["belts"],
             inserters: [take(1, 1, 1), put(2, 1, 2)],
         });
         for (const config of [exporting, withUnstatedLaneEnds(exporting, "dead_end"), withUnstatedLaneEnds(exporting, "infinite")]) {
@@ -236,13 +237,12 @@ describe("the roles of the lanes of the samples", () => {
             const config = await loadConfigFromFile(file) as Config;
             const facts = laneFactsOfConfig(config);
             const lanes = config.belts.flatMap(it => {
-                const stated: readonly { ingredient: string }[] = it.lanes;
-                return stated.map((lane_config, index) => ({ item: lane_config.ingredient, facts: facts.lanesOf(it.id), index }));
+                return it.lanes.map((lane_config, index) => ({ item: lane_config.ingredient, facts: facts.lanesOf(it.id), index }));
             });
             const expected = listed[key] === undefined ? undefined : listed[key].split(" ").filter(role => role !== "");
             expect(expected, key).toBeDefined();
-            expect(lanes.map(it => it.item === "" ? "empty" : it.facts[it.index].role), key).toEqual(expected);
-            for (const it of lanes.filter(it => it.item === "")) {
+            expect(lanes.map(it => it.item === null ? "empty" : it.facts[it.index].role), key).toEqual(expected);
+            for (const it of lanes.filter(it => it.item === null)) {
                 expect(it.facts[it.index].role, `${key}: a lane with no item`).toBe(it.facts[1 - it.index]?.role ?? null);
             }
             for (const role of expected ?? []) counts.set(role, (counts.get(role) ?? 0) + 1);

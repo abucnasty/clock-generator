@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import type { CheckedLaneRow, CheckedLanes, ClockInsight, LaneNotCheckedReason } from 'clock-generator/browser';
 import { AUTOMATION_240, checkedOf, ELECTROMAGNETIC_330, ELECTROMAGNETIC_330_TWO_SWINGS, MILITARY_240, STATES, viewOf, viewsOf } from '../test/checkedLanesFixtures';
@@ -162,12 +163,12 @@ describe('the words of a row of a build of one copy', () => {
     it('names each inserter that misses swings on the lane of the row, where the cause says which', () => {
         const row = { ...STATES.short.row, state: { kind: 'short', copies: [{ copy: 1, missed: 12, swings: 130 }] } } as CheckedLaneRow;
         const takers = [
-            { inserter_id: 3, items: [{ item: 'copper-plate', missed: 9, swings: 65 }, { item: 'iron-gear-wheel', missed: 7, swings: 65 }] },
-            { inserter_id: 5, items: [{ item: 'copper-plate', missed: 3, swings: 65 }] },
+            { inserter_id: 3, items: [{ item: fixtureItem('copper-plate'), missed: 9, swings: 65 }, { item: fixtureItem('iron-gear-wheel'), missed: 7, swings: 65 }] },
+            { inserter_id: 5, items: [{ item: fixtureItem('copper-plate'), missed: 3, swings: 65 }] },
         ];
-        expect(stateSentence(row, { named, takers, item: 'copper-plate' })).toBe('Inserter 3 into machine 2 misses 9 of 65 swings. Inserter 5 into machine 3 misses 3 of 65 swings.');
+        expect(stateSentence(row, { named, takers, item: fixtureItem('copper-plate') })).toBe('Inserter 3 into machine 2 misses 9 of 65 swings. Inserter 5 into machine 3 misses 3 of 65 swings.');
         // the figures of the cause do not add up to the row's: only the row's count
-        expect(stateSentence(row, { named, takers, item: 'iron-gear-wheel' })).toBe('12 of 130 swings missed.');
+        expect(stateSentence(row, { named, takers, item: fixtureItem('iron-gear-wheel') })).toBe('12 of 130 swings missed.');
         expect(stateSentence(row, none)).toBe('12 of 130 swings missed.');
     });
 

@@ -1,7 +1,10 @@
 {
   "schema": 1,
   "target": {
-    "item": "utility-science-pack",
+    "item": {
+      "name": "utility-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "items_per_second": 480,
     "copies": 3.5,
@@ -20,7 +23,10 @@
         "belt": "belt:1",
         "lane": 1,
         "listed": true,
-        "item": "processing-unit",
+        "item": {
+          "name": "processing-unit",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -46,7 +52,10 @@
         "belt": "belt:1",
         "lane": 2,
         "listed": true,
-        "item": "flying-robot-frame",
+        "item": {
+          "name": "flying-robot-frame",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -72,7 +81,10 @@
         "belt": "belt:2",
         "lane": 1,
         "listed": true,
-        "item": "flying-robot-frame",
+        "item": {
+          "name": "flying-robot-frame",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -98,7 +110,10 @@
         "belt": "belt:2",
         "lane": 2,
         "listed": true,
-        "item": "processing-unit",
+        "item": {
+          "name": "processing-unit",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -124,7 +139,10 @@
         "belt": "belt:3",
         "lane": 1,
         "listed": true,
-        "item": "utility-science-pack",
+        "item": {
+          "name": "utility-science-pack",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -150,7 +168,7 @@
         "belt": "belt:3",
         "lane": 2,
         "listed": true,
-        "item": "",
+        "item": null,
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -176,7 +194,10 @@
         "belt": "belt:4",
         "lane": 1,
         "listed": true,
-        "item": "utility-science-pack",
+        "item": {
+          "name": "utility-science-pack",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -202,7 +223,7 @@
         "belt": "belt:4",
         "lane": 2,
         "listed": true,
-        "item": "",
+        "item": null,
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -228,7 +249,10 @@
         "belt": "belt:5",
         "lane": 1,
         "listed": true,
-        "item": "coal",
+        "item": {
+          "name": "coal",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -254,7 +278,10 @@
         "belt": "belt:5",
         "lane": 2,
         "listed": true,
-        "item": "coal",
+        "item": {
+          "name": "coal",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -289,19 +316,28 @@
         "ticks_per_bonus": 19.99751999010028,
         "inputs": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "per_craft": 3,
             "per_second": 9.001116142857141,
             "per_tick": 0.15001860238095235
           },
           {
-            "item": "processing-unit",
+            "item": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 6.000744095238094,
             "per_tick": 0.10001240158730157
           },
           {
-            "item": "flying-robot-frame",
+            "item": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 3.000372047619047,
             "per_tick": 0.050006200793650785
@@ -316,7 +352,10 @@
       "yield": {
         "results": [
           {
-            "item": "utility-science-pack",
+            "item": {
+              "name": "utility-science-pack",
+              "quality": "normal"
+            },
             "amount": 3,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -341,17 +380,26 @@
         "overload_multiplier": 5,
         "limits": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "limit": 15,
             "kind": "ingredient"
           },
           {
-            "item": "processing-unit",
+            "item": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
             "limit": 10,
             "kind": "ingredient"
           },
           {
-            "item": "flying-robot-frame",
+            "item": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
             "limit": 5,
             "kind": "ingredient"
           }
@@ -361,7 +409,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "utility-science-pack",
+            "item": {
+              "name": "utility-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 15,
             "held_limit": 15,
@@ -407,19 +458,28 @@
         "ticks_per_bonus": 19.99751999010028,
         "inputs": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "per_craft": 3,
             "per_second": 9.001116142857141,
             "per_tick": 0.15001860238095235
           },
           {
-            "item": "processing-unit",
+            "item": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 6.000744095238094,
             "per_tick": 0.10001240158730157
           },
           {
-            "item": "flying-robot-frame",
+            "item": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 3.000372047619047,
             "per_tick": 0.050006200793650785
@@ -434,7 +494,10 @@
       "yield": {
         "results": [
           {
-            "item": "utility-science-pack",
+            "item": {
+              "name": "utility-science-pack",
+              "quality": "normal"
+            },
             "amount": 3,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -459,17 +522,26 @@
         "overload_multiplier": 5,
         "limits": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "limit": 15,
             "kind": "ingredient"
           },
           {
-            "item": "processing-unit",
+            "item": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
             "limit": 10,
             "kind": "ingredient"
           },
           {
-            "item": "flying-robot-frame",
+            "item": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
             "limit": 5,
             "kind": "ingredient"
           }
@@ -479,7 +551,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "utility-science-pack",
+            "item": {
+              "name": "utility-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 15,
             "held_limit": 15,
@@ -525,7 +600,10 @@
         "ticks_per_bonus": 13.516896120150186,
         "inputs": [
           {
-            "item": "plastic-bar",
+            "item": {
+              "name": "plastic-bar",
+              "quality": "normal"
+            },
             "per_craft": 5,
             "per_second": 66.58333333333333,
             "per_tick": 1.1097222222222223
@@ -540,7 +618,10 @@
       "yield": {
         "results": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -565,7 +646,10 @@
         "overload_multiplier": 17,
         "limits": [
           {
-            "item": "plastic-bar",
+            "item": {
+              "name": "plastic-bar",
+              "quality": "normal"
+            },
             "limit": 85,
             "kind": "ingredient"
           }
@@ -575,7 +659,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 17,
             "held_limit": 17,
@@ -621,7 +708,10 @@
         "ticks_per_bonus": 13.516896120150186,
         "inputs": [
           {
-            "item": "plastic-bar",
+            "item": {
+              "name": "plastic-bar",
+              "quality": "normal"
+            },
             "per_craft": 5,
             "per_second": 66.58333333333333,
             "per_tick": 1.1097222222222223
@@ -636,7 +726,10 @@
       "yield": {
         "results": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -661,7 +754,10 @@
         "overload_multiplier": 17,
         "limits": [
           {
-            "item": "plastic-bar",
+            "item": {
+              "name": "plastic-bar",
+              "quality": "normal"
+            },
             "limit": 85,
             "kind": "ingredient"
           }
@@ -671,7 +767,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 17,
             "held_limit": 17,
@@ -717,19 +816,28 @@
         "ticks_per_bonus": 19.99751999010028,
         "inputs": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "per_craft": 3,
             "per_second": 9.001116142857141,
             "per_tick": 0.15001860238095235
           },
           {
-            "item": "processing-unit",
+            "item": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 6.000744095238094,
             "per_tick": 0.10001240158730157
           },
           {
-            "item": "flying-robot-frame",
+            "item": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 3.000372047619047,
             "per_tick": 0.050006200793650785
@@ -744,7 +852,10 @@
       "yield": {
         "results": [
           {
-            "item": "utility-science-pack",
+            "item": {
+              "name": "utility-science-pack",
+              "quality": "normal"
+            },
             "amount": 3,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -769,17 +880,26 @@
         "overload_multiplier": 5,
         "limits": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "limit": 15,
             "kind": "ingredient"
           },
           {
-            "item": "processing-unit",
+            "item": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
             "limit": 10,
             "kind": "ingredient"
           },
           {
-            "item": "flying-robot-frame",
+            "item": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
             "limit": 5,
             "kind": "ingredient"
           }
@@ -789,7 +909,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "utility-science-pack",
+            "item": {
+              "name": "utility-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 15,
             "held_limit": 15,
@@ -835,19 +958,28 @@
         "ticks_per_bonus": 19.99751999010028,
         "inputs": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "per_craft": 3,
             "per_second": 9.001116142857141,
             "per_tick": 0.15001860238095235
           },
           {
-            "item": "processing-unit",
+            "item": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 6.000744095238094,
             "per_tick": 0.10001240158730157
           },
           {
-            "item": "flying-robot-frame",
+            "item": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 3.000372047619047,
             "per_tick": 0.050006200793650785
@@ -862,7 +994,10 @@
       "yield": {
         "results": [
           {
-            "item": "utility-science-pack",
+            "item": {
+              "name": "utility-science-pack",
+              "quality": "normal"
+            },
             "amount": 3,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -887,17 +1022,26 @@
         "overload_multiplier": 5,
         "limits": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "limit": 15,
             "kind": "ingredient"
           },
           {
-            "item": "processing-unit",
+            "item": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
             "limit": 10,
             "kind": "ingredient"
           },
           {
-            "item": "flying-robot-frame",
+            "item": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
             "limit": 5,
             "kind": "ingredient"
           }
@@ -907,7 +1051,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "utility-science-pack",
+            "item": {
+              "name": "utility-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 15,
             "held_limit": 15,
@@ -953,7 +1100,10 @@
         "ticks_per_bonus": 1.5319148936170213,
         "inputs": [
           {
-            "item": "coal",
+            "item": {
+              "name": "coal",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 117.5,
             "per_tick": 1.9583333333333333
@@ -968,7 +1118,10 @@
       "yield": {
         "results": [
           {
-            "item": "plastic-bar",
+            "item": {
+              "name": "plastic-bar",
+              "quality": "normal"
+            },
             "amount": 2,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -993,7 +1146,10 @@
         "overload_multiplier": 100,
         "limits": [
           {
-            "item": "coal",
+            "item": {
+              "name": "coal",
+              "quality": "normal"
+            },
             "limit": 100,
             "kind": "ingredient"
           }
@@ -1003,7 +1159,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "plastic-bar",
+            "item": {
+              "name": "plastic-bar",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 200,
             "held_limit": 100,
@@ -1049,19 +1208,28 @@
         "ticks_per_bonus": 19.99751999010028,
         "inputs": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "per_craft": 3,
             "per_second": 9.001116142857141,
             "per_tick": 0.15001860238095235
           },
           {
-            "item": "processing-unit",
+            "item": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 6.000744095238094,
             "per_tick": 0.10001240158730157
           },
           {
-            "item": "flying-robot-frame",
+            "item": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 3.000372047619047,
             "per_tick": 0.050006200793650785
@@ -1076,7 +1244,10 @@
       "yield": {
         "results": [
           {
-            "item": "utility-science-pack",
+            "item": {
+              "name": "utility-science-pack",
+              "quality": "normal"
+            },
             "amount": 3,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -1101,17 +1272,26 @@
         "overload_multiplier": 5,
         "limits": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "limit": 15,
             "kind": "ingredient"
           },
           {
-            "item": "processing-unit",
+            "item": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
             "limit": 10,
             "kind": "ingredient"
           },
           {
-            "item": "flying-robot-frame",
+            "item": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
             "limit": 5,
             "kind": "ingredient"
           }
@@ -1121,7 +1301,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "utility-science-pack",
+            "item": {
+              "name": "utility-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 15,
             "held_limit": 15,
@@ -1167,19 +1350,28 @@
         "ticks_per_bonus": 19.99751999010028,
         "inputs": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "per_craft": 3,
             "per_second": 9.001116142857141,
             "per_tick": 0.15001860238095235
           },
           {
-            "item": "processing-unit",
+            "item": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 6.000744095238094,
             "per_tick": 0.10001240158730157
           },
           {
-            "item": "flying-robot-frame",
+            "item": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 3.000372047619047,
             "per_tick": 0.050006200793650785
@@ -1194,7 +1386,10 @@
       "yield": {
         "results": [
           {
-            "item": "utility-science-pack",
+            "item": {
+              "name": "utility-science-pack",
+              "quality": "normal"
+            },
             "amount": 3,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -1219,17 +1414,26 @@
         "overload_multiplier": 5,
         "limits": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "limit": 15,
             "kind": "ingredient"
           },
           {
-            "item": "processing-unit",
+            "item": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
             "limit": 10,
             "kind": "ingredient"
           },
           {
-            "item": "flying-robot-frame",
+            "item": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
             "limit": 5,
             "kind": "ingredient"
           }
@@ -1239,7 +1443,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "utility-science-pack",
+            "item": {
+              "name": "utility-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 15,
             "held_limit": 15,
@@ -1285,7 +1492,10 @@
         "ticks_per_bonus": 13.516896120150186,
         "inputs": [
           {
-            "item": "plastic-bar",
+            "item": {
+              "name": "plastic-bar",
+              "quality": "normal"
+            },
             "per_craft": 5,
             "per_second": 66.58333333333333,
             "per_tick": 1.1097222222222223
@@ -1300,7 +1510,10 @@
       "yield": {
         "results": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -1325,7 +1538,10 @@
         "overload_multiplier": 17,
         "limits": [
           {
-            "item": "plastic-bar",
+            "item": {
+              "name": "plastic-bar",
+              "quality": "normal"
+            },
             "limit": 85,
             "kind": "ingredient"
           }
@@ -1335,7 +1551,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 17,
             "held_limit": 17,
@@ -1381,7 +1600,10 @@
         "ticks_per_bonus": 13.516896120150186,
         "inputs": [
           {
-            "item": "plastic-bar",
+            "item": {
+              "name": "plastic-bar",
+              "quality": "normal"
+            },
             "per_craft": 5,
             "per_second": 66.58333333333333,
             "per_tick": 1.1097222222222223
@@ -1396,7 +1618,10 @@
       "yield": {
         "results": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -1421,7 +1646,10 @@
         "overload_multiplier": 17,
         "limits": [
           {
-            "item": "plastic-bar",
+            "item": {
+              "name": "plastic-bar",
+              "quality": "normal"
+            },
             "limit": 85,
             "kind": "ingredient"
           }
@@ -1431,7 +1659,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 17,
             "held_limit": 17,
@@ -1477,19 +1708,28 @@
         "ticks_per_bonus": 19.99751999010028,
         "inputs": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "per_craft": 3,
             "per_second": 9.001116142857141,
             "per_tick": 0.15001860238095235
           },
           {
-            "item": "processing-unit",
+            "item": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 6.000744095238094,
             "per_tick": 0.10001240158730157
           },
           {
-            "item": "flying-robot-frame",
+            "item": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 3.000372047619047,
             "per_tick": 0.050006200793650785
@@ -1504,7 +1744,10 @@
       "yield": {
         "results": [
           {
-            "item": "utility-science-pack",
+            "item": {
+              "name": "utility-science-pack",
+              "quality": "normal"
+            },
             "amount": 3,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -1529,17 +1772,26 @@
         "overload_multiplier": 5,
         "limits": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "limit": 15,
             "kind": "ingredient"
           },
           {
-            "item": "processing-unit",
+            "item": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
             "limit": 10,
             "kind": "ingredient"
           },
           {
-            "item": "flying-robot-frame",
+            "item": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
             "limit": 5,
             "kind": "ingredient"
           }
@@ -1549,7 +1801,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "utility-science-pack",
+            "item": {
+              "name": "utility-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 15,
             "held_limit": 15,
@@ -1595,19 +1850,28 @@
         "ticks_per_bonus": 19.99751999010028,
         "inputs": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "per_craft": 3,
             "per_second": 9.001116142857141,
             "per_tick": 0.15001860238095235
           },
           {
-            "item": "processing-unit",
+            "item": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 6.000744095238094,
             "per_tick": 0.10001240158730157
           },
           {
-            "item": "flying-robot-frame",
+            "item": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 3.000372047619047,
             "per_tick": 0.050006200793650785
@@ -1622,7 +1886,10 @@
       "yield": {
         "results": [
           {
-            "item": "utility-science-pack",
+            "item": {
+              "name": "utility-science-pack",
+              "quality": "normal"
+            },
             "amount": 3,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -1647,17 +1914,26 @@
         "overload_multiplier": 5,
         "limits": [
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "limit": 15,
             "kind": "ingredient"
           },
           {
-            "item": "processing-unit",
+            "item": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
             "limit": 10,
             "kind": "ingredient"
           },
           {
-            "item": "flying-robot-frame",
+            "item": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
             "limit": 5,
             "kind": "ingredient"
           }
@@ -1667,7 +1943,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "utility-science-pack",
+            "item": {
+              "name": "utility-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 15,
             "held_limit": 15,
@@ -1698,11 +1977,14 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/processing-unit",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "processing-unit",
+      "item": {
+        "name": "processing-unit",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:1",
       "from_lanes": [
@@ -1716,8 +1998,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "processing-unit",
-          "flying-robot-frame"
+          {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
+          {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1756,11 +2044,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:1/flying-robot-frame",
+      "key": "inserter:1/2",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "flying-robot-frame",
+      "item": {
+        "name": "flying-robot-frame",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:2",
       "to": "machine:1",
       "from_lanes": [
@@ -1774,8 +2065,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "processing-unit",
-          "flying-robot-frame"
+          {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
+          {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1814,11 +2111,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:2/processing-unit",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "processing-unit",
+      "item": {
+        "name": "processing-unit",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:2",
       "to": "machine:2",
       "from_lanes": [
@@ -1832,8 +2132,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "processing-unit",
-          "flying-robot-frame"
+          {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
+          {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1872,11 +2178,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:2/flying-robot-frame",
+      "key": "inserter:2/2",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "flying-robot-frame",
+      "item": {
+        "name": "flying-robot-frame",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:1",
       "to": "machine:2",
       "from_lanes": [
@@ -1890,8 +2199,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "processing-unit",
-          "flying-robot-frame"
+          {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
+          {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1930,11 +2245,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:3/utility-science-pack",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "utility-science-pack",
+      "item": {
+        "name": "utility-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "to": "belt:3/lane:1",
       "from_lanes": [],
@@ -1946,7 +2264,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "utility-science-pack"
+          {
+            "name": "utility-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1985,11 +2306,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:4/utility-science-pack",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "utility-science-pack",
+      "item": {
+        "name": "utility-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "to": "belt:4/lane:1",
       "from_lanes": [],
@@ -2001,7 +2325,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "utility-science-pack"
+          {
+            "name": "utility-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2040,11 +2367,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:5/low-density-structure",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "low-density-structure",
+      "item": {
+        "name": "low-density-structure",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "to": "machine:1",
       "from_lanes": [],
@@ -2056,7 +2386,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "low-density-structure"
+          {
+            "name": "low-density-structure",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2095,11 +2428,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:6/low-density-structure",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "low-density-structure",
+      "item": {
+        "name": "low-density-structure",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "to": "machine:2",
       "from_lanes": [],
@@ -2111,7 +2447,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "low-density-structure"
+          {
+            "name": "low-density-structure",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2150,11 +2489,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:7/low-density-structure",
+      "key": "inserter:7/1",
       "via": "inserter",
       "entity": "inserter:7",
       "group": "inserter:7",
-      "item": "low-density-structure",
+      "item": {
+        "name": "low-density-structure",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "to": "machine:5",
       "from_lanes": [],
@@ -2166,7 +2508,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "low-density-structure"
+          {
+            "name": "low-density-structure",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2205,11 +2550,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:8/low-density-structure",
+      "key": "inserter:8/1",
       "via": "inserter",
       "entity": "inserter:8",
       "group": "inserter:8",
-      "item": "low-density-structure",
+      "item": {
+        "name": "low-density-structure",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "to": "machine:6",
       "from_lanes": [],
@@ -2221,7 +2569,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "low-density-structure"
+          {
+            "name": "low-density-structure",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2260,11 +2611,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:9/utility-science-pack",
+      "key": "inserter:9/1",
       "via": "inserter",
       "entity": "inserter:9",
       "group": "inserter:9",
-      "item": "utility-science-pack",
+      "item": {
+        "name": "utility-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:5",
       "to": "belt:3/lane:1",
       "from_lanes": [],
@@ -2276,7 +2630,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "utility-science-pack"
+          {
+            "name": "utility-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2315,11 +2672,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:10/plastic-bar",
+      "key": "inserter:10/1",
       "via": "inserter",
       "entity": "inserter:10",
       "group": "inserter:10",
-      "item": "plastic-bar",
+      "item": {
+        "name": "plastic-bar",
+        "quality": "normal"
+      },
       "from": "machine:7",
       "to": "machine:3",
       "from_lanes": [],
@@ -2331,7 +2691,10 @@
         "nominal": 15,
         "research": 16,
         "items": [
-          "plastic-bar"
+          {
+            "name": "plastic-bar",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2370,11 +2733,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:11/coal",
+      "key": "inserter:11/1",
       "via": "inserter",
       "entity": "inserter:11",
       "group": "inserter:11",
-      "item": "coal",
+      "item": {
+        "name": "coal",
+        "quality": "normal"
+      },
       "from": "belt:5/lane:1",
       "to": "machine:7",
       "from_lanes": [
@@ -2389,7 +2755,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "coal"
+          {
+            "name": "coal",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2428,11 +2797,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:12/plastic-bar",
+      "key": "inserter:12/1",
       "via": "inserter",
       "entity": "inserter:12",
       "group": "inserter:12",
-      "item": "plastic-bar",
+      "item": {
+        "name": "plastic-bar",
+        "quality": "normal"
+      },
       "from": "machine:7",
       "to": "machine:4",
       "from_lanes": [],
@@ -2444,7 +2816,10 @@
         "nominal": 15,
         "research": 16,
         "items": [
-          "plastic-bar"
+          {
+            "name": "plastic-bar",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2483,11 +2858,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:13/utility-science-pack",
+      "key": "inserter:13/1",
       "via": "inserter",
       "entity": "inserter:13",
       "group": "inserter:13",
-      "item": "utility-science-pack",
+      "item": {
+        "name": "utility-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:6",
       "to": "belt:4/lane:1",
       "from_lanes": [],
@@ -2499,7 +2877,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "utility-science-pack"
+          {
+            "name": "utility-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2538,11 +2919,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:14/processing-unit",
+      "key": "inserter:14/1",
       "via": "inserter",
       "entity": "inserter:14",
       "group": "inserter:14",
-      "item": "processing-unit",
+      "item": {
+        "name": "processing-unit",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:5",
       "from_lanes": [
@@ -2556,8 +2940,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "processing-unit",
-          "flying-robot-frame"
+          {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
+          {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2596,11 +2986,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:14/flying-robot-frame",
+      "key": "inserter:14/2",
       "via": "inserter",
       "entity": "inserter:14",
       "group": "inserter:14",
-      "item": "flying-robot-frame",
+      "item": {
+        "name": "flying-robot-frame",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:2",
       "to": "machine:5",
       "from_lanes": [
@@ -2614,8 +3007,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "processing-unit",
-          "flying-robot-frame"
+          {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
+          {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2654,11 +3053,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:15/processing-unit",
+      "key": "inserter:15/1",
       "via": "inserter",
       "entity": "inserter:15",
       "group": "inserter:15",
-      "item": "processing-unit",
+      "item": {
+        "name": "processing-unit",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:2",
       "to": "machine:6",
       "from_lanes": [
@@ -2672,8 +3074,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "processing-unit",
-          "flying-robot-frame"
+          {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
+          {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2712,11 +3120,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:15/flying-robot-frame",
+      "key": "inserter:15/2",
       "via": "inserter",
       "entity": "inserter:15",
       "group": "inserter:15",
-      "item": "flying-robot-frame",
+      "item": {
+        "name": "flying-robot-frame",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:1",
       "to": "machine:6",
       "from_lanes": [
@@ -2730,8 +3141,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "processing-unit",
-          "flying-robot-frame"
+          {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
+          {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2770,11 +3187,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:16/processing-unit",
+      "key": "inserter:16/1",
       "via": "inserter",
       "entity": "inserter:16",
       "group": "inserter:16",
-      "item": "processing-unit",
+      "item": {
+        "name": "processing-unit",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:8",
       "from_lanes": [
@@ -2788,8 +3208,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "processing-unit",
-          "flying-robot-frame"
+          {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
+          {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2828,11 +3254,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:16/flying-robot-frame",
+      "key": "inserter:16/2",
       "via": "inserter",
       "entity": "inserter:16",
       "group": "inserter:16",
-      "item": "flying-robot-frame",
+      "item": {
+        "name": "flying-robot-frame",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:2",
       "to": "machine:8",
       "from_lanes": [
@@ -2846,8 +3275,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "processing-unit",
-          "flying-robot-frame"
+          {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
+          {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2886,11 +3321,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:17/processing-unit",
+      "key": "inserter:17/1",
       "via": "inserter",
       "entity": "inserter:17",
       "group": "inserter:17",
-      "item": "processing-unit",
+      "item": {
+        "name": "processing-unit",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:2",
       "to": "machine:9",
       "from_lanes": [
@@ -2904,8 +3342,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "processing-unit",
-          "flying-robot-frame"
+          {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
+          {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2944,11 +3388,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:17/flying-robot-frame",
+      "key": "inserter:17/2",
       "via": "inserter",
       "entity": "inserter:17",
       "group": "inserter:17",
-      "item": "flying-robot-frame",
+      "item": {
+        "name": "flying-robot-frame",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:1",
       "to": "machine:9",
       "from_lanes": [
@@ -2962,8 +3409,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "processing-unit",
-          "flying-robot-frame"
+          {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
+          {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3002,11 +3455,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:18/utility-science-pack",
+      "key": "inserter:18/1",
       "via": "inserter",
       "entity": "inserter:18",
       "group": "inserter:18",
-      "item": "utility-science-pack",
+      "item": {
+        "name": "utility-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:8",
       "to": "belt:3/lane:1",
       "from_lanes": [],
@@ -3018,7 +3474,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "utility-science-pack"
+          {
+            "name": "utility-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3057,11 +3516,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:19/plastic-bar",
+      "key": "inserter:19/1",
       "via": "inserter",
       "entity": "inserter:19",
       "group": "inserter:19",
-      "item": "plastic-bar",
+      "item": {
+        "name": "plastic-bar",
+        "quality": "normal"
+      },
       "from": "machine:7",
       "to": "machine:10",
       "from_lanes": [],
@@ -3073,7 +3535,10 @@
         "nominal": 15,
         "research": 16,
         "items": [
-          "plastic-bar"
+          {
+            "name": "plastic-bar",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3112,11 +3577,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:20/plastic-bar",
+      "key": "inserter:20/1",
       "via": "inserter",
       "entity": "inserter:20",
       "group": "inserter:20",
-      "item": "plastic-bar",
+      "item": {
+        "name": "plastic-bar",
+        "quality": "normal"
+      },
       "from": "machine:7",
       "to": "machine:11",
       "from_lanes": [],
@@ -3128,7 +3596,10 @@
         "nominal": 15,
         "research": 16,
         "items": [
-          "plastic-bar"
+          {
+            "name": "plastic-bar",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3167,11 +3638,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:21/utility-science-pack",
+      "key": "inserter:21/1",
       "via": "inserter",
       "entity": "inserter:21",
       "group": "inserter:21",
-      "item": "utility-science-pack",
+      "item": {
+        "name": "utility-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:9",
       "to": "belt:4/lane:1",
       "from_lanes": [],
@@ -3183,7 +3657,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "utility-science-pack"
+          {
+            "name": "utility-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3222,11 +3699,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:22/low-density-structure",
+      "key": "inserter:22/1",
       "via": "inserter",
       "entity": "inserter:22",
       "group": "inserter:22",
-      "item": "low-density-structure",
+      "item": {
+        "name": "low-density-structure",
+        "quality": "normal"
+      },
       "from": "machine:10",
       "to": "machine:8",
       "from_lanes": [],
@@ -3238,7 +3718,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "low-density-structure"
+          {
+            "name": "low-density-structure",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3277,11 +3760,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:23/low-density-structure",
+      "key": "inserter:23/1",
       "via": "inserter",
       "entity": "inserter:23",
       "group": "inserter:23",
-      "item": "low-density-structure",
+      "item": {
+        "name": "low-density-structure",
+        "quality": "normal"
+      },
       "from": "machine:11",
       "to": "machine:9",
       "from_lanes": [],
@@ -3293,7 +3779,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "low-density-structure"
+          {
+            "name": "low-density-structure",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3332,11 +3821,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:24/utility-science-pack",
+      "key": "inserter:24/1",
       "via": "inserter",
       "entity": "inserter:24",
       "group": "inserter:24",
-      "item": "utility-science-pack",
+      "item": {
+        "name": "utility-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:12",
       "to": "belt:3/lane:1",
       "from_lanes": [],
@@ -3348,7 +3840,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "utility-science-pack"
+          {
+            "name": "utility-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3387,11 +3882,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:25/low-density-structure",
+      "key": "inserter:25/1",
       "via": "inserter",
       "entity": "inserter:25",
       "group": "inserter:25",
-      "item": "low-density-structure",
+      "item": {
+        "name": "low-density-structure",
+        "quality": "normal"
+      },
       "from": "machine:10",
       "to": "machine:12",
       "from_lanes": [],
@@ -3403,7 +3901,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "low-density-structure"
+          {
+            "name": "low-density-structure",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3442,11 +3943,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:26/low-density-structure",
+      "key": "inserter:26/1",
       "via": "inserter",
       "entity": "inserter:26",
       "group": "inserter:26",
-      "item": "low-density-structure",
+      "item": {
+        "name": "low-density-structure",
+        "quality": "normal"
+      },
       "from": "machine:11",
       "to": "machine:13",
       "from_lanes": [],
@@ -3458,7 +3962,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "low-density-structure"
+          {
+            "name": "low-density-structure",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3497,11 +4004,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:27/utility-science-pack",
+      "key": "inserter:27/1",
       "via": "inserter",
       "entity": "inserter:27",
       "group": "inserter:27",
-      "item": "utility-science-pack",
+      "item": {
+        "name": "utility-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:13",
       "to": "belt:4/lane:1",
       "from_lanes": [],
@@ -3513,7 +4023,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "utility-science-pack"
+          {
+            "name": "utility-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3552,11 +4065,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:28/processing-unit",
+      "key": "inserter:28/1",
       "via": "inserter",
       "entity": "inserter:28",
       "group": "inserter:28",
-      "item": "processing-unit",
+      "item": {
+        "name": "processing-unit",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:12",
       "from_lanes": [
@@ -3570,8 +4086,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "processing-unit",
-          "flying-robot-frame"
+          {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
+          {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3610,11 +4132,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:28/flying-robot-frame",
+      "key": "inserter:28/2",
       "via": "inserter",
       "entity": "inserter:28",
       "group": "inserter:28",
-      "item": "flying-robot-frame",
+      "item": {
+        "name": "flying-robot-frame",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:2",
       "to": "machine:12",
       "from_lanes": [
@@ -3628,8 +4153,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "processing-unit",
-          "flying-robot-frame"
+          {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
+          {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3668,11 +4199,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:29/processing-unit",
+      "key": "inserter:29/1",
       "via": "inserter",
       "entity": "inserter:29",
       "group": "inserter:29",
-      "item": "processing-unit",
+      "item": {
+        "name": "processing-unit",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:2",
       "to": "machine:13",
       "from_lanes": [
@@ -3686,8 +4220,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "processing-unit",
-          "flying-robot-frame"
+          {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
+          {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3726,11 +4266,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:29/flying-robot-frame",
+      "key": "inserter:29/2",
       "via": "inserter",
       "entity": "inserter:29",
       "group": "inserter:29",
-      "item": "flying-robot-frame",
+      "item": {
+        "name": "flying-robot-frame",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:1",
       "to": "machine:13",
       "from_lanes": [
@@ -3744,8 +4287,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "processing-unit",
-          "flying-robot-frame"
+          {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
+          {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -3789,14 +4338,20 @@
       "group": "inserter:1",
       "edges": [
         {
-          "edge": "inserter:1/processing-unit",
-          "item": "processing-unit",
+          "edge": "inserter:1/1",
+          "item": {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:1/flying-robot-frame",
-          "item": "flying-robot-frame",
+          "edge": "inserter:1/2",
+          "item": {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -3806,14 +4361,20 @@
       "group": "inserter:2",
       "edges": [
         {
-          "edge": "inserter:2/processing-unit",
-          "item": "processing-unit",
+          "edge": "inserter:2/1",
+          "item": {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:2/flying-robot-frame",
-          "item": "flying-robot-frame",
+          "edge": "inserter:2/2",
+          "item": {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -3823,8 +4384,11 @@
       "group": "inserter:3",
       "edges": [
         {
-          "edge": "inserter:3/utility-science-pack",
-          "item": "utility-science-pack",
+          "edge": "inserter:3/1",
+          "item": {
+            "name": "utility-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -3834,8 +4398,11 @@
       "group": "inserter:4",
       "edges": [
         {
-          "edge": "inserter:4/utility-science-pack",
-          "item": "utility-science-pack",
+          "edge": "inserter:4/1",
+          "item": {
+            "name": "utility-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -3845,8 +4412,11 @@
       "group": "inserter:5",
       "edges": [
         {
-          "edge": "inserter:5/low-density-structure",
-          "item": "low-density-structure",
+          "edge": "inserter:5/1",
+          "item": {
+            "name": "low-density-structure",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -3856,8 +4426,11 @@
       "group": "inserter:6",
       "edges": [
         {
-          "edge": "inserter:6/low-density-structure",
-          "item": "low-density-structure",
+          "edge": "inserter:6/1",
+          "item": {
+            "name": "low-density-structure",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -3867,8 +4440,11 @@
       "group": "inserter:7",
       "edges": [
         {
-          "edge": "inserter:7/low-density-structure",
-          "item": "low-density-structure",
+          "edge": "inserter:7/1",
+          "item": {
+            "name": "low-density-structure",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -3878,8 +4454,11 @@
       "group": "inserter:8",
       "edges": [
         {
-          "edge": "inserter:8/low-density-structure",
-          "item": "low-density-structure",
+          "edge": "inserter:8/1",
+          "item": {
+            "name": "low-density-structure",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -3889,8 +4468,11 @@
       "group": "inserter:9",
       "edges": [
         {
-          "edge": "inserter:9/utility-science-pack",
-          "item": "utility-science-pack",
+          "edge": "inserter:9/1",
+          "item": {
+            "name": "utility-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -3900,8 +4482,11 @@
       "group": "inserter:10",
       "edges": [
         {
-          "edge": "inserter:10/plastic-bar",
-          "item": "plastic-bar",
+          "edge": "inserter:10/1",
+          "item": {
+            "name": "plastic-bar",
+            "quality": "normal"
+          },
           "hand": 15,
           "floor_cycle": 8
         }
@@ -3911,8 +4496,11 @@
       "group": "inserter:11",
       "edges": [
         {
-          "edge": "inserter:11/coal",
-          "item": "coal",
+          "edge": "inserter:11/1",
+          "item": {
+            "name": "coal",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -3922,8 +4510,11 @@
       "group": "inserter:12",
       "edges": [
         {
-          "edge": "inserter:12/plastic-bar",
-          "item": "plastic-bar",
+          "edge": "inserter:12/1",
+          "item": {
+            "name": "plastic-bar",
+            "quality": "normal"
+          },
           "hand": 15,
           "floor_cycle": 8
         }
@@ -3933,8 +4524,11 @@
       "group": "inserter:13",
       "edges": [
         {
-          "edge": "inserter:13/utility-science-pack",
-          "item": "utility-science-pack",
+          "edge": "inserter:13/1",
+          "item": {
+            "name": "utility-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -3944,14 +4538,20 @@
       "group": "inserter:14",
       "edges": [
         {
-          "edge": "inserter:14/processing-unit",
-          "item": "processing-unit",
+          "edge": "inserter:14/1",
+          "item": {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:14/flying-robot-frame",
-          "item": "flying-robot-frame",
+          "edge": "inserter:14/2",
+          "item": {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -3961,14 +4561,20 @@
       "group": "inserter:15",
       "edges": [
         {
-          "edge": "inserter:15/processing-unit",
-          "item": "processing-unit",
+          "edge": "inserter:15/1",
+          "item": {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:15/flying-robot-frame",
-          "item": "flying-robot-frame",
+          "edge": "inserter:15/2",
+          "item": {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -3978,14 +4584,20 @@
       "group": "inserter:16",
       "edges": [
         {
-          "edge": "inserter:16/processing-unit",
-          "item": "processing-unit",
+          "edge": "inserter:16/1",
+          "item": {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:16/flying-robot-frame",
-          "item": "flying-robot-frame",
+          "edge": "inserter:16/2",
+          "item": {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -3995,14 +4607,20 @@
       "group": "inserter:17",
       "edges": [
         {
-          "edge": "inserter:17/processing-unit",
-          "item": "processing-unit",
+          "edge": "inserter:17/1",
+          "item": {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:17/flying-robot-frame",
-          "item": "flying-robot-frame",
+          "edge": "inserter:17/2",
+          "item": {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -4012,8 +4630,11 @@
       "group": "inserter:18",
       "edges": [
         {
-          "edge": "inserter:18/utility-science-pack",
-          "item": "utility-science-pack",
+          "edge": "inserter:18/1",
+          "item": {
+            "name": "utility-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -4023,8 +4644,11 @@
       "group": "inserter:19",
       "edges": [
         {
-          "edge": "inserter:19/plastic-bar",
-          "item": "plastic-bar",
+          "edge": "inserter:19/1",
+          "item": {
+            "name": "plastic-bar",
+            "quality": "normal"
+          },
           "hand": 15,
           "floor_cycle": 8
         }
@@ -4034,8 +4658,11 @@
       "group": "inserter:20",
       "edges": [
         {
-          "edge": "inserter:20/plastic-bar",
-          "item": "plastic-bar",
+          "edge": "inserter:20/1",
+          "item": {
+            "name": "plastic-bar",
+            "quality": "normal"
+          },
           "hand": 15,
           "floor_cycle": 8
         }
@@ -4045,8 +4672,11 @@
       "group": "inserter:21",
       "edges": [
         {
-          "edge": "inserter:21/utility-science-pack",
-          "item": "utility-science-pack",
+          "edge": "inserter:21/1",
+          "item": {
+            "name": "utility-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -4056,8 +4686,11 @@
       "group": "inserter:22",
       "edges": [
         {
-          "edge": "inserter:22/low-density-structure",
-          "item": "low-density-structure",
+          "edge": "inserter:22/1",
+          "item": {
+            "name": "low-density-structure",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -4067,8 +4700,11 @@
       "group": "inserter:23",
       "edges": [
         {
-          "edge": "inserter:23/low-density-structure",
-          "item": "low-density-structure",
+          "edge": "inserter:23/1",
+          "item": {
+            "name": "low-density-structure",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -4078,8 +4714,11 @@
       "group": "inserter:24",
       "edges": [
         {
-          "edge": "inserter:24/utility-science-pack",
-          "item": "utility-science-pack",
+          "edge": "inserter:24/1",
+          "item": {
+            "name": "utility-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -4089,8 +4728,11 @@
       "group": "inserter:25",
       "edges": [
         {
-          "edge": "inserter:25/low-density-structure",
-          "item": "low-density-structure",
+          "edge": "inserter:25/1",
+          "item": {
+            "name": "low-density-structure",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -4100,8 +4742,11 @@
       "group": "inserter:26",
       "edges": [
         {
-          "edge": "inserter:26/low-density-structure",
-          "item": "low-density-structure",
+          "edge": "inserter:26/1",
+          "item": {
+            "name": "low-density-structure",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -4111,8 +4756,11 @@
       "group": "inserter:27",
       "edges": [
         {
-          "edge": "inserter:27/utility-science-pack",
-          "item": "utility-science-pack",
+          "edge": "inserter:27/1",
+          "item": {
+            "name": "utility-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -4122,14 +4770,20 @@
       "group": "inserter:28",
       "edges": [
         {
-          "edge": "inserter:28/processing-unit",
-          "item": "processing-unit",
+          "edge": "inserter:28/1",
+          "item": {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:28/flying-robot-frame",
-          "item": "flying-robot-frame",
+          "edge": "inserter:28/2",
+          "item": {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -4139,14 +4793,20 @@
       "group": "inserter:29",
       "edges": [
         {
-          "edge": "inserter:29/processing-unit",
-          "item": "processing-unit",
+          "edge": "inserter:29/1",
+          "item": {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:29/flying-robot-frame",
-          "item": "flying-robot-frame",
+          "edge": "inserter:29/2",
+          "item": {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }

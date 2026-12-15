@@ -124,8 +124,8 @@ describe("the cut of a group whose shared belt is also filled from outside the g
     beforeAll(async () => {
         build = await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
     });
-    const lanesOf = (config: Config, belt: number) => (config.belts.find(it => it.id === belt)!.lanes as { ingredient?: string; consumption_per_second?: number }[])
-        .map(it => [it.ingredient, it.consumption_per_second]);
+    const lanesOf = (config: Config, belt: number) => config.belts.find(it => it.id === belt)!.lanes
+        .map(it => [it.ingredient, "consumption_per_second" in it ? it.consumption_per_second : undefined]);
     /** The build with one more arm, a copy of inserter 16 with another id and source */
     const withArm = (config: Config, id: number, source: number): Config => ({ ...config,
         inserters: [...config.inserters, { ...config.inserters.find(it => it.id === 16)!, id, source: { type: "machine", id: source } }] });
@@ -133,7 +133,7 @@ describe("the cut of a group whose shared belt is also filled from outside the g
     it("keeps whole an export of the anchor on the shared belt, and shares out the export the groups alone fill", () => {
         // lane 2 of belt 2 exports 5 iron plates a second, which the anchor drops (inserter 25)
         const mixed = withArm({ ...build, belts: build.belts.map(belt => belt.id !== 2 ? belt
-            : { ...belt, lanes: [belt.lanes[0], { ...belt.lanes[1], ingredient: "iron-plate", consumption_per_second: 5 }] as typeof belt.lanes }) }, 25, 1);
+            : { ...belt, lanes: [belt.lanes[0], { ...belt.lanes[1], ingredient: { name: "iron-plate", quality: "normal" }, consumption_per_second: 5 }] as typeof belt.lanes }) }, 25, 1);
         const orbit = firstOrbitOf(buildRegionsOf(mixed));
         expect(orbit?.anchor.slice(0, 2)).toEqual(["machine:1", "belt:2/lane:2"]);
         expect(orbit?.shared_lanes).toEqual(["belt:2/lane:1"]);
@@ -141,7 +141,7 @@ describe("the cut of a group whose shared belt is also filled from outside the g
         expect(cut.kind).toBe("cut");
         if (cut.kind !== "cut") return;
         expect(cut.kept_inserters).toContain("inserter:25");
-        expect(lanesOf(cut.config, 2)).toEqual([["electronic-circuit", 20], ["iron-plate", 5]]);
+        expect(lanesOf(cut.config, 2)).toEqual([[{ name: "electronic-circuit", quality: "normal" }, 20], [{ name: "iron-plate", quality: "normal" }, 5]]);
         expect(() => assertFeasible(cut.config)).not.toThrow();
     });
 

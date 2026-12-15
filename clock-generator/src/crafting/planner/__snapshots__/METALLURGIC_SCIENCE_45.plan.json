@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "METALLURGIC_SCIENCE_45",
   "target": {
-    "item": "metallurgic-science-pack",
+    "item": {
+      "name": "metallurgic-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 45,
@@ -11,19 +14,19 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "belt:1/lane:1#tungsten-ore",
+      "vertex": "belt:1/lane:1#5",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:1/lane:2#tungsten-ore",
+      "vertex": "belt:1/lane:2#5",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:2/lane:1#coal",
+      "vertex": "belt:2/lane:1#2",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:2/lane:2#coal",
+      "vertex": "belt:2/lane:2#2",
       "kind": "nothing-drops-on"
     }
   ],
@@ -37,14 +40,14 @@
         "machine:3"
       ],
       "edges": [
-        "inserter:1/carbon",
-        "inserter:2/tungsten-carbide",
-        "inserter:3/metallurgic-science-pack",
-        "inserter:4/tungsten-ore",
-        "inserter:5/tungsten-ore",
-        "inserter:6/coal",
-        "inserter:7/tungsten-ore",
-        "inserter:8/tungsten-plate"
+        "inserter:1/1",
+        "inserter:2/1",
+        "inserter:3/1",
+        "inserter:4/1",
+        "inserter:5/1",
+        "inserter:6/1",
+        "inserter:7/1",
+        "inserter:8/1"
       ],
       "window_cycles": [
         {"swings":4,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":256,"denominator":3},"cycles":5,"window_cycle_ticks":426.6666666666667,"kept":true},

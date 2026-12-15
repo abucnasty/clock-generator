@@ -1,6 +1,7 @@
 import path from "path";
 import {readCommittedJson} from "../../../committed-data.cjs";
 import type {TrimmedHand} from "./recording";
+import { sameItem, type ItemRef } from "../../../../src/data/item-ref";
 
 /**
  * The side-drop cells: one inserter kind, quality and hand that drops from the side onto an empty moving lane of one belt
@@ -139,16 +140,16 @@ export interface SideDropLookup {
  * stack size. A fixture lookup only: a config with no recorded cell is not refused or changed for it.
  */
 export function sideDropLookup(
-    config: {belts?: {id: number; type?: string; lanes: {ingredient: string; stack_size: number}[]}[]},
+    config: {belts?: {id: number; type?: string; lanes: {ingredient: ItemRef | null; stack_size: number}[]}[]},
     inserter: {prototype?: string; quality?: string; stack_size?: number; sink: {type: string; id: number; drop?: {lane?: number}}},
-    item: string, item_stack_size: number, research_hand: (prototype: string) => number,
+    item: ItemRef, item_stack_size: number, research_hand: (prototype: string) => number,
 ): SideDropLookup | null {
     const belt = inserter.sink.type === "belt" ? config.belts?.find(it => it.id === inserter.sink.id) : undefined;
     if (belt === undefined) return null;
     const kind = inserter.prototype ?? "stack-inserter", quality = inserter.quality ?? "legendary";
     const nominal = inserter.stack_size ?? research_hand(kind);
     const named = inserter.sink.drop?.lane;
-    const carried = belt.lanes.findIndex(lane => lane.ingredient === item);
+    const carried = belt.lanes.findIndex(lane => sameItem(lane.ingredient, item));
     const largest = belt.lanes.reduce((best, lane, index) => lane.stack_size > belt.lanes[best]!.stack_size ? index : best, 0);
     const lane = named !== undefined ? named - 1 : carried >= 0 ? carried : largest;
     const key = sideDropKey({kind, quality, hand: nominal, belt: belt.type ?? "turbo-transport-belt", stack: belt.lanes[lane]!.stack_size});

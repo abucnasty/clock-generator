@@ -1,6 +1,6 @@
 import { copiesText } from './numberText';
 import type { Config } from 'clock-generator/browser';
-import { beltLaneFactsOf, type LaneEnd, type LaneRole, type LaneSharing } from 'clock-generator/light';
+import { beltLaneFactsOf, type ItemRef, type LaneEnd, type LaneRole, type LaneSharing } from 'clock-generator/light';
 import type { LaneRoleOfLane } from '../worker/types';
 
 /**
@@ -10,7 +10,7 @@ import type { LaneRoleOfLane } from '../worker/types';
  */
 export function laneRolesKeyOf(config: Pick<Config, 'belts' | 'machines' | 'chests' | 'drills' | 'inserters'>): string {
     return JSON.stringify([
-        config.belts.map(belt => [belt.id, (belt.lanes as readonly { ingredient: string }[]).map(lane => lane.ingredient)]),
+        config.belts.map(belt => [belt.id, belt.lanes.map(lane => lane.ingredient)]),
         config.machines, config.chests ?? null, config.drills ?? null,
         config.inserters.map(inserter => [inserter.source.type, inserter.source.id, inserter.sink.type, inserter.sink.id, inserter.filters ?? null, inserter.filter_mode ?? null]),
     ]);
@@ -68,7 +68,7 @@ export function formLaneFactsOf(config: Pick<Config, 'belts' | 'overrides'>, rol
  * only what the draft states is shown
  */
 export function draftLaneFactsOf(draft: { id: number; type: Config['belts'][number]['type']; flow_direction?: Config['belts'][number]['flow_direction'];
-    lanes: readonly { ingredient: string }[] }, saved: readonly { id: number; lanes: readonly { ingredient: string }[] }[],
+    lanes: readonly { ingredient: ItemRef | null }[] }, saved: readonly { id: number; lanes: readonly { ingredient: ItemRef | null }[] }[],
     roles: readonly LaneRoleOfLane[] | null, overrides: Config['overrides']): FormLaneFacts | null {
     const before = saved.find(belt => belt.id === draft.id);
     const sameItems = before !== undefined && JSON.stringify(before.lanes.map(lane => lane.ingredient)) === JSON.stringify(draft.lanes.map(lane => lane.ingredient));

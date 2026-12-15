@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "PROCESSING_UNIT_15_CHEST_FED",
   "target": {
-    "item": "processing-unit",
+    "item": {
+      "name": "processing-unit",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 15,
@@ -19,15 +22,15 @@
       "key": "chest:1",
       "kind": "container",
       "ports": [
-        "chest:1#advanced-circuit",
-        "chest:1#electronic-circuit"
+        "chest:1#1",
+        "chest:1#2"
       ]
     },
     {
       "key": "chest:2",
       "kind": "container",
       "ports": [
-        "chest:2#processing-unit"
+        "chest:2#3"
       ]
     },
     {
@@ -38,14 +41,17 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/electronic-circuit",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "electronic-circuit",
-      "from": "chest:1#electronic-circuit",
+      "item": {
+        "name": "electronic-circuit",
+        "quality": "normal"
+      },
+      "from": "chest:1#2",
       "from_ports": [
-        "chest:1#electronic-circuit"
+        "chest:1#2"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -58,14 +64,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:1/advanced-circuit",
+      "key": "inserter:1/2",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "advanced-circuit",
-      "from": "chest:1#advanced-circuit",
+      "item": {
+        "name": "advanced-circuit",
+        "quality": "normal"
+      },
+      "from": "chest:1#1",
       "from_ports": [
-        "chest:1#advanced-circuit"
+        "chest:1#1"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -78,16 +87,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:2/processing-unit",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "processing-unit",
+      "item": {
+        "name": "processing-unit",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
       ],
-      "to": "chest:2#processing-unit",
+      "to": "chest:2#3",
       "lands_in": "storage",
       "hand": 16,
       "floor_cycle": 8,
@@ -100,10 +112,10 @@
   ],
   "components": [],
   "order": [
-    "chest:1#advanced-circuit",
-    "chest:1#electronic-circuit",
+    "chest:1#1",
+    "chest:1#2",
     "machine:1",
-    "chest:2#processing-unit",
+    "chest:2#3",
     "sink"
   ],
   "shared": {
@@ -112,6 +124,6 @@
     "lanes": []
   },
   "terminal": [
-    "inserter:2/processing-unit"
+    "inserter:2/1"
   ]
 }

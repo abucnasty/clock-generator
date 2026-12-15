@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import type { Config, ConfigValidation } from 'clock-generator/browser';
 import { describe, expect, it } from 'vitest';
 import type { ValidationState } from '../hooks/useSimulationWorker';
@@ -25,7 +26,7 @@ import { pendingStartupStep, startupFailureText, startupTimeoutText, type Startu
 /** A build as the page holds it: a target, a machine, and two inserters */
 function form(): ConfigFormData {
     let config = createDefaultConfig();
-    config = edits.updateSetpoint(config, 'item', 'logistic-science-pack');
+    config = edits.updateSetpoint(config, 'item', fixtureItem('logistic-science-pack'));
     config = edits.updateSetpoint(config, 'items_per_second', 240);
     config = edits.updateMachine(config, 0, 'recipe', 'logistic-science-pack');
     return edits.addInserter(edits.addInserter(config));
@@ -134,7 +135,7 @@ describe('checkKeyOf', () => {
         const cases: [string, Edit][] = [
             ['the LCM override', withOverrides({ lcm: 2 })],
             ['the forced output swings', withOverrides({ terminal_swing_count: 3 })],
-            ['the ingredients left out of the LCM', withOverrides({ ignored_lcm_ingredients: ['iron-plate'] })],
+            ['the ingredients left out of the LCM', withOverrides({ ignored_lcm_ingredients: [{ name: "iron-plate", quality: "normal" }] })],
             ['a machine recipe', (c) => edits.updateMachine(c, 0, 'recipe', 'automation-science-pack')],
             ['the target rate', (c) => edits.updateSetpoint(c, 'items_per_second', 200)],
             ['an inserter enable rule', (c) => edits.updateInserter(c, 0, { overrides: { enable_control: { mode: 'ALWAYS' } } })],

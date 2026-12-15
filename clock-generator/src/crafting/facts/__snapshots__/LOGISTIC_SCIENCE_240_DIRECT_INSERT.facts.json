@@ -1,7 +1,10 @@
 {
   "schema": 1,
   "target": {
-    "item": "logistic-science-pack",
+    "item": {
+      "name": "logistic-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "items_per_second": 240,
     "copies": 6,
@@ -20,7 +23,10 @@
         "belt": "belt:1",
         "lane": 1,
         "listed": true,
-        "item": "logistic-science-pack",
+        "item": {
+          "name": "logistic-science-pack",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -46,7 +52,7 @@
         "belt": "belt:1",
         "lane": 2,
         "listed": true,
-        "item": "",
+        "item": null,
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -72,7 +78,10 @@
         "belt": "belt:2",
         "lane": 1,
         "listed": true,
-        "item": "logistic-science-pack",
+        "item": {
+          "name": "logistic-science-pack",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -98,7 +107,7 @@
         "belt": "belt:2",
         "lane": 2,
         "listed": true,
-        "item": "",
+        "item": null,
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -124,7 +133,10 @@
         "belt": "belt:3",
         "lane": 1,
         "listed": true,
-        "item": "inserter",
+        "item": {
+          "name": "inserter",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -150,7 +162,7 @@
         "belt": "belt:3",
         "lane": 2,
         "listed": true,
-        "item": "",
+        "item": null,
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -176,7 +188,7 @@
         "belt": "belt:4",
         "lane": 1,
         "listed": true,
-        "item": "",
+        "item": null,
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -202,7 +214,10 @@
         "belt": "belt:4",
         "lane": 2,
         "listed": true,
-        "item": "inserter",
+        "item": {
+          "name": "inserter",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -245,7 +260,10 @@
       "yield": {
         "results": [
           {
-            "item": "iron-plate",
+            "item": {
+              "name": "iron-plate",
+              "quality": "normal"
+            },
             "amount": 2,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -274,7 +292,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "iron-plate",
+            "item": {
+              "name": "iron-plate",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 100,
             "held_limit": 100,
@@ -320,13 +341,19 @@
         "ticks_per_bonus": 5.713577185368877,
         "inputs": [
           {
-            "item": "inserter",
+            "item": {
+              "name": "inserter",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.501302083333336,
             "per_tick": 0.1750217013888889
           },
           {
-            "item": "transport-belt",
+            "item": {
+              "name": "transport-belt",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.501302083333336,
             "per_tick": 0.1750217013888889
@@ -341,7 +368,10 @@
       "yield": {
         "results": [
           {
-            "item": "logistic-science-pack",
+            "item": {
+              "name": "logistic-science-pack",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -366,12 +396,18 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "inserter",
+            "item": {
+              "name": "inserter",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           },
           {
-            "item": "transport-belt",
+            "item": {
+              "name": "transport-belt",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -381,7 +417,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "logistic-science-pack",
+            "item": {
+              "name": "logistic-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 14,
             "held_limit": 14,
@@ -427,13 +466,19 @@
         "ticks_per_bonus": 0.08032128514056225,
         "inputs": [
           {
-            "item": "iron-plate",
+            "item": {
+              "name": "iron-plate",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 373.5,
             "per_tick": 6.225
           },
           {
-            "item": "iron-gear-wheel",
+            "item": {
+              "name": "iron-gear-wheel",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 373.5,
             "per_tick": 6.225
@@ -448,7 +493,10 @@
       "yield": {
         "results": [
           {
-            "item": "transport-belt",
+            "item": {
+              "name": "transport-belt",
+              "quality": "normal"
+            },
             "amount": 2,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -473,12 +521,18 @@
         "overload_multiplier": 100,
         "limits": [
           {
-            "item": "iron-plate",
+            "item": {
+              "name": "iron-plate",
+              "quality": "normal"
+            },
             "limit": 100,
             "kind": "ingredient"
           },
           {
-            "item": "iron-gear-wheel",
+            "item": {
+              "name": "iron-gear-wheel",
+              "quality": "normal"
+            },
             "limit": 100,
             "kind": "ingredient"
           }
@@ -488,7 +542,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "transport-belt",
+            "item": {
+              "name": "transport-belt",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 200,
             "held_limit": 100,
@@ -542,7 +599,10 @@
       "yield": {
         "results": [
           {
-            "item": "iron-gear-wheel",
+            "item": {
+              "name": "iron-gear-wheel",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -571,7 +631,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "iron-gear-wheel",
+            "item": {
+              "name": "iron-gear-wheel",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 100,
             "held_limit": 100,
@@ -617,13 +680,19 @@
         "ticks_per_bonus": 5.713577185368877,
         "inputs": [
           {
-            "item": "inserter",
+            "item": {
+              "name": "inserter",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.501302083333336,
             "per_tick": 0.1750217013888889
           },
           {
-            "item": "transport-belt",
+            "item": {
+              "name": "transport-belt",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.501302083333336,
             "per_tick": 0.1750217013888889
@@ -638,7 +707,10 @@
       "yield": {
         "results": [
           {
-            "item": "logistic-science-pack",
+            "item": {
+              "name": "logistic-science-pack",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -663,12 +735,18 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "inserter",
+            "item": {
+              "name": "inserter",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           },
           {
-            "item": "transport-belt",
+            "item": {
+              "name": "transport-belt",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -678,7 +756,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "logistic-science-pack",
+            "item": {
+              "name": "logistic-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 14,
             "held_limit": 14,
@@ -709,11 +790,14 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/logistic-science-pack",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "logistic-science-pack",
+      "item": {
+        "name": "logistic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "to": "belt:1/lane:1",
       "from_lanes": [],
@@ -725,7 +809,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "logistic-science-pack"
+          {
+            "name": "logistic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -764,11 +851,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:2/inserter",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "inserter",
+      "item": {
+        "name": "inserter",
+        "quality": "normal"
+      },
       "from": "belt:3/lane:1",
       "to": "machine:2",
       "from_lanes": [
@@ -782,7 +872,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "inserter"
+          {
+            "name": "inserter",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -821,11 +914,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:3/iron-plate",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "iron-plate",
+      "item": {
+        "name": "iron-plate",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "to": "machine:3",
       "from_lanes": [],
@@ -837,7 +933,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "iron-plate"
+          {
+            "name": "iron-plate",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -876,11 +975,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:4/transport-belt",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "transport-belt",
+      "item": {
+        "name": "transport-belt",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "to": "machine:2",
       "from_lanes": [],
@@ -892,7 +994,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "transport-belt"
+          {
+            "name": "transport-belt",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -931,11 +1036,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:5/iron-gear-wheel",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "iron-gear-wheel",
+      "item": {
+        "name": "iron-gear-wheel",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "to": "machine:3",
       "from_lanes": [],
@@ -947,7 +1055,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "iron-gear-wheel"
+          {
+            "name": "iron-gear-wheel",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -986,11 +1097,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:6/transport-belt",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "transport-belt",
+      "item": {
+        "name": "transport-belt",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "to": "machine:5",
       "from_lanes": [],
@@ -1002,7 +1116,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "transport-belt"
+          {
+            "name": "transport-belt",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1041,11 +1158,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:7/logistic-science-pack",
+      "key": "inserter:7/1",
       "via": "inserter",
       "entity": "inserter:7",
       "group": "inserter:7",
-      "item": "logistic-science-pack",
+      "item": {
+        "name": "logistic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:5",
       "to": "belt:2/lane:1",
       "from_lanes": [],
@@ -1057,7 +1177,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "logistic-science-pack"
+          {
+            "name": "logistic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1096,11 +1219,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:8/inserter",
+      "key": "inserter:8/1",
       "via": "inserter",
       "entity": "inserter:8",
       "group": "inserter:8",
-      "item": "inserter",
+      "item": {
+        "name": "inserter",
+        "quality": "normal"
+      },
       "from": "belt:4/lane:2",
       "to": "machine:5",
       "from_lanes": [
@@ -1114,7 +1240,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "inserter"
+          {
+            "name": "inserter",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1158,8 +1287,11 @@
       "group": "inserter:1",
       "edges": [
         {
-          "edge": "inserter:1/logistic-science-pack",
-          "item": "logistic-science-pack",
+          "edge": "inserter:1/1",
+          "item": {
+            "name": "logistic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1169,8 +1301,11 @@
       "group": "inserter:2",
       "edges": [
         {
-          "edge": "inserter:2/inserter",
-          "item": "inserter",
+          "edge": "inserter:2/1",
+          "item": {
+            "name": "inserter",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1180,8 +1315,11 @@
       "group": "inserter:3",
       "edges": [
         {
-          "edge": "inserter:3/iron-plate",
-          "item": "iron-plate",
+          "edge": "inserter:3/1",
+          "item": {
+            "name": "iron-plate",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1191,8 +1329,11 @@
       "group": "inserter:4",
       "edges": [
         {
-          "edge": "inserter:4/transport-belt",
-          "item": "transport-belt",
+          "edge": "inserter:4/1",
+          "item": {
+            "name": "transport-belt",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1202,8 +1343,11 @@
       "group": "inserter:5",
       "edges": [
         {
-          "edge": "inserter:5/iron-gear-wheel",
-          "item": "iron-gear-wheel",
+          "edge": "inserter:5/1",
+          "item": {
+            "name": "iron-gear-wheel",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1213,8 +1357,11 @@
       "group": "inserter:6",
       "edges": [
         {
-          "edge": "inserter:6/transport-belt",
-          "item": "transport-belt",
+          "edge": "inserter:6/1",
+          "item": {
+            "name": "transport-belt",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1224,8 +1371,11 @@
       "group": "inserter:7",
       "edges": [
         {
-          "edge": "inserter:7/logistic-science-pack",
-          "item": "logistic-science-pack",
+          "edge": "inserter:7/1",
+          "item": {
+            "name": "logistic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1235,8 +1385,11 @@
       "group": "inserter:8",
       "edges": [
         {
-          "edge": "inserter:8/inserter",
-          "item": "inserter",
+          "edge": "inserter:8/1",
+          "item": {
+            "name": "inserter",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }

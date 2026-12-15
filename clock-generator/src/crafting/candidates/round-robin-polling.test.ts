@@ -318,7 +318,7 @@ describe("takers of one machine that it cannot serve together", () => {
             overrides: { ...sample.overrides, terminal_swing_count: 1, lcm: 1 },
             machines: sample.machines.filter(it => it.id !== 4),
             chests: [...sample.chests!.filter(it => ![3, 4].includes(it.id)),
-                { type: "infinity-chest", id: 5, item_filter: [{ item_name: "electronic-circuit", request_count: 100 }] }],
+                { type: "infinity-chest", id: 5, item_filter: [{ item_name: { name: "electronic-circuit", quality: "normal" }, request_count: 100 }] }],
             belts: sample.belts!.filter(it => ![2, 3].includes(it.id)),
             inserters: [...sample.inserters.filter(it => ![1, 2, 9, 10].includes(it.id!)).map(it =>
                 it.id === 4 ? { ...it, sink: { type: "chest", id: 1 } } : it.id === 3 ? { ...it, sink: { type: "chest", id: 2 } } : it),
@@ -333,7 +333,7 @@ describe("takers of one machine that it cannot serve together", () => {
         const plant = entity_registry.getEntityByIdOrThrow(EntityId.forMachine(3)) as Machine;
         // at a window of 10 ticks the plant holds what it made in the 30 before (8.77, under its block of 9) and makes 2.92 more:
         // 11.69, against two hands of 16
-        expect(outputAtWindow(plant, "supercapacitor", 30, 10)).toBeCloseTo(11.6875, 3);
+        expect(outputAtWindow(plant, { name: "supercapacitor", quality: "normal" }, 30, 10)).toBeCloseTo(11.6875, 3);
         for (const feeder_offset of [16, 1]) {
             const windows = roundRobinPollingWindows(entity_registry, swing_counts, recipe_lcm, duration.ticks,
                 { surplus_guard: false, feeder_offset, share_windows: false });
@@ -354,11 +354,11 @@ describe("takers of one machine that it cannot serve together", () => {
         const plant = registry.getEntityByIdOrThrow(EntityId.forMachine(3)) as Machine;
         const [into_1, into_2] = [7, 6].map(id => registry.getEntityByIdOrThrow(EntityId.forInserter(id)) as Inserter);
         // 11.69 supercapacitors at a window of 10 ticks a slot of 40, against two hands of 16: turns 20 ticks apart
-        expect(turnOffsets(plant, "supercapacitor", [[into_1], [into_2]], 40, 10)).toEqual([0, 20]);
+        expect(turnOffsets(plant, { name: "supercapacitor", quality: "normal" }, [[into_1], [into_2]], 40, 10)).toEqual([0, 20]);
         // one machine filled by both is one turn: nothing to take turns with
-        expect(turnOffsets(plant, "supercapacitor", [[into_1, into_2]], 40, 10)).toBeNull();
+        expect(turnOffsets(plant, { name: "supercapacitor", quality: "normal" }, [[into_1, into_2]], 40, 10)).toBeNull();
         // turns 20 ticks apart would meet windows of 21 ticks
-        expect(turnOffsets(plant, "supercapacitor", [[into_1], [into_2]], 40, 21)).toBeNull();
+        expect(turnOffsets(plant, { name: "supercapacitor", quality: "normal" }, [[into_1], [into_2]], 40, 21)).toBeNull();
     });
 
     it("gives each science plant room when its turn opens: what it made since its hand out started is under its block less one pack", () => {
@@ -404,10 +404,10 @@ describe("the takers of a machine into machines of other recipes", () => {
         const [into_1, into_2] = [3, 4].map(id => registry.getEntityByIdOrThrow(EntityId.forInserter(id)) as Inserter);
         const lines: string[] = [];
         // the battery plants' two hands of 16 every 27 ticks: 1.19 plates a tick
-        const offsets = turnOffsets(foundry, "iron-plate", [[into_1], [into_2]], 54, 18, { per_tick: 32 / 27, log: line => lines.push(line) });
+        const offsets = turnOffsets(foundry, { name: "iron-plate", quality: "normal" }, [[into_1], [into_2]], 54, 18, { per_tick: 32 / 27, log: line => lines.push(line) });
         // 93.52 plates against two hands of 16: together, as without the report
         expect(offsets).toBeNull();
-        expect(turnOffsets(foundry, "iron-plate", [[into_1], [into_2]], 54, 18)).toBeNull();
+        expect(turnOffsets(foundry, { name: "iron-plate", quality: "normal" }, [[into_1], [into_2]], 54, 18)).toBeNull();
         expect(lines).toEqual(["Turns at machine:3 (iron-plate, 2 turns, an enable window of 18 ticks every 54): 32 against 93.52 it can give, together; "
             + "29.52 with the 1.19 a tick the takers into other recipes take, in turns (the decision would flip; reported only)"]);
     });

@@ -1,6 +1,5 @@
-import { canonicalRate, Option, outputLineFallbackFact } from 'clock-generator/light';
+import { canonicalRate, isItemRef, ItemSet, Option, outputLineFallbackFact } from 'clock-generator/light';
 import { FLUIDS } from '../utils/fluids';
-import { refOfKey } from '../utils/itemBridge';
 import { missingDataSections, type InternalError } from '../utils/internalError';
 /**
  * Web Worker for running clock-generator simulation.
@@ -13,12 +12,12 @@ import { missingDataSections, type InternalError } from '../utils/internalError'
 import type { z } from 'zod';
 import type { SetpointReason } from 'clock-generator/light';
 import type { ClockAlternativeRun, ClockInsight, Config, ConfirmationCutEvent, FactorioData, FluidModelError, LogMessage, Logger, MachineToName, NotMadeClock, SearchRangeEdge } from 'clock-generator/browser';
-import { parseFormConfig } from './formConfig';
+import { parseFormConfig, withFormItemQualities } from './formConfig';
 import { laneRolesAnswer } from './laneRoles';
 import { laneTakersOf } from '../utils/laneTakers';
 import { installFactsOf } from './installFacts';
 import { createReadyGate } from './requestGate';
-import { NO_NAMES, hiddenRecipeIds, nameQualifiedItemsInText, type GameNames } from '../utils/gameNames';
+import { NO_NAMES, hiddenRecipeIds, nameIdsInText, type GameNames } from '../utils/gameNames';
 import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, FuelViewData, RecipeInfo, ShiftOptionsView, ShiftRangeEdge, TaskRequest, WorkerRequest, WorkerResponse } from './types';
 import { REFUSED_CONFIG_ERRORS } from './types';
 import { openCoreJob, preflightOf, type CoreJob } from './coreSession';
@@ -53,7 +52,7 @@ function postResponse(response: WorkerResponse): void {
     ctx.postMessage(response);
 }
 
-const screenText = (text: string) => nameQualifiedItemsInText(gameNames, text);
+const screenText = (text: string) => nameIdsInText(gameNames, text);
 const screenNote = (text: string | null) => text === null ? null : screenText(text);
 
 function insightView(insight: ClockInsight): ClockInsight {
@@ -186,7 +185,7 @@ function toRunView(run: ClockAlternativeRun | null, config: Config): ClockAltern
                 machineOfInserter: Object.fromEntries(config.inserters.flatMap((inserter, index) =>
                     inserter.sink.type === 'machine' ? [[inserter.id ?? index + 1, inserter.sink.id]] : [])),
                 kickStarts: result.machine_facts.flatMap(({ entity_id, facts }) => {
-                    const outputs = new Set(facts.outputs?.map(output => output.item_name)
+                    const outputs = new ItemSet(facts.outputs?.map(output => output.item_name)
                         ?? clockGenerator.FactorioDataService.findRecipeOrThrow(facts.recipe).results.map(output => output.name));
                     return facts.inputs.filter(input => outputs.has(input.item_name))
                         .map(input => ({ machineId: entity_id, item: input.item_name,
@@ -351,7 +350,7 @@ function internalErrorOf(error: unknown): InternalError {
  * The form keeps the name it was given, so only what goes to the engine is read this way.
  */
 function engineBuildOf(config: Config): Config {
-    return canonicalRate(clockGenerator.readRecipeSetpointAsItem(config)) as Config;
+    return canonicalRate(config);
 }
 
 /** Planning and Check share the strict schema; editable persisted drafts do not bypass spatial constraints. */
@@ -451,7 +450,7 @@ function lookups(): FactorioLookups {
             const raw = data.findRecipe(name);
             if (raw === null) continue;
             const variants = new Map<typeof clockGenerator.ITEM_QUALITIES[number], RecipeInfo>();
-            const itemNames = (parts: typeof raw.ingredients) => Array.isArray(parts)
+            const itemNames = (parts: ReturnType<ClockGenerator["recipeWithItemQuality"]>["ingredients"]) => Array.isArray(parts)
                 ? parts.filter(part => part.type !== 'fluid').map(part => part.name) : [];
             for (const quality of clockGenerator.ITEM_QUALITIES) {
                 try {
@@ -550,8 +549,9 @@ function savedConfig(config: unknown): EngineAnswers['saved-config'] {
     // the format is of the saved text; the form state loaded has none
     const { format: _format, ...form } = config as Record<string, unknown>;
     void _format;
-    const result = parseFormConfig(clockGenerator.ConfigSchema, form);
-    return result.success ? { problem: null, form: canonicalRate(withSetpointItemOf(form)) } : { problem: result.error.message, form };
+    const editable = withoutDestroyedFluidSetpoint(form);
+    const result = parseFormConfig(clockGenerator.ConfigSchema, editable);
+    return result.success ? { problem: null, form: canonicalRate(withFormItemQualities(editable)) } : { problem: result.error.message, form };
 }
 
 /**
@@ -561,29 +561,22 @@ function savedConfig(config: unknown): EngineAnswers['saved-config'] {
 function configFile(config: unknown): EngineAnswers['config-file'] {
     const refused = clockGenerator.configFormatProblem(config);
     if (refused !== null) throw new Error(REFUSED_CONFIG_ERRORS[refused]);
-    const result = parseFormConfig(clockGenerator.ConfigSchema, config);
+    const result = parseFormConfig(clockGenerator.ConfigSchema, withoutDestroyedFluidSetpoint(config));
     if (!result.success) {
         throw new clockGenerator.ConfigValidationError(result.error);
     }
-    return withSetpointItemOf(result.data);
+    return result.data;
 }
 
-/**
- * A setpoint as the site's item picker holds it: one that names a recipe (as the recipe picker saved it) opens as the
- * output its machines make. Any other name that is neither an item nor a fluid (a recipe no machine makes, a name typed
- * once, an unknown item at a quality) opens with no item, for the field to ask for one. Drafts, files and share links all
- * open through here. A fluid counted as destroyed opens empty too.
- */
-function withSetpointItemOf<T>(config: T): T {
-    const read = clockGenerator.readRecipeSetpointAsItem(config) as T;
-    const setpoint = (read as { setpoint?: { item?: unknown } }).setpoint;
-    const name = setpoint?.item;
-    if (typeof name !== 'string' || name === '') return read;
-    const base = refOfKey(name)?.name ?? name;
-    // an item destroyed is never a fluid, as switching Counts says
-    const destroyed = (setpoint as { counts?: unknown }).counts === 'destroyed';
-    if ((FLUIDS.has(base) && !destroyed) || clockGenerator.FactorioDataService.getAllItemNames().includes(base)) return read;
-    return { ...read, setpoint: { ...setpoint, item: '' } };
+/** Match the editor's Counts switch when reopening a draft that counts a fluid as destroyed. */
+function withoutDestroyedFluidSetpoint(config: unknown): unknown {
+    if (!config || typeof config !== 'object' || !('setpoint' in config)) return config;
+    const { setpoint } = config;
+    if (!setpoint || typeof setpoint !== 'object' || !('counts' in setpoint) || setpoint.counts !== 'destroyed' || !('item' in setpoint)) return config;
+    const item = withFormItemQualities(setpoint.item, true);
+    return isItemRef(item) && item.quality === 'normal' && FLUIDS.has(item.name)
+        ? { ...config, setpoint: { ...setpoint, item: null } }
+        : config;
 }
 
 /** The inserters a note on lanes is about, each once, in order; none where the lanes cannot be read, as the note then says nothing */

@@ -1,9 +1,11 @@
 import type { Config } from "../../src/config";
 import { configForSimulator } from "../../src/crafting/plan/core-config";
+import type { ItemQuantity } from "../../src/crafting/plan/unclocked-run";
+import { ItemMap, type ItemRef } from "../../src/data/item-ref";
 import { askPartsOfConfig, type PartHand, type PartMachine, type PartStep } from "./core-part";
 
 interface MachineStock extends PartMachine {
-    blocked: boolean; crafts: number; started: number; total_crafted: number; inventory: Record<string, number>; self_ingredients: Record<string, number>;
+    blocked: boolean; crafts: number; started: number; total_crafted: number; inventory: ItemQuantity[]; self_ingredients: ItemQuantity[];
 }
 
 /** Schedule writes, ticks and reads in the original fixture order. Each result reads the corresponding answer after run(). */
@@ -24,10 +26,17 @@ export class PartScenario {
             return this.answers[i] as T;
         };
     }
-    machine(machine: string, stock: string[] = []) { return this.read<MachineStock>({machine: {machine, stock}}); }
+    machine(machine: string, stock: ItemRef[] = []) {
+        const read = this.read<MachineStock>({ machine: { machine, stock } });
+        return () => {
+            const { inventory, self_ingredients, ...data } = read();
+            return { ...data, inventory: new ItemMap(inventory.map(({ item, quantity }) => [item, quantity])),
+                self_ingredients: new ItemMap(self_ingredients.map(({ item, quantity }) => [item, quantity])) };
+        };
+    }
     hand(inserter: string) { return this.read<Required<PartHand>>({hand: {inserter, phase: true}}); }
-    quantity(container: string, item: string) { return this.read<number>({container: {container, item}}); }
-    slots(container: string) { return this.read<[string | null, number][]>({slots: {container}}); }
-    room(container: string, item: string) { return this.read<{room: number | "unbounded"; full: boolean}>({container_room: {container, item}}); }
+    quantity(container: string, item: ItemRef) { return this.read<number>({container: {container, item}}); }
+    slots(container: string) { return this.read<[ItemRef | null, number][]>({slots: {container}}); }
+    room(container: string, item: ItemRef) { return this.read<{room: number | "unbounded"; full: boolean}>({container_room: {container, item}}); }
     run() { this.answers = askPartsOfConfig(configForSimulator(this.config), this.steps).answers; }
 }

@@ -215,16 +215,16 @@ describe('where the swings a clock moved can go', () => {
 });
 
 it('names the qualified item in a details table and its accessible title', async () => {
-    const key = 'iron-plate/uncommon';
-    const table = { columns: ['Item'], rows: [[key]] };
+    const label = 'Uncommon iron plate';
+    const table = { columns: ['Item'], rows: [[label]] };
     const insight: ClockInsight = {
-        id: 'lanes-exactly-full', scope: 'clock', title: `Lane carries ${key}`,
+        id: 'lanes-exactly-full', scope: 'clock', title: `Lane carries ${label}`,
         what: '', why: '', explanation: '', table,
     };
     const { user } = show(<InsightsPanel insights={[insight]} />, { names: names({ 'iron-plate': 'Iron plate' }) });
     await user.click(screen.getByRole('button', { name: 'Details' }));
     const details = screen.getByRole('table', { name: 'Lane carries Uncommon iron plate table' });
     expect(within(details).getByRole('cell', { name: 'Uncommon iron plate' })).toBeDefined();
-    expect(insight.title).toBe('Lane carries iron-plate/uncommon');
-    expect(table.rows).toEqual([[key]]);
+    expect(insight.title).toBe('Lane carries Uncommon iron plate');
+    expect(table.rows).toEqual([[label]]);
 });

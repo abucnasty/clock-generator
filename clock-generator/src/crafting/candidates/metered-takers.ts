@@ -1,3 +1,6 @@
+import { itemLabel } from "../../data/item-ref";
+import { sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import { OpenRange } from "../../data-types";
 import { Entity, EntityId, handSizeFor, Inserter, Machine } from "../../entities";
 import { traitsOf, traitsOfMachine } from "../../entities/traits/traits-of";
@@ -22,7 +25,7 @@ import type { Logger } from "../../common/logger";
  */
 const MAX_SWINGS = 12;
 
-interface Taker { inserter: Inserter; source: string; sink: Machine; item: string }
+interface Taker { inserter: Inserter; source: string; sink: Machine; item: ItemRef }
 
 /** The inserters that take from a machine into a machine that makes the target, where that source has two or more of them */
 function takersOf(plan: UnclockedRun): { takers: Taker[]; target_machines: number } {
@@ -80,21 +83,21 @@ function checkRoutes(plan: UnclockedRun, takers: Taker[]): void {
             || !Number.isSafeInteger(hand) || hand < 1 || hand !== transfer.stack_size) {
             throw unproved(taker, "hand", "the direct route must wait for a whole hand of one planned item");
         }
-        const drill = drills.find(other => other.sink_id.id === taker.sink.entity_id.id && other.item.name === item);
+        const drill = drills.find(other => other.sink_id.id === taker.sink.entity_id.id && sameItem(other.item.name, item));
         if (drill !== undefined) {
-            throw unproved(taker, "shared_route", `drill ${drill.entity_id.number} also supplies ${item} to the target`);
+            throw unproved(taker, "shared_route", `drill ${drill.entity_id.number} also supplies ${itemLabel(item)} to the target`);
         }
         const placement = traitsOfMachine(traits, taker.source).placement;
-        if (placement?.target != null && placement.per_result.some(result => result.item === item && result.lands_in !== null)) {
-            throw unproved(taker, "shared_route", `the source also places ${item} into ${placement.target}`);
+        if (placement?.target != null && placement.per_result.some(result => sameItem(result.item, item) && result.lands_in !== null)) {
+            throw unproved(taker, "shared_route", `the source also places ${itemLabel(item)} into ${placement.target}`);
         }
         for (const arm of arms) {
             if (arm === inserter || !arm.filtered_items.has(item)) continue;
             if (arm.source.entity_id.id === taker.source && !metered.has(arm)) {
-                throw unproved(taker, "shared_route", `inserter ${arm.entity_id.number} also takes ${item} from the source outside the metered turns`);
+                throw unproved(taker, "shared_route", `inserter ${arm.entity_id.number} also takes ${itemLabel(item)} from the source outside the metered turns`);
             }
             if (arm.sink.entity_id.id === taker.sink.entity_id.id) {
-                throw unproved(taker, "shared_route", `inserter ${arm.entity_id.number} also supplies ${item} to the target`);
+                throw unproved(taker, "shared_route", `inserter ${arm.entity_id.number} also supplies ${itemLabel(item)} to the target`);
             }
         }
     }

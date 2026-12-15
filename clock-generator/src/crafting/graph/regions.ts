@@ -1,3 +1,4 @@
+import { sameItem } from "../../data/item-ref";
 /**
  * The copied regions of a build: parts of one planner group that are copies of one another about one machine they share.
  *
@@ -104,7 +105,7 @@ const ANCHOR = "\u0000anchor";
 
 function edgeLabel(edge: GraphEdge, side: string): string {
     const ceiling = edge.ceiling === null ? "-" : `${edge.ceiling.numerator}/${edge.ceiling.denominator}`;
-    return [edge.via, edge.item, edge.lands_in ?? "-", edge.hand ?? "-", edge.floor_cycle ?? "-", ceiling, edge.terminal ?? "-", side].join(",");
+    return JSON.stringify([edge.via, edge.item, edge.lands_in ?? null, edge.hand ?? null, edge.floor_cycle ?? null, ceiling, edge.terminal ?? null, side]);
 }
 
 function cutGraphOf(
@@ -127,7 +128,7 @@ function cutGraphOf(
         const it = fact.get(node);
         if (it === undefined) continue;
         label.set(node, it.kind === "machine" || it.kind === "drill" ? `${it.kind}:${it.production.recipe_or_resource}`
-            : it.kind === "lane" ? `lane:${it.lane.item ?? ""}`
+            : it.kind === "lane" ? JSON.stringify(["lane", it.lane.item])
                 : `container:${graph.nodes.find(n => n.key === node)?.ports.map(port => port.slice(port.indexOf("#") + 1)).join(",") ?? ""}`);
     }
     label.set(ANCHOR, "anchor");
@@ -205,7 +206,7 @@ function partsOf(graph: PlannerGraph, members: ReadonlySet<string>, anchor: stri
 /** The takers of a machine that hands one item to two or more machines that make the target, in the maker's turn order */
 function takerOrderOf(facts: PlannerFacts, graph: PlannerGraph): string[] {
     const target = graph.target.item;
-    const makes = new Set(facts.nodes.filter(node => node.kind === "machine" && node.yield.results.some(result => result.item === target)).map(node => node.key));
+    const makes = new Set(facts.nodes.filter(node => node.kind === "machine" && node.yield.results.some(result => sameItem(result.item, target))).map(node => node.key));
     const kinds = new Map(facts.nodes.map(node => [node.key, node.kind]));
     const candidates = graph.edges.filter(edge => edge.via === "inserter" && kinds.get(nodeOf(edge.from)) === "machine" && makes.has(nodeOf(edge.to)));
     const per_source = new Map<string, Set<string>>();

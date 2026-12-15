@@ -1,6 +1,7 @@
 import { Box, Button, Checkbox, Chip, FormControlLabel, Radio, RadioGroup, Typography } from '@mui/material';
 import { formatNumberText } from '../utils/numberText';
-import type { ImportCutLane, ImportPart, ImportUnit } from 'clock-generator/browser';
+import type { ImportCutLane, ImportInputs, ImportPart, ImportUnit } from 'clock-generator/browser';
+import { isItemRef, sameItem, type ItemRef } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
 import { beltLaneLabel, entityListLabel } from '../utils/entityLabel';
 import { regionColour } from '../utils/layoutColours';
@@ -12,7 +13,7 @@ import { LaneRateField } from './LaneFactFields';
 
 interface PartPickerProps {
     pasted: PastedBlueprint;
-    answers: Readonly<Record<string, string>>;
+    answers: ImportInputs["answers"];
     onAnswer: (key: string, value: string) => void;
     /** Asks for exactly these unit keys; none is the whole paste */
     onSelect: (units: readonly number[]) => void;
@@ -41,15 +42,15 @@ function Swatch({ part }: { part: number }) {
 function CutLane({ lane, itemAsked, answer, onAnswer }: {
     lane: PartCutLane;
     itemAsked: boolean;
-    answer: string | undefined;
+    answer: string | ItemRef | null | undefined;
     onAnswer: (key: string, value: string) => void;
 }) {
     const { itemLabel } = useGameNames();
-    const typed = Number(answer);
+    const typed = answer == null || isItemRef(answer) ? NaN : Number(answer);
     const stated = answer !== undefined && Number.isFinite(typed) && typed > 0;
     const shown = stated ? typed : lane.capacity;
     const blankLabel = lane.empty ? 'empty' : itemAsked ? 'its item is asked below' : 'item unknown';
-    const item = lane.item === '' ? <Typography variant="body2" color="text.secondary">{blankLabel}</Typography> : <>
+    const item = lane.item === null ? <Typography variant="body2" color="text.secondary">{blankLabel}</Typography> : <>
         <FactorioIcon name={lane.item} size={20} /><Typography variant="body2" sx={{ minWidth: 120 }}>{itemLabel(lane.item)}</Typography></>;
     return <Box data-cut-lane={lane.supply_key ?? `drops:${lane.line}:${lane.lane}`} sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
         <Typography variant="body2" sx={{ minWidth: 190 }}>{lane.role === 'takes' ? 'Takes from' : 'Drops on'} {laneText(lane)}</Typography>
@@ -82,18 +83,19 @@ function CutLanes({ lanes, questions, answers, onAnswer }: Pick<PartPickerProps,
 }
 
 export function ProductPicker({ pasted, answers, onAnswer, requested, onSelect, withinSection = false }: Pick<PartPickerProps, 'pasted' | 'answers' | 'onAnswer'> & {
-    requested: string | null;
+    requested: ItemRef | null;
     withinSection?: boolean;
-    onSelect: (item: string | null) => void;
+    onSelect: (item: ItemRef | null) => void;
 }) {
     const { itemLabel } = useGameNames();
     const heading = withinSection ? 'Product to clock' : 'Section to clock';
-    const selected = requested !== null && pasted.selection?.product === requested ? requested : null;
+    const selected = sameItem(pasted.selection?.product, requested) ? requested : null;
+    const selectedIndex = pasted.products?.findIndex(product => sameItem(product.item, selected)) ?? -1;
     return <Box data-part-picker="" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         <Typography variant="subtitle2">{heading}</Typography>
         {selected === null && <Typography variant="caption" color="text.secondary">{withinSection ? IMPORT_CAUSE_WORDS.sectionProduct : IMPORT_CAUSE_WORDS.product}</Typography>}
-        <RadioGroup aria-label={heading} value={selected ?? ''} onChange={(_, item) => onSelect(item)}>
-            {pasted.products?.map((product, index) => <FormControlLabel key={product.item} value={product.item} control={<Radio size="small" />}
+        <RadioGroup aria-label={heading} value={selectedIndex} onChange={(_, value) => onSelect(pasted.products?.[Number(value)]?.item ?? null)}>
+            {pasted.products?.map((product, index) => <FormControlLabel key={index} value={index} control={<Radio size="small" />}
                 disabled={product.unavailable !== undefined}
                 label={<span><Swatch part={index + 1} />{itemLabel(product.item)}
                     {product.unavailable !== undefined && <Typography component="span" variant="caption" sx={{ ml: 1 }}>{PRODUCT_UNAVAILABLE[product.unavailable]}</Typography>}

@@ -54,7 +54,7 @@ vi.mock("./trial", async importOriginal => {
 });
 
 /** A full, standing lane of iron plates in stacks of 4, ending at a dead end */
-const LANE = { ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "dead_end" } };
+const LANE = { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "dead_end" } };
 
 /**
  * Electronic circuits from an assembling machine 3 whose iron plates come from a belt through a steel chest with a slot
@@ -62,21 +62,21 @@ const LANE = { ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "dead_
  * copper cable comes from an infinity chest by a hand of 6, and the circuits go out into an infinity chest that takes them.
  */
 const beltThroughChest = (storage_size: number) => ConfigSchema.parse({
-    setpoint: { item: "electronic-circuit", items_per_second: 2, copies: 1 },
+    setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 2, copies: 1 },
     machines: [{ id: 1, recipe: "electronic-circuit", prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }],
     belts: [{ id: 1, type: "turbo-transport-belt", lanes: [LANE, LANE] }],
     inserters: [
         { id: 1, source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" },
-            sink: { type: "chest", id: 1 }, prototype: "stack-inserter", quality: "legendary", stack_size: 16, filters: ["iron-plate"] },
+            sink: { type: "chest", id: 1 }, prototype: "stack-inserter", quality: "legendary", stack_size: 16, filters: [{ name: "iron-plate", quality: "normal" }] },
         { id: 2, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "stack-inserter", quality: "legendary", stack_size: 16 },
         { id: 3, source: { type: "chest", id: 2 }, sink: { type: "machine", id: 1 }, prototype: "stack-inserter", quality: "legendary",
-            stack_size: 6, filters: ["copper-cable"] },
+            stack_size: 6, filters: [{ name: "copper-cable", quality: "normal" }] },
         { id: 4, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 3 }, prototype: "stack-inserter", quality: "legendary",
-            stack_size: 16, filters: ["electronic-circuit"] },
+            stack_size: 16, filters: [{ name: "electronic-circuit", quality: "normal" }] },
     ],
     chests: [
-        { id: 1, type: "buffer-chest", storage_size, item_filter: "iron-plate", prototype: "steel-chest" },
-        { id: 2, type: "infinity-chest", item_filter: [{ item_name: "copper-cable", request_count: 192 }] },
+        { id: 1, type: "buffer-chest", storage_size, item_filter: { name: "iron-plate", quality: "normal" }, prototype: "steel-chest" },
+        { id: 2, type: "infinity-chest", item_filter: [{ item_name: { name: "copper-cable", quality: "normal" }, request_count: 192 }] },
         { id: 3, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
     ],
 });

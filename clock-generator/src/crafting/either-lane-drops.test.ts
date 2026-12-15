@@ -17,7 +17,7 @@ async function utility480(): Promise<Config> {
     const config = structuredClone(await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN)) as Config;
     for (const belt of config.belts.filter(it => it.id === 3 || it.id === 4)) {
         const [first] = belt.lanes;
-        belt.lanes = [first, { ingredient: '', stack_size: first.stack_size }] as Belt['lanes'];
+        belt.lanes = [first, { ingredient: null, stack_size: first.stack_size }] as Belt['lanes'];
     }
     for (const { sink } of config.inserters) {
         if (sink.type === 'belt' && (sink.id === 3 || sink.id === 4) && sink.drop !== undefined) delete (sink.drop as { lane?: 1 | 2 }).lane;
@@ -27,14 +27,14 @@ async function utility480(): Promise<Config> {
 
 describe('a drop that names no lane on an either-lane belt', () => {
     it('can land on either lane: dropLanesOf gives both', () => {
-        const belt = { lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 4 }, { ingredient: '', stack_size: 4 }] } as Belt;
-        expect(dropLanesOf(belt, { drop: { position: 3 } }, 'iron-gear-wheel')).toEqual([1, 2]);
-        expect(dropLanesOf(belt, { drop: { lane: 2, position: 3 } }, 'iron-gear-wheel')).toEqual([2]);
+        const belt = { lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] } as Belt;
+        expect(dropLanesOf(belt, { drop: { position: 3 } }, { name: "iron-gear-wheel", quality: "normal" })).toEqual([1, 2]);
+        expect(dropLanesOf(belt, { drop: { lane: 2, position: 3 } }, { name: "iron-gear-wheel", quality: "normal" })).toEqual([2]);
     });
 
     it('keeps two lanes\' capacity for the 240 a second of each output belt of the utility science 480 sample', async () => {
         const config = await utility480();
-        expect(config.belts.find(belt => belt.id === 3)!.lanes.map(lane => lane.ingredient)).toEqual(['utility-science-pack', '']);
+        expect(config.belts.find(belt => belt.id === 3)!.lanes.map(lane => lane.ingredient)).toEqual([{ name: "utility-science-pack", quality: "normal" }, null]);
         expect(laneCapacityIssues(config)).toEqual([]);
     });
 
@@ -47,10 +47,10 @@ describe('a drop that names no lane on an either-lane belt', () => {
 
     it('is a feeder of lane 1 of the belt where the inserters bring the items from outside the build', () => {
         const config: Config = {
-            setpoint: { item: 'iron-plate', items_per_second: 1, copies: 1 },
+            setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: [],
-            belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] }],
-            chests: [1, 2, 3, 4].map(id => ({ id, type: 'infinity-chest' as const, item_filter: [{ item_name: 'iron-plate', request_count: 100 }] })),
+            belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
+            chests: [1, 2, 3, 4].map(id => ({ id, type: 'infinity-chest' as const, item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] })),
             inserters: [1, 2, 3, 4].map(id => ({ id, source: { type: 'chest' as const, id }, sink: { type: 'belt' as const, id: 1, drop: { position: 6 * id } } })),
         };
         expect(laneFeedersOf(config, 1, 1).map(feeder => feeder.spot_tiles)).toEqual([0, 6, 12, 18]);

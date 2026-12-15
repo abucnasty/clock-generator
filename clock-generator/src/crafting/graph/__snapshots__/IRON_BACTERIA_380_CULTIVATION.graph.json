@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "IRON_BACTERIA_380_CULTIVATION",
   "target": {
-    "item": "iron-bacteria",
+    "item": {
+      "name": "iron-bacteria",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 380,
@@ -14,14 +17,14 @@
       "key": "belt:1/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:1#bioflux"
+        "belt:1/lane:1#1"
       ]
     },
     {
       "key": "belt:1/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:2#nutrients"
+        "belt:1/lane:2#3"
       ]
     },
     {
@@ -38,7 +41,7 @@
       "key": "chest:1",
       "kind": "container",
       "ports": [
-        "chest:1#iron-bacteria"
+        "chest:1#2"
       ]
     },
     {
@@ -49,16 +52,19 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/iron-bacteria",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "iron-bacteria",
+      "item": {
+        "name": "iron-bacteria",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
       ],
-      "to": "chest:1#iron-bacteria",
+      "to": "chest:1#2",
       "lands_in": "storage",
       "hand": 16,
       "floor_cycle": 8,
@@ -69,16 +75,19 @@
       "terminal": "storage"
     },
     {
-      "key": "inserter:3/iron-bacteria",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "iron-bacteria",
+      "item": {
+        "name": "iron-bacteria",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
       ],
-      "to": "chest:1#iron-bacteria",
+      "to": "chest:1#2",
       "lands_in": "storage",
       "hand": 16,
       "floor_cycle": 8,
@@ -89,16 +98,19 @@
       "terminal": "storage"
     },
     {
-      "key": "inserter:4/iron-bacteria",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "iron-bacteria",
+      "item": {
+        "name": "iron-bacteria",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "from_ports": [
         "machine:2"
       ],
-      "to": "chest:1#iron-bacteria",
+      "to": "chest:1#2",
       "lands_in": "storage",
       "hand": 16,
       "floor_cycle": 8,
@@ -109,16 +121,19 @@
       "terminal": "storage"
     },
     {
-      "key": "inserter:6/iron-bacteria",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "iron-bacteria",
+      "item": {
+        "name": "iron-bacteria",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "from_ports": [
         "machine:2"
       ],
-      "to": "chest:1#iron-bacteria",
+      "to": "chest:1#2",
       "lands_in": "storage",
       "hand": 16,
       "floor_cycle": 8,
@@ -129,11 +144,14 @@
       "terminal": "storage"
     },
     {
-      "key": "inserter:7/iron-bacteria",
+      "key": "inserter:7/1",
       "via": "inserter",
       "entity": "inserter:7",
       "group": "inserter:7",
-      "item": "iron-bacteria",
+      "item": {
+        "name": "iron-bacteria",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "from_ports": [
         "machine:2"
@@ -149,11 +167,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:8/iron-bacteria",
+      "key": "inserter:8/1",
       "via": "inserter",
       "entity": "inserter:8",
       "group": "inserter:8",
-      "item": "iron-bacteria",
+      "item": {
+        "name": "iron-bacteria",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
@@ -169,14 +190,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:9/bioflux",
+      "key": "inserter:9/1",
       "via": "inserter",
       "entity": "inserter:9",
       "group": "inserter:9",
-      "item": "bioflux",
-      "from": "belt:1/lane:1#bioflux",
+      "item": {
+        "name": "bioflux",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:1#1",
       "from_ports": [
-        "belt:1/lane:1#bioflux"
+        "belt:1/lane:1#1"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -189,14 +213,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:9/nutrients",
+      "key": "inserter:9/2",
       "via": "inserter",
       "entity": "inserter:9",
       "group": "inserter:9",
-      "item": "nutrients",
-      "from": "belt:1/lane:2#nutrients",
+      "item": {
+        "name": "nutrients",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:2#3",
       "from_ports": [
-        "belt:1/lane:2#nutrients"
+        "belt:1/lane:2#3"
       ],
       "to": "machine:1",
       "lands_in": "fuel",
@@ -209,14 +236,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:10/bioflux",
+      "key": "inserter:10/1",
       "via": "inserter",
       "entity": "inserter:10",
       "group": "inserter:10",
-      "item": "bioflux",
-      "from": "belt:1/lane:1#bioflux",
+      "item": {
+        "name": "bioflux",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:1#1",
       "from_ports": [
-        "belt:1/lane:1#bioflux"
+        "belt:1/lane:1#1"
       ],
       "to": "machine:2",
       "lands_in": "ingredients",
@@ -229,14 +259,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:10/nutrients",
+      "key": "inserter:10/2",
       "via": "inserter",
       "entity": "inserter:10",
       "group": "inserter:10",
-      "item": "nutrients",
-      "from": "belt:1/lane:2#nutrients",
+      "item": {
+        "name": "nutrients",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:2#3",
       "from_ports": [
-        "belt:1/lane:2#nutrients"
+        "belt:1/lane:2#3"
       ],
       "to": "machine:2",
       "lands_in": "fuel",
@@ -257,89 +290,107 @@
         "machine:2"
       ],
       "looping_items": [
-        "iron-bacteria"
+        {
+          "name": "iron-bacteria",
+          "quality": "normal"
+        }
       ],
       "inside": [
-        "inserter:7/iron-bacteria",
-        "inserter:8/iron-bacteria"
+        "inserter:7/1",
+        "inserter:8/1"
       ],
       "in": [
-        "inserter:9/bioflux",
-        "inserter:9/nutrients",
-        "inserter:10/bioflux",
-        "inserter:10/nutrients"
+        "inserter:9/1",
+        "inserter:9/2",
+        "inserter:10/1",
+        "inserter:10/2"
       ],
       "out": [
-        "inserter:1/iron-bacteria",
-        "inserter:3/iron-bacteria",
-        "inserter:4/iron-bacteria",
-        "inserter:6/iron-bacteria"
+        "inserter:1/1",
+        "inserter:3/1",
+        "inserter:4/1",
+        "inserter:6/1"
       ]
     }
   ],
   "order": [
-    "belt:1/lane:1#bioflux",
-    "belt:1/lane:2#nutrients",
+    "belt:1/lane:1#1",
+    "belt:1/lane:2#3",
     "loop:1",
-    "chest:1#iron-bacteria",
+    "chest:1#2",
     "sink"
   ],
   "shared": {
     "out": [
       {
         "at": "machine:1",
-        "item": "iron-bacteria",
+        "item": {
+          "name": "iron-bacteria",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:1/iron-bacteria",
-          "inserter:3/iron-bacteria",
-          "inserter:8/iron-bacteria"
+          "inserter:1/1",
+          "inserter:3/1",
+          "inserter:8/1"
         ]
       },
       {
         "at": "machine:2",
-        "item": "iron-bacteria",
+        "item": {
+          "name": "iron-bacteria",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:4/iron-bacteria",
-          "inserter:6/iron-bacteria",
-          "inserter:7/iron-bacteria"
+          "inserter:4/1",
+          "inserter:6/1",
+          "inserter:7/1"
         ]
       }
     ],
     "in": [
       {
-        "at": "chest:1#iron-bacteria",
-        "item": "iron-bacteria",
+        "at": "chest:1#2",
+        "item": {
+          "name": "iron-bacteria",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:1/iron-bacteria",
-          "inserter:3/iron-bacteria",
-          "inserter:4/iron-bacteria",
-          "inserter:6/iron-bacteria"
+          "inserter:1/1",
+          "inserter:3/1",
+          "inserter:4/1",
+          "inserter:6/1"
         ]
       }
     ],
     "lanes": [
       {
-        "at": "belt:1/lane:1#bioflux",
-        "item": "bioflux",
+        "at": "belt:1/lane:1#1",
+        "item": {
+          "name": "bioflux",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:9/bioflux",
-          "inserter:10/bioflux"
+          "inserter:9/1",
+          "inserter:10/1"
         ]
       },
       {
-        "at": "belt:1/lane:2#nutrients",
-        "item": "nutrients",
+        "at": "belt:1/lane:2#3",
+        "item": {
+          "name": "nutrients",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:9/nutrients",
-          "inserter:10/nutrients"
+          "inserter:9/2",
+          "inserter:10/2"
         ]
       }
     ]
   },
   "terminal": [
-    "inserter:1/iron-bacteria",
-    "inserter:3/iron-bacteria",
-    "inserter:4/iron-bacteria",
-    "inserter:6/iron-bacteria"
+    "inserter:1/1",
+    "inserter:3/1",
+    "inserter:4/1",
+    "inserter:6/1"
   ]
 }

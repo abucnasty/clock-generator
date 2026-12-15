@@ -17,10 +17,10 @@ import { DrillsForm } from '../components/DrillsForm';
 
 // a big mining drill dropping into a car, which two inserters empty into a furnace
 const config: Config = {
-    setpoint: { item: 'iron-plate', items_per_second: 1, copies: 1 },
+    setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 },
     machines: [{ id: 1, recipe: 'iron-plate', crafting_speed: 5, productivity: 0, prototype: 'electric-furnace' }],
     drills: { configs: [
-        { id: 1, type: 'big-mining-drill', mined_item_name: 'iron-ore', speed_bonus: 17.5, productivity: 80000, target: { type: 'chest', id: 1 } }] },
+        { id: 1, type: 'big-mining-drill', mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 17.5, productivity: 80000, target: { type: 'chest', id: 1 } }] },
     belts: [],
     inserters: [{ id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 16 }],
     chests: [{ id: 1, type: 'car' }],
@@ -58,10 +58,10 @@ it("shows a drill's container in the one Target picker, with its icon and the or
 function pastedStoneBuild(): ConfigFormData {
     const data = JSON.parse(factorioData) as FactorioData;
     const research = { profile: 'No research', template: 'no-research' as const, bonuses: TEMPLATES[0].bonuses };
-    const pasted = importBlueprint(stoneScaffold.trim(), { research, answers: { 'drill-ore:3': 'stone' } }, data);
+    const pasted = importBlueprint(stoneScaffold.trim(), { research, answers: { 'drill-ore:3': { name: "stone", quality: "normal" } } }, data);
     if (pasted.kind !== 'build') throw new Error('Expected the stone blueprint to import');
     return configToFormData(ConfigSchema.parse({
-        setpoint: { item: 'rail', items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "rail", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [...pasted.machines, { id: 2, recipe: 'rail', prototype: 'assembling-machine-1', crafting_speed: 0.5, productivity: 0 }],
         drills: { configs: pasted.drills },
         belts: pasted.belts, inserters: pasted.inserters, chests: pasted.chests, research: pasted.research,
@@ -74,7 +74,7 @@ function stoneInMachine(form: ConfigFormData, id: number): number {
     const job = openCoreJob(coreModule, factorioData);
     try {
         // Let the drill fill the assembler. With no steel or sticks supplied, the rail recipe cannot use the stone.
-        const steps = [...Array.from({ length: 1200 }, () => ({ tick: {} })), { input: { machine: `machine:${id}`, item: 'stone' } }];
+        const steps = [...Array.from({ length: 1200 }, () => ({ tick: {} })), { input: { machine: `machine:${id}`, item: { name: 'stone', quality: 'normal' } } }];
         const answer = JSON.parse(job.run(JSON.stringify({ kind: 'part', config: JSON.stringify(edited), options: '{}', steps })));
         expect(answer).toHaveProperty('ok', true);
         return answer.answers.at(-1);

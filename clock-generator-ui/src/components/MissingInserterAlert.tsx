@@ -1,3 +1,4 @@
+import { sameItem, type ItemRef } from "clock-generator/light";
 import { Alert, AlertTitle, Box, Button, Menu, MenuItem, Stack, Typography } from '@mui/material';
 import { memo, useId, useMemo, useState } from 'react';
 import type { InserterCoverageIssue, InserterFixOption, OutputTransferSummary } from 'clock-generator/browser';
@@ -32,7 +33,7 @@ interface Repair {
     key: string;
     issue: InserterCoverageIssue;
     fix: InserterFixOption;
-    items: string[];
+    items: ItemRef[];
 }
 
 function repairKey(fix: InserterFixOption): string {
@@ -40,8 +41,8 @@ function repairKey(fix: InserterFixOption): string {
         case 'existing_connection': return `connect:${fix.endpoint_type}:${fix.endpoint_id}`;
         case 'machine_to_machine': return `connect:machine:${fix.source_machine_id}`;
         case 'review_filters': return `review:${fix.inserter_id}`;
-        case 'fill_empty_lane': return `lane:${fix.belt_id}:${fix.item_name}`;
-        default: return `${fix.type}:${fix.item_name}`;
+        case 'fill_empty_lane': return `lane:${fix.belt_id}:${fix.item_name.name}:${fix.item_name.quality}`;
+        default: return `${fix.type}:${fix.item_name.name}:${fix.item_name.quality}`;
     }
 }
 
@@ -69,7 +70,7 @@ const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, 
         for (const issue of issues) for (const fix of issue.fix_options) {
             const key = repairKey(fix);
             const existing = repairs.get(key);
-            if (existing) { if (!existing.items.includes(issue.item_name)) existing.items.push(issue.item_name); }
+            if (existing) { if (!existing.items.some(item => sameItem(item, issue.item_name))) existing.items.push(issue.item_name); }
             else repairs.set(key, { key, issue, fix, items: [issue.item_name] });
         }
         return [...repairs.values()];
@@ -113,7 +114,7 @@ const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, 
     return <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1.5, rowGap: 0.5, minWidth: 0 }}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75, flex: '1 1 200px', minWidth: 0 }}>
             <Typography variant="caption" sx={{ color: 'text.secondary' }}>{input ? 'In' : 'Out'}</Typography>
-            {issues.map(issue => <Box key={issue.item_name} id={focusTargets ? coverageIssueElementId(issue) : undefined} tabIndex={focusTargets ? -1 : undefined}
+            {issues.map(issue => <Box key={coverageIssueElementId(issue)} id={focusTargets ? coverageIssueElementId(issue) : undefined} tabIndex={focusTargets ? -1 : undefined}
                 sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, minWidth: 0, '&:focus': { outline: '2px solid', outlineColor: 'error.main', outlineOffset: 2 } }}>
                 <FactorioIcon name={issue.item_name} size={20} alt="" />
                 <Typography variant="body2"><GameName id={issue.item_name} /></Typography>
@@ -163,7 +164,7 @@ export const MissingInserterAlert = memo(function MissingInserterAlert({ issues,
         const groups = new Map<number, InserterCoverageIssue[]>();
         for (const issue of issues) {
             const group = groups.get(issue.machine_id) ?? [];
-            if (!group.some(item => item.kind === issue.kind && item.item_name === issue.item_name)) group.push(issue);
+            if (!group.some(item => item.kind === issue.kind && sameItem(item.item_name, issue.item_name))) group.push(issue);
             groups.set(issue.machine_id, group);
         }
         return [...groups].map(([machineId, missing]) => ({

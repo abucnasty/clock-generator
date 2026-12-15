@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "ADVANCED_CIRCUIT_240",
   "target": {
-    "item": "advanced-circuit",
+    "item": {
+      "name": "advanced-circuit",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 80,
@@ -14,7 +17,7 @@
       "key": "belt:1/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:1#electronic-circuit"
+        "belt:1/lane:1#4"
       ]
     },
     {
@@ -26,35 +29,35 @@
       "key": "belt:2/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:1#advanced-circuit"
+        "belt:2/lane:1#1"
       ]
     },
     {
       "key": "belt:2/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:2#advanced-circuit"
+        "belt:2/lane:2#1"
       ]
     },
     {
       "key": "belt:3/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:3/lane:1#coal"
+        "belt:3/lane:1#2"
       ]
     },
     {
       "key": "belt:3/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:3/lane:2#coal"
+        "belt:3/lane:2#2"
       ]
     },
     {
       "key": "belt:4/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:4/lane:1#electronic-circuit"
+        "belt:4/lane:1#4"
       ]
     },
     {
@@ -66,14 +69,14 @@
       "key": "belt:5/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:5/lane:1#advanced-circuit"
+        "belt:5/lane:1#1"
       ]
     },
     {
       "key": "belt:5/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:5/lane:2#advanced-circuit"
+        "belt:5/lane:2#1"
       ]
     },
     {
@@ -109,14 +112,17 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/electronic-circuit",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "electronic-circuit",
-      "from": "belt:1/lane:1#electronic-circuit",
+      "item": {
+        "name": "electronic-circuit",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:1#4",
       "from_ports": [
-        "belt:1/lane:1#electronic-circuit"
+        "belt:1/lane:1#4"
       ],
       "to": "machine:2",
       "lands_in": "ingredients",
@@ -129,16 +135,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:2/advanced-circuit",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "advanced-circuit",
+      "item": {
+        "name": "advanced-circuit",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "from_ports": [
         "machine:2"
       ],
-      "to": "belt:2/lane:1#advanced-circuit",
+      "to": "belt:2/lane:1#1",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -149,11 +158,14 @@
       "terminal": "output-lane"
     },
     {
-      "key": "inserter:3/copper-cable",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "copper-cable",
+      "item": {
+        "name": "copper-cable",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
@@ -169,11 +181,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:4/plastic-bar",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "plastic-bar",
+      "item": {
+        "name": "plastic-bar",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
@@ -189,15 +204,18 @@
       "terminal": null
     },
     {
-      "key": "inserter:5/coal",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "coal",
-      "from": "belt:3/lane:1#coal",
+      "item": {
+        "name": "coal",
+        "quality": "normal"
+      },
+      "from": "belt:3/lane:1#2",
       "from_ports": [
-        "belt:3/lane:1#coal",
-        "belt:3/lane:2#coal"
+        "belt:3/lane:1#2",
+        "belt:3/lane:2#2"
       ],
       "to": "machine:3",
       "lands_in": "ingredients",
@@ -210,11 +228,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:6/plastic-bar",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "plastic-bar",
+      "item": {
+        "name": "plastic-bar",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
@@ -230,11 +251,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:7/copper-cable",
+      "key": "inserter:7/1",
       "via": "inserter",
       "entity": "inserter:7",
       "group": "inserter:7",
-      "item": "copper-cable",
+      "item": {
+        "name": "copper-cable",
+        "quality": "normal"
+      },
       "from": "machine:5",
       "from_ports": [
         "machine:5"
@@ -250,14 +274,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:8/electronic-circuit",
+      "key": "inserter:8/1",
       "via": "inserter",
       "entity": "inserter:8",
       "group": "inserter:8",
-      "item": "electronic-circuit",
-      "from": "belt:4/lane:1#electronic-circuit",
+      "item": {
+        "name": "electronic-circuit",
+        "quality": "normal"
+      },
+      "from": "belt:4/lane:1#4",
       "from_ports": [
-        "belt:4/lane:1#electronic-circuit"
+        "belt:4/lane:1#4"
       ],
       "to": "machine:4",
       "lands_in": "ingredients",
@@ -270,16 +297,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:9/advanced-circuit",
+      "key": "inserter:9/1",
       "via": "inserter",
       "entity": "inserter:9",
       "group": "inserter:9",
-      "item": "advanced-circuit",
+      "item": {
+        "name": "advanced-circuit",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "from_ports": [
         "machine:4"
       ],
-      "to": "belt:5/lane:1#advanced-circuit",
+      "to": "belt:5/lane:1#1",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -292,29 +322,32 @@
   ],
   "components": [],
   "order": [
-    "belt:1/lane:1#electronic-circuit",
-    "belt:2/lane:2#advanced-circuit",
-    "belt:3/lane:1#coal",
-    "belt:3/lane:2#coal",
-    "belt:4/lane:1#electronic-circuit",
-    "belt:5/lane:2#advanced-circuit",
+    "belt:1/lane:1#4",
+    "belt:2/lane:2#1",
+    "belt:3/lane:1#2",
+    "belt:3/lane:2#2",
+    "belt:4/lane:1#4",
+    "belt:5/lane:2#1",
     "machine:1",
     "machine:3",
     "machine:2",
-    "belt:2/lane:1#advanced-circuit",
+    "belt:2/lane:1#1",
     "machine:5",
     "machine:4",
-    "belt:5/lane:1#advanced-circuit",
+    "belt:5/lane:1#1",
     "sink"
   ],
   "shared": {
     "out": [
       {
         "at": "machine:3",
-        "item": "plastic-bar",
+        "item": {
+          "name": "plastic-bar",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:4/plastic-bar",
-          "inserter:6/plastic-bar"
+          "inserter:4/1",
+          "inserter:6/1"
         ]
       }
     ],
@@ -322,7 +355,7 @@
     "lanes": []
   },
   "terminal": [
-    "inserter:2/advanced-circuit",
-    "inserter:9/advanced-circuit"
+    "inserter:2/1",
+    "inserter:9/1"
   ]
 }

@@ -13,12 +13,12 @@ import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 
 type Lane = Config["belts"][number]["lanes"][number];
 
-const iron = (fields: Partial<Lane> = {}): Lane => ({ ingredient: "iron-plate", stack_size: 1, ...fields });
+const iron = (fields: Partial<Lane> = {}): Lane => ({ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, ...fields });
 
 /** One machine fed by one inserter from belt 1, which has the lanes given; with a dead end (`backed`) or an infinite end on each lane that states none, where `backed` is given */
 function configOf(lanes: Lane[], backed?: boolean): Config {
     const config = ConfigSchema.parse({
-        setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
         inserters: [{ id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 } }],
         belts: [{ id: 1, type: "transport-belt", lanes }],
@@ -53,7 +53,7 @@ describe("a belt that states one lane", () => {
 });
 
 describe("a belt with an item on one lane and an empty lane", () => {
-    const empty = (fields: Partial<Lane> = {}): Lane => ({ ingredient: "", stack_size: 1, ...fields });
+    const empty = (fields: Partial<Lane> = {}): Lane => ({ ingredient: null, stack_size: 1, ...fields });
     const one = (first: Lane, backed?: boolean) => configOf([first, empty()], backed);
 
     it("holds a fact for each of its two lanes", () => {
@@ -108,7 +108,7 @@ describe("a belt that states two lanes", () => {
     });
 
     it("uses a stated end on an empty lane and otherwise takes the item lane's end", () => {
-        const empty = (fields: Partial<Lane> = {}) => ({ ingredient: "", stack_size: 1, ...fields });
+        const empty = (fields: Partial<Lane> = {}) => ({ ingredient: null, stack_size: 1, ...fields });
         const dead_end = iron({ lane_end: { kind: "dead_end" } });
         // a lane with no item that states no end has the end of the other lane
         expect(inputLanesAreDeadEnds(two(dead_end, empty()))).toBe(true);

@@ -1,6 +1,6 @@
 import { canonicalRate } from 'clock-generator/light';
 import type { Config, RuleSet } from 'clock-generator/browser';
-import { ChestType } from 'clock-generator/light';
+import { ChestType, type ItemRef } from 'clock-generator/light';
 import { withDefaultPickupType } from '../pickupGeometry';
 import { isContainerChest, sanitizePickupPathPositions } from './formData';
 import type {
@@ -99,7 +99,7 @@ export function configToFormData(imported: Config, prototypeSource?: MachineForm
                 return { ...raw, _uuid: crypto.randomUUID() } as ChestFormData;
             }
             const c = raw as { type?: string; id: number; storage_size?: number; remove_unfiltered_items?: boolean; prototype?: string;
-                position?: { x: number; y: number }; item_filter: string | { item_name: string; request_count: number }[] };
+                position?: { x: number; y: number }; item_filter: ItemRef | { item_name: ItemRef; request_count: number }[] };
             // Handle infinity chest
             if (c.type === ChestType.INFINITY_CHEST) {
                 return {
@@ -108,7 +108,7 @@ export function configToFormData(imported: Config, prototypeSource?: MachineForm
                     _uuid: crypto.randomUUID(),
                     ...(c.remove_unfiltered_items !== undefined && { remove_unfiltered_items: c.remove_unfiltered_items }),
                     ...(c.position !== undefined && { position: c.position }),
-                    item_filter: ((c.item_filter ?? []) as { item_name: string; request_count: number }[]).map(f => ({
+                    item_filter: ((c.item_filter ?? []) as { item_name: ItemRef; request_count: number }[]).map(f => ({
                         item_name: f.item_name,
                         request_count: f.request_count,
                     })),
@@ -120,7 +120,7 @@ export function configToFormData(imported: Config, prototypeSource?: MachineForm
                 id: c.id,
                 _uuid: crypto.randomUUID(),
                 storage_size: c.storage_size ?? 1,
-                item_filter: c.item_filter as string,
+                item_filter: c.item_filter as ItemRef,
                 ...(c.prototype !== undefined && { prototype: c.prototype }),
                 ...(c.position !== undefined && { position: c.position }),
             };
@@ -163,11 +163,22 @@ function toConfig<T extends { _uuid: string }>({ _uuid: _, ...rest }: T) { void 
  * are left out
  */
 function containerConfig(chest: ContainerChestFormData): ContainerChestFormData {
-    const named = <T extends { item: string }>(rows: T[] | undefined) => rows?.filter(row => row.item.trim() !== '');
-    const slot_filters = 'slot_filters' in chest ? chest.slot_filters?.flatMap((row): SlotFilterFormData[] => row.blocked
-        ? [{ slot: row.slot, blocked: true }] : row.item.trim() !== '' ? [row] : []) : undefined;
-    const rows = { ...('slot_filters' in chest && { slot_filters }), contents: named<{ item: string }>(chest.contents) };
-    return Object.fromEntries(Object.entries({ ...chest, ...rows }).filter(([, value]) => value !== undefined)) as unknown as ContainerChestFormData;
+    const config = { ...chest };
+    if (config.contents === undefined) {
+        delete config.contents;
+    } else if (config.type === ChestType.ROCKET_SILO) {
+        config.contents = config.contents.filter(row => row.item !== null);
+    } else {
+        config.contents = config.contents.filter(row => row.item !== null);
+    }
+    if ('slot_filters' in config && config.slot_filters !== undefined) {
+        config.slot_filters = config.slot_filters.flatMap((row): SlotFilterFormData[] => row.blocked
+            ? [{ slot: row.slot, blocked: true }] : row.item !== null ? [row] : []);
+    }
+    for (const [key, value] of Object.entries(config)) {
+        if (value === undefined) Reflect.deleteProperty(config, key);
+    }
+    return config;
 }
 
 /** The config of the form state, for export, validation and generation */
@@ -203,7 +214,7 @@ export function formDataToConfig(form: ConfigFormData): Config {
         chests: config.chests.map(({ _chest_settings: memory, ...chest }) => {
             void memory;
             if (chest.type === ChestType.INFINITY_CHEST) {
-                return toConfig({ ...chest, item_filter: chest.item_filter.filter(filter => filter.item_name.trim() !== '') });
+                return toConfig({ ...chest, item_filter: chest.item_filter.filter(filter => filter.item_name !== null) });
             }
             if (isContainerChest(chest)) return toConfig(containerConfig(chest));
             return toConfig(chest);

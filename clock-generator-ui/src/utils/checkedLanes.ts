@@ -1,4 +1,4 @@
-import { withOtherClocks } from 'clock-generator/light';
+import { sameItem, withOtherClocks, type ItemRef } from 'clock-generator/light';
 import type { BuildLane, CheckedLaneRow, CheckedLanes, CheckedLaneState, ClockInsight, LaneNotCheckedReason } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '../worker/types';
 import { beltLaneLabel, chestLabel, nameInSentence } from './entityLabel';
@@ -92,8 +92,8 @@ export function stateSentence(row: Pick<CheckedLaneRow, 'state' | 'sentence'>, o
 /** What a row of a build of one copy is worded with: the inserters' names, the cause's takers, and the item of the row's lane */
 export interface OneCopyRow {
     named: InserterNamer;
-    takers: readonly { inserter_id: number; items: readonly { item: string; missed: number; swings: number }[] }[];
-    item: string | undefined;
+    takers: readonly { inserter_id: number; items: readonly { item: ItemRef; missed: number; swings: number }[] }[];
+    item: ItemRef | null | undefined;
 }
 
 const figure = (value: number) => formatNumberText(value);
@@ -114,7 +114,7 @@ function oneCopySentence(state: Exclude<CheckedLaneState, { kind: 'not_checked' 
         }
         case 'short': {
             const missed = state.copies.reduce((sum, it) => sum + it.missed, 0), swings = state.copies.reduce((sum, it) => sum + it.swings, 0);
-            const own = one.takers.flatMap(taker => taker.items.filter(it => it.item === one.item && it.missed > 0).map(it => ({ id: taker.inserter_id, ...it })));
+            const own = one.takers.flatMap(taker => taker.items.filter(it => sameItem(it.item, one.item) && it.missed > 0).map(it => ({ id: taker.inserter_id, ...it })));
             if (own.length === 0 || own.reduce((sum, it) => sum + it.missed, 0) !== missed) return `${figure(missed)} of ${figure(swings)} swings missed.`;
             return own.map(it => `${one.named(it.id)} misses ${figure(it.missed)} of ${figure(it.swings)} swings.`.replace(/^./, first => first.toUpperCase())).join(' ');
         }

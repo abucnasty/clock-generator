@@ -1,5 +1,5 @@
+import { sameItem, type ItemRef } from "../../data/item-ref";
 import type { MachineConfiguration } from "../../config/schema";
-import { parseItemKey } from "../../data/item-key";
 import { SerializableMachineFacts } from "../../data-types/machine-facts";
 import type { Machine } from "../machine/machine";
 import { MachineType } from "../machine/machine-type";
@@ -43,7 +43,7 @@ export function machineFactsOf(t: Pick<MachineTraits, "production" | "yield" | "
         inputs: t.production.inputs.map(input => ({
             item_name: input.item,
             consumption_rate_per_second: input.per_second,
-            automated_insertion_limit: t.input_limits.limits.find(limit => limit.kind === "ingredient" && limit.item === input.item)!.limit,
+            automated_insertion_limit: t.input_limits.limits.find(limit => limit.kind === "ingredient" && sameItem(limit.item, input.item))!.limit,
             amount_per_craft: input.per_craft,
         })),
         fuel: fuel === null ? undefined : {
@@ -63,7 +63,7 @@ export interface ComputeMachineFactsParams extends Pick<MachineConfiguration, "r
     /** The machine's prototype, whose game data gives its rule; without it the crafting rule */
     prototype?: string;
     energy_consumption_bonus?: number;
-    fuel?: string;
+    fuel?: ItemRef;
 }
 
 /**
@@ -71,7 +71,7 @@ export interface ComputeMachineFactsParams extends Pick<MachineConfiguration, "r
  * of such a machine, projected. Throws as building the machine does (an unknown recipe, a speed of zero, a fuel its burner
  * does not burn).
  */
-export function computeMachineFacts(params: ComputeMachineFactsParams, target?: string): SerializableMachineFacts {
+export function computeMachineFacts(params: ComputeMachineFactsParams, target?: ItemRef): SerializableMachineFacts {
     const { recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel, recipe_quality, use_recipe_quality } = params;
     return machineFactsOf(machineTraitsOf({
         id: 1, recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel, recipe_quality, use_recipe_quality,
@@ -84,9 +84,9 @@ export function computeMachineFacts(params: ComputeMachineFactsParams, target?: 
  */
 export function machineFactsOfEntity(machine: Machine): SerializableMachineFacts {
     const { recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel } = machine.metadata;
-    const qualified_part = recipe.outputs.find(part => part.name.includes("/"))
-        ?? recipe.raw.ingredients.find(part => part.name.includes("/"));
-    const recipe_quality = qualified_part && parseItemKey(qualified_part.name)?.quality;
+    const qualified_part = recipe.outputs.find(part => part.name.quality !== "normal")
+        ?? recipe.raw.ingredients.find(part => part.name.quality !== "normal");
+    const recipe_quality = qualified_part?.name.quality;
     return machineFactsOf(machineTraitsOf({
         id: machine.entity_id.number, recipe: recipe.name, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel,
         ...(recipe_quality !== undefined && { recipe_quality, use_recipe_quality: true }),

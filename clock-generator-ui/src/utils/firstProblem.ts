@@ -1,5 +1,5 @@
 import { isPositiveRate, exactRateUnits, RATE_PRECISION_ERROR } from 'clock-generator/light';
-import type { SetpointRate } from 'clock-generator/light';
+import { itemLabel as defaultItemLabel, type ItemRef, type SetpointRate } from 'clock-generator/light';
 import { COPIES_POSITIVE_PROBLEM, copiesProblem } from './copiesProblem';
 import type { InserterCoverageIssue } from 'clock-generator/browser';
 import type { CheckStatus } from './checkThenGenerate';
@@ -9,8 +9,8 @@ import { isTargetAboveMax, maxRateText, totalMachineCapacity, type MachinesMax }
 import { countsOf, type TargetCounts } from './targetCounts';
 
 /** The game name of an item id */
-type LabelOf = (id: string) => string;
-const identity: LabelOf = (id) => id;
+type LabelOf = (item: ItemRef) => string;
+const identity: LabelOf = defaultItemLabel;
 
 /**
  * Every sentence that says what stops the build being clocked, and so where Generate goes. The tooltips, the note in the
@@ -29,9 +29,9 @@ export const PROBLEM_TEXT = {
             : `${label} is more than the build can carry (at most ${limit})`;
     },
     machineWithoutRecipe: (machineId: number) => `Set the recipe of ${entityLabel('machine', machineId)}`,
-    missingInput: (machineId: number, item: string, itemLabel: LabelOf = identity) =>
+    missingInput: (machineId: number, item: ItemRef, itemLabel: LabelOf = identity) =>
         `${entityLabel('machine', machineId)} has no source of ${nameInSentence(itemLabel(item))}`,
-    missingOutput: (machineId: number, item: string, itemLabel: LabelOf = identity) =>
+    missingOutput: (machineId: number, item: ItemRef, itemLabel: LabelOf = identity) =>
         `${entityLabel('machine', machineId)} has no inserter taking ${nameInSentence(itemLabel(item))} out`,
     validationFailed: 'The last check failed. Show why',
     /** On a build with nothing entered yet, before a manual route has been chosen */
@@ -62,7 +62,7 @@ type CoverageIssueKey = Pick<InserterCoverageIssue, 'kind' | 'machine_id' | 'ite
 
 /** The row of a coverage issue in the missing-inserter alert */
 export function coverageIssueElementId(issue: CoverageIssueKey): string {
-    return `coverage-issue-${issue.kind}-${issue.machine_id}-${issue.item_name}`;
+    return `coverage-issue-${issue.kind}-${issue.machine_id}-${issue.item_name.name}-${issue.item_name.quality}`;
 }
 
 /** Where a problem is fixed, or where the reason for a failed check is */
@@ -88,7 +88,7 @@ export interface Problem {
 }
 
 interface ProblemsInput {
-    setpoint: { item: string; items_per_second: SetpointRate; copies: number; counts?: TargetCounts };
+    setpoint: { item: ItemRef | null; items_per_second: SetpointRate; copies: number; counts?: TargetCounts };
     machines: { id: number; recipe: string }[];
     /** The most the machines making (or, for a target that counts the item destroyed, destroying) the target item can make; null or left out while it is not known */
     machinesMax?: MachinesMax | null;

@@ -1,4 +1,5 @@
 import { createContext, useContext, useMemo } from 'react';
+import type { ItemRef } from 'clock-generator/light';
 import { NO_NAMES, iconName, itemName, nameIdsInText, recipeName, type GameNames } from '../utils/gameNames';
 
 /** The in-game names of the game data; App provides them. Without a provider every id shows as itself. */
@@ -10,7 +11,7 @@ export const SearchOnlyRecipesContext = createContext<readonly string[]>([]);
 interface GameNameLabels {
     names: GameNames;
     /** The name of an item, fluid or entity id */
-    itemLabel: (id: string) => string;
+    itemLabel: (id: string | ItemRef) => string;
     /** The name of a recipe id */
     recipeLabel: (id: string) => string;
     /** The name of an icon's id (an item or a recipe) */
@@ -25,7 +26,7 @@ export function useGameNames(): GameNameLabels {
     return useMemo(
         () => ({
             names,
-            itemLabel: (id: string) => itemName(names, id),
+            itemLabel: (id: string | ItemRef) => itemName(names, id),
             recipeLabel: (id: string) => recipeName(names, id),
             iconLabel: (id: string) => iconName(names, id),
             nameIdsIn: (text: string) => nameIdsInText(names, text),

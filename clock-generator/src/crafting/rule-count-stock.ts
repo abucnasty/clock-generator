@@ -1,3 +1,5 @@
+import { compareItems } from "../data/item-ref";
+import { ItemSet } from "../data/item-ref";
 import { Entity, EntityId, ReadableEntityRegistry } from "../entities";
 import { FACTORIO_MACHINE_STATE, FactorioMachineState } from "../state/factorio-state-names";
 import { MachineStatus } from "../state";
@@ -51,7 +53,7 @@ export function ruleCountInputOfStock(
         })),
         inserters: registry.getAll().filter(Entity.isInserter).filter(it => recorded.has(it.entity_id.id)).map(inserter => {
             const series = inserters.get(inserter.entity_id.id)!;
-            const items = new Set(series.held_item.filter(item => item !== ""));
+            const items = new ItemSet(series.held_item.flatMap(item => item === null ? [] : [item]));
             const source = inserter.source.entity_id;
             const sink = inserter.sink.entity_id;
             return {
@@ -60,7 +62,7 @@ export function ruleCountInputOfStock(
                 sink_kind: endKindOf(sink),
                 source_machine_id: EntityId.isMachine(source) ? source.id : null,
                 sink_machine_id: EntityId.isMachine(sink) ? sink.id : null,
-                items: [...items].sort(),
+                items: [...items].sort(compareItems),
                 wired: wired(inserter.entity_id.id),
                 states: series.factorio_state,
                 held: series.held,

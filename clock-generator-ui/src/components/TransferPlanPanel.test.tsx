@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { installBrowserSimulatorForTests } from '../test/browserSimulator';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import circuitExport from '../../../clock-generator/resources/config-samples/intermediates/processing-unit/processing-unit-80-circuit-export.json?raw';
@@ -15,10 +16,10 @@ FactorioDataService.initialize(JSON.parse(factorioData));
 afterEach(() => { vi.restoreAllMocks(); });
 
 const transferPlan = { computed_lcm: 2, entities: [{ entity_id: 'inserter-one', entity_type: 'inserter', entity_number: 1,
-    item_transfers: [{ item_name: 'iron-plate', numerator: 3, denominator: 2 }] }] } as SerializableTransferPlan;
+    item_transfers: [{ item_name: { name: "iron-plate", quality: "normal" }, numerator: 3, denominator: 2 }] }] } as SerializableTransferPlan;
 function showPlan(interaction: 'editable' | 'checking' | 'read-only', excludedIngredients: string[] = []) {
     const onExcludeChange = vi.fn();
-    const { user } = show(<TransferPlanPanel transferPlan={transferPlan} usedLcm={2} excludedIngredients={excludedIngredients}
+    const { user } = show(<TransferPlanPanel transferPlan={transferPlan} usedLcm={2} excludedIngredients={excludedIngredients.map(name => fixtureItem(name))}
         onExcludeChange={onExcludeChange} interaction={interaction} />);
     return { user, action: screen.getByLabelText(/ LCM: iron-plate$/), onExcludeChange };
 }
@@ -27,7 +28,7 @@ describe('Swing Plan mutation boundary', () => {
     it.each([{ excluded: [], next: ['iron-plate'] }, { excluded: ['iron-plate'], next: [] }])('editable actions add and remove the actual item once (%j)', async ({ excluded, next }) => {
         const { user, action, onExcludeChange } = showPlan('editable', excluded);
         await user.click(action);
-        expect(onExcludeChange).toHaveBeenCalledExactlyOnceWith(next);
+        expect(onExcludeChange).toHaveBeenCalledExactlyOnceWith(next.map(name => fixtureItem(name)));
     });
     it.each([{ excluded: [] }, { excluded: ['iron-plate'] }])('checking keeps the chip a focusable button but guards every exclusion mutation (%j)', async ({ excluded }) => {
         const { user, action, onExcludeChange } = showPlan('checking', excluded);
@@ -56,8 +57,8 @@ it('lists the swing plan of the circuit export build, whose export inserters fil
     const plan = validateConfig(ConfigSchema.parse(JSON.parse(circuitExport))).transfer_plan;
     const exports = plan.entities.filter(entity => ['inserter:16', 'inserter:17'].includes(entity.entity_id));
     expect(exports.map(entity => entity.item_transfers.map(transfer => transfer.item_name))).toEqual([
-        ['electronic-circuit', 'electronic-circuit'],
-        ['electronic-circuit', 'electronic-circuit'],
+        [{ name: "electronic-circuit", quality: "normal" }, { name: "electronic-circuit", quality: "normal" }],
+        [{ name: "electronic-circuit", quality: "normal" }, { name: "electronic-circuit", quality: "normal" }],
     ]);
     // React says in the console when two rows of a list have the same key
     const error = vi.spyOn(console, 'error');

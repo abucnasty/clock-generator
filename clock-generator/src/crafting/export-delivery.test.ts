@@ -9,25 +9,25 @@ import { quiet } from "./generate-blueprint-test-helpers";
 // Gears are the target; a second machine makes copper cable, which two inserters put on belt 2, an export belt of two
 // lanes of cable that consumers outside the config take 3 a second each from
 const SMALL_BUILD = JSON.stringify({
-    setpoint: { item: "iron-gear-wheel", items_per_second: 4, copies: 1 },
+    setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 4, copies: 1 },
     machines: [
         { id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 2, prototype: "assembling-machine-3" },
         { id: 2, recipe: "copper-cable", productivity: 0, crafting_speed: 2, prototype: "electromagnetic-plant" },
     ],
     belts: [
-        { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "copper-plate", stack_size: 4, lane_end: { kind: "infinite" } }] },
+        { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }] },
         { id: 2, type: "turbo-transport-belt", strategy: "export", lanes: [
-            { ingredient: "copper-cable", stack_size: 4, consumption_per_second: 3 },
-            { ingredient: "copper-cable", stack_size: 4, consumption_per_second: 3 },
+            { ingredient: { name: "copper-cable", quality: "normal" }, stack_size: 4, consumption_per_second: 3 },
+            { ingredient: { name: "copper-cable", quality: "normal" }, stack_size: 4, consumption_per_second: 3 },
         ] },
-        { id: 3, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 4 }, { ingredient: "iron-gear-wheel", stack_size: 4 }] },
+        { id: 3, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }] },
     ],
     inserters: [
-        { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, filters: ["iron-plate"] },
-        { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 3 }, stack_size: 16, filters: ["iron-gear-wheel"] },
-        { id: 3, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 2 }, stack_size: 16, filters: ["copper-plate"] },
-        { id: 4, source: { type: "machine", id: 2 }, sink: { type: "belt", id: 2 }, stack_size: 16, filters: ["copper-cable"] },
-        { id: 5, source: { type: "machine", id: 2 }, sink: { type: "belt", id: 2 }, stack_size: 16, filters: ["copper-cable"] },
+        { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, filters: [{ name: "iron-plate", quality: "normal" }] },
+        { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 3 }, stack_size: 16, filters: [{ name: "iron-gear-wheel", quality: "normal" }] },
+        { id: 3, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 2 }, stack_size: 16, filters: [{ name: "copper-plate", quality: "normal" }] },
+        { id: 4, source: { type: "machine", id: 2 }, sink: { type: "belt", id: 2 }, stack_size: 16, filters: [{ name: "copper-cable", quality: "normal" }] },
+        { id: 5, source: { type: "machine", id: 2 }, sink: { type: "belt", id: 2 }, stack_size: 16, filters: [{ name: "copper-cable", quality: "normal" }] },
     ],
     chests: [],
 });
@@ -45,7 +45,7 @@ describe("what a belt with a consumption rate receives", () => {
         it("takes the two lanes of cable on belt 2 as one demand of 6 a second, filled by inserters 4 and 5", () => {
             const exported = exportedItemsOf(createEntityRegistryFromConfig(config), new Set(["inserter:2"]));
             expect(exported).toHaveLength(1);
-            expect(exported[0]).toMatchObject({ belt_number: 2, item: "copper-cable", items_per_second: 6, filler_numbers: [4, 5], hand: 16 });
+            expect(exported[0]).toMatchObject({ belt_number: 2, item: { name: "copper-cable", quality: "normal" }, items_per_second: 6, filler_numbers: [4, 5], hand: 16 });
         });
 
         it("leaves out a belt that the output inserters fill: its items are the build's output", () => {
@@ -59,7 +59,7 @@ describe("what a belt with a consumption rate receives", () => {
         it("is short when both inserters together move less than both lanes take, though more than one lane takes", () => {
             // 6 a second over 1920 ticks is 192 items; 128 are 4 a second, which is above one lane's 3
             const short = exportShortfallsOfWindowCycle(exported(), (id) => (id === "inserter:4" || id === "inserter:5" ? 64 : 0), 1920, 1);
-            expect(short).toEqual([{ belt_id: 2, item: "copper-cable", item_label: "copper cable", expected_per_second: 6, delivered_per_second: 4, inserter_ids: [4, 5] }]);
+            expect(short).toEqual([{ belt_id: 2, item: { name: "copper-cable", quality: "normal" }, item_label: "copper cable", expected_per_second: 6, delivered_per_second: 4, inserter_ids: [4, 5] }]);
         });
 
         it("is not short when the lanes get their rate, or more", () => {
@@ -131,7 +131,7 @@ describe("what a belt with a consumption rate receives", () => {
             // the gears are all there: the cable machine makes more than it is asked for
             expect(as_built.actual_output_items).toBe(result.stability_check.expected_output_items);
             expect(as_built.holds).toBe(false);
-            expect(as_built.export_shortfalls).toEqual([expect.objectContaining({ belt_id: 2, item: "copper-cable", expected_per_second: 6, inserter_ids: [4, 5] })]);
+            expect(as_built.export_shortfalls).toEqual([expect.objectContaining({ belt_id: 2, item: { name: "copper-cable", quality: "normal" }, expected_per_second: 6, inserter_ids: [4, 5] })]);
             expect(as_built.export_shortfalls![0].delivered_per_second).toBeCloseTo(4, 1);
         });
 

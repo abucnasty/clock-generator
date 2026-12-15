@@ -1,3 +1,4 @@
+import { isItemRef, ItemSet, itemLabel, sameItem, type ItemRef } from "../data/item-ref";
 /**
  * How a text about a result names a lane, a belt, an inserter, a chest and a drill: by its items, not by its number, as
  * machine-name.ts names a machine by its kind and recipe.
@@ -22,7 +23,7 @@
 
 /** How a text writes the game's ids: an item, a fluid or an entity's kind (a prototype, "buffer-chest"), and a recipe */
 export interface TextWords {
-    item: (id: string) => string;
+    item: (id: string | ItemRef) => string;
     recipe: (id: string) => string;
 }
 
@@ -50,7 +51,7 @@ export function hasGameWordsSource(source: () => TextWords | undefined): boolean
  * caller passes (the site's names in a sentence); else the ids.
  */
 export function textWords(passed: Partial<TextWords> = {}): TextWords {
-    return game_words() ?? { item: passed.item ?? (id => id), recipe: passed.recipe ?? (id => id) };
+    return game_words() ?? { item: passed.item ?? itemWordsOfId, recipe: passed.recipe ?? (id => id) };
 }
 
 /** Where an inserter takes from or drops to */
@@ -58,14 +59,14 @@ export type EndToName = "belt" | "machine" | "chest" | "other";
 
 /** The belts, inserters, chests and drills of one copy of the build, as a text names them */
 export interface BuildToName {
-    /** Each belt's number and the item of each of its lanes, in lane order; undefined or "" for a lane with no item */
-    belts: readonly { id: number; lanes: readonly (string | undefined)[] }[];
+    /** Each belt's number and the item of each of its lanes, in lane order; null for a lane with no item */
+    belts: readonly { id: number; lanes: readonly (ItemRef | null | undefined)[] }[];
     /** Each inserter's number, where it takes from and drops to, and the items it carries */
-    inserters: readonly { id: number; from: EndToName; to: EndToName; items: readonly string[] }[];
+    inserters: readonly { id: number; from: EndToName; to: EndToName; items: readonly ItemRef[] }[];
     /** Each chest's number, its kind (the prototype: "buffer-chest", "car") and the items it holds, where a text says them */
-    chests: readonly { id: number; kind: string; holds: readonly string[] }[];
+    chests: readonly { id: number; kind: string; holds: readonly ItemRef[] }[];
     /** Each drill's number and the item it mines */
-    drills: readonly { id: number; mines: string }[];
+    drills: readonly { id: number; mines: ItemRef }[];
 }
 
 /** How a text writes an item, or a chest's kind (both ids of the game), where the game data is not loaded */
@@ -84,7 +85,11 @@ export interface NameOptions {
 }
 
 /** The ids as they are: what two names are compared on, whether they read the same */
-const IDS: TextWords = { item: id => id, recipe: id => id };
+const IDS: TextWords = { item: itemWordsOfId, recipe: id => id };
+
+function itemWordsOfId(id: string | ItemRef): string {
+    return isItemRef(id) ? itemLabel(id) : id;
+}
 
 /** "a", "a and b", "a, b and c" */
 export function listedInText(values: readonly string[]): string {
@@ -96,7 +101,7 @@ export function theName(name: string): string {
     return /^(lane|belt|inserter|chest|drill) \d/.test(name) ? name : `the ${name}`;
 }
 
-const itemsOf = (lanes: readonly (string | undefined)[]) => [...new Set(lanes.filter((it): it is string => it !== undefined && it !== ""))];
+const itemsOf = (lanes: readonly (ItemRef | null | undefined)[]) => [...new ItemSet(lanes.flatMap(item => item == null ? [] : [item]))];
 
 /** The belt's name without its number: "<items> belt", or undefined for a belt with no item */
 function beltBase(belt: BuildToName["belts"][number], words: ItemWords): string | undefined {
@@ -115,14 +120,14 @@ export function beltNameInText(id: number, build: BuildToName, options: NameOpti
 }
 
 /** The item of lane `lane` of belt `belt_id`; undefined where it has none */
-function laneItem(build: BuildToName, belt_id: number, lane: number): string | undefined {
+function laneItem(build: BuildToName, belt_id: number, lane: number): ItemRef | undefined {
     const item = build.belts.find(it => it.id === belt_id)?.lanes[lane - 1];
-    return item === undefined || item === "" ? undefined : item;
+    return item ?? undefined;
 }
 
 /** Whether another lane of the build carries the item of the lane */
-function laneAlike(build: BuildToName, belt_id: number, lane: number, item: string): boolean {
-    return build.belts.some(belt => belt.lanes.some((it, index) => it === item && !(belt.id === belt_id && index + 1 === lane)));
+function laneAlike(build: BuildToName, belt_id: number, lane: number, item: ItemRef): boolean {
+    return build.belts.some(belt => belt.lanes.some((it, index) => sameItem(it, item) && !(belt.id === belt_id && index + 1 === lane)));
 }
 
 /** The name of a lane: "iron gear wheel lane", "iron ore lane (lane 1 of belt 1)", "lane 2 of the automation science pack belt" */
@@ -151,7 +156,7 @@ export function lanesInSentence(lanes: readonly { belt_id: number; lane: number 
     }
     const items = lanes.map(it => laneItem(build, it.belt_id, it.lane));
     const numbers = listedInText(lanes.map(it => `lane ${it.lane} of belt ${it.belt_id}`));
-    if (items.every(it => it !== undefined && it === items[0])) return `the ${words.item(items[0]!)} lanes (${numbers})`;
+    if (items.every(it => it !== undefined && sameItem(it, items[0]))) return `the ${words.item(items[0]!)} lanes (${numbers})`;
     const unnumbered = items.every((it, index) => it !== undefined && !laneAlike(build, lanes[index].belt_id, lanes[index].lane, it));
     if (unnumbered && options.numbered !== true) return `the ${listedInText(items.map(it => words.item(it!)))} lanes`;
     return listedInText(lanes.map(it => theName(laneNameInText(it.belt_id, it.lane, build, options))));
@@ -231,7 +236,7 @@ export function chestNameInText(id: number, build: Pick<BuildToName, "chests">, 
 export function placedChestInSentence(id: number, chests: BuildToName["chests"]): string {
     const chest = chests.find(it => it.id === id);
     if (chest === undefined || !VEHICLES.has(chest.kind)) return `chest ${id}`;
-    return theName(chestNameInText(id, { chests }, { words: { item: kind => kind.replace(/-/g, " ") } }));
+    return theName(chestNameInText(id, { chests }, { words: { item: kind => itemWordsOfId(kind).replace(/-/g, " ") } }));
 }
 
 /** The name of drill `id`: "drill that mines stone", "drill (drill 2) that mines stone", "drill 3" where the build does not have it */
@@ -239,7 +244,7 @@ export function drillNameInText(id: number, build: BuildToName, options: NameOpt
     const words = textWords(options.words);
     const drill = build.drills.find(it => it.id === id);
     if (drill === undefined) return `drill ${id}`;
-    const alike = build.drills.some(it => it.id !== id && it.mines === drill.mines);
+    const alike = build.drills.some(it => it.id !== id && sameItem(it.mines, drill.mines));
     return alike || options.numbered === true ? `drill (drill ${id}) that mines ${words.item(drill.mines)}` : `drill that mines ${words.item(drill.mines)}`;
 }
 

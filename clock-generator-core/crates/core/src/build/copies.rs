@@ -210,7 +210,7 @@ pub struct Copies {
     pub trace: Option<crate::copies_trace::Request>,
     pub read_output_key: bool,
     /// Omitted uses the plan’s output ends. Null records machines alone. Otherwise record the supplied item and inserters.
-    pub record_ends: Option<Option<(String, Vec<u64>)>>,
+    pub record_ends: Option<Option<(crate::ItemRef, Vec<u64>)>>,
     /// Replay the exact final lane keys, accounting and cuts, optionally exercising the full warm-up.
     pub lane_observation: Option<LaneObservation>,
     /// The copies the run holds: the config's own and its later copies
@@ -607,7 +607,7 @@ mod tests {
     fn a_copies_record_config_that_parts_from_the_run_on_what_its_world_holds_is_refused() {
         let run = json!({
             "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": []}],
-            "setpoint": {"item": "a"},
+            "setpoint": {"item": {"name": "a", "quality": "normal"}},
             "machines": [{"id": 1}],
             "inserters": [{"source": {"type": "belt", "id": 1}, "sink": {"type": "machine", "id": 1}, "overrides": {"enable_control": {"mode": "ALWAYS"}}}],
         });
@@ -616,7 +616,7 @@ mod tests {
         belts["belts"][0]["type"] = json!("fast-transport-belt");
         assert!(copies(&run, &layout(belts)).err().unwrap().contains("parts from the run's on belts"));
         let mut setpoint = run.clone();
-        setpoint["setpoint"]["item"] = json!("b");
+        setpoint["setpoint"]["item"] = json!(crate::ItemRef::normal("b"));
         assert!(copies(&run, &layout(setpoint)).err().unwrap().contains("on setpoint"));
         let mut sink = run.clone();
         sink["inserters"][0]["sink"]["id"] = json!(2);

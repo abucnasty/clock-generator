@@ -1,3 +1,4 @@
+import { itemRef } from "../data/item-ref";
 import { beforeAll, describe, expect, it } from "vitest";
 import { TargetProductionRateConfigSchema, type Config } from "../config/schema";
 import { FactorioDataService } from "../data";
@@ -12,7 +13,7 @@ beforeAll(() => {
     FactorioDataService.findRecipeOrThrow("iron-gear-wheel");
 });
 
-const target = (copies: number) => ({ item: "iron-gear-wheel", items_per_second: 240, copies });
+const target = (copies: number) => ({ item: { name: "iron-gear-wheel", quality: "normal" as const }, items_per_second: 240, copies });
 
 /** The per-copy rate of a target of 240 a second, as the exact fraction it is stored in */
 const perCopy = (copies: number) => TargetProductionRate.fromConfig(target(copies)).machine_production_rate.amount_per_second;
@@ -61,16 +62,16 @@ describe("the rate of one copy", () => {
 
 describe("the copies validator with a fractional number of copies", () => {
     const gear = (id: number) => ({ id, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1 });
-    const lane = (ingredient: string) => ({ type: "transport-belt", lanes: [{ ingredient, stack_size: 1 }, { ingredient, stack_size: 1 }] });
+    const lane = (name: string) => ({ type: "transport-belt", lanes: [{ ingredient: itemRef(name), stack_size: 1 }, { ingredient: itemRef(name), stack_size: 1 }] });
     /** Two identical machines, each fed from belt 1 and dropping on belt 2 */
     const twoUnits = (copies: number): Config => ({
-        setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies },
         machines: [gear(1), gear(2)],
         inserters: [1, 2].flatMap(id => [
             { source: { type: "belt", id: 1 }, sink: { type: "machine", id }, stack_size: 1 },
             { source: { type: "machine", id }, sink: { type: "belt", id: 2 }, stack_size: 1 },
         ]),
-        belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 1, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 1 }] }, { id: 2, ...lane("iron-gear-wheel") }],
+        belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 1 }] }, { id: 2, ...lane("iron-gear-wheel") }],
     } as unknown as Config);
 
     // a config of two identical units is clocked as given; the one unit the conversion offers has the exact product of copies
@@ -92,15 +93,15 @@ describe("a clock for a fractional number of copies", () => {
     // each copy takes its plates from a lane of its own: summed over 5.5 copies they are more than one lane of a
     // transport belt gives
     const build = (copies: number, items_per_second: number): Config => ({
-        setpoint: { item: "iron-gear-wheel", items_per_second, copies },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second, copies },
         machines: [{ id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1 }],
         inserters: [
-            { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 1, filters: ["iron-plate"] },
-            { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 2 }, stack_size: 1, filters: ["iron-gear-wheel"] },
+            { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 1, filters: [{ name: "iron-plate", quality: "normal" }] },
+            { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 2 }, stack_size: 1, filters: [{ name: "iron-gear-wheel", quality: "normal" }] },
         ],
         belts: [
-            { id: 1, type: "transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 1, sharing: "per_copy", lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 1 }] },
-            { id: 2, type: "transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 1 }, { ingredient: "iron-gear-wheel", stack_size: 1 }] },
+            { id: 1, type: "transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, sharing: "per_copy", lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 1 }] },
+            { id: 2, type: "transport-belt", lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }] },
         ],
     } as unknown as Config);
 

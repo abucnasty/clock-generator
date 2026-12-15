@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLayoutEffect } from 'react';
@@ -9,7 +10,7 @@ vi.mock('../worker/engineClient', () => ({ askEngine }));
 
 const params = { recipe: 'iron-plate', crafting_speed: 1, productivity: 0 };
 const facts: SerializableMachineFacts = {
-    ...params, type: 'furnace', output_item: 'iron-plate', output_per_craft: 1,
+    ...params, type: 'furnace', output_item: { name: "iron-plate", quality: "normal" }, output_per_craft: 1,
     output_rate_per_second: 2, output_block_size: 1, overload_multiplier: 1,
     ticks_per_craft: 30, ticks_per_bonus_craft: 0, insertion_duration_ticks: 1, inputs: [],
 };
@@ -26,7 +27,7 @@ function deferred() {
 }
 
 const renderFacts = () => renderHook(() => hooks.useMachineFacts(params));
-const renderMax = () => renderHook(() => hooks.useMachinesMax('iron-plate', [{ ...params, id: 1 }, { ...params, id: 2 }])).result.current;
+const renderMax = () => renderHook(() => hooks.useMachinesMax({ name: "iron-plate", quality: "normal" }, [{ ...params, id: 1 }, { ...params, id: 2 }])).result.current;
 const settle = () => act(() => new Promise(resolve => setTimeout(resolve)));
 
 beforeEach(async () => {
@@ -40,18 +41,18 @@ describe('shared machine facts cache', () => {
     it('asks separately for normal, opted-in uncommon and label-only uncommon facts', async () => {
         const qualified = { ...params, recipe_quality: 'uncommon' as const, use_recipe_quality: true };
         const legacy = { ...params, recipe_quality: 'uncommon' as const };
-        const uncommonFacts = { ...facts, output_item: 'iron-plate/uncommon' };
+        const uncommonFacts = { ...facts, output_item: fixtureItem('iron-plate', 'uncommon') };
         askEngine.mockResolvedValueOnce(facts).mockResolvedValueOnce(uncommonFacts).mockResolvedValueOnce(facts);
         const normalResult = renderFacts();
         const uncommonResult = renderHook(() => hooks.useMachineFacts(qualified));
         const legacyResult = renderHook(() => hooks.useMachineFacts(legacy));
-        const capacity = renderHook(() => hooks.useMachinesMax('iron-plate/uncommon', [{ ...qualified, id: 1 }, { ...legacy, id: 2 }]));
+        const capacity = renderHook(() => hooks.useMachinesMax({ name: "iron-plate", quality: "uncommon" }, [{ ...qualified, id: 1 }, { ...legacy, id: 2 }]));
         await settle();
 
         expect(askEngine.mock.calls).toEqual([params, qualified, legacy].map(params => [{ kind: 'machine-facts', params }]));
-        expect(normalResult.result.current.facts?.output_item).toBe('iron-plate');
-        expect(uncommonResult.result.current.facts?.output_item).toBe('iron-plate/uncommon');
-        expect(legacyResult.result.current.facts?.output_item).toBe('iron-plate');
+        expect(normalResult.result.current.facts?.output_item).toEqual({ name: "iron-plate", quality: "normal" });
+        expect(uncommonResult.result.current.facts?.output_item).toEqual({ name: "iron-plate", quality: "uncommon" });
+        expect(legacyResult.result.current.facts?.output_item).toEqual({ name: "iron-plate", quality: "normal" });
         expect(capacity.result.current).toEqual({ machineIds: [1], perCopy: 2 });
     });
 
@@ -68,7 +69,7 @@ describe('shared machine facts cache', () => {
         draft.rerender({ crafting_speed: 2 });
         expect(draft.result.current).toEqual({ facts: null, error: null, updating: true });
         draft.rerender({ crafting_speed: 3 });
-        const newFacts = { ...facts, crafting_speed: 3, output_item: 'iron-plate/uncommon' };
+        const newFacts = { ...facts, crafting_speed: 3, output_item: fixtureItem('iron-plate', 'uncommon') };
         await act(async () => current.resolve(newFacts));
         await act(async () => older.resolve({ ...newFacts, crafting_speed: 2 }));
         expect(draft.result.current).toEqual({ facts: newFacts, error: null, updating: false });
@@ -111,7 +112,7 @@ describe('shared machine facts cache', () => {
         askEngine.mockReturnValue(pending.promise);
         renderFacts();
         const max = renderHook(() => {
-            const value = hooks.useMachinesMax('iron-plate', [{ ...params, id: 1 }]);
+            const value = hooks.useMachinesMax({ name: "iron-plate", quality: "normal" }, [{ ...params, id: 1 }]);
             // layout effects run before the consumer's own effect
             useLayoutEffect(() => pending.resolve(answer), []);
             return value;

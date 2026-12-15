@@ -1,3 +1,4 @@
+import { itemRef, sameItem, type ItemRef } from "../data/item-ref";
 import { RecordedInserter, Recording } from "../verification/recording";
 import { Config } from "../config";
 import { Machine } from "../entities";
@@ -46,8 +47,8 @@ export function clockWindowCycles(values: number[]): WindowCycleRange[] {
 }
 
 /** The recipes of the config's machines that make the item: a cast recipe is named after the item, with "casting-" in front */
-export function recipesMaking(config: Config, item: string): Set<string> {
-    return new Set(config.machines.filter(machine => Machine.fromConfig(machine).output.item_name === item).map(machine => machine.recipe));
+export function recipesMaking(config: Config, item: ItemRef): Set<string> {
+    return new Set(config.machines.filter(machine => sameItem(Machine.fromConfig(machine, item).output.item_name, item)).map(machine => machine.recipe));
 }
 
 /**
@@ -60,10 +61,13 @@ export function outputInserters(recording: Recording, recipes: Iterable<string>)
     const making = new Set(recording.machines.filter(machine => names.has(machine.recipe)).map(machine => machine.id));
     const feeders = recording.inserters.filter(inserter =>
         inserter.source.type === "machine" && making.has(inserter.source.id) && inserter.sink.type !== "machine");
-    const config = recording.config as { chests?: Record<string, { id: number; type: string }> | { id: number; type: string }[] } & Partial<BeltBufferConfig>;
+    const config = recording.config as { chests?: Record<string, { id: number; type: string }> | { id: number; type: string }[] };
     const chests = Object.values(config.chests ?? {});
     // an infinity chest that keeps what a belt pickup gives it is a container, not a sink (config/belt-buffer.ts)
-    const feeds: BeltBufferConfig = { inserters: config.inserters ?? [], belts: config.belts ?? [] };
+    const feeds: BeltBufferConfig = {
+        inserters: recording.config.inserters.map(inserter => ({ ...inserter, filters: inserter.filters?.map(name => itemRef(name)) })),
+        belts: recording.config.belts.map(belt => ({ ...belt, lanes: belt.lanes.map(lane => ({ ingredient: lane.ingredient === "" ? null : itemRef(lane.ingredient) })) })),
+    };
     const infinity = new Set(chests.filter(chest => chest.type === "infinity-chest" && !isBeltBuffer(feeds, chest)).map(chest => chest.id));
     const containers = new Set(feeders.filter(inserter => inserter.sink.type === "chest" && !infinity.has(inserter.sink.id)).map(inserter => inserter.sink.id));
     const takers = recording.inserters.filter(inserter =>

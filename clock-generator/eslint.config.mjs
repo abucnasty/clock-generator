@@ -33,4 +33,8 @@ export default defineConfig([
       }],
     },
   },
+  {
+    files: ['src/crafting/plan/core-*.ts'],
+    rules: { '@typescript-eslint/no-explicit-any': 'error' },
+  },
 ])

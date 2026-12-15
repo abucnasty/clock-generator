@@ -1,4 +1,5 @@
 import path from "path";
+import { itemRef } from "../data/item-ref";
 import { readCommittedJson } from "../../tests/committed-data.cjs";
 import { describe, expect, it } from "vitest";
 import { ghostWakeUps, returnTicksOf, wakeUps, WatchedMachine, WatchingInserter } from "./wake-ups";
@@ -27,7 +28,7 @@ function machine(machine_id: string, ticks: number, crafts_at: number[], starts_
 /** The machine with each result it finishes placed in its output the tick it is paid, as the rule "kept-lists" reads it */
 function placing(plant: WatchedMachine): WatchedMachine {
     const done = plant.products_finished;
-    return { ...plant, outputs: { "iron-plate": done.map((count, tick) => count > (done[tick - 1] ?? 0) ? 1 : 0) } };
+    return { ...plant, outputs: [{ item: itemRef("iron-plate"), series: done.map((count, tick) => count > (done[tick - 1] ?? 0) ? 1 : 0) }] };
 }
 
 function inserter(states: string[], ends: Partial<WatchingInserter> = {}): WatchingInserter {
@@ -40,7 +41,7 @@ function inserter(states: string[], ends: Partial<WatchingInserter> = {}): Watch
  */
 function with_hand(states: string[], held: number[] = states.map(state => state === WORKING ? 4 : state === MORE ? 1 : 0),
     ends: Partial<WatchingInserter> = {}): WatchingInserter {
-    return inserter(states, { held, held_item: held.map(count => count > 0 ? "iron-plate" : ""), hand_size_of: () => 4, ...ends });
+    return inserter(states, { held, held_item: held.map(count => count > 0 ? itemRef("iron-plate") : null), hand_size_of: () => 4, ...ends });
 }
 
 describe("wakeUps", () => {
@@ -229,14 +230,14 @@ function capture(file: string = FRONT_EXIT): { inserters: WatchingInserter[]; ma
     const ticks = fixture.machine.products_finished.length;
     const machines: WatchedMachine[] = [{
         machine_id: "machine:1", products_finished: fixture.machine.products_finished,
-        true_starts: expanded(fixture.machine.true_starts, ticks), outputs: fixture.machine.outputs,
+        true_starts: expanded(fixture.machine.true_starts, ticks), outputs: Object.entries(fixture.machine.outputs).map(([name, series]) => ({ item: itemRef(name), series })),
     }];
     const inserters = Object.entries(fixture.inserters).map(([inserter_id, series]): WatchingInserter => ({
         inserter_id,
         source_machine_id: series.source === "machine" ? "machine:1" : null,
         sink_machine_id: series.sink === "machine" ? "machine:1" : null,
         states: expanded(series.states, ticks), held: series.held, return_ticks: series.return_ticks,
-        held_item: expanded(series.held_item, ticks), hand_size_of: () => series.hand_size,
+        held_item: expanded(series.held_item, ticks).map(name => name ? itemRef(name) : null), hand_size_of: () => series.hand_size,
         ...(series.drop_room !== undefined && { drop_room: expanded(series.drop_room, ticks) }),
     }));
     return { inserters, machines, ticks, woken: new Map(Object.entries(fixture.inserters).map(([id, series]) => [id, series.woken_by_machine])) };
@@ -292,14 +293,14 @@ function agriculturalCapture(): { inserters: WatchingInserter[]; machines: Watch
     const machines = Object.entries(fixture.machines).map(([machine_id, it]): WatchedMachine => ({
         machine_id, products_finished: expanded(it.products_finished, ticks), true_starts: at(it.true_starts),
         fuel_taken: at(it.fuel_taken), fuel_put_in: at(it.fuel_put_in),
-        outputs: Object.fromEntries(Object.entries(it.outputs).map(([item, series]) => [item, expanded(series, ticks)])),
+        outputs: Object.entries(it.outputs).map(([name, series]) => ({ item: itemRef(name), series: expanded(series, ticks) })),
     }));
     const inserters = Object.entries(fixture.inserters).map(([inserter_id, it]): WatchingInserter => ({
         inserter_id,
         source_machine_id: it.source.startsWith("machine:") ? it.source : null,
         sink_machine_id: it.sink.startsWith("machine:") ? it.sink : null,
         states: expanded(it.states, ticks), held: expanded(it.held, ticks), return_ticks: it.return_ticks,
-        held_item: expanded(it.held_item, ticks), hand_size_of: () => it.hand_size,
+        held_item: expanded(it.held_item, ticks).map(name => name ? itemRef(name) : null), hand_size_of: () => it.hand_size,
     }));
     const woken = new Map(Object.entries(fixture.inserters).map(([id, it]) => [id, it.woken_by_machine.filter(([tick]) => tick >= fixture.count_from)]));
     return { inserters, machines, ticks, from: fixture.count_from, woken };
@@ -342,9 +343,9 @@ describe("the rule \"kept-lists\"", () => {
     // a part hand rises in tick 2 and the machine places a result after it; the inserter shows working throughout
     const partHand = (ends: Partial<WatchingInserter>, output_after: number): [WatchingInserter, WatchedMachine] => [
         inserter([WORKING, WORKING, WORKING, WORKING], {
-            held: [4, 4, 5, 6], held_item: ["pack", "pack", "pack", "pack"], hand_size_of: () => 16, ...ends,
+            held: [4, 4, 5, 6], held_item: [{ name: "pack", quality: "normal" }, { name: "pack", quality: "normal" }, { name: "pack", quality: "normal" }, { name: "pack", quality: "normal" }], hand_size_of: () => 16, ...ends,
         }),
-        { ...machine("machine:1", 4, [2]), outputs: { pack: [0, 1, output_after, 0] } },
+        { ...machine("machine:1", 4, [2]), outputs: [{ item: itemRef("pack"), series: [0, 1, output_after, 0] }] },
     ];
 
     it("counts an inserter that went to sleep in its own update with room at its drop and was woken later in that tick", () => {
@@ -399,14 +400,14 @@ function metallurgicCapture(lines = true): { inserters: WatchingInserter[]; mach
     const at = (list: number[]) => { const flags = new Array<boolean>(ticks).fill(false); for (const tick of list) flags[tick] = true; return flags; };
     const machines = Object.entries(fixture.machines).map(([machine_id, it]): WatchedMachine => ({
         machine_id, products_finished: expanded(it.products_finished, ticks), true_starts: at(it.true_starts),
-        outputs: Object.fromEntries(Object.entries(it.outputs).map(([item, series]) => [item, expanded(series, ticks)])),
+        outputs: Object.entries(it.outputs).map(([name, series]) => ({ item: itemRef(name), series: expanded(series, ticks) })),
     }));
     const inserters = Object.entries(fixture.inserters).map(([inserter_id, it]): WatchingInserter => ({
         inserter_id,
         source_machine_id: it.source.startsWith("machine:") ? it.source : null,
         sink_machine_id: it.sink.startsWith("machine:") ? it.sink : null,
         states: expanded(it.states, ticks), held: expanded(it.held, ticks), return_ticks: it.return_ticks,
-        held_item: expanded(it.held_item, ticks), hand_size_of: () => it.hand_size,
+        held_item: expanded(it.held_item, ticks).map(name => name ? itemRef(name) : null), hand_size_of: () => it.hand_size,
         ...(lines && it.belt_lines !== undefined && { belt_lines: it.belt_lines }),
     }));
     return { inserters, machines, ticks, from: fixture.count_from, woken: new Map(Object.entries(fixture.inserters).map(([id, it]) => [id, it.woken_by_machine])) };

@@ -22,18 +22,20 @@ export function compareContinuousSimulator(config: Config, report: SameItemPicku
         return {seed_moving: {inserter, lane: index, phase, stack_size: 4}};
     });
     const samples = report.samples.slice(seedIndex);
-    const {frames} = recordedPickupFrames(config, samples, belt.lanes[0].ingredient, seed, "while-collecting", report.stack_size);
+    const ingredient = belt.lanes[0].ingredient;
+    if (!ingredient) throw new Error("The first pickup lane has no item");
+    const {frames} = recordedPickupFrames(config, samples, ingredient.name, seed, "while-collecting", report.stack_size);
     const differences: {tick: number; actual: number; predicted: number; actual_item?: string; predicted_item?: string; lane_mismatches?: number}[] = [];
     for (const {index, hand, lanes} of frames) {
         const sample = samples[index];
         const lane_mismatches = sample.lanes.filter((lane, i) => {
             const actual = Object.values(lane.stacks).map(stack => [Math.round(stack.at * 256), stack.count, stack.item]);
-            const expected = lanes[i].stacks.map(([position, count]) => [position, count, belt.lanes[i].ingredient]);
+            const expected = lanes[i].stacks.map(([position, count]) => [position, count, belt.lanes[i].ingredient?.name]);
             return JSON.stringify(actual) !== JSON.stringify(expected);
         }).length;
-        const wrong_item = (hand.item ?? undefined) !== sample.held_item;
+        const wrong_item = hand.item?.name !== sample.held_item;
         if (hand.quantity !== sample.held || wrong_item || lane_mismatches) differences.push({tick: sample.tick, actual: sample.held, predicted: hand.quantity,
-            ...(wrong_item && {actual_item: sample.held_item, predicted_item: hand.item ?? undefined}),
+            ...(wrong_item && {actual_item: sample.held_item, predicted_item: hand.item?.name}),
             ...(lane_mismatches > 0 && {lane_mismatches})});
     }
     return differences;

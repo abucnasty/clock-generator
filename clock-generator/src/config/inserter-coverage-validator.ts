@@ -1,3 +1,5 @@
+import { ItemSet, sameItem } from "../data/item-ref";
+import { type ItemRef } from "../data/item-ref";
 import { Config, BeltConfig, ChestConfig, InserterConfig, MachineConfiguration, MiningDrillConfig } from './schema';
 import { FactorioDataService } from '../data/factorio-data-service';
 import { machinePlacesResults } from './machine-prototype';
@@ -17,38 +19,38 @@ export { filtersExclude } from './inserter-filters';
 // Item-source coverage helpers
 // ============================================================================
 
-function beltCoversItem(belt: BeltConfig, itemName: string): boolean {
-    return belt.lanes.some((lane) => lane.ingredient === itemName);
+function beltCoversItem(belt: BeltConfig, itemName: ItemRef): boolean {
+    return belt.lanes.some((lane) => sameItem(lane.ingredient, itemName));
 }
 
 /**
  * Whether a chest can give the item. A car, a tank, a cargo wagon or a rocket silo holds mixed items, put in by the build
  * or there from the start, so it can give any item; what it gives is checked when the build is simulated.
  */
-function chestSuppliesItem(chest: ChestConfig, itemName: string): boolean {
+function chestSuppliesItem(chest: ChestConfig, itemName: ItemRef): boolean {
     if (chest.type === 'buffer-chest') {
-        return chest.item_filter === itemName;
+        return sameItem(chest.item_filter, itemName);
     }
     if (chest.type === 'infinity-chest') {
-        return filterRowsOf(chest).some((f) => f.item_name === itemName && f.request_count > 0);
+        return filterRowsOf(chest).some((f) => sameItem(f.item_name, itemName) && f.request_count > 0);
     }
     return true;
 }
 
 /** Whether a chest names the item: its filter, its supply, or for a chest of mixed items its contents or slot filters */
-function chestNamesItem(chest: ChestConfig, itemName: string): boolean {
+function chestNamesItem(chest: ChestConfig, itemName: ItemRef): boolean {
     if (chest.type === 'buffer-chest' || chest.type === 'infinity-chest') {
         return chestSuppliesItem(chest, itemName);
     }
     const slot_filters = 'slot_filters' in chest ? chest.slot_filters ?? [] : [];
-    return (chest.contents ?? []).some(content => content.item === itemName) || slot_filters.some(filter => filter.item === itemName);
+    return (chest.contents ?? []).some(content => sameItem(content.item, itemName)) || slot_filters.some(filter => sameItem(filter.item, itemName));
 }
 
 /** Returns true if this inserter carries `itemName` into machine `machineId`. */
 function inserterCoversInputItem(
     inserter: InserterConfig,
     machineId: number,
-    itemName: string,
+    itemName: ItemRef,
     belts: BeltConfig[],
     chests: ChestConfig[],
     machines: MachineConfiguration[],
@@ -76,7 +78,7 @@ function inserterCoversInputItem(
         if (!sourceMachine) return false;
         try {
             const sourceRecipe = recipeForItemTransfers(sourceMachine);
-            return sourceRecipe.results.some((r) => r.name === itemName);
+            return sourceRecipe.results.some((r) => sameItem(r.name, itemName));
         } catch {
             return false;
         }
@@ -88,16 +90,16 @@ function inserterCoversInputItem(
 function drillCoversInputItem(
     drill: MiningDrillConfig,
     machineId: number,
-    itemName: string,
+    itemName: ItemRef,
 ): boolean {
-    return drill.target.type === 'machine' && drill.target.id === machineId && drill.mined_item_name === itemName;
+    return drill.target.type === 'machine' && drill.target.id === machineId && sameItem(drill.mined_item_name, itemName);
 }
 
 /** Returns true if this inserter carries `itemName` out of machine `machineId`. */
 function inserterCoversOutputItem(
     inserter: InserterConfig,
     machineId: number,
-    itemName: string,
+    itemName: ItemRef,
     config: Config,
 ): boolean {
     if (inserter.source.type !== 'machine' || inserter.source.id !== machineId) {
@@ -155,14 +157,14 @@ function coverageForMachines(config: Config, checkedMachines: MachineConfigurati
         const inputItemNames = recipe.ingredients.map((ingredient) => ingredient.name);
         const fuelItem = machineFuelOf(machine, config);
         if (fuelItem) inputItemNames.push(fuelItem);
-        for (const itemName of new Set(inputItemNames)) {
-            const covered = itemName === fuelItem ? fuelReachesMachine(config, machine.id, itemName) :
+        for (const itemName of new ItemSet(inputItemNames)) {
+            const covered = sameItem(itemName, fuelItem) ? fuelReachesMachine(config, machine.id, itemName) :
                 config.inserters.some((ins) =>
                     inserterCoversInputItem(ins, machine.id, itemName, belts, chests, machines),
                 ) ||
                 drills.some((drill) => drillCoversInputItem(drill, machine.id, itemName)) ||
                 machines.some(source => source.result_target?.type === 'machine' && source.result_target.id === machine.id
-                    && recipeForItemTransfers(source).results.some(result => result.name === itemName));
+                    && recipeForItemTransfers(source).results.some(result => sameItem(result.name, itemName)));
 
             if (!covered) {
                 const fixOptions: InserterFixOption[] = [];
@@ -189,7 +191,7 @@ function coverageForMachines(config: Config, checkedMachines: MachineConfigurati
                     } catch {
                         continue;
                     }
-                    if (otherRecipe.results.some((r) => r.name === itemName)) {
+                    if (otherRecipe.results.some((r) => sameItem(r.name, itemName))) {
                         fixOptions.push({
                             type: 'machine_to_machine',
                             source_machine_id: other.id,
@@ -209,7 +211,7 @@ function coverageForMachines(config: Config, checkedMachines: MachineConfigurati
                             ins.sink.id === machine.id &&
                             !filtersExclude(ins, itemName),
                     );
-                    if (feedsMachine && belt.lanes.some(lane => lane.ingredient === '') && !beltCoversItem(belt, itemName)) {
+                    if (feedsMachine && belt.lanes.some(lane => lane.ingredient === null) && !beltCoversItem(belt, itemName)) {
                         fixOptions.push({
                             type: 'fill_empty_lane',
                             belt_id: belt.id,
@@ -226,7 +228,7 @@ function coverageForMachines(config: Config, checkedMachines: MachineConfigurati
                     machine_id: machine.id,
                     recipe: machine.recipe,
                     item_name: itemName,
-                    ...(itemName === fuelItem && { is_fuel: true }),
+                    ...(sameItem(itemName, fuelItem) && { is_fuel: true }),
                     fix_options: fixOptions,
                 });
             }
@@ -237,7 +239,7 @@ function coverageForMachines(config: Config, checkedMachines: MachineConfigurati
         for (const result of recipe.results) {
             const itemName = result.name;
             const covered = machinePlacesResults(machine)
-                ? handling?.results.find(result => result.item_name === itemName)?.coverage === 'covered'
+                ? handling?.results.find(result => sameItem(result.item_name, itemName))?.coverage === 'covered'
                 : config.inserters.some(inserter => inserterCoversOutputItem(inserter, machine.id, itemName, config));
 
             if (!covered) {
@@ -257,8 +259,8 @@ function coverageForMachines(config: Config, checkedMachines: MachineConfigurati
                 for (const other of machines) {
                     if (other.id === machine.id || alreadyConnected('machine', other.id)) continue;
                     try {
-                        const needs = recipeForItemTransfers(other).ingredients.some(item => item.name === itemName);
-                        if (needs || machineFuelOf(other, config) === itemName)
+                        const needs = recipeForItemTransfers(other).ingredients.some(item => sameItem(item.name, itemName));
+                        if (needs || sameItem(machineFuelOf(other, config), itemName))
                             fixOptions.push({ type: 'existing_connection', endpoint_type: 'machine', endpoint_id: other.id, item_name: itemName });
                     } catch { /* Unknown recipes cannot be offered as destinations. */ }
                 }
@@ -318,7 +320,7 @@ export function createInserterCoverageValidator(): (config: Config) => InserterC
                 routes.set(id, own);
             }
         });
-        const drills = new Map<number, string[]>();
+        const drills = new Map<number, ItemRef[]>();
         for (const drill of config.drills?.configs ?? []) {
             if (drill.target.type !== 'machine') continue;
             const own = drills.get(drill.target.id) ?? [];

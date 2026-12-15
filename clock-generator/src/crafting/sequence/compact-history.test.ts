@@ -15,7 +15,7 @@ const history: CompactStateTransitionHistory = {
     total_duration_ticks: 100,
     entities: [
         {
-            entity_id: "machine:1", entity_type: "machine", label: "Machine 1 (gear)", source: undefined, sink: undefined, items: ["gear"],
+            entity_id: "machine:1", entity_type: "machine", label: "Machine 1 (gear)", source: undefined, sink: undefined, items: [{ name: "gear", quality: "normal" }],
             initial_status: "WORKING", initial_factorio_state: "working",
             columns: columnsOf([[10, "WORKING", "OUTPUT_FULL", "compact history: output full"], [40, "OUTPUT_FULL", "WORKING", "compact history: taken"]],
                 [[0, "working"], [10, "full_output"], [40, "working"]]),
@@ -23,7 +23,7 @@ const history: CompactStateTransitionHistory = {
         {
             entity_id: "inserter:2", entity_type: "inserter", label: "Inserter 2",
             source: { entity_id: "machine:1", entity_type: "machine", label: "Machine 1 (gear)" },
-            sink: { entity_id: "chest:1", entity_type: "chest", label: "Chest 1" }, items: ["gear"],
+            sink: { entity_id: "chest:1", entity_type: "chest", label: "Chest 1" }, items: [{ name: "gear", quality: "normal" }],
             initial_status: "IDLE", initial_factorio_state: "unknown",
             // two transitions in one tick, and one recorded past the end of the run
             columns: columnsOf([[20, "IDLE", "PICKUP", "compact history: output full"], [20, "PICKUP", "SWING", "compact history: hand full"],
@@ -31,7 +31,7 @@ const history: CompactStateTransitionHistory = {
         },
         {
             entity_id: "drill:3", entity_type: "drill", label: "Drill 3 (iron-ore)", source: undefined,
-            sink: { entity_id: "chest:1", entity_type: "chest", label: "Chest 1" }, items: ["iron-ore"],
+            sink: { entity_id: "chest:1", entity_type: "chest", label: "Chest 1" }, items: [{ name: "iron-ore", quality: "normal" }],
             initial_status: "UNKNOWN", initial_factorio_state: "working",
             columns: columnsOf([], [[0, "working"]]),
         },
@@ -58,7 +58,7 @@ describe("a compact history, read", () => {
         expect(expanded.entities.map(it => it.entity_id)).toEqual(["machine:1", "inserter:2", "drill:3"]);
         expect(expanded.entities[2]).toEqual({
             entity_id: "drill:3", entity_type: "drill", label: "Drill 3 (iron-ore)", source: undefined,
-            sink: { entity_id: "chest:1", entity_type: "chest", label: "Chest 1" }, items: ["iron-ore"],
+            sink: { entity_id: "chest:1", entity_type: "chest", label: "Chest 1" }, items: [{ name: "iron-ore", quality: "normal" }],
             initial_status: "UNKNOWN", transitions: [], initial_factorio_state: "working",
             factorio_states: [{ tick: 0, state: "working", duration_ticks: 100 }],
         });

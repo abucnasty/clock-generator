@@ -1,3 +1,4 @@
+import { type ItemRef } from "../../data/item-ref";
 import { fraction } from "../../data-types/fraction";
 import { HandTrait } from "./hand";
 import { Ratio, ratioOf } from "./ratio";
@@ -5,7 +6,7 @@ import { TimingTrait } from "./timing";
 
 /** What an inserter moves of one item it carries a second */
 export interface ThroughputItem {
-    readonly item: string;
+    readonly item: ItemRef;
     /** At the planned cycle: its hand of the item x 60 / `timing.planned.cycle` */
     readonly planned_per_second: Ratio;
     /** The most it can move: its hand of the item x 60 / the item's floor cycle; null where the floor is not known */

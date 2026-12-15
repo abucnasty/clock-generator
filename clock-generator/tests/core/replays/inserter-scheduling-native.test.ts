@@ -22,19 +22,19 @@ interface NativePartial {
 
 /** The measured independent AM3 -> stack16 -> empty48-slot sink topology, with no injected held items (inserter-scheduling.fixture.ts) */
 const CONFIG = {
-    setpoint: { item: "copper-cable", items_per_second: 5, copies: 3 },
+    setpoint: { item: { name: "copper-cable", quality: "normal" as const }, items_per_second: 5, copies: 3 },
     machines: [1, 2, 3].map(id => ({ id, recipe: "copper-cable", productivity: 0, crafting_speed: 1.25, prototype: "assembling-machine-3" })),
     inserters: [1, 2, 3].map(id => ({ id, source: { type: "machine", id }, sink: { type: "chest", id },
-        prototype: "stack-inserter", quality: "legendary", stack_size: 16, filters: ["copper-cable"] })),
+        prototype: "stack-inserter", quality: "legendary", stack_size: 16, filters: [{ name: "copper-cable", quality: "normal" as const }] })),
     belts: [],
-    chests: [1, 2, 3].map(id => ({ id, type: "buffer-chest", storage_size: 4800, item_filter: "copper-cable", prototype: "steel-chest" })),
+    chests: [1, 2, 3].map(id => ({ id, type: "buffer-chest", storage_size: 4800, item_filter: { name: "copper-cable", quality: "normal" as const }, prototype: "steel-chest" })),
 };
 const CELLS = [1, 2, 3];
 
 test("Mechanics: the core's production source transfers derive RI5 partial sleep, activation and top-up outcomes", () => {
     const native: NativePartial = readCommittedJson(path.join(GameFixturePaths.PARTIAL_HAND_NOTIFICATIONS, "observations.json.zst"));
     const steps: PartStep[] = [
-        ...CELLS.map((n, k) => ({ add: { machine: `machine:${n}`, item: "copper-cable", quantity: [0, 8, 16][k] } })),
+        ...CELLS.map((n, k) => ({ add: { machine: `machine:${n}`, item: { name: "copper-cable", quality: "normal" as const }, quantity: [0, 8, 16][k] } })),
         { observe: {} },
         // the setup pickups (the TypeScript's tick 0): empty, 8 and 16 in the hands before the mapped native window
         { tick: {} },
@@ -46,11 +46,11 @@ test("Mechanics: the core's production source transfers derive RI5 partial sleep
     for (let tick = 1; tick <= 24; tick++) {
         const reads = steps.length;
         steps.push(...CELLS.map(n => ({ hand: { inserter: `inserter:${n}` } })), ...CELLS.map(n => ({ machine: { machine: `machine:${n}` } })),
-            ...CELLS.map(n => ({ container: { container: `chest:${n}`, item: "copper-cable" } })));
+            ...CELLS.map(n => ({ container: { container: `chest:${n}`, item: { name: "copper-cable", quality: "normal" as const } } })));
         if (tick === 8) {
-            for (const n of CELLS) steps.push({ add: { machine: `machine:${n}`, item: "copper-plate", quantity: 1 } }, { progress: { machine: `machine:${n}`, progress: 0.99, bonus: 0 } });
+            for (const n of CELLS) steps.push({ add: { machine: `machine:${n}`, item: { name: "copper-plate", quality: "normal" }, quantity: 1 } }, { progress: { machine: `machine:${n}`, progress: 0.99, bonus: 0 } });
         }
-        if (tick === 14) for (const n of CELLS) steps.push({ output_insert: { machine: `machine:${n}`, item: "copper-cable", quantity: 8 } });
+        if (tick === 14) for (const n of CELLS) steps.push({ output_insert: { machine: `machine:${n}`, item: { name: "copper-cable", quality: "normal" as const }, quantity: 8 } });
         steps.push({ tick: {} }, { events: {} });
         at.push({ tick, reads, events: steps.length - 1 });
     }

@@ -1,3 +1,4 @@
+import type { ItemRef } from "clock-generator/light";
 import { ExpandMore, Input, Output, Schedule } from '@mui/icons-material';
 import {
     Accordion,
@@ -150,9 +151,9 @@ export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineI
                                 </Typography>
                             </Box>
                             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                                {facts.inputs.map((input) => (
+                                {facts.inputs.map((input, index) => (
                                     <Box
-                                        key={input.item_name}
+                                        key={index}
                                         sx={{
                                             display: 'flex',
                                             flexWrap: 'wrap',
@@ -250,7 +251,7 @@ export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineI
 }
 
 interface FactItemProps {
-    icon?: string;
+    icon?: string | ItemRef;
     label: string;
     value: ReactNode;
     tooltip?: string;

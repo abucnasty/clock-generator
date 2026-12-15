@@ -7,6 +7,7 @@ import { ConfigSchema } from "../../config/schema";
 import { generateClockForConfig, validateConfig } from "../../crafting/generate-blueprint";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
 import type { FactorioData } from "../../data/factorio-data-types";
+import { itemRef } from "../../data/item-ref";
 import { importBlueprint, type ImportInputs } from "../index";
 
 const plate = "iron-plate";
@@ -38,11 +39,11 @@ function gearBlueprint() {
 it("checks and clocks a pasted bend feeding an iron gear assembler", () => {
     const data = JSON.parse(readFileSync(path.resolve(__dirname, "../../../resources/data-filtered.json"), "utf8")) as FactorioData;
     const research = JSON.parse(readFileSync(path.resolve(__dirname, "../fixtures/parts/all-research.json"), "utf8")) as ImportInputs["research"];
-    const build = importBlueprint(gearBlueprint(), { research, answers: {}, setpoint: { item: gears, copies: 1 } }, data);
+    const build = importBlueprint(gearBlueprint(), { research, answers: {}, setpoint: { item: itemRef(gears), copies: 1 } }, data);
     if (build.kind !== "build") throw new Error(`Expected the gear build, got ${build.problem}`);
     const id = build.entities.find(entity => entity.entity_number === 6)?.row?.id;
     const config = ConfigSchema.parse({
-        setpoint: { item: gears, items_per_second: 4, copies: 1 },
+        setpoint: { item: itemRef(gears), items_per_second: 4, copies: 1 },
         machines: build.machines, belts: build.belts, inserters: build.inserters, chests: build.chests,
     });
     const configText = JSON.stringify(config);

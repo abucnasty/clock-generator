@@ -1,3 +1,4 @@
+import type { ItemStockSeries } from "../crafting/machine-stock";
 import { Config } from "../config";
 import { withBurnedFuels } from "../config/supplied-fuel";
 import { simulateClockOnly, SerializableClockWindows } from "../crafting/generate-blueprint";
@@ -19,6 +20,16 @@ export const SIMULATED_TICK_TO_CLOCK_POSITION = 3;
 type Target = { type: "machine" | "belt" | "chest"; id: number };
 
 /** [sample index, value] where the value changes, as the recorder writes a series that seldom does */
+/** Game recordings group stock by prototype name. */
+function stockByName(stock: readonly ItemStockSeries[]): Record<string, number[]> {
+    const series = new Map<string, number[]>();
+    for (const entry of stock) {
+        const previous = series.get(entry.item.name);
+        series.set(entry.item.name, previous ? previous.map((amount, index) => amount + entry.series[index]) : entry.series);
+    }
+    return Object.fromEntries(series);
+}
+
 function changeList<T>(values: readonly T[]): [number, T][] {
     const changes: [number, T][] = [];
     values.forEach((value, index) => {
@@ -54,9 +65,9 @@ export function recordingOfStock(stock: StockRecording, config: Config, clock_ti
             inserters: config.inserters.map(inserter => ({
                 source: inserter.source as Target,
                 sink: inserter.sink as Target,
-                filters: inserter.filters?.map(filter => filter),
+                filters: inserter.filters?.map(filter => filter.name),
             })),
-            belts: config.belts.map(belt => ({ id: belt.id, lanes: belt.lanes.map(lane => ({ ingredient: lane.ingredient })) })),
+            belts: config.belts.map(belt => ({ id: belt.id, lanes: belt.lanes.map(lane => ({ ingredient: lane.ingredient?.name ?? "" })) })),
         },
         inserters: [...stock.inserters].sort((a, b) => inserterIdOf(a) - inserterIdOf(b)).map(series => {
             const id = inserterIdOf(series);
@@ -69,7 +80,7 @@ export function recordingOfStock(stock: StockRecording, config: Config, clock_ti
                 stack_size: configuredHandSize(inserter),
                 samples: {
                     held_count: series.held,
-                    held_item: changeList(series.held_item).filter(([, item_name]) => item_name !== ""),
+                    held_item: changeList(series.held_item.map(item => item?.name ?? "")).filter(([, item_name]) => item_name !== ""),
                     status: changeList(series.factorio_state),
                 },
             };
@@ -87,9 +98,9 @@ export function recordingOfStock(stock: StockRecording, config: Config, clock_ti
                     bonus_progress: series.bonus_progress,
                     products_finished: series.products_finished,
                     crafts_started: series.crafts_started,
-                    inputs: series.inputs,
-                    outputs: series.outputs,
-                    fuel: series.fuel !== undefined && fuel_item !== undefined ? { [fuel_item]: series.fuel } : undefined,
+                    inputs: stockByName(series.inputs),
+                    outputs: stockByName(series.outputs),
+                    fuel: series.fuel !== undefined && fuel_item !== undefined ? { [fuel_item.name]: series.fuel } : undefined,
                 },
             };
         }),

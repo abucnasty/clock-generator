@@ -73,7 +73,7 @@ function withThreeTakers(rate: { numerator: number; denominator: number }): Conf
     return {
         ...config,
         setpoint: { ...config.setpoint, items_per_second: rate },
-        overrides: { ignored_lcm_ingredients: ["iron-gear-wheel"] },
+        overrides: { ignored_lcm_ingredients: [{ name: "iron-gear-wheel", quality: "normal" }] },
         inserters: [...config.inserters, { ...first_taker, id: 5 }, { ...first_taker, id: 6 }],
     };
 }

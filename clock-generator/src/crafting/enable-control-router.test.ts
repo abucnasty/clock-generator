@@ -14,17 +14,17 @@ import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { alwaysEnabledInserters, loopInserters } from "./sequence/unplanned-inserter-clock";
 
 const drill = (extra: Partial<ChestDrillClock>): ChestDrillClock =>
-    ({ drill_id: 1, chest_id: 1, chest_type: "buffer-chest", item: "iron-ore", enabled_ticks: null, window_count: 0, planned: true, ...extra });
+    ({ drill_id: 1, chest_id: 1, chest_type: "buffer-chest", item: { name: "iron-ore", quality: "normal" }, enabled_ticks: null, window_count: 0, planned: true, ...extra });
 
 describe("chestDrillReasons", () => {
     it("names the drills left always enabled, and the build's own rule apart from the generator's", () => {
         expect(chestDrillReasons([
             drill({ drill_id: 1, always_enabled_because: { kind: "config" } }),
-            drill({ drill_id: 2, always_enabled_because: { kind: "no-taker", item: "iron-ore" } }),
+            drill({ drill_id: 2, always_enabled_because: { kind: "no-taker", item: { name: "iron-ore", quality: "normal" } } }),
             drill({ drill_id: 3, enabled_ticks: 4, window_count: 1 }),
         ])).toEqual({
             "drill:1": { kind: "override" },
-            "drill:2": { kind: "chest-drill", why: { kind: "no-taker", item: "iron-ore" } },
+            "drill:2": { kind: "chest-drill", why: { kind: "no-taker", item: { name: "iron-ore", quality: "normal" } } },
         });
     });
 });
@@ -62,8 +62,8 @@ describe("phase 1: the route of each inserter and drill", () => {
     });
 
     it("a drill into a chest that nothing can time: Left chest-drill, with its why", () => {
-        const routes = classify(["drill:1"], { chest_drills: [drill({ always_enabled_because: { kind: "no-taker", item: "iron-ore" } })] });
-        expect(routes.get("drill:1")).toEqual(E.left({ kind: "chest-drill", why: { kind: "no-taker", item: "iron-ore" } }));
+        const routes = classify(["drill:1"], { chest_drills: [drill({ always_enabled_because: { kind: "no-taker", item: { name: "iron-ore", quality: "normal" } } })] });
+        expect(routes.get("drill:1")).toEqual(E.left({ kind: "chest-drill", why: { kind: "no-taker", item: { name: "iron-ore", quality: "normal" } } }));
     });
 
     it("a drill into a chest with just-in-time windows: Right chest_drill, an empty list of windows too", () => {
@@ -236,7 +236,7 @@ describe("a fuel inserter on a clock of its own", () => {
 
 describe("a clock that switches nothing, and one whose planning run moved nothing", () => {
     type Counted = Parameters<typeof planningRunMovedNothing>[0];
-    const drill: ChestDrillClock = { drill_id: 1, chest_id: 1, chest_type: ChestType.CAR, item: "iron-ore", enabled_ticks: null, window_count: 0, planned: true };
+    const drill: ChestDrillClock = { drill_id: 1, chest_id: 1, chest_type: ChestType.CAR, item: { name: "iron-ore", quality: "normal" }, enabled_ticks: null, window_count: 0, planned: true };
     /** No key, planning 0 of 7,744, as-built 7,888, no own clock, no kept count; `changed` replaces fields */
     const made = (changed: { windows?: Counted["clock_windows"]; clocks?: Counted["unplanned_inserter_clocks"] | "absent"; actual?: number; expected?: number;
         as_built?: number | "absent"; checked?: number; chest_drills?: ChestDrillClock[] } = {}): Counted & { chest_drills?: ChestDrillClock[] } => ({

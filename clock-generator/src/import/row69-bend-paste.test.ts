@@ -73,7 +73,7 @@ it.each([0, 1, 2, 3])("captures the recorded left open-side bend at rotation %i"
 it("puts the item of the recorded physical line 2 on config lane 2, beside an empty lane 1", () => {
     const { build, arm } = paste(0, [2]);
     expect(arm?.source).toMatchObject({ pickup_layout: "bend-left-open-side", pickup_lane_lines: [1, 2], near_lane: 1 });
-    expect(build.belts.find(belt => belt.id === arm?.source.id)?.lanes.map(lane => lane.ingredient)).toEqual(["", "iron-plate"]);
+    expect(build.belts.find(belt => belt.id === arm?.source.id)?.lanes.map(lane => lane.ingredient)).toEqual([null, { name: "iron-plate", quality: "normal" }]);
 });
 
 it("plans config lane 2 with the physical outer arc and checks its supply minimum", () => {
@@ -82,7 +82,7 @@ it("plans config lane 2 with the physical outer arc and checks its supply minimu
     if (!belt || !arm) throw new Error("Expected the pasted belt and arm");
     const minimum = 295 / 512;
     const configWithSupply = (supply_tiles: number) => ConfigSchema.safeParse({
-        setpoint: { item: "iron-plate", items_per_second: 4, copies: 1 },
+        setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 4, copies: 1 },
         machines: [],
         belts: [{ ...belt, lanes: [belt.lanes[0], { ...belt.lanes[1], supply_tiles }] }],
         inserters: [arm],
@@ -125,7 +125,7 @@ it("keeps the right upstream capture readable as model 3", () => {
 it("refuses the unmirrored right upstream bend with only physical line 2", () => {
     const { build, arm } = paste(0, [2], undefined, { turn: "right", side: "north" });
     if (arm?.source.type !== "belt") throw new Error("Expected a pasted belt pickup");
-    expect(build.belts.find(belt => belt.id === arm.source.id)?.lanes.map(lane => lane.ingredient)).toEqual(["", "iron-plate"]);
+    expect(build.belts.find(belt => belt.id === arm.source.id)?.lanes.map(lane => lane.ingredient)).toEqual([null, { name: "iron-plate", quality: "normal" }]);
     expect(arm.source.pickup_capture).toEqual({
         status: "unsupported", reason: "bend", entity_type: "transport-belt", entity_name: "turbo-transport-belt",
     });
@@ -163,7 +163,7 @@ it.skipIf(coreMissing() !== undefined)("takes the witnessed moving line-2 stack 
     const chest = build.chests.find(chest => chest.id === arm?.sink.id);
     if (!belt || !arm || !chest) throw new Error("Expected the pasted belt, arm and chest");
     const config = ConfigSchema.parse({
-        setpoint: { item: "iron-plate", items_per_second: 4, copies: 1 },
+        setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 4, copies: 1 },
         machines: [], belts: [belt], inserters: [arm], chests: [chest],
     });
     const inserter = `inserter:${arm.id}`;
@@ -180,7 +180,7 @@ it.skipIf(coreMissing() !== undefined)("takes the witnessed moving line-2 stack 
         ]);
         // the empty physical line 1 is listed too, at its inner arc
         expect(build.inserters.find(arm => arm.id === inserter)?.belt_pickup?.lengths).toEqual([106, 295]);
-        expect(answers.slice(2)).toEqual([[[231, 4]], { item: "iron-plate", quantity: 4 }, []]);
+        expect(answers.slice(2)).toEqual([[[231, 4]], { item: { name: "iron-plate", quality: "normal" }, quantity: 4 }, []]);
     } finally {
         core.close();
     }

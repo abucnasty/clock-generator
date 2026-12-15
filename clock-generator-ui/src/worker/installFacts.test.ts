@@ -38,19 +38,24 @@ const expectDrills = (name: string, rows: number[][], blueprint: Input['blueprin
 };
 
 describe('installFactsOf', () => {
-    it('keeps the legend’s output icons when the game description has no room for them', () => {
+    it('keeps an output item quality omitted from the game description', () => {
         const facts = factsOf({
             schedule: schedule([[1, 2, 3, 4, 5, 6, 7]]),
             blueprint: { ...empty, entities: [{
                 entity_number: 3, name: 'decider-combinator', position: { x: 0, y: 0 },
-                player_description: '7 inserters · machines → Belt 4 (A)',
+                player_description: '7 inserters · machines → Belt 4 [item=iron-plate] (A)',
                 control_behavior: { decider_conditions: { outputs: [
+                    { signal: { type: 'item', name: 'iron-plate', quality: 'legendary' } },
+                    { signal: { type: 'item', name: 'iron-plate' } },
                     { signal: { type: 'item', name: 'iron-plate', quality: 'legendary' } },
                     { signal: { type: 'virtual', name: 'signal-A' } },
                 ] } },
             }] },
         });
-        expect(layoutCombinatorsOf(facts)[0].items).toEqual(['iron-plate/legendary']);
+        expect(layoutCombinatorsOf(facts)[0].items).toEqual([
+            { name: 'iron-plate', quality: 'legendary' },
+            { name: 'iron-plate', quality: 'normal' },
+        ]);
     });
 
     it('is a book exactly when there is a modulo blueprint', () => {

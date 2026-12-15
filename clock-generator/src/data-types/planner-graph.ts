@@ -1,3 +1,4 @@
+import { type ItemRef } from "../data/item-ref";
 /**
  * The planner graph of a build (plannerGraphOf, crafting/graph/build-graph.ts): its planner facts
  * (data-types/planner-facts.ts) as nodes with item ports, edges between them, the loops condensed into composite nodes,
@@ -54,7 +55,7 @@ export interface GraphEdge {
     readonly entity: string;
     /** The inserter's capacity group: the edges of one inserter swing for one item at a time; null for a placement */
     readonly group: string | null;
-    readonly item: string;
+    readonly item: ItemRef;
     /** The vertex it takes from: a machine, a drill, or a container's or a lane's port of the item */
     readonly from: string;
     /** Every vertex it takes from: `from`, and for a belt every lane port of the item (the facts' `from_lanes`) */
@@ -84,7 +85,7 @@ export interface GraphComponent {
     /** Its vertices, in registry order */
     readonly members: readonly string[];
     /** The looping ingredients of its machines (`loop.looping_ingredients`): a loop with any must be seeded */
-    readonly looping_items: readonly string[];
+    readonly looping_items: readonly ItemRef[];
     /** The edges between its members */
     readonly inside: readonly string[];
     /** The edges that drop into a member from outside it */
@@ -96,7 +97,7 @@ export interface GraphComponent {
 /** A vertex and an item with two or more edges of it on one side, those edges in edge order */
 export interface SharedVertex {
     readonly at: string;
-    readonly item: string;
+    readonly item: ItemRef;
     readonly edges: readonly string[];
 }
 

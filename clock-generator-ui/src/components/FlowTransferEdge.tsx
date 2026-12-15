@@ -6,9 +6,9 @@ import { formatNumberText } from '../utils/numberText';
 import { themeTokens } from '../theme/runtimeTokens';
 import { FactorioIcon } from './FactorioIcon';
 import { attachFlowRoute, flowRoutePath, type FlowRoute } from '../utils/flowRouting';
-import { outputLabelLayout } from '../utils/flowLabelLayout';
+import { outputLabelLayout, type FlowOutputItem } from '../utils/flowLabelLayout';
 
-type FlowTransferEdgeData = { amounts?: FlowTransferAmount[]; outputItems?: { name: string; label: string }[]; labelText?: string; description?: string; flowRoute?: FlowRoute };
+type FlowTransferEdgeData = { amounts?: FlowTransferAmount[]; outputItems?: FlowOutputItem[]; labelText?: string; description?: string; flowRoute?: FlowRoute };
 
 /** Compact item identities keep labels readable without extending over neighbouring nodes. */
 export function FlowTransferEdge(props: EdgeProps<Edge<FlowTransferEdgeData>>) {
@@ -32,11 +32,11 @@ export function FlowTransferEdge(props: EdgeProps<Edge<FlowTransferEdgeData>>) {
                         gridTemplateRows: outputLayout.rowHeights.map(height => `${height}px`).join(' '),
                         width: outputLayout.width, height: outputLayout.height, p: `${outputLayout.padding}px`, gap: `${outputLayout.gap}px` } : {}),
                     bgcolor: tokens.surface.panel, color: tokens.text.primary, borderRadius: 0.5 }}>
-                {props.data.amounts?.map(value => <Box key={value.item ?? 'unknown'} sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
+                {props.data.amounts?.map((value, index) => <Box key={index} sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
                     {value.item && <FactorioIcon name={value.item} size={14} alt="" />}
                     <Typography variant="caption" sx={{ fontSize: 12, lineHeight: 1.2 }}>{formatNumberText(value.amount, { maxDecimals: 2 })}{value.item ? '' : ' items'}</Typography>
                 </Box>)}
-                {props.data.outputItems?.map(item => <Box key={item.name} sx={{ display: 'grid', gridTemplateColumns: '18px minmax(0, 1fr)', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                {props.data.outputItems?.map((item, index) => <Box key={index} sx={{ display: 'grid', gridTemplateColumns: '18px minmax(0, 1fr)', alignItems: 'center', gap: '6px', minWidth: 0 }}>
                     <FactorioIcon name={item.name} size={18} alt="" />
                     <Typography variant="caption" sx={{ fontSize: 12, lineHeight: '16px', minWidth: 0, overflowWrap: 'anywhere' }}>{item.label}</Typography>
                 </Box>)}

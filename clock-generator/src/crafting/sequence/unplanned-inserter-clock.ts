@@ -1,3 +1,6 @@
+import { itemLabel } from "../../data/item-ref";
+import { ItemSet, sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import { OpenRange } from "../../data-types";
 import { Belt, Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";
 
@@ -98,7 +101,7 @@ export function isByProductOnlyInserter(entity_registry: Pick<ReadableEntityRegi
         return false;
     }
     const machines = entity_registry.getAll().filter(Entity.isMachine);
-    const by_products = new Set(source.outputs.slice(1).map(it => it.item_name));
+    const by_products = new ItemSet(source.outputs.slice(1).map(it => it.item_name));
     return Array.from(inserter.filtered_items).every(item_name =>
         by_products.has(item_name) && !machines.some(machine => machine.inputs.has(item_name))
     );
@@ -119,11 +122,11 @@ export function largestDivisorAtMost(window_cycle_ticks: number, limit: number, 
 }
 
 /** Ticks it takes to fill a hand at the pickup: a belt gives a lane stack a tick, a machine or a chest is the pickup animation */
-function pickupTicks(inserter: Inserter, entity_registry: ReadableEntityRegistry, item_name: string): number {
+function pickupTicks(inserter: Inserter, entity_registry: ReadableEntityRegistry, item_name: ItemRef): number {
     const source = entity_registry.getEntityById(inserter.source.entity_id);
     const hand = handSizeFor(inserter, item_name);
     if (source !== null && Entity.isBelt(source)) {
-        const lane_stack_size = (source as Belt).lanes.find(lane => lane.ingredient_name === item_name)?.stack_size;
+        const lane_stack_size = (source as Belt).lanes.find(lane => sameItem(lane.ingredient_name, item_name))?.stack_size;
         return lane_stack_size ? Math.ceil(hand / lane_stack_size) : inserter.animation.pickup.ticks;
     }
     return inserter.animation.pickup.ticks;
@@ -214,7 +217,7 @@ function fuelClockFor(
         : largestDivisorAtMost(shared_clock_ticks, burn_interval_ticks, swing_ticks) ?? burn_interval_ticks;
     return clockEvery(
         inserter, "fuel", interval_ticks, pickupTicks(inserter, entity_registry, slot.fuel.item_name), null, index,
-        () => `${items_in_slot_at_a_window} ${slot.fuel.item_name} in the fuel slot of ${machine.entity_id.id}`,
+        () => `${items_in_slot_at_a_window} ${slot.fuel.item_name.name} in the fuel slot of ${machine.entity_id.id}`,
     );
 }
 
@@ -227,7 +230,7 @@ const FUEL_DELIVERY_SPARE_TICKS = 2;
  * fuel at the next, and burns on until that hand arrives: in game a biochamber whose fuel clock left 5 ticks was 17
  * ticks from running out.
  */
-export function fuelDeliveryTicks(inserter: Inserter, entity_registry: ReadableEntityRegistry, fuel_item_name: string): number {
+export function fuelDeliveryTicks(inserter: Inserter, entity_registry: ReadableEntityRegistry, fuel_item_name: ItemRef): number {
     return pickupTicks(inserter, entity_registry, fuel_item_name) + WINDOW_SLACK_TICKS
         + inserter.animation.rotation.ticks + inserter.animation.drop.ticks + FUEL_DELIVERY_SPARE_TICKS;
 }
@@ -333,7 +336,7 @@ export function byProductClockFor(
     return clockEvery(
         inserter, "by-product", interval_ticks,
         pickupTicks(inserter, entity_registry, chosen.output.item_name), window_cycle_ticks, index,
-        () => `a hand of ${chosen.output.item_name} the machine makes`,
+        () => `a hand of ${itemLabel(chosen.output.item_name)} the machine makes`,
     );
 }
 

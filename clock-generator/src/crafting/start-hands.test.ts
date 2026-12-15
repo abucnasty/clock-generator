@@ -28,7 +28,7 @@ describe("a run that starts from a recording's first sample", () => {
     });
 
     it("holds the hand the recording shows in the first tick of the run", () => {
-        const held = hand(run({ start_stock: {}, start_hands: { [waiting]: { item_name: "plastic-bar", quantity: 5 } } }), waiting);
+        const held = hand(run({ start_stock: {}, start_hands: { [waiting]: { item: { name: "plastic-bar", quality: "normal" }, quantity: 5 } } }), waiting);
         expect(held.slice(0, 4)).toEqual([5, 5, 5, 5]);
     });
 
@@ -37,7 +37,7 @@ describe("a run that starts from a recording's first sample", () => {
     });
 
     it("leaves the inserters it does not name as the machines alone start them", () => {
-        const seeded = run({ start_stock: {}, start_hands: { [waiting]: { item_name: "plastic-bar", quantity: 5 } } });
+        const seeded = run({ start_stock: {}, start_hands: { [waiting]: { item: { name: "plastic-bar", quality: "normal" }, quantity: 5 } } });
         const alone = run({ start_stock: {} });
         const others = (stock: StockRecording) => stock.inserters.filter(it => it.inserter_id !== waiting).map(it => it.held.slice(0, 20));
         expect(others(seeded)).toEqual(others(alone));

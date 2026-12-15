@@ -1,15 +1,15 @@
 // @vitest-environment happy-dom
 import { screen, within } from '@testing-library/react';
+import { itemRef } from 'clock-generator/light';
 import { expect, it, vi } from 'vitest';
 import { belt, show, names } from '../test/fixtures';
-import { keyOfRef } from '../utils/itemBridge';
 import { ChestFilterSlotSelector } from './ChestFilterSlotSelector';
 import { NearLaneSelect } from './NearLaneSelect';
 
 it('shows the quality pip on the selected Near lane and in its menu', async () => {
-    const iron = keyOfRef({ name: 'iron-plate', quality: 'rare' });
+    const iron = itemRef('iron-plate', 'rare');
     const source = { type: 'belt', id: 1, near_lane: 1 } as const;
-    const belts = [belt(1, { lanes: [{ ingredient: iron, stack_size: 1 }, { ingredient: 'copper-plate', stack_size: 1 }] })];
+    const belts = [belt(1, { lanes: [{ ingredient: iron, stack_size: 1 }, { ingredient: itemRef('copper-plate'), stack_size: 1 }] })];
     const { user } = show(<NearLaneSelect source={source} belts={belts} onChange={vi.fn()} />, {
         names: names({ 'iron-plate': 'Iron plate', 'copper-plate': 'Copper plate' }),
     });
@@ -24,7 +24,7 @@ it('shows the quality pip on the selected Near lane and in its menu', async () =
 
 it('announces the Delete shortcut on filled chest filter slots', async () => {
     const onRemoveFilter = vi.fn();
-    const { user } = show(<ChestFilterSlotSelector filters={[{ item_name: 'iron-plate', quantity: 5 }]}
+    const { user } = show(<ChestFilterSlotSelector filters={[{ item_name: itemRef('iron-plate'), quantity: 5 }]}
         itemNames={['iron-plate']} onFilterChange={vi.fn()} onRemoveFilter={onRemoveFilter} />);
     const filled = screen.getByRole('button', { name: /^Filter 1:/ });
     const empty = screen.getByRole('button', { name: 'Configure filter 2' });

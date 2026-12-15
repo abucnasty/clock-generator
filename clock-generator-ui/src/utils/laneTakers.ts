@@ -1,3 +1,4 @@
+import { sameItem, type ItemRef } from "clock-generator/light";
 import type { Config } from 'clock-generator/browser';
 
 /** The inserters that take the item of one lane from its belt, in the order along the belt from its entry */
@@ -15,8 +16,8 @@ export interface LaneTakers {
 const FLOW: Record<number, { x: number; y: number }> = { 0: { x: 0, y: -1 }, 4: { x: 1, y: 0 }, 8: { x: 0, y: 1 }, 12: { x: -1, y: 0 } };
 
 /** Whether an inserter that takes from a belt takes an item, by its filters */
-const takesItem = (inserter: Config['inserters'][number], item: string): boolean => inserter.filters === undefined || inserter.filters.length === 0
-    || (inserter.filter_mode === 'blacklist' ? !inserter.filters.includes(item) : inserter.filters.includes(item));
+const takesItem = (inserter: Config['inserters'][number], item: ItemRef): boolean => inserter.filters === undefined || inserter.filters.length === 0
+    || (inserter.filter_mode === 'blacklist' ? !inserter.filters.some(entry => sameItem(entry, item)) : inserter.filters.some(entry => sameItem(entry, item)));
 
 /**
  * The takers of every lane of the config that has an item: the inserters that take from its belt and take its item, in the
@@ -27,7 +28,7 @@ const takesItem = (inserter: Config['inserters'][number], item: string): boolean
 export function laneTakersOf(config: Pick<Config, 'belts' | 'inserters'>): LaneTakers[] {
     return config.belts.flatMap(belt => ([1, 2] as const).flatMap(lane => {
         const item = belt.lanes[lane - 1]?.ingredient;
-        if (item === undefined || item === '') return [];
+        if (item === undefined || item === null) return [];
         const taking = config.inserters.flatMap((inserter, index) =>
             inserter.source.type === 'belt' && inserter.source.id === belt.id && takesItem(inserter, item) ? [{ inserterId: inserter.id ?? index + 1, position: inserter.position }] : []);
         if (taking.length === 0) return [];

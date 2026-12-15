@@ -11,7 +11,7 @@ it('opens each clock’s recorded-swing tooltip with keyboard focus', async () =
         items: [], bars: [], repeats: false, windowsKey: '[]', windowCount: 0, swingCount: 2, recordedEnd: 108,
     };
     const other = { ...row, swingCount: 3 };
-    show(<TimingChart view="transfers" groups={groupRows([row], 'none', id => id)}
+    show(<TimingChart view="transfers" groups={groupRows([row], 'none', item => item.name)}
         other={new Map([[row.id, other]])} otherMode="outline" tags={{ a: '#1', b: '#2', periodA: 108, periodB: 108 }}
         domain={{ start: 0, end: 108 }} tick={0} overview={{ changes: [], current: undefined }} legend={null}
         missed={new Map()} missedB={new Map()} hover={null} onHover={() => {}} open={new Set()}

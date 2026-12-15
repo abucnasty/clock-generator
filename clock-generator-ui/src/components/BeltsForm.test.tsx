@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import data from '../../../clock-generator/resources/data-filtered.json?raw';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -75,7 +76,7 @@ const combo = (name: string) => screen.queryByRole('combobox', { name });
 
 describe('the Belts section', () => {
     it('shows No item in the empty lane of a read-only belt row', () => {
-        const belt = beltRow(2, { lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] });
+        const belt = beltRow(2, { lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] });
         show(<BeltsForm belts={[belt]} geometryBeltIds={[2]} itemNames={[]} onAdd={vi.fn()} onUpdate={vi.fn()}
             onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} />);
         expect(screen.getByRole('textbox', { name: 'Ingredient, Belt 2, lane 2' }).getAttribute('placeholder')).toBe('No item');
@@ -172,7 +173,7 @@ describe('the Lane end field', () => {
         const written = onUpdate.mock.lastCall![1].lanes[0];
         expect('lane_end' in written).toBe(false);
         // the sample's supply length and underground entrances, which have no field, stay
-        expect(written).toEqual({ ingredient: 'iron-gear-wheel', stack_size: 4, supply_tiles: 11, underground_entrances: [-7, 1, 10, 19, 28, 37, 46, 55, 64] });
+        expect(written).toEqual({ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4, supply_tiles: 11, underground_entrances: [-7, 1, 10, 19, 28, 37, 46, 55, 64] });
     });
 
     it('shows a pasted unknown end, which cannot be chosen, with its sentence, until another end is chosen', async () => {
@@ -256,8 +257,12 @@ describe('a stated value is never hidden', () => {
     });
 });
 
+function beltLanes(one: string, two: string): BeltFormData['lanes'] {
+    return [{ ingredient: one ? fixtureItem(one) : null, stack_size: 4 }, { ingredient: two ? fixtureItem(two) : null, stack_size: 4 }];
+}
+
 describe('a half-filled form', () => {
-    const lanes = (...items: string[]) => items.map(ingredient => ({ ingredient, stack_size: 4 })) as BeltFormData['lanes'];
+    const lanes = beltLanes;
     const takes = (fields = {}) => inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, ...fields });
     it.each([
         ['a lane with no item', build({ machines: [machine(1, { recipe: 'iron-gear-wheel' })], belts: [beltRow(1, { lanes: lanes('', '') })], inserters: [takes()] })],
@@ -331,7 +336,7 @@ describe('no control of the Lanes tab is empty', () => {
 });
 
 describe('every belt row shows both lanes', () => {
-    const lanes = (one: string, two: string): BeltFormData['lanes'] => [{ ingredient: one, stack_size: 4 }, { ingredient: two, stack_size: 4 }];
+    const lanes = beltLanes;
     const form = () => {
         const added = addBelt(build({ belts: [beltRow(1, { lanes: lanes('iron-plate', '') }), beltRow(2, { lanes: lanes('', 'copper-plate') })] }));
         return added;
@@ -361,9 +366,9 @@ describe('every belt row shows both lanes', () => {
 });
 
 describe('the item+quality picker on a belt row', () => {
-    const lanes = (one: string, two: string): BeltFormData['lanes'] => [{ ingredient: one, stack_size: 4 }, { ingredient: two, stack_size: 4 }];
+    const lanes = beltLanes;
 
-    it('writes uncommon iron ore picked on lane 1 as its item key', async () => {
+    it('writes uncommon iron ore picked on lane 1 with its quality', async () => {
         const onUpdate = vi.fn();
         const { user } = show(<BeltsForm belts={[beltRow(1, { lanes: lanes('', '') })]} itemNames={['iron-ore', 'iron-plate']} onAdd={vi.fn()}
             onUpdate={onUpdate} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} copies={1} />,
@@ -373,7 +378,7 @@ describe('the item+quality picker on a belt row', () => {
         await user.click(within(picker).getByRole('button', { name: 'Iron ore' }));
         await user.click(within(picker).getByRole('radio', { name: 'Uncommon' }));
         await user.click(within(picker).getByRole('button', { name: 'Apply' }));
-        expect(onUpdate).toHaveBeenLastCalledWith(0, { lanes: lanes('iron-ore/uncommon', '') });
+        expect(onUpdate).toHaveBeenLastCalledWith(0, { lanes: [{ ingredient: fixtureItem('iron-ore', 'uncommon'), stack_size: 4 }, lanes('', '')[1]] });
     });
 
     it('shows no Normal chip for the default strategy, and the Export chip for an export belt', () => {

@@ -1,6 +1,7 @@
 import path from "path";
 import { describe, expect, test } from "vitest";
 import { ConfigSchema } from "../../../src/config";
+import { itemRef } from "../../../src/data/item-ref";
 import type { Config } from "../../../src/config/schema";
 import { configForSimulator } from "../../../src/crafting/plan/core-config";
 import { type Drop, type Hand, summarise } from "../../game/mechanics/belt-drop-timing/analysis";
@@ -48,17 +49,17 @@ const STREAM_UNTIL = 200;
 /** An inserter of the kind dropping onto a turbo belt whose lanes hold `belt_stack` items a stack */
 function beltConfig(prototype: string, quality: string | undefined, hand: number | undefined, belt_stack: number) {
     return {
-        setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: belt_stack }, { ingredient: "iron-gear-wheel", stack_size: belt_stack }] }],
-        inserters: [{ id: 1, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, prototype, quality, stack_size: hand, filters: ["iron-gear-wheel"] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: belt_stack }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: belt_stack }] }],
+        inserters: [{ id: 1, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, prototype, quality, stack_size: hand, filters: [{ name: "iron-gear-wheel", quality: "normal" }] }],
     };
 }
 
 /** The hand and swing the core gives the inserter of a case on a belt of that stack */
 function coreInserter(prototype: string, quality: string | undefined, hand: number | undefined, belt_stack: number): { hand: number; swing_ticks: number } {
     const { build } = askCorePart(beltConfig(prototype, quality, hand, belt_stack), []);
-    return { hand: handOf(build, INSERTER, "iron-gear-wheel"), swing_ticks: build.inserters.find(it => it.id === INSERTER)!.swing_ticks };
+    return { hand: handOf(build, INSERTER, itemRef("iron-gear-wheel")), swing_ticks: build.inserters.find(it => it.id === INSERTER)!.swing_ticks };
 }
 
 /** Tiles of the line where a hand drops, from the start of its first slot (probe.lua APPROACHES, and the drop positions the log holds) */
@@ -350,12 +351,12 @@ test("a saved front drop keeps its queue while the same position on the flowing 
     const queue = [2048, 1984, 1920, 1856];
     const tick = 20;
     const startup: PartStep[] = [
-        { container_set: { container: CHEST, item: "iron-plate", quantity: 0 } },
+        { container_set: { container: CHEST, item: { name: "iron-plate", quality: "normal" }, quantity: 0 } },
         ...["inserter:1", "inserter:2"].map(inserter => ({ seed_drop: { inserter, tick: 0, positions: queue, spot_ticks: 7.3 * 8 } })),
         ...Array.from({ length: tick }, (): PartStep => ({ tick: {} })),
     ];
     const drops = ["inserter:1", "inserter:2", "inserter:3"].flatMap((inserter): PartStep[] => [
-        { hold: { inserter, item: "iron-plate", quantity: 16 } },
+        { hold: { inserter, item: { name: "iron-plate", quality: "normal" }, quantity: 16 } },
         { drop_room: { inserter } },
         { drop: { inserter, tick } },
         { hand: { inserter } },
@@ -369,9 +370,9 @@ test("a saved front drop keeps its queue while the same position on the flowing 
         { drops: { inserter: "inserter:3" } },
     ]);
     expect(answers.slice(startup.length + 1)).toEqual([
-        null, false, 16, { item: "iron-plate", quantity: 16, picked: 0, dropped: 0 },
-        null, true, 12, { item: "iron-plate", quantity: 12, picked: 0, dropped: 4 },
-        null, true, 12, { item: "iron-plate", quantity: 12, picked: 0, dropped: 4 },
+        null, false, 16, { item: itemRef("iron-plate"), quantity: 16, picked: 0, dropped: 0 },
+        null, true, 12, { item: itemRef("iron-plate"), quantity: 12, picked: 0, dropped: 4 },
+        null, true, 12, { item: itemRef("iron-plate"), quantity: 12, picked: 0, dropped: 4 },
         [...queue, 928], [1901], [], [[tick, 1, 1901, 4]], [[tick, 2, 928, 4]],
     ]);
 });

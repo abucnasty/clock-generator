@@ -1,14 +1,17 @@
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import { questionLanes, questionLayoutFeed, pictureOf, type FeedQuestion, type FeedSource } from './questionLayoutFeed';
 import { madeBuild } from '../test/madeBuild';
 import { tileKey } from './layoutLanes';
 
 const machine = (id: number) => ({ id, recipe: '', productivity: 0, crafting_speed: 1, position: { x: id * 4, y: 0 } });
-const belt = (id: number, ingredients: string[]) => ({ id, type: 'transport-belt' as const, lanes: ingredients.map(ingredient => ({ ingredient, stack_size: 1 })) });
+const belt = (id: number, [first, second]: [string, string]): FeedSource['belts'][number] => ({
+    id, type: 'transport-belt', lanes: [first, second].map(name => ({ ingredient: name ? fixtureItem(name) : null, stack_size: 1 })) as FeedSource['belts'][number]['lanes'],
+});
 const inserter = (id: number, source: { type: 'machine' | 'belt' | 'chest'; id: number }, sink: { type: 'machine' | 'belt' | 'chest'; id: number }) =>
     ({ id, source, sink, position: { x: id, y: 2 }, direction: 0 });
-const drill = (id: number, mined_item_name: string) =>
-    ({ id, type: 'electric-mining-drill' as const, mined_item_name, speed_bonus: 0, productivity: 0, target: { type: 'machine' as const, id: 1 }, position: { x: 0, y: 9 }, direction: 0 });
+const drill = (id: number, item: string) =>
+    ({ id, type: 'electric-mining-drill' as const, mined_item_name: item ? fixtureItem(item) : null, speed_bonus: 0, productivity: 0, target: { type: 'machine' as const, id: 1 }, position: { x: 0, y: 9 }, direction: 0 });
 const piece = (entity_number: number, x: number) => ({ entity_number, x, y: 5, direction: 4, shape: 'straight' as const });
 
 /**
@@ -21,14 +24,14 @@ const paste = (): FeedSource => ({
     drills: [drill(1, 'iron-ore')] as FeedSource['drills'],
     inserters: [inserter(1, { type: 'machine', id: 1 }, { type: 'belt', id: 1 }), inserter(2, { type: 'belt', id: 1 }, { type: 'machine', id: 2 }),
         inserter(3, { type: 'belt', id: 2 }, { type: 'machine', id: 2 })] as FeedSource['inserters'],
-    belts: [belt(1, ['iron-plate', '']), belt(2, ['copper-plate'])] as FeedSource['belts'],
+    belts: [belt(1, ['iron-plate', '']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'],
     chests: [] as FeedSource['chests'],
     layout: {
         drop_lanes: [], drop_positions: [], output_lines: [],
         lines: [
             { first: 10, place: 2, belt: 1, lane_lines: [1, 2], pieces: [piece(10, 1)] },
             { first: 20, place: 4, belt: 1, lane_lines: [1, 2], pieces: [piece(20, 9)] },
-            { first: 30, place: 3, belt: 2, lane_lines: [2], pieces: [piece(30, 13)] },
+            { first: 30, place: 3, belt: 2, lane_lines: [1, 2], pieces: [piece(30, 13)] },
             { first: 40, place: 1, belt: null, lane_lines: [1, 2], pieces: [piece(40, 17)] },
         ],
         drills: [{ entity_number: 100, place: 2, drill: 1 }, { entity_number: 101, place: 1, drill: null }],
@@ -71,14 +74,14 @@ describe('the lists the layout view is given while the import is asked', () => {
     it('a belt whose id spans two lines gives two rows, each with its lanes', () => {
         const feed = questionLayoutFeed(paste());
         const rows = feed.belts.filter(row => row.id === 2 || row.id === 4);
-        expect(rows.map(row => row.lanes.map(lane => lane.ingredient))).toEqual([['iron-plate', ''], ['iron-plate', '']]);
-        expect(feed.belts.find(row => row.id === 3)?.lanes.map(lane => lane.ingredient)).toEqual(['copper-plate']);
-        expect(feed.belts.find(row => row.id === 1)?.lanes.map(lane => lane.ingredient)).toEqual(['', '']);
+        expect(rows.map(row => row.lanes.map(lane => lane.ingredient))).toEqual([[{ name: "iron-plate", quality: "normal" }, null], [{ name: "iron-plate", quality: "normal" }, null]]);
+        expect(feed.belts.find(row => row.id === 3)?.lanes.map(lane => lane.ingredient)).toEqual([null, fixtureItem('copper-plate')]);
+        expect(feed.belts.find(row => row.id === 1)?.lanes.map(lane => lane.ingredient)).toEqual([null, null]);
     });
 
     it('a drill takes the place of its drill and the held-back drill keeps its own', () => {
         const feed = questionLayoutFeed(paste());
-        expect(feed.drills.map(row => [row.id, row.mined_item_name])).toEqual([[2, 'iron-ore'], [1, '']]);
+        expect(feed.drills.map(row => [row.id, row.mined_item_name])).toEqual([[2, fixtureItem('iron-ore')], [1, null]]);
     });
 
     it('a paste with no chest gives no chest, and no machine of an empty form is drawn', () => {
@@ -90,7 +93,7 @@ describe('the lists the layout view is given while the import is asked', () => {
 });
 
 const question = (first: number, lane: 1 | 2, candidates = ['iron-plate', 'copper-plate']): FeedQuestion =>
-    ({ key: `lane-item:${first}:${lane}`, kind: 'lane-item', subject: { label: `Belt ${first}`, entity_number: first, lane }, candidates });
+    ({ key: `lane-item:${first}:${lane}`, kind: 'lane-item', subject: { label: `Belt ${first}`, entity_number: first, lane }, candidates: candidates.map(name => fixtureItem(name)) });
 const shownOf = (...questions: FeedQuestion[]) => new Map(questions.map(q => [q.key, q]));
 
 /** The paste of the feed, with the questions that are asked now */
@@ -100,7 +103,7 @@ describe('the lanes the layout view edits, from a paste, the questions the panel
     it('maps each asked lane of a line to the key of its question, with its candidates, on the belt of the line\'s place', () => {
         const asked = [question(40, 1), question(40, 2, ['steel-plate'])];
         const { belts, keyOf } = questionLanes(asking(...asked), shownOf(...asked), {});
-        expect(belts.get(1)?.lanes.map(lane => [lane.id, lane.side, lane.item, lane.candidates])).toEqual([[1, 'left', null, ['iron-plate', 'copper-plate']], [2, 'right', null, ['steel-plate']]]);
+        expect(belts.get(1)?.lanes.map(lane => [lane.id, lane.side, lane.item, lane.candidates])).toEqual([[1, 'left', null, [fixtureItem('iron-plate'), fixtureItem('copper-plate')]], [2, 'right', null, [fixtureItem('steel-plate')]]]);
         expect(keyOf(1, 1)).toEqual({ first: 40, key: 'lane-item:40:1' });
         expect(keyOf(1, 2)).toEqual({ first: 40, key: 'lane-item:40:2' });
         expect(keyOf(9, 1)).toBeNull();
@@ -108,25 +111,25 @@ describe('the lanes the layout view edits, from a paste, the questions the panel
 
     it('gives a lane that is answered, and no longer asked, its answer as the item and the candidates of its shown question', () => {
         const first = question(40, 1);
-        const { belts } = questionLanes(asking(question(40, 2)), shownOf(first, question(40, 2)), { 'lane-item:40:1': 'copper-plate' });
-        expect(belts.get(1)?.lanes.map(lane => [lane.item, lane.candidates])).toEqual([['copper-plate', ['iron-plate', 'copper-plate']], [null, ['iron-plate', 'copper-plate']]]);
+        const { belts } = questionLanes(asking(question(40, 2)), shownOf(first, question(40, 2)), { 'lane-item:40:1': { name: "copper-plate", quality: "normal" } });
+        expect(belts.get(1)?.lanes.map(lane => [lane.item, lane.candidates])).toEqual([[fixtureItem('copper-plate'), [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }]], [null, [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }]]]);
     });
 
     it('gives a lane that the import filled its item with no control, though its question was shown and no answer was given', () => {
         // lane 1 of the line is answered; lane 2 was asked in the first round and is filled now
-        const filled = { ...paste(), questions: [], belts: [belt(1, ['copper-plate', 'iron-plate']), belt(2, ['copper-plate'])] as FeedSource['belts'] };
-        const { belts } = questionLanes(filled, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:1': 'copper-plate' });
-        expect(belts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates !== null])).toEqual([[1, 'copper-plate', true], [2, 'iron-plate', false]]);
+        const filled = { ...paste(), questions: [], belts: [belt(1, ['copper-plate', 'iron-plate']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
+        const { belts } = questionLanes(filled, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:1': { name: "copper-plate", quality: "normal" } });
+        expect(belts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates !== null])).toEqual([[1, fixtureItem('copper-plate'), true], [2, fixtureItem('iron-plate'), false]]);
     });
 
     it('gives a lane with an item and no shown question a fixed item, and a lane with neither no item and no control', () => {
         const { belts } = questionLanes(asking(), shownOf(), {});
         // belt 3 is a line whose lanes are the one lane 2
-        expect(belts.get(3)?.lanes.map(lane => [lane.id, lane.item, lane.candidates])).toEqual([[1, null, null], [2, 'copper-plate', null]]);
+        expect(belts.get(3)?.lanes.map(lane => [lane.id, lane.item, lane.candidates])).toEqual([[1, null, null], [2, fixtureItem('copper-plate'), null]]);
     });
 
     describe('the rate of a lane', () => {
-        const rateQuestion = (first: number, lane: 1 | 2): FeedQuestion => ({ key: `lane-export:${first}:${lane}`, kind: 'lane-export', subject: { label: 'Belt 1', entity_number: first, lane, item: 'iron-plate' }, candidates: [] });
+        const rateQuestion = (first: number, lane: 1 | 2): FeedQuestion => ({ key: `lane-export:${first}:${lane}`, kind: 'lane-export', subject: { label: 'Belt 1', entity_number: first, lane, item: { name: "iron-plate", quality: "normal" } }, candidates: [] });
 
         it('gives a lane its rate where its question is shown and asked, empty until it is answered, with the key of that question', () => {
             const asked = [rateQuestion(40, 1)];

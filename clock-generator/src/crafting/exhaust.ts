@@ -1,3 +1,4 @@
+import { ItemSet, compareItems, isItemRef, sameItem } from "../data/item-ref";
 import assert from "../common/assert";
 import { sharedHandText } from "../config/errors";
 import { Chest, Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../entities";
@@ -137,7 +138,7 @@ export interface ExhaustPlan {
 /** Results of a machine taken out of its result target by the same inserters */
 export interface TakerGroup {
     items: ItemName[];
-    results: Ingredient[];
+    results: Ingredient<ItemName>[];
     inserters: Inserter[];
     /** How many take them */
     takers: number;
@@ -186,7 +187,7 @@ function containerMeasureOf(chest: Chest): ContainerMeasure | null {
     if (Chest.isSlotContainer(chest)) {
         // a blocked slot holds nothing: it is neither free nor an item's own
         const free = chest.slot_filters.filter(filter => filter === null).length;
-        const own = (item: ItemName) => chest.slot_filters.filter(filter => filter === item).length;
+        const own = (item: ItemName) => chest.slot_filters.filter(filter => isItemRef(filter) && sameItem(filter, item)).length;
         return {
             measure: "slots", capacity: free, cell: 1,
             unitsOf: (item, count) => Math.max(0, Math.ceil(count / FactorioDataService.findItemOrThrow(item).stack_size) - own(item)),
@@ -213,7 +214,7 @@ function countAtLevel(distribution: { counts: number[]; probabilities: number[] 
  * The quantile at `level` of what the container holds when each result has had its `rolls` since its window opened, in
  * units of the measure (Infinity where it is over the capacity), and its mean in units
  */
-function heldAtLevel(measure: ContainerMeasure, results: readonly { item: ItemName; result: Ingredient; rolls: number }[], level: number): { at_level: number; mean: number } {
+function heldAtLevel(measure: ContainerMeasure, results: readonly { item: ItemName; result: Ingredient<ItemName>; rolls: number }[], level: number): { at_level: number; mean: number } {
     const cells = Math.ceil(measure.capacity / measure.cell);
     const over = cells + 1;
     let held = new Float64Array(over + 1);
@@ -272,7 +273,7 @@ export function sharedHandRefusal(machine: Machine, registry: Pick<ReadableEntit
     for (const inserter of entities.filter(Entity.isInserter).filter(it => it.source.entity_id.id === target.id)) {
         const taken = results.filter(item => inserter.filtered_items.has(item));
         if (taken.length > 1) {
-            return sharedHandText(inserter.entity_id.number, taken.map(item => textWords().item(item)),
+            return sharedHandText(inserter.entity_id.number, taken,
                 { type: target.type === "machine" ? "machine" : "chest", number: target.number },
                 entities.filter(Entity.isChest).map(chest => ({ id: chest.entity_id.number, kind: chest.chest_type, holds: [] })));
         }
@@ -291,30 +292,30 @@ export function takerGroupsOf(machine: Machine, registry: Pick<ReadableEntityReg
     const order = machine.outputs.map(output => output.item_name);
     const inserters = registry.getAll().filter(Entity.isInserter).filter(inserter => inserter.source.entity_id.id === target.id);
     const itemsOf = (inserter: Inserter) => order.filter(item => inserter.filtered_items.has(item));
-    const groups = new Map<string, TakerGroup>();
+    const groups: TakerGroup[] = [];
     for (const output of machine.outputs) {
         const takers = inserters.filter(inserter => inserter.filtered_items.has(output.item_name));
-        assert(takers.length > 0, `${name} places ${output.item_name} into ${target}, and no inserter takes it out: it fills up`);
+        assert(takers.length > 0, `${name} places ${textWords().item(output.item_name)} into ${target}, and no inserter takes it out: it fills up`);
         const items = itemsOf(takers[0]);
+        const alike = (other: readonly ItemName[]) => items.length === other.length && items.every((item, index) => sameItem(item, other[index]));
         for (const taker of takers) {
-            assert(itemsOf(taker).join() === items.join(), `${name}: ${output.item_name} is taken out of ${target} by inserters that take `
+            assert(alike(itemsOf(taker)), `${name}: ${textWords().item(output.item_name)} is taken out of ${target} by inserters that take `
                 + `different results (${takers.map(it => it.entity_id.number).join(" and ")}); every inserter that takes a result has to take the same results as the others that take it`);
         }
-        const key = items.join();
-        if (!groups.has(key)) {
+        if (!groups.some(group => alike(group.items))) {
             const hand = Math.min(...items.map(item => handSizeFor(takers[0], item)));
             const swing_ticks = takers[0].animation.total.ticks;
             for (const taker of takers) {
                 assert(taker.animation.total.ticks === swing_ticks && Math.min(...items.map(item => handSizeFor(taker, item))) === hand,
-                    `${name}: the inserters that take ${items.join(", ")} out of ${target} have different hands or swing times; they have to be the same`);
+                    `${name}: the inserters that take ${items.map(textWords().item).join(", ")} out of ${target} have different hands or swing times; they have to be the same`);
             }
-            groups.set(key, {
-                items, results: items.map(item => machine.outputs.find(it => it.item_name === item)!.ingredient),
+            groups.push({
+                items, results: items.map(item => machine.outputs.find(it => sameItem(it.item_name, item))!.ingredient),
                 inserters: takers, takers: takers.length, hand, swing_ticks,
             });
         }
     }
-    return Array.from(groups.values());
+    return groups;
 }
 
 /** Ticks of the window cycle each group's results are counted for just before the opening of group `before` (its own: the whole window cycle) */
@@ -392,7 +393,7 @@ function planKeyOf(input: ExhaustInput): string | null {
         return null;
     }
     const takers = registry.getAll().filter(Entity.isInserter).filter(inserter => inserter.source.entity_id.id === chest.entity_id.id)
-        .map(inserter => [inserter.entity_id.id, Array.from(inserter.filtered_items).sort(), inserter.metadata.stack_size, inserter.animation.total.ticks]);
+        .map(inserter => [inserter.entity_id.id, Array.from(inserter.filtered_items).sort(compareItems), inserter.metadata.stack_size, inserter.animation.total.ticks]);
     const container = Chest.isRocketSilo(chest) ? ["silo", chest.prototype.lift_weight, chest.recipe_quality]
         : Chest.isSlotContainer(chest) ? ["slots", chest.slot_filters] : [chest.chest_type];
     return JSON.stringify([machine.entity_id.id, machine.metadata.recipe.name, machine.metadata.productivity,
@@ -450,7 +451,7 @@ function planExhaust(input: ExhaustInput): ExhaustPlan {
     const openings = openingsOf(input.kind, groups.length, window_cycle_ticks);
     const windows = groups.map((group, index): ExhaustWindow => {
         const items_at_level = countAtLevel(countDistribution(group.results[0], rolls), level);
-        const expected = group.items.reduce((sum, item) => sum + machine.outputs.find(it => it.item_name === item)!.amount_per_craft.toDecimal() * crafts, 0);
+        const expected = group.items.reduce((sum, item) => sum + machine.outputs.find(it => sameItem(it.item_name, item))!.amount_per_craft.toDecimal() * crafts, 0);
         // a lost output leaves the container full of them: drained at the window's room over their expected count
         const backlog_items = Math.max(...group.items.map(item => measure.mostOf(item)))
             + group.items.reduce((sum, item) => sum + FactorioDataService.findItemOrThrow(item).stack_size, 0);
@@ -459,7 +460,7 @@ function planExhaust(input: ExhaustInput): ExhaustPlan {
         const left_over = group.takers * (group.hand - 1);
         const hands = Math.max(1, Math.ceil((taken + left_over) / (group.takers * group.hand)));
         const window_ticks = (hands - 1) * group.swing_ticks + 1;
-        assert(window_ticks < window_cycle_ticks, `${name}: ${group.items.join(", ")} need an enable window of ${window_ticks} ticks a window cycle of ${window_cycle_ticks}, which is no enable window`);
+        assert(window_ticks < window_cycle_ticks, `${name}: ${group.items.map(textWords().item).join(", ")} need an enable window of ${window_ticks} ticks a window cycle of ${window_cycle_ticks}, which is no enable window`);
         const room_items = hands * group.takers * group.hand - left_over;
         return {
             items: group.items, inserter_ids: group.inserters.map(it => it.entity_id.id),
@@ -539,7 +540,7 @@ export function takesResultOf(plans: readonly ExhaustPlan[], inserter_id: Entity
 
 /** The items whose hands the windows carry across window cycles: no window cycle makes them whole */
 export function carriedItemsOf(plans: readonly ExhaustPlan[]): ItemName[] {
-    return Array.from(new Set(plans.flatMap(plan => plan.windows.flatMap(window => window.items))));
+    return Array.from(new ItemSet(plans.flatMap(plan => plan.windows.flatMap(window => window.items))));
 }
 
 /** How a loss trial of a result's output is run for these windows, and what its backlog has to fall back to (see disturbanceTrialOf) */
@@ -566,7 +567,7 @@ export interface ResultLossTrial {
  */
 export function resultLossTrialOf(plans: readonly ExhaustPlan[], item: ItemName, hold_window_cycles: number): ResultLossTrial | null {
     for (const plan of plans) {
-        const window = plan.windows.find(it => it.items.includes(item));
+        const window = plan.windows.find(it => it.items.some(entry => sameItem(entry, item)));
         if (window === undefined) {
             continue;
         }

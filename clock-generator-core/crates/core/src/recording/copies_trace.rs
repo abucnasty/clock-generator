@@ -11,7 +11,7 @@ use crate::world::World;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Column {
-    Stock { machine: String, item: String },
+    Stock { machine: String, item: crate::ItemRef },
     Progress(String),
     Bonus(String),
     Hand(String),
@@ -26,7 +26,7 @@ pub enum Start {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Supply {
-    item: String,
+    item: crate::ItemRef,
     cut_after_row: usize,
     restore_after_row: usize,
 }
@@ -65,7 +65,8 @@ pub struct Trace {
 impl Trace {
     pub fn new(request: &Request, world: &World, labels: &Labels) -> Result<Self, String> {
         let machine = |id: &str| labels.machines.iter().position(|m| m == id).ok_or_else(|| format!("copies trace: unknown machine {id}"));
-        let item = |name: &str| world.items.iter().position(|i| i == name).ok_or_else(|| format!("copies trace: unknown item {name}"));
+        let item = |item: &crate::ItemRef| world.items.iter().position(|i| i == item)
+            .ok_or_else(|| format!("copies trace: unknown {}", crate::export::item_label_in_error(&serde_json::Value::Null, item)));
         let mut columns = Vec::new();
         for column in &request.columns {
             columns.push(match column {

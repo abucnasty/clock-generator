@@ -1,7 +1,10 @@
 {
   "schema": 1,
   "target": {
-    "item": "iron-ore",
+    "item": {
+      "name": "iron-ore",
+      "quality": "normal"
+    },
     "counts": "destroyed",
     "items_per_second": 400,
     "copies": 1,
@@ -29,7 +32,10 @@
         "ticks_per_bonus": 0,
         "inputs": [
           {
-            "item": "iron-ore",
+            "item": {
+              "name": "iron-ore",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 540,
             "per_tick": 9
@@ -44,7 +50,10 @@
       "yield": {
         "results": [
           {
-            "item": "iron-ore",
+            "item": {
+              "name": "iron-ore",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 0.25,
             "extra_count_fraction": 0,
@@ -69,7 +78,10 @@
         "overload_multiplier": 100,
         "limits": [
           {
-            "item": "iron-ore",
+            "item": {
+              "name": "iron-ore",
+              "quality": "normal"
+            },
             "limit": 100,
             "kind": "ingredient"
           }
@@ -79,7 +91,10 @@
         "rule": "stack",
         "per_result": [
           {
-            "item": "iron-ore",
+            "item": {
+              "name": "iron-ore",
+              "quality": "normal"
+            },
             "rule": "stack",
             "ingredients_blocked_at": 50,
             "held_limit": 50,
@@ -97,7 +112,10 @@
         "target": "chest:1",
         "per_result": [
           {
-            "item": "iron-ore",
+            "item": {
+              "name": "iron-ore",
+              "quality": "normal"
+            },
             "lands_in": "storage",
             "into_machine_stop": null
           }
@@ -120,7 +138,10 @@
       },
       "loop": {
         "self_ingredients": [
-          "iron-ore"
+          {
+            "name": "iron-ore",
+            "quality": "normal"
+          }
         ],
         "looping_ingredients": [],
         "seeded": false
@@ -135,16 +156,25 @@
         "chest_type": "car",
         "capacity_by_item": [
           {
-            "item": "iron-ore",
+            "item": {
+              "name": "iron-ore",
+              "quality": "normal"
+            },
             "capacity": 4000
           }
         ],
         "accepts": "any",
         "gives": [
-          "iron-ore"
+          {
+            "name": "iron-ore",
+            "quality": "normal"
+          }
         ],
         "items_put_in": [
-          "iron-ore"
+          {
+            "name": "iron-ore",
+            "quality": "normal"
+          }
         ],
         "never_refuses": false,
         "constant_supply": false,
@@ -165,15 +195,24 @@
         "chest_type": "infinity-chest",
         "capacity_by_item": [
           {
-            "item": "iron-ore",
+            "item": {
+              "name": "iron-ore",
+              "quality": "normal"
+            },
             "capacity": null
           }
         ],
         "accepts": [
-          "iron-ore"
+          {
+            "name": "iron-ore",
+            "quality": "normal"
+          }
         ],
         "gives": [
-          "iron-ore"
+          {
+            "name": "iron-ore",
+            "quality": "normal"
+          }
         ],
         "items_put_in": [],
         "never_refuses": true,
@@ -189,11 +228,14 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/iron-ore",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "iron-ore",
+      "item": {
+        "name": "iron-ore",
+        "quality": "normal"
+      },
       "from": "chest:1",
       "to": "machine:1",
       "from_lanes": [],
@@ -205,7 +247,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "iron-ore"
+          {
+            "name": "iron-ore",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -244,11 +289,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:2/iron-ore",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "iron-ore",
+      "item": {
+        "name": "iron-ore",
+        "quality": "normal"
+      },
       "from": "chest:1",
       "to": "machine:1",
       "from_lanes": [],
@@ -260,7 +308,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "iron-ore"
+          {
+            "name": "iron-ore",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -299,11 +350,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:3/iron-ore",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "iron-ore",
+      "item": {
+        "name": "iron-ore",
+        "quality": "normal"
+      },
       "from": "chest:2",
       "to": "machine:1",
       "from_lanes": [],
@@ -315,7 +369,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "iron-ore"
+          {
+            "name": "iron-ore",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -354,11 +411,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:4/iron-ore",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "iron-ore",
+      "item": {
+        "name": "iron-ore",
+        "quality": "normal"
+      },
       "from": "chest:2",
       "to": "machine:1",
       "from_lanes": [],
@@ -370,7 +430,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "iron-ore"
+          {
+            "name": "iron-ore",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -409,11 +472,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:5/iron-ore",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "iron-ore",
+      "item": {
+        "name": "iron-ore",
+        "quality": "normal"
+      },
       "from": "chest:2",
       "to": "machine:1",
       "from_lanes": [],
@@ -425,7 +491,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "iron-ore"
+          {
+            "name": "iron-ore",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -464,11 +533,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:6/iron-ore",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "iron-ore",
+      "item": {
+        "name": "iron-ore",
+        "quality": "normal"
+      },
       "from": "chest:2",
       "to": "machine:1",
       "from_lanes": [],
@@ -480,7 +552,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "iron-ore"
+          {
+            "name": "iron-ore",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -519,10 +594,13 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "placement:machine:1/iron-ore",
+      "key": "placement:machine:1/1",
       "via": "placement",
       "entity": "machine:1",
-      "item": "iron-ore",
+      "item": {
+        "name": "iron-ore",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "to": "chest:1",
       "lands_in": "storage",
@@ -536,8 +614,11 @@
       "group": "inserter:1",
       "edges": [
         {
-          "edge": "inserter:1/iron-ore",
-          "item": "iron-ore",
+          "edge": "inserter:1/1",
+          "item": {
+            "name": "iron-ore",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -547,8 +628,11 @@
       "group": "inserter:2",
       "edges": [
         {
-          "edge": "inserter:2/iron-ore",
-          "item": "iron-ore",
+          "edge": "inserter:2/1",
+          "item": {
+            "name": "iron-ore",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -558,8 +642,11 @@
       "group": "inserter:3",
       "edges": [
         {
-          "edge": "inserter:3/iron-ore",
-          "item": "iron-ore",
+          "edge": "inserter:3/1",
+          "item": {
+            "name": "iron-ore",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -569,8 +656,11 @@
       "group": "inserter:4",
       "edges": [
         {
-          "edge": "inserter:4/iron-ore",
-          "item": "iron-ore",
+          "edge": "inserter:4/1",
+          "item": {
+            "name": "iron-ore",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -580,8 +670,11 @@
       "group": "inserter:5",
       "edges": [
         {
-          "edge": "inserter:5/iron-ore",
-          "item": "iron-ore",
+          "edge": "inserter:5/1",
+          "item": {
+            "name": "iron-ore",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -591,8 +684,11 @@
       "group": "inserter:6",
       "edges": [
         {
-          "edge": "inserter:6/iron-ore",
-          "item": "iron-ore",
+          "edge": "inserter:6/1",
+          "item": {
+            "name": "iron-ore",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }

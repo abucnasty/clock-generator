@@ -11,21 +11,22 @@ import { OpenRange } from "../../data-types";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
 import { importBlueprint, type ImportInputs } from "../index";
 import type { FactorioData } from "../../data/factorio-data-types";
+import { itemRef } from "../../data/item-ref";
 import { pasteConfigOf } from "../../../tests/import/paste-clock/paste-clock-helpers";
 const data = JSON.parse(readFileSync(resolve(__dirname, "../../../resources/data-filtered.json"), "utf8")) as FactorioData;
 const fixture = JSON.parse(readFileSync(resolve(__dirname, "../fixtures/fluid-setpoint-mock.json"), "utf8")) as
     { blueprint: unknown; research: ImportInputs["research"] };
 
 const handConfig = {
-    setpoint: { item: "molten-iron", items_per_second: 75, copies: 1 },
+    setpoint: { item: { name: "molten-iron", quality: "normal" }, items_per_second: 75, copies: 1 },
     machines: [{ id: 1, recipe: "iron-ore-melting", prototype: "foundry", crafting_speed: 4, productivity: 50 }],
     inserters: [
-        { id: 1, prototype: "bulk-inserter", quality: "normal", stack_size: 5, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, filters: ["iron-ore"] },
-        { id: 2, prototype: "bulk-inserter", quality: "normal", stack_size: 1, source: { type: "chest", id: 2 }, sink: { type: "machine", id: 1 }, filters: ["calcite"] },
+        { id: 1, prototype: "bulk-inserter", quality: "normal", stack_size: 5, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, filters: [{ name: "iron-ore", quality: "normal" }] },
+        { id: 2, prototype: "bulk-inserter", quality: "normal", stack_size: 1, source: { type: "chest", id: 2 }, sink: { type: "machine", id: 1 }, filters: [{ name: "calcite", quality: "normal" }] },
     ],
     chests: [
-        { id: 1, type: "infinity-chest", item_filter: [{ item_name: "iron-ore", request_count: 50 }] },
-        { id: 2, type: "infinity-chest", item_filter: [{ item_name: "calcite", request_count: 10 }] },
+        { id: 1, type: "infinity-chest", item_filter: [{ item_name: { name: "iron-ore", quality: "normal" }, request_count: 50 }] },
+        { id: 2, type: "infinity-chest", item_filter: [{ item_name: { name: "calcite", quality: "normal" }, request_count: 10 }] },
     ],
     belts: [],
 };
@@ -48,10 +49,10 @@ function paste(metal: "iron" | "copper", copies: number): Config {
     const original = JSON.stringify({ blueprint });
     const json = metal === "copper" ? original.replace(/iron-ore/g, "copper-ore") : original;
     const outcome = importBlueprint("0" + Buffer.from(pako.deflate(json)).toString("base64"), {
-        research, answers: {}, setpoint: { item: `molten-${metal}`, copies },
+        research, answers: {}, setpoint: { item: itemRef(`molten-${metal}`), copies },
     }, data);
     if (outcome.kind === "problem") throw new Error(outcome.problem);
-    return ConfigSchema.parse(pasteConfigOf(outcome, { item: `molten-${metal}`, items_per_second: 75 * copies, copies }));
+    return ConfigSchema.parse(pasteConfigOf(outcome, { item: itemRef(`molten-${metal}`), items_per_second: 75 * copies, copies }));
 }
 
 describe("a terminal fluid setpoint", () => {
@@ -72,28 +73,28 @@ describe("a terminal fluid setpoint", () => {
         expect(check({
             ...handConfig,
             machines: [{ id: 1, recipe: "ice-melting", prototype: "chemical-plant", crafting_speed: 1, productivity: 0 }],
-            inserters: [{ ...handConfig.inserters[0], stack_size: 1, filters: ["ice"] }],
-            chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: "ice", request_count: 50 }] }],
-            setpoint: { ...handConfig.setpoint, item: "water", items_per_second: 10 },
+            inserters: [{ ...handConfig.inserters[0], stack_size: 1, filters: [itemRef("ice")] }],
+            chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: { name: "ice", quality: "normal" }, request_count: 50 }] }],
+            setpoint: { ...handConfig.setpoint, item: { name: "water", quality: "normal" }, items_per_second: 10 },
         })).toBe("valid");
     });
 
     it("refuses fluid from an unsupported mixed recipe at the result boundary", () => {
         const refusal = setpointRefusalOf({
             ...handConfig,
-            setpoint: { ...handConfig.setpoint, item: "ammonia" },
+            setpoint: { ...handConfig.setpoint, item: { name: "ammonia", quality: "normal" } },
             machines: [{ ...handConfig.machines[0], recipe: "ammoniacal-solution-separation" }],
         });
         expect(refusal).toMatchObject({
-            params: { reason: { code: "not-counted-yet", item: "ammonia", choice: "ice" } },
+            params: { reason: { code: "not-counted-yet", item: itemRef("ammonia"), choice: itemRef("ice") } },
         });
     });
 
     it.each([
         ["fluid consumer", { ...handConfig, machines: [...handConfig.machines, { ...handConfig.machines[0], id: 2, recipe: "casting-pipe-to-ground" }] }, "iron-ore-melting"],
-        ["upstream fluid", { ...handConfig, machines: [...handConfig.machines, { ...handConfig.machines[0], id: 2, recipe: "casting-pipe-to-ground" }], setpoint: { ...handConfig.setpoint, item: "pipe-to-ground" } }, "iron-ore-melting"],
-        ["wrong product", { ...handConfig, setpoint: { ...handConfig.setpoint, item: "molten-copper" } }, "iron-ore-melting"],
-        ["fluid ingredient", { ...handConfig, machines: [{ ...handConfig.machines[0], recipe: "acid-neutralisation" }], setpoint: { ...handConfig.setpoint, item: "steam" } }, "acid-neutralisation"],
+        ["upstream fluid", { ...handConfig, machines: [...handConfig.machines, { ...handConfig.machines[0], id: 2, recipe: "casting-pipe-to-ground" }], setpoint: { ...handConfig.setpoint, item: { name: "pipe-to-ground", quality: "normal" } } }, "iron-ore-melting"],
+        ["wrong product", { ...handConfig, setpoint: { ...handConfig.setpoint, item: { name: "molten-copper", quality: "normal" } } }, "iron-ore-melting"],
+        ["fluid ingredient", { ...handConfig, machines: [{ ...handConfig.machines[0], recipe: "acid-neutralisation" }], setpoint: { ...handConfig.setpoint, item: { name: "steam", quality: "normal" } } }, "acid-neutralisation"],
         ["destroyed fluid", { ...handConfig, setpoint: { ...handConfig.setpoint, counts: "destroyed" } }, "iron-ore-melting"],
     ])("refuses %s at the setpoint boundary", (_boundary, config, recipe) => {
         expect(setpointRefusalOf(config)).toMatchObject({
@@ -142,7 +143,7 @@ describe("a terminal fluid setpoint", () => {
                 const trials = disturbanceTrialOf(config, result.clock_windows, duration, 1500, quiet);
                 expect(trials.undisturbed).toMatchObject({ expected_per_bin: 1500, recovers: true });
                 expect([...trials.losses.map(loss => loss.loss), ...trials.not_tried]).toEqual([
-                    { kind: "supply", item: "iron-ore" }, { kind: "supply", item: "calcite" },
+                    { kind: "supply", item: { name: "iron-ore", quality: "normal" } }, { kind: "supply", item: { name: "calcite", quality: "normal" } },
                 ]);
                 const windows = new Map(Object.entries(result.clock_windows).map(([id, ranges]) =>
                     [id, ranges.map(range => OpenRange.from(range.start, range.end))]));

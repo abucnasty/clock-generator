@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem, sameItem } from '../../../src/data/item-ref';
 import { recordedCopies } from "../copies-trace";
 import fs from "node:fs";
 import path from "node:path";
@@ -43,7 +44,7 @@ describe("the copper stop of the game on the nine copies of automation science 2
         const at = (row: number[], name: string) => row[game.columns.indexOf(name)];
         const first = at(game.rows[0], "t");
         const period = game.window_cycle_ticks;
-        const lane = layouts[0].rows.findIndex(row => under.belts.find(belt => belt.id === row.belt_id)!.lanes[row.lane - 1].ingredient === COPPER);
+        const lane = layouts[0].rows.findIndex(row => sameItem(under.belts.find(belt => belt.id === row.belt_id)!.lanes[row.lane - 1].ingredient, fixtureItem(COPPER)));
         const model = recordedCopies(under, windows, period, layouts[0], quiet, {
             start: { phase: "after_run", settle: 100 * period, clock_place: (at(game.rows[0], "reading") - 3 + period) % period },
             rows: game.rows.length,

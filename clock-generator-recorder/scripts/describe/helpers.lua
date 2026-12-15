@@ -169,11 +169,81 @@ function helpers.get_pickup_problem(inserter, belt)
     return nil
 end
 
+---Add an item and quality to a set.
+function helpers.item_set_add(set, name, quality)
+    local qualities = set[name] or {}
+    qualities[quality] = true
+    set[name] = qualities
+end
+
+function helpers.item_set_has(set, name, quality)
+    return set[name] ~= nil and set[name][quality] == true
+end
+
+---The items common to both sets. A missing first set starts with the second.
+function helpers.item_set_narrow(candidates, set)
+    local common = {}
+    for name, qualities in pairs(candidates or set) do
+        for quality in pairs(qualities) do
+            if helpers.item_set_has(set, name, quality) then
+                helpers.item_set_add(common, name, quality)
+            end
+        end
+    end
+    return common
+end
+
+function helpers.item_set_only(set)
+    local only_name, only_quality
+    for name, qualities in pairs(set) do
+        for quality in pairs(qualities) do
+            if only_name then return nil, nil end
+            only_name, only_quality = name, quality
+        end
+    end
+    return only_name, only_quality
+end
+
+function helpers.item_names_order(a_name, a_quality, b_name, b_quality)
+    if a_name ~= b_name then return a_name < b_name end
+    return prototypes.quality[a_quality].level < prototypes.quality[b_quality].level
+end
+
+---A belt's item set and ordered lanes, used to group identical physical lines in the selection.
+function helpers.item_lane_signature(pairs, ingredients, qualities)
+    local function field(value)
+        return value and (#value .. ":" .. value) or "0:"
+    end
+    local signature = {}
+    for _, item in ipairs(pairs) do
+        table.insert(signature, field(item[1]) .. field(item[2]))
+    end
+    return table.concat(signature) .. "#" .. field(ingredients[1]) .. field(qualities[1]) .. field(ingredients[2]) .. field(qualities[2])
+end
+
+---Read the exact item represented by a Factorio ItemFilter or explain why format 2 cannot represent it.
+function helpers.exact_item_filter(filter)
+    if not filter then return nil, nil end
+    if type(filter) == "string" then return { name = filter, quality = "normal" }, nil end
+    if not filter.name then return nil, nil end
+    local reason
+    if not filter.quality or filter.quality == "quality-unknown" then
+        reason = "filter-quality"
+    elseif filter.comparator and filter.comparator ~= "=" then
+        reason = "filter-comparator"
+    end
+    if reason then
+        return nil, { item = filter.name, quality = filter.quality, comparator = filter.comparator, reason = reason }
+    end
+    return { name = filter.name, quality = filter.quality }, nil
+end
+
 ---Get the primary ingredient and max stack size from a transport line
 ---@param transport_line LuaTransportLine
 ---@param default_stack_size number? The default stack size to use if no items are found (default 1)
 ---@return string|nil ingredient The primary ingredient name, or nil
 ---@return number stack_size The maximum stack size found on this lane, or default_stack_size
+---@return string|nil quality The primary ingredient quality
 function helpers.get_lane_info(transport_line, default_stack_size)
     default_stack_size = default_stack_size or 1
     
@@ -202,7 +272,7 @@ function helpers.get_lane_info(transport_line, default_stack_size)
         end
     end
     
-    return ingredient, max_stack
+    return ingredient, max_stack, first_item and (first_item.quality or "normal") or nil
 end
 
 --- Get the active recipe or previous recipe for an entity

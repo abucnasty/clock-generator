@@ -5,7 +5,6 @@ import { useGameNames } from '../hooks/useGameNames';
 import { ANOTHER_ITEM } from '../utils/blueprintPaste';
 import { entityLabel } from '../utils/entityLabel';
 import type { LaneEditor, LaneEditorBelt, LaneEditorLane } from '../utils/layoutLanes';
-import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { ItemIcon } from './ItemIcon';
 import { ItemPickerField, ItemPickerSuggestions } from './ItemPickerField';
 import { LaneRateField } from './LaneFactFields';
@@ -30,16 +29,16 @@ function LaneEditorRow({ beltId, lane, marked, editor }: { beltId: number; lane:
             <Typography variant="body2" sx={{ fontWeight: 700 }}>Lane {lane.id} ({lane.side} of travel)</Typography>
             {candidates === null ? (
                 <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
-                    {lane.item && <ItemIcon item={refOfKey(lane.item)!} size={20} alt="" />}
+                    {lane.item && <ItemIcon item={lane.item} size={20} alt="" />}
                     <Typography variant="body2">{lane.item ? itemLabel(lane.item) : 'No item'}</Typography>
                 </Box>
             ) : (
                 <Box sx={{ display: 'flex', gap: 0.25, alignItems: 'center', flexWrap: 'wrap' }}>
                     <ItemPickerSuggestions options={candidates} value={lane.item} labelFor={name => `${name} for lane ${lane.id}`}
                         onChange={item => editor.onEdit(beltId, lane.id, item)} />
-                    <ItemPickerField label={ANOTHER_ITEM} inputAriaLabel={`${ANOTHER_ITEM} for lane ${lane.id}`} value={refOfKey(lane.item ?? '')} sx={{ width: 170 }}
-                        clearable={false} options={[...new Set([...candidates, ...editor.itemNames])]}
-                        onChange={value => { if (value !== null) editor.onEdit(beltId, lane.id, keyOfRef(value)); }} />
+                    <ItemPickerField label={ANOTHER_ITEM} inputAriaLabel={`${ANOTHER_ITEM} for lane ${lane.id}`} value={lane.item ?? null} sx={{ width: 170 }}
+                        clearable={false} options={[...new Set([...candidates.map(item => item.name), ...editor.itemNames])]}
+                        onChange={value => { if (value !== null) editor.onEdit(beltId, lane.id, value); }} />
                 </Box>
             )}
             {lane.rate !== undefined && (

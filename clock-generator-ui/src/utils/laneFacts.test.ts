@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import data from '../../../clock-generator/resources/data-filtered.json?raw';
 import { describe, expect, it } from 'vitest';
 import { ConfigSchema, FactorioDataService, laneFactsOfConfig, type Config } from 'clock-generator/browser';
@@ -83,7 +84,7 @@ describe('formLaneFactsOf', () => {
         const config = example('science/automation/automation-240.json');
         const stated = { ...config, belts: config.belts.map(belt => ({ ...belt, flow_direction: 8 as const, lanes: belt.lanes.map(lane => ({ ...lane, supply_rate: 10 })) })) } as Config;
         expect(laneRolesKeyOf(stated)).toBe(laneRolesKeyOf(config));
-        const otherItem = { ...config, belts: [{ ...config.belts[0], lanes: [{ ...config.belts[0].lanes[0], ingredient: 'iron-plate' }] }, ...config.belts.slice(1)] } as Config;
+        const otherItem = { ...config, belts: [{ ...config.belts[0], lanes: [{ ...config.belts[0].lanes[0], ingredient: { name: "iron-plate", quality: "normal" } }] }, ...config.belts.slice(1)] } as Config;
         expect(laneRolesKeyOf(otherItem)).not.toBe(laneRolesKeyOf(config));
     });
 });
@@ -119,9 +120,9 @@ describe('beltRoleLine', () => {
 describe('the key of the lane roles', () => {
     it('changes with an inserter\'s filter mode alone: a blacklist and a whitelist of the same items move different items', () => {
         const build = (filter_mode: 'blacklist' | 'whitelist') => ({
-            belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: 'copper-plate', stack_size: 4 }] }],
+            belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4 }] }],
             machines: [], chests: [{ id: 1, type: 'infinity-chest', item_filter: [] }], drills: undefined,
-            inserters: [{ id: 1, source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 16, filters: ['copper-plate'], filter_mode }],
+            inserters: [{ id: 1, source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 16, filters: [{ name: "copper-plate", quality: "normal" }], filter_mode }],
         }) as unknown as Config;
         expect(laneRolesKeyOf(build('whitelist'))).not.toBe(laneRolesKeyOf(build('blacklist')));
     });
@@ -129,11 +130,11 @@ describe('the key of the lane roles', () => {
 
 type Inserters = Config['inserters'];
 const config = (inserters: object[], flow_direction?: number) => ({
-    belts: [{ id: 1, type: 'turbo-transport-belt', ...(flow_direction !== undefined && { flow_direction }), lanes: [{ ingredient: 'iron-plate' }, { ingredient: 'copper-plate' }] }],
+    belts: [{ id: 1, type: 'turbo-transport-belt', ...(flow_direction !== undefined && { flow_direction }), lanes: [{ ingredient: fixtureItem('iron-plate') }, { ingredient: fixtureItem('copper-plate') }] }],
     inserters: inserters as Inserters,
 }) as unknown as Pick<Config, 'belts' | 'inserters'>;
 const take = (id: number | undefined, x: number, filters?: string[], extra: object = {}) =>
-    ({ ...(id !== undefined && { id }), source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, position: { x, y: 0 }, ...(filters && { filters }), ...extra });
+    ({ ...(id !== undefined && { id }), source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, position: { x, y: 0 }, ...(filters && { filters: filters.map(name => fixtureItem(name)) }), ...extra });
 
 describe('the takers of a lane, from the build', () => {
     it('orders positioned takers along either belt direction', () => {
@@ -181,7 +182,7 @@ describe('the takers a picture draws', () => {
     });
 });
 
-const lane = (ingredient: string) => ({ ingredient, stack_size: 4 });
+const lane = (name: string) => ({ ingredient: name ? fixtureItem(name) : null, stack_size: 4 });
 
 const belts: BeltFormData[] = [
     { id: 1, _uuid: 'belt-1', type: 'turbo-transport-belt', lanes: [lane('bioflux'), lane('nutrients')] },
@@ -192,7 +193,7 @@ const belts: BeltFormData[] = [
 
 describe('nearLaneItems', () => {
     it('derives the candidate items only for a belt source', () => {
-        expect(nearLaneItems({ type: 'belt', id: 1 }, belts)).toEqual(['bioflux', 'nutrients']);
+        expect(nearLaneItems({ type: 'belt', id: 1 }, belts)).toEqual([{ name: "bioflux", quality: "normal" }, { name: "nutrients", quality: "normal" }]);
 
         expect(nearLaneItems({ type: 'machine', id: 1 }, belts)).toBeNull();
         expect(nearLaneItems({ type: 'chest', id: 1 }, belts)).toBeNull();

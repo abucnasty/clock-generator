@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "LDS_240",
   "target": {
-    "item": "low-density-structure",
+    "item": {
+      "name": "low-density-structure",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 240,
@@ -14,21 +17,21 @@
       "key": "belt:1/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:1#low-density-structure"
+        "belt:1/lane:1#2"
       ]
     },
     {
       "key": "belt:1/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:2#low-density-structure"
+        "belt:1/lane:2#2"
       ]
     },
     {
       "key": "belt:2/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:1#coal"
+        "belt:2/lane:1#1"
       ]
     },
     {
@@ -65,14 +68,14 @@
       "key": "chest:1",
       "kind": "container",
       "ports": [
-        "chest:1#plastic-bar"
+        "chest:1#3"
       ]
     },
     {
       "key": "chest:2",
       "kind": "container",
       "ports": [
-        "chest:2#plastic-bar"
+        "chest:2#3"
       ]
     },
     {
@@ -83,16 +86,19 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/low-density-structure",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "low-density-structure",
+      "item": {
+        "name": "low-density-structure",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
       ],
-      "to": "belt:1/lane:1#low-density-structure",
+      "to": "belt:1/lane:1#2",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -103,16 +109,19 @@
       "terminal": "output-lane"
     },
     {
-      "key": "inserter:2/low-density-structure",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "low-density-structure",
+      "item": {
+        "name": "low-density-structure",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "from_ports": [
         "machine:2"
       ],
-      "to": "belt:1/lane:1#low-density-structure",
+      "to": "belt:1/lane:1#2",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -123,11 +132,14 @@
       "terminal": "output-lane"
     },
     {
-      "key": "inserter:3/plastic-bar",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "plastic-bar",
+      "item": {
+        "name": "plastic-bar",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
@@ -143,11 +155,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:4/plastic-bar",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "plastic-bar",
+      "item": {
+        "name": "plastic-bar",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
@@ -163,16 +178,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:5/plastic-bar",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "plastic-bar",
+      "item": {
+        "name": "plastic-bar",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
       ],
-      "to": "chest:1#plastic-bar",
+      "to": "chest:1#3",
       "lands_in": "storage",
       "hand": 16,
       "floor_cycle": 8,
@@ -183,14 +201,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:6/plastic-bar",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "plastic-bar",
-      "from": "chest:1#plastic-bar",
+      "item": {
+        "name": "plastic-bar",
+        "quality": "normal"
+      },
+      "from": "chest:1#3",
       "from_ports": [
-        "chest:1#plastic-bar"
+        "chest:1#3"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -203,14 +224,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:7/plastic-bar",
+      "key": "inserter:7/1",
       "via": "inserter",
       "entity": "inserter:7",
       "group": "inserter:7",
-      "item": "plastic-bar",
-      "from": "chest:1#plastic-bar",
+      "item": {
+        "name": "plastic-bar",
+        "quality": "normal"
+      },
+      "from": "chest:1#3",
       "from_ports": [
-        "chest:1#plastic-bar"
+        "chest:1#3"
       ],
       "to": "machine:2",
       "lands_in": "ingredients",
@@ -223,14 +247,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:8/coal",
+      "key": "inserter:8/1",
       "via": "inserter",
       "entity": "inserter:8",
       "group": "inserter:8",
-      "item": "coal",
-      "from": "belt:2/lane:1#coal",
+      "item": {
+        "name": "coal",
+        "quality": "normal"
+      },
+      "from": "belt:2/lane:1#1",
       "from_ports": [
-        "belt:2/lane:1#coal"
+        "belt:2/lane:1#1"
       ],
       "to": "machine:3",
       "lands_in": "ingredients",
@@ -243,16 +270,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:9/low-density-structure",
+      "key": "inserter:9/1",
       "via": "inserter",
       "entity": "inserter:9",
       "group": "inserter:9",
-      "item": "low-density-structure",
+      "item": {
+        "name": "low-density-structure",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "from_ports": [
         "machine:4"
       ],
-      "to": "belt:1/lane:1#low-density-structure",
+      "to": "belt:1/lane:1#2",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -263,16 +293,19 @@
       "terminal": "output-lane"
     },
     {
-      "key": "inserter:10/low-density-structure",
+      "key": "inserter:10/1",
       "via": "inserter",
       "entity": "inserter:10",
       "group": "inserter:10",
-      "item": "low-density-structure",
+      "item": {
+        "name": "low-density-structure",
+        "quality": "normal"
+      },
       "from": "machine:5",
       "from_ports": [
         "machine:5"
       ],
-      "to": "belt:1/lane:1#low-density-structure",
+      "to": "belt:1/lane:1#2",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -283,16 +316,19 @@
       "terminal": "output-lane"
     },
     {
-      "key": "inserter:11/plastic-bar",
+      "key": "inserter:11/1",
       "via": "inserter",
       "entity": "inserter:11",
       "group": "inserter:11",
-      "item": "plastic-bar",
+      "item": {
+        "name": "plastic-bar",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
       ],
-      "to": "chest:2#plastic-bar",
+      "to": "chest:2#3",
       "lands_in": "storage",
       "hand": 16,
       "floor_cycle": 8,
@@ -303,14 +339,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:12/plastic-bar",
+      "key": "inserter:12/1",
       "via": "inserter",
       "entity": "inserter:12",
       "group": "inserter:12",
-      "item": "plastic-bar",
-      "from": "chest:2#plastic-bar",
+      "item": {
+        "name": "plastic-bar",
+        "quality": "normal"
+      },
+      "from": "chest:2#3",
       "from_ports": [
-        "chest:2#plastic-bar"
+        "chest:2#3"
       ],
       "to": "machine:4",
       "lands_in": "ingredients",
@@ -323,14 +362,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:13/plastic-bar",
+      "key": "inserter:13/1",
       "via": "inserter",
       "entity": "inserter:13",
       "group": "inserter:13",
-      "item": "plastic-bar",
-      "from": "chest:2#plastic-bar",
+      "item": {
+        "name": "plastic-bar",
+        "quality": "normal"
+      },
+      "from": "chest:2#3",
       "from_ports": [
-        "chest:2#plastic-bar"
+        "chest:2#3"
       ],
       "to": "machine:5",
       "lands_in": "ingredients",
@@ -343,11 +385,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:14/plastic-bar",
+      "key": "inserter:14/1",
       "via": "inserter",
       "entity": "inserter:14",
       "group": "inserter:14",
-      "item": "plastic-bar",
+      "item": {
+        "name": "plastic-bar",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
@@ -363,11 +408,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:15/plastic-bar",
+      "key": "inserter:15/1",
       "via": "inserter",
       "entity": "inserter:15",
       "group": "inserter:15",
-      "item": "plastic-bar",
+      "item": {
+        "name": "plastic-bar",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
@@ -385,99 +433,123 @@
   ],
   "components": [],
   "order": [
-    "belt:1/lane:2#low-density-structure",
-    "belt:2/lane:1#coal",
+    "belt:1/lane:2#2",
+    "belt:2/lane:1#1",
     "machine:3",
-    "chest:1#plastic-bar",
+    "chest:1#3",
     "machine:1",
     "machine:2",
-    "chest:2#plastic-bar",
+    "chest:2#3",
     "machine:4",
     "machine:5",
-    "belt:1/lane:1#low-density-structure",
+    "belt:1/lane:1#2",
     "sink"
   ],
   "shared": {
     "out": [
       {
         "at": "machine:3",
-        "item": "plastic-bar",
+        "item": {
+          "name": "plastic-bar",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:3/plastic-bar",
-          "inserter:4/plastic-bar",
-          "inserter:5/plastic-bar",
-          "inserter:11/plastic-bar",
-          "inserter:14/plastic-bar",
-          "inserter:15/plastic-bar"
+          "inserter:3/1",
+          "inserter:4/1",
+          "inserter:5/1",
+          "inserter:11/1",
+          "inserter:14/1",
+          "inserter:15/1"
         ]
       },
       {
-        "at": "chest:1#plastic-bar",
-        "item": "plastic-bar",
+        "at": "chest:1#3",
+        "item": {
+          "name": "plastic-bar",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:6/plastic-bar",
-          "inserter:7/plastic-bar"
+          "inserter:6/1",
+          "inserter:7/1"
         ]
       },
       {
-        "at": "chest:2#plastic-bar",
-        "item": "plastic-bar",
+        "at": "chest:2#3",
+        "item": {
+          "name": "plastic-bar",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:12/plastic-bar",
-          "inserter:13/plastic-bar"
+          "inserter:12/1",
+          "inserter:13/1"
         ]
       }
     ],
     "in": [
       {
-        "at": "belt:1/lane:1#low-density-structure",
-        "item": "low-density-structure",
+        "at": "belt:1/lane:1#2",
+        "item": {
+          "name": "low-density-structure",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:1/low-density-structure",
-          "inserter:2/low-density-structure",
-          "inserter:9/low-density-structure",
-          "inserter:10/low-density-structure"
+          "inserter:1/1",
+          "inserter:2/1",
+          "inserter:9/1",
+          "inserter:10/1"
         ]
       },
       {
         "at": "machine:1",
-        "item": "plastic-bar",
+        "item": {
+          "name": "plastic-bar",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:3/plastic-bar",
-          "inserter:6/plastic-bar"
+          "inserter:3/1",
+          "inserter:6/1"
         ]
       },
       {
         "at": "machine:2",
-        "item": "plastic-bar",
+        "item": {
+          "name": "plastic-bar",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:4/plastic-bar",
-          "inserter:7/plastic-bar"
+          "inserter:4/1",
+          "inserter:7/1"
         ]
       },
       {
         "at": "machine:4",
-        "item": "plastic-bar",
+        "item": {
+          "name": "plastic-bar",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:12/plastic-bar",
-          "inserter:14/plastic-bar"
+          "inserter:12/1",
+          "inserter:14/1"
         ]
       },
       {
         "at": "machine:5",
-        "item": "plastic-bar",
+        "item": {
+          "name": "plastic-bar",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:13/plastic-bar",
-          "inserter:15/plastic-bar"
+          "inserter:13/1",
+          "inserter:15/1"
         ]
       }
     ],
     "lanes": []
   },
   "terminal": [
-    "inserter:1/low-density-structure",
-    "inserter:2/low-density-structure",
-    "inserter:9/low-density-structure",
-    "inserter:10/low-density-structure"
+    "inserter:1/1",
+    "inserter:2/1",
+    "inserter:9/1",
+    "inserter:10/1"
   ]
 }

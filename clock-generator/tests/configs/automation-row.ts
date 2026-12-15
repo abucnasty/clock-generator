@@ -91,36 +91,36 @@ export function automationRow(options: AutomationRowOptions): Config {
         position: { x: 1.5 + index, y: -2.5 },
     }));
     const chests = options.feeders !== true ? [] : ['iron-gear-wheel', 'iron-gear-wheel', 'copper-plate', 'copper-plate'].map((item, index) => ({
-        type: 'infinity-chest' as const, id: index + 1, item_filter: [{ item_name: item, request_count: 100 }], remove_unfiltered_items: false,
+        type: 'infinity-chest' as const, id: index + 1, item_filter: [{ item_name: { name: item, quality: "normal" as const }, request_count: 100 }], remove_unfiltered_items: false,
         position: { x: 1.5 + index, y: -3.5 },
     }));
     const row = machines.flatMap(machine => [
         {
             source: { type: 'belt' as const, id: 1, near_lane: 2 },
             sink: { type: 'machine' as const, id: machine.id },
-            stack_size: 16, filters: ['copper-plate', 'iron-gear-wheel'],
+            stack_size: 16, filters: [{ name: "copper-plate", quality: "normal" }, { name: "iron-gear-wheel", quality: "normal" }],
             position: { x: machine.position.x, y: -1.5 },
         },
         {
             source: { type: 'machine' as const, id: machine.id },
             sink: { type: 'belt' as const, id: 2 },
-            stack_size: 16, filters: ['automation-science-pack'],
+            stack_size: 16, filters: [{ name: "automation-science-pack", quality: "normal" }],
             position: { x: machine.position.x, y: 2.5 },
         },
     ]);
     return {
         setpoint: {
-            item: 'automation-science-pack', items_per_second: options.items_per_second ?? 240, copies: options.copies ?? 1,
+            item: { name: "automation-science-pack", quality: "normal" }, items_per_second: options.items_per_second ?? 240, copies: options.copies ?? 1,
             ...(options.copy_offset !== undefined && { copy_offset: options.copy_offset }),
         },
         machines,
         inserters: [...feeders, ...row],
         belts: [
             { id: 1, type: options.input?.belt ?? 'turbo-transport-belt', flow_direction: 4, lanes: [
-                { ingredient: 'iron-gear-wheel', stack_size: 4, lane_end: { kind: options.input?.lane_end ?? 'dead_end' } },
-                { ingredient: 'copper-plate', stack_size: 4, lane_end: { kind: options.input?.lane_end ?? 'dead_end' } },
+                { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4, lane_end: { kind: options.input?.lane_end ?? 'dead_end' } },
+                { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: options.input?.lane_end ?? 'dead_end' } },
             ] },
-            { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: 'automation-science-pack', stack_size: 4 }, { ingredient: 'automation-science-pack', stack_size: 4 }] },
+            { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "automation-science-pack", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "automation-science-pack", quality: "normal" }, stack_size: 4 }] },
         ],
         chests,
         overrides: {},

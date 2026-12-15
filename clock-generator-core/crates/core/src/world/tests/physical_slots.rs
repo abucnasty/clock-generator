@@ -92,7 +92,7 @@ fn whole_slot_totals_span_multiple_u32_stacks_and_keep_record_words() {
         assert_eq!(c.inventory.writes, 1);
         c.insert(0, wide).unwrap();
         let mut w = world_of(vec![], vec![c]);
-        w.items = vec!["coin".into()];
+        w.items = vec![crate::ItemRef::normal("coin")];
         let cells = |w: &World| match &w.containers[0].kind {
             ContainerKind::Weight(s) => s.slots.clone(),
             ContainerKind::Slots { slots, .. } => slots.clone(),

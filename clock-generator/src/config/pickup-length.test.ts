@@ -5,7 +5,7 @@ import { parseConfig } from "./loader";
 describe("belt pickup geometry defaults", () => {
     it.each([undefined, 1, 0.5] as const)("normalizes length %s", async length => {
         const config = await parseConfig(JSON.stringify({
-            setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+            setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: [], belts: [],
             inserters: [{ source: { type: "belt", id: 1, pickup_length: length, ...(length === 0.5 && {pickup_layout: "side-entrance"}) }, sink: { type: "machine", id: 1 } }],
         }));

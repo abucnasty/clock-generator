@@ -1,4 +1,5 @@
 /** The types of the import's one interface, and the codes of its questions and notes */
+import type { ItemRef } from "../data/item-ref";
 import type { BeltConfig, ChestConfig, InserterConfig, MachineConfiguration, MiningDrillConfig } from "../config/schema";
 import type { ResearchBlock } from "../config/research-block";
 import type { OutputLines } from "../config/output-lines";
@@ -18,11 +19,11 @@ export type ImportResearch = Pick<ResearchBlock, "profile" | "template" | "bonus
 export interface ImportInputs {
     research: ImportResearch;
     /** The answers so far, by question key; an answer to a key that is not asked is ignored */
-    answers: Readonly<Record<string, string>>;
+    answers: Readonly<Record<string, string | ItemRef | null>>;
     /** Edits to circuit-set filters by blueprint entity number. An empty list uses automatic filtering. */
-    inserterFilters?: Readonly<Record<number, readonly string[]>>;
+    inserterFilters?: Readonly<Record<number, readonly ItemRef[]>>;
     /** The dialog's own setpoint fields: a drill's ore can settle through the item; the sharing of a belt is asked when copies is above 1 */
-    setpoint?: { item?: string; copies?: number };
+    setpoint?: { item?: ItemRef | null; copies?: number };
     /**
      * Blueprint entity numbers, each inside the unit to take (a machine, drill, chest or inserter of it). The cut takes each
      * eligible unit that holds one of them, whole. A cut must have a machine row. Taking no units or every offered unit
@@ -30,9 +31,9 @@ export interface ImportInputs {
      */
     selection?: readonly number[];
     /** The terminal product chosen in the dialog. Its units come from the whole import. */
-    product?: string;
+    product?: ItemRef;
     /** The terminal product chosen within the manual selection, which still names the scope before narrowing. */
-    sectionProduct?: string;
+    sectionProduct?: ItemRef;
 }
 
 export type QuestionKind = "drill-ore" | "lane-item" | "lane-export" | "lane-sharing";
@@ -40,7 +41,7 @@ export type QuestionKind = "drill-ore" | "lane-item" | "lane-export" | "lane-sha
 export type LaneItemQuestionReason = "outside-feed" | "fuel";
 
 /** A known feed into a pickup whose item disagrees with the lane answer. */
-export type LaneFeedConflict = { entity_number: number; item: string; source: "inserter" | "loader" | "belt" };
+export type LaneFeedConflict = { entity_number: number; item: ItemRef; source: "inserter" | "loader" | "belt" };
 
 export interface ImportQuestion {
     /** `drill-ore:<drill>`, `lane-item:<line>:<lane>`, `lane-export:<line>:<lane>`, `lane-sharing:<line>`: entity numbers of the blueprint, never an id */
@@ -53,12 +54,12 @@ export interface ImportQuestion {
      * the text of a number above 0. It is asked only once that item is known: not while the lane's item is asked or depends on an
      * answer, and never for an empty lane.
      */
-    subject: { label: string; entity_number: number; lane?: 1 | 2; item?: string };
+    subject: { label: string; entity_number: number; lane?: 1 | 2; item?: ItemRef };
     /** Sorted; for a sharing question the two ways; none for a rate question */
-    candidates: string[];
+    candidates: (ItemRef | string)[];
     /** Why a lane needs an answer even if its candidates would otherwise settle it. */
     reason?: LaneItemQuestionReason;
-    suggested_fuel?: string;
+    suggested_fuel?: ItemRef;
     feed_conflict?: LaneFeedConflict;
 }
 
@@ -175,7 +176,7 @@ export type LayoutInserterLines = { entity_number: number; id: number; held_back
 export interface LayoutHeldBack {
     belts: BeltConfig[];
     inserters: InserterConfig[];
-    drills: MiningDrillConfig[];
+    drills: (Omit<MiningDrillConfig, "mined_item_name"> & { mined_item_name: ItemRef | null })[];
 }
 
 /** The codes of the one reason a crafting machine gets no row, in the order they are tested */
@@ -222,7 +223,7 @@ export interface ImportEntity {
     /** Absent for an entity that is in no list: a beacon, a pole, an inserter left out. Each piece of a belt line names the belt. */
     row?: { list: ImportList; id: number };
     /** The effective list for an editable circuit-set inserter, including an empty list for automatic filtering. */
-    circuit_filters?: string[];
+    circuit_filters?: ItemRef[];
 }
 
 /**
@@ -264,7 +265,7 @@ export interface ImportPart {
 
 /** A terminal item and the whole units needed for its production and route. */
 export interface ImportProduct {
-    item: string;
+    item: ItemRef;
     units: number[];
     /** A reason the current re-import could not keep the choice. */
     unavailable?: "route" | "rate";
@@ -278,8 +279,8 @@ export interface ImportCutLane {
     place: number;
     /** The transport line, 1 or 2, as the dialog numbers it */
     lane: 1 | 2;
-    /** The item of the lane; "" while that lane's item is asked or depends on an answer, and for an empty lane */
-    item: string;
+    /** The item of the lane, null while its item is asked or the lane is empty. */
+    item: ItemRef | null;
     /** Present, and true, where the lane is settled empty: no question asks its item and no wired drop reaches it */
     empty?: true;
     /** Present when this blank lane is reached by ore from a drill with an open question. */
@@ -299,7 +300,7 @@ export interface ImportCutLane {
 /** What a selection took, as the engine normalised it */
 export interface ImportSelection {
     /** The selected terminal item, even where it takes all the units of the paste. */
-    product?: string;
+    product?: ItemRef;
     /** Unit keys, sorted */
     units: number[];
     /** Keys of the parts those units belong to; more than one where the selection crossed parts */
@@ -331,7 +332,7 @@ export type MixedLaneCause = {
     code: "mixed-quality-lane";
     entity_number: number;
     lane: 1 | 2;
-    items: string[];
+    items: ItemRef[];
     pieces: number[];
 };
 
@@ -366,7 +367,7 @@ export interface ImportWhole {
     paste_causes: PasteCause[];
     /** The whole paste's own output lines and the item they were walked for (see `ImportBuild`) */
     output_lines: OutputLines | null;
-    output_lines_item: string | null;
+    output_lines_item: ItemRef | null;
     fluid_topology?: ImportBuild["fluid_topology"];
 }
 
@@ -398,8 +399,8 @@ export interface ImportBuild {
      */
     output_lines: OutputLines | null;
     /** The item the output lines were walked for: the setpoint's, else the one the machines suggest; null with no section */
-    output_lines_item: string | null;
-    fluid_products?: string[];
+    output_lines_item: ItemRef | null;
+    fluid_products?: ItemRef[];
     fluid_topology?: import("../config/fluid-topology").FluidTopology;
     /** The step from one copy to the next, where the paste shows copies at one spacing */
     copy_offset: { x: number; y: number } | null;

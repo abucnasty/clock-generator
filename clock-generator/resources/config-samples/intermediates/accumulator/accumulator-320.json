@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "accumulator",
+    "item": { "name": "accumulator", "quality": "normal" },
     "items_per_second": 320,
     "copies": 9,
     "copy_offset": {
@@ -189,11 +189,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "accumulator",
+          "ingredient": { "name": "accumulator", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "accumulator",
+          "ingredient": { "name": "accumulator", "quality": "normal" },
           "stack_size": 4
         }
       ]
@@ -203,11 +203,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "accumulator",
+          "ingredient": { "name": "accumulator", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "accumulator",
+          "ingredient": { "name": "accumulator", "quality": "normal" },
           "stack_size": 4
         }
       ]

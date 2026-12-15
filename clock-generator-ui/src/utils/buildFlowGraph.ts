@@ -1,3 +1,4 @@
+import { compareItems, isItemRef, itemLabel as defaultItemLabel, ItemSet, sameItem, type ItemRef } from "clock-generator/light";
 import { effectiveInserterStackSize } from './inserterMetadata';
 import dagre from '@dagrejs/dagre';
 import { MarkerType, type Node, type Edge } from '@xyflow/react';
@@ -45,7 +46,7 @@ export type EntityNodeData = {
     label: string;
     iconName: string;
     sublabel?: string;
-    filterIcons?: string[];
+    filterIcons?: ItemRef[];
     machineParams?: MachineNodeParams;
     detailed?: boolean;
     nodeWidth?: number;
@@ -66,7 +67,7 @@ export type InserterNodeData = {
     prototype?: string;
     quality?: string;
     stackSize: number;
-    filterIcons?: string[];
+    filterIcons?: ItemRef[];
     /** The List row's chip text for a rule other than Auto ("Enable: Clocked 0–7 of 192") */
     enableChip?: string;
     /** The whole rule, for the chip's title */
@@ -103,8 +104,10 @@ function loopInserterIds(inserters: InserterFormData[]): Set<number> {
 export type DrillNodeData = {
     drillId: number;
     drillType: string;
-    minedItem: string;
+    minedItem: ItemRef | null;
 };
+
+type FlowEdge = Edge<{ outputItems?: FlowOutputItem[]; [key: string]: unknown }>;
 
 /** The entity of the config a node of the flow graph stands for */
 export type FlowNodeEntity = { type: 'machine' | 'belt' | 'chest' | 'inserter' | 'drill'; id: number };
@@ -184,17 +187,17 @@ function nodeAriaLabel(...parts: (string | undefined)[]): string {
     return parts.filter(Boolean).join(', ');
 }
 
-function listText(items: string[] | undefined, label: (id: string) => string): string | undefined {
+function listText(items: ItemRef[] | undefined, label: (item: ItemRef) => string): string | undefined {
     return items && items.length > 0 ? items.map(label).join(' and ') : undefined;
 }
 
 /** The game names the screen-reader labels say; the ids when no names are known */
 interface FlowLabels {
-    itemLabel: (id: string) => string;
+    itemLabel: (item: ItemRef) => string;
     recipeLabel: (id: string) => string;
 }
 
-const ID_LABELS: FlowLabels = { itemLabel: (id) => id, recipeLabel: (id) => id };
+const ID_LABELS: FlowLabels = { itemLabel: item => defaultItemLabel(item), recipeLabel: (id) => id };
 
 export function buildFlowGraph(
     machines: MachineFormData[],
@@ -208,16 +211,16 @@ export function buildFlowGraph(
     nodeHeight = 0,
     outputTransfers?: readonly OutputTransferSummary[] | null,
     measurements: FlowMeasurements = {},
-): { nodes: Node[], edges: Edge[] } {
+): { nodes: Node[], edges: FlowEdge[] } {
     // an item in the spoken sentences of a node, as a sentence writes its game name
-    const inSentence = (id: string) => nameInSentence(itemLabel(id));
+    const inSentence = (item: ItemRef) => nameInSentence(itemLabel(item));
     const g = new dagre.graphlib.Graph();
     g.setDefaultEdgeLabel(() => ({}));
     // Leave a corridor between columns for separate routes and replay quantities.
     const layoutOptions = { rankdir: 'LR', nodesep: 40, ranksep: 112, ranker: 'longest-path' };
 
     const nodes: Node[] = [];
-    const edges: Edge[] = [];
+    const edges: FlowEdge[] = [];
     /** The size each node is drawn at, which places it at the centre dagre gives it */
     const drawn = new Map<string, { w: number; h: number }>();
     const loop_ids = loopInserterIds(inserters);
@@ -295,7 +298,7 @@ export function buildFlowGraph(
     });
 
     belts.forEach(belt => {
-        const filterIcons = belt.lanes.map(l => l.ingredient).filter(Boolean);
+        const filterIcons = belt.lanes.map(l => l.ingredient).filter(isItemRef);
         pushEntityNode({
             entityType: 'belt',
             entityId: belt.id,
@@ -307,7 +310,7 @@ export function buildFlowGraph(
 
     chests.forEach(chest => {
         let iconName: string;
-        let filterIcons: string[] | undefined;
+        let filterIcons: ItemRef[] | undefined;
         if (isBufferChest(chest)) {
             iconName = 'steel-chest';
             filterIcons = chest.item_filter ? [chest.item_filter] : undefined;
@@ -315,11 +318,11 @@ export function buildFlowGraph(
             iconName = 'infinity-chest';
             // an empty one that a belt pickup fills holds the belt's one item
             const held = beltBufferItemOf(chest, { inserters, belts });
-            const items = held ? [held] : chest.item_filter.map(f => f.item_name).filter(Boolean);
+            const items = held ? [held] : chest.item_filter.map(f => f.item_name).filter(isItemRef);
             filterIcons = items.length > 0 ? items : undefined;
         } else {
             iconName = chest.type;
-            const items = [...new Set([...containerItems(chest), ...drillItemsInto(chest.id, drills), ...machineItemsInto(chest.id, machines, getRecipeInfo)])];
+            const items = [...new ItemSet([...containerItems(chest), ...drillItemsInto(chest.id, drills), ...machineItemsInto(chest.id, machines, getRecipeInfo)])];
             filterIcons = items.length > 0 ? items : undefined;
         }
         pushEntityNode({
@@ -349,7 +352,7 @@ export function buildFlowGraph(
                 ? []
                 : usesBlacklist(inserter)
                     ? inserter.source.type === 'belt'
-                        ? [...new Set(inferredFromRoute().filter(item => !filters.includes(item)))]
+                        ? [...new ItemSet(inferredFromRoute().filter(item => !filters.some(entry => sameItem(entry, item))))]
                         : []
                     : filters.length > 0 ? filters : inferredFromRoute();
         const filterIcons = inferred.length > 0 ? (machineOutput ? inferred : inferred.slice(0, 3)) : undefined;
@@ -421,7 +424,7 @@ export function buildFlowGraph(
             const result = transfer?.results[0];
             if (result?.direct === 'accepted') {
                 const item = result.item_name;
-                edges.push({ ...edge, id: `output-transfer-drill-${drill.id}-${drill.target.type}-${drill.target.id}-${item}`, type: 'transfer',
+                edges.push({ ...edge, id: `output-transfer-drill-${drill.id}-${drill.target.type}-${drill.target.id}`, type: 'transfer',
                     data: { outputItems: [{ name: item, label: itemLabel(item) }], description: `Drop: ${itemLabel(item)}` } });
             } else {
                 const labelText = transfer?.status === 'known' && result?.direct === 'rejected' ? 'No direct transfer' : 'Output routes unavailable';
@@ -445,8 +448,8 @@ export function buildFlowGraph(
                 edges.push({ ...edge, id: `output-transfer-unknown-${machine.id}-${machine.result_target.type}-${machine.result_target.id}`, type: 'transfer',
                     markerEnd: undefined, style: { stroke: 'var(--xy-edge-stroke)', strokeDasharray: '5 4' }, data: { labelText: 'Output routes unavailable', description: 'Output routes unavailable' } });
             } else if (directItems.length > 0) {
-                const items = [...new Set(directItems)].sort();
-                edges.push({ ...edge, id: `output-transfer-machine-${machine.id}-${machine.result_target.type}-${machine.result_target.id}-${items.join('-')}`, type: 'transfer',
+                const items = [...new ItemSet(directItems)].sort(compareItems);
+                edges.push({ ...edge, id: `output-transfer-machine-${machine.id}-${machine.result_target.type}-${machine.result_target.id}`, type: 'transfer',
                     data: { outputItems: items.map(name => ({ name, label: itemLabel(name) })), description: `Direct: ${items.map(itemLabel).join(', ')}` } });
             } else if (transfer.mechanism === 'result-placement') {
                 const establishedZero = transfer.status === 'known' && transfer.results.length > 0
@@ -511,7 +514,7 @@ export function buildFlowGraph(
     for (const edge of g.edges()) {
         const source = blockOf.get(edge.v) ?? edge.v, target = blockOf.get(edge.w) ?? edge.w;
         if (source !== target) {
-            const outputItems = edges.find(candidate => candidate.source === edge.v && candidate.target === edge.w)?.data?.outputItems as FlowOutputItem[] | undefined;
+            const outputItems = edges.find(candidate => candidate.source === edge.v && candidate.target === edge.w)?.data?.outputItems;
             const card = outputItems?.length ? outputLabelLayout(outputItems) : null;
             // Only a named result card needs this extra corridor; ordinary gaps stay unchanged.
             layout.setEdge(source, target, card ? { width: card.width + 24, height: card.height + 24, labelpos: 'c' } : {});

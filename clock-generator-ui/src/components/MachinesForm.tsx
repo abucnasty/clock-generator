@@ -1,3 +1,4 @@
+import { ItemSet, type ItemRef } from 'clock-generator/light';
 import {
     Box,
     Button,
@@ -60,7 +61,7 @@ interface MachinesFormProps {
     outputTransfers?: readonly OutputTransferSummary[] | null;
     outputGenerationIssues?: OutputTransferGenerationIssue[];
     outputTransfersLoading?: boolean;
-    onFixOutput?: (machineId: number, item: string) => void;
+    onFixOutput?: (machineId: number, item: ItemRef) => void;
     onEditInserter?: (id: number) => void;
 }
 
@@ -182,7 +183,7 @@ interface MachineRowProps {
     outputGenerationIssues: OutputTransferGenerationIssue[];
     outputTransfersLoading: boolean;
     allOutputTransfers: readonly OutputTransferSummary[] | null;
-    onFixOutput?: (machineId: number, item: string) => void;
+    onFixOutput?: (machineId: number, item: ItemRef) => void;
     onEditInserter?: (id: number) => void;
     machine: MachineFormData;
     rowFuels?: ReturnType<typeof useMachineRowFuels>;
@@ -208,7 +209,7 @@ function MachineRow({ machine, index, recipeNames, build, rowFuels, getRecipeInf
     const updating = rowFuels === null || factsUpdating;
     const error = rowFuels?.error ?? factsError;
     const recipe = machine.recipe ? getRecipeInfo?.(machine.recipe, machine) : null;
-    const inputs = [...new Set(!updating && facts ? facts.inputs.map(input => input.item_name)
+    const inputs = [...new ItemSet(!updating && facts ? facts.inputs.map(input => input.item_name)
         : [...(recipe?.ingredients ?? []), ...(machine.fuel ? [machine.fuel] : [])])];
     const missingOutputs = outputTransfer?.results.filter(result => result.coverage === 'missing').length ?? 0;
 
@@ -285,7 +286,7 @@ function MachineRow({ machine, index, recipeNames, build, rowFuels, getRecipeInf
             <MachineSettingsFields machine={machine} onChange={(field, value) => onUpdate(index, field, value)} onPatch={patch => onPatch(index, patch)}
                 nutrients={burnsNutrients(machine, craftingMachines)} />
 
-            {machine.fuel !== undefined && <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }} title={nameWithId(itemLabel(machine.fuel), machine.fuel)}>Imported fuel (read-only): {itemLabel(machine.fuel)}.</Typography>}
+            {machine.fuel !== undefined && <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }} title={nameWithId(itemLabel(machine.fuel), machine.fuel.name)}>Imported fuel (read-only): {itemLabel(machine.fuel)}.</Typography>}
             </EntitySettings>
         </>}
     </EntityRow>;

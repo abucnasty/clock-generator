@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "logistic-science-pack",
+    "item": { "name": "logistic-science-pack", "quality": "normal" },
     "items_per_second": 240,
     "copies": 11,
     "copy_offset": {
@@ -81,11 +81,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "logistic-science-pack",
+          "ingredient": { "name": "logistic-science-pack", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "logistic-science-pack",
+          "ingredient": { "name": "logistic-science-pack", "quality": "normal" },
           "stack_size": 4
         }
       ]
@@ -96,7 +96,7 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "transport-belt",
+          "ingredient": { "name": "transport-belt", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -104,7 +104,7 @@
           "underground_entrances": [-5, 1, 7, 13, 19, 25, 31, 37, 43, 49, 55]
         },
         {
-          "ingredient": "inserter",
+          "ingredient": { "name": "inserter", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"

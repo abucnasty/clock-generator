@@ -21,7 +21,7 @@ describe("exact cycle multipliers", () => {
 });
 
 const parse = (items_per_second: unknown, copies = 1) =>
-    TargetProductionRateConfigSchema.safeParse({ item: "iron-gear-wheel", items_per_second, copies });
+    TargetProductionRateConfigSchema.safeParse({ item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second, copies });
 
 describe("the total rate on the wire", () => {
     it.each([2, 2.5])("preserves the numeric payload %s", rate => {

@@ -64,8 +64,8 @@ for (const variant of containerMechanicCases()) test(`containers as chests: ${va
             // Sidecar exports both game markers as blocked slots, naming no item
             expect(exported).toMatchObject({ slot_filters: expected.slot_filters });
             expect(exported!.slot_filters.every(filter => !('item' in filter))).toBe(true);
-            const imported = SlotContainer.fromConfig(CargoWagonConfigSchema.parse(exported), ['iron-plate']);
-            expect(imported.getCapacity('iron-plate')).toBe(100);
+            const imported = SlotContainer.fromConfig(CargoWagonConfigSchema.parse(exported), [{ name: "iron-plate", quality: "normal" }]);
+            expect(imported.getCapacity({ name: "iron-plate", quality: "normal" })).toBe(100);
             expect(imported.contents).toEqual([]);
             expect(game.slots?.[0]).toBe('iron-plate:100');
             expect(game.slots?.slice(1).every(slot => slot === '')).toBe(true);

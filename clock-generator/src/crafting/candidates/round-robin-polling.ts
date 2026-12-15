@@ -1,3 +1,6 @@
+import { itemLabel } from "../../data/item-ref";
+import { ItemMap, sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import { composedPeriod, exactCycleLcm } from "../../config/setpoint-rate";
 import type { Config } from "../../config";
 import type { OutputCyclePlan } from "../sequence/cycle/output-cycle";
@@ -142,21 +145,28 @@ function sharedWindows(windows: Map<string, OpenRange[]>, takers: Taker[], windo
 function chainTurns(entity_registry: ReadableEntityRegistry, windows: Map<string, OpenRange[]>, takers: readonly Taker[], window_cycle_ticks: number,
     hands_out: readonly Inserter[] = [], log?: (line: string) => void): TurnedTakers[] {
     const turned: TurnedTakers[] = [];
-    const contested = new Map<string, { machine: Machine; item: string; recipe: string; takers: Taker[] }>();
+    type Competing = { machine: Machine; item: ItemRef; recipe: string; takers: Taker[] };
+    const contested = new Map<string, ItemMap<Competing>>();
+    const competitors: Competing[] = [];
     for (const taker of takers) {
         if (taker.drain === true || !EntityId.isMachine(taker.source) || !EntityId.isMachine(taker.sink) || !windows.has(taker.inserter.entity_id.id)) continue;
         const machine = entity_registry.getEntityByIdOrThrow(taker.source) as Machine;
         const recipe = (entity_registry.getEntityByIdOrThrow(taker.sink) as Machine).metadata.recipe.name;
         for (const item of taker.inserter.filtered_items) {
-            if (!machine.outputs.some(output => output.item_name === item)) continue;
-            const key = `${taker.source.id}|${item}|${recipe}`;
-            const known = contested.get(key) ?? { machine, item, recipe, takers: [] };
-            known.takers.push(taker);
-            contested.set(key, known);
+            if (!machine.outputs.some(output => sameItem(output.item_name, item))) continue;
+            const key = `${taker.source.id}|${recipe}`;
+            const products = contested.get(key) ?? new ItemMap<Competing>();
+            const known = products.get(item);
+            if (known === undefined) {
+                const next = { machine, item, recipe, takers: [taker] };
+                products.set(item, next);
+                competitors.push(next);
+            } else known.takers.push(taker);
+            contested.set(key, products);
         }
     }
     const byNumber = (a: EntityId, b: EntityId) => a.number - b.number;
-    for (const { machine, item, recipe, takers: group } of contested.values()) {
+    for (const { machine, item, recipe, takers: group } of competitors) {
         if (group.length < 2) continue;
         const ranges = group.map(taker => windows.get(taker.inserter.entity_id.id)!);
         const enabled = new Uint8Array(window_cycle_ticks);
@@ -201,7 +211,7 @@ function chainTurns(entity_registry: ReadableEntityRegistry, windows: Map<string
 
 /** The takers of one item of a machine that take turns, in the order of their turns */
 interface TurnedTakers {
-    item: string;
+    item: ItemRef;
     takers: Taker[];
 }
 
@@ -253,9 +263,9 @@ function turnsWithoutRoom(entity_registry: ReadableEntityRegistry, windows: Read
         const held = heldAtTurn(machine, openingTick(ranges, window_cycle_ticks), hand_starts, window_cycle_ticks);
         if (machine.output.outputBlock === null || roomAtTurn(machine, held)) continue;
         const item = machine.output.item_name;
-        reasons.push(`${taker.sink.id} would still hold about ${Math.round(held * 10) / 10} ${item} when its turn to take `
-            + `${taken} from ${taker.source.id} begins, and it takes no ingredients from `
-            + `${machine.output.outputBlock.ingredients_blocked_at} ${item}: that turn would bring it nothing`);
+        reasons.push(`${taker.sink.id} would still hold about ${Math.round(held * 10) / 10} ${itemLabel(item)} when its turn to take `
+            + `${itemLabel(taken)} from ${taker.source.id} begins, and it takes no ingredients from `
+            + `${machine.output.outputBlock.ingredients_blocked_at} ${itemLabel(item)}: that turn would bring it nothing`);
     }
     return reasons;
 }
@@ -284,7 +294,7 @@ interface Taker {
     /** Items the taker moves a window cycle */
     items: number;
     /** Of them, the items of each item it carries */
-    items_of: ReadonlyMap<string, number>;
+    items_of: ItemMap<number>;
     window_ticks: number;
     /** Takes a machine's product into a chest that others take from: a taker of that machine, whose hand the machine does not hold ready */
     drain?: boolean;
@@ -472,11 +482,11 @@ function roundRobinPollingStructure(
             const cycle = inserter.animation.total.ticks;
             let count = 0;
             let items = 0;
-            const items_of = new Map<string, number>();
+            const items_of = new ItemMap<number>();
             let more_room_than_a_hand_over = false;
             for (const item of carried) {
                 const input = machine.getInsertableInput(item.item_name);
-                if (input === undefined) refuse(`${sink.entity_id.id} has no input for ${item.item_name}`);
+                if (input === undefined) refuse(`${sink.entity_id.id} has no input for ${itemLabel(item.item_name)}`);
                 const hands = wholeHands(item.transfer_count.toDecimal(), recipe_lcm);
                 // outside a chain the hands must be whole as planned; a chain rounds them up (rule F)
                 if (chained && Math.abs(item.transfer_count.toDecimal() * recipe_lcm - hands) > 1e-9) hands_rounded_up = true;
@@ -504,7 +514,7 @@ function roundRobinPollingStructure(
             const carried = transfers.get(inserter.entity_id.id)?.item_transfers ?? [];
             if (carried.length === 0) refuse(`${inserter.entity_id.id} carries nothing in the plan`);
             const hands = carried.reduce((sum, item) => sum + wholeHands(item.transfer_count.toDecimal(), recipe_lcm), 0);
-            takers.push({ inserter, source: source.entity_id, sink: sink.entity_id, items: 0, items_of: new Map(), drain: true,
+            takers.push({ inserter, source: source.entity_id, sink: sink.entity_id, items: 0, items_of: new ItemMap<number>(), drain: true,
                 window_ticks: hands * inserter.animation.total.ticks + WINDOW_MARGIN_TICKS });
         } else {
             if (!sinks.has(source.entity_id.id)) refuse(`${inserter.entity_id.id} takes ${source.entity_id.id}, which nothing is put into, to ${sink.entity_id.id}`);

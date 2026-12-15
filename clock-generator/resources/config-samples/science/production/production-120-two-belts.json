@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "production-science-pack",
+    "item": { "name": "production-science-pack", "quality": "normal" },
     "items_per_second": 120,
     "copies": 7,
     "copy_offset": {
@@ -55,7 +55,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "production-science-pack"
+        { "name": "production-science-pack", "quality": "normal" }
       ],
       "id": 1,
       "position": { "x": 1.5, "y": 3.5 },
@@ -72,7 +72,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "iron-stick"
+        { "name": "iron-stick", "quality": "normal" }
       ],
       "id": 2,
       "position": { "x": 0.5, "y": -2.5 },
@@ -89,7 +89,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "rail"
+        { "name": "rail", "quality": "normal" }
       ],
       "id": 3,
       "position": { "x": -0.5, "y": 1.5 },
@@ -106,7 +106,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "steel-plate"
+        { "name": "steel-plate", "quality": "normal" }
       ],
       "id": 4,
       "position": { "x": -0.5, "y": -2.5 },
@@ -124,8 +124,8 @@
       },
       "stack_size": 16,
       "filters": [
-        "productivity-module",
-        "electric-furnace"
+        { "name": "productivity-module", "quality": "normal" },
+        { "name": "electric-furnace", "quality": "normal" }
       ],
       "id": 5,
       "position": { "x": 0.5, "y": 5.5 },
@@ -138,11 +138,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "production-science-pack",
+          "ingredient": { "name": "production-science-pack", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 4
         }
       ]
@@ -153,14 +153,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "productivity-module",
+          "ingredient": { "name": "productivity-module", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "electric-furnace",
+          "ingredient": { "name": "electric-furnace", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -175,7 +175,7 @@
       {
         "id": 1,
         "type": "electric-mining-drill",
-        "mined_item_name": "stone",
+        "mined_item_name": { "name": "stone", "quality": "normal" },
         "speed_bonus": 8.8388,
         "productivity": 79990,
         "target": {

@@ -144,7 +144,7 @@ describe.each(SHAPES)("the output-lines fixture %s", shape => {
 });
 
 describe("the output-lines fixtures the join model runs", () => {
-    const config = (shape: string) => ({ setpoint: { item: "iron-plate", copies: 1 }, inserters: [], belts: [], output_lines: read<OutputLinesGraph>(shape, "output_lines.json") });
+    const config = (shape: string) => ({ setpoint: { item: { name: "iron-plate", quality: "normal" as const }, copies: 1 }, inserters: [], belts: [], output_lines: read<OutputLinesGraph>(shape, "output_lines.json") });
 
     it.each(RUNNABLE)("builds a join model of %s", shape => {
         expect(() => new JoinModel(outputLineOf(config(shape))!.layout)).not.toThrow();

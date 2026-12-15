@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from "clock-generator/light";
 import { fireEvent, within, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { importBlueprint, type FactorioData, type ImportQuestion } from 'clock-generator/browser';
@@ -7,6 +8,7 @@ import factorioData from '../../../clock-generator/resources/data-filtered.json?
 import researchJson from '../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
 import { show } from '../test/fixtures';
 import type { PastedBlueprint } from '../worker/types';
+import type { ComponentProps } from 'react';
 import { BlueprintImportPanel, BlueprintMachineValues, BlueprintNotes } from './BlueprintImportPanel';
 import { settledMadeBuild, workerAnswerOfEntities } from '../test/madeBuild';
 import { pictureKeyOf } from '../utils/selectionIds';
@@ -20,17 +22,17 @@ const PROFILES = [{ id: 'none', name: 'No research', isTemplate: true }];
 /** The belt line of a lane question: its pieces run south at x, with an inserter at its west side that takes into a machine */
 const lineAt = (first: number, place: number, x: number, belt: number | null = null) =>
     ({ first, place, belt, lane_lines: [1, 2], pieces: [{ entity_number: first, x: x + 0.5, y: 0.5, direction: 8, shape: 'straight' }] });
-const beltRow = (id: number, lanes: string[]) => ({ id, type: 'transport-belt', lanes: lanes.map(ingredient => ({ ingredient, stack_size: 1 })) });
+const beltRow = (id: number, lanes: string[]) => ({ id, type: 'transport-belt', lanes: lanes.map(name => ({ ingredient: name ? fixtureItem(name) : null, stack_size: 1 })) });
 const takerAt = (id: number, belt: number, x: number) =>
     ({ id, source: { type: 'belt', id: belt }, sink: { type: 'machine', id }, prototype: 'inserter', position: { x: x + 1.5, y: 0.5 }, direction: 12 });
 const laneQuestion = (first: number, place: number, lane: 1 | 2): ImportQuestion =>
-    ({ key: `lane-item:${first}:${lane}`, kind: 'lane-item', subject: { label: `Belt ${place}`, entity_number: first, lane }, candidates: ['inserter', 'transport-belt'] });
+    ({ key: `lane-item:${first}:${lane}`, kind: 'lane-item', subject: { label: `Belt ${place}`, entity_number: first, lane }, candidates: [fixtureItem('inserter'), fixtureItem('transport-belt')] });
 const sharingQuestion = (first: number, place: number): ImportQuestion =>
     ({ key: `lane-sharing:${first}`, kind: 'lane-sharing', subject: { label: `Belt ${place}`, entity_number: first }, candidates: ['shared', 'per_copy'] });
 const exportQuestion = (first: number, place: number, lane: 1 | 2): ImportQuestion =>
-    ({ key: `lane-export:${first}:${lane}`, kind: 'lane-export', subject: { label: `Belt ${place}`, entity_number: first, lane, item: 'iron-plate' }, candidates: [] });
+    ({ key: `lane-export:${first}:${lane}`, kind: 'lane-export', subject: { label: `Belt ${place}`, entity_number: first, lane, item: fixtureItem("iron-plate") }, candidates: [] });
 const drillQuestion = (): ImportQuestion =>
-    ({ key: 'drill-ore:300', kind: 'drill-ore', subject: { label: 'Drill 2', entity_number: 300 }, candidates: ['iron-ore', 'copper-ore'] });
+    ({ key: 'drill-ore:300', kind: 'drill-ore', subject: { label: 'Drill 2', entity_number: 300 }, candidates: [fixtureItem('iron-ore'), fixtureItem('copper-ore')] });
 
 interface Hand { places?: [number, number]; questions?: ImportQuestion[]; written?: boolean; drill?: boolean }
 
@@ -58,7 +60,7 @@ function pastedOf({ places = [1, 2], questions = [], written = false, drill = fa
             held_back: {
                 belts: written ? [held[1]] : held,
                 inserters: [...(written ? [] : [takerAt(1, one, 0)]), takerAt(2, two, 10)],
-                drills: drill ? [{ id: 2, type: 'electric-mining-drill', mined_item_name: '', speed_bonus: 0, productivity: 0, target: { type: 'machine', id: 1 }, position: { x: 20, y: 0 }, direction: 0 }] : [],
+                drills: drill ? [{ id: 2, type: 'electric-mining-drill', mined_item_name: null, speed_bonus: 0, productivity: 0, target: { type: 'machine', id: 1 }, position: { x: 20, y: 0 }, direction: 0 }] : [],
             },
             not_clocked: [],
         },
@@ -83,10 +85,12 @@ it('shows the proof numbered unit and named config belt on its layout line place
     expect(container.querySelector('[data-named-belt="1"]')).toBeNull();
 });
 
-function draw(pasted: PastedBlueprint, props: { answers?: Record<string, string>; onAnswer?: (key: string, value: string) => void } = {}) {
+type ImportProps = Pick<ComponentProps<typeof BlueprintImportPanel>, 'answers' | 'onAnswer'>;
+
+function draw(pasted: PastedBlueprint, props: Partial<ImportProps> = {}) {
     const onAnswer = props.onAnswer ?? vi.fn();
     const shown = show(<BlueprintImportPanel pasted={pasted} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={props.answers ?? {}} onAnswer={onAnswer} itemNames={ITEMS} />);
-    const again = (next: PastedBlueprint, answers: Record<string, string> = props.answers ?? {}) =>
+    const again = (next: PastedBlueprint, answers: ImportProps['answers'] = props.answers ?? {}) =>
         shown.rerender(<BlueprintImportPanel pasted={next} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={answers} onAnswer={onAnswer} itemNames={ITEMS} />);
     return { ...shown, onAnswer, again };
 }
@@ -122,7 +126,7 @@ it('asks what a drill mines among the solid resources at normal quality only', a
     expect(within(picker).getByText('Drills mine normal quality')).toBeDefined();
     await user.click(within(picker).getAllByRole('button', { name: 'Iron ore' })[0]);
     await user.click(within(picker).getByRole('button', { name: 'Apply' }));
-    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('drill-ore:300', 'iron-ore');
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('drill-ore:300', fixtureItem('iron-ore'));
 });
 
 describe('the layout view of the import dialog', () => {
@@ -181,15 +185,15 @@ describe('the layout view of the import dialog', () => {
         const { container, user, again } = draw(pastedOf({ questions: LANES() }), { onAnswer });
         fireEvent.focus(within(row(container, 'lane-item:14:1')!).getByRole('button', { name: 'transport-belt' }));
         await user.click(within(container).getByRole('button', { name: 'inserter for lane 1' }));
-        expect(onAnswer).toHaveBeenCalledWith('lane-item:14:1', 'inserter');
+        expect(onAnswer).toHaveBeenCalledWith('lane-item:14:1', fixtureItem('inserter'));
         // the dialog gives the answer back
-        again(pastedOf({ questions: LANES().slice(1) }), { 'lane-item:14:1': 'inserter' });
+        again(pastedOf({ questions: LANES().slice(1) }), { 'lane-item:14:1': fixtureItem("inserter") });
         expect(within(row(container, 'lane-item:14:1')!).getByRole('button', { name: 'inserter' }).getAttribute('aria-pressed')).toBe('true');
     });
 
     it('keeps an answered lane row, marked answered with its answer, after the import is asked again and has dropped its question', () => {
         const { container, again } = draw(pastedOf({ questions: LANES() }));
-        again(pastedOf({ questions: LANES().slice(1) }), { 'lane-item:14:1': 'inserter' });
+        again(pastedOf({ questions: LANES().slice(1) }), { 'lane-item:14:1': fixtureItem("inserter") });
         const answered = row(container, 'lane-item:14:1')!;
         expect(answered).not.toBeNull();
         expect(answered.getAttribute('data-answered')).toBe('');
@@ -200,7 +204,7 @@ describe('the layout view of the import dialog', () => {
     it('shows a lane that the import filled with its item and no control, and gives it no row', () => {
         const { container, again } = draw(pastedOf({ questions: [laneQuestion(14, 1, 1), laneQuestion(14, 1, 2)] }));
         // lane 1 is answered and lane 2 is filled: the first line is a belt of the lists now
-        again(pastedOf({ written: true, questions: [] }), { 'lane-item:14:1': 'inserter' });
+        again(pastedOf({ written: true, questions: [] }), { 'lane-item:14:1': fixtureItem("inserter") });
         expect(row(container, 'lane-item:14:1')).not.toBeNull();
         expect(row(container, 'lane-item:14:2')).toBeNull();
         fireEvent.click(within(container).getByRole('button', { name: 'Belt 1' }));
@@ -215,7 +219,7 @@ describe('the layout view of the import dialog', () => {
         const before = view(container);
         fireEvent.focus(within(row(container, 'lane-item:14:1')!).getByRole('button', { name: 'transport-belt' }));
         await user.click(within(container).getByRole('button', { name: 'inserter for lane 1' }));
-        again(pastedOf({ questions: LANES().slice(1) }), { 'lane-item:14:1': 'inserter' });
+        again(pastedOf({ questions: LANES().slice(1) }), { 'lane-item:14:1': fixtureItem("inserter") });
         expect(view(container)).toBe(before);
     });
 
@@ -226,7 +230,7 @@ describe('the layout view of the import dialog', () => {
         expect(container.textContent).toContain('Selected: Drill 2.');
         expect(row(container, 'drill-ore:300')!.getAttribute('data-marked')).toBe('');
         // the answer takes the question away, as before, and the view stays
-        again(pastedOf({ drill: true, questions: [] }), { 'drill-ore:300': 'iron-ore' });
+        again(pastedOf({ drill: true, questions: [] }), { 'drill-ore:300': fixtureItem("iron-ore") });
         expect(row(container, 'drill-ore:300')).toBeNull();
         expect(view(container)).not.toBeNull();
     });

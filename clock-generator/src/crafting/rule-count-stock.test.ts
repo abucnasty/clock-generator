@@ -80,7 +80,7 @@ describe("the rule count of a simulated run", () => {
         expect(kinds).toEqual(["belt to machine", "machine to belt"]);
         expect(input.inserters.filter(it => it.wired).map(it => it.inserter_id)).toEqual(["inserter:1"]);
         const output = input.inserters.find(it => it.source_kind === "machine")!;
-        expect(output).toMatchObject({ source_machine_id: "machine:1", sink_machine_id: null, items: ["logistic-science-pack"] });
+        expect(output).toMatchObject({ source_machine_id: "machine:1", sink_machine_id: null, items: [{ name: "logistic-science-pack", quality: "normal" }] });
         expect(output.states).toBe(stock.inserters.find(it => it.inserter_id === output.inserter_id)!.factorio_state);
     });
 
@@ -140,7 +140,7 @@ describe("the rule count of a recording of the game", () => {
         }]);
         expect(input.inserters).toEqual([{
             inserter_id: "inserter:2", source_kind: "machine", sink_kind: "belt", source_machine_id: "machine:7", sink_machine_id: null,
-            items: ["gear"], wired: true,
+            items: [{ name: "gear", quality: "normal" }], wired: true,
             states: ["working", "waiting_for_source_items", "waiting_for_source_items", "working", "working", "working"],
             held: [0, 0, 0, 0, 2, 2],
         }]);

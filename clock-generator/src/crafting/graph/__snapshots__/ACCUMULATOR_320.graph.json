@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "ACCUMULATOR_320",
   "target": {
-    "item": "accumulator",
+    "item": {
+      "name": "accumulator",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 320,
@@ -14,28 +17,28 @@
       "key": "belt:1/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:1#accumulator"
+        "belt:1/lane:1#1"
       ]
     },
     {
       "key": "belt:1/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:2#accumulator"
+        "belt:1/lane:2#1"
       ]
     },
     {
       "key": "belt:2/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:1#accumulator"
+        "belt:2/lane:1#1"
       ]
     },
     {
       "key": "belt:2/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:2#accumulator"
+        "belt:2/lane:2#1"
       ]
     },
     {
@@ -76,16 +79,19 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/accumulator",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
       ],
-      "to": "belt:1/lane:1#accumulator",
+      "to": "belt:1/lane:1#1",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -96,16 +102,19 @@
       "terminal": "output-lane"
     },
     {
-      "key": "inserter:2/accumulator",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "from_ports": [
         "machine:2"
       ],
-      "to": "belt:2/lane:1#accumulator",
+      "to": "belt:2/lane:1#1",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -116,11 +125,14 @@
       "terminal": "output-lane"
     },
     {
-      "key": "inserter:3/iron-plate",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "iron-plate",
+      "item": {
+        "name": "iron-plate",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
@@ -136,11 +148,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:4/iron-plate",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "iron-plate",
+      "item": {
+        "name": "iron-plate",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
@@ -156,11 +171,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:5/iron-plate",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "iron-plate",
+      "item": {
+        "name": "iron-plate",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
@@ -176,11 +194,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:6/battery",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "battery",
+      "item": {
+        "name": "battery",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "from_ports": [
         "machine:4"
@@ -196,11 +217,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:7/iron-plate",
+      "key": "inserter:7/1",
       "via": "inserter",
       "entity": "inserter:7",
       "group": "inserter:7",
-      "item": "iron-plate",
+      "item": {
+        "name": "iron-plate",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
@@ -216,11 +240,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:8/battery",
+      "key": "inserter:8/1",
       "via": "inserter",
       "entity": "inserter:8",
       "group": "inserter:8",
-      "item": "battery",
+      "item": {
+        "name": "battery",
+        "quality": "normal"
+      },
       "from": "machine:5",
       "from_ports": [
         "machine:5"
@@ -236,11 +263,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:9/copper-plate",
+      "key": "inserter:9/1",
       "via": "inserter",
       "entity": "inserter:9",
       "group": "inserter:9",
-      "item": "copper-plate",
+      "item": {
+        "name": "copper-plate",
+        "quality": "normal"
+      },
       "from": "machine:6",
       "from_ports": [
         "machine:6"
@@ -256,11 +286,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:10/copper-plate",
+      "key": "inserter:10/1",
       "via": "inserter",
       "entity": "inserter:10",
       "group": "inserter:10",
-      "item": "copper-plate",
+      "item": {
+        "name": "copper-plate",
+        "quality": "normal"
+      },
       "from": "machine:6",
       "from_ports": [
         "machine:6"
@@ -278,36 +311,42 @@
   ],
   "components": [],
   "order": [
-    "belt:1/lane:2#accumulator",
-    "belt:2/lane:2#accumulator",
+    "belt:1/lane:2#1",
+    "belt:2/lane:2#1",
     "machine:3",
     "machine:6",
     "machine:4",
     "machine:1",
-    "belt:1/lane:1#accumulator",
+    "belt:1/lane:1#1",
     "machine:5",
     "machine:2",
-    "belt:2/lane:1#accumulator",
+    "belt:2/lane:1#1",
     "sink"
   ],
   "shared": {
     "out": [
       {
         "at": "machine:3",
-        "item": "iron-plate",
+        "item": {
+          "name": "iron-plate",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:3/iron-plate",
-          "inserter:4/iron-plate",
-          "inserter:5/iron-plate",
-          "inserter:7/iron-plate"
+          "inserter:3/1",
+          "inserter:4/1",
+          "inserter:5/1",
+          "inserter:7/1"
         ]
       },
       {
         "at": "machine:6",
-        "item": "copper-plate",
+        "item": {
+          "name": "copper-plate",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:9/copper-plate",
-          "inserter:10/copper-plate"
+          "inserter:9/1",
+          "inserter:10/1"
         ]
       }
     ],
@@ -315,7 +354,7 @@
     "lanes": []
   },
   "terminal": [
-    "inserter:1/accumulator",
-    "inserter:2/accumulator"
+    "inserter:1/1",
+    "inserter:2/1"
   ]
 }

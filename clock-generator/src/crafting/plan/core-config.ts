@@ -1,3 +1,4 @@
+import { sameItem } from "../../data/item-ref";
 import type { Config } from "../../config";
 import { laneFactsOfConfig } from "../../entities/traits/build-traits";
 import { withBeltBuffers } from "../../config/modelled-chest";
@@ -16,7 +17,7 @@ const needsEnd = (lane: Lane) => lane.lane_end === undefined &&
 export function configForSimulator(config: Config): Config {
     if ("research" in config || "fluid_topology" in config) {
         const { research: _research, fluid_topology, ...build } = config;
-        const modeled = config.setpoint.counts !== "destroyed" && modeledFluidProducts(fluid_topology).includes(config.setpoint.item);
+        const modeled = config.setpoint.counts !== "destroyed" && modeledFluidProducts(fluid_topology).some(fluid => sameItem(fluid, config.setpoint.item));
         config = modeled ? { ...build, fluid_topology } : build;
     }
     config = withFilterRows(withBeltBuffers(config));

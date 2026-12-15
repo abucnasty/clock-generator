@@ -61,7 +61,7 @@ pub(crate) fn output_swing_limit(config: &Config, build: &PlanBuild, setpoint: &
     // Factorio 2.1.24 straight-buffer check set (turbo, stack 4).
     // the output belt carries the item on both lanes alike (a converted one-lane output belt)
     if belt.kind != "turbo-transport-belt" || belt.id != sender.sink.id || belt.lanes.len() != 2
-        || belt.lanes.iter().any(|lane| lane.stack_size != 4.0 || lane.ingredient != setpoint.item)
+        || belt.lanes.iter().any(|lane| lane.stack_size != 4.0 || lane.ingredient.as_ref() != Some(&setpoint.item))
         || sender.sink.drop.is_some() {
         return None;
     }
@@ -131,16 +131,15 @@ fn fixed_hand_cadence(config: &Config, build: &PlanBuild, setpoint: &Setpoint, s
     let feed = build.inserters.iter().find(|other| other.key != arm.key)?;
     let source: u64 = feed.source.strip_prefix("chest:")?.parse().ok()?;
     let chest = config.chests.as_ref()?.iter().find(|chest| chest.id == source && chest.kind == "infinity-chest")?;
-    let filters = chest.item_filter.as_ref()?.array()?;
+    let crate::contracts::config::ChestFilters::Infinity(filters) = chest.item_filter.as_ref()? else { return None };
     let input_hand = feed.hand_for(ingredient);
-    if !filters.iter().any(|filter| filter.member("item_name").as_str() == Some(ingredient)
-        && filter.member("request_count").as_f64().is_some_and(|stock| stock >= input_hand)) {
+    if !filters.iter().any(|filter| &filter.item_name == ingredient && filter.request_count >= input_hand) {
         return None;
     }
-    let plain = |arm: &PlanInserter, item: &str| {
+    let plain = |arm: &PlanInserter, item: &crate::ItemRef| {
         let id = arm.key.strip_prefix("inserter:")?.parse().ok()?;
         let entity = config_inserter(config, id)?;
-        (arm.always_by_config && arm.items.as_slice() == [item] && entity.overrides.as_ref()?.animation.is_none()
+        (arm.always_by_config && matches!(arm.items.as_slice(), [only] if only == item) && entity.overrides.as_ref()?.animation.is_none()
             && entity.prototype.as_deref() == Some("stack-inserter") && entity.quality.as_deref() == Some("legendary")
             && arm.swing_ticks == 3.0).then_some(())
     };

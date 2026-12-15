@@ -8,6 +8,10 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## feature: store items as { name, quality } in config format 2
+
+- All 105 jobs: config format 2 moves `config_sha256` and `results_sha256` with the item shape. All clocks, windows, rates and verdicts match the base.
+
 ## feature: every belt has two lanes, and an unpicked lane is empty
 
 - Every job built from a converted config (26 jobs, listed in the pull request body): only `config_sha256` moved; every value is equal.

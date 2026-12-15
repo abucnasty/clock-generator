@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "PRODUCTION_SCIENCE_120_TWO_BELTS",
   "target": {
-    "item": "production-science-pack",
+    "item": {
+      "name": "production-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 120,
@@ -11,11 +14,11 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "belt:2/lane:1#productivity-module",
+      "vertex": "belt:2/lane:1#4",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:2/lane:2#electric-furnace",
+      "vertex": "belt:2/lane:2#1",
       "kind": "nothing-drops-on"
     }
   ],
@@ -28,16 +31,16 @@
         "drill:1",
         "machine:2",
         "machine:1",
-        "belt:1/lane:1#production-science-pack"
+        "belt:1/lane:1#3"
       ],
       "edges": [
-        "inserter:1/production-science-pack",
-        "inserter:2/iron-stick",
-        "inserter:3/rail",
-        "inserter:4/steel-plate",
-        "inserter:5/productivity-module",
-        "inserter:5/electric-furnace",
-        "placement:drill:1/stone"
+        "inserter:1/1",
+        "inserter:2/1",
+        "inserter:3/1",
+        "inserter:4/1",
+        "inserter:5/1",
+        "inserter:5/2",
+        "placement:drill:1/1"
       ],
       "window_cycles": [
         {"swings":1,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":56,"denominator":1},"cycles":6,"window_cycle_ticks":336,"kept":true},

@@ -611,7 +611,9 @@ function receiverKind(entity: PlacedEntity): "machine" | "silo" | "drill" | unde
 
 const distinct = <T>(values: readonly T[]): T[] => [...new Set(values)];
 
-const contents = (beacon: BeaconInfo): string => beacon.modules.items.map(held => `${held.item}/${held.quality}`).sort().join(",");
+function sameModule(a: Modules["items"][number] | undefined, b: Modules["items"][number] | undefined): boolean {
+    return a?.item === b?.item && a?.quality === b?.quality;
+}
 
 /**
  * Crafting machines flag beacons of different prototypes or qualities, and differences in their modules.
@@ -623,18 +625,20 @@ function machineBeaconMix(beacons: readonly BeaconInfo[]): boolean {
     const hasModuleMix = beacons.some(({ modules, speedModuleOfPair }) => speedModuleOfPair === undefined
         && (distinct(modules.items.map(held => held.item)).length > 1 || distinct(modules.items.map(held => held.quality)).length > 1));
     if (hasModuleMix) return true;
-    const kept = beacons.filter(beacon => beacon.modules.items.length > 0 && !beacon.efficiencyOnly);
-    return distinct(kept.map(({ modules, speedModuleOfPair }) => {
-        const compared = speedModuleOfPair === undefined ? modules.items : [speedModuleOfPair];
-        return distinct(compared.map(held => `${held.item}/${held.quality}`)).sort().join(",");
-    })).length > 1;
+    // The mix check above leaves one module kind and quality per beacon, or a speed/efficiency pair.
+    const modules = beacons.filter(beacon => beacon.modules.items.length > 0 && !beacon.efficiencyOnly)
+        .map(({ modules, speedModuleOfPair }) => speedModuleOfPair ?? modules.items[0]);
+    return modules.some(held => !sameModule(held, modules[0]));
 }
 
 /** On a drill no read holds an empty slot, a mix, or a beacon with no speed effect: every beacon in reach must be full, alike and a speed beacon */
 function drillBeaconMix(beacons: readonly BeaconInfo[]): boolean {
     if (beacons.some(beacon => beacon.modules.items.length < beacon.slots || !beacon.hasSpeed)) return true;
     if (beacons.some(beacon => distinct(beacon.modules.items.map(held => held.item)).length > 1 || distinct(beacon.modules.items.map(held => held.quality)).length > 1)) return true;
-    return distinct(beacons.map(beacon => `${beacon.entity.name}/${beacon.quality.name}/${contents(beacon)}`)).length > 1;
+    const first = beacons[0];
+    return beacons.some(beacon => beacon.entity.name !== first.entity.name || beacon.quality.name !== first.quality.name
+        || beacon.modules.items.length !== first.modules.items.length
+        || !sameModule(beacon.modules.items[0], first.modules.items[0]));
 }
 
 /**

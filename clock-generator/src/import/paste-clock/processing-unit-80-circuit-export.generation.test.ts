@@ -2,6 +2,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { FactorioData } from "../../data/factorio-data-types";
+import { itemRef, sameItem } from "../../data/item-ref";
 import type { ImportInputs } from "../index";
 import { pasteClock, type IdMap, type LeftOut, type PasteClockRun, type Point, type ReadFile, type RecordedClock, type SampleFile } from "../../../tests/import/paste-clock/paste-clock-helpers";
 
@@ -48,7 +49,7 @@ describe("a pasted blueprint of the processing unit 80 circuit export sample", (
 
     it("leaves out the four throttles and their chests, and gives the circuit belt the sample's export: 40 an item a second on each lane, no end", () => {
         const outcome = run.settled.outcome;
-        const belt = outcome.belts.find((b) => b.lanes.every((l) => l.ingredient === "electronic-circuit"));
+        const belt = outcome.belts.find((b) => b.lanes.every((l) => sameItem(l.ingredient, itemRef("electronic-circuit"))));
         expect(belt?.strategy).toBe("export");
         expect(belt?.lanes.map((l) => [(l as { consumption_per_second?: number }).consumption_per_second, l.lane_end])).toEqual([[40, undefined], [40, undefined]]);
         expect(outcome.inserters).toHaveLength(24 + sampleCase.left_out.inserter!.length);

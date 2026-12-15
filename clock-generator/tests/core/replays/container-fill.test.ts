@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem, sameItem, type ItemRef } from '../../../src/data/item-ref';
 import { expect, test } from "vitest";
 import { FactorioDataService } from "../../../src/data";
 import { containerClockCases, containerClockConfig } from "../../game/builds/container-clock-fixtures";
@@ -37,11 +38,11 @@ for (const variant of containerClockCases()) {
         const config = containerClockConfig(variant);
         const steps: PartStep[] = [];
         for (let tick = 0; tick < TICKS; tick++) {
-            steps.push({ tick: {} }, ...items.map(item => ({ container: { container: CONTAINER, item } })));
+            steps.push({ tick: {} }, ...items.map(item => ({ container: { container: CONTAINER, item: fixtureItem(item) } })));
         }
         steps.push({ slots: { container: CONTAINER } });
         const { answers } = askCorePart(config, steps);
-        const slots = answers.at(-1) as [string | null, number][];
+        const slots = answers.at(-1) as [ItemRef | null, number][];
         expect(slots.length).toBe(expected.slots);
         // getCapacity: the slots free or filtered to the item, a stack each
         const chest = config.chests!.find(c => c.id === 1)!;
@@ -49,7 +50,7 @@ for (const variant of containerClockCases()) {
         const per = 1 + items.length;
         for (const [k, item] of items.entries()) {
             const capacity = Array.from({ length: slots.length }, (_, s) => s + 1)
-                .filter(slot => !filters.has(slot) || filters.get(slot) === item).length * FactorioDataService.findItemOrThrow(item).stack_size;
+                .filter(slot => !filters.has(slot) || sameItem(filters.get(slot), fixtureItem(item))).length * FactorioDataService.findItemOrThrow(fixtureItem(item)).stack_size;
             const peak = Math.max(0, ...Array.from({ length: TICKS }, (_, tick) => answers[tick * per + 1 + k] as number));
             expect(capacity, `${item} fits in its filtered and free slots`).toBe(expected.stock[item]);
             expect(peak, `${item} fills the container, and no more`).toBe(expected.stock[item]);

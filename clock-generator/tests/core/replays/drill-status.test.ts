@@ -20,10 +20,10 @@ const DRILL = "drill:1", CHEST = "chest:1";
 /** A drill on iron ore into a steel chest, or into an electric furnace (recordings.test.ts simulatedChestDrill) */
 function configOf(entity: string, target: "chest" | "machine") {
     return {
-        setpoint: { item: "iron-plate", items_per_second: 1, copies: 1 }, belts: [], inserters: [],
+        setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 }, belts: [], inserters: [],
         machines: [{ id: 1, recipe: "iron-plate", crafting_speed: 1, productivity: 0, prototype: "electric-furnace" }],
-        drills: { configs: [{ id: 1, type: entity, mined_item_name: "iron-ore", speed_bonus: 0, productivity: 0, target: { type: target, id: 1 } }] },
-        chests: target === "chest" ? [{ id: 1, type: "buffer-chest", storage_size: 48, item_filter: "iron-ore" }] : [],
+        drills: { configs: [{ id: 1, type: entity, mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 0, productivity: 0, target: { type: target, id: 1 } }] },
+        chests: target === "chest" ? [{ id: 1, type: "buffer-chest", storage_size: 48, item_filter: { name: "iron-ore", quality: "normal" } }] : [],
     };
 }
 
@@ -43,8 +43,8 @@ interface Simulated { states: string[]; progress: number[]; out: number[]; last:
 /** The drill ticked from 1 to `ticks` on the core; between two ticks `between` writes, as the probe does (recordings.test.ts simulate) */
 function simulate(entity: string, room: number | null, ticks: number, enabled: (tick: number) => boolean,
     between: (tick: number) => PartStep[] = () => [], target: "chest" | "machine" = "chest"): Simulated {
-    const read: PartStep = target === "chest" ? { container: { container: CHEST, item: "iron-ore" } } : { input: { machine: "machine:1", item: "iron-ore" } };
-    const steps: PartStep[] = room === null ? [] : [{ container_add: { container: CHEST, item: "iron-ore", quantity: CHEST_ORE - room } }];
+    const read: PartStep = target === "chest" ? { container: { container: CHEST, item: { name: "iron-ore", quality: "normal" } } } : { input: { machine: "machine:1", item: { name: "iron-ore", quality: "normal" } } };
+    const steps: PartStep[] = room === null ? [] : [{ container_add: { container: CHEST, item: { name: "iron-ore", quality: "normal" }, quantity: CHEST_ORE - room } }];
     const kinds: ("out" | "drill" | "none")[] = steps.map(() => "none");
     const push = (step: PartStep, kind: "out" | "drill" | "none") => { steps.push(step); kinds.push(kind); };
     for (let tick = 1; tick <= ticks; tick++) {
@@ -120,8 +120,8 @@ describe.each(["burner", "electric", "big"] as const)("the state the core record
         // read from the core's chest by a run to the tick before
         const before = simulate(TYPE[drill], null, 300 - LEAD, () => true).out.at(-1)!;
         const run = simulate(TYPE[drill], null, ticks, () => true, tick => {
-            if (tick + LEAD === 301) return [{ container_add: { container: CHEST, item: "iron-ore", quantity: CHEST_ORE - before } }];
-            if (tick + LEAD === 801) return [{ container_take: { container: CHEST, item: "iron-ore", quantity: 100 } }];
+            if (tick + LEAD === 301) return [{ container_add: { container: CHEST, item: { name: "iron-ore", quality: "normal" }, quantity: CHEST_ORE - before } }];
+            if (tick + LEAD === 801) return [{ container_take: { container: CHEST, item: { name: "iron-ore", quality: "normal" }, quantity: 100 } }];
             return [];
         });
         for (let tick = FIRST_ROW - LEAD; tick <= ticks - 2; tick++) {

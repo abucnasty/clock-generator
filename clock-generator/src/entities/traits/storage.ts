@@ -1,10 +1,12 @@
+import { isItemRef, ItemSet } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import { Chest } from "../chest/chest";
 import { isNeverBlockingSink } from "../chest/never-blocking-sink";
 import { InputLimitsTrait, siloInputLimits } from "./input-limits";
 
 /** The most of an item a container holds; null where it has no bound (an infinity chest) */
 export interface StorageCapacity {
-    readonly item: string;
+    readonly item: ItemRef;
     readonly capacity: number | null;
 }
 
@@ -17,11 +19,11 @@ export interface StorageTrait {
     /** Of every item it gives, is filtered to or the build puts into it, as the chest computes it (`getCapacity`) */
     readonly capacity_by_item: readonly StorageCapacity[];
     /** "any" for any item of the game (a free slot, a silo, an infinity chest that removes unfiltered items) */
-    readonly accepts: "any" | readonly string[];
+    readonly accepts: "any" | readonly ItemRef[];
     /** What it gives an inserter (`getItemFilters`) */
-    readonly gives: readonly string[];
+    readonly gives: readonly ItemRef[];
     /** The items the build's inserters, placers and drills put into it */
-    readonly items_put_in: readonly string[];
+    readonly items_put_in: readonly ItemRef[];
     /** A sink that never refuses a hand (an infinity chest) */
     readonly never_refuses: boolean;
     /** A source whose contents stay as they are (an infinity chest) */
@@ -43,18 +45,18 @@ function acceptsOf(chest: Chest): StorageTrait["accepts"] {
     if (Chest.isBufferChest(chest)) return [chest.item_filter];
     if (Chest.isInfinityChest(chest)) return chest.remove_unfiltered_items ? "any" : chest.item_filters.map(filter => filter.item_name);
     if (Chest.isSlotContainer(chest)) {
-        return chest.slot_filters.includes(null) ? "any"
-            : Array.from(new Set(chest.slot_filters.filter((filter): filter is string => typeof filter === "string")));
+        return chest.slot_filters.some(filter => filter === null) ? "any"
+            : Array.from(new ItemSet(chest.slot_filters.filter(isItemRef)));
     }
     return "any";
 }
 
 /** A chest of the config as its class computes it (chest.ts), with the items put into it */
-export function chestStorage(chest: Chest, items_put_in: readonly string[]): StorageTrait {
+export function chestStorage(chest: Chest, items_put_in: readonly ItemRef[]): StorageTrait {
     const gives = chest.getItemFilters();
     const accepts = acceptsOf(chest);
     const input_slots = Chest.isRocketSilo(chest) ? siloInputLimits(chest) : null;
-    const items = new Set([...gives, ...items_put_in, ...(accepts === "any" ? [] : accepts), ...(input_slots?.limits.map(limit => limit.item) ?? [])]);
+    const items = new ItemSet([...gives, ...items_put_in, ...(Array.isArray(accepts) ? accepts.filter(isItemRef) : []), ...(input_slots?.limits.map(limit => limit.item) ?? [])]);
     return {
         kind: kindOf(chest),
         chest_type: chest.chest_type,

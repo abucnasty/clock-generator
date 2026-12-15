@@ -1,3 +1,4 @@
+import { sameItem, type ItemRef } from "clock-generator/light";
 import { Close, DeleteOutline } from '@mui/icons-material';
 import {
     Alert,
@@ -39,7 +40,6 @@ import { DrillTargetField } from './DrillTargetField';
 import type { DrillTargetBuild } from '../utils/drillTarget';
 import { OutputChestAlert } from './OutputChestAlert';
 import { ItemPickerField } from './ItemPickerField';
-import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { MINED_NO_QUALITY } from '../utils/minedItems';
 import { useCraftingMachines, useMachineRecipeOptions } from '../hooks/useCraftingMachines';
 import { placesResults, recipePatch } from '../utils/machinePrototype';
@@ -69,7 +69,7 @@ export interface EntityEditDialogProps {
     outputTransfers?: readonly OutputTransferSummary[] | null;
     outputGenerationIssues?: OutputTransferGenerationIssue[];
     outputTransfersLoading?: boolean;
-    onFixOutput?: (machineId: number, item: string) => void;
+    onFixOutput?: (machineId: number, item: ItemRef) => void;
     onEditInserter?: (id: number) => void;
     recipeNames: string[];
     itemNames: string[];
@@ -124,9 +124,9 @@ function DrillEditSection({
                 inputAriaLabel={SELECT_NAMES.drillType} nameOf={value => entityTypeLabel(value, itemLabel)}
                 onChange={type => onUpdate(entityIndex, { type: type as DrillFormData['type'] })} sx={{ width: '100%' }} />
 
-            <ItemPickerField value={refOfKey(drill.mined_item_name)} options={minedItemNames} label="Mined Resource"
+            <ItemPickerField value={drill.mined_item_name} options={minedItemNames} label="Mined Resource"
                 inputAriaLabel={`Mined Resource, ${entityLabel('drill', drill.id)}`} clearable={false} noQuality={MINED_NO_QUALITY}
-                onChange={value => { if (value) onUpdate(entityIndex, { mined_item_name: keyOfRef(value) }); }} />
+                onChange={value => { if (value) onUpdate(entityIndex, { mined_item_name: value }); }} />
 
             <DrillSpeedField value={drill.speed_bonus} onChange={speed_bonus => onUpdate(entityIndex, { speed_bonus })} />
 
@@ -478,7 +478,7 @@ export function EntityEditDialog({
                             getRecipeInfo={getRecipeInfo}
                             minedItemNames={minedItemNames}
                             outputTransfer={entity && JSON.stringify((draft as DrillFormData).target) === JSON.stringify((entity as DrillFormData).target)
-                                && (draft as DrillFormData).mined_item_name === (entity as DrillFormData).mined_item_name
+                                && sameItem((draft as DrillFormData).mined_item_name, (entity as DrillFormData).mined_item_name)
                                 ? outputTransfers?.find(transfer => transfer.source.type === 'drill' && transfer.source.id === entityId) ?? null : null}
                             outputTransferLoading={outputTransfersLoading}
                             onEditInserter={onEditInserter ? id => requestRouteAction(() => onEditInserter(id)) : undefined}

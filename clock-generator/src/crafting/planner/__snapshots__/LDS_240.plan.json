@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "LDS_240",
   "target": {
-    "item": "low-density-structure",
+    "item": {
+      "name": "low-density-structure",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 240,
@@ -11,7 +14,7 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "belt:2/lane:1#coal",
+      "vertex": "belt:2/lane:1#1",
       "kind": "nothing-drops-on"
     }
   ],
@@ -20,30 +23,30 @@
       "key": "group:1",
       "members": [
         "machine:3",
-        "chest:1#plastic-bar",
+        "chest:1#3",
         "machine:1",
         "machine:2",
-        "chest:2#plastic-bar",
+        "chest:2#3",
         "machine:4",
         "machine:5",
-        "belt:1/lane:1#low-density-structure"
+        "belt:1/lane:1#2"
       ],
       "edges": [
-        "inserter:1/low-density-structure",
-        "inserter:2/low-density-structure",
-        "inserter:3/plastic-bar",
-        "inserter:4/plastic-bar",
-        "inserter:5/plastic-bar",
-        "inserter:6/plastic-bar",
-        "inserter:7/plastic-bar",
-        "inserter:8/coal",
-        "inserter:9/low-density-structure",
-        "inserter:10/low-density-structure",
-        "inserter:11/plastic-bar",
-        "inserter:12/plastic-bar",
-        "inserter:13/plastic-bar",
-        "inserter:14/plastic-bar",
-        "inserter:15/plastic-bar"
+        "inserter:1/1",
+        "inserter:2/1",
+        "inserter:3/1",
+        "inserter:4/1",
+        "inserter:5/1",
+        "inserter:6/1",
+        "inserter:7/1",
+        "inserter:8/1",
+        "inserter:9/1",
+        "inserter:10/1",
+        "inserter:11/1",
+        "inserter:12/1",
+        "inserter:13/1",
+        "inserter:14/1",
+        "inserter:15/1"
       ],
       "window_cycles": [
         {"swings":3,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":48,"denominator":1},"cycles":3,"window_cycle_ticks":144,"kept":true},

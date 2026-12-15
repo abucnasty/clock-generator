@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "flying-robot-frame",
+    "item": { "name": "flying-robot-frame", "quality": "normal" },
     "items_per_second": 80,
     "copies": 12,
     "copy_offset": {
@@ -30,7 +30,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "flying-robot-frame"
+        { "name": "flying-robot-frame", "quality": "normal" }
       ],
       "id": 1
     },
@@ -46,8 +46,8 @@
       },
       "stack_size": 16,
       "filters": [
-        "steel-plate",
-        "electric-engine-unit"
+        { "name": "steel-plate", "quality": "normal" },
+        { "name": "electric-engine-unit", "quality": "normal" }
       ],
       "id": 2
     },
@@ -63,8 +63,8 @@
       },
       "stack_size": 16,
       "filters": [
-        "electronic-circuit",
-        "battery"
+        { "name": "electronic-circuit", "quality": "normal" },
+        { "name": "battery", "quality": "normal" }
       ],
       "id": 3
     }
@@ -75,11 +75,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "flying-robot-frame",
+          "ingredient": { "name": "flying-robot-frame", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 4
         }
       ]
@@ -90,14 +90,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "steel-plate",
+          "ingredient": { "name": "steel-plate", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "electric-engine-unit",
+          "ingredient": { "name": "electric-engine-unit", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -111,14 +111,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "electronic-circuit",
+          "ingredient": { "name": "electronic-circuit", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "battery",
+          "ingredient": { "name": "battery", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"

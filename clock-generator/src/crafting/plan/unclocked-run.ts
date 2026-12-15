@@ -1,3 +1,6 @@
+import { itemLabel } from "../../data/item-ref";
+import { ItemSet, compareItems, sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import { outputLinesOfRun, withOutputLinesOfRun } from "./core-result";
 import type { WitnessSummary } from "./takt-output-witness";
 import type { InserterTimetableRecord } from "../timetable";
@@ -43,7 +46,7 @@ import { mainProductRateOf, traitsOf } from "../../entities/traits/traits-of";
 import { CraftingMargin, RandomAmountMargin, randomAmountMargins } from "../random-margins";
 import { EXHAUST_CHECK_WINDOW_CYCLES, ExhaustPlan } from "../exhaust";
 import { assertSeparateResultHands } from "../planner/exhaust";
-import { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
+import { InventoryTransferHistory, windowHistoryOf, type WindowTransferHistory } from "../sequence/inventory-transfer-history";
 type EntityEnableControlOverrideMap = Map<string, EnableControlOverrideConfig>;
 import { OutputCyclePlan, plannedWithFractionalSwings, usesEqualOutputShares } from "../sequence/cycle/output-cycle";
 import { TakerOrder } from "../taker-order";
@@ -471,10 +474,15 @@ export interface GenerateClockOptions {
     prove_start_phases?: boolean;
 }
 
+export interface ItemQuantity {
+    item: ItemRef;
+    quantity: number;
+}
+
 /** What a machine holds when a run starts: see GenerateClockOptions.start_stock */
 export interface MachineStartStock {
     /** Ingredients and products by item name; an item that is not named keeps what filling the machine left */
-    items: Record<string, number>;
+    items: ItemQuantity[];
     /** The crafting bar, 0 to 1: the part of a craft that is done (default: as filling the machine left it) */
     crafting_progress?: number;
     /** The productivity bar, with what it holds over 1 and has not paid out yet (default: as filling the machine left it) */
@@ -601,7 +609,7 @@ export interface RunOptions {
      * recording of the game holds no container's contents, so a check of the simulator against one names them. Only such a
      * check passes it (see simulateClockOnly), with `start_stock`.
      */
-    start_containers?: Record<string, Record<string, number>>;
+    start_containers?: Record<string, ItemQuantity[]>;
     /** Initial lane phases for a simulation trial; transient stock state, separate from saved config geometry. */
     moving_pickup_phases?: MovingPickupPhases;
     /**
@@ -967,7 +975,7 @@ type UnclockedRunOptions = Pick<GenerateClockOptions, "logger" | "factorio_state
 
 /** A transfer as the core records it: when its swing back ends (`end`, a tick of the recorded run), with the amount it took */
 export interface RawTransferRecord {
-    item: string;
+    item: ItemRef;
     start: number;
     end: number;
     amount: number;
@@ -984,7 +992,7 @@ export interface UnclockedRun {
      * The items each inserter or drill moves, by entity id: they keep the inserters outside the plan (a fuel or by-product
      * inserter) with identical windows from being deduplicated into one combinator when they carry different items.
      */
-    item_names: Map<string, string>;
+    item_names: Map<string, ItemRef[]>;
     /** The EntityId of every entity, the history's own where it has one: the blueprint looks up swing counts by EntityId identity */
     entity_ids: Map<string, EntityId>;
     /** The options the kept planning run was made with, to run the same planning again over more window cycles */
@@ -1017,7 +1025,7 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
     }
     // item names keep inserters outside the plan with identical windows from being deduplicated into one combinator
     const item_names = new Map(Array.from(final_history.entries(), ([entity_id, transfers]) =>
-        [entity_id.id, Array.from(new Set(transfers.map(t => t.item_name))).sort().join(",")] as const
+        [entity_id.id, Array.from(new ItemSet(transfers.map(t => t.item_name))).sort(compareItems)] as const
     ));
     // an inserter with a clock of its own takes the items it carries from the inserter: its transfers are not always in
     // the history, and its own name would keep inserters with the same windows from being merged into one combinator
@@ -1025,7 +1033,7 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
         ...fuelOnlyInserters(entity_registry),
         ...byProductOnlyInserters(entity_registry),
     ]) {
-        item_names.set(inserter.entity_id.id, Array.from(inserter.filtered_items).sort().join(","));
+        item_names.set(inserter.entity_id.id, Array.from(inserter.filtered_items).sort(compareItems));
     }
     const trial_config = withTrialWiring(config, (windows, clocks) => {
         const { output_cycle_plan, entity_registry } = run;
@@ -1221,7 +1229,7 @@ export function withRoomForRandomAmounts(plan: UnclockedRun, windows: Map<string
     const added = margins.margins.filter(it => it.added_hands > 0);
     for (const margin of added) {
         logger.log(`Machine ${margin.machine_id}: the enable windows of ${margin.inserter_ids.join(", ")} get ${margin.added_hands} hand(s) `
-            + `of room each for ${margin.item}: ${margin.room_items} over the ${margin.expected_items} a window cycle brings on average, `
+            + `of room each for ${itemLabel(margin.item)}: ${margin.room_items} over the ${margin.expected_items} a window cycle brings on average, `
             + `against ${margin.needed_items.toFixed(1)} needed`);
     }
     return { windows: added.length === 0 ? windows : margins.windows, random_margins: { windows: margins.margins, crafting: margins.crafting } };
@@ -1240,7 +1248,7 @@ interface ClockExportExtras {
     search?: SearchReport;
     derived_clock_windows?: TimeStudyWindowsReport;
     /** Item names for the blueprint in place of the plan's: identical windows and items share one combinator */
-    item_names?: ReadonlyMap<string, string>;
+    item_names?: ReadonlyMap<string, ItemRef[]>;
     /** In place of the clock's: observed windows are what the inserters did, fuel hands included, so they have none */
     fuel_hand_room_ticks?: Record<string, number>;
     /** The inserters the strategy that made the windows left without one, with its reason */
@@ -1386,15 +1394,12 @@ function windowTransferHistory(
     windows: ReadonlyMap<string, OpenRange[]>,
     entity_ids: ReadonlyMap<string, EntityId>,
     inserter_clocks: ReadonlyMap<string, InserterClock>,
-    item_names: ReadonlyMap<string, string>,
-): InventoryTransferHistory {
-    return InventoryTransferHistory.removeDuplicateEntities(new InventoryTransferHistory(new Map(
-        Array.from(windows, ([key, ranges]) => [
-            entity_ids.get(key)!,
-            // Planned arms can share a combinator regardless of what they carry. An arm on a separate clock groups by item.
-            ranges.map(tick_range => ({ item_name: inserter_clocks.has(key) ? item_names.get(key) ?? key : "", tick_range, amount: 0 })),
-        ]),
-    )));
+    item_names: ReadonlyMap<string, ItemRef[]>,
+): WindowTransferHistory {
+    const ranges = new Map([...windows].map(([key, values]) => [entity_ids.get(key)!, values]));
+    // Planned arms can share a combinator regardless of what they carry. A separate clock groups by item.
+    const separateItems = new Map([...inserter_clocks.keys()].map(key => [key, item_names.get(key)]));
+    return windowHistoryOf(ranges, separateItems);
 }
 
 /** The fuel clocks an exported clock settles on, with the plan of the fuel they keep up and the view of it being consumed */
@@ -1525,7 +1530,7 @@ export function checkedClock(
     const long_run_ticks = longRunTicksOf(plan);
     let clock_only_run: ClockOnlyRun | undefined;
     let loop_windows: BlueprintGenerationResult["loop_windows"];
-    let item_names: ReadonlyMap<string, string> | undefined;
+    let item_names: ReadonlyMap<string, ItemRef[]> | undefined;
     if (options.verify_as_built ?? false) {
         const report = (n: number, total: number) => options.on_progress_detail?.(`Checking clock-only output, clock start ${n}/${total}`);
         // a confirmed search pick ran the same unshifted run, pickup phase starts and long run on these windows
@@ -1668,8 +1673,8 @@ function outputsOfBuild(config: Config, entity_registry: ReadableEntityRegistry)
     const output_machines = entity_registry.getAll().filter(Entity.isMachine).filter(it => target_machine_ids.has(it.entity_id.id));
     assert(
         output_machines.length > 0,
-        target.counts === "made" ? `No machine with output item ${target.item} found`
-            : `No machine takes ${target.item} in from outside the build to destroy it`
+        target.counts === "made" ? `No machine with output item ${itemLabel(target.item)} found`
+            : `No machine takes ${itemLabel(target.item)} in from outside the build to destroy it`
     );
 
     // validate setpoint can be met
@@ -1747,7 +1752,7 @@ function assertBeltFillersPlanned(entity_registry: ReadableEntityRegistry, swing
         if (isByProductOnlyInserter(entity_registry, inserter)) {
             continue;
         }
-        const items = Array.from(inserter.filtered_items).join(", ");
+        const items = Array.from(inserter.filtered_items, item => itemLabel(item)).join(", ");
         throw new Error(
             `Inserter ${inserter.entity_id.number} puts ${items} onto belt ${inserter.sink.entity_id.number}, `
             + `but nothing in the configuration takes it off. Make it an export belt with a consumption rate (items/s) on that lane.`
@@ -2066,7 +2071,7 @@ function swingsMadeOf(
         assert(crafted !== undefined, `No crafts of ${output_machine.entity_id.id} in the prepared build`);
         const crafts = crafts_with_backpressure?.get(output_machine.entity_id.id) ?? crafted;
         const output_crafted = crafts * output_machine.output.amount_per_craft.toDecimal();
-        logger?.log(`Output machine ${output_machine.entity_id.id} crafted ${output_crafted} ${output_item_name}`
+        logger?.log(`Output machine ${output_machine.entity_id.id} crafted ${output_crafted} ${itemLabel(output_item_name)}`
             + (crafts_with_backpressure === null ? "" : " with its belts backed up"));
 
         const machine_max_swings = fraction(output_crafted).divide(handSizeFor(inserter, output_item_name));
@@ -2128,7 +2133,7 @@ function targetCapacityPerSecond(machine: Machine, target: TargetItem, config: C
     const result_target = machine.result_target;
     const comes_back = result_target !== undefined && registry.getAll().filter(Entity.isInserter).some(inserter =>
         inserter.source.entity_id.id === result_target.id && inserter.sink.entity_id.id === machine.entity_id.id && inserter.filtered_items.has(target.item));
-    const returned = comes_back ? machine.outputs.find(output => output.item_name === target.item)?.amount_per_craft ?? fraction(0) : fraction(0);
+    const returned = comes_back ? machine.outputs.find(output => sameItem(output.item_name, target.item))?.amount_per_craft ?? fraction(0) : fraction(0);
     return fraction(machine.crafting_rate.crafts_per_tick).multiply(60).multiply(used.subtract(returned));
 }
 

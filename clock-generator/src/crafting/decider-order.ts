@@ -1,3 +1,4 @@
+import { compareItems } from "../data/item-ref";
 import assert from "../common/assert";
 import { OpenRange } from "../data-types";
 import { Entity, ReadableEntityRegistry } from "../entities";
@@ -30,13 +31,14 @@ export function deciderBuildOrder(
     inserter_clocks: ReadonlyMap<string, InserterClock> = new Map(),
 ): Map<string, number> {
     const filters = new Map(entity_registry.getAll().filter(Entity.isInserter)
-        .map(inserter => [inserter.entity_id.id, Array.from(inserter.filtered_items).sort().join(",")] as const));
+        .map(inserter => [inserter.entity_id.id, Array.from(inserter.filtered_items).sort(compareItems)] as const));
     const representative_of = new Map<string, string>();
     const by_signature = new Map<string, string>();
     for (const [key, ranges] of windows) {
         // the entities of the plan share a decider whatever they carry; one outside it (a by-product inserter) by its items
-        const item_name = inserter_clocks.has(key) ? filters.get(key) ?? key : "";
-        const signature = ranges.map(range => `${item_name}:${range.start_inclusive}-${range.end_inclusive}`).sort().join("|");
+        const items = inserter_clocks.has(key) ? filters.get(key) ?? key : null;
+        const ordered = ranges.map(range => [range.start_inclusive, range.end_inclusive]).sort(([a, b], [c, d]) => a - c || b - d);
+        const signature = JSON.stringify([items, ordered]);
         const representative = by_signature.get(signature) ?? key;
         by_signature.set(signature, representative);
         representative_of.set(key, representative);

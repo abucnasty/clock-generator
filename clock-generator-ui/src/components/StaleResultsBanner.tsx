@@ -16,7 +16,7 @@ interface StaleResultsBannerProps {
  * made, what changed since, and Generate again. It follows the player's own edit, so it is not announced (no alert role).
  */
 export function StaleResultsBanner({ generatedFor, changes, onGenerate, canGenerate }: StaleResultsBannerProps) {
-    const { recipeLabel } = useGameNames();
+    const { itemLabel } = useGameNames();
     return (
         <Alert
             severity="warning"
@@ -30,7 +30,7 @@ export function StaleResultsBanner({ generatedFor, changes, onGenerate, canGener
                 </Button>
             )}
         >
-            {staleResultsMessage(generatedFor, changes, { recipeLabel })}
+            {staleResultsMessage(generatedFor, changes, { itemLabel })}
         </Alert>
     );
 }

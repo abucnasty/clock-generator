@@ -1,3 +1,4 @@
+import { sameItem } from "../data/item-ref";
 import { Belt, BeltSpeed } from "../entities/belt";
 import { beltDropSize, Entity, EntityId, handSizeFor, inserterKindOf } from "../entities";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
@@ -157,7 +158,7 @@ interface StatedDrops {
 function statedDropsOf(config: Config): Map<number, StatedDrops> | null {
     if (config.output_belt === undefined) return null;
     const outputs = config.inserters.flatMap((inserter, index) => inserter.sink.type === "belt" && config.belts.some(belt =>
-        belt.id === inserter.sink.id && belt.lanes.some(lane => lane.ingredient === config.setpoint.item)) ? [inserter.id ?? index + 1] : []);
+        belt.id === inserter.sink.id && belt.lanes.some(lane => sameItem(lane.ingredient, config.setpoint.item))) ? [inserter.id ?? index + 1] : []);
     const stated = new Map<number, StatedDrops>(outputs.map(id => [id, { side_loaded: false, drops: [] }]));
     if (outputs.length === 0) return stated;
     const geometry = outputBeltGeometry(config.output_belt, copySpacingOf(config.setpoint.copy_offset) ?? 0);
@@ -210,8 +211,8 @@ export function dropLines(config: Config): DropLine[] {
         const axis = facing === 0 || facing === 8 ? "x" : "y";
         const of_section = stated?.get(id);
         if (of_section !== undefined) {
-            const item = belt.lanes.map(lane => lane.ingredient).find(name => entity.hand_sizes?.has(name));
-            const hand = item !== undefined ? handSizeFor(entity, item) : entity.metadata.stack_size;
+            const item = belt.lanes.map(lane => lane.ingredient).find(name => name !== null && entity.hand_sizes?.has(name));
+            const hand = item != null ? handSizeFor(entity, item) : entity.metadata.stack_size;
             const stacks = Math.max(1, Math.ceil(hand / drop_stack));
             for (const drop of of_section.drops) {
                 const key = `${sink.id}|${drop.key}`;
@@ -228,8 +229,8 @@ export function dropLines(config: Config): DropLine[] {
         const step = facing === 0 || facing === 12 ? 1 : -1;
         const row = (axis === "x" ? inserter.position.y : inserter.position.x) + step;
         const key = `${sink.id}|${facing}|${row}`;
-        const item = belt.lanes.map(lane => lane.ingredient).find(name => entity.hand_sizes?.has(name));
-        const hand = item !== undefined ? handSizeFor(entity, item) : entity.metadata.stack_size;
+        const item = belt.lanes.map(lane => lane.ingredient).find(name => name !== null && entity.hand_sizes?.has(name));
+        const hand = item != null ? handSizeFor(entity, item) : entity.metadata.stack_size;
         const direction = cardinal(sink.belt_direction);
         const along_axis = direction === null || (axis === "x" ? direction === 4 || direction === 12 : direction === 0 || direction === 8);
         const flow = direction === null ? null : axis === "x" ? (direction === 4 ? 1 : -1) : (direction === 8 ? 1 : -1);

@@ -7,7 +7,10 @@
         "entity_number": 1,
         "item_transfers": [
           {
-            "item_name": "chemical-science-pack",
+            "item_name": {
+              "name": "chemical-science-pack",
+              "quality": "normal"
+            },
             "numerator": 2,
             "denominator": 1
           }
@@ -20,7 +23,10 @@
         "entity_number": 2,
         "item_transfers": [
           {
-            "item_name": "chemical-science-pack",
+            "item_name": {
+              "name": "chemical-science-pack",
+              "quality": "normal"
+            },
             "numerator": 2,
             "denominator": 1
           }
@@ -33,7 +39,10 @@
         "entity_number": 3,
         "item_transfers": [
           {
-            "item_name": "chemical-science-pack",
+            "item_name": {
+              "name": "chemical-science-pack",
+              "quality": "normal"
+            },
             "numerator": 2,
             "denominator": 1
           }
@@ -46,7 +55,10 @@
         "entity_number": 4,
         "item_transfers": [
           {
-            "item_name": "chemical-science-pack",
+            "item_name": {
+              "name": "chemical-science-pack",
+              "quality": "normal"
+            },
             "numerator": 2,
             "denominator": 1
           }
@@ -59,12 +71,18 @@
         "entity_number": 5,
         "item_transfers": [
           {
-            "item_name": "advanced-circuit",
+            "item_name": {
+              "name": "advanced-circuit",
+              "quality": "normal"
+            },
             "numerator": 3,
             "denominator": 2
           },
           {
-            "item_name": "sulfur",
+            "item_name": {
+              "name": "sulfur",
+              "quality": "normal"
+            },
             "numerator": 1,
             "denominator": 2
           }
@@ -77,7 +95,10 @@
         "entity_number": 9,
         "item_transfers": [
           {
-            "item_name": "engine-unit",
+            "item_name": {
+              "name": "engine-unit",
+              "quality": "normal"
+            },
             "numerator": 1,
             "denominator": 1
           }
@@ -90,12 +111,18 @@
         "entity_number": 13,
         "item_transfers": [
           {
-            "item_name": "steel-plate",
+            "item_name": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
             "numerator": 1,
             "denominator": 2
           },
           {
-            "item_name": "iron-gear-wheel",
+            "item_name": {
+              "name": "iron-gear-wheel",
+              "quality": "normal"
+            },
             "numerator": 1,
             "denominator": 2
           }
@@ -108,7 +135,10 @@
         "entity_number": 17,
         "item_transfers": [
           {
-            "item_name": "pipe",
+            "item_name": {
+              "name": "pipe",
+              "quality": "normal"
+            },
             "numerator": 1,
             "denominator": 1
           }
@@ -121,12 +151,18 @@
         "entity_number": 6,
         "item_transfers": [
           {
-            "item_name": "advanced-circuit",
+            "item_name": {
+              "name": "advanced-circuit",
+              "quality": "normal"
+            },
             "numerator": 3,
             "denominator": 2
           },
           {
-            "item_name": "sulfur",
+            "item_name": {
+              "name": "sulfur",
+              "quality": "normal"
+            },
             "numerator": 1,
             "denominator": 2
           }
@@ -139,7 +175,10 @@
         "entity_number": 10,
         "item_transfers": [
           {
-            "item_name": "engine-unit",
+            "item_name": {
+              "name": "engine-unit",
+              "quality": "normal"
+            },
             "numerator": 1,
             "denominator": 1
           }
@@ -152,12 +191,18 @@
         "entity_number": 14,
         "item_transfers": [
           {
-            "item_name": "steel-plate",
+            "item_name": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
             "numerator": 1,
             "denominator": 2
           },
           {
-            "item_name": "iron-gear-wheel",
+            "item_name": {
+              "name": "iron-gear-wheel",
+              "quality": "normal"
+            },
             "numerator": 1,
             "denominator": 2
           }
@@ -170,7 +215,10 @@
         "entity_number": 18,
         "item_transfers": [
           {
-            "item_name": "pipe",
+            "item_name": {
+              "name": "pipe",
+              "quality": "normal"
+            },
             "numerator": 1,
             "denominator": 1
           }
@@ -183,12 +231,18 @@
         "entity_number": 7,
         "item_transfers": [
           {
-            "item_name": "advanced-circuit",
+            "item_name": {
+              "name": "advanced-circuit",
+              "quality": "normal"
+            },
             "numerator": 3,
             "denominator": 2
           },
           {
-            "item_name": "sulfur",
+            "item_name": {
+              "name": "sulfur",
+              "quality": "normal"
+            },
             "numerator": 1,
             "denominator": 2
           }
@@ -201,7 +255,10 @@
         "entity_number": 11,
         "item_transfers": [
           {
-            "item_name": "engine-unit",
+            "item_name": {
+              "name": "engine-unit",
+              "quality": "normal"
+            },
             "numerator": 1,
             "denominator": 1
           }
@@ -214,12 +271,18 @@
         "entity_number": 15,
         "item_transfers": [
           {
-            "item_name": "steel-plate",
+            "item_name": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
             "numerator": 1,
             "denominator": 2
           },
           {
-            "item_name": "iron-gear-wheel",
+            "item_name": {
+              "name": "iron-gear-wheel",
+              "quality": "normal"
+            },
             "numerator": 1,
             "denominator": 2
           }
@@ -232,7 +295,10 @@
         "entity_number": 19,
         "item_transfers": [
           {
-            "item_name": "pipe",
+            "item_name": {
+              "name": "pipe",
+              "quality": "normal"
+            },
             "numerator": 1,
             "denominator": 1
           }
@@ -245,12 +311,18 @@
         "entity_number": 8,
         "item_transfers": [
           {
-            "item_name": "advanced-circuit",
+            "item_name": {
+              "name": "advanced-circuit",
+              "quality": "normal"
+            },
             "numerator": 3,
             "denominator": 2
           },
           {
-            "item_name": "sulfur",
+            "item_name": {
+              "name": "sulfur",
+              "quality": "normal"
+            },
             "numerator": 1,
             "denominator": 2
           }
@@ -263,7 +335,10 @@
         "entity_number": 12,
         "item_transfers": [
           {
-            "item_name": "engine-unit",
+            "item_name": {
+              "name": "engine-unit",
+              "quality": "normal"
+            },
             "numerator": 1,
             "denominator": 1
           }
@@ -276,12 +351,18 @@
         "entity_number": 16,
         "item_transfers": [
           {
-            "item_name": "steel-plate",
+            "item_name": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
             "numerator": 1,
             "denominator": 2
           },
           {
-            "item_name": "iron-gear-wheel",
+            "item_name": {
+              "name": "iron-gear-wheel",
+              "quality": "normal"
+            },
             "numerator": 1,
             "denominator": 2
           }
@@ -294,7 +375,10 @@
         "entity_number": 20,
         "item_transfers": [
           {
-            "item_name": "pipe",
+            "item_name": {
+              "name": "pipe",
+              "quality": "normal"
+            },
             "numerator": 1,
             "denominator": 1
           }

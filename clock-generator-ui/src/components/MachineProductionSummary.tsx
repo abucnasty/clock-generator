@@ -1,3 +1,4 @@
+import { sameItem, type ItemRef } from "clock-generator/light";
 import { ArrowForward, LocalFireDepartmentOutlined } from '@mui/icons-material';
 import { Box, Tooltip, Typography } from '@mui/material';
 import type { MachineTargetRate, SerializableMachineFacts } from 'clock-generator/browser';
@@ -23,14 +24,14 @@ export function MachineProductionSummary({ facts, targetRate, atTarget = false }
         output_block_size: facts.output_block_size,
         stochastic: false,
     }];
-    const targetRatesUnavailable = atTarget && outputs.some(output => !targetRate?.outputs?.some(candidate => candidate.item_name === output.item_name));
+    const targetRatesUnavailable = atTarget && outputs.some(output => !targetRate?.outputs?.some(candidate => sameItem(candidate.item_name, output.item_name)));
     return <Box role="group" aria-label={`${targetRate ? 'Production per machine at the setpoint' : 'Maximum production per machine'}`} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5 }}>
         {facts.inputs.length > 0 && <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, maxWidth: '100%' }}>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
-            {facts.inputs.map(input => {
+            {facts.inputs.map((input, index) => {
                 const rate = input.consumption_rate_per_second * share;
                 const label = `${itemLabel(input.item_name)}: ${mode} consumption ${formatNumberText(rate)} per second per machine (${formatNumberText(input.amount_per_craft)} per craft)`;
-                return <Tooltip key={input.item_name} title={label} arrow>
+                return <Tooltip key={index} title={label} arrow>
                     <Box component="span" tabIndex={0} role="img" aria-label={label} sx={{ display: 'inline-flex', borderRadius: 0.5 }}>
                         <CountedIcon name={input.item_name} quantity={formatRateText(rate, { productKind: productKindOf(input.item_name) })} />
                     </Box>
@@ -41,16 +42,16 @@ export function MachineProductionSummary({ facts, targetRate, atTarget = false }
         <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
             {facts.inputs.length > 0 && <ArrowForward aria-hidden sx={{ fontSize: 14, color: 'text.secondary' }} />}
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5 }}>
-                {outputs.map(output => {
+                {outputs.map((output, index) => {
                     const plannedRate = atTarget
-                        ? targetRate?.outputs?.find(candidate => candidate.item_name === output.item_name)?.rate_per_second
+                        ? targetRate?.outputs?.find(candidate => sameItem(candidate.item_name, output.item_name))?.rate_per_second
                         : undefined;
                     const showingCapacity = !atTarget || plannedRate === undefined;
                     const outputRate = showingCapacity ? output.rate_per_second : plannedRate;
                     const quantity = outputRate === undefined ? '—' : formatRateText(outputRate, { productKind: output.product_kind });
                     const rateLabel = showingCapacity ? `${output.stochastic ? 'expected capacity' : 'capacity'} ${formatNumberText(outputRate)} per second` : `at target ${formatNumberText(outputRate)} per second`;
                     const label = `${itemLabel(output.item_name)}: ${rateLabel} per machine. ${formatNumberText(output.amount_per_craft)} per craft${output.stochastic ? ', expected' : ''}.`;
-                    return <Tooltip key={output.item_name} title={label} arrow>
+                    return <Tooltip key={index} title={label} arrow>
                         <Box component="span" tabIndex={0} role="img" aria-label={`${itemLabel(output.item_name)}: ${quantity} ${output.stochastic ? 'expected' : ''}`} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, borderRadius: 0.5 }}>
                             <CountedIcon name={output.item_name} quantity={quantity} />
                             {output.stochastic && <Typography component="span" variant="caption" color="text.secondary">Expected</Typography>}
@@ -76,7 +77,7 @@ export function MachineProductionSummary({ facts, targetRate, atTarget = false }
     </Box>;
 }
 
-function CountedIcon({ name, quantity }: { name: string; quantity: string }) {
+function CountedIcon({ name, quantity }: { name: ItemRef; quantity: string }) {
     return <Box component="span" aria-hidden sx={{ display: 'inline-grid', minWidth: 28, height: 34, justifyItems: 'center' }}>
         <Box component="span" sx={{ gridArea: '1 / 1', alignSelf: 'start', display: 'flex' }}>
             <FactorioIcon name={name} size={28} alt="" />

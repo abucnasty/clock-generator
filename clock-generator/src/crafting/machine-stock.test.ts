@@ -8,11 +8,11 @@ import { runBuild } from "./plan/unclocked-run";
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 
 /** The arrays of a recording: every series of every machine and inserter */
-function seriesOf(recording: StockRecording): (string[] | number[])[] {
+function seriesOf(recording: StockRecording): (readonly unknown[])[] {
     return [
-        ...recording.machines.flatMap(m => [...Object.values(m.inputs), ...Object.values(m.outputs), m.fuel, m.status, m.products_finished, m.crafts_started, m.results_placed, m.crafting_progress, m.bonus_progress]),
+        ...recording.machines.flatMap(m => [...m.inputs.map(({ series }) => series), ...m.outputs.map(({ series }) => series), m.fuel, m.status, m.products_finished, m.crafts_started, m.results_placed, m.crafting_progress, m.bonus_progress]),
         ...recording.inserters.flatMap(i => [i.held, i.held_item, i.status, i.factorio_state]),
-    ].filter((series): series is string[] | number[] => series !== undefined);
+    ].filter(series => series !== undefined);
 }
 
 describe("the stock recorder", () => {
@@ -51,7 +51,7 @@ describe("the stock recorder", () => {
                 for (const column of ["products_finished", "crafts_started", "results_placed"] as const) {
                     expect(series[column]).toEqual(full.machines[index][column]);
                 }
-                expect(series.inputs).toEqual({});
+                expect(series.inputs).toEqual([]);
                 expect(series.status).toEqual([]);
             });
             lean.inserters.forEach((series, index) => expect(series.factorio_state).toEqual(full.inserters[index].factorio_state));

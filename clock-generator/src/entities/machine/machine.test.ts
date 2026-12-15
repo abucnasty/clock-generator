@@ -3,6 +3,7 @@ import { Machine } from './machine'
 import { RecipeMetadata } from './recipe'
 import { MachineSpec } from './machine';
 import { Ingredient } from '../../data/factorio-data-types';
+import { itemRef, type ItemRef } from '../../data/item-ref';
 import { fraction } from "../../data-types/fraction";
 import { TICKS_PER_SECOND } from '../../data-types';
 import { machineFactsOfEntity } from '../traits/machine-facts-of';
@@ -31,10 +32,10 @@ describe("Machine Entity", () => {
         const machine = createMachine("iron-gear-wheel")
         expect(machine.metadata.recipe.name).toBe("iron-gear-wheel")
         
-        const ingredients = machine.inputs.mapValues(input => input.ingredient)
+        const ingredients = [...machine.inputs.values()].map(input => input.ingredient)
 
-        const expectedIngredients: Ingredient[] = [
-            { type: "item", name: "iron-plate", amount: 2 }
+        const expectedIngredients: Ingredient<ItemRef>[] = [
+            { type: "item", name: itemRef("iron-plate"), amount: 2 }
         ]
         expect(ingredients.map(it => it.name)).toEqual(expectedIngredients.map(it => it.name))
         expect(ingredients.map(it => it.amount)).toEqual(expectedIngredients.map(it => it.amount))
@@ -78,16 +79,16 @@ describe("Machine Entity - Input Consumption Rates", () => {
         const machine = createMachine("iron-gear-wheel", {
             crafting_speed: 1,
         })
-        const ironPlateInput = machine.inputs.get("iron-plate")
+        const ironPlateInput = machine.inputs.get({ name: "iron-plate", quality: "normal" })
         expect(ironPlateInput).toBeDefined()
-        expect(ironPlateInput!.consumption_rate.amount_per_craft).toBe(machine.metadata.recipe.inputsPerCraft.get("iron-plate")!.amount)
+        expect(ironPlateInput!.consumption_rate.amount_per_craft).toBe(machine.metadata.recipe.inputsPerCraft.get({ name: "iron-plate", quality: "normal" })!.amount)
     })
 
     test("calculates consumption rates per ingredient", () => {
         const machine = createMachine("iron-gear-wheel", {
             crafting_speed: 1,
         })
-        const iron_plate_input = machine.inputs.get("iron-plate")
+        const iron_plate_input = machine.inputs.get({ name: "iron-plate", quality: "normal" })
         expect(iron_plate_input).toBeDefined()
         const expected_rate_per_second = iron_plate_input!.ingredient.amount / machine.metadata.recipe.energy_required
         expect(iron_plate_input!.consumption_rate.rate_per_second).toStrictEqual(expected_rate_per_second)
@@ -100,7 +101,7 @@ describe("Machine Entity - Input Consumption Rates", () => {
         const machine = createMachine("iron-gear-wheel", {
             crafting_speed: crafting_speed,
         })
-        const iron_plate_input = machine.inputs.get("iron-plate")
+        const iron_plate_input = machine.inputs.get({ name: "iron-plate", quality: "normal" })
         expect(iron_plate_input).toBeDefined()
         const expected_rate_per_second = (iron_plate_input!.ingredient.amount / machine.metadata.recipe.energy_required) * crafting_speed
         expect(iron_plate_input!.consumption_rate.rate_per_second).toStrictEqual(expected_rate_per_second)
@@ -113,21 +114,21 @@ describe("Machine Entity - Input Consumption Rates", () => {
             crafting_speed: 1,
         })
         const ingredients = Array.from(machine.inputs.values()).map(input => input.ingredient.name)
-        expect(ingredients).toContain("electronic-circuit")
-        expect(ingredients).toContain("plastic-bar")
-        expect(ingredients).toContain("copper-cable")
+        expect(ingredients).toContainEqual({ name: "electronic-circuit", quality: "normal" })
+        expect(ingredients).toContainEqual({ name: "plastic-bar", quality: "normal" })
+        expect(ingredients).toContainEqual({ name: "copper-cable", quality: "normal" })
 
-        const electronicCircuitInput = machine.inputs.get("electronic-circuit")
+        const electronicCircuitInput = machine.inputs.get({ name: "electronic-circuit", quality: "normal" })
         expect(electronicCircuitInput).toBeDefined()
         const expectedElectronicCircuitRatePerSecond = electronicCircuitInput!.ingredient.amount / machine.metadata.recipe.energy_required
         expect(electronicCircuitInput!.consumption_rate.rate_per_second).toStrictEqual(expectedElectronicCircuitRatePerSecond)
 
-        const plasticBarInput = machine.inputs.get("plastic-bar")
+        const plasticBarInput = machine.inputs.get({ name: "plastic-bar", quality: "normal" })
         expect(plasticBarInput).toBeDefined()
         const expectedPlasticBarRatePerSecond = plasticBarInput!.ingredient.amount / machine.metadata.recipe.energy_required
         expect(plasticBarInput!.consumption_rate.rate_per_second).toStrictEqual(expectedPlasticBarRatePerSecond)
 
-        const copperCableInput = machine.inputs.get("copper-cable")
+        const copperCableInput = machine.inputs.get({ name: "copper-cable", quality: "normal" })
         expect(copperCableInput).toBeDefined()
         const expectedCopperCableRatePerSecond = copperCableInput!.ingredient.amount / machine.metadata.recipe.energy_required
         expect(copperCableInput!.consumption_rate.rate_per_second).toStrictEqual(expectedCopperCableRatePerSecond)
@@ -138,7 +139,7 @@ describe("Machine Entity - Input Consumption Rates", () => {
             crafting_speed: 1,
             productivity: 50,
         })
-        const ironPlateInput = machine.inputs.get("iron-plate")
+        const ironPlateInput = machine.inputs.get({ name: "iron-plate", quality: "normal" })
         expect(ironPlateInput).toBeDefined()
         const expected_rate_per_second = ironPlateInput!.ingredient.amount / machine.metadata.recipe.energy_required
         expect(ironPlateInput!.consumption_rate.rate_per_second).toStrictEqual(expected_rate_per_second)
@@ -179,7 +180,7 @@ describe("Biochamber", () => {
         expect(biochamber.fuel_consumption?.rate_per_second).toBeCloseTo(0.375)
         // 4s recipe at speed 2 = 2s per craft
         expect(biochamber.fuel_consumption?.amount_per_craft).toBeCloseTo(0.75)
-        expect(machineFactsOfEntity(biochamber).fuel).toMatchObject({ item_name: "nutrients", energy_consumption_bonus: 50 })
+        expect(machineFactsOfEntity(biochamber).fuel).toMatchObject({ item_name: { name: "nutrients", quality: "normal" }, energy_consumption_bonus: 50 })
         expect(biochamber.output.outputBlock?.held_limit).toBeGreaterThan(0)
     })
 

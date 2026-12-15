@@ -1,11 +1,11 @@
 import { Alert, AlertTitle, Box, Button, Typography } from '@mui/material';
 import { copiesText, formatRateText } from '../utils/numberText';
 import { productKindOf } from '../utils/fluids';
-import { canonicalRate } from 'clock-generator/light';
 import { useEffect, useRef, useState } from 'react';
 import type { Config, RepeatedUnitConversionPlan } from 'clock-generator/browser';
 import type { CheckedRepeatedUnitConversion } from '../worker/types';
 import { askEngine } from '../worker/engineClient';
+import { useConfigSnapshot } from "../hooks/useConfigSnapshot";
 import { useGameNames } from '../hooks/useGameNames';
 import { importReduction, type ImportReduction } from '../utils/importReduction';
 import { IMPORTED_AS_ONE_BUILD, importedAsOneUnitText } from '../utils/pasteText';
@@ -27,8 +27,9 @@ export function ImportSimplification({ config, applied, onSimplify, onRestore, o
     onRestore: () => void;
     onRepeated: (sourceKey: string) => void;
 }) {
-    const { recipeLabel } = useGameNames();
-    const key = config ? JSON.stringify(canonicalRate(config)) : null;
+    const { itemLabel } = useGameNames();
+    const snapshot = useConfigSnapshot(config);
+    const key = snapshot?.key ?? null;
     const [result, setResult] = useState<{ key: string; checked: CheckedRepeatedUnitConversion | null } | null>(null);
     const reportedKey = useRef<string | null>(null);
     const simplifyButton = useRef<HTMLButtonElement>(null);
@@ -39,16 +40,17 @@ export function ImportSimplification({ config, applied, onSimplify, onRestore, o
         wasApplied.current = Boolean(applied);
     }, [applied]);
     useEffect(() => {
-        if (!key || applied || result?.key === key) return;
+        if (snapshot === null || applied || result?.key === snapshot.key) return;
+        const { key, config } = snapshot;
         let current = true;
         const timer = setTimeout(() => {
-            askEngine({ kind: 'repeated-unit-conversion', config: JSON.parse(key) as Config }).then(
+            askEngine({ kind: 'repeated-unit-conversion', config }).then(
                 checked => { if (current) setResult({ key, checked }); },
                 () => { if (current) setResult({ key, checked: null }); },
             );
         }, 200);
         return () => { current = false; clearTimeout(timer); };
-    }, [key, applied, result]);
+    }, [snapshot, applied, result]);
     useEffect(() => {
         if (key && !applied && result?.key === key && result.checked?.kind === 'available' && reportedKey.current !== key) {
             reportedKey.current = key;
@@ -58,7 +60,7 @@ export function ImportSimplification({ config, applied, onSimplify, onRestore, o
     if (applied) return <Alert severity="success" sx={{ mb: 2 }}>
         <AlertTitle>Simpler build ready to import</AlertTitle>
         <Changes reduction={applied} />
-        <Typography variant="body2">Total output: {formatRateText(applied.target.items_per_second, { productKind: productKindOf(applied.target.item) })} {nameInSentence(recipeLabel(applied.target.item))} across {copiesText(applied.copies)}.</Typography>
+        <Typography variant="body2">Total output: {formatRateText(applied.target.items_per_second, { productKind: productKindOf(applied.target.item) })} {nameInSentence(itemLabel(applied.target.item))} across {copiesText(applied.copies)}.</Typography>
         <Button size="small" color="inherit" onClick={onRestore} sx={{ mt: 0.5 }}>Review full pasted build</Button>
     </Alert>;
     const checked = result?.key === key ? result.checked : null;

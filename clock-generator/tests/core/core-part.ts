@@ -6,6 +6,7 @@
 // stack), not of a whole run.
 // Uses the native job installed for generation or the job opened by the core replay project.
 import { ConfigSchema, type Config } from '../../src/config';
+import { itemLabel, sameItem, type ItemRef } from '../../src/data/item-ref';
 import { encodeCorpus } from '../../src/crafting/plan/run-corpus';
 import { callCorePart } from './core-backend';
 
@@ -15,10 +16,10 @@ export type PartStep =
     | { fill: { held: string[]; orbit?: boolean } }
     | { belt_phase: Record<string, never> }
     | { machine_outputs: { machine: string } }
-    | { insert: { machine: string; item: string; quantity: number } }
-    | { blocked: { machine: string; item: string } }
-    | { input: { machine: string; item: string } }
-    | { hold: { inserter: string; item: string; quantity: number } }
+    | { insert: { machine: string; item: ItemRef; quantity: number } }
+    | { blocked: { machine: string; item: ItemRef } }
+    | { input: { machine: string; item: ItemRef } }
+    | { hold: { inserter: string; item: ItemRef; quantity: number } }
     | { drop: { inserter: string; tick: number } }
     | { drop_room: { inserter: string } }
     | { drop_lanes: { inserter: string } }
@@ -53,21 +54,21 @@ export type PartStep =
     | { line: { inserter: string; lane: number } }
     // a machine and a drill a tick at a time, and the writes between ticks
     | { machine_tick: { machine: string } }
-    | { machine: { machine: string; stock?: string[] } }
-    | { set: { machine: string; item: string; quantity: number } }
-    | { remove: { machine: string; item: string; quantity: number } }
-    | { add: { machine: string; item: string; quantity: number } }
+    | { machine: { machine: string; stock?: ItemRef[] } }
+    | { set: { machine: string; item: ItemRef; quantity: number } }
+    | { remove: { machine: string; item: ItemRef; quantity: number } }
+    | { add: { machine: string; item: ItemRef; quantity: number } }
     | { energy: { machine: string; remaining: number } }
     | { progress: { machine: string; progress: number; bonus: number } }
-    | { output_insert: { machine: string; item: string; quantity: number } }
+    | { output_insert: { machine: string; item: ItemRef; quantity: number } }
     | { drill_tick: { drill: string; tick: number; enabled: boolean; bonus_progress?: true } }
     | { drill_hold: { drill: string; quantity: number } }
     | { drill: { drill: string } }
     | { drill_states: { drill: string } }
-    | { container_add: { container: string; item: string; quantity: number } }
-    | { container_take: { container: string; item: string; quantity: number } }
-    | { container_set: { container: string; item: string; quantity: number } }
-    | { container: { container: string; item: string } }
+    | { container_add: { container: string; item: ItemRef; quantity: number } }
+    | { container_take: { container: string; item: ItemRef; quantity: number } }
+    | { container_set: { container: string; item: ItemRef; quantity: number } }
+    | { container: { container: string; item: ItemRef } }
     | { slots: { container: string; filters?: true; clone?: true } }
     // whole ticks of the build
     | { timeline_start: {window_cycle_ticks: number} }
@@ -75,8 +76,8 @@ export type PartStep =
     | { probe_tick: { tick: number; machines?: boolean; drills?: boolean; inserters?: boolean } }
     | { tick: Record<string, never> }
     | { inserter_state: { inserter: string } }
-    | { container_room: { container: string; item: string } }
-    | { refuse_container: { container: string; item: string; refused: boolean } }
+    | { container_room: { container: string; item: ItemRef } }
+    | { refuse_container: { container: string; item: ItemRef; refused: boolean } }
     | { container_total: {container: string} }
     | { container_capacity: { container: string } }
     | { swap_to_always: Record<string, never> }
@@ -99,7 +100,7 @@ export type PartEvent = ['Alarm' | 'Activation' | 'Deactivation' | 'Update', str
 export type PartDrop = [tick: number, lane: number, landing: number | null, count: number];
 
 /** An inserter's hand as `pickup` and `update` answer it */
-export interface PartHand { item: string | null; quantity: number; phase?: number; picked?: number; dropped?: number; /** with `swing`: the tick the hand entered its swing to the sink, null in any other state */ swing_entered?: number | null }
+export interface PartHand { item: ItemRef | null; quantity: number; phase?: number; picked?: number; dropped?: number; /** with `swing`: the tick the hand entered its swing to the sink, null in any other state */ swing_entered?: number | null }
 
 /** A pickup stock as `pickup_stock` answers it: its stacks (BeltPickupLane.snapshot's of a moving one), and the taken counts of a moving one */
 export interface PartStock { kind: 'backpressure' | 'moving'; length: number; peek: [number, number] | null; stacks: [number, number][]; taken?: [number, number][]; taken_at?: boolean }
@@ -112,10 +113,10 @@ export interface PartMachine { status: number; progress: number; buffer: number 
 
 /** What the core reads of the build with no step: each machine's input limits and fuel slot limit, each inserter's swing and hand by item */
 export interface PartBuild {
-    machines: { id: string; inputs: { item: string; limit: number }[]; fuel_limit: number | null }[];
+    machines: { id: string; inputs: { item: ItemRef; limit: number }[]; fuel_limit: number | null }[];
     /** `belt_pickup`: a belt pickup's lanes as built, each stock's length (1/256 tile) and the arm's target radius by whole position (empty without an arm) */
     /** `plan_drop_ticks`: the ticks the planner gives the inserter's drop, from the plan's build (null where it gives none) */
-    inserters: { id: string; swing_ticks: number; swings_part_hands: boolean; plan_drop_ticks: number | null; hands: { item: string; hand: number }[]; belt_pickup: { lengths: number[]; radius: number[][] } | null }[];
+    inserters: { id: string; swing_ticks: number; swings_part_hands: boolean; plan_drop_ticks: number | null; hands: { item: ItemRef; hand: number }[]; belt_pickup: { lengths: number[]; radius: number[][] } | null }[];
     /** The inserters' ids in the World's order (`World.of`), which the request's taker order sets */
     world_order: string[];
 }
@@ -155,15 +156,15 @@ export function askPartsOfConfig(config: Config | null, steps: PartStep[], optio
 }
 
 /** A machine's limit of an input item, from the build the core made */
-export function inputLimitOf(build: PartBuild, machine: string, item: string): number {
-    const limit = build.machines.find(m => m.id === machine)?.inputs.find(input => input.item === item)?.limit;
-    if (limit === undefined) throw new Error(`${machine} has no input ${item} in the core's build`);
+export function inputLimitOf(build: PartBuild, machine: string, item: ItemRef): number {
+    const limit = build.machines.find(m => m.id === machine)?.inputs.find(input => sameItem(input.item, item))?.limit;
+    if (limit === undefined) throw new Error(`${machine} has no input ${itemLabel(item)} in the core's build`);
     return limit;
 }
 
 /** An inserter's hand of an item, from the build the core made */
-export function handOf(build: PartBuild, inserter: string, item: string): number {
-    const hand = build.inserters.find(i => i.id === inserter)?.hands.find(h => h.item === item)?.hand;
-    if (hand === undefined) throw new Error(`${inserter} carries no ${item} in the core's build`);
+export function handOf(build: PartBuild, inserter: string, item: ItemRef): number {
+    const hand = build.inserters.find(i => i.id === inserter)?.hands.find(h => sameItem(h.item, item))?.hand;
+    if (hand === undefined) throw new Error(`${inserter} carries no ${itemLabel(item)} in the core's build`);
     return hand;
 }

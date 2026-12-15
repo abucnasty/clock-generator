@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "military-science-pack",
+    "item": { "name": "military-science-pack", "quality": "normal" },
     "items_per_second": 240,
     "copies": 5,
     "copy_offset": {
@@ -193,14 +193,14 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "military-science-pack",
+          "ingredient": { "name": "military-science-pack", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "infinite"
           }
         },
         {
-          "ingredient": "military-science-pack",
+          "ingredient": { "name": "military-science-pack", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "infinite"
@@ -213,14 +213,14 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "military-science-pack",
+          "ingredient": { "name": "military-science-pack", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "infinite"
           }
         },
         {
-          "ingredient": "military-science-pack",
+          "ingredient": { "name": "military-science-pack", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "infinite"
@@ -234,7 +234,7 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "stone-wall",
+          "ingredient": { "name": "stone-wall", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -243,7 +243,7 @@
           "underground_entrances": [-6, 3, 12, 21, 30]
         },
         {
-          "ingredient": "piercing-rounds-magazine",
+          "ingredient": { "name": "piercing-rounds-magazine", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -259,7 +259,7 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "piercing-rounds-magazine",
+          "ingredient": { "name": "piercing-rounds-magazine", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -268,7 +268,7 @@
           "underground_entrances": [-6, 3, 12, 21, 30]
         },
         {
-          "ingredient": "stone-wall",
+          "ingredient": { "name": "stone-wall", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -284,7 +284,7 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "coal",
+          "ingredient": { "name": "coal", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -292,7 +292,7 @@
           "sharing": "per_copy"
         },
         {
-          "ingredient": "coal",
+          "ingredient": { "name": "coal", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -307,7 +307,7 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "coal",
+          "ingredient": { "name": "coal", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -315,7 +315,7 @@
           "sharing": "per_copy"
         },
         {
-          "ingredient": "coal",
+          "ingredient": { "name": "coal", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"

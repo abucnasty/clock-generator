@@ -1,3 +1,5 @@
+import { ItemSet } from "../../data/item-ref";
+import { ItemMap, itemRef, type ItemRef } from "../../data/item-ref";
 import { machinePlacesResults } from "../../config/machine-prototype";
 import { withoutOutsideSupply } from "../../config/outside-supply";
 import { withBurnedFuels } from "../../config/supplied-fuel";
@@ -21,7 +23,7 @@ import { HandTrait, inserterHand } from "./hand";
 import { InputLimitsTrait, machineInputLimits } from "./input-limits";
 import { beltLanesOfFacts, laneKey, LaneTrait } from "./lane";
 import { LaneFactsOfBuild, laneFactsOf } from "./lane-facts";
-import { CarriedItemsOf, LaneRolesOfBuild, laneRolesOf } from "./lane-role";
+import { LaneRolesOfBuild, laneRolesOf } from "./lane-role";
 import { LoopTrait, machineLoop } from "./loop";
 import { machineOutputBlock, OutputBlockTrait } from "./output-block";
 import { drillPlacement, machinePlacement, PlacementTarget, PlacementTrait } from "./placement";
@@ -94,7 +96,7 @@ export type ConfigTraits = Readonly<Record<string, NodeTraits>>;
  * A machine's traits, with what its placement, its chests and its inserters read of it. The machine's facts read them too
  * (machine-facts-of.ts), built from the fields of the configuration the machine keeps.
  */
-export function machineTraitsOf(config: MachineConfiguration, target?: string): MachineTraits {
+export function machineTraitsOf(config: MachineConfiguration, target?: ItemRef): MachineTraits {
     const prototype = config.prototype === undefined ? null : FactorioDataService.findCraftingMachine(config.prototype);
     const recipe = RecipeMetadata.fromConfig(config, target);
     const overload_multiplier = OverloadMultiplier.fromCraftingSpeed(config.crafting_speed, recipe.energy_required);
@@ -136,10 +138,10 @@ function targetId(target: { type: "machine" | "chest"; id: number }): string {
 }
 
 function drillTraitsOf(config: MiningDrillConfig, machines: ReadonlyMap<number, MachineTraits>, chests: ReadonlyMap<number, Chest>): DrillTraits {
-    const resource = FactorioDataService.getResourceOrThrow(config.mined_item_name);
+    const resource = FactorioDataService.getResourceOrThrow(config.mined_item_name.name);
     const spec = FactorioDataService.getMiningDrillSpec(config.type);
     const crafting_rate = drillCraftingRate(spec, resource, config.speed_bonus);
-    const item = resource.minable.result;
+    const item = itemRef(resource.minable.result, config.mined_item_name.quality);
     const target = config.target;
     const placement = target.type === "belt"
         ? drillPlacement(spec.vector_to_place_result, laneKey(target.id, target.drop.lane), { kind: "lane" }, item)
@@ -170,8 +172,10 @@ function inserterTraitsOf(
     const hands = inserterHands(nominal, items, sink_lanes && { lanes: sink_lanes, prototype });
     const hand = inserterHand(prototype, quality, nominal, hands.hand_sizes);
     const sink_lane_traits = sink.type === EntityType.BELT ? lanes.get(sink.id) ?? [] : [];
-    const sink_lane_of = new Map<string, LaneTrait>();
-    hands.belt_drop?.lane_of.forEach((lane, item) => sink_lane_of.set(item, sink_lane_traits[sink_lanes!.indexOf(lane)]));
+    const sink_lane_of = new ItemMap<LaneTrait>();
+    for (const [item, lane] of hands.belt_drop?.lane_of ?? []) {
+        sink_lane_of.set(item, sink_lane_traits[sink_lanes!.indexOf(lane)]);
+    }
     const timing = inserterTiming(hand, config.filter_mode === "blacklist" ? [...items] : config.filters ?? [], config.overrides?.animation ?? {}, {
         source: source.type,
         sink: sink.type,
@@ -238,9 +242,9 @@ function endsOf(config: Config) {
 }
 
 /** The items each inserter of the config carries (carriedItems), by its place in the config's list, from the game data */
-export function carriedItemsOf(config: Config, view: InserterEndView = endsOf(config).view): CarriedItemsOf {
+export function carriedItemsOf(config: Config, view: InserterEndView = endsOf(config).view): (index: number) => ItemSet {
     const carried = config.inserters.map(inserter => carriedItems(inserter, view));
-    return index => carried[index] ?? new Set();
+    return index => carried[index] ?? new ItemSet();
 }
 
 /**
@@ -252,7 +256,7 @@ export function carriedItemsOf(config: Config, view: InserterEndView = endsOf(co
 const roles_by_fields = new Map<string, LaneRolesOfBuild>();
 function laneRolesOfConfig(config: Config): LaneRolesOfBuild {
     const key = JSON.stringify([
-        config.belts.map(belt => [belt.id, (belt.lanes as readonly { ingredient: string }[]).map(lane => lane.ingredient)]),
+        config.belts.map(belt => [belt.id, belt.lanes.map(lane => lane.ingredient)]),
         config.machines, config.chests ?? null, config.drills ?? null,
         config.inserters.map(inserter => [inserter.source.type, inserter.source.id, inserter.sink.type, inserter.sink.id, inserter.filters ?? null, inserter.filter_mode ?? null]),
     ]);

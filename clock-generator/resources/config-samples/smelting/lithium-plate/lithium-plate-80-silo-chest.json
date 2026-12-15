@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "lithium-plate",
+    "item": { "name": "lithium-plate", "quality": "normal" },
     "items_per_second": 80,
     "copies": 1
   },
@@ -287,11 +287,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "lithium-plate",
+          "ingredient": { "name": "lithium-plate", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "lithium-plate",
+          "ingredient": { "name": "lithium-plate", "quality": "normal" },
           "stack_size": 4
         }
       ]
@@ -303,7 +303,7 @@
       "id": 1,
       "item_filter": [
         {
-          "item_name": "holmium-plate",
+          "item_name": { "name": "holmium-plate", "quality": "normal" },
           "request_count": 100
         }
       ],
@@ -314,7 +314,7 @@
       "id": 2,
       "item_filter": [
         {
-          "item_name": "holmium-plate",
+          "item_name": { "name": "holmium-plate", "quality": "normal" },
           "request_count": 100
         }
       ],

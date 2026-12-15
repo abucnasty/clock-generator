@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { cleanup, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -10,14 +11,14 @@ import { ELEMENT_IDS } from '../utils/firstProblem';
 import { COUNTS_TEXT } from '../utils/targetCounts';
 
 type Props = Parameters<typeof SetpointForm>[0];
-const props: Props = { item: 'grenade', itemsPerSecond: 240, copies: 7, counts: 'made', machinesMax: null, itemNames: ['grenade'],
+const props: Props = { item: { name: "grenade", quality: "normal" }, itemsPerSecond: 240, copies: 7, counts: 'made', machinesMax: null, itemNames: ['grenade'],
     onItemChange: () => {}, onItemsPerSecondChange: () => {}, onCountsChange: () => {}, onCopiesChange: () => {} };
 const form = (overrides: Partial<Props> = {}) => show(<SetpointForm {...props} {...overrides} />);
 const countsField = () => screen.getByRole('combobox', { name: COUNTS_TEXT.label });
 
 describe('what the rate counts', () => {
     it('labels the fluid rate and shows the product and flow assumption for a made fluid', () => {
-        show(<SetpointForm {...props} item="molten-iron" itemsPerSecond={75} copies={1} fluid />, {
+        show(<SetpointForm {...props} item={{ name: "molten-iron", quality: "normal" }} itemsPerSecond={75} copies={1} fluid />, {
             names: names({ 'molten-iron': 'Molten iron' }),
         });
         expect.soft(screen.queryByText('Fluid per Second', { selector: 'label' })).not.toBeNull();
@@ -28,8 +29,8 @@ describe('what the rate counts', () => {
 
     it('chooses the item destroyed from every item, the items the machines take in first, and offers no fluids', async () => {
         const gameNames = names({ scrap: 'Scrap', 'iron-gear-wheel': 'Iron gear wheel' });
-        const { user } = show(<SetpointForm {...props} item="scrap" itemsPerSecond={2} copies={1} counts="destroyed"
-            itemNames={['scrap', 'iron-gear-wheel']} usedItems={['scrap']} />, { names: gameNames });
+        const { user } = show(<SetpointForm {...props} item={{ name: "scrap", quality: "normal" }} itemsPerSecond={2} copies={1} counts="destroyed"
+            itemNames={['scrap', 'iron-gear-wheel']} usedItems={[{ name: "scrap", quality: "normal" }]} />, { names: gameNames });
         await user.click(screen.getByRole('button', { name: TARGET_ITEM_NAME }));
         const picker = screen.getByRole('dialog', { name: `Choose an item for ${TARGET_ITEM_NAME}` });
         expect(within(picker).getAllByRole('tab').map(tab => tab.getAttribute('aria-label'))).toEqual(['Used by this build', 'Intermediate products']);
@@ -54,7 +55,7 @@ describe('what the rate counts', () => {
         { counts: 'made', itemsPerSecond: 500, line: /^At most 405\/s: Machine 1 makes 405\/s\./ },
         { counts: 'destroyed', itemsPerSecond: 400, line: /e.g. 2, 2.5 or 16\/7/ },
     ] as const)('says what the machines make or destroy in the problem line under Items per Second, past what they can ($counts, $itemsPerSecond/s)', ({ counts, itemsPerSecond, line }) => {
-        form({ item: 'iron-ore', itemsPerSecond, copies: 1, counts, machinesMax: max });
+        form({ item: { name: "iron-ore", quality: "normal" }, itemsPerSecond, copies: 1, counts, machinesMax: max });
         // the line is read with the field
         expect(screen.getByRole('textbox', { name: 'Items per Second', description: line })).toBeDefined();
     });
@@ -225,7 +226,7 @@ it.each([
 describe('the Setpoint item picker', () => {
     const gameNames = names({ 'advanced-circuit': 'Advanced circuit', 'iron-plate': 'Iron plate', 'molten-iron': 'Molten iron',
         jelly: 'Jelly', 'jellynut-seed': 'Jellynut seed' });
-    const uncommonCircuit = { item: 'advanced-circuit/uncommon', itemNames: ['advanced-circuit', 'iron-plate'], madeItems: ['advanced-circuit/uncommon'] };
+    const uncommonCircuit = { item: fixtureItem('advanced-circuit', 'uncommon'), itemNames: ['advanced-circuit', 'iron-plate'], madeItems: [fixtureItem('advanced-circuit', 'uncommon')] };
     const itemField = () => screen.getByRole<HTMLInputElement>('button', { name: TARGET_ITEM_NAME });
 
     it('shows the item the build makes at its quality, with its pip, labelled Item; no Recipe field and no Output choice', () => {
@@ -253,18 +254,18 @@ describe('the Setpoint item picker', () => {
         await user.click(within(picker).getByRole('tab', { name: 'Fluids' }));
         await user.click(within(picker).getByRole('button', { name: 'Molten iron' }));
         await user.click(within(picker).getByRole('button', { name: 'Apply' }));
-        expect(onItemChange).toHaveBeenCalledExactlyOnceWith('molten-iron');
+        expect(onItemChange).toHaveBeenCalledExactlyOnceWith(fixtureItem('molten-iron'));
     });
 
     it('shows an empty Item field for no item', () => {
-        show(<SetpointForm {...props} item="" />, { names: gameNames });
+        show(<SetpointForm {...props} item={null} />, { names: gameNames });
         expect(itemField().value).toBe('');
         expect(itemField().placeholder).toBe('Choose an item or fluid');
     });
 
     it('says what the engine does not count yet for an item of the build that is not the one it counts', () => {
-        show(<SetpointForm {...props} item="jellynut-seed" reason={{ code: 'not-counted-yet', item: 'jellynut-seed', choice: 'jelly' }} />, { names: gameNames });
-        expect(screen.getByText('jellynut-seed is not counted yet; choose jelly')).toBeDefined();
+        show(<SetpointForm {...props} item={{ name: "jellynut-seed", quality: "normal" }} reason={{ code: 'not-counted-yet', item: { name: "jellynut-seed", quality: "normal" }, choice: { name: "jelly", quality: "normal" } }} />, { names: gameNames });
+        expect(screen.getByText('Jellynut seed is not counted yet; choose Jelly')).toBeDefined();
         expect(itemField().value).toBe('Jellynut seed');
     });
 });

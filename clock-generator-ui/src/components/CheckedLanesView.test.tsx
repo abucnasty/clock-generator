@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { screen, within, fireEvent } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { CheckedLanes, SharedLaneCause } from 'clock-generator/browser';
@@ -231,7 +232,7 @@ describe("Lane diagnostics for one copy", () => {
 
     it('names the output inserter at a full join when the engine gives it no number', () => {
         const original = NINE_APART_MISSES.cause!;
-        const takers = [{ copy: 1, inserter_id: 0, missed: 4, swings: 54, items: [{ item: 'copper-plate', missed: 4, swings: 54 }] }];
+        const takers = [{ copy: 1, inserter_id: 0, missed: 4, swings: 54, items: [{ item: fixtureItem('copper-plate'), missed: 4, swings: 54 }] }];
         const cause: SharedLaneCause = { ...original, kind: 'join', where: { ...original.where, data: { takers } } };
         const { container } = show(<CauseHeadline cause={cause} clock={missing} />);
         expect(container.textContent).toBe('Output inserter misses 4 of 54 swings');

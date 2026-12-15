@@ -3,7 +3,7 @@
   "job": "fluid-iron-sweep-002-plain",
   "group": "fluid",
   "name": "iron-sweep-002-plain",
-  "config_sha256": "a984b41157b03ca08a635244b512149c5640cc4aeb2680b0437c1b29fd15c637",
+  "config_sha256": "b4387fbc4774b83c4456a02aa338aab760df3f71a7c426cbb12976417cd0a92f",
   "job_results_sha256": "b99fd64c37d21b03b4ea8ae970cecd8cd919d5ae58656a55d1561fe3a0d4ebc1",
   "selected": "takt_batches_observed",
   "selected_windows": {
@@ -12,6 +12,6 @@
     "inserter:1": "1-230,2001-2230,4001-4230,6001-6230"
   },
   "alternatives": [
-    {"id": "takt_batches_observed", "verdict": "stable", "holds": true, "rate": 22.5, "supply": null, "window_cycle_ticks": 8000, "wake_ups": 67.5, "descriptions_cut": 0, "clock_sha256": "aa1c7a785bd3daa26d01ff67fe6bd385a5f0eb57ff6c5fdbb65fec9b257b111f", "windows_sha256": "346621209186dfb0e8ba936aa75eebc46e9583081d5e061f52999bbfcbdf6670", "results_sha256": "611c741758c77dbdba8e4988ae17d0fdc87760b872333fabcc89a153c4384685"}
+    {"id": "takt_batches_observed", "verdict": "stable", "holds": true, "rate": 22.5, "supply": null, "window_cycle_ticks": 8000, "wake_ups": 67.5, "descriptions_cut": 0, "clock_sha256": "aa1c7a785bd3daa26d01ff67fe6bd385a5f0eb57ff6c5fdbb65fec9b257b111f", "windows_sha256": "346621209186dfb0e8ba936aa75eebc46e9583081d5e061f52999bbfcbdf6670", "results_sha256": "f2d8d840a7f00bf49c2ee44bbb69db96a0a752ffd4d47ec84cbd12c2d7e2d460"}
   ]
 }

@@ -3,6 +3,7 @@
  * generate its clocks and hold the selected clock to the record of the sample. This file reads no file and takes no path:
  * the test files read the blueprint, the answering file, the sample and the record, and pass them in.
  */
+import { itemRef, type ItemRef } from "../../../src/data/item-ref";
 import type { FactorioData } from "../../../src/data/factorio-data-types";
 import { gcdNumberSigned } from "../../../src/data-types/fraction";
 import { outputLinesAtSetpoint } from "../../../src/config/output-lines-at-setpoint";
@@ -24,12 +25,12 @@ export type Raw = Record<string, unknown>;
 // ---------------------------------------------------------------- the shapes of an answering file
 
 export type End = { type: string; id: number } & Raw;
-export type ReadLane = { ingredient?: string; stack_size?: number; lane_end?: { kind: string }; sharing?: string; consumption_per_second?: number };
+export type ReadLane = { ingredient?: ItemRef | string | null; stack_size?: number; lane_end?: { kind: string }; sharing?: string; consumption_per_second?: number };
 export type ReadBelt = { id: number; type?: string; flow_direction?: number; lanes?: ReadLane[] };
 /** A file that holds a build as the game wrote it (an export, a capture, a description) or as a person did (a configuration) */
 export type ReadFile = {
     machines?: (Raw & { id: number; position?: Point; prototype?: string; result_target?: End })[];
-    drills?: { configs?: (Raw & { id: number; position?: Point; type?: string; mined_item_name?: string; target?: End })[] };
+    drills?: { configs?: (Raw & { id: number; position?: Point; type?: string; mined_item_name?: ItemRef | string; target?: End })[] };
     inserters?: (Raw & { id?: number; position?: Point; prototype?: string; source: End; sink: End })[];
     belts?: ReadBelt[];
     chests?: (Raw & { id: number; type: string; position?: Point })[];
@@ -42,15 +43,22 @@ export const drillsOf = (file: ReadFile) => (Array.isArray(file.drills?.configs)
 export const samePoint = (a: Point | undefined, b: Point | undefined, translation: Point) =>
     a !== undefined && b !== undefined && a.x - translation.x === b.x && a.y - translation.y === b.y;
 
+/** The positioned reads predate format 2. Their bare names carry the recorded normal quality. */
+export function readItem(value: ItemRef | string | null | undefined): ItemRef | null | undefined {
+    if (value === '') return null;
+    return typeof value === 'string' ? itemRef(value) : value;
+}
+
 // ---------------------------------------------------------------- the answers
 
-export type Asked = { key: string; label: string; candidates: string[]; answer: string | undefined };
+export type PasteAnswers = Record<string, ItemRef | string | null>;
+export type Asked = { key: string; label: string; candidates: (ItemRef | string)[]; answer: PasteAnswers[string] | undefined };
 export type Settled = {
     /** The import before any answer */
     first: ImportBuild;
     /** The import with every answer that the file gave */
     outcome: ImportBuild;
-    answers: Record<string, string>;
+    answers: PasteAnswers;
     asked: Asked[];
     /** The keys of the questions that the file gave no answer to */
     unanswered: string[];
@@ -66,9 +74,9 @@ export type SettleInput = {
     translation: Point;
     research: ImportInputs["research"];
     /** The setpoint the import is called with: a drill's ore can settle through the item, and copies above 1 ask for a sharing */
-    setpoint: { item?: string; copies?: number };
+    setpoint: NonNullable<ImportInputs["setpoint"]>;
     /** Answers the caller gives, by question key; they win over the file's, which cannot answer a question for a build laid on it by a turn */
-    answers?: Readonly<Record<string, string>>;
+    answers?: Readonly<PasteAnswers>;
 };
 
 function buildOf(outcome: ImportOutcome, what: string): ImportBuild {
@@ -104,15 +112,15 @@ export function settleAnswers(input: SettleInput): Settled {
         }
         return undefined;
     };
-    const answerOf = (q: ImportBuild["questions"][number]): string | undefined => {
+    const answerOf = (q: ImportBuild["questions"][number]): PasteAnswers[string] | undefined => {
         const given = input.answers?.[q.key];
         if (given !== undefined) return given;
-        if (q.kind === "drill-ore") return drillsOf(source).find((d) => samePoint(d.position, at(q.subject.entity_number), t))?.mined_item_name;
+        if (q.kind === "drill-ore") return readItem(drillsOf(source).find((d) => samePoint(d.position, at(q.subject.entity_number), t))?.mined_item_name);
         const belt = beltAtLine(q.subject.entity_number);
         if (q.kind === "lane-item") {
             const lanes = belt?.lanes ?? [];
-            if (lanes.length === 2) return lanes[(q.subject.lane as number) - 1].ingredient;
-            return lanes.length === 1 && q.subject.lane === 2 ? lanes[0].ingredient : undefined;
+            if (lanes.length === 2) return readItem(lanes[(q.subject.lane as number) - 1].ingredient);
+            return lanes.length === 1 && q.subject.lane === 2 ? readItem(lanes[0].ingredient) : undefined;
         }
         // a rate is the file's rate of that lane, else none: it is never a sharing
         if (q.kind === "lane-export") {
@@ -123,8 +131,8 @@ export function settleAnswers(input: SettleInput): Settled {
         return (belt?.lanes ?? []).find((l) => l.sharing !== undefined)?.sharing ?? "shared";
     };
 
-    const inputsOf = (answers: Record<string, string>): ImportInputs => ({ research: input.research, answers, setpoint: input.setpoint });
-    const answers: Record<string, string> = {};
+    const inputsOf = (answers: PasteAnswers): ImportInputs => ({ research: input.research, answers, setpoint: input.setpoint });
+    const answers: PasteAnswers = {};
     const asked: Asked[] = [];
     const unanswered = new Set<string>();
     const first = buildOf(importBlueprint(text, inputsOf({}), data), name);
@@ -146,9 +154,9 @@ export function settleAnswers(input: SettleInput): Settled {
 // ---------------------------------------------------------------- the setpoint and the configuration
 
 /** What the sample's setpoint gives: its item, what it counts, its copies and its rate for all copies */
-export type SampleSetpoint = { item: string; counts?: "made" | "destroyed"; copies: number; items_per_second: SetpointRate };
+export type SampleSetpoint = { item: ItemRef; counts?: "made" | "destroyed"; copies: number; items_per_second: SetpointRate };
 
-export type PasteSetpoint = { item: string; counts?: "made" | "destroyed"; copies: number; items_per_second: SetpointRate; copy_offset?: Point };
+export type PasteSetpoint = { item: ItemRef; counts?: "made" | "destroyed"; copies: number; items_per_second: SetpointRate; copy_offset?: Point };
 
 /** A positive number of at most 6 decimals as a numerator and a denominator */
 function fractionOf(value: number): [number, number] {
@@ -510,7 +518,7 @@ export type PasteClockInput = {
     /** The positioned file's entities that the import leaves out on purpose (pairing by position only) */
     dropped?: Dropped;
     /** Answers to the import's questions that the file cannot give, by question key; they win over the file's */
-    answers?: Readonly<Record<string, string>>;
+    answers?: Readonly<PasteAnswers>;
     /** Where the sample's ids are not the file's: the id map that pairs the import with the sample, instead of the pairing by position */
     idMap?: IdMap;
     /** The record job of the sample */

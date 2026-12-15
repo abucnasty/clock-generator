@@ -1,5 +1,6 @@
+import { type ItemRef } from "../data/item-ref";
 export interface SerializableMachineOutput {
-    item_name: string;
+    item_name: ItemRef;
     product_kind?: "fluid";
     /** Expected effective yield, including productivity. */
     amount_per_craft: number;
@@ -11,14 +12,14 @@ export interface SerializableMachineOutput {
 }
 
 export interface SerializableMachineInput {
-    item_name: string;
+    item_name: ItemRef;
     consumption_rate_per_second: number;
     automated_insertion_limit: number;
     amount_per_craft: number;
 }
 
 export interface SerializableFuelConsumption {
-    item_name: string;
+    item_name: ItemRef;
     energy_consumption_bonus: number;
     consumption_rate_per_second: number;
     amount_per_craft: number;
@@ -31,7 +32,7 @@ export interface SerializableMachineFacts {
     crafting_speed: number;
     productivity: number;
     type: string;
-    output_item: string;
+    output_item: ItemRef;
     product_kind?: "fluid";
     output_per_craft: number;
     output_rate_per_second: number;

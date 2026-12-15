@@ -3,7 +3,7 @@
   "job": "fluid-copper-fast-ore",
   "group": "fluid",
   "name": "copper-fast-ore",
-  "config_sha256": "a2c83c8947d2f36f5ae24330377c4672387627bd53c15d4e7c3b58ac237d3443",
+  "config_sha256": "cfb7e5203f616d04bc3aa229edd6bef11acab2cbb01a6638447520861c5d9f26",
   "job_results_sha256": "b99fd64c37d21b03b4ea8ae970cecd8cd919d5ae58656a55d1561fe3a0d4ebc1",
   "selected": "takt_batches_observed",
   "selected_windows": {
@@ -12,6 +12,6 @@
     "inserter:1": "1-1190,5401-6590,10801-11990,16201-17390"
   },
   "alternatives": [
-    {"id": "takt_batches_observed", "verdict": "stable", "holds": true, "rate": 25, "supply": null, "window_cycle_ticks": 21600, "wake_ups": 75, "descriptions_cut": 0, "clock_sha256": "d50c302a5320717c6aeafb64cd1b32be5913f885d3a7e29535f3efbd5161f34b", "windows_sha256": "90851681cd352e52c717c520b7451663a05bc55e396667ca3ddb0a61eff8d6b2", "results_sha256": "abef5bfd6ca30c8e88ff7ab73d2f75d954a411421a5199885f9201f4572cb158"}
+    {"id": "takt_batches_observed", "verdict": "stable", "holds": true, "rate": 25, "supply": null, "window_cycle_ticks": 21600, "wake_ups": 75, "descriptions_cut": 0, "clock_sha256": "d50c302a5320717c6aeafb64cd1b32be5913f885d3a7e29535f3efbd5161f34b", "windows_sha256": "90851681cd352e52c717c520b7451663a05bc55e396667ca3ddb0a61eff8d6b2", "results_sha256": "e02786d72172bd13f7df814626d9f980f1fcafb5ccfb308dfde26aec0ed2c158"}
   ]
 }

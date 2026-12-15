@@ -12,7 +12,6 @@ import {
 import { containerSlotCount, slotCounts, slotCountsText } from '../utils/containerSlotFilters';
 import { chestLabel } from '../utils/entityLabel';
 import { ItemPickerField } from './ItemPickerField';
-import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { NumberField } from './NumberField';
 import { ContainerFilterGrid } from './ContainerFilterGrid';
 import { QualityField } from './QualityBadge';
@@ -27,7 +26,7 @@ interface Props {
 
 /** The settings worth keeping visible while the editor is closed. */
 export function ContainerChestSummary({ chest }: { chest: ContainerChestFormData }) {
-    const contents = (chest.contents ?? []).filter(row => row.item.trim() !== '');
+    const contents = (chest.contents ?? []).filter(row => row.item !== null);
     const items = contents.reduce((total, row) => total + row.count, 0);
     const stock = items === 0 ? 'Starts empty' : `Starts with ${items} ${items === 1 ? 'item' : 'items'}`;
     const details = isRocketSilo(chest)
@@ -68,13 +67,13 @@ function SlotFields({ chest, itemNames, onChange, name, fieldSx }: {
         </Box>}
         <ContainerFilterGrid chest={chest} itemNames={itemNames} onChange={slot_filters => onChange({ slot_filters } as Partial<ChestFormData>)} />
         <RowList title="Contents" note="What each slot holds when the build starts, at most a stack."
-            addLabel="Add contents" onAdd={() => setContents([...contents, { slot: nextSlot(contents), item: '', count: 1 }])}>
+            addLabel="Add contents" onAdd={() => setContents([...contents, { slot: nextSlot(contents), item: null, count: 1 }])}>
             {contents.map((row, index) => <Row key={index} removeLabel={`Remove contents ${index + 1}, ${name}`}
                 onRemove={() => setContents(contents.filter((_, i) => i !== index))}>
                 <NumberField label="Slot" value={row.slot} min={1} step={1} size="small" sx={{ width: 96, flexShrink: 0 }}
                     onValueChange={value => setContents(contents.map((it, i) => i === index ? { ...it, slot: value ?? 1 } : it))} />
-                <ItemPickerField value={refOfKey(row.item)} options={itemNames} label="Item" inputAriaLabel={`Item of contents ${index + 1}, ${name}`}
-                    onChange={value => setContents(contents.map((it, i) => i === index ? { ...it, item: keyOfRef(value) } : it))}
+                <ItemPickerField value={row.item} options={itemNames} label="Item" inputAriaLabel={`Item of contents ${index + 1}, ${name}`}
+                    onChange={value => setContents(contents.map((it, i) => i === index ? { ...it, item: value } : it))}
                     sx={{ flex: '1 1 180px', minWidth: 0 }} />
                 <NumberField label="Count" value={row.count} min={1} step={1} size="small" sx={{ width: 110, flexShrink: 0 }}
                     onValueChange={value => setContents(contents.map((it, i) => i === index ? { ...it, count: value ?? 1 } : it))} />
@@ -104,11 +103,11 @@ function SiloFields({ chest, itemNames, onChange, name, fieldSx }: {
             built, so productivity changes nothing yet.
         </Typography>
         <RowList title="Contents" note="What it holds when the build starts, placed as an inserter would place it."
-            addLabel="Add contents" onAdd={() => setContents([...contents, { item: '', count: 1 }])}>
+            addLabel="Add contents" onAdd={() => setContents([...contents, { item: null, count: 1 }])}>
             {contents.map((row, index) => <Row key={index} removeLabel={`Remove contents ${index + 1}, ${name}`}
                 onRemove={() => setContents(contents.filter((_, i) => i !== index))}>
-                <ItemPickerField value={refOfKey(row.item)} options={itemNames} label="Item" inputAriaLabel={`Item of contents ${index + 1}, ${name}`}
-                    onChange={value => setContents(contents.map((it, i) => i === index ? { ...it, item: keyOfRef(value) } : it))}
+                <ItemPickerField value={row.item} options={itemNames} label="Item" inputAriaLabel={`Item of contents ${index + 1}, ${name}`}
+                    onChange={value => setContents(contents.map((it, i) => i === index ? { ...it, item: value } : it))}
                     sx={{ flex: '1 1 180px', minWidth: 0 }} />
                 <NumberField label="Count" value={row.count} min={1} step={1} size="small" sx={{ width: 110, flexShrink: 0 }}
                     onValueChange={value => setContents(contents.map((it, i) => i === index ? { ...it, count: value ?? 1 } : it))} />

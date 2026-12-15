@@ -17,7 +17,7 @@ const history: CompactStateTransitionHistory = {
     total_duration_ticks: 100,
     entities: [
         {
-            entity_id: 'machine:1', entity_type: 'machine', label: 'Machine 1', source: undefined, sink: undefined, items: ['gear'],
+            entity_id: 'machine:1', entity_type: 'machine', label: 'Machine 1', source: undefined, sink: undefined, items: [{ name: "gear", quality: "normal" }],
             initial_status: 'WORKING', initial_factorio_state: 'working',
             columns: columnsOf([[10, 'WORKING', 'OUTPUT_FULL', 'digest test: output full'], [40, 'OUTPUT_FULL', 'WORKING', 'digest test: taken']],
                 [[0, 'working'], [10, 'full_output'], [40, 'working']]),
@@ -25,7 +25,7 @@ const history: CompactStateTransitionHistory = {
         {
             entity_id: 'inserter:2', entity_type: 'inserter', label: 'Inserter 2',
             source: { entity_id: 'machine:1', entity_type: 'machine', label: 'Machine 1' },
-            sink: { entity_id: 'chest:1', entity_type: 'chest', label: 'Chest 1' }, items: ['gear'],
+            sink: { entity_id: 'chest:1', entity_type: 'chest', label: 'Chest 1' }, items: [{ name: "gear", quality: "normal" }],
             initial_status: 'IDLE', initial_factorio_state: 'unknown',
             columns: columnsOf([[20, 'IDLE', 'PICKUP', 'digest test: output full'], [20, 'PICKUP', 'SWING', 'digest test: hand full']]),
         },

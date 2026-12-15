@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "iron-gear-wheel",
+    "item": { "name": "iron-gear-wheel", "quality": "normal" },
     "items_per_second": 2,
     "copies": 1
   },
@@ -20,14 +20,14 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "iron-plate",
+          "ingredient": { "name": "iron-plate", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
           }
         },
         {
-          "ingredient": "iron-plate",
+          "ingredient": { "name": "iron-plate", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -40,14 +40,14 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "",
+          "ingredient": null,
           "stack_size": 1,
           "lane_end": {
             "kind": "infinite"
           }
         },
         {
-          "ingredient": "iron-gear-wheel",
+          "ingredient": { "name": "iron-gear-wheel", "quality": "normal" },
           "stack_size": 1,
           "lane_end": {
             "kind": "infinite"
@@ -74,7 +74,7 @@
       "quality": "legendary",
       "stack_size": 12,
       "filters": [
-        "iron-plate"
+        { "name": "iron-plate", "quality": "normal" }
       ]
     },
     {
@@ -96,7 +96,7 @@
       "quality": "legendary",
       "stack_size": 12,
       "filters": [
-        "iron-gear-wheel"
+        { "name": "iron-gear-wheel", "quality": "normal" }
       ]
     }
   ]

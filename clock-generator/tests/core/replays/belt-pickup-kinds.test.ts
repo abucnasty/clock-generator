@@ -1,4 +1,5 @@
 import fs from "fs";
+import { itemRef, type ItemRef } from "../../../src/data/item-ref";
 import { afterAll, describe, expect, test } from "vitest";
 import { askPartsOfConfig, type PartHand, type PartStep } from "../core-part";
 import { configOfKey, DEPARTURE_OFFSET, expectedSwings, heldOnProductLanes, KIND_SETS, keyText, kindTraces, productLanesGiveTheHands, recordedPhases, replayKindTrace, type KindKey, type KindSet, type KindTrace, type Replayed } from "./belt-pickup-kinds";
@@ -297,16 +298,16 @@ describe("the table of the belt pickups that the simulator runs", () => {
         const inserter = (made: Config) => made.inserters[0] as Config["inserters"][number] & { source: { near_lane?: number; pickup_layout?: string; pickup_length?: number } };
         /** A gear assembler fed by the inserter, with no filter, from a moving turbo belt of the two items; it takes iron plates only */
         const machineFed = (prototype: string, quality: string, items: [string, string] = ["iron-plate", "copper-plate"], fields: object = {}): Config => ConfigSchema.parse({
-            setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+            setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
-            belts: [{ id: 1, type: "turbo-transport-belt", lanes: items.map(ingredient => ({ ingredient, stack_size: 4, lane_end: { kind: "infinite" } })) }],
+            belts: [{ id: 1, type: "turbo-transport-belt", lanes: items.map(name => ({ ingredient: itemRef(name), stack_size: 4, lane_end: { kind: "infinite" } })) }],
             inserters: [
                 { id: 1, source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" }, sink: { type: "machine", id: 1 }, prototype, quality, ...fields },
                 { id: 9, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 9 } },
             ],
             chests: [{ id: 9, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
         }) as Config;
-        const excludesCopper = { filters: ["copper-plate"], filter_mode: "blacklist" };
+        const excludesCopper = { filters: [{ name: "copper-plate", quality: "normal" }], filter_mode: "blacklist" };
         test("a static blacklist carries only the accepted far-lane item and deposits it", () => {
             const made = machineFed("stack-inserter", "legendary", ["copper-plate", "iron-plate"], excludesCopper);
             expect(() => validateConfig(made)).not.toThrow();
@@ -315,12 +316,12 @@ describe("the table of the belt pickups that the simulator runs", () => {
                 { seed_fed: { inserter, lane: 0, dead_end: true, stacks: [[32, 4], [96, 4], [160, 4], [224, 4]] } },
                 { seed_fed: { inserter, lane: 1, dead_end: true, stacks: [[32, 4], [96, 4], [160, 4], [224, 4]] } },
                 ...Array.from({ length: 90 }, (): PartStep => ({ tick: {} })),
-                { input: { machine: "machine:1", item: "iron-plate" } },
+                { input: { machine: "machine:1", item: { name: "iron-plate", quality: "normal" } } },
                 { line: { inserter, lane: 0 } },
             ];
             let result: ReturnType<typeof askPartsOfConfig> | undefined;
             expect(() => { result = askPartsOfConfig(made, steps); }).not.toThrow();
-            expect(result?.build.inserters.find(arm => arm.id === inserter)?.hands).toEqual([{ item: "iron-plate", hand: 16 }]);
+            expect(result?.build.inserters.find(arm => arm.id === inserter)?.hands).toEqual([{ item: { name: "iron-plate", quality: "normal" }, hand: 16 }]);
             expect(result?.answers.at(-2)).toBeGreaterThan(0);
             expect(result?.answers.at(-1)).toHaveLength(4);
         });
@@ -338,7 +339,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
         test("a static blacklist preserves the near-lane order and leaves an all-excluded arm idle", () => {
             const made = machineFed("stack-inserter", "legendary", ["copper-cable", "iron-plate"]);
             made.machines[0].recipe = "electronic-circuit";
-            made.setpoint.item = "electronic-circuit";
+            made.setpoint.item = { name: "electronic-circuit", quality: "normal" };
             const arm = made.inserters[0];
             const items = () => {
                 const registry = createEntityRegistryFromConfig(made);
@@ -347,47 +348,47 @@ describe("the table of the belt pickups that the simulator runs", () => {
                 const core = askPartsOfConfig(made, []).build.inserters.find(candidate => candidate.id === "inserter:1");
                 return [[...built.filtered_items], core?.hands.map(hand => hand.item)];
             };
-            expect(items()).toEqual([["copper-cable", "iron-plate"], ["copper-cable", "iron-plate"]]);
+            expect(items()).toEqual([[{ name: "copper-cable", quality: "normal" }, { name: "iron-plate", quality: "normal" }], [{ name: "copper-cable", quality: "normal" }, { name: "iron-plate", quality: "normal" }]]);
             arm.filter_mode = "blacklist";
             for (const filters of [["stone"], []]) {
-                arm.filters = filters;
-                expect(items()).toEqual([["copper-cable", "iron-plate"], ["copper-cable", "iron-plate"]]);
+                arm.filters = filters.map(name => itemRef(name));
+                expect(items()).toEqual([[{ name: "copper-cable", quality: "normal" }, { name: "iron-plate", quality: "normal" }], [{ name: "copper-cable", quality: "normal" }, { name: "iron-plate", quality: "normal" }]]);
             }
             made.belts.push({ ...made.belts[0], id: 2 });
             made.inserters.push({ ...arm, id: 2, source: { ...arm.source, id: 2 }, filters: undefined, filter_mode: undefined });
-            arm.filters = ["copper-cable", "iron-plate"];
+            arm.filters = [{ name: "copper-cable", quality: "normal" }, { name: "iron-plate", quality: "normal" }];
             expect(() => validateConfig(made)).not.toThrow();
             expect(items()).toEqual([[], []]);
             const steps: PartStep[] = Array.from({ length: 60 }, (_, tick) => ({ pickup: { inserter: "inserter:1", tick } }));
             const idle = askPartsOfConfig(made, steps);
             expect(idle.answers).toEqual(steps.map(() => expect.objectContaining({ item: null, quantity: 0 })));
             arm.filter_mode = undefined;
-            arm.filters = ["stone"];
+            arm.filters = [{ name: "stone", quality: "normal" }];
             expect(() => createEntityRegistryFromConfig(made)).toThrow(/not a valid item/);
-            expect(() => askPartsOfConfig(made, [])).toThrow(/filter stone is not taken/);
+            expect(() => askPartsOfConfig(made, [])).toThrow('filter Item "Stone" (normal quality) is not taken');
         });
 
         test("a static blacklist lets only reachable cargo into a rocket silo", () => {
             const made = machineFed("stack-inserter", "legendary", ["iron-plate", "rocket-fuel"], {
-                id: 7, sink: { type: "chest", id: 3 }, filter_mode: "blacklist", filters: ["rocket-fuel"],
+                id: 7, sink: { type: "chest", id: 3 }, filter_mode: "blacklist", filters: [{ name: "rocket-fuel", quality: "normal" }],
                 overrides: { enable_control: { mode: "ALWAYS" } },
             });
             made.inserters.push({ id: 8, source: { type: "chest", id: 8 }, sink: { type: "machine", id: 1 } });
             made.belts[0].lanes.forEach(lane => { lane.lane_end = { kind: "dead_end" }; });
             made.chests!.push({ id: 3, type: "rocket-silo", recipe_quality: "normal" },
-                { id: 8, type: "infinity-chest", item_filter: [{ item_name: "iron-plate", request_count: 100 }] });
+                { id: 8, type: "infinity-chest", item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] });
             expect(() => validateConfig(made)).not.toThrow();
-            expect(itemsPutInto(made, 3, { machineOutputs: () => [], beltItems: () => ["iron-plate", "rocket-fuel"] })).toEqual(["iron-plate"]);
+            expect(itemsPutInto(made, 3, { machineOutputs: () => [], beltItems: () => [{ name: "iron-plate", quality: "normal" }, { name: "rocket-fuel", quality: "normal" }] })).toEqual([{ name: "iron-plate", quality: "normal" }]);
             const steps = Array.from({ length: 12 }, (): PartStep => ({ tick: {} }));
-            steps.push({ container: { container: "chest:3", item: "iron-plate" } });
+            steps.push({ container: { container: "chest:3", item: { name: "iron-plate", quality: "normal" } } });
             let result: ReturnType<typeof askPartsOfConfig> | undefined;
             const cargo = { ...made, machines: [], inserters: [made.inserters[0]] };
             expect(() => { result = askPartsOfConfig(cargo, steps, { configured_controls: true }); }).not.toThrow();
-            expect(result?.build.inserters[0].hands).toEqual([{ item: "iron-plate", hand: 16 }]);
+            expect(result?.build.inserters[0].hands).toEqual([{ item: { name: "iron-plate", quality: "normal" }, hand: 16 }]);
             expect(result?.answers.at(-1)).toBe(16);
-            made.inserters[0].filters = ["stone"];
+            made.inserters[0].filters = [{ name: "stone", quality: "normal" }];
             expect(() => validateConfig(made)).toThrow(/feeds the rocket silo's recipe/);
-            expect(() => askPartsOfConfig(made, [])).toThrow(/rocket-fuel into a rocket silo's input slots/);
+            expect(() => askPartsOfConfig(made, [])).toThrow("Item \"Rocket fuel\" (normal quality) into a rocket silo's input slots");
         });
 
         test.each(["steel-chest", "wooden-chest", "passive-provider-chest", "infinity-chest"] as const)(
@@ -399,50 +400,50 @@ describe("the table of the belt pickups that the simulator runs", () => {
                 made.belts[0].lanes.forEach(lane => { lane.lane_end = { kind: "dead_end" }; });
                 made.chests!.push(infinity
                     ? { id: 3, type: "infinity-chest", item_filter: [], remove_unfiltered_items: false }
-                    : { id: 3, type: "buffer-chest", prototype, item_filter: "iron-plate", storage_size: prototype === "wooden-chest" ? 16 : 48 });
+                    : { id: 3, type: "buffer-chest", prototype, item_filter: { name: "iron-plate", quality: "normal" }, storage_size: prototype === "wooden-chest" ? 16 : 48 });
                 made.inserters.push({ id: 2, source: { type: "chest", id: 3 }, sink: { type: "machine", id: 1 } });
                 expect(() => validateConfig(ConfigSchema.parse(made))).not.toThrow();
-                expect(itemsPutInto(made, 3, { machineOutputs: () => [], beltItems: () => ["iron-plate", "copper-plate"] })).toEqual(["iron-plate"]);
+                expect(itemsPutInto(made, 3, { machineOutputs: () => [], beltItems: () => [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }] })).toEqual([{ name: "iron-plate", quality: "normal" }]);
                 const steps = Array.from({ length: 12 }, (): PartStep => ({ tick: {} }));
-                steps.push({ container: { container: "chest:3", item: "iron-plate" } });
+                steps.push({ container: { container: "chest:3", item: { name: "iron-plate", quality: "normal" } } });
                 const handedOff = infinity ? configForSimulator(made) : made;
                 const placement = { ...handedOff, machines: [], inserters: [handedOff.inserters[0]] };
                 const built = askPartsOfConfig(placement, steps, { configured_controls: true });
-                expect(built.build.inserters.find(arm => arm.id === "inserter:1")?.hands).toEqual([{ item: "iron-plate", hand: 16 }]);
+                expect(built.build.inserters.find(arm => arm.id === "inserter:1")?.hands).toEqual([{ item: { name: "iron-plate", quality: "normal" }, hand: 16 }]);
                 expect(built.answers.at(-1)).toBe(16);
                 if (infinity) {
                     made.inserters[0].filters = [];
                     expect(beltPickupSinkRefusal(made)?.inserters[0]).toMatchObject({ reason: "items", chest_kind: "several" });
                     expect(() => validateConfig(made)).toThrow(/gets iron plate and copper plate/);
                     expect(() => askPartsOfConfig(configForSimulator(made), [])).toThrow(/infinity chest/);
-                    made.inserters[0].filters = ["copper-plate", "iron-plate"];
+                    made.inserters[0].filters = [{ name: "copper-plate", quality: "normal" }, { name: "iron-plate", quality: "normal" }];
                     expect(() => ConfigSchema.parse(made)).not.toThrow();
                     expect(beltPickupSinkRefusal(made)?.inserters[0]).toMatchObject({ reason: "items", chest_kind: "no-item" });
                     expect(() => validateConfig(made)).toThrow(/gets no item/);
                     expect(() => createEntityRegistryFromConfig(made)).toThrow(/gets no item/);
                     expect(() => askPartsOfConfig(configForSimulator(made), [])).toThrow(/buffer|infinity chest/);
                 } else {
-                    made.inserters[0].filters = ["iron-plate"];
-                    expect(beltPickupSinkRefusal(made)?.inserters[0]).toMatchObject({ reason: "items", chest_item: "iron-plate" });
+                    made.inserters[0].filters = [{ name: "iron-plate", quality: "normal" }];
+                    expect(beltPickupSinkRefusal(made)?.inserters[0]).toMatchObject({ reason: "items", chest_item: { name: "iron-plate", quality: "normal" } });
                     expect(() => createEntityRegistryFromConfig(made)).toThrow(/holds iron plate/);
-                    expect(() => askPartsOfConfig(made, [])).toThrow(/inserter:1.*copper-plate.*iron-plate/);
+                    expect(() => askPartsOfConfig(made, [])).toThrow('inserter:1: Item "Copper plate" (normal quality) reaches chest:3, which holds Item "Iron plate" (normal quality)');
                 }
             },
         );
 
         test.each([false, true])("a static blacklist controls the nutrients route through a buffer: %s", throughBuffer => {
             const made = ConfigSchema.parse({
-                setpoint: { item: "jelly", items_per_second: 1, copies: 1 },
+                setpoint: { item: { name: "jelly", quality: "normal" }, items_per_second: 1, copies: 1 },
                 machines: [{ id: 1, recipe: "jellynut-processing", prototype: "biochamber", crafting_speed: 2, productivity: 0 }],
-                belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "nutrients", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 4 }] }],
+                belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "nutrients", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 4 }] }],
                 chests: [
-                    { id: 2, type: "infinity-chest", item_filter: [{ item_name: "jellynut", request_count: 100 }] },
+                    { id: 2, type: "infinity-chest", item_filter: [{ item_name: { name: "jellynut", quality: "normal" }, request_count: 100 }] },
                     { id: 9, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
-                    ...(throughBuffer ? [{ id: 3, type: "buffer-chest", prototype: "steel-chest", item_filter: "nutrients", storage_size: 48 }] : []),
+                    ...(throughBuffer ? [{ id: 3, type: "buffer-chest", prototype: "steel-chest", item_filter: { name: "nutrients", quality: "normal" }, storage_size: 48 }] : []),
                 ],
                 inserters: [
                     { id: 1, source: { type: "belt", id: 1 }, sink: { type: throughBuffer ? "chest" : "machine", id: throughBuffer ? 3 : 1 },
-                        filter_mode: "blacklist", filters: ["stone"] },
+                        filter_mode: "blacklist", filters: [{ name: "stone", quality: "normal" }] },
                     { id: 2, source: { type: "chest", id: 2 }, sink: { type: "machine", id: 1 } },
                     { id: 9, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 9 } },
                     ...(throughBuffer ? [{ id: 3, source: { type: "chest", id: 3 }, sink: { type: "machine", id: 1 } }] : []),
@@ -450,9 +451,9 @@ describe("the table of the belt pickups that the simulator runs", () => {
             });
             expect(() => validateConfig(made)).not.toThrow();
             const hands = askPartsOfConfig(made, []).build.inserters.find(arm => arm.id === "inserter:1")?.hands;
-            expect(hands).toEqual([{ item: "nutrients", hand: 16 }]);
-            made.inserters[0].filters = ["nutrients"];
-            expect(validateInserterCoverage(made)).toContainEqual(expect.objectContaining({ kind: "missing_input_inserter", item_name: "nutrients" }));
+            expect(hands).toEqual([{ item: { name: "nutrients", quality: "normal" }, hand: 16 }]);
+            made.inserters[0].filters = [{ name: "nutrients", quality: "normal" }];
+            expect(validateInserterCoverage(made)).toContainEqual(expect.objectContaining({ kind: "missing_input_inserter", item_name: { name: "nutrients", quality: "normal" } }));
             if (throughBuffer) {
                 expect(() => askPartsOfConfig(made, [])).toThrow("Inserter 1's blacklist excludes every item on Belt 1. No item reaches Chest 3.");
                 const { build } = askPartsOfConfig(made, [], { any_belt_pickup: true });
@@ -467,10 +468,10 @@ describe("the table of the belt pickups that the simulator runs", () => {
             ["a hand that was not recorded", config({ hand: 11 }), true, "hand not recorded"],
             ["an override above the research hand", config({ kind: "stack-inserter", hand: 20 }), true, "hand not recorded"],
             ["a hand that the item's stack size cuts to a recorded one", config({ hand: 20 }, made => {
-                made.belts[0].lanes.forEach(lane => { lane.ingredient = "water-barrel"; });
-                made.inserters[0].filters = ["water-barrel"];
-                (made.chests![0] as { item_filter: unknown }).item_filter = "water-barrel";
-                made.setpoint.item = "water-barrel";
+                made.belts[0].lanes.forEach(lane => { lane.ingredient = { name: "water-barrel", quality: "normal" }; });
+                made.inserters[0].filters = [{ name: "water-barrel", quality: "normal" }];
+                (made.chests![0] as { item_filter: ItemRef }).item_filter = itemRef("water-barrel");
+                made.setpoint.item = { name: "water-barrel", quality: "normal" };
             }), true, "admitted"],
             ["a hand not recorded where no recorded hand is admitted", config({ quality: "rare", hand: 11, lanes: "near" }), false, "refused"],
             ["two belt stack sizes on the two lanes", config({}, made => { made.belts[0].lanes[1]!.stack_size = 2; }), false, "refused"],
@@ -495,7 +496,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
             ["the same with a legendary long-handed inserter and the near lane's item", machineFed("long-handed-inserter", "legendary"), true, "admitted"],
             // legacy support: the legendary stack inserter beyond what was recorded for the others
             ["the legendary stack inserter with two items and no filter", config({ kind: "stack-inserter", quality: "legendary", hand: 16 }, made => {
-                made.belts[0].lanes[1]!.ingredient = "copper-plate";
+                made.belts[0].lanes[1]!.ingredient = { name: "copper-plate", quality: "normal" };
                 delete made.inserters[0].filters;
             }), true, "legacy"],
             ["the legendary stack inserter at an underground exit, over the hood", config({ kind: "stack-inserter", quality: "legendary", hand: 20, stack: 2 },
@@ -522,9 +523,9 @@ describe("the table of the belt pickups that the simulator runs", () => {
         test.each([["the near lane", 0], ["the far lane", 1]] as const)("an infinite end beside a lane that states no end, %s unstated: the unstated end is a dead end, so the two differ", (_name, unstated) => {
             // a legendary fast inserter with hand 4 on a fast belt of belt stack 1 runs with each supply on both lanes
             const fed = (lanes: object[]) => ConfigSchema.parse({
-                setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+                setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
                 machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
-                belts: [{ id: 1, type: "fast-transport-belt", lanes: lanes.map(lane => ({ ingredient: "iron-plate", stack_size: 1, ...lane })) }],
+                belts: [{ id: 1, type: "fast-transport-belt", lanes: lanes.map(lane => ({ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, ...lane })) }],
                 inserters: [{ id: 1, source: { type: "belt", id: 1, near_lane: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", quality: "legendary", stack_size: 4 }],
             }) as Config;
             const registryRuns = (made: Config) => {
@@ -543,9 +544,9 @@ describe("the table of the belt pickups that the simulator runs", () => {
         });
 
         test.each([["the near lane", 0], ["the far lane", 1]] as const)("an end stated as unknown beside a dead end, %s unknown: the two may differ, so it is refused", (_name, unknown) => {
-            const lane = (kind: string) => ({ ingredient: "iron-plate", stack_size: 1, lane_end: { kind } });
+            const lane = (kind: string) => ({ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, lane_end: { kind } });
             const fed = (kinds: string[]) => ConfigSchema.parse({
-                setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+                setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
                 machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
                 belts: [{ id: 1, type: "fast-transport-belt", lanes: kinds.map(lane) }],
                 inserters: [{ id: 1, source: { type: "belt", id: 1, near_lane: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", quality: "legendary", stack_size: 4 }],
@@ -569,16 +570,16 @@ describe("the table of the belt pickups that the simulator runs", () => {
         });
 
         test.each([["the export lane far", 0], ["the export lane near", 1]] as const)("Check leaves an infinite end beside an export lane as it is, %s: a legendary bulk inserter, hand 12, turbo belt stack 4", (_name, ordinary) => {
-            const lanes = [0, 1].map(at => ({ ingredient: "iron-plate", stack_size: 4, ...(at === ordinary ? { lane_end: { kind: "infinite" } } : { consumption_per_second: 2 }) }));
+            const lanes = [0, 1].map(at => ({ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, ...(at === ordinary ? { lane_end: { kind: "infinite" } } : { consumption_per_second: 2 }) }));
             const made = ConfigSchema.parse({
-                setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+                setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
                 machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
                 belts: [{ id: 1, type: "turbo-transport-belt", strategy: "export", lanes }],
                 inserters: [
                     { id: 1, source: { type: "belt", id: 1, near_lane: 1 }, sink: { type: "machine", id: 1 }, prototype: "bulk-inserter", quality: "legendary", stack_size: 12 },
                     { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 } },
                 ],
-                chests: [{ id: 1, type: "buffer-chest", storage_size: 48, item_filter: "iron-gear-wheel" }],
+                chests: [{ id: 1, type: "buffer-chest", storage_size: 48, item_filter: { name: "iron-gear-wheel", quality: "normal" } }],
             }) as Config;
             expect(generatorRuns(made)).toBe(true);
             expect(() => validateConfig(made)).not.toThrow();
@@ -597,9 +598,9 @@ describe("the table of the belt pickups that the simulator runs", () => {
             ["two export lanes", [exported, exported], true],
         ] as const)("an export lane's end is infinite: %s", (_name, lanes, runs) => {
             const made = ConfigSchema.parse({
-                setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+                setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
                 machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
-                belts: [{ id: 1, type: "fast-transport-belt", strategy: "export", lanes: lanes.map(lane => ({ ingredient: "iron-plate", stack_size: 1, ...lane })) }],
+                belts: [{ id: 1, type: "fast-transport-belt", strategy: "export", lanes: lanes.map(lane => ({ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, ...lane })) }],
                 inserters: [{ id: 1, source: { type: "belt", id: 1, near_lane: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", quality: "legendary", stack_size: 4 }],
             }) as Config;
             // the schema keeps a lane's consumption only on an export belt

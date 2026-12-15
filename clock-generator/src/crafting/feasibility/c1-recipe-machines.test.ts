@@ -3,6 +3,7 @@ import { ConfigPaths } from "../../config/config-paths";
 import { withJellyHandsOf15 } from "../../../tests/configs/rocket-fuel-hands";
 import { loadConfigFromFile } from "../../config/loader";
 import { Config } from "../../config/schema";
+import { itemRef, sameItem } from "../../data/item-ref";
 import type { InserterEdge } from "../../data-types/planner-facts";
 import Fraction, { fraction } from "../../data-types/fraction";
 import { toPlannerFacts } from "../facts/to-planner-facts";
@@ -34,7 +35,7 @@ describe("C1: a recipe's machines craft no faster than their inputs arrive", asy
 
     it("the window code's 9 ticks a swing (total + 1) would bring 4 x 15 x 60 / 9 = 400 jelly, 13.33 crafts, and refuse 60; "
         + "the floor of 8 ticks does not", () => {
-        const jelly = toPlannerFacts(sample).edges.filter((edge): edge is InserterEdge => edge.via === "inserter" && edge.item === "jelly");
+        const jelly = toPlannerFacts(sample).edges.filter((edge): edge is InserterEdge => edge.via === "inserter" && sameItem(edge.item, itemRef("jelly")));
         expect(jelly.map(edge => [edge.entity, edge.hand.by_item, edge.floor.cycle])).toEqual([
             ["inserter:6", 15, 8], ["inserter:7", 15, 8], ["inserter:8", 15, 8], ["inserter:9", 15, 8],
         ]);

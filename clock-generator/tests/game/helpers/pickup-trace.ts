@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from '../../../src/data/item-ref';
 import { expect } from "vitest";
 import type { Config } from "../../../src/config";
 import { askCorePart, type PartHand, type PartStep, type PartStock } from "../../core/core-part";
@@ -24,7 +25,7 @@ export function countsUntilFull(config: Config, id: string, start: number, count
     const full = hands.findIndex(hand => hand.quantity === 16);
     expect(full, "the hand fills").toBeGreaterThanOrEqual(0);
     return hands.slice(0, full + 1).map(hand => {
-        expect(hand.item).toBe(item);
+        expect(hand.item).toEqual(fixtureItem(item));
         return hand.quantity;
     });
 }
@@ -56,7 +57,7 @@ export function selectedPickupLanes(config: Config, id: string, start: number, c
     const counts: number[] = [], selected: number[] = [];
     for (let i = 0; i < answers.length; i += 3) {
         const hand = answers[i] as PartHand;
-        expect(hand.item).toBe(item);
+        expect(hand.item).toEqual(fixtureItem(item));
         counts.push(hand.quantity);
         const lane = (answers.slice(i + 1, i + 3) as PartStock[]).findIndex(stock => stock.taken_at);
         if (lane >= 0) selected.push(lane + 1);
@@ -84,7 +85,7 @@ export function recordedPickupFrames(config: Config, samples: {tick: number; hel
                 const before = prefix.answers.at(-1) as PartHand;
                 remaining = Math.max(0, before.quantity - (previous.held - current.held));
             }
-            steps.push({hold: {inserter, item, quantity: remaining}});
+            steps.push({hold: {inserter, item: fixtureItem(item), quantity: remaining}});
             collecting = false;
         }
         if (current.held > previous.held && previous.held === 0) {

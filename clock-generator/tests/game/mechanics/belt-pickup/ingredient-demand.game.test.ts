@@ -32,7 +32,7 @@ for (const speed of BELT_SPEEDS) for (const [swapped, nearCount] of [[false, 13]
             if (swapped) {
                 blueprint = swapElectromagneticIngredientFeeds(blueprint);
                 config.belts.find(b => b.id === configured.source.id)!.lanes.forEach(lane => {
-                    lane.ingredient = lane.ingredient === "accumulator" ? "supercapacitor" : "accumulator";
+                    lane.ingredient = lane.ingredient?.name === "accumulator" ? { name: "supercapacitor", quality: "normal" } : { name: "accumulator", quality: "normal" };
                 });
             }
             blueprint = ordinaryAtSpeed(makeInputBeltBackedUp(blueprint), speed);
@@ -54,10 +54,10 @@ for (const speed of BELT_SPEEDS) for (const [swapped, nearCount] of [[false, 13]
             expect(first).toMatchObject({held: 4, held_item: nearCount === 13 ? nearItem : farItem});
             const input = config.inserters.find(i => i.id === 2)!;
             const machine = `machine:${input.sink.id}`;
-            const {answers} = askCorePart(config, [{set: {machine, item: nearItem, quantity: nearCount}},
+            const {answers} = askCorePart(config, [{set: {machine, item: { name: nearItem, quality: "normal" }, quantity: nearCount}},
                 {pickup: {inserter: "inserter:2", tick: 0}}]);
             const hand = answers[1] as PartHand;
-            const held = {item_name: hand.item, quantity: hand.quantity};
+            const held = {item_name: hand.item?.name ?? null, quantity: hand.quantity};
             expect(held).toEqual({item_name: first.held_item, quantity: first.held});
             fs.writeFileSync(path.join(capture.directory, "findings.json"), JSON.stringify({name, first_grab: first,
                 simulator: held}, null, 2) + "\n");

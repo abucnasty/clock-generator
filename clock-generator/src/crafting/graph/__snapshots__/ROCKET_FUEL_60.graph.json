@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "ROCKET_FUEL_60",
   "target": {
-    "item": "rocket-fuel",
+    "item": {
+      "name": "rocket-fuel",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 60,
@@ -14,42 +17,42 @@
       "key": "belt:1/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:1#bioflux"
+        "belt:1/lane:1#1"
       ]
     },
     {
       "key": "belt:1/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:2#jellynut"
+        "belt:1/lane:2#3"
       ]
     },
     {
       "key": "belt:2/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:1#rocket-fuel"
+        "belt:2/lane:1#6"
       ]
     },
     {
       "key": "belt:2/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:2#rocket-fuel"
+        "belt:2/lane:2#6"
       ]
     },
     {
       "key": "belt:3/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:3/lane:1#nutrients"
+        "belt:3/lane:1#5"
       ]
     },
     {
       "key": "belt:3/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:3/lane:2#jellynut-seed"
+        "belt:3/lane:2#4"
       ]
     },
     {
@@ -75,14 +78,17 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/bioflux",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "bioflux",
-      "from": "belt:1/lane:1#bioflux",
+      "item": {
+        "name": "bioflux",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:1#1",
       "from_ports": [
-        "belt:1/lane:1#bioflux"
+        "belt:1/lane:1#1"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -95,16 +101,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:2/rocket-fuel",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "rocket-fuel",
+      "item": {
+        "name": "rocket-fuel",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
       ],
-      "to": "belt:2/lane:1#rocket-fuel",
+      "to": "belt:2/lane:1#6",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -115,14 +124,17 @@
       "terminal": "output-lane"
     },
     {
-      "key": "inserter:3/jellynut",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "jellynut",
-      "from": "belt:1/lane:2#jellynut",
+      "item": {
+        "name": "jellynut",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:2#3",
       "from_ports": [
-        "belt:1/lane:2#jellynut"
+        "belt:1/lane:2#3"
       ],
       "to": "machine:2",
       "lands_in": "ingredients",
@@ -135,16 +147,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:4/rocket-fuel",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "rocket-fuel",
+      "item": {
+        "name": "rocket-fuel",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
       ],
-      "to": "belt:2/lane:1#rocket-fuel",
+      "to": "belt:2/lane:1#6",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -155,14 +170,17 @@
       "terminal": "output-lane"
     },
     {
-      "key": "inserter:5/bioflux",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "bioflux",
-      "from": "belt:1/lane:1#bioflux",
+      "item": {
+        "name": "bioflux",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:1#1",
       "from_ports": [
-        "belt:1/lane:1#bioflux"
+        "belt:1/lane:1#1"
       ],
       "to": "machine:3",
       "lands_in": "ingredients",
@@ -175,11 +193,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:6/jelly",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "jelly",
+      "item": {
+        "name": "jelly",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "from_ports": [
         "machine:2"
@@ -195,11 +216,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:7/jelly",
+      "key": "inserter:7/1",
       "via": "inserter",
       "entity": "inserter:7",
       "group": "inserter:7",
-      "item": "jelly",
+      "item": {
+        "name": "jelly",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "from_ports": [
         "machine:2"
@@ -215,11 +239,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:8/jelly",
+      "key": "inserter:8/1",
       "via": "inserter",
       "entity": "inserter:8",
       "group": "inserter:8",
-      "item": "jelly",
+      "item": {
+        "name": "jelly",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "from_ports": [
         "machine:2"
@@ -235,11 +262,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:9/jelly",
+      "key": "inserter:9/1",
       "via": "inserter",
       "entity": "inserter:9",
       "group": "inserter:9",
-      "item": "jelly",
+      "item": {
+        "name": "jelly",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "from_ports": [
         "machine:2"
@@ -255,14 +285,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:10/nutrients",
+      "key": "inserter:10/1",
       "via": "inserter",
       "entity": "inserter:10",
       "group": "inserter:10",
-      "item": "nutrients",
-      "from": "belt:3/lane:1#nutrients",
+      "item": {
+        "name": "nutrients",
+        "quality": "normal"
+      },
+      "from": "belt:3/lane:1#5",
       "from_ports": [
-        "belt:3/lane:1#nutrients"
+        "belt:3/lane:1#5"
       ],
       "to": "machine:1",
       "lands_in": "fuel",
@@ -275,16 +308,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:11/jellynut-seed",
+      "key": "inserter:11/1",
       "via": "inserter",
       "entity": "inserter:11",
       "group": "inserter:11",
-      "item": "jellynut-seed",
+      "item": {
+        "name": "jellynut-seed",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "from_ports": [
         "machine:2"
       ],
-      "to": "belt:3/lane:2#jellynut-seed",
+      "to": "belt:3/lane:2#4",
       "lands_in": "lane",
       "hand": 8,
       "floor_cycle": 9,
@@ -295,14 +331,17 @@
       "terminal": "output-lane"
     },
     {
-      "key": "inserter:12/nutrients",
+      "key": "inserter:12/1",
       "via": "inserter",
       "entity": "inserter:12",
       "group": "inserter:12",
-      "item": "nutrients",
-      "from": "belt:3/lane:1#nutrients",
+      "item": {
+        "name": "nutrients",
+        "quality": "normal"
+      },
+      "from": "belt:3/lane:1#5",
       "from_ports": [
-        "belt:3/lane:1#nutrients"
+        "belt:3/lane:1#5"
       ],
       "to": "machine:2",
       "lands_in": "fuel",
@@ -315,14 +354,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:13/nutrients",
+      "key": "inserter:13/1",
       "via": "inserter",
       "entity": "inserter:13",
       "group": "inserter:13",
-      "item": "nutrients",
-      "from": "belt:3/lane:1#nutrients",
+      "item": {
+        "name": "nutrients",
+        "quality": "normal"
+      },
+      "from": "belt:3/lane:1#5",
       "from_ports": [
-        "belt:3/lane:1#nutrients"
+        "belt:3/lane:1#5"
       ],
       "to": "machine:3",
       "lands_in": "fuel",
@@ -337,79 +379,97 @@
   ],
   "components": [],
   "order": [
-    "belt:1/lane:1#bioflux",
-    "belt:1/lane:2#jellynut",
-    "belt:2/lane:2#rocket-fuel",
-    "belt:3/lane:1#nutrients",
+    "belt:1/lane:1#1",
+    "belt:1/lane:2#3",
+    "belt:2/lane:2#6",
+    "belt:3/lane:1#5",
     "machine:2",
-    "belt:3/lane:2#jellynut-seed",
+    "belt:3/lane:2#4",
     "machine:1",
     "machine:3",
-    "belt:2/lane:1#rocket-fuel",
+    "belt:2/lane:1#6",
     "sink"
   ],
   "shared": {
     "out": [
       {
         "at": "machine:2",
-        "item": "jelly",
+        "item": {
+          "name": "jelly",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:6/jelly",
-          "inserter:7/jelly",
-          "inserter:8/jelly",
-          "inserter:9/jelly"
+          "inserter:6/1",
+          "inserter:7/1",
+          "inserter:8/1",
+          "inserter:9/1"
         ]
       }
     ],
     "in": [
       {
-        "at": "belt:2/lane:1#rocket-fuel",
-        "item": "rocket-fuel",
+        "at": "belt:2/lane:1#6",
+        "item": {
+          "name": "rocket-fuel",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:2/rocket-fuel",
-          "inserter:4/rocket-fuel"
+          "inserter:2/1",
+          "inserter:4/1"
         ]
       },
       {
         "at": "machine:1",
-        "item": "jelly",
+        "item": {
+          "name": "jelly",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:6/jelly",
-          "inserter:7/jelly"
+          "inserter:6/1",
+          "inserter:7/1"
         ]
       },
       {
         "at": "machine:3",
-        "item": "jelly",
+        "item": {
+          "name": "jelly",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:8/jelly",
-          "inserter:9/jelly"
+          "inserter:8/1",
+          "inserter:9/1"
         ]
       }
     ],
     "lanes": [
       {
-        "at": "belt:1/lane:1#bioflux",
-        "item": "bioflux",
+        "at": "belt:1/lane:1#1",
+        "item": {
+          "name": "bioflux",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:1/bioflux",
-          "inserter:5/bioflux"
+          "inserter:1/1",
+          "inserter:5/1"
         ]
       },
       {
-        "at": "belt:3/lane:1#nutrients",
-        "item": "nutrients",
+        "at": "belt:3/lane:1#5",
+        "item": {
+          "name": "nutrients",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:10/nutrients",
-          "inserter:12/nutrients",
-          "inserter:13/nutrients"
+          "inserter:10/1",
+          "inserter:12/1",
+          "inserter:13/1"
         ]
       }
     ]
   },
   "terminal": [
-    "inserter:2/rocket-fuel",
-    "inserter:4/rocket-fuel",
-    "inserter:11/jellynut-seed"
+    "inserter:2/1",
+    "inserter:4/1",
+    "inserter:11/1"
   ]
 }

@@ -4,19 +4,19 @@ import { askCorePart, type PartDrill, type PartStep } from "../core-part";
 /** The car's recorded takes precede the drill update in the same tick. */
 function carRows(productivity: number, speed_bonus: number, filtered: number, ticks: number, take: (tick: number) => number = () => 0) {
     const config = {
-        setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }], belts: [], inserters: [],
-        drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: "iron-ore", speed_bonus, productivity, target: { type: "chest", id: 1 } }] },
-        chests: [{ type: "car", id: 1, slot_filters: Array.from({ length: filtered }, (_, index) => ({ slot: index + 1, item: "copper-plate" })) }],
+        drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus, productivity, target: { type: "chest", id: 1 } }] },
+        chests: [{ type: "car", id: 1, slot_filters: Array.from({ length: filtered }, (_, index) => ({ slot: index + 1, item: { name: "copper-plate", quality: "normal" } })) }],
     };
     const steps: PartStep[] = [];
     const offsets: number[] = [];
     for (let tick = 1; tick <= ticks; tick++) {
         const quantity = take(tick);
-        if (quantity > 0) steps.push({ container_take: { container: "chest:1", item: "iron-ore", quantity } });
+        if (quantity > 0) steps.push({ container_take: { container: "chest:1", item: { name: "iron-ore", quality: "normal" }, quantity } });
         offsets.push(steps.length);
         steps.push({ drill_tick: { drill: "drill:1", enabled: true, tick, bonus_progress: true } },
-            { container: { container: "chest:1", item: "iron-ore" } });
+            { container: { container: "chest:1", item: { name: "iron-ore", quality: "normal" } } });
     }
     const { answers } = askCorePart(config, steps);
     return offsets.map(i => ({ ...(answers[i] as PartDrill & { bonus: number }), stock: answers[i + 1] as number }));

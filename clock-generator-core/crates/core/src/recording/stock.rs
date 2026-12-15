@@ -64,12 +64,12 @@ pub struct Stock {
     /// Given at the run's end (`named`): each machine's id and recipe, each inserter's id, the World's item names
     pub machine_names: Vec<(String, String)>,
     pub inserter_ids: Vec<String>,
-    pub items: Vec<String>,
+    pub items: Vec<crate::ItemRef>,
 }
 
 impl Stock {
     /// The names the caller reads the recording by
-    pub fn named(mut self, labels: &crate::config::Labels, items: &[String]) -> Stock {
+    pub fn named(mut self, labels: &crate::config::Labels, items: &[crate::ItemRef]) -> Stock {
         self.machine_names = self.machines.iter().map(|m| (labels.machines[m.machine].clone(), labels.recipes[m.machine].clone())).collect();
         self.inserter_ids = labels.inserters.iter().map(|a| a.0.clone()).collect();
         self.items = items.to_vec();

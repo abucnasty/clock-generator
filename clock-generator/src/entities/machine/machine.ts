@@ -1,3 +1,6 @@
+import { itemLabel } from "../../data/item-ref";
+import { sameItem } from "../../data/item-ref";
+import { type ItemRef, ItemSet } from "../../data/item-ref";
 import Fraction, { fraction } from "../../data-types/fraction"
 import { MachineConfiguration } from "../../config";
 import { machinePlacesResults, machineRuleOf } from "../../config/machine-prototype";
@@ -54,29 +57,29 @@ export class Machine implements Entity {
     }
 
     /** Ingredients the recipe also makes, like the pentapod egg: the machine keeps those it is given apart from those it makes */
-    public readonly self_ingredients: ReadonlySet<string>;
+    public readonly self_ingredients: ItemSet;
 
     /**
      * The ingredients the recipe makes at least as much of as a craft uses (the pentapod egg): a loop that cannot start
      * from nothing, so its machines are seeded with them. Recycled ore comes back at a quarter of what a craft uses, from
      * ore brought in from outside: no loop to seed.
      */
-    public readonly looping_ingredients: ReadonlySet<string>;
+    public readonly looping_ingredients: ItemSet;
 
     /** The input an inserter fills for an item: the ingredient, or the fuel a burner machine burns */
-    public getInsertableInput(item_name: string): MachineInput | undefined {
+    public getInsertableInput(item_name: ItemRef): MachineInput | undefined {
         const ingredient = this.inputs.get(item_name);
-        if (ingredient || this.fuel_slot?.fuel.item_name !== item_name) {
+        if (ingredient || !sameItem(this.fuel_slot?.fuel.item_name, item_name)) {
             return ingredient;
         }
         return this.fuel_input;
     }
 
     /** True when an inserter carrying exactly these items only fills this machine's fuel slot */
-    public isFuelOnly(item_names: ReadonlySet<string>): boolean {
+    public isFuelOnly(item_names: ItemSet): boolean {
         const fuel_item = this.fuel_slot?.fuel.item_name;
         return fuel_item !== undefined && item_names.size > 0
-            && Array.from(item_names).every(it => it === fuel_item && !this.inputs.has(it));
+            && Array.from(item_names).every(it => sameItem(it, fuel_item) && !this.inputs.has(it));
     }
 
     /** Every input an inserter can fill: the ingredients, and the fuel of a burner machine */
@@ -88,10 +91,10 @@ export class Machine implements Entity {
             : Array.from(this.inputs.values());
     }
 
-    public getInsertableInputOrThrow(item_name: string): MachineInput {
+    public getInsertableInputOrThrow(item_name: ItemRef): MachineInput {
         const input = this.getInsertableInput(item_name);
         if (!input) {
-            throw new Error(`${this} has no input for ${item_name}`);
+            throw new Error(`${this} has no input for ${itemLabel(item_name)}`);
         }
         return input;
     }
@@ -120,7 +123,7 @@ export class Machine implements Entity {
     }
 }
 
-function fromConfig(config: MachineConfiguration, target?: string): Machine {
+function fromConfig(config: MachineConfiguration, target?: ItemRef): Machine {
     return createMachine(config.id, {
         recipe: RecipeMetadata.fromConfig(config, target),
         productivity: config.productivity,
@@ -220,18 +223,18 @@ export function machineRecipeSelection(machine: Machine): RecipeSelectionTrait {
  * ingredient (undefined for an item it does not take)
  */
 export function recipeLoopOf(
-    outputs: readonly { readonly item_name: string; readonly amount_per_craft: number }[],
-    ingredientAmountOf: (item_name: string) => number | undefined,
-): { self_ingredients: ReadonlySet<string>; looping_ingredients: ReadonlySet<string> } {
-    const self_ingredients = new Set(outputs.map(it => it.item_name).filter(it => ingredientAmountOf(it) !== undefined));
-    const looping_ingredients = new Set(outputs
+    outputs: readonly { readonly item_name: ItemRef; readonly amount_per_craft: number }[],
+    ingredientAmountOf: (item_name: ItemRef) => number | undefined,
+): { self_ingredients: ItemSet; looping_ingredients: ItemSet } {
+    const self_ingredients = new ItemSet(outputs.map(it => it.item_name).filter(it => ingredientAmountOf(it) !== undefined));
+    const looping_ingredients = new ItemSet(outputs
         .filter(it => self_ingredients.has(it.item_name) && it.amount_per_craft >= ingredientAmountOf(it.item_name)!)
         .map(it => it.item_name));
     return { self_ingredients, looping_ingredients };
 }
 
 /** An ingredient of a machine: what it takes of it a second at its speed, and its automated insertion limit */
-export function machineInputOf(ingredient: Ingredient, crafting_speed: number, energy_required: number, overload_multiplier: OverloadMultiplier): MachineInput {
+export function machineInputOf(ingredient: Ingredient<ItemRef>, crafting_speed: number, energy_required: number, overload_multiplier: OverloadMultiplier): MachineInput {
     return {
         item_name: ingredient.name,
         consumption_rate: ConsumptionRate.fromCraftingSpeed(
@@ -260,7 +263,7 @@ export function machineCraftingRate(recipe: RecipeMetadata, crafting_speed: numb
  * What a craft makes of a result with productivity: productivity multiplies its expected amount except for the part
  * the recipe ignores for it (1 of the 2 pentapod eggs)
  */
-export function amountPerCraftOf(result: Ingredient, productivity: number): Fraction {
+export function amountPerCraftOf(result: Ingredient<string | ItemRef>, productivity: number): Fraction {
     const ignored_by_productivity = amountIgnoredByProductivity(result);
     return fraction(expectedAmount(result) - ignored_by_productivity)
         .multiply(fraction(1).add(fraction(productivity).divide(100)))
@@ -282,7 +285,7 @@ export function mainProductOf(recipe: RecipeMetadata, crafting_rate: CraftingRat
  * A by-product's amount per craft and rate: its expected amount per craft, a probable result counted by its
  * probability, which productivity multiplies except for the part of the amount the recipe ignores for productivity
  */
-export function byProductOf(result: Ingredient, crafts_per_tick: number, productivity: number): { amount_per_craft: Fraction; production_rate: ProductionRate } {
+export function byProductOf(result: Ingredient<ItemRef>, crafts_per_tick: number, productivity: number): { amount_per_craft: Fraction; production_rate: ProductionRate } {
     const amount_per_craft = amountPerCraftOf(result, productivity);
     return {
         amount_per_craft,
@@ -327,7 +330,7 @@ function printMachineFacts(machine: Machine, logger: Logger = defaultLogger): vo
     logger.log(`  Output Per Craft: ${machine.output.amount_per_craft.toDecimal().toFixed(2)}`);
     logger.log(`  Output Rate: ${machine.output.production_rate.amount_per_second.toDecimal().toFixed(2)} per second`);
     if (machine.output.outputBlock !== null) {
-        logger.log(`  Output Block: ${machine.output.outputBlock.ingredients_blocked_at} ${machine.output.outputBlock.item_name}`);
+        logger.log(`  Output Block: ${machine.output.outputBlock.ingredients_blocked_at} ${itemLabel(machine.output.outputBlock.item_name)}`);
     }
     logger.log(`  Overload Multiplier: ${machine.overload_multiplier.overload_multiplier.toString()}`);
     logger.log(`  Ticks per craft: ${machine.crafting_rate.ticks_per_craft.toFixed(2)} ticks`);
@@ -336,17 +339,17 @@ function printMachineFacts(machine: Machine, logger: Logger = defaultLogger): vo
 
     logger.log(`ingredient consumption rate facts:`)
     for (const input of machine.inputs.values()) {
-        logger.log(`  - ${input.item_name}: ${input.consumption_rate.rate_per_second.toFixed(2)} per second`);
+        logger.log(`  - ${itemLabel(input.item_name)}: ${input.consumption_rate.rate_per_second.toFixed(2)} per second`);
     }
 
     if (machine.fuel_consumption) {
         logger.log(`fuel consumption:`)
-        logger.log(`  - ${machine.fuel_consumption.item}: ${machine.fuel_consumption.rate_per_second.toFixed(4)} per second while crafting`);
-        logger.log(`  - ${machine.fuel_consumption.item}: ${machine.fuel_consumption.amount_per_craft.toFixed(4)} per craft`);
+        logger.log(`  - ${itemLabel(machine.fuel_consumption.item)}: ${machine.fuel_consumption.rate_per_second.toFixed(4)} per second while crafting`);
+        logger.log(`  - ${itemLabel(machine.fuel_consumption.item)}: ${machine.fuel_consumption.amount_per_craft.toFixed(4)} per craft`);
     }
 
     logger.log(`automated insertion limits:`)
     for (const input of machine.inputs.values()) {
-        logger.log(`  - ${input.item_name}: ${input.automated_insertion_limit.quantity}`);
+        logger.log(`  - ${itemLabel(input.item_name)}: ${input.automated_insertion_limit.quantity}`);
     }
 }

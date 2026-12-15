@@ -1,3 +1,4 @@
+import { sameItem } from "../../data/item-ref";
 import assert from "../../common/assert";
 import { defaultLogger } from "../../common/logger";
 import type { Config } from "../../config";
@@ -88,7 +89,7 @@ export function verifiedPrimitiveRoundRobinPollingClock(
     assert(canonicalVerificationJson(retained) === canonicalVerificationJson(construction.retained_clocks), "primitive by-product controls changed");
     const target = TargetProductionRate.fromConfig(config.setpoint);
     const output_paths = registry.getAll().filter(Entity.isMachine)
-        .filter(machine => machine.output.item_name === target.machine_production_rate.item).map(machine => outputPathOf(machine, registry));
+        .filter(machine => sameItem(machine.output.item_name, target.machine_production_rate.item)).map(machine => outputPathOf(machine, registry));
     const finals = [...new Set(output_paths.flatMap(path => path.container === null ? path.feeders : path.takers).map(it => it.entity_id.id))];
     assert(canonicalVerificationJson(finals) === canonicalVerificationJson(construction.final_output_inserter_ids), "primitive final-output identities changed");
     const direct_sources = new Map<string, string[]>();

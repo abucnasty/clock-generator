@@ -4,6 +4,7 @@ import { ConfigPaths } from "../../config/config-paths";
 import { parseConfig } from "../../config/loader";
 import { Config, ConfigSchema } from "../../config/schema";
 import { buildTraits, DrillTraits, InserterTraits, LaneTraits, MachineTraits } from "./build-traits";
+import { itemRef, sameItem } from "../../data/item-ref";
 import { energyValue } from "./energy";
 
 type Parts = Partial<Pick<Config, "machines" | "inserters" | "belts" | "chests" | "drills">>;
@@ -11,7 +12,7 @@ type Parts = Partial<Pick<Config, "machines" | "inserters" | "belts" | "chests" 
 /** The traits of a build of these entities, with a target that nothing here reads */
 function traitsOf(parts: Parts) {
     return buildTraits(ConfigSchema.parse({
-        setpoint: { item: parts.machines?.[0]?.recipe ?? "iron-gear-wheel", items_per_second: 1, copies: 1 },
+        setpoint: { item: itemRef("iron-gear-wheel"), items_per_second: 1, copies: 1 },
         machines: [], belts: [], inserters: [], ...parts,
     }) as Config);
 }
@@ -50,7 +51,7 @@ describe("the hand and the timing of an inserter (docs/rules-of-the-game.md, An 
     it.each([[1, 16], [4, 12], [2, 4], [3, 4], [5, 4]])("gives inserter %i the research hand %i, and that many gears a swing", (id, hand) => {
         expect(inserter(id).hand.research).toBe(hand);
         expect(inserter(id).hand.nominal).toBe(hand);
-        expect(inserter(id).hand.by_item).toEqual([{ item: "iron-gear-wheel", hand }]);
+        expect(inserter(id).hand.by_item).toEqual([{ item: { name: "iron-gear-wheel", quality: "normal" }, hand }]);
     });
 
     it("waits for a full hand where its prototype has wait_for_full_hand: the stack inserter, not the bulk, fast or basic ones", () => {
@@ -70,34 +71,34 @@ describe("the hand and the timing of an inserter (docs/rules-of-the-game.md, An 
 describe("the timing floors of an inserter at a belt (mechanics/belts.md B8, B10, B23)", () => {
     const gears = { id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 };
     const inserterOf = (parts: Parts) => traitsOf(parts)["inserter:1"] as InserterTraits;
-    const fromBelt = (lanes: { ingredient: string; stack_size: number; lane_end?: { kind: "infinite" } }[], prototype?: { prototype: string; quality: string }) => inserterOf({
+    const fromBelt = (lanes: Config["belts"][number]["lanes"], prototype?: { prototype: string; quality: string }) => inserterOf({
         machines: [gears],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes }],
         inserters: [{ id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, ...prototype }],
     } as Parts);
     const ontoBelt = (stack_size: number, hand: number) => inserterOf({
         machines: [gears],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size }, { ingredient: "iron-gear-wheel", stack_size }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size }] }],
         inserters: [{ id: 1, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, stack_size: hand }],
     });
 
     // one belt stack a tick: a hand of 16 off stacks of 3 takes 6 ticks, its last stack part used
     it("picks a hand up off a belt one stack a tick, the last stack rounded up", () => {
-        const inserter = fromBelt([{ ingredient: "iron-plate", stack_size: 3, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 3 }]);
+        const inserter = fromBelt([{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 3, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 3 }]);
         expect(inserter.timing.by_item).toEqual([{
-            item: "iron-plate", source_lanes: ["belt:1/lane:1"], sink_lane: null, floor: { pickup: 6, drop: 1, cycle: 6 + 3 + 3 + 1 },
+            item: { name: "iron-plate", quality: "normal" }, source_lanes: ["belt:1/lane:1"], sink_lane: null, floor: { pickup: 6, drop: 1, cycle: 6 + 3 + 3 + 1 },
         }]);
         expect(inserter.throughput.by_item[0].items_per_second_ceiling).toEqual({ numerator: 16 * 60, denominator: 13 });
     });
 
     it("picks it up off the lane of the two that carries the item in larger stacks", () => {
-        const inserter = fromBelt([{ ingredient: "iron-plate", stack_size: 3, lane_end: { kind: "infinite" } }, { ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }]);
+        const inserter = fromBelt([{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 3, lane_end: { kind: "infinite" } }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }]);
         expect(inserter.timing.by_item[0].source_lanes).toEqual(["belt:1/lane:1", "belt:1/lane:2"]);
         expect(inserter.timing.by_item[0].floor.pickup).toBe(4);
     });
 
     it("has no floor off a belt for a kind not calibrated on belts, nor a ceiling", () => {
-        const inserter = fromBelt([{ ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 4 }], { prototype: "fast-inserter", quality: "normal" });
+        const inserter = fromBelt([{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 4 }], { prototype: "fast-inserter", quality: "normal" });
         expect(inserter.timing.by_item[0].floor).toEqual({ pickup: null, drop: 1, cycle: null });
         expect(inserter.throughput.by_item[0].items_per_second_ceiling).toBeNull();
     });
@@ -105,7 +106,7 @@ describe("the timing floors of an inserter at a belt (mechanics/belts.md B8, B10
     // its hand is rounded down to whole belt stacks first: 16 onto stacks of 3 is 15, in 5 drops; 10 onto stacks of 4 is 8, in 2
     it.each([[3, 16, 15, 5], [4, 10, 8, 2]])("drops onto a belt of stack %i, hand %i, %i gears in %i ticks", (stack, nominal, hand, drop) => {
         const inserter = ontoBelt(stack, nominal);
-        expect(inserter.hand.by_item).toEqual([{ item: "iron-gear-wheel", hand }]);
+        expect(inserter.hand.by_item).toEqual([{ item: { name: "iron-gear-wheel", quality: "normal" }, hand }]);
         expect(inserter.timing.by_item[0]).toMatchObject({ sink_lane: "belt:1/lane:1", floor: { pickup: 1, drop, cycle: 1 + 3 + 3 + drop } });
     });
 });
@@ -117,8 +118,8 @@ describe("the output block (rule 1)", () => {
     it("is 146 for the plastic plant at multiplier 73, more than its stack of 100", () => {
         const plant = plastic(61.5);
         expect(plant.input_limits.overload_multiplier).toBe(73);
-        expect(plant.output_block.per_result).toEqual([{ item: "plastic-bar", rule: "overload", ingredients_blocked_at: 146, held_limit: 100, stack: 100 }]);
-        expect(plant.input_limits.limits).toEqual([{ item: "coal", limit: 73, kind: "ingredient" }]);
+        expect(plant.output_block.per_result).toEqual([{ item: { name: "plastic-bar", quality: "normal" }, rule: "overload", ingredients_blocked_at: 146, held_limit: 100, stack: 100 }]);
+        expect(plant.input_limits.limits).toEqual([{ item: { name: "coal", quality: "normal" }, limit: 73, kind: "ingredient" }]);
     });
 
     // output-block.test.ts: 100 at multiplier 50, a full stack, and 102 at 51, never reached
@@ -139,12 +140,12 @@ describe("the automated insertion limits (rule 2, mechanics/machines.md section 
     it("are 15 on the logistic science assembler", async () => {
         const assembler = (await sampleTraits(ConfigPaths.LOGISTIC_SCIENCE_240))["machine:1"] as MachineTraits;
         expect(assembler.input_limits.overload_multiplier).toBe(15);
-        expect(assembler.input_limits.limits.map(limit => [limit.item, limit.limit])).toEqual([["inserter", 15], ["transport-belt", 15]]);
+        expect(assembler.input_limits.limits.map(limit => [limit.item, limit.limit])).toEqual([[itemRef("inserter"), 15], [itemRef("transport-belt"), 15]]);
     });
 
     it("are 32 for the iron of the accumulator plant", async () => {
         const plant = (await sampleTraits(ConfigPaths.ACCUMULATOR_320))["machine:1"] as MachineTraits;
-        expect(plant.input_limits.limits.find(limit => limit.item === "iron-plate")?.limit).toBe(32);
+        expect(plant.input_limits.limits.find(limit => sameItem(limit.item, itemRef("iron-plate")))?.limit).toBe(32);
     });
 });
 
@@ -165,32 +166,32 @@ describe("the energy of a burner (rule 4)", () => {
         const machine = machineOf({ machines: [{
             id: 1, recipe: "bioflux", crafting_speed: 50, productivity: 0, prototype: "biochamber", energy_consumption_bonus: 495,
         }] });
-        expect(machine.input_limits.limits.find(it => it.kind === "fuel")).toEqual({ item: "nutrients", limit: 5, kind: "fuel" });
+        expect(machine.input_limits.limits.find(it => it.kind === "fuel")).toEqual({ item: { name: "nutrients", quality: "normal" }, limit: 5, kind: "fuel" });
     });
 
     // Machine.getInsertableInputs: a fuel that is also an ingredient is one input, which fills the fuel slot along the way
     it("gives a fuel that is also an ingredient one limit, the ingredient's: 210 nutrients, not the slot's 9", async () => {
         const machine = (await sampleTraits(ConfigPaths.AGRICULTURAL_SCIENCE_250))["machine:3"] as MachineTraits;
         expect(machine.input_limits.limits.map(limit => [limit.item, limit.limit, limit.kind])).toEqual([
-            ["pentapod-egg", 7, "ingredient"], ["nutrients", 210, "ingredient"],
+            [itemRef("pentapod-egg"), 7, "ingredient"], [itemRef("nutrients"), 210, "ingredient"],
         ]);
-        expect(machine.energy.fuel).toMatchObject({ item: "nutrients", slot_limit: 9 });
+        expect(machine.energy.fuel).toMatchObject({ item: { name: "nutrients", quality: "normal" }, slot_limit: 9 });
     });
 
     it("reads the biochamber's burner from the data: 500 kW on nutrients of 2 MJ", () => {
         const machine = biochamber(0);
         expect(machine.energy).toMatchObject({ source: "burner", energy_usage_kw: 500, fuel_modelled: true });
-        expect(machine.energy.burner).toEqual({ fuel_categories: ["nutrients"], effectivity: 1, fuel_inventory_size: 1, fuels: [{ item: "nutrients", fuel_value_mj: 2 }] });
+        expect(machine.energy.burner).toEqual({ fuel_categories: ["nutrients"], effectivity: 1, fuel_inventory_size: 1, fuels: [{ item: { name: "nutrients", quality: "normal" }, fuel_value_mj: 2 }] });
         // machine.test.ts: 500 kW burns 0.25 nutrients a second; a craft of 15 s at speed 50 takes 0.3 s
-        expect(machine.energy.fuel).toMatchObject({ item: "nutrients", per_second: 0.25, per_craft: 0.075 });
+        expect(machine.energy.fuel).toMatchObject({ item: { name: "nutrients", quality: "normal" }, per_second: 0.25, per_craft: 0.075 });
     });
 
     it("fuels a stone furnace from its burner: 90 kW, the first fuel of chemical, a slot limit of 5, the fuel an input an inserter fills", () => {
-        const furnace = machineOf({ machines: [{ id: 1, recipe: "stone-brick", crafting_speed: 1, productivity: 0, prototype: "stone-furnace", fuel: "coal" }] });
+        const furnace = machineOf({ machines: [{ id: 1, recipe: "stone-brick", crafting_speed: 1, productivity: 0, prototype: "stone-furnace", fuel: { name: "coal", quality: "normal" } }] });
         expect(furnace.energy).toMatchObject({ source: "burner", energy_usage_kw: 90, fuel_modelled: true });
         expect(furnace.energy.burner?.fuel_categories).toEqual(["chemical"]);
         // 90 kW on 4 MJ coal: 0.0225 a second; a plate's 3.2 s at speed 1 is 0.072 coal
-        expect(furnace.energy.fuel).toMatchObject({ item: "coal", fuel_value_mj: 4, per_second: 0.0225, slot_limit: 5 });
+        expect(furnace.energy.fuel).toMatchObject({ item: { name: "coal", quality: "normal" }, fuel_value_mj: 4, per_second: 0.0225, slot_limit: 5 });
         expect(furnace.energy.fuel!.per_craft).toBeCloseTo(0.0225 * 3.2 * 1 / 1, 10);
         expect(furnace.input_limits.limits.map(limit => limit.kind)).toEqual(["ingredient", "fuel"]);
     });
@@ -203,7 +204,7 @@ describe("the energy of a burner (rule 4)", () => {
         expect(steel.energy.fuel!.per_craft).toBeCloseTo(stone.energy.fuel!.per_craft / 2, 10);
         const spawner = machineOf({ machines: [{ id: 1, recipe: "biter-egg", crafting_speed: 1, productivity: 0, prototype: "captive-biter-spawner" }] });
         expect(spawner.energy).toMatchObject({ source: "burner", energy_usage_kw: 100, fuel_modelled: true });
-        expect(spawner.energy.fuel).toMatchObject({ item: "bioflux", fuel_value_mj: 6, slot_limit: 5 });
+        expect(spawner.energy.fuel).toMatchObject({ item: { name: "bioflux", quality: "normal" }, fuel_value_mj: 6, slot_limit: 5 });
         const electric = machineOf({ machines: [{ id: 1, recipe: "stone-brick", crafting_speed: 2, productivity: 0, prototype: "electric-furnace" }] });
         expect(electric.energy).toMatchObject({ fuel_modelled: false, fuel: null });
     });
@@ -221,7 +222,7 @@ describe("the yield of a craft (rule 18)", () => {
     it("gives a recycler on iron ore 0.25 ore a craft at 4 crafts a tick at speed 7.5", () => {
         const recycler = machineOf({ machines: [{ id: 1, recipe: "iron-ore-recycling", crafting_speed: 7.5, productivity: 0, prototype: "recycler" }] });
         expect(recycler.production.crafts_per_tick).toBe(4);
-        expect(recycler.yield.results).toMatchObject([{ item: "iron-ore", probability: 0.25, expected_per_craft: 0.25, stochastic: true, main: true }]);
+        expect(recycler.yield.results).toMatchObject([{ item: { name: "iron-ore", quality: "normal" }, probability: 0.25, expected_per_craft: 0.25, stochastic: true, main: true }]);
         expect(recycler.recipe_selection.mode).toBe("by-input");
         expect(recycler.placement).toMatchObject({ mechanism: "result-placement", target: null, stops_while_stack_waits: true });
     });
@@ -229,7 +230,7 @@ describe("the yield of a craft (rule 18)", () => {
     // machine.test.ts: 1 of the 2 eggs a craft is ignored by productivity
     it("multiplies 1 of the 2 pentapod eggs by productivity", () => {
         const egg = machineOf({ machines: [{ id: 1, recipe: "pentapod-egg", crafting_speed: 64.5, productivity: 150, prototype: "biochamber", energy_consumption_bonus: 1020 }] });
-        expect(egg.yield.results[0]).toMatchObject({ item: "pentapod-egg", amount: 2, ignored_by_productivity: 1, expected_per_craft: 1 + 1 * 2.5 });
+        expect(egg.yield.results[0]).toMatchObject({ item: { name: "pentapod-egg", quality: "normal" }, amount: 2, ignored_by_productivity: 1, expected_per_craft: 1 + 1 * 2.5 });
         // simulation/archetypes/crafting-machine.test.ts: recorded at 9 nutrients in its fuel slot
         expect(egg.energy.fuel?.slot_limit).toBe(9);
     });
@@ -240,22 +241,22 @@ describe("the placement of a drill into a machine (rule 3)", () => {
     it.each([["rail", 3, 114], ["landfill", 150, 214]])("fills an assembler on %s (limit %i) to %i", (recipe, limit, stop) => {
         const traits = traitsOf({
             machines: [{ id: 1, recipe: recipe as string, crafting_speed: 0.5, productivity: 0 }],
-            drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: "stone", speed_bonus: 5, productivity: 440, target: { type: "machine", id: 1 } }] },
+            drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: { name: "stone", quality: "normal" }, speed_bonus: 5, productivity: 440, target: { type: "machine", id: 1 } }] },
         } as Parts);
-        expect((traits["machine:1"] as MachineTraits).input_limits.limits.find(it => it.item === "stone")?.limit).toBe(limit);
+        expect((traits["machine:1"] as MachineTraits).input_limits.limits.find(it => sameItem(it.item, itemRef("stone")))?.limit).toBe(limit);
         expect((traits["drill:1"] as DrillTraits).placement).toMatchObject({
             mechanism: "mining-drop", target: "machine:1", phase: "before-mining",
-            per_result: [{ item: "stone", lands_in: "ingredients", into_machine_stop: stop }],
+            per_result: [{ item: { name: "stone", quality: "normal" }, lands_in: "ingredients", into_machine_stop: stop }],
         });
     });
 });
 
 describe("the lanes of a belt", () => {
     it("carry 120 items a second on a turbo lane of stack 4, at the belt's speed in the data", () => {
-        const traits = traitsOf({ belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4 }, { ingredient: "", stack_size: 4 }] }] });
+        const traits = traitsOf({ belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }] });
         const lane = (traits["belt:1/lane:1"] as LaneTraits).lane;
         expect([lane.tiles_per_tick, lane.belt_speed, lane.items_per_second_ceiling]).toEqual([0.125, 60, { numerator: 120, denominator: 1 }]);
         // an empty lane carries no item, at its own stack
-        expect((traits["belt:1/lane:2"] as LaneTraits).lane).toMatchObject({ listed: true, item: "", stack: 4, items_per_second_ceiling: { numerator: 120, denominator: 1 } });
+        expect((traits["belt:1/lane:2"] as LaneTraits).lane).toMatchObject({ listed: true, item: null, stack: 4, items_per_second_ceiling: { numerator: 120, denominator: 1 } });
     });
 });

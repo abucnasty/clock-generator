@@ -28,7 +28,7 @@ pub(crate) fn check(config: &Config) -> Result<(), String> {
         if drill.kind != "big-mining-drill" {
             return Err(format!("drill:{} type: {} cannot feed a belt. Use big-mining-drill.", drill.id, drill.kind));
         }
-        if drill.mined_item_name != "stone" {
+        if drill.mined_item_name.name != "stone" {
             return Err(refuse("mined_item_name", "a drill that feeds a belt must mine stone"));
         }
         if drill.speed_bonus != 0.0 {
@@ -41,7 +41,7 @@ pub(crate) fn check(config: &Config) -> Result<(), String> {
         if drill.direction.as_ref().and_then(Value::as_f64) != Some(0.0) {
             return Err(refuse("direction", "a drill that feeds a belt must face north (0)"));
         }
-        if config.setpoint.get("copies").is_some_and(|value| value.as_f64() != Some(1.0)) {
+        if config.setpoint.copies.is_some_and(|copies| copies != 1.0) {
             return Err(refuse("setpoint.copies", "a drill that feeds a belt requires one copy"));
         }
         if drill.overrides.as_ref().is_some_and(|overrides| {
@@ -79,7 +79,7 @@ pub(crate) fn check(config: &Config) -> Result<(), String> {
         let [left, right] = belt.lanes.as_slice() else {
             return Err(refuse("belt.lanes", "the drill needs two belt lanes"));
         };
-        if !left.ingredient.is_empty() || right.ingredient != "stone" {
+        if left.ingredient.is_some() || right.ingredient.as_ref() != Some(&drill.mined_item_name) {
             return Err(refuse("belt.lanes.ingredient", "the left lane is empty and the right lane carries stone"));
         }
         if right.stack_size != 4.0 {

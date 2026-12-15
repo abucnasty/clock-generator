@@ -1,3 +1,4 @@
+import { ItemMap, sameItem, type ItemRef } from "../../data/item-ref";
 import { composedPeriod, exactCycleLcm, periodAtLimit } from "../../config/setpoint-rate";
 /**
  * The composition of a build's group window cycles into its one main window cycle, as today makes it: the cycle's ticks times the
@@ -19,20 +20,20 @@ import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS, type PlannedWindowCycles } fro
  * The items whose hands are left out of a cycle's lcm: the config's (`overrides.ignored_lcm_ingredients`), and the
  * results whose hands their windows carry from one window cycle to the next, which are whole in no window cycle (exhaust.ts)
  */
-export function ignoredLcmItemsOf(config: Config, cycle: OutputCyclePlan): string[] {
+export function ignoredLcmItemsOf(config: Config, cycle: OutputCyclePlan): ItemRef[] {
     const carried = cycle.exhaust === undefined ? [] : carriedItemsOf(cycle.exhaust);
     return [...(config.overrides?.ignored_lcm_ingredients ?? []), ...carried];
 }
 
-/** The key of an edge by its entity and item, as the cycle plan's transfers name them */
-export const transferKeyOf = (entity: string, item: string): string => `${entity}\n${item}`;
+/** Transfer groups indexed by entity and item. */
+export type TransferGroups = ReadonlyMap<string, ItemMap<number>>;
 
 /** What a cycle plan measures: its ticks, each group's cycles, the lcm and the main window cycle */
 export interface CycleMeasure {
     readonly cycle_ticks: Fraction;
     /** The cycles of each group's window cycle, in the order of the groups */
     readonly group_cycles: readonly number[];
-    readonly ignored_items: readonly string[];
+    readonly ignored_items: readonly ItemRef[];
     readonly computed_lcm: number;
     readonly override_lcm: number | null;
     readonly effective_lcm: number;
@@ -42,18 +43,18 @@ export interface CycleMeasure {
 const lcm = (a: number, b: number): number => a / gcdNumberSigned(a, b) * b;
 
 /**
- * The measure of a cycle plan over the groups; `group_of` gives the group (by its index) of an edge by its transfer key
- * (transferKeyOf). A hand of an edge in no group counts in the build's lcm only.
+ * The measure of a cycle plan over the groups; `group_of` gives the group index of each transfer.
+ * An edge in no group contributes only to the build's lcm.
  */
-export function cycleMeasureOf(config: Config, cycle: OutputCyclePlan, groups: readonly GroupShape[], group_of: ReadonlyMap<string, number>): CycleMeasure {
+export function cycleMeasureOf(config: Config, cycle: OutputCyclePlan, groups: readonly GroupShape[], group_of: TransferGroups): CycleMeasure {
     const ignored = ignoredLcmItemsOf(config, cycle);
     const exact = cycle.production_rate.exact_setpoint;
     const computed_lcm = EntityTransferCountMap.lcm(cycle.entity_transfer_map, ignored.length > 0 ? ignored : undefined, exact);
     const group_cycles = groups.map(() => 1);
     cycle.entity_transfer_map.forEach((transfer, entity_id) => {
         for (const item of transfer.item_transfers) {
-            if (ignored.includes(item.item_name)) continue;
-            const group = group_of.get(transferKeyOf(entity_id.id, item.item_name));
+            if (ignored.some(ingredient => sameItem(ingredient, item.item_name))) continue;
+            const group = group_of.get(entity_id.id)?.get(item.item_name);
             if (group !== undefined) group_cycles[group] = exact ? exactCycleLcm(group_cycles[group], item.transfer_count.getDenominator, exact)
                 : lcm(group_cycles[group], item.transfer_count.getDenominator);
         }

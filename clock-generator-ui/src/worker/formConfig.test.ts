@@ -1,7 +1,7 @@
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { COPIES_DECIMAL_ERROR } from 'clock-generator/light';
+import { COPIES_DECIMAL_ERROR, itemRef as fixtureItem } from 'clock-generator/light';
 import { copiesProblem } from '../utils/copiesProblem';
 import { readConfigFile, readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
 import { ConfigSchema, FactorioDataService } from 'clock-generator/browser';
@@ -29,8 +29,8 @@ const exportAndImport = (form: ConfigFormData) => parseFormConfig(ConfigSchema, 
 
 describe('parseFormConfig', () => {
     it('preserves imported geometry, fuel and explicit overrides, refuses unsupported geometry edits, and keeps mixed-drop drafts recoverable', () => {
-        let form = edits.updateSetpoint(createDefaultConfig(), 'item', 'rocket-fuel');
-        form.machines[0] = { ...form.machines[0], recipe: 'rocket-fuel-from-jelly', prototype: 'biochamber', fuel: 'nutrients' };
+        let form = edits.updateSetpoint(createDefaultConfig(), 'item', fixtureItem('rocket-fuel'));
+        form.machines[0] = { ...form.machines[0], recipe: 'rocket-fuel-from-jelly', prototype: 'biochamber', fuel: { name: "nutrients", quality: "normal" } };
         form = edits.addBelt(form);
         form = edits.addBelt(form);
         form = edits.addInserter(form);
@@ -49,7 +49,7 @@ describe('parseFormConfig', () => {
         const edited = edits.updateSetpoint(edits.updateInserter(form, 0, { stack_size: 12 }), 'items_per_second', 2);
         const reopened = configToFormData(exportAndImport(edited).data!);
         expect(reopened.inserters.map(ins => ins.sink)).toEqual(form.inserters.map(ins => ins.sink));
-        expect(reopened.machines[0].fuel).toBe('nutrients');
+        expect(reopened.machines[0].fuel).toEqual({ name: "nutrients", quality: "normal" });
         expect(reopened.overrides).toEqual(original.overrides);
         expect(readSavedConfig(serializeConfig(reopened))!.inserters.map(ins => ins.sink)).toEqual(form.inserters.map(ins => ins.sink));
         // An accepted paste/new route can create an incomplete geometry set. It must remain a draft on reload,
@@ -82,7 +82,7 @@ describe('parseFormConfig', () => {
     });
 
     it('gives the checked config when nothing is wrong with it', () => {
-        const form = edits.updateSetpoint(createDefaultConfig(), 'item', 'iron-gear-wheel');
+        const form = edits.updateSetpoint(createDefaultConfig(), 'item', fixtureItem('iron-gear-wheel'));
         const result = exportAndImport(form);
         expect(result.success).toBe(true);
         expect(result.data).toEqual(ConfigSchema.parse(formDataToConfig(form)));
@@ -121,7 +121,7 @@ describe('fractional Copies and metadata draft round trips', () => {
     it('retains fractional Copies without resetting the editable build', () => {
         const cases = [0.0625, 0.0001, 1 / 3];
         for (const copies of cases) {
-            const form = edits.updateSetpoint(createDefaultConfig(), 'copies', copies);
+            const form = edits.updateSetpoint(edits.updateSetpoint(createDefaultConfig(), 'item', fixtureItem('iron-gear-wheel')), 'copies', copies);
             form.inserters = [inserter(1, { prototype: 'bulk-inserter', quality: 'normal', sink: { type: 'belt', id: 1 } })];
             const saved = readSavedConfig(serializeConfig(form))!;
             expect(saved.setpoint.copies, String(copies)).toBe(copies);
@@ -145,15 +145,16 @@ describe('fractional Copies and metadata draft round trips', () => {
         ['the Copies message at another path', ['machines'], COPIES_DECIMAL_ERROR],
     ])('does not allow %s', (_, path, message) => {
         const schema = ConfigSchema.superRefine((_value, ctx) => ctx.addIssue({ code: z.ZodIssueCode.custom, path, message }));
-        expect(parseFormConfig(schema, formDataToConfig(createDefaultConfig())).success).toBe(false);
+        const form = edits.updateSetpoint(createDefaultConfig(), 'item', fixtureItem('iron-gear-wheel'));
+        expect(parseFormConfig(schema, formDataToConfig(form)).success).toBe(false);
     });
 });
 
 describe('parseFormConfig, for a setpoint the engine does not count yet', () => {
     // the refusal reads the game data, which the worker loads
     beforeAll(() => { FactorioDataService.initialize(JSON.parse(factorioData)); });
-    const jellyForm = (item: string) => ({ ...formDataToConfig(createDefaultConfig()), setpoint: { item, items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: 'jellynut-processing', productivity: 0, crafting_speed: 1 }] });
+    const jellyForm = (item: string) => ({ ...formDataToConfig(createDefaultConfig()), setpoint: { item: fixtureItem(item), items_per_second: 1, copies: 1 },
+        machines: [{ id: 1, recipe: item === 'sulfuric-acid' ? item : 'jellynut-processing', productivity: 0, crafting_speed: 1 }] });
 
     it('accepts the refusal of the setpoint\'s item, which the form shows and Check refuses, and keeps what it holds', () => {
         for (const item of ['jellynut-seed', 'sulfuric-acid']) {
@@ -162,7 +163,7 @@ describe('parseFormConfig, for a setpoint the engine does not count yet', () => 
             expect(strict.success).toBe(false);
             const parsed = parseFormConfig(ConfigSchema, form);
             expect(parsed.success).toBe(true);
-            expect(parsed.data).toBe(form);
+            expect(parsed.data).toEqual(form);
         }
     });
 
@@ -173,7 +174,7 @@ describe('parseFormConfig, for a setpoint the engine does not count yet', () => 
 });
 
 it('keeps a valid pair through an editable precision failure and rejects a malformed pair beside it', () => {
-    const config = formDataToConfig(createDefaultConfig());
+    const config = formDataToConfig(edits.updateSetpoint(createDefaultConfig(), 'item', fixtureItem('iron-gear-wheel')));
     const rate = { denominator: 100_000_000_000_000, numerator: 1 };
     const build = { ...config, setpoint: { ...config.setpoint, copies: 2, items_per_second: rate } };
     expect(ConfigSchema.safeParse(build).success).toBe(false);

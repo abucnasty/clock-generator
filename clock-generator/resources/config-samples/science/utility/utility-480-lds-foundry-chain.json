@@ -1,7 +1,7 @@
 {
- "format": 1,
+ "format": 2,
  "setpoint": {
-  "item": "utility-science-pack",
+  "item": { "name": "utility-science-pack", "quality": "normal" },
   "items_per_second": 480,
   "copies": 3.5,
   "copy_offset": {
@@ -115,8 +115,8 @@
    },
    "stack_size": 16,
    "filters": [
-    "processing-unit",
-    "flying-robot-frame"
+    { "name": "processing-unit", "quality": "normal" },
+    { "name": "flying-robot-frame", "quality": "normal" }
    ]
   },
   {
@@ -132,8 +132,8 @@
    },
    "stack_size": 16,
    "filters": [
-    "processing-unit",
-    "flying-robot-frame"
+    { "name": "processing-unit", "quality": "normal" },
+    { "name": "flying-robot-frame", "quality": "normal" }
    ]
   },
   {
@@ -151,7 +151,7 @@
    },
    "stack_size": 16,
    "filters": [
-    "utility-science-pack"
+    { "name": "utility-science-pack", "quality": "normal" }
    ]
   },
   {
@@ -169,7 +169,7 @@
    },
    "stack_size": 16,
    "filters": [
-    "utility-science-pack"
+    { "name": "utility-science-pack", "quality": "normal" }
    ]
   },
   {
@@ -184,7 +184,7 @@
    },
    "stack_size": 16,
    "filters": [
-    "low-density-structure"
+    { "name": "low-density-structure", "quality": "normal" }
    ]
   },
   {
@@ -199,7 +199,7 @@
    },
    "stack_size": 16,
    "filters": [
-    "low-density-structure"
+    { "name": "low-density-structure", "quality": "normal" }
    ]
   },
   {
@@ -214,7 +214,7 @@
    },
    "stack_size": 16,
    "filters": [
-    "low-density-structure"
+    { "name": "low-density-structure", "quality": "normal" }
    ]
   },
   {
@@ -229,7 +229,7 @@
    },
    "stack_size": 16,
    "filters": [
-    "low-density-structure"
+    { "name": "low-density-structure", "quality": "normal" }
    ]
   },
   {
@@ -247,7 +247,7 @@
    },
    "stack_size": 16,
    "filters": [
-    "utility-science-pack"
+    { "name": "utility-science-pack", "quality": "normal" }
    ]
   },
   {
@@ -262,7 +262,7 @@
    },
    "stack_size": 15,
    "filters": [
-    "plastic-bar"
+    { "name": "plastic-bar", "quality": "normal" }
    ]
   },
   {
@@ -277,7 +277,7 @@
    },
    "stack_size": 16,
    "filters": [
-    "coal"
+    { "name": "coal", "quality": "normal" }
    ]
   },
   {
@@ -292,7 +292,7 @@
    },
    "stack_size": 15,
    "filters": [
-    "plastic-bar"
+    { "name": "plastic-bar", "quality": "normal" }
    ]
   },
   {
@@ -310,7 +310,7 @@
    },
    "stack_size": 16,
    "filters": [
-    "utility-science-pack"
+    { "name": "utility-science-pack", "quality": "normal" }
    ]
   },
   {
@@ -325,8 +325,8 @@
    },
    "stack_size": 16,
    "filters": [
-    "processing-unit",
-    "flying-robot-frame"
+    { "name": "processing-unit", "quality": "normal" },
+    { "name": "flying-robot-frame", "quality": "normal" }
    ]
   },
   {
@@ -342,8 +342,8 @@
    },
    "stack_size": 16,
    "filters": [
-    "processing-unit",
-    "flying-robot-frame"
+    { "name": "processing-unit", "quality": "normal" },
+    { "name": "flying-robot-frame", "quality": "normal" }
    ]
   },
   {
@@ -358,8 +358,8 @@
    },
    "stack_size": 16,
    "filters": [
-    "processing-unit",
-    "flying-robot-frame"
+    { "name": "processing-unit", "quality": "normal" },
+    { "name": "flying-robot-frame", "quality": "normal" }
    ]
   },
   {
@@ -375,8 +375,8 @@
    },
    "stack_size": 16,
    "filters": [
-    "processing-unit",
-    "flying-robot-frame"
+    { "name": "processing-unit", "quality": "normal" },
+    { "name": "flying-robot-frame", "quality": "normal" }
    ]
   },
   {
@@ -394,7 +394,7 @@
    },
    "stack_size": 16,
    "filters": [
-    "utility-science-pack"
+    { "name": "utility-science-pack", "quality": "normal" }
    ]
   },
   {
@@ -409,7 +409,7 @@
    },
    "stack_size": 15,
    "filters": [
-    "plastic-bar"
+    { "name": "plastic-bar", "quality": "normal" }
    ]
   },
   {
@@ -424,7 +424,7 @@
    },
    "stack_size": 15,
    "filters": [
-    "plastic-bar"
+    { "name": "plastic-bar", "quality": "normal" }
    ]
   },
   {
@@ -442,7 +442,7 @@
    },
    "stack_size": 16,
    "filters": [
-    "utility-science-pack"
+    { "name": "utility-science-pack", "quality": "normal" }
    ]
   },
   {
@@ -457,7 +457,7 @@
    },
    "stack_size": 16,
    "filters": [
-    "low-density-structure"
+    { "name": "low-density-structure", "quality": "normal" }
    ]
   },
   {
@@ -472,7 +472,7 @@
    },
    "stack_size": 16,
    "filters": [
-    "low-density-structure"
+    { "name": "low-density-structure", "quality": "normal" }
    ]
   },
   {
@@ -490,7 +490,7 @@
    },
    "stack_size": 16,
    "filters": [
-    "utility-science-pack"
+    { "name": "utility-science-pack", "quality": "normal" }
    ]
   },
   {
@@ -505,7 +505,7 @@
    },
    "stack_size": 16,
    "filters": [
-    "low-density-structure"
+    { "name": "low-density-structure", "quality": "normal" }
    ]
   },
   {
@@ -520,7 +520,7 @@
    },
    "stack_size": 16,
    "filters": [
-    "low-density-structure"
+    { "name": "low-density-structure", "quality": "normal" }
    ]
   },
   {
@@ -538,7 +538,7 @@
    },
    "stack_size": 16,
    "filters": [
-    "utility-science-pack"
+    { "name": "utility-science-pack", "quality": "normal" }
    ]
   },
   {
@@ -553,8 +553,8 @@
    },
    "stack_size": 16,
    "filters": [
-    "processing-unit",
-    "flying-robot-frame"
+    { "name": "processing-unit", "quality": "normal" },
+    { "name": "flying-robot-frame", "quality": "normal" }
    ]
   },
   {
@@ -570,8 +570,8 @@
    },
    "stack_size": 16,
    "filters": [
-    "processing-unit",
-    "flying-robot-frame"
+    { "name": "processing-unit", "quality": "normal" },
+    { "name": "flying-robot-frame", "quality": "normal" }
    ]
   }
  ],
@@ -582,14 +582,14 @@
    "flow_direction": 4,
    "lanes": [
     {
-     "ingredient": "processing-unit",
+     "ingredient": { "name": "processing-unit", "quality": "normal" },
      "stack_size": 4,
      "lane_end": {
       "kind": "dead_end"
      }
     },
     {
-     "ingredient": "flying-robot-frame",
+     "ingredient": { "name": "flying-robot-frame", "quality": "normal" },
      "stack_size": 4,
      "lane_end": {
       "kind": "dead_end"
@@ -603,14 +603,14 @@
    "flow_direction": 4,
    "lanes": [
     {
-     "ingredient": "flying-robot-frame",
+     "ingredient": { "name": "flying-robot-frame", "quality": "normal" },
      "stack_size": 4,
      "lane_end": {
       "kind": "dead_end"
      }
     },
     {
-     "ingredient": "processing-unit",
+     "ingredient": { "name": "processing-unit", "quality": "normal" },
      "stack_size": 4,
      "lane_end": {
       "kind": "dead_end"
@@ -623,11 +623,11 @@
    "type": "turbo-transport-belt",
    "lanes": [
     {
-     "ingredient": "utility-science-pack",
+     "ingredient": { "name": "utility-science-pack", "quality": "normal" },
      "stack_size": 4
     },
     {
-     "ingredient": "",
+     "ingredient": null,
      "stack_size": 4
     }
    ]
@@ -637,11 +637,11 @@
    "type": "turbo-transport-belt",
    "lanes": [
     {
-     "ingredient": "utility-science-pack",
+     "ingredient": { "name": "utility-science-pack", "quality": "normal" },
      "stack_size": 4
     },
     {
-     "ingredient": "",
+     "ingredient": null,
      "stack_size": 4
     }
    ]
@@ -652,14 +652,14 @@
    "flow_direction": 4,
    "lanes": [
     {
-     "ingredient": "coal",
+     "ingredient": { "name": "coal", "quality": "normal" },
      "stack_size": 4,
      "lane_end": {
       "kind": "dead_end"
      }
     },
     {
-     "ingredient": "coal",
+     "ingredient": { "name": "coal", "quality": "normal" },
      "stack_size": 4,
      "lane_end": {
       "kind": "dead_end"

@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "automation-science-pack",
+    "item": { "name": "automation-science-pack", "quality": "normal" },
     "items_per_second": 240,
     "copies": 9,
     "copy_offset": {
@@ -32,8 +32,8 @@
       },
       "stack_size": 16,
       "filters": [
-        "copper-plate",
-        "iron-gear-wheel"
+        { "name": "copper-plate", "quality": "normal" },
+        { "name": "iron-gear-wheel", "quality": "normal" }
       ],
       "overrides": {},
       "position": { "x": -36.5, "y": -1.5 },
@@ -50,7 +50,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "automation-science-pack"
+        { "name": "automation-science-pack", "quality": "normal" }
       ],
       "position": { "x": -37.5, "y": 2.5 },
       "direction": 0
@@ -120,7 +120,7 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "iron-gear-wheel",
+          "ingredient": { "name": "iron-gear-wheel", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -129,7 +129,7 @@
           "underground_entrances": [-7, 1, 10, 19, 28, 37, 46, 55, 64]
         },
         {
-          "ingredient": "copper-plate",
+          "ingredient": { "name": "copper-plate", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
@@ -144,11 +144,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "automation-science-pack",
+          "ingredient": { "name": "automation-science-pack", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "automation-science-pack",
+          "ingredient": { "name": "automation-science-pack", "quality": "normal" },
           "stack_size": 4
         }
       ]
@@ -158,13 +158,13 @@
     {
       "type": "infinity-chest",
       "id": 1,
-      "item_filter": [{ "item_name": "copper-plate", "request_count": 100 }],
+      "item_filter": [{ "item_name": { "name": "copper-plate", "quality": "normal" }, "request_count": 100 }],
       "position": { "x": -47.5, "y": -4.5 }
     },
     {
       "type": "infinity-chest",
       "id": 2,
-      "item_filter": [{ "item_name": "iron-gear-wheel", "request_count": 100 }],
+      "item_filter": [{ "item_name": { "name": "iron-gear-wheel", "quality": "normal" }, "request_count": 100 }],
       "position": { "x": -47.5, "y": -0.5 }
     }
   ],

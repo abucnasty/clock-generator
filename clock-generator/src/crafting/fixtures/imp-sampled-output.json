@@ -8,7 +8,7 @@
   },
   "config": {
     "setpoint": {
-      "item": "chemical-science-pack",
+      "item": { "name": "chemical-science-pack", "quality": "normal" },
       "items_per_second": 10,
       "copies": 1
     },
@@ -97,7 +97,7 @@
         },
         "stack_size": 16,
         "filters": [
-          "iron-gear-wheel"
+          { "name": "iron-gear-wheel", "quality": "normal" }
         ]
       },
       {
@@ -112,7 +112,7 @@
         },
         "stack_size": 16,
         "filters": [
-          "steel-plate"
+          { "name": "steel-plate", "quality": "normal" }
         ]
       },
       {
@@ -127,7 +127,7 @@
         },
         "stack_size": 16,
         "filters": [
-          "pipe"
+          { "name": "pipe", "quality": "normal" }
         ]
       },
       {
@@ -142,7 +142,7 @@
         },
         "stack_size": 16,
         "filters": [
-          "engine-unit"
+          { "name": "engine-unit", "quality": "normal" }
         ]
       },
       {
@@ -157,7 +157,7 @@
         },
         "stack_size": 16,
         "filters": [
-          "sulfur"
+          { "name": "sulfur", "quality": "normal" }
         ]
       },
       {
@@ -175,7 +175,7 @@
         },
         "stack_size": 16,
         "filters": [
-          "chemical-science-pack"
+          { "name": "chemical-science-pack", "quality": "normal" }
         ]
       },
       {
@@ -190,7 +190,7 @@
         },
         "stack_size": 16,
         "filters": [
-          "advanced-circuit"
+          { "name": "advanced-circuit", "quality": "normal" }
         ]
       },
       {
@@ -205,7 +205,7 @@
         },
         "stack_size": 16,
         "filters": [
-          "copper-cable"
+          { "name": "copper-cable", "quality": "normal" }
         ]
       },
       {
@@ -220,7 +220,7 @@
         },
         "stack_size": 16,
         "filters": [
-          "electronic-circuit"
+          { "name": "electronic-circuit", "quality": "normal" }
         ]
       },
       {
@@ -235,7 +235,7 @@
         },
         "stack_size": 16,
         "filters": [
-          "plastic-bar"
+          { "name": "plastic-bar", "quality": "normal" }
         ]
       },
       {
@@ -250,7 +250,7 @@
         },
         "stack_size": 16,
         "filters": [
-          "copper-cable"
+          { "name": "copper-cable", "quality": "normal" }
         ]
       },
       {
@@ -265,7 +265,7 @@
         },
         "stack_size": 16,
         "filters": [
-          "iron-plate"
+          { "name": "iron-plate", "quality": "normal" }
         ]
       },
       {
@@ -280,7 +280,7 @@
         },
         "stack_size": 16,
         "filters": [
-          "coal"
+          { "name": "coal", "quality": "normal" }
         ]
       }
     ],
@@ -290,11 +290,11 @@
         "type": "turbo-transport-belt",
         "lanes": [
           {
-            "ingredient": "sulfur",
+            "ingredient": { "name": "sulfur", "quality": "normal" },
             "stack_size": 4
           },
           {
-            "ingredient": "",
+            "ingredient": null,
             "stack_size": 4
           }
         ]
@@ -304,11 +304,11 @@
         "type": "turbo-transport-belt",
         "lanes": [
           {
-            "ingredient": "chemical-science-pack",
+            "ingredient": { "name": "chemical-science-pack", "quality": "normal" },
             "stack_size": 4
           },
           {
-            "ingredient": "",
+            "ingredient": null,
             "stack_size": 4
           }
         ]
@@ -318,11 +318,11 @@
         "type": "turbo-transport-belt",
         "lanes": [
           {
-            "ingredient": "coal",
+            "ingredient": { "name": "coal", "quality": "normal" },
             "stack_size": 4
           },
           {
-            "ingredient": "",
+            "ingredient": null,
             "stack_size": 4
           }
         ]

@@ -1,3 +1,4 @@
+import { ItemSet } from "clock-generator/light";
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Box, IconButton, Tooltip, Typography } from '@mui/material';
@@ -161,7 +162,7 @@ function Legend({ unitOutline, partTints = null, layout, regions, belts, combina
                             fontWeight: selectedCombinator === combinator ? 700 : undefined }}>
                         <CombinatorTag letter={combinator.letter} />
                         <FactorioIcon name="decider-combinator" size={16} />
-                        {combinator.items.map(item => <FactorioIcon key={item} name={item} size={16} />)}
+                        {combinator.items.map((item, index) => <FactorioIcon key={index} name={item} size={16} />)}
                         {combinator.summary}
                     </Typography>
                 </Tooltip>
@@ -170,7 +171,7 @@ function Legend({ unitOutline, partTints = null, layout, regions, belts, combina
                 <Typography variant="caption" key={`belt-${belt.id}`} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
                     <Swatch colour={beltColour(belt.id)} />{entityLabel('belt', belt.id)}
                     {/* the items its lanes carry, as pictures; their names are the pictures' own text */}
-                    {[...new Set((belts.find(it => it.id === belt.id)?.lanes ?? []).map(lane => lane.ingredient).filter(item => item !== ''))].map(item => <FactorioIcon key={item} name={item} size={16} titled />)}
+                    {[...new ItemSet((belts.find(it => it.id === belt.id)?.lanes ?? []).map(lane => lane.ingredient).filter(item => item !== null))].map((item, index) => <FactorioIcon key={index} name={item} size={16} titled />)}
                 </Typography>
             ))}
             {!brief && <Typography variant="caption" sx={{ flexBasis: '100%' }}>
@@ -223,8 +224,8 @@ export function LayoutView({ machines, inserters, belts, chests, drills, notCloc
         // a machine is its recipe's picture, a drill its ore's, a chest its type's; the words stay as the name and the hover text
         ...machines.map(machine => [`machine:${machine.id}`, { title: entityLabel('machine', machine.id), id: machine.id, icon: machine.recipe, recipe: true,
             corner: machineIconName(machine), detail: machine.recipe ? recipeLabel(machine.recipe) : undefined }] as const),
-        ...drills.map(drill => [`drill:${drill.id}`, { title: entityLabel('drill', drill.id), id: drill.id, icon: drill.mined_item_name,
-            corner: drill.type, detail: itemLabel(drill.mined_item_name) }] as const),
+        ...drills.map(drill => [`drill:${drill.id}`, { title: entityLabel('drill', drill.id), id: drill.id, icon: drill.mined_item_name ?? undefined,
+            corner: drill.type, detail: drill.mined_item_name === null ? undefined : itemLabel(drill.mined_item_name) }] as const),
         ...chests.map(chest => [`chest:${chest.id}`, { title: chestLabel(chest), id: chest.id, icon: chestTypeIcon(chest.type) }] as const),
     ]), [machines, drills, chests, recipeLabel, itemLabel]);
 

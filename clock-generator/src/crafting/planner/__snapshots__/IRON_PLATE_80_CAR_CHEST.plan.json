@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "IRON_PLATE_80_CAR_CHEST",
   "target": {
-    "item": "iron-plate",
+    "item": {
+      "name": "iron-plate",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 80,
@@ -15,17 +18,17 @@
       "key": "group:1",
       "members": [
         "drill:1",
-        "chest:1#iron-ore",
+        "chest:1#1",
         "machine:1",
         "machine:2",
-        "belt:1/lane:1#iron-plate"
+        "belt:1/lane:1#2"
       ],
       "edges": [
-        "inserter:1/iron-ore",
-        "inserter:2/iron-ore",
-        "inserter:3/iron-plate",
-        "inserter:4/iron-plate",
-        "placement:drill:1/iron-ore"
+        "inserter:1/1",
+        "inserter:2/1",
+        "inserter:3/1",
+        "inserter:4/1",
+        "placement:drill:1/1"
       ],
       "window_cycles": [
         {"swings":6,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":144,"denominator":1},"cycles":1,"window_cycle_ticks":144,"kept":true},

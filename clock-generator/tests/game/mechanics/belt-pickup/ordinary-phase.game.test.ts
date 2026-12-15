@@ -57,11 +57,11 @@ for (const speed of BELT_SPEEDS) {
                         input.source.pickup_length = geometry === "straight-belt" ? 1 : 0.5;
                         input.source.pickup_layout = geometry === "straight-belt" ? "side-straight" : geometry === "underground-entrance" ? "side-entrance" : "side-exit";
                         const wanted = ingredient === "same-item" ? "accumulator" : ingredient;
-                        input.filters = [wanted];
+                        input.filters = [{ name: wanted, quality: "normal" }];
                         let blueprint = fs.readFileSync(path.join(fixture, `${geometry}.scaffold`), "utf8");
                         if (ingredient === "same-item") {
                             blueprint = useAccumulatorsOnBothLanes(blueprint);
-                            config.belts.find(belt => belt.id === input.source.id)!.lanes.forEach(lane => {lane.ingredient = wanted;});
+                            config.belts.find(belt => belt.id === input.source.id)!.lanes.forEach(lane => {lane.ingredient = { name: wanted, quality: "normal" };});
                         }
                         blueprint = ordinaryAtSpeed(blueprint, speed);
                         const gate = 64 + delay;

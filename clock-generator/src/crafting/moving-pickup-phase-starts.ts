@@ -21,7 +21,7 @@ export function* movingPickupPhaseStarts(config: Config): Generator<MovingPickup
         const speed = source.belt_speed / BeltSpeed.TRANSPORT_BELT;
         for (let phase = 0; !phases.has(phase); phase = (phase + speed) % 8) phases.add(phase);
         const orbit = [...phases].sort((a, b) => a - b);
-        const lanes = source.lanes.map(lane => inserter.filtered_items.has(lane.ingredient_name) ? orbit : [0]);
+        const lanes = source.lanes.map(lane => lane.ingredient_name !== null && inserter.filtered_items.has(lane.ingredient_name) ? orbit : [0]);
         for (const first of lanes[0] ?? [0]) for (const second of lanes[1] ?? [0]) {
             if (first === 0 && second === 0) continue; // already checked by the ordinary clock start
             yield new Map([[inserter.entity_id.id, [first, second] as const]]);

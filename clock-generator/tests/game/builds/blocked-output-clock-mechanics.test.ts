@@ -138,7 +138,7 @@ describe("the simulator holds the target and recovers when the output is blocked
         expect(report.undisturbed.recovers, "the plain clock makes the expected output every period undisturbed").toBe(true);
         expect(report.undisturbed.recovered_after_bins).toBe(0);
         expect(report.not_tried, "the supply of plates and the gears' belt are the only losses").toEqual([]);
-        expect(report.losses.map(loss => loss.loss)).toEqual([{kind: "supply", item: "iron-plate"}, {kind: "output", item: "iron-gear-wheel"}]);
+        expect(report.losses.map(loss => loss.loss)).toEqual([{kind: "supply", item: { name: "iron-plate", quality: "normal" }}, {kind: "output", item: { name: "iron-gear-wheel", quality: "normal" }}]);
         expect(report.survives, `survives ${report.broken_by.join(", ")}`).toBe(true);
         // the game judges its recovery from the 6th window cycle after the release (docs/simulator.md: the simulator is back
         // within 1 to 6 window cycles of it, the game within 0 to 5)

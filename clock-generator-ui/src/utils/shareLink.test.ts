@@ -1,5 +1,6 @@
+import type { ItemRef } from 'clock-generator/light';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConfigSchema, type Config } from 'clock-generator/browser';
+import { ConfigSchema, configFormatMessage, configFormatProblem, type Config } from 'clock-generator/browser';
 import { readConfigFile, readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
 import { parseFormConfig } from '../worker/formConfig';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
@@ -19,21 +20,21 @@ import {
 const BASE = 'https://clock-generator.example/';
 
 const smallBuild = (): Config => ({
-    setpoint: { item: 'iron-gear-wheel', items_per_second: 2.5, copies: 1 },
+    setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 2.5, copies: 1 },
     machines: [{ id: 1, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed: 1.25 }],
     inserters: [{ source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 16 }],
     belts: [],
-    chests: [{ type: 'buffer-chest', id: 1, storage_size: 2, item_filter: 'iron-gear-wheel' }],
+    chests: [{ type: 'buffer-chest', id: 1, storage_size: 2, item_filter: { name: "iron-gear-wheel", quality: "normal" } }],
 } as unknown as Config);
 
 const bigBuild = (): Config => ({
-    setpoint: { item: 'electronic-circuit', items_per_second: 30, copies: 4 },
+    setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 30, copies: 4 },
     machines: [
         { id: 1, recipe: 'electronic-circuit', productivity: 0.5, crafting_speed: 2.5 },
         { id: 2, recipe: 'copper-cable', productivity: 0, crafting_speed: 2.5 },
     ],
     drills: {
-        configs: [{ id: 1, type: 'electric-mining-drill', mined_item_name: 'iron-ore', speed_bonus: 0.5, productivity: 120, target: { type: 'machine', id: 2 } }],
+        configs: [{ id: 1, type: 'electric-mining-drill', mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 0.5, productivity: 120, target: { type: 'machine', id: 2 } }],
     },
     inserters: [
         {
@@ -50,12 +51,12 @@ const bigBuild = (): Config => ({
         },
         { source: { type: 'machine', id: 2 }, sink: { type: 'machine', id: 1 }, stack_size: 12, overrides: { enable_control: { mode: 'CLOCKED', ranges: [{ start: 10, end: 90 }], window_cycle_ticks: 600 } } },
     ],
-    belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] }],
+    belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
     chests: [
-        { type: 'buffer-chest', id: 1, storage_size: 2, item_filter: 'electronic-circuit' },
-        { type: 'infinity-chest', id: 2, item_filter: [{ item_name: 'copper-plate', request_count: 100 }] },
+        { type: 'buffer-chest', id: 1, storage_size: 2, item_filter: { name: "electronic-circuit", quality: "normal" } },
+        { type: 'infinity-chest', id: 2, item_filter: [{ item_name: { name: "copper-plate", quality: "normal" }, request_count: 100 }] },
     ],
-    overrides: { lcm: 4, ignored_lcm_ingredients: ['copper-cable'] },
+    overrides: { lcm: 4, ignored_lcm_ingredients: [{ name: "copper-cable", quality: "normal" }] },
 } as unknown as Config);
 
 /** A build of `inserters` inserters, each with its own numbers, so it compresses as a real one does */
@@ -103,7 +104,7 @@ describe('share links: round trips', () => {
         expect(link.startsWith(`${BASE}#build=1.`)).toBe(true);
         // the link carries the format, first
         const decoded = await decodeShareLink(partsOf(link));
-        expect(decoded).toEqual({ kind: 'build', name, config: { format: 1, ...config } });
+        expect(decoded).toEqual({ kind: 'build', name, config: { format: 2, ...config } });
         expect(Object.keys((decoded as { config: object }).config)[0]).toBe('format');
     });
 
@@ -191,14 +192,50 @@ describe('share links: older browsers', () => {
 
 describe('sharedBuildSummary', () => {
     it('says the target and what the build holds, leaving out what it has none of', () => {
-        const label = (id: string) => (id === 'iron-gear-wheel' ? 'Iron gear wheel' : id);
+        const label = (item: ItemRef) => item.name === 'iron-gear-wheel' ? 'Iron gear wheel' : item.name;
         expect(sharedBuildSummary(smallBuild(), label)).toBe('Iron gear wheel at 2.5/s · 1 copy · 1 machine, 1 inserter, 1 chest');
-        expect(sharedBuildSummary(bigBuild(), (id) => id)).toBe('Electronic circuit at 30/s · 4 copies · 2 machines, 1 drill, 2 inserters, 1 belt, 2 chests');
+        expect(sharedBuildSummary(bigBuild(), item => item.name)).toBe('Electronic circuit at 30/s · 4 copies · 2 machines, 1 drill, 2 inserters, 1 belt, 2 chests');
         expect(sharedBuildSummary(smallBuild(), label, { withItem: false })).toBe('2.5/s · 1 copy · 1 machine, 1 inserter, 1 chest');
     });
 });
 
 describe('shared builds through the real file and worker boundary', () => {
+    it('refuses a format 1 build stored in a share link', async () => {
+        const config = { ...smallBuild(), format: 1 };
+        const data = await deflatedBase64Url(JSON.stringify({ name: 'Old build', config }));
+        const decoded = await decodeShareLink({ version: '1', data });
+        expect(decoded.kind).toBe('build');
+        if (decoded.kind !== 'build') return;
+        const problem = configFormatProblem(readConfigFile(JSON.stringify(decoded.config)));
+        expect(problem).toBe('old');
+        expect(problem && configFormatMessage(problem)).toContain('before 0.34.0');
+    });
+
+    it('opens a format 2 build with its selected quality', async () => {
+        const build = {
+            format: 2, setpoint: { item: { name: 'iron-gear-wheel', quality: 'uncommon' }, copies: 1, items_per_second: 1 },
+            belts: [], machines: [], inserters: [],
+        };
+        const data = await deflatedBase64Url(JSON.stringify({ name: 'Qualified gear', config: build }));
+        const decoded = await decodeShareLink({ version: '1', data });
+        expect(decoded.kind).toBe('build');
+        if (decoded.kind !== 'build') return;
+        const config = readConfigFile(JSON.stringify(decoded.config));
+        expect(configFormatProblem(config)).toBeNull();
+        expect(ConfigSchema.parse(config).setpoint.item).toEqual(build.setpoint.item);
+    });
+
+    it('restores a draft with an unset item and refuses it at generation validation', () => {
+        const config = {
+            setpoint: { item: null, copies: 1, items_per_second: 1 },
+            belts: [], machines: [], inserters: [],
+        };
+        const parsed = parseFormConfig(ConfigSchema, config);
+        expect(parsed.success).toBe(true);
+        expect(parsed.data?.setpoint.item).toBeNull();
+        expect(ConfigSchema.safeParse(config).success).toBe(false);
+    });
+
     it.each([0.0625, 0.0001, 1 / 3])('preserves Copies %s and inserter metadata', async copies => {
         const config = smallBuild();
         config.setpoint.copies = copies;
@@ -226,12 +263,12 @@ describe('shared builds through the real file and worker boundary', () => {
 
     it('keeps the lane facts and the way a belt moves when the build is opened, edited elsewhere, saved and shared again', async () => {
         const lanes = [
-            { ingredient: 'iron-plate', stack_size: 4, supply_rate: 120.7, lane_end: { kind: 'dead_end' }, sharing: 'per_copy' },
-            { ingredient: 'copper-plate', stack_size: 4, lane_end: { kind: 'infinite' } },
+            { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, supply_rate: 120.7, lane_end: { kind: 'dead_end' }, sharing: 'per_copy' },
+            { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: 'infinite' } },
         ];
         // what leaves the end of an export lane is its consumption: it states no lane end beside it
-        const exportLane = { ingredient: 'iron-plate', stack_size: 4, consumption_per_second: 5, sharing: 'shared' };
-        const secondLane = { ingredient: 'iron-plate', stack_size: 4, sharing: 'shared' };
+        const exportLane = { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, consumption_per_second: 5, sharing: 'shared' };
+        const secondLane = { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, sharing: 'shared' };
         const build = smallBuild();
         const config = { ...build, inserters: [{ source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 16 }, ...build.inserters],
             belts: [
@@ -307,5 +344,5 @@ it('shares a reduced pair and opens it through the editable config reader', asyn
     if (decoded.kind !== 'build') throw new Error('expected a shared build');
     const opened = parseFormConfig(ConfigSchema, decoded.config);
     expect(JSON.stringify(opened.data?.setpoint.items_per_second)).toBe('{"numerator":16,"denominator":7}');
-    expect(sharedBuildSummary(opened.data!, id => id)).toContain('16/7');
+    expect(sharedBuildSummary(opened.data!, item => item.name)).toContain('16/7');
 });

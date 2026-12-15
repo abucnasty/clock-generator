@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "agricultural-science-pack",
+    "item": { "name": "agricultural-science-pack", "quality": "normal" },
     "items_per_second": 50,
     "copies": 1
   },
@@ -202,12 +202,12 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "bioflux",
+          "ingredient": { "name": "bioflux", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         },
         {
-          "ingredient": "nutrients",
+          "ingredient": { "name": "nutrients", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         }
@@ -218,12 +218,12 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "bioflux",
+          "ingredient": { "name": "bioflux", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         },
         {
-          "ingredient": "nutrients",
+          "ingredient": { "name": "nutrients", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {"kind": "infinite"}
         }
@@ -236,7 +236,7 @@
       "id": 1,
       "item_filter": [
         {
-          "item_name": "agricultural-science-pack",
+          "item_name": { "name": "agricultural-science-pack", "quality": "normal" },
           "request_count": 1
         }
       ]

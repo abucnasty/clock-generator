@@ -1,7 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "setpoint": {
-    "item": "rocket-fuel",
+    "item": { "name": "rocket-fuel", "quality": "normal" },
     "items_per_second": 60,
     "copies": 1
   },
@@ -167,7 +167,7 @@
       },
       "stack_size": 16,
       "filters": [
-        "jellynut-seed"
+        { "name": "jellynut-seed", "quality": "normal" }
       ],
       "id": 11
     },
@@ -205,14 +205,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "bioflux",
+          "ingredient": { "name": "bioflux", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "infinite"
           }
         },
         {
-          "ingredient": "jellynut",
+          "ingredient": { "name": "jellynut", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "infinite"
@@ -225,11 +225,11 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
-          "ingredient": "rocket-fuel",
+          "ingredient": { "name": "rocket-fuel", "quality": "normal" },
           "stack_size": 4
         },
         {
-          "ingredient": "rocket-fuel",
+          "ingredient": { "name": "rocket-fuel", "quality": "normal" },
           "stack_size": 4
         }
       ]
@@ -240,14 +240,14 @@
       "flow_direction": 4,
       "lanes": [
         {
-          "ingredient": "nutrients",
+          "ingredient": { "name": "nutrients", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "infinite"
           }
         },
         {
-          "ingredient": "jellynut-seed",
+          "ingredient": { "name": "jellynut-seed", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "infinite"

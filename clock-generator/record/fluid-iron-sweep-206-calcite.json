@@ -3,7 +3,7 @@
   "job": "fluid-iron-sweep-206-calcite",
   "group": "fluid",
   "name": "iron-sweep-206-calcite",
-  "config_sha256": "c4b8efcdbdd0c8bc16e63e6e83043651494ff69d75c0edc10997ce1ee93cfbb6",
+  "config_sha256": "5ec36d2c67fc6ce5e52329b8aa93142f8ba70d10c3091e6c329a70f77a4a78bb",
   "job_results_sha256": "b99fd64c37d21b03b4ea8ae970cecd8cd919d5ae58656a55d1561fe3a0d4ebc1",
   "selected": "takt_batches_observed",
   "selected_windows": {
@@ -12,6 +12,6 @@
     "inserter:1": "1-230,1801-2030,3601-3830,5401-5630,7201-7430,9001-9230,10801-11030,12601-12830,14401-14630,16201-16430,18001-18230,19801-20030"
   },
   "alternatives": [
-    {"id": "takt_batches_observed", "verdict": "stable", "holds": true, "rate": 25, "supply": null, "window_cycle_ticks": 21600, "wake_ups": 75, "descriptions_cut": 0, "clock_sha256": "950c1df6b89e07739fbda69e9dd3a9fc53486af71bf24b42bd852571a48f856b", "windows_sha256": "f0f4e9177eed374c4e35435790a5aabf5950b0ce36e9909d1030d5a94c64dd82", "results_sha256": "a1078268992a36d21636db9268e43a81015bcafc8e5c6cd79aa3dc837b32bcc7"}
+    {"id": "takt_batches_observed", "verdict": "stable", "holds": true, "rate": 25, "supply": null, "window_cycle_ticks": 21600, "wake_ups": 75, "descriptions_cut": 0, "clock_sha256": "950c1df6b89e07739fbda69e9dd3a9fc53486af71bf24b42bd852571a48f856b", "windows_sha256": "f0f4e9177eed374c4e35435790a5aabf5950b0ce36e9909d1030d5a94c64dd82", "results_sha256": "8ed873eea78243de8c4c5b7b6f4bce436878464cbc6cc839051f8c3ddc427d8d"}
   ]
 }

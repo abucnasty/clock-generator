@@ -26,8 +26,8 @@ for (const reflected of [false, true]) for (let delay = 0; delay < 8; delay++) {
             if (input.source.type !== "belt") throw Error("Expected belt");
             input.source.pickup_layout = "side-entrance";
             input.source.near_lane = reflected ? 2 : 1;
-            input.filters = ["accumulator"];
-            config.belts.find(belt => belt.id === input.source.id)!.lanes.forEach(lane => {lane.ingredient = "accumulator";});
+            input.filters = [{ name: "accumulator", quality: "normal" }];
+            config.belts.find(belt => belt.id === input.source.id)!.lanes.forEach(lane => {lane.ingredient = { name: "accumulator", quality: "normal" };});
             let blueprint = ordinaryAtSpeed(useAccumulatorsOnBothLanes(fs.readFileSync(path.join(fixture,
                 "underground-entrance.scaffold"), "utf8")), speed);
             if (reflected) blueprint = reflectOrdinaryPickup(blueprint);

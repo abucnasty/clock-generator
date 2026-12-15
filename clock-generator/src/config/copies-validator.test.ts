@@ -5,6 +5,7 @@ import { findRepeatedUnits, validateCopies } from './copies-validator';
 import { planRepeatedUnitConversion } from './repeated-unit-conversion';
 import { parseConfig } from './loader';
 import { Config } from './schema';
+import { itemRef } from '../data/item-ref';
 
 type Machine = Config['machines'][number];
 type Inserter = Config['inserters'][number];
@@ -16,13 +17,13 @@ const INPUTS = new Set(['iron-plate', 'copper-plate', 'coal']);
 const belt = (id: number, ingredient: string): Config['belts'][number] => ({
     id,
     type: 'transport-belt',
-    lanes: [{ ingredient, stack_size: 1 }, { ingredient: INPUTS.has(ingredient) ? '' : ingredient, stack_size: 1 }],
+    lanes: [{ ingredient: itemRef(ingredient), stack_size: 1 }, { ingredient: INPUTS.has(ingredient) ? null : itemRef(ingredient), stack_size: 1 }],
 });
 
 const inserter = (source: Inserter['source'], sink: Inserter['sink']): Inserter => ({ source, sink, stack_size: 1 });
 
 const config = (parts: Partial<Config> & { copies?: number }): Config => ({
-    setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: parts.copies ?? 1 },
+    setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: parts.copies ?? 1 },
     machines: [],
     inserters: [],
     belts: [],
@@ -42,8 +43,8 @@ const pair = (first: number, second: number) => [
 
 describe('validateCopies', () => {
     it('distinguishes filters of opposite modes and keeps equivalent lists together', () => {
-        const first = { ...intoMachine(1, 1), filters: ['iron-plate'] };
-        const second = { ...intoMachine(1, 2), filters: ['iron-plate'], filter_mode: 'blacklist' as const };
+        const first = { ...intoMachine(1, 1), filters: [{ name: "iron-plate", quality: "normal" as const }] };
+        const second = { ...intoMachine(1, 2), filters: [{ name: "iron-plate", quality: "normal" as const }], filter_mode: 'blacklist' as const };
         const build = config({
             machines: [machine(1, 'iron-gear-wheel'), machine(2, 'iron-gear-wheel')],
             inserters: [first, second, outOfMachine(1, 2), outOfMachine(2, 2)],
@@ -166,7 +167,7 @@ describe('validateCopies', () => {
     it('does not let infinity chests or belts join units', () => {
         const c = config({
             machines: [machine(1, 'iron-gear-wheel'), machine(2, 'iron-gear-wheel')],
-            chests: [{ type: 'infinity-chest', id: 1, item_filter: [{ item_name: 'iron-plate', request_count: 10 }] }],
+            chests: [{ type: 'infinity-chest', id: 1, item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 10 }] }],
             inserters: [
                 inserter({ type: 'chest', id: 1 }, { type: 'machine', id: 1 }),
                 inserter({ type: 'chest', id: 1 }, { type: 'machine', id: 2 }),
@@ -215,7 +216,7 @@ it('distinguishes repeated units whose infinity chests have different removal se
     const c = config({
         machines: [machine(1, 'iron-gear-wheel'), machine(2, 'iron-gear-wheel')],
         belts: [belt(1, 'iron-plate')],
-        chests: [1, 2].map(id => ({ id, type: 'infinity-chest', item_filter: [{ item_name: 'iron-gear-wheel', request_count: 1 }], remove_unfiltered_items: id === 1 })),
+        chests: [1, 2].map(id => ({ id, type: 'infinity-chest', item_filter: [{ item_name: { name: "iron-gear-wheel", quality: "normal" }, request_count: 1 }], remove_unfiltered_items: id === 1 })),
         inserters: [intoMachine(1, 1), intoMachine(1, 2), ...[1, 2].map(id => inserter({ type: 'machine', id }, { type: 'chest', id }))],
     });
     expect(findRepeatedUnits(c).gcd).toBe(1);

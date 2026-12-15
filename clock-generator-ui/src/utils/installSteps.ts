@@ -5,6 +5,7 @@ import { entityLabel, entityListLabel } from './entityLabel';
  * on the install and wiring steps).
  */
 
+import { isItemRef, ItemSet, type ItemRef } from 'clock-generator/light';
 import type { CombinatorLetter } from 'clock-generator/browser';
 import { richTextParts } from './richText';
 
@@ -151,7 +152,7 @@ export interface WiringEnd {
  * name the ends
  */
 export interface WiringMoves {
-    items: string[];
+    items: ItemRef[];
     route: string;
     from?: WiringEnd;
     to?: WiringEnd;
@@ -184,12 +185,19 @@ export const wiringRowKey = (kind: 'inserter' | 'drill', ids: readonly number[])
 /** The first line of a description: what the game shows of a combinator on the map, and the line the clock's players match */
 export const firstLineOf = (description: string) => description.split('\n', 1)[0];
 
-export const wiringItemKey = ({ name, quality }: { name: string; quality?: string }): string =>
-    quality === undefined || quality === 'normal' ? name : `${name}/${quality}`;
+export function wiringItemOf({ name, quality }: { name: string; quality?: string }): ItemRef | null {
+    const item = { name, quality: quality ?? 'normal' };
+    return isItemRef(item) ? item : null;
+}
 
-export function itemsInWiringLine(line: string | undefined): string[] {
-    return [...new Set(richTextParts(line ?? '').flatMap(part =>
-        part.kind === 'icon' && part.icon === 'item' ? [wiringItemKey(part)] : []))];
+export function itemsInWiringLine(line: string | undefined): ItemRef[] {
+    const items = new ItemSet();
+    for (const part of richTextParts(line ?? '')) {
+        if (part.kind !== 'icon' || part.icon !== 'item') continue;
+        const item = wiringItemOf(part);
+        if (item !== null) items.add(item);
+    }
+    return [...items];
 }
 
 /**

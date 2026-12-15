@@ -5,6 +5,7 @@ import { ConfigPaths } from "../../config/config-paths";
 import { parseConfig } from "../../config/loader";
 import { Config } from "../../config/schema";
 import { buildTraits, machineTraitsOf, type NodeTraits } from "./build-traits";
+import { isItemRef } from "../../data/item-ref";
 import { TRAIT_BASIS } from "./trait-basis";
 
 /** The paths of the figures a trait holds, as TraitFieldPath spells them: no path for a null, nothing for an empty list */
@@ -17,6 +18,10 @@ function figurePaths(value: unknown, path: string, paths: Set<string>): void {
             return;
         }
         value.forEach(element => figurePaths(element, path, paths));
+        return;
+    }
+    if (isItemRef(value)) {
+        paths.add(path);
         return;
     }
     if (typeof value === "object") {

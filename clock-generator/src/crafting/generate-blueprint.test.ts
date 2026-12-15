@@ -1,5 +1,6 @@
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { rateDecimal } from "../config/setpoint-rate";
+import { ItemSet, itemRef, sameItem } from "../data/item-ref";
 import { describe, it, expect, beforeAll } from "vitest";
 import { generateClockForConfig, generateClockAlternatives, validateConfig, type BlueprintGenerationResult, type ClockAlternative } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
@@ -50,7 +51,7 @@ describe("generateClockForConfig", () => {
         it("generates a blueprint, a crafting cycle plan of 144 ticks for stone bricks and a simulation duration", () => {
             expect(result.blueprint).toBeDefined();
             expect(result.output_cycle_plan.total_duration.ticks).toBe(144);
-            expect(result.output_cycle_plan.production_rate.machine_production_rate.item).toBe("stone-brick");
+            expect(result.output_cycle_plan.production_rate.machine_production_rate.item).toEqual({ name: "stone-brick", quality: "normal" });
             expect(result.simulation_duration.ticks).toBeGreaterThan(0);
         });
 
@@ -58,7 +59,7 @@ describe("generateClockForConfig", () => {
             const transferCounts = result.output_cycle_plan.entity_transfer_map.getOrThrow(inserterId);
             expect(transferCounts.total_transfer_count.toDecimal()).toBe(6);
             expect(transferCounts.item_transfers.length).toBe(1);
-            expect(transferCounts.item_transfers[0].item_name).toBe("stone-brick");
+            expect(transferCounts.item_transfers[0].item_name).toEqual({ name: "stone-brick", quality: "normal" });
             expect(transferCounts.item_transfers[0].transfer_count.toDecimal()).toBe(6);
             expect(transferCounts.stack_size).toBe(16);
         });
@@ -67,7 +68,7 @@ describe("generateClockForConfig", () => {
             const transferCounts = result.output_cycle_plan.entity_transfer_map.getOrThrow(drillId);
             expect(transferCounts.total_transfer_count.toDecimal()).toBeGreaterThan(0);
             expect(transferCounts.item_transfers.length).toBe(1);
-            expect(transferCounts.item_transfers[0].item_name).toBe("stone");
+            expect(transferCounts.item_transfers[0].item_name).toEqual({ name: "stone", quality: "normal" });
         });
 
         it("records the transfers of the output inserter and the drill, the inserter's from tick 1 to between 61 and 71", () => {
@@ -149,7 +150,7 @@ describe("generateClockForConfig", () => {
         });
 
         it("plans logistic science packs in a cycle of 192 ticks (48 ticks per swing × 4 swings), with 4 transfers for each output inserter", () => {
-            expect(result.output_cycle_plan.production_rate.machine_production_rate.item).toBe("logistic-science-pack");
+            expect(result.output_cycle_plan.production_rate.machine_production_rate.item).toEqual({ name: "logistic-science-pack", quality: "normal" });
             // With 2 output machines and a target rate of 240 items/sec over 6 copies,
             // each machine produces at 1/3 items/tick (240/6/60/2).
             // A stack of 16 items takes 48 ticks per machine.
@@ -182,9 +183,9 @@ describe("generateClockForConfig", () => {
             const keys = Array.from(result.output_cycle_plan.entity_transfer_map.keys());
             const inserterTransfers = result.transfer_history.getOrThrow(keys.find(k => k.id === EntityId.forInserter(1).id)!);
             expect(inserterTransfers.length).toBeGreaterThan(0);
-            const transferredItems = new Set(inserterTransfers.map(t => t.item_name));
-            expect(transferredItems.has("electronic-circuit")).toBe(true);
-            expect(transferredItems.has("advanced-circuit")).toBe(true);
+            const transferredItems = new ItemSet(inserterTransfers.map(t => t.item_name));
+            expect(transferredItems.has({ name: "electronic-circuit", quality: "normal" })).toBe(true);
+            expect(transferredItems.has({ name: "advanced-circuit", quality: "normal" })).toBe(true);
         });
     });
 
@@ -257,11 +258,11 @@ describe("generateClockForConfig", () => {
             const config = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60);
             const validation = validateConfig(config);
             const seed_inserters = validation.transfer_plan.entities
-                .filter(entity => entity.item_transfers.some(transfer => transfer.item_name === "jellynut-seed"));
+                .filter(entity => entity.item_transfers.some(transfer => sameItem(transfer.item_name, itemRef("jellynut-seed"))));
             expect(seed_inserters).toEqual([]);
             // the nutrients its biochambers burn are not part of the plan, so they leave the LCM alone
             const fuel_inserters = validation.transfer_plan.entities
-                .filter(entity => entity.item_transfers.some(transfer => transfer.item_name === "nutrients"));
+                .filter(entity => entity.item_transfers.some(transfer => sameItem(transfer.item_name, itemRef("nutrients"))));
             expect(fuel_inserters).toEqual([]);
             expect(validation.used_lcm).toBe(4);
         });
@@ -344,9 +345,9 @@ describe("generateClockForConfig", () => {
             // inserter:2 = machine→belt (automation-science-pack)
             expect(result.transfer_history.getOrThrow(keys.find(k => k.id === EntityId.forInserter(2).id)!).length).toBeGreaterThan(0);
             expect(input_transfers.length).toBeGreaterThan(0);
-            const transferred_items = new Set(input_transfers.map(t => t.item_name));
-            expect(transferred_items.has("copper-plate")).toBe(true);
-            expect(transferred_items.has("iron-gear-wheel")).toBe(true);
+            const transferred_items = new ItemSet(input_transfers.map(t => t.item_name));
+            expect(transferred_items.has({ name: "copper-plate", quality: "normal" })).toBe(true);
+            expect(transferred_items.has({ name: "iron-gear-wheel", quality: "normal" })).toBe(true);
         });
     });
 });

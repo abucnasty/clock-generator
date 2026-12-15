@@ -1,3 +1,4 @@
+import { itemLabel } from "../../../data/item-ref";
 import assert from "../../../common/assert";
 import { assertIsInserter, assertIsMachine, Entity, EntityId, ReadableEntityRegistry } from "../../../entities";
 import { EntityTransferCount, EntityTransferCountMap } from "./swing-counts";
@@ -299,7 +300,7 @@ function computeSwingDistributionForEntity(
     
     const machine_input = sink_machine.getInsertableInput(primary_item);
     if (!machine_input) {
-        throw new Error(`Machine ${sink_machine.entity_id.id} has no input for item ${primary_item}`);
+        throw new Error(`Machine ${sink_machine.entity_id.id} has no input for item ${itemLabel(primary_item)}`);
     }
     
     const constraints: SwingCapacityConstraints = {

@@ -1,3 +1,5 @@
+import { ItemMap, sameItem } from "../data/item-ref";
+import { type ItemRef } from "../data/item-ref";
 import { Config } from "../config";
 import { drillNameInText, inserterNameInText, NO_BUILD, textWords, theName, type BuildToName } from "./entity-name";
 import { EnableControlMode } from "../common/enable-control-types";
@@ -14,12 +16,12 @@ import { TargetProductionRate } from "./target-production-rate";
 /** Why nothing times a drill into a chest, so that it stays always enabled */
 export type ChestDrillWhy =
     | { kind: "config" }
-    | { kind: "other-drill"; drill_number: number; item: string }
-    | { kind: "filler"; inserter_number: number; item: string }
-    | { kind: "no-taker"; item: string }
-    | { kind: "taker-without-window"; inserter_number: number; item: string }
-    | { kind: "no-take"; item: string }
-    | { kind: "no-room"; item: string }
+    | { kind: "other-drill"; drill_number: number; item: ItemRef }
+    | { kind: "filler"; inserter_number: number; item: ItemRef }
+    | { kind: "no-taker"; item: ItemRef }
+    | { kind: "taker-without-window"; inserter_number: number; item: ItemRef }
+    | { kind: "no-take"; item: ItemRef }
+    | { kind: "no-room"; item: ItemRef }
     | { kind: "needs-whole-period" }
     | { kind: "would-cover-period" }
     | { kind: "fallback" }
@@ -59,7 +61,7 @@ export interface ChestDrillClock {
     chest_id: number;
     /** What the chest is: a car, a cargo wagon, a buffer chest ... (chestName names it) */
     chest_type: ChestType;
-    item: string;
+    item: ItemRef;
     /** Ticks it is enabled in a window cycle, on average where the window cycle is not a whole number of ticks; null when always enabled */
     enabled_ticks: number | null;
     /** Its windows in a window cycle; 0 when always enabled */
@@ -97,7 +99,7 @@ interface ChestDrillPlan {
     drill_id: number;
     chest: Chest;
     chest_id: number;
-    item: string;
+    item: ItemRef;
     /** The inserters that take its item out of the chest; empty when a reason keeps the drill always enabled */
     takers: PlannedTaker[];
     always_enabled_because?: ChestDrillWhy;
@@ -160,25 +162,25 @@ function chestDrillsOf(config: Config): ChestDrillConfig[] {
  * cycle's ticks. The plan is made without a run of the build (one output swing a cycle fixes its units, and the rate is
  * the same for any count), as the at-target rates of the machines are.
  */
-function takerRates(config: Config, registry: ReadableEntityRegistry): Map<string, Map<string, Fraction>> {
-    const rates = new Map<string, Map<string, Fraction>>();
+function takerRates(config: Config, registry: ReadableEntityRegistry): Map<string, ItemMap<Fraction>> {
+    const rates = new Map<string, ItemMap<Fraction>>();
     const cycle = OutputCyclePlan.forRates(TargetProductionRate.fromConfig(config.setpoint), registry, config);
     for (const transfer of cycle.entity_transfer_map.values()) {
         if (!Entity.isInserter(transfer.entity)) {
             continue;
         }
         const inserter = transfer.entity;
-        rates.set(inserter.entity_id.id, new Map(transfer.item_transfers.map(it =>
+        rates.set(inserter.entity_id.id, new ItemMap<Fraction>(transfer.item_transfers.map(it =>
             [it.item_name, it.transfer_count.multiply(handSizeFor(inserter, it.item_name)).divide(cycle.total_duration_ticks)] as const)));
     }
     return rates;
 }
 
 /** Why nothing can time the drill, so that it stays always enabled; null when windows can be made for it */
-function alwaysEnabledBecause(plan: ChestDrillPlan, registry: ReadableEntityRegistry, rates: Map<string, Map<string, Fraction>>): ChestDrillWhy | null {
+function alwaysEnabledBecause(plan: ChestDrillPlan, registry: ReadableEntityRegistry, rates: Map<string, ItemMap<Fraction>>): ChestDrillWhy | null {
     const chest_key = plan.chest.entity_id.id;
     const other_drill = registry.getAll().filter(Entity.isDrill).find(drill => drill.entity_id.id !== plan.drill.entity_id.id
-        && drill.sink_id.id === chest_key && drill.item.name === plan.item);
+        && drill.sink_id.id === chest_key && sameItem(drill.item.name, plan.item));
     if (other_drill !== undefined) {
         return { kind: "other-drill", drill_number: other_drill.entity_id.number, item: plan.item };
     }

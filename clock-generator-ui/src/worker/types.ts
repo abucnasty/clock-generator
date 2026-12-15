@@ -2,7 +2,7 @@ import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import type { CoreTaskCounts } from './coreTally';
 import type { z } from 'zod';
-import type { ConfigFormatProblem, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput } from 'clock-generator/light';
+import type { ConfigFormatProblem, ItemRef, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput } from 'clock-generator/light';
 import type {
     CheckedGroupedPart,
     CoordinatedSourcesInput,
@@ -269,10 +269,10 @@ export interface ClockModelAssumptions {
      * views kept before it was carried
      */
     laneTakers?: LaneTakers[];
-    kickStarts: { machineId: string; item: string; items: number }[];
+    kickStarts: { machineId: string; item: ItemRef; items: number }[];
     outputDrops: { beltId: number; inserterIds: number[]; mode: 'shared-lanes' | 'free-lane' }[];
     overrides: Config['overrides'];
-    machineFuel: { machineId: number; fuel: string }[];
+    machineFuel: { machineId: number; fuel: ItemRef }[];
 }
 
 /** Requested checks and completion belong to the generation; actual outcomes remain on each assessment. */
@@ -538,8 +538,8 @@ export interface CraftingMachineData {
 }
 
 export interface RecipeInfo {
-    ingredients: string[];
-    results: string[];
+    ingredients: ItemRef[];
+    results: ItemRef[];
     /** What a setpoint counts for the recipe, and what it offers to choose from; left out where a test or a recipe has none */
     output?: SetpointOutput;
 }
@@ -676,7 +676,7 @@ export interface EngineAnswers {
     /** Null when they cannot be worked out, e.g. for an unknown recipe */
     'machine-facts': SerializableMachineFacts | null;
     /** Inferred fuel by machine ID, for rows that omitted fuel. */
-    'machine-row-fuels': Partial<Record<number, string>>;
+    'machine-row-fuels': Partial<Record<number, ItemRef>>;
     'machine-target-rates': MachineTargetRate[];
     /** The most the target can be before the feasibility pass refuses it; null when the pass cannot say */
     'target-rate-max': TargetRateMax | null;

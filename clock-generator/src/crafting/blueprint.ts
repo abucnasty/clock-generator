@@ -1,3 +1,4 @@
+import { ItemSet, type ItemRef } from "../data/item-ref";
 import { rateText } from "../config/setpoint-rate";
 import { gcdNumberSigned } from "../data-types/fraction";
 import { FactorioBlueprint, BlueprintBuilder } from "../blueprints/blueprint";
@@ -8,7 +9,7 @@ import { ConstantCombinatorEntity } from "../blueprints/entity/constant-combinat
 import { Duration, OpenRange } from "../data-types";
 import { ReadableEntityRegistry, Inserter, EntityId, Entity } from "../entities";
 import { InventoryTransfer } from "./sequence/inventory-transfer";
-import { InventoryTransferHistory } from "./sequence/inventory-transfer-history";
+import type { WindowTransferHistory } from "./sequence/inventory-transfer-history";
 import { OutputCyclePlan } from "./sequence/cycle/output-cycle";
 import { InserterClock } from "./sequence/unplanned-inserter-clock";
 import {
@@ -18,8 +19,6 @@ import {
 import { GENERATOR } from "../generator";
 import { wholeBounds } from "../common/subtick-window-cycle";
 import { GROUP_GAP_TILES, placeByTurns, TurnGroup, turnTicks } from "./turn-groups";
-import { parseItemKey } from "../data/item-key";
-import { capitalized } from "./entity-name";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { combinatorKey, combinatorLetters, type CombinatorLetter } from "./combinator-letters";
 
@@ -61,7 +60,7 @@ interface WindowCycleText {
 }
 
 function createDeciderCombinatorForTransfers(
-    inventory_transfers: InventoryTransfer[],
+    inventory_transfers: readonly Pick<InventoryTransfer, "tick_range">[],
     entity_id: EntityId,
     entity_registry: ReadableEntityRegistry,
     cycle: OutputCyclePlan,
@@ -83,7 +82,7 @@ function createDeciderCombinatorForTransfers(
 
     const swing_counts = cycle.entity_transfer_map.get(entity_id);
 
-    const items = new Set<string>();
+    const items = new ItemSet();
 
     if (Entity.isInserter(entity)) {
         entity.filtered_items.forEach(item_name => items.add(item_name));
@@ -162,7 +161,7 @@ function targetRateDescription(cycle: OutputCyclePlan): string {
     const target = cycle.production_rate;
     const fluid = cycle.fluid_per_cycle !== undefined;
     const item = target.total_production_rate.item;
-    const item_icon = fluid ? `[fluid=${item}]` : SignalId.toDescriptionString(SignalId.item(item));
+    const item_icon = fluid ? `[fluid=${item.name}]` : SignalId.toDescriptionString(SignalId.item(item));
     const total = target.exact_setpoint ? rateText(target.exact_setpoint) : formatRate(target.total_production_rate.amount_per_second.toDecimal());
     if (target.copies === 1) {
         return `Setpoint: ${total} ${item_icon} per second`;
@@ -396,12 +395,12 @@ export interface SignalPerInserterBlueprint {
 }
 
 export function createSignalPerInserterBlueprint(
-    final_output_item_name: string,
+    final_output_item_name: ItemRef,
     cycle: OutputCyclePlan,
     total_duration: Duration,
     /** The whole number of crafting cycles the window cycle is made of (the recipe LCM), which the swings of a cycle are multiplied by */
     cycles_in_window_cycle: number,
-    history: InventoryTransferHistory,
+    history: WindowTransferHistory,
     entityRegistry: ReadableEntityRegistry,
     subtick_clock?: SubtickClock,
     use_modulo: boolean = false,
@@ -418,11 +417,8 @@ export function createSignalPerInserterBlueprint(
 
     // the game draws the icon in a label too: "[item=iron-plate] Iron plate clock"
     const fluid = cycle.fluid_per_cycle !== undefined;
-    const icon = fluid ? `[fluid=${final_output_item_name}]` : itemIcons([final_output_item_name]);
-    const item = fluid ? null : parseItemKey(final_output_item_name);
-    const title = item && item.quality !== "normal"
-        ? `${capitalized(item.quality)} ${FactorioDataService.itemNameInSentence(item.name)}`
-        : FactorioDataService.itemDisplayName(final_output_item_name);
+    const icon = fluid ? `[fluid=${final_output_item_name.name}]` : itemIcons([final_output_item_name]);
+    const title = FactorioDataService.itemDisplayName(final_output_item_name);
     let blueprint_label = `${icon} ${title} clock`
     let x = 0.5;
 
@@ -627,7 +623,7 @@ export function createSignalPerInserterBlueprint(
         const window_deciders: DeciderCombinatorEntity[] = [];
         for (const { inserter_clock, inserters } of fuelWindowGroups(fuel_clocks.get(modulus) ?? [], entityRegistry)) {
             const inserter = inserters[0];
-            const items = new Set(inserter.filtered_items);
+            const items = new ItemSet(inserter.filtered_items);
             const window = wholeRanges([inserter_clock.window]);
             const window_decider = DeciderCombinatorEntity
                 .fromRanges(
@@ -734,12 +730,9 @@ export function createSignalPerInserterBlueprint(
 }
 
 /** The display and installation metadata shared by a clock and its stand-alone residue circuit. */
-export function witnessBlueprintMetadata(item: string, cycle: OutputCyclePlan, registry: ReadableEntityRegistry,
+export function witnessBlueprintMetadata(item: ItemRef, cycle: OutputCyclePlan, registry: ReadableEntityRegistry,
     period: number, armIds: readonly EntityId[]) {
-    const parsed = parseItemKey(item);
-    const title = parsed && parsed.quality !== "normal"
-        ? `${capitalized(parsed.quality)} ${FactorioDataService.itemNameInSentence(parsed.name)}`
-        : FactorioDataService.itemDisplayName(item);
+    const title = FactorioDataService.itemDisplayName(item);
     return {
         label: `${itemIcons([item])} ${title} clock`,
         description: fitPlayerDescription([targetRateDescription(cycle), `Window cycle time: ${period} ticks`, ...generatorDescriptionLines()]),

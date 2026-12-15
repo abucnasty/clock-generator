@@ -419,7 +419,7 @@ describe('the templates', () => {
             const build = {
                 machines: [], inserters: [], belts: [],
                 drills: { configs: [{
-                    id: 1, type: 'electric-mining-drill', mined_item_name: 'iron-ore', speed_bonus: 0, productivity: 0,
+                    id: 1, type: 'electric-mining-drill', mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 0, productivity: 0,
                     target: { type: 'chest', id: 1 },
                 }] },
             } satisfies ResearchBuild;
@@ -608,7 +608,7 @@ function engineLane(bonuses: Bonuses): unknown {
     const build = {
         machines: [],
         inserters: [],
-        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 2 }, { ingredient: '', stack_size: 2 }] }],
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 2 }, { ingredient: null, stack_size: 2 }] }],
     };
     const base = { machines: [], drills: [], silos: [], inserters: [], belts: [{ id: 1 }] };
     const result = applyResearch(asBuild(build), base, { profile: 'P', template: null, bonuses }, DATA);

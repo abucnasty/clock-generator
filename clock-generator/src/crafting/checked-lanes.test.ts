@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from '../data/item-ref';
 import { describe, expect, it } from "vitest";
 import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
@@ -11,12 +12,12 @@ type Parts = Partial<Pick<Config, "machines" | "inserters" | "belts" | "override
 function configOf(parts: Parts): Config {
     const { copies = 3, ...rest } = parts;
     return ConfigSchema.parse({
-        setpoint: { item: "iron-gear-wheel", items_per_second: copies, copies, copy_offset: { x: 4, y: 0 } },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: copies, copies, copy_offset: { x: 4, y: 0 } },
         machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }], belts: [], inserters: [], ...rest,
     }) as Config;
 }
 
-const lane = (ingredient: string, more: object = {}) => ({ ingredient, stack_size: 4, ...more });
+const lane = (name: string, more: object = {}) => ({ ingredient: name ? fixtureItem(name) : null, stack_size: 4, ...more });
 const take = (id: number, belt_id: number) => ({ id, source: { type: "belt" as const, id: belt_id }, sink: { type: "machine" as const, id: 1 } });
 const put = (id: number, belt_id: number) => ({ id, source: { type: "machine" as const, id: 1 }, sink: { type: "belt" as const, id: belt_id } });
 
@@ -29,7 +30,7 @@ const gears = (more: Parts = {}) => configOf({
 
 /** A loss of copy `copy`'s inserter `inserter_id` on lane 1 of belt 1 */
 function lossOf(copy: number, missed: number, swings: number, more: Partial<SharedLaneLoss> = {}): SharedLaneLoss {
-    return { belt_id: 1, lane: 1, lane_end: "dead_end", run_as: "dead_end", item: "iron-plate", copies: 3, copy, inserter_id: 1, items: (swings - missed) * 4,
+    return { belt_id: 1, lane: 1, lane_end: "dead_end", run_as: "dead_end", item: { name: "iron-plate", quality: "normal" }, copies: 3, copy, inserter_id: 1, items: (swings - missed) * 4,
         alone_items: swings * 4, swings: swings - missed, alone_swings: swings, short_swings: 0, window_cycles: swings, flow: { x: 1, y: 0 }, text: "", ...more };
 }
 
@@ -48,10 +49,10 @@ describe("the lanes of the build", () => {
     it("are listed for a build of one copy too, with an end the lane states and one its role gives", () => {
         const one = gears({ copies: 1 });
         expect(buildLanesOf(one)).toEqual([
-            { belt_id: 1, lane: 1, item: "iron-plate", role: "input", end: "dead_end", end_given_by: "lane", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
-            { belt_id: 1, lane: 2, item: "", role: "input", end: "dead_end", end_given_by: "lane", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
-            { belt_id: 2, lane: 1, item: "iron-gear-wheel", role: "output", end: "infinite", end_given_by: "role", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
-            { belt_id: 2, lane: 2, item: "iron-gear-wheel", role: "output", end: "infinite", end_given_by: "role", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
+            { belt_id: 1, lane: 1, item: { name: "iron-plate", quality: "normal" }, role: "input", end: "dead_end", end_given_by: "lane", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
+            { belt_id: 1, lane: 2, item: null, role: "input", end: "dead_end", end_given_by: "lane", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
+            { belt_id: 2, lane: 1, item: { name: "iron-gear-wheel", quality: "normal" }, role: "output", end: "infinite", end_given_by: "role", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
+            { belt_id: 2, lane: 2, item: { name: "iron-gear-wheel", quality: "normal" }, role: "output", end: "infinite", end_given_by: "role", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
         ]);
         // a build of one copy has no row
         expect(checkedLanesOf({ config: one, holds: true, judged: judged([]), window_cycle_ticks: 60, copies_trial: null })).toBeNull();
@@ -161,7 +162,7 @@ describe("the rows of a clock", () => {
 });
 
 describe("the rows of a build that states its output belt", () => {
-    const join = (copy: number) => lossOf(copy, 21, 189, { item: "iron-gear-wheel", join_full: { held_hands: 84, hands: 336, target_swings: 378 } });
+    const join = (copy: number) => lossOf(copy, 21, 189, { item: { name: "iron-gear-wheel", quality: "normal" }, join_full: { held_hands: 84, hands: 336, target_swings: 378 } });
 
     it("are a full join on the output belt and take less on the input lane, with the copy also short there without the output belt", async () => {
         const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240) as Config;
@@ -232,7 +233,7 @@ describe("the parts of the cause", () => {
     });
 
     it("write the cause only where the run shows it: the copy before's gap, the full output, both, with their counts", () => {
-        const stops = { missed: 6, lane_empty: 3, gap_from_copy_before: 3, machine_full: 5, both: 2, neither: 0, lane_items: ["iron-plate"], gap_items: ["iron-plate"] };
+        const stops = { missed: 6, lane_empty: 3, gap_from_copy_before: 3, machine_full: 5, both: 2, neither: 0, lane_items: [fixtureItem('iron-plate')], gap_items: [fixtureItem('iron-plate')] };
         const lanes = checked({ config: gears(), judged: judged([lossOf(2, 6, 130)], { loss_facts: [{ ...facts, stops }] }) });
         expect(lanes.cause!.cause!.text).toBe("In 3 of the 6 missed swings, the gap that copy 1 leaves on the iron plate lane reaches copy 2 when its inserter must pick up. "
             + "In 5 of the 6 missed swings, the machine of copy 2 that makes iron gear wheel has its output full and takes no more items. 2 of the 6 show both.");
@@ -246,7 +247,7 @@ describe("the parts of the cause", () => {
     });
 
     it("give the reason code of belt gaps where a missed swing shows the copy before's gap, unknown where none shows the gap or a full output", () => {
-        const stops = { missed: 6, lane_empty: 3, gap_from_copy_before: 3, machine_full: 5, both: 2, neither: 0, lane_items: ["iron-plate"], gap_items: ["iron-plate"] };
+        const stops = { missed: 6, lane_empty: 3, gap_from_copy_before: 3, machine_full: 5, both: 2, neither: 0, lane_items: [fixtureItem('iron-plate')], gap_items: [fixtureItem('iron-plate')] };
         const gaps = checked({ config: gears(), judged: judged([lossOf(2, 6, 130)], { loss_facts: [{ ...facts, stops }] }) });
         expect(gaps.cause!.reason).toEqual({ code: "belt_gaps", data: { missed: 6, with_gap: 3 } });
         // the run shows the missed swings, and none of them shows the gap: no reason

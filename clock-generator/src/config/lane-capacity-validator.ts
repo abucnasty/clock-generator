@@ -1,3 +1,5 @@
+import { sameItem } from "../data/item-ref";
+import { type ItemRef } from "../data/item-ref";
 import Fraction, { fraction } from '../data-types/fraction';
 import { Entity, handSizeFor } from '../entities';
 import { beltLanesOfFacts, LaneTrait } from '../entities/traits/lane';
@@ -80,10 +82,10 @@ const above = (a: Fraction, b: Fraction): boolean => a.subtract(b).getNumerator 
  * one, else the lanes that list the item. A drop spot with no lane (an either-lane drop) says nothing of the side the
  * inserter drops on, so its drops can fill both.
  */
-export function dropLanesOf(belt: Pick<Config['belts'][number], 'lanes'>, sink: { drop?: { lane?: 1 | 2; position: number } }, item: string): number[] {
+export function dropLanesOf(belt: Pick<Config['belts'][number], 'lanes'>, sink: { drop?: { lane?: 1 | 2; position: number } }, item: ItemRef): number[] {
     if (sink.drop !== undefined && sink.drop.lane === undefined) return [1, 2];
     if (sink.drop !== undefined) return [sink.drop.lane!];
-    return belt.lanes.flatMap((lane, index) => lane.ingredient === item ? [index + 1] : []);
+    return belt.lanes.flatMap((lane, index) => sameItem(lane.ingredient, item) ? [index + 1] : []);
 }
 
 /** What a set of lanes of a belt carries at most, items a second: each lane's capacity at its stack size */
@@ -109,7 +111,7 @@ function laneFlowsOf(config: Config, on_lines: ReadonlySet<number> = new Set(), 
         for (const item of transfer.item_transfers) {
             const items_per_second = item.transfer_count.multiply(handSizeFor(transfer.entity, item.item_name)).divide(seconds);
             if (items_per_second.getNumerator <= 0) continue;
-            const listing = (belt: Config['belts'][number]) => belt.lanes.flatMap((lane, index) => lane.ingredient === item.item_name ? [index + 1] : []);
+            const listing = (belt: Config['belts'][number]) => belt.lanes.flatMap((lane, index) => sameItem(lane.ingredient, item.item_name) ? [index + 1] : []);
             const source = inserter.source;
             const from = source.type === 'belt' ? config.belts.find(it => it.id === source.id) : undefined;
             if (from !== undefined && listing(from).length > 0) {
@@ -523,7 +525,7 @@ export function onePerCopyFeeds(config: Config): OnePerCopyFeed[] {
     return laneLoads(config).filter(load => load.kind === 'take' && onePerCopy(facts, load)).filter(load => {
         if (load.lanes.length === 1) return true;
         const items = config.belts.find(belt => belt.id === load.belt_id)!.lanes.map(lane => lane.ingredient);
-        return items.length === 2 && items[0] === items[1];
+        return items.length === 2 && sameItem(items[0], items[1]);
     }).map(load => ({ belt_id: load.belt_id, lanes: load.lanes, inserter_ids: load.inserter_ids, items_per_second: load.items_per_second.toDecimal() }));
 }
 

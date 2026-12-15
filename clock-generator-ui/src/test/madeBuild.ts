@@ -33,7 +33,7 @@ export function madeBuild(inputs: Partial<Omit<ImportInputs, 'research'>> = {}, 
 
 /** The same, once every question it asks has an answer (the first candidate; 10 items a second for an export), as the dialog's user would give */
 export function settledMadeBuild(inputs: Partial<Omit<ImportInputs, 'research'>> = {}): PastedBlueprint {
-    const answers: Record<string, string> = { ...inputs.answers };
+    const answers: Record<string, ImportInputs['answers'][string]> = { ...inputs.answers };
     for (let round = 0; round < 20; round++) {
         const build = madeBuild({ ...inputs, answers });
         if (build.questions.length === 0) return build;

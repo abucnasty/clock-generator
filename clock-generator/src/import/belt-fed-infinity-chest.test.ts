@@ -3,6 +3,7 @@
  * blueprint's JSON, encoded to a blueprint string as the game writes one: two units that differ, so that the import keeps
  * them as two parts.
  */
+import { itemRef as fixtureItem } from "../data/item-ref";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -25,12 +26,12 @@ const unit = (first: number, y: number, recipe: string, infinity_settings: objec
     { entity_number: first + 4, name: "stack-inserter", position: { x: 23.5, y: y + 0.5 }, direction: 12 },
     { entity_number: first + 5, name: "assembling-machine-3", position: { x: 25.5, y: y + 0.5 }, recipe },
 ];
-const LANES = { "lane-item:1:1": "iron-plate", "lane-item:1:2": "iron-plate", "lane-item:11:1": "copper-plate", "lane-item:11:2": "copper-plate" };
+const LANES: NonNullable<ImportInputs['answers']> = { "lane-item:1:1": { name: "iron-plate", quality: "normal" }, "lane-item:1:2": { name: "iron-plate", quality: "normal" }, "lane-item:11:1": { name: "copper-plate", quality: "normal" }, "lane-item:11:2": { name: "copper-plate", quality: "normal" } };
 
 const run = (second: object = {}): ImportBuild => {
     const entities = [...unit(1, 5, "iron-gear-wheel"), ...unit(11, 15, "copper-cable", second)];
     const text = encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: 562954250027018, entities } as unknown as FactorioBlueprint });
-    const answers: Record<string, string> = { ...LANES };
+    const answers: Record<string, ImportInputs['answers'][string]> = { ...LANES };
     for (let round = 0; round < 20; round++) {
         const build = importBlueprint(text, { research: RESEARCH, answers }, DATA);
         if (build.kind !== "build") throw new Error(build.problem);
@@ -60,7 +61,7 @@ describe("a pasted infinity chest that a belt pickup fills", () => {
 
     it("keeps a filter row of zero stock, and the build is refused for the chest's filters", () => {
         const zero = run({ filters: [{ index: 1, name: "copper-cable", count: 0, mode: "at-least" }] });
-        expect(chestOf(zero, 14)).toMatchObject({ type: "infinity-chest", item_filter: [{ item_name: "copper-cable", request_count: 0 }] });
+        expect(chestOf(zero, 14)).toMatchObject({ type: "infinity-chest", item_filter: [{ item_name: { name: "copper-cable", quality: "normal" }, request_count: 0 }] });
         expect(beltPickupSinkRefusal(zero)?.message).toMatch(/drops into Chest \d+, an infinity chest with filters\. .* Clear the filters of Chest \d+\.$/);
     });
 });
@@ -76,15 +77,15 @@ describe("a selected pickup into a chest of the belt's far lane item", () => {
         const entities = [...first, ...copper, ...unit(11, 15, "copper-cable")];
         return encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: 562954250027018, entities } as unknown as FactorioBlueprint });
     };
-    const answers = { "lane-item:1:1": "copper-plate", "lane-item:1:2": "iron-plate", "lane-item:11:1": "copper-plate", "lane-item:11:2": "copper-plate", "lane-supply:1:2": "12" };
+    const answers: NonNullable<ImportInputs['answers']> = { "lane-item:1:1": { name: "copper-plate", quality: "normal" }, "lane-item:1:2": { name: "iron-plate", quality: "normal" }, "lane-item:11:1": { name: "copper-plate", quality: "normal" }, "lane-item:11:2": { name: "copper-plate", quality: "normal" }, "lane-supply:1:2": "12" };
 
     it("asks the supply of the far lane and writes it on that lane", () => {
         const build = importBlueprint(text(), { research: RESEARCH, answers, selection: [6] }, DATA);
         if (build.kind !== "build") throw new Error(build.problem);
-        expect(build.selection?.lanes.filter(l => l.role === "takes").map(l => [l.line, l.lane, l.item])).toEqual([[1, 2, "iron-plate"]]);
+        expect(build.selection?.lanes.filter(l => l.role === "takes").map(l => [l.line, l.lane, l.item])).toEqual([[1, 2, fixtureItem("iron-plate")]]);
         const line = build.layout.lines.find(l => l.first === 1)!;
         const belt = build.belts.find(b => b.id === line.belt)!;
-        expect(belt.lanes[line.lane_lines?.indexOf(2) ?? -1]).toMatchObject({ ingredient: "iron-plate", supply_rate: 12 });
+        expect(belt.lanes[line.lane_lines?.indexOf(2) ?? -1]).toMatchObject({ ingredient: { name: "iron-plate", quality: "normal" }, supply_rate: 12 });
     });
 });
 
@@ -97,7 +98,7 @@ describe("a pasted stone furnace with no recipe fed through a belt-fed infinity 
 
     it("imports the furnace with the recipe of the belt's item, with only the belt's lanes answered", () => {
         const text = encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: 562954250027018, entities } as unknown as FactorioBlueprint });
-        const build = importBlueprint(text, { research: RESEARCH, answers: { "lane-item:1:1": "iron-ore", "lane-item:1:2": "iron-ore" } }, DATA);
+        const build = importBlueprint(text, { research: RESEARCH, answers: { "lane-item:1:1": { name: "iron-ore", quality: "normal" }, "lane-item:1:2": { name: "iron-ore", quality: "normal" } } }, DATA);
         if (build.kind !== "build") throw new Error(build.problem);
         expect(build.questions).toEqual([]);
         const row = build.entities.find(e => e.entity_number === 6)?.row;
@@ -144,7 +145,7 @@ describe("a belt-fed infinity chest whose belt a wired circuit-recipe machine fe
         { entity_number: 32, name: "steel-chest", position: { x: 2.5, y: 1.5 } },
         { entity_number: 33, name: "stack-inserter", position: { x: 1.5, y: 1.5 }, direction: 4 },
     ];
-    const paste = (entities: object[], answers: Record<string, string> = {}, { selection, wires = [[23, 1, 50, 1]] }: { selection?: number[]; wires?: number[][] } = {}): ImportBuild => {
+    const paste = (entities: object[], answers: ImportInputs['answers'] = {}, { selection, wires = [[23, 1, 50, 1]] }: { selection?: number[]; wires?: number[][] } = {}): ImportBuild => {
         const text = encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: 562954250027018, entities, wires } as unknown as FactorioBlueprint });
         const build = importBlueprint(text, { research: RESEARCH, answers, ...(selection !== undefined && { selection }) }, DATA);
         if (build.kind !== "build") throw new Error(build.problem);
@@ -155,7 +156,7 @@ describe("a belt-fed infinity chest whose belt a wired circuit-recipe machine fe
         const row = build.entities.find(e => e.entity_number === 6)?.row;
         return row?.list === "machines" ? build.machines.find(m => m.id === row.id)?.recipe : undefined;
     };
-    const LANE_1 = { "lane-item:1:1": "iron-ore" };
+    const LANE_1: NonNullable<ImportInputs['answers']> = { "lane-item:1:1": { name: "iron-ore", quality: "normal" } };
 
     describe("where inserter 3 whitelists iron ore, the one item its taker can take", () => {
         it("asks lane 1, which the wired drop reaches, and writes no belt for it", () => {
@@ -166,7 +167,7 @@ describe("a belt-fed infinity chest whose belt a wired circuit-recipe machine fe
 
         it("holds the belt back with no item on lane 1 while it is asked, nor on lane 2, whose item its answer decides", () => {
             const held = paste(base(true)).layout.held_back.belts;
-            expect(held.map(b => b.lanes.map(l => l.ingredient))).toEqual([["", ""]]);
+            expect(held.map(b => b.lanes.map(l => l.ingredient))).toEqual([[null, null]]);
         });
 
         it("uses the answer for lane 1: the furnace takes the iron plate recipe", () => {
@@ -179,7 +180,7 @@ describe("a belt-fed infinity chest whose belt a wired circuit-recipe machine fe
     describe("where inserter 41 drops known iron ore onto the same lane", () => {
         it("asks lane 1, with the known drop's item as its candidate, and writes no belt for it", () => {
             const build = paste([...base(), ...sameLane]);
-            expect(build.questions.find(q => q.key === "lane-item:1:1")?.candidates).toEqual(["iron-ore"]);
+            expect(build.questions.find(q => q.key === "lane-item:1:1")?.candidates).toEqual([fixtureItem("iron-ore")]);
             expect(build.belts).toEqual([]);
         });
 
@@ -203,13 +204,13 @@ describe("a belt-fed infinity chest whose belt a wired circuit-recipe machine fe
             });
 
             it("asks lane 1 once the drill's ore is answered", () => {
-                const build = paste([...base(), ...sameLane, ...drill], { "drill-ore:31": "iron-ore" });
+                const build = paste([...base(), ...sameLane, ...drill], { "drill-ore:31": { name: "iron-ore", quality: "normal" } });
                 expect(keys(build)).toContain("lane-item:1:1");
                 expect(build.belts).toEqual([]);
             });
 
             it("uses both answers: the furnace takes the iron plate recipe", () => {
-                const build = paste([...base(), ...sameLane, ...drill], { "drill-ore:31": "iron-ore", ...LANE_1 });
+                const build = paste([...base(), ...sameLane, ...drill], { "drill-ore:31": { name: "iron-ore", quality: "normal" }, ...LANE_1 });
                 expect(keys(build)).toEqual([]);
                 expect(recipeOf(build)).toBe("iron-plate");
             });
@@ -241,13 +242,13 @@ describe("a belt-fed infinity chest whose belt a wired circuit-recipe machine fe
         const wires = [[23, 1, 50, 1], [43, 1, 50, 1]];
 
         it("asks lane 1, which the wired drop through the splitter reaches, and writes no belt for it", () => {
-            const build = paste([...base(), ...local], { "lane-item:1:2": "iron-ore" }, { wires });
+            const build = paste([...base(), ...local], { "lane-item:1:2": { name: "iron-ore", quality: "normal" } }, { wires });
             expect(keys(build)).toContain("lane-item:1:1");
             expect(build.belts).toEqual([]);
         });
 
         it("uses the answer for lane 1: the furnace takes the iron plate recipe", () => {
-            const build = paste([...base(), ...local], { "lane-item:1:2": "iron-ore", ...LANE_1 }, { wires });
+            const build = paste([...base(), ...local], { "lane-item:1:2": { name: "iron-ore", quality: "normal" }, ...LANE_1 }, { wires });
             expect(keys(build)).toEqual([]);
             expect(recipeOf(build)).toBe("iron-plate");
         });
@@ -259,14 +260,14 @@ describe("a belt-fed infinity chest whose belt a wired circuit-recipe machine fe
         });
 
         it("asks lane 1 once the drill's ore is answered, and then uses its answer", () => {
-            expect(keys(paste([...base(), ...local, ...drill], { "drill-ore:31": "iron-ore" }, { wires }))).toContain("lane-item:1:1");
-            const build = paste([...base(), ...local, ...drill], { "drill-ore:31": "iron-ore", ...LANE_1 }, { wires });
+            expect(keys(paste([...base(), ...local, ...drill], { "drill-ore:31": { name: "iron-ore", quality: "normal" } }, { wires }))).toContain("lane-item:1:1");
+            const build = paste([...base(), ...local, ...drill], { "drill-ore:31": { name: "iron-ore", quality: "normal" }, ...LANE_1 }, { wires });
             expect(keys(build)).toEqual([]);
             expect(recipeOf(build)).toBe("iron-plate");
         });
 
         it("asks lane 1 where only the wired drop on its own line reaches it", () => {
-            const build = paste([...plain(), { entity_number: 50, name: "constant-combinator", position: { x: -4.5, y: -1.5 } }, ...local], { "lane-item:1:2": "iron-ore" }, { wires: [[43, 1, 50, 1]] });
+            const build = paste([...plain(), { entity_number: 50, name: "constant-combinator", position: { x: -4.5, y: -1.5 } }, ...local], { "lane-item:1:2": { name: "iron-ore", quality: "normal" } }, { wires: [[43, 1, 50, 1]] });
             expect(keys(build)).toContain("lane-item:1:1");
         });
     });
@@ -338,7 +339,7 @@ describe("a wired drop's lane that is asked, beside a lane whose item depends on
         { entity_number: 23, name: "assembling-machine-3", position: { x: -2.5, y: -1.5 }, control_behavior: { set_recipe: true } },
         { entity_number: 50, name: "constant-combinator", position: { x: -4.5, y: -1.5 } },
     ];
-    const paste = (entities: object[], answers: Record<string, string> = {}, selection?: number[]): ImportBuild => {
+    const paste = (entities: object[], answers: ImportInputs['answers'] = {}, selection?: number[]): ImportBuild => {
         const text = encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: 562954250027018, entities, wires: [[23, 1, 50, 1]] } as unknown as FactorioBlueprint });
         const build = importBlueprint(text, { research: RESEARCH, answers, ...(selection !== undefined && { selection }) }, DATA);
         if (build.kind !== "build") throw new Error(build.problem);
@@ -364,13 +365,13 @@ describe("a wired drop's lane that is asked, beside a lane whose item depends on
         it("names no item for its lane while lane 1 is asked: lane 2's item depends on that answer", () => {
             const build = paste([...wired, ...chest], {}, [67]);
             expect(keys(build)).toContain("lane-item:1:1");
-            expect(takes(build)?.some(([, , item]) => item !== "")).toBe(false);
+            expect(takes(build)?.some(([, , item]) => item !== null)).toBe(false);
         });
 
         it("takes iron plate from lane 1 once lane 1 is answered, and writes its supply there (control)", () => {
-            const build = paste([...wired, ...chest], { "lane-item:1:1": "iron-plate", "lane-supply:1:1": "12" }, [67]);
-            expect(takes(build)).toEqual([[1, 1, "iron-plate"]]);
-            expect(laneOf(build, 1)).toMatchObject({ ingredient: "iron-plate", supply_rate: 12 });
+            const build = paste([...wired, ...chest], { "lane-item:1:1": { name: "iron-plate", quality: "normal" }, "lane-supply:1:1": "12" }, [67]);
+            expect(takes(build)).toEqual([[1, 1, fixtureItem("iron-plate")]]);
+            expect(laneOf(build, 1)).toMatchObject({ ingredient: { name: "iron-plate", quality: "normal" }, supply_rate: 12 });
         });
 
         const supplyKeys = (build: ImportBuild) => build.selection?.lanes.filter(l => l.role === "takes").map(l => l.supply_key);
@@ -401,7 +402,7 @@ describe("a wired drop's lane that is asked, beside a lane whose item depends on
         });
 
         it("shows the supply field of lane 1 once lane 1 is answered (control)", () => {
-            const build = paste([...wired, ...chest], { "lane-item:1:1": "iron-plate" }, [67]);
+            const build = paste([...wired, ...chest], { "lane-item:1:1": { name: "iron-plate", quality: "normal" } }, [67]);
             expect(supplyKeys(build)).toEqual(["lane-supply:1:1"]);
         });
     });
@@ -425,7 +426,7 @@ describe("a wired drop's lane that is asked, beside a lane whose item depends on
             { entity_number: 61, name: "stack-inserter", position: { x: 1.5, y: 1.5 }, direction: 12 },
             { entity_number: 62, name: "infinity-chest", position: { x: 2.5, y: 1.5 }, infinity_settings: voiding },
         ];
-        const LANE_1 = { "lane-item:1:1": "iron-ore" };
+        const LANE_1: NonNullable<ImportInputs['answers']> = { "lane-item:1:1": { name: "iron-ore", quality: "normal" } };
 
         it("asks no export of lane 2 while lane 1 is asked", () => {
             expect(keys(paste([...wired, ...unit, ...lane2]))).toEqual(["lane-item:1:1"]);
@@ -437,7 +438,7 @@ describe("a wired drop's lane that is asked, beside a lane whose item depends on
 
         it("writes no rate beside an empty ingredient", () => {
             const build = paste([...wired, ...unit, ...lane2], { ...LANE_1, "lane-export:1:2": "12" });
-            expect(build.belts.flatMap(b => b.lanes).filter(l => "consumption_per_second" in l && l.ingredient === "")).toEqual([]);
+            expect(build.belts.flatMap(b => b.lanes).filter(l => "consumption_per_second" in l && l.ingredient === null)).toEqual([]);
         });
 
         it("asks no export of lane 1 while its item is asked", () => {
@@ -446,9 +447,9 @@ describe("a wired drop's lane that is asked, beside a lane whose item depends on
 
         it("asks the export of lane 1 once its item is answered, and writes the rate (control)", () => {
             const asked = paste([...wired, ...unit, ...lane1], LANE_1);
-            expect(asked.questions.map(q => [q.key, q.subject.item])).toEqual([["lane-export:1:1", "iron-ore"]]);
+            expect(asked.questions.map(q => [q.key, q.subject.item])).toEqual([["lane-export:1:1", fixtureItem("iron-ore")]]);
             const build = paste([...wired, ...unit, ...lane1], { ...LANE_1, "lane-export:1:1": "12" });
-            expect(laneOf(build, 1)).toMatchObject({ ingredient: "iron-ore", consumption_per_second: 12 });
+            expect(laneOf(build, 1)).toMatchObject({ ingredient: { name: "iron-ore", quality: "normal" }, consumption_per_second: 12 });
         });
     });
 });
@@ -467,7 +468,7 @@ describe("a selected pickup from an ordinary line whose lanes are asked", () => 
         { entity_number: 70, name: "stack-inserter", position: { x: 1.5, y: 0.5 }, direction: 12 },
         { entity_number: 80, name: "assembling-machine-3", position: { x: 20.5, y: 20.5 }, recipe: "copper-cable" },
     ];
-    const paste = (answers: Record<string, string>): ImportBuild => {
+    const paste = (answers: ImportInputs['answers']): ImportBuild => {
         const text = encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: 562954250027018, entities } as unknown as FactorioBlueprint });
         const build = importBlueprint(text, { research: RESEARCH, answers, selection: [67, 69] }, DATA);
         if (build.kind !== "build") throw new Error(build.problem);
@@ -476,12 +477,12 @@ describe("a selected pickup from an ordinary line whose lanes are asked", () => 
     const takes = (build: ImportBuild) => build.selection?.lanes.filter(l => l.role === "takes").map(l => [l.lane, l.item, l.supply_key]);
 
     it("shows no supply field on a lane while its item is asked", () => {
-        expect(takes(paste({}))).toEqual([[1, "", undefined], [2, "", undefined]]);
+        expect(takes(paste({}))).toEqual([[1, null, undefined], [2, null, undefined]]);
     });
 
     it("shows each lane's supply field once the lanes are answered, and writes the supply (control)", () => {
-        const build = paste({ "lane-item:1:1": "iron-plate", "lane-item:1:2": "copper-plate", "lane-supply:1:2": "12" });
-        expect(takes(build)).toEqual([[1, "iron-plate", "lane-supply:1:1"], [2, "copper-plate", "lane-supply:1:2"]]);
-        expect(build.belts.flatMap(b => b.lanes)).toContainEqual(expect.objectContaining({ ingredient: "copper-plate", supply_rate: 12 }));
+        const build = paste({ "lane-item:1:1": { name: "iron-plate", quality: "normal" }, "lane-item:1:2": { name: "copper-plate", quality: "normal" }, "lane-supply:1:2": "12" });
+        expect(takes(build)).toEqual([[1, fixtureItem("iron-plate"), "lane-supply:1:1"], [2, fixtureItem("copper-plate"), "lane-supply:1:2"]]);
+        expect(build.belts.flatMap(b => b.lanes)).toContainEqual(expect.objectContaining({ ingredient: { name: "copper-plate", quality: "normal" }, supply_rate: 12 }));
     });
 });

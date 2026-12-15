@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from "clock-generator/light";
 import { describe, expect, it } from 'vitest';
 import { Option } from 'clock-generator/light';
 import factorioData from '../../../clock-generator/resources/data-filtered.json';
@@ -60,7 +61,7 @@ describe('a machine row and its machine', () => {
 });
 
 describe('where a machine came from', () => {
-    const imported = { setpoint: { item: 'lithium-plate', items_per_second: 1, copies: 1 }, inserters: [], belts: [],
+    const imported = { setpoint: { item: fixtureItem("lithium-plate"), items_per_second: 1, copies: 1 }, inserters: [], belts: [],
         machines: [{ id: 1, recipe: 'lithium-plate', productivity: 0, crafting_speed: 1, prototype: 'electric-furnace' },
             { id: 2, recipe: 'lithium', productivity: 0, crafting_speed: 1 }] };
 
