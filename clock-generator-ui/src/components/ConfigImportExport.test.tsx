@@ -1491,6 +1491,9 @@ describe('a pasted blueprint', () => {
         await typeInto(user, rate(), '2.5');
         expect(rate().value).toBe('2.5');
         expect(refused()).toBeNull();
+        await typeInto(user, rate(), '16/');
+        await vi.waitFor(() => expect(apply().disabled).toBe(true));
+        expect(within(dialog).getAllByText("Correct the setpoint's rate.").length).toBeGreaterThan(0);
         await typeInto(user, rate(), '16/7');
         expect(rate().value).toBe('16/7');
         expect(refused()).toBeNull();
@@ -1516,6 +1519,9 @@ describe('a pasted blueprint', () => {
         await typeInto(user, copies(), '0.1234');
         expect(row().getByText('Use a whole number or a short decimal for Copies, such as 0.5 or 2.25.')).toBeDefined();
         expect(copies().value).toBe('0.1234');
+        // the bad count is not imported in silence: Import stays off and says why
+        expect(apply().disabled).toBe(true);
+        expect(within(dialog).getAllByText("Correct the setpoint's copies.").length).toBeGreaterThan(0);
         await typeInto(user, copies(), '2.25');
         await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toMatchObject({ copies: 2.25 }));
         await vi.waitFor(() => expect(apply().disabled).toBe(false));
