@@ -22,14 +22,14 @@ const BACKUP_SUFFIX = '.backup';
 const LIBRARY_VERSION = 1;
 const NAME_MAX_LENGTH = 60;
 const FILE_NAME_MAX_LENGTH = 60;
-/** The name of a build with neither a name of its own nor a target recipe */
+/** The name of a build with neither a name of its own nor a setpoint item */
 export const UNTITLED_BUILD = 'Untitled build';
 
 export interface BuildMeta {
     id: string;
-    /** The player's name for it; null when it is named after its target recipe */
+    /** The player's name for it; null when it is named after its setpoint item */
     name: string | null;
-    /** A copy of its target recipe, so the menu can name it without reading the build */
+    /** A copy of its setpoint item, so the menu can name it without reading the build (the key keeps its old name) */
     recipe: string;
     /** Epoch ms */
     createdAt: number;
@@ -247,27 +247,27 @@ export function cleanName(input: string): string | null {
     return cut === '' ? null : cut;
 }
 
-/** "Logistic science pack": the game's name of the recipe, given by `recipeLabel`, or the id in sentence case */
-export function recipeTitle(recipe: string, recipeLabel: (id: string) => string): string {
-    return exampleTitle({ recipe }, recipeLabel);
+/** "Uncommon advanced circuit": the game's name of the setpoint item, given by `itemLabel`, or the id in sentence case */
+export function itemTitle(item: string, itemLabel: (id: string) => string): string {
+    return exampleTitle({ recipe: item }, itemLabel);
 }
 
-/** What a build is called before two of them are told apart: its name, its recipe's name, or "Untitled build" */
-function baseTitle(build: BuildMeta, recipeLabel: (id: string) => string): string {
+/** What a build is called before two of them are told apart: its name, its setpoint item's name, or "Untitled build" */
+function baseTitle(build: BuildMeta, itemLabel: (id: string) => string): string {
     if (build.name !== null) return build.name;
-    return build.recipe === '' ? UNTITLED_BUILD : recipeTitle(build.recipe, recipeLabel);
+    return build.recipe === '' ? UNTITLED_BUILD : itemTitle(build.recipe, itemLabel);
 }
 
 /**
  * Each build's title, by id. Of builds that would show the same title, the later-made one gets " (2)", then " (3)",
  * so every title in the menu is different.
  */
-export function buildTitles(builds: readonly BuildMeta[], recipeLabel: (id: string) => string = (id) => id): Map<string, string> {
+export function buildTitles(builds: readonly BuildMeta[], itemLabel: (id: string) => string = (id) => id): Map<string, string> {
     const titles = new Map<string, string>();
     const used = new Set<string>();
     const byAge = [...builds].sort((a, b) => a.createdAt - b.createdAt);
     for (const build of byAge) {
-        const base = baseTitle(build, recipeLabel);
+        const base = baseTitle(build, itemLabel);
         let title = base;
         for (let n = 2; used.has(title); n++) {
             title = `${base} (${n})`;

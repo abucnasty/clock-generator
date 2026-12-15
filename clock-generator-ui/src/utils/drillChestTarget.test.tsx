@@ -32,7 +32,7 @@ it("keeps a drill's chest target through the form and a saved build", () => {
     expect(ConfigSchema.parse(formDataToConfig(saved))).toEqual(config);
 });
 
-const showDrills = (form: ConfigFormData, onUpdate: Parameters<typeof DrillsForm>[0]['onUpdate'] = vi.fn()) => show(<DrillsForm drills={form.drills!.configs} resourceNames={['iron-ore', 'stone']}
+const showDrills = (form: ConfigFormData, onUpdate: Parameters<typeof DrillsForm>[0]['onUpdate'] = vi.fn()) => show(<DrillsForm drills={form.drills!.configs} minedItemNames={['iron-ore', 'stone']}
     machines={form.machines} belts={form.belts} chests={form.chests} inserters={form.inserters}
     onAdd={vi.fn()} onUpdate={onUpdate} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} />);
 const target = () => screen.getByRole<HTMLInputElement>('combobox', { name: 'Drop target, Drill 1' });

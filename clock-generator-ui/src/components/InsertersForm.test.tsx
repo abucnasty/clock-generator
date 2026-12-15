@@ -249,7 +249,7 @@ describe("Inserter type and quality", () => {
             const onUpdateInserter = vi.fn();
             const onClose = vi.fn();
             const view = show(<EntityEditDialog open onClose={onClose} entityType="inserter" entityId={2} machines={[machine()]}
-                inserters={[inserter(1), inserter(2, row)]} belts={[]} chests={[infinityChest()]} recipeNames={['iron-gear-wheel']} itemNames={['iron-plate']}
+                inserters={[inserter(1), inserter(2, row)]} belts={[]} chests={[infinityChest()]} recipeNames={['iron-gear-wheel']} itemNames={['iron-plate']} minedItemNames={[]}
                 getRecipeInfo={() => null} onPatchMachine={vi.fn()} onUpdateInserter={onUpdateInserter} onUpdateBelt={vi.fn()} onUpdateChest={vi.fn()}
                 onSwitchChestType={vi.fn()} />, { names: GAME_NAMES });
             const titleIcon = () => pictures(document.getElementById('entity-edit-bar')!);

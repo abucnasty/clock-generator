@@ -2,8 +2,9 @@ import { Box, ButtonBase, Tooltip, Typography } from '@mui/material';
 import { useRef, useState } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
 import { usesAutomaticFilters } from '../utils/inserterFilters';
-import { FactorioIcon } from './FactorioIcon';
+import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { FilterItemPicker } from './FilterItemPicker';
+import { ItemIcon } from './ItemIcon';
 import { AUTO_BADGE_SX, insetSlotSx } from './insetSlot';
 
 interface FilterSlotSelectorProps {
@@ -57,7 +58,7 @@ export function FilterSlotSelector({ priority, filters, compact,
                         onContextMenu={event => { event.preventDefault(); if (item) clear(index); }}
                         onKeyDown={event => { if ((event.key === 'Delete' || event.key === 'Backspace') && item) { event.preventDefault(); clear(index); } }}
                         sx={[...(Array.isArray(base) ? base : [base]), { width: compact ? 32 : 36, height: compact ? 32 : 36 }]}>
-                        {item && <FactorioIcon name={item} size={26} alt="" fallback={<Typography variant="caption">{itemLabel(item).slice(0, 2)}</Typography>} />}
+                        {item && <ItemIcon item={refOfKey(item)!} size={26} alt="" fallback={<Typography variant="caption">{itemLabel(item).slice(0, 2)}</Typography>} />}
                         {auto && <Box aria-hidden sx={AUTO_BADGE_SX}>AUTO</Box>}
                     </ButtonBase>
                 </Tooltip>;
@@ -67,9 +68,9 @@ export function FilterSlotSelector({ priority, filters, compact,
             No items inferred. Choose an item to set an explicit filter.
         </Typography>}
         {automatic && inferredFilters.length > maxSlots && <Typography variant="caption" color="text.secondary">+{inferredFilters.length - maxSlots} inferred items</Typography>}
-        {anchor && active !== null && <FilterItemPicker anchor={anchor} label="Choose an inserter filter" initialItem={displayed[active]}
-            itemNames={itemNames} priority={priority} onClose={close}
+        {anchor && active !== null && <FilterItemPicker anchor={anchor} label="Choose an inserter filter" initialItem={refOfKey(displayed[active] ?? '')}
+            itemNames={itemNames} priority={priority && { label: priority.label, items: priority.ids.flatMap(id => refOfKey(id) ?? []) }} onClose={close}
             onClear={displayed[active] ? () => clear(active) : undefined}
-            onApply={item => { onFilterChange(active, item); close(); }} />}
+            onApply={item => { onFilterChange(active, keyOfRef(item)); close(); }} />}
     </Box>;
 }

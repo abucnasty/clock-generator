@@ -4,67 +4,35 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { names, show } from '../test/fixtures';
 import { SetpointForm } from './SetpointForm';
-import { TARGET_RECIPE_NAME } from '../utils/a11yLabels';
+import { TARGET_ITEM_NAME } from '../utils/a11yLabels';
 import type { CopyOffset } from '../utils/copyOffset';
 import { ELEMENT_IDS } from '../utils/firstProblem';
 import { COUNTS_TEXT } from '../utils/targetCounts';
-import { FactorioDataService, setpointOutputOf, type FactorioData } from 'clock-generator/browser';
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
-import type { SetpointOutput } from 'clock-generator/light';
 
 type Props = Parameters<typeof SetpointForm>[0];
-const props: Props = { recipe: 'grenade', itemsPerSecond: 240, copies: 7, counts: 'made', machinesMax: null, recipeNames: ['grenade'],
-    onRecipeChange: () => {}, onItemsPerSecondChange: () => {}, onCountsChange: () => {}, onCopiesChange: () => {} };
+const props: Props = { item: 'grenade', itemsPerSecond: 240, copies: 7, counts: 'made', machinesMax: null, itemNames: ['grenade'],
+    onItemChange: () => {}, onItemsPerSecondChange: () => {}, onCountsChange: () => {}, onCopiesChange: () => {} };
 const form = (overrides: Partial<Props> = {}) => show(<SetpointForm {...props} {...overrides} />);
 const countsField = () => screen.getByRole('combobox', { name: COUNTS_TEXT.label });
 
 describe('what the rate counts', () => {
-    it('chooses molten iron or stone for a lava recipe and shows the selected product’s units', async () => {
-        const data = JSON.parse(factorioData) as FactorioData;
-        FactorioDataService.initialize(data);
-        function Editor() {
-            const [item, setItem] = useState('stone');
-            return <SetpointForm {...props} recipe={item} copies={1} itemsPerSecond={37.5}
-                recipeNames={['molten-iron-from-lava']} machineRecipes={['molten-iron-from-lava']}
-                recipeOutputOf={setpointOutputOf} onRecipeChange={setItem} />;
-        }
-        const { user } = show(<Editor />, { names: data.names! });
-        const output = screen.queryByRole('combobox', { name: 'Output' });
-        expect(output?.textContent).toBe('Stone');
-        await user.click(output!);
-        await user.click(screen.getByRole('option', { name: 'Molten iron' }));
-        expect(screen.getByRole('textbox', { name: 'Fluid per Second' })).toBeDefined();
-        expect(screen.getByText('The clock assumes fluid can always leave the machine.')).toBeDefined();
-        await user.click(output!);
-        await user.click(screen.getByRole('option', { name: 'Stone' }));
-        expect(screen.getByRole('textbox', { name: 'Items per Second' })).toBeDefined();
-    });
-
     it('labels the fluid rate and shows the product and flow assumption for a made fluid', () => {
-        show(<SetpointForm {...props} recipe="molten-iron" itemsPerSecond={75} copies={1}
-            recipeNames={['iron-ore-melting']} machineRecipes={['iron-ore-melting']}
-            recipeOutputOf={() => ({ kind: 'output', item: 'molten-iron', choices: ['molten-iron'], product_kind: 'fluid' })} />, {
-            names: names({ 'molten-iron': 'Molten iron' }, { 'iron-ore-melting': 'Iron ore melting' }),
+        show(<SetpointForm {...props} item="molten-iron" itemsPerSecond={75} copies={1} fluid />, {
+            names: names({ 'molten-iron': 'Molten iron' }),
         });
         expect.soft(screen.queryByText('Fluid per Second', { selector: 'label' })).not.toBeNull();
         expect.soft(screen.queryByRole<HTMLInputElement>('textbox', { name: 'Fluid per Second' })?.value).toBe('75');
-        expect.soft(screen.queryByText('Molten iron', { exact: true })).not.toBeNull();
+        expect.soft(screen.queryByRole<HTMLInputElement>('button', { name: TARGET_ITEM_NAME })?.value).toBe('Molten iron');
         expect.soft(screen.queryByText('The clock assumes fluid can always leave the machine.', { exact: true })).not.toBeNull();
     });
 
-    it('chooses the item destroyed from what the machines take in, not from the recipes (scrap is no recipe\'s product)', async () => {
-        const gameNames = names({ scrap: 'Scrap' }, { 'scrap-recycling': 'Scrap recycling', 'iron-gear-wheel': 'Iron gear wheel' });
-        const target = { recipe: 'scrap', itemsPerSecond: 2, copies: 1, recipeNames: ['scrap-recycling', 'iron-gear-wheel'], destroyedItemNames: ['scrap'] };
-        const { user, rerender } = show(<SetpointForm {...props} {...target} counts="destroyed" />, { names: gameNames });
-        await user.click(screen.getByRole('combobox', { name: TARGET_RECIPE_NAME }));
-        expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Scrap']);
-
-        rerender(<SetpointForm {...props} {...target} recipe="" counts="made" />);
-        await user.click(screen.getByRole('button', { name: TARGET_RECIPE_NAME }));
-        const picker = screen.getByRole('dialog', { name: `Choose a recipe for ${TARGET_RECIPE_NAME}` });
-        expect(within(picker).getAllByRole('tab').map(tab => tab.getAttribute('aria-label'))).toEqual(['Intermediate products']);
-        expect(within(within(picker).getByRole('group', { name: 'Choose a recipe' })).getAllByRole('button').map(recipe => recipe.getAttribute('aria-label')))
-            .toEqual(['Iron gear wheel', 'Scrap recycling']);
+    it('chooses the item destroyed from every item, the items the machines take in first, and offers no fluids', async () => {
+        const gameNames = names({ scrap: 'Scrap', 'iron-gear-wheel': 'Iron gear wheel' });
+        const { user } = show(<SetpointForm {...props} item="scrap" itemsPerSecond={2} copies={1} counts="destroyed"
+            itemNames={['scrap', 'iron-gear-wheel']} usedItems={['scrap']} />, { names: gameNames });
+        await user.click(screen.getByRole('button', { name: TARGET_ITEM_NAME }));
+        const picker = screen.getByRole('dialog', { name: `Choose an item for ${TARGET_ITEM_NAME}` });
+        expect(within(picker).getAllByRole('tab').map(tab => tab.getAttribute('aria-label'))).toEqual(['Used by this build', 'Intermediate products']);
     });
 
     it.each([
@@ -86,7 +54,7 @@ describe('what the rate counts', () => {
         { counts: 'made', itemsPerSecond: 500, line: /^At most 405\/s: Machine 1 makes 405\/s\./ },
         { counts: 'destroyed', itemsPerSecond: 400, line: /e.g. 2, 2.5 or 16\/7/ },
     ] as const)('says what the machines make or destroy in the problem line under Items per Second, past what they can ($counts, $itemsPerSecond/s)', ({ counts, itemsPerSecond, line }) => {
-        form({ recipe: 'iron-ore', itemsPerSecond, copies: 1, counts, machinesMax: max });
+        form({ item: 'iron-ore', itemsPerSecond, copies: 1, counts, machinesMax: max });
         // the line is read with the field
         expect(screen.getByRole('textbox', { name: 'Items per Second', description: line })).toBeDefined();
     });
@@ -254,119 +222,49 @@ it.each([
     expect(screen.getByRole('button', { name: label, expanded: false })).toBe(details);
 });
 
-describe("Setpoint recipe and product picker", () => {
-    /** What the engine's rule gives for the recipes a test picks from (the lookups of the page carry it) */
-    const OUTPUTS: Record<string, SetpointOutput> = {
-        'jellynut-processing': { kind: 'output', item: 'jelly', choices: ['jellynut-seed', 'jelly'] },
-        'iron-gear-wheel': { kind: 'output', item: 'iron-gear-wheel', choices: ['iron-gear-wheel'] },
-        'iron-bacteria-cultivation': { kind: 'output', item: 'iron-bacteria', choices: ['iron-bacteria'] },
-        'kovarex-enrichment-process': { kind: 'output', item: 'uranium-235', choices: [] },
-        'sulfuric-acid': { kind: 'none' },
-    };
-    const gameNames = names(
-        { jelly: 'Jelly', 'jellynut-seed': 'Jellynut seed', 'iron-gear-wheel': 'Iron gear wheel', 'uranium-235': 'Uranium-235' },
-        { 'jellynut-processing': 'Jellynut processing', 'iron-gear-wheel': 'Iron gear wheel', 'iron-bacteria-cultivation': 'Iron bacteria cultivation',
-            'kovarex-enrichment-process': 'Kovarex enrichment process', 'sulfuric-acid': 'Sulfuric acid' },
-    );
-    type Props = Parameters<typeof SetpointForm>[0];
-    const props: Props = { recipe: 'iron-gear-wheel', itemsPerSecond: 1, copies: 1, counts: 'made', machinesMax: null,
-        recipeNames: Object.keys(OUTPUTS), recipeOutputOf: recipe => OUTPUTS[recipe] ?? null, machineRecipes: ['iron-gear-wheel'],
-        onRecipeChange: () => {}, onItemsPerSecondChange: () => {}, onCountsChange: () => {}, onCopiesChange: () => {} };
-    /** The page holds the setpoint's item, which the form reports changes of */
-    function Page(given: Props) {
-        const [item, setItem] = useState(given.recipe);
-        return <SetpointForm {...given} recipe={item} onRecipeChange={value => { setItem(value); given.onRecipeChange(value); }} />;
-    }
-    const form = (overrides: Partial<Props> = {}) => show(<Page {...props} {...overrides} />, { names: gameNames });
-    const recipeField = () => screen.getByRole('button', { name: TARGET_RECIPE_NAME }) as HTMLInputElement;
-    const outputField = () => screen.queryByRole('combobox', { name: 'Output' });
+describe('the Setpoint item picker', () => {
+    const gameNames = names({ 'advanced-circuit': 'Advanced circuit', 'iron-plate': 'Iron plate', 'molten-iron': 'Molten iron',
+        jelly: 'Jelly', 'jellynut-seed': 'Jellynut seed' });
+    const uncommonCircuit = { item: 'advanced-circuit/uncommon', itemNames: ['advanced-circuit', 'iron-plate'], madeItems: ['advanced-circuit/uncommon'] };
+    const itemField = () => screen.getByRole<HTMLInputElement>('button', { name: TARGET_ITEM_NAME });
 
-    /** Opens the recipe picker, finds the recipe by its name, and applies it */
-    async function pick(user: ReturnType<typeof form>['user'], recipe: string) {
-        await user.click(recipeField());
-        const dialog = screen.getByRole('dialog', { name: `Choose a recipe for ${TARGET_RECIPE_NAME}` });
-        const name = gameNames.recipe[recipe] ?? recipe;
-        await user.type(within(dialog).getByRole('textbox'), name);
-        await user.click(within(dialog).getByRole('button', { name }));
-        await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
-    }
-
-    describe('the setpoint picker, for a recipe with several outputs', () => {
-        it('shows a second choice of the outputs, the one the engine counts selected, and saves that item, with no machine of the recipe in the build', async () => {
-            const onRecipeChange = vi.fn();
-            const { user } = form({ onRecipeChange });
-            expect(outputField()).toBeNull();
-            await pick(user, 'jellynut-processing');
-            expect(onRecipeChange).toHaveBeenLastCalledWith('jelly');
-            expect(recipeField().value).toBe('Jellynut processing');
-            await user.click(outputField()!);
-            expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Jellynut seed', 'Jelly']);
-            expect(screen.getByRole('option', { selected: true }).textContent).toBe('Jelly');
-        });
-
-        it('says what the engine does not count yet for another choice, and saves no item for it', async () => {
-            const onRecipeChange = vi.fn();
-            const { user } = form({ onRecipeChange });
-            await pick(user, 'jellynut-processing');
-            onRecipeChange.mockClear();
-            await user.click(outputField()!);
-            await user.click(screen.getByRole('option', { name: 'Jellynut seed' }));
-            expect(onRecipeChange).not.toHaveBeenCalled();
-            expect(screen.getByText('jellynut-seed is not counted yet; choose jelly')).toBeDefined();
-            // choosing the output the engine counts clears the words and saves it
-            await user.click(outputField()!);
-            await user.click(screen.getByRole('option', { name: 'Jelly' }));
-            expect(onRecipeChange).toHaveBeenCalledExactlyOnceWith('jelly');
-            expect(screen.queryByText('jellynut-seed is not counted yet; choose jelly')).toBeNull();
-        });
-
-        it('opens a saved config with the recipe of the machine that makes its item, and its choice set', () => {
-            form({ recipe: 'jelly', machineRecipes: ['iron-gear-wheel', 'jellynut-processing'] });
-            expect(recipeField().value).toBe('Jellynut processing');
-            expect(outputField()!.textContent).toBe('Jelly');
-        });
+    it('shows the item the build makes at its quality, with its pip, labelled Item; no Recipe field and no Output choice', () => {
+        show(<SetpointForm {...props} {...uncommonCircuit} />, { names: gameNames });
+        expect([itemField().value, itemField().closest('[title]')?.getAttribute('title')]).toEqual(['Advanced circuit', 'Uncommon advanced circuit']);
+        expect(itemField().closest('.MuiInputBase-root')!.querySelector('img[src$="badge-uncommon.png"]')).not.toBeNull();
+        expect(screen.getByText('Item', { selector: 'label' })).toBeDefined();
+        expect(screen.queryByText('Recipe', { selector: 'label' })).toBeNull();
+        expect(screen.queryByRole('combobox', { name: 'Output' })).toBeNull();
     });
 
-    describe('the setpoint picker, for a recipe with one output or none to choose', () => {
-
-        it('says a recipe with no item result has no output a setpoint can count, and saves nothing', async () => {
-            const onRecipeChange = vi.fn();
-            const { user } = form({ onRecipeChange });
-            await pick(user, 'sulfuric-acid');
-            expect(onRecipeChange).not.toHaveBeenCalled();
-            expect(outputField()).toBeNull();
-            expect(screen.getByText('sulfuric-acid has no output a setpoint can count; choose another recipe')).toBeDefined();
-        });
-
-        it('saves the name as typed for a recipe the lookups do not know', async () => {
-            const onRecipeChange = vi.fn();
-            const { user } = form({ onRecipeChange, recipeNames: ['grenade'], recipeOutputOf: () => null });
-            await pick(user, 'grenade');
-            expect(onRecipeChange).toHaveBeenCalledExactlyOnceWith('grenade');
-        });
+    it('offers what the build makes first, then the item groups and Fluids, and no recipe', async () => {
+        const { user } = show(<SetpointForm {...props} {...uncommonCircuit} />, { names: gameNames });
+        await user.click(itemField());
+        const picker = screen.getByRole('dialog', { name: `Choose an item or fluid for ${TARGET_ITEM_NAME}` });
+        expect(within(picker).getAllByRole('tab').map(tab => tab.getAttribute('aria-label'))).toEqual(['Made by this build', 'Intermediate products', 'Fluids']);
+        expect(within(picker).getByRole('tab', { name: 'Made by this build' }).getAttribute('aria-selected')).toBe('true');
     });
 
-    describe('the setpoint picker, for a saved item it cannot place', () => {
-        it('shows an item that no machine makes as it is, with no choice', () => {
-            form({ recipe: 'jelly', machineRecipes: ['iron-gear-wheel'] });
-            expect(recipeField().value).toBe('Jelly');
-            expect(outputField()).toBeNull();
-        });
-
+    it('writes a fluid picked as the setpoint item', async () => {
+        const onItemChange = vi.fn();
+        const { user } = show(<SetpointForm {...props} {...uncommonCircuit} onItemChange={onItemChange} />, { names: gameNames });
+        await user.click(itemField());
+        const picker = screen.getByRole('dialog');
+        await user.click(within(picker).getByRole('tab', { name: 'Fluids' }));
+        await user.click(within(picker).getByRole('button', { name: 'Molten iron' }));
+        await user.click(within(picker).getByRole('button', { name: 'Apply' }));
+        expect(onItemChange).toHaveBeenCalledExactlyOnceWith('molten-iron');
     });
 
-    describe('the setpoint picker, for a saved or pasted setpoint the engine refuses', () => {
-        it('says what the engine does not count yet for an output of a recipe of the build that is not the one it counts', () => {
-            form({ recipe: 'jellynut-seed', machineRecipes: ['jellynut-processing'] });
-            expect(screen.getByText('jellynut-seed is not counted yet; choose jelly')).toBeDefined();
-            expect(recipeField().value).toBe('Jellynut seed');
-            expect(outputField()).toBeNull();
-        });
+    it('shows an empty Item field for no item', () => {
+        show(<SetpointForm {...props} item="" />, { names: gameNames });
+        expect(itemField().value).toBe('');
+        expect(itemField().placeholder).toBe('Choose an item or fluid');
+    });
 
-        it('says a recipe with no item result has no output a setpoint can count', () => {
-            form({ recipe: 'sulfuric-acid', machineRecipes: ['iron-gear-wheel'] });
-            expect(screen.getByText('sulfuric-acid has no output a setpoint can count; choose another recipe')).toBeDefined();
-        });
-
+    it('says what the engine does not count yet for an item of the build that is not the one it counts', () => {
+        show(<SetpointForm {...props} item="jellynut-seed" reason={{ code: 'not-counted-yet', item: 'jellynut-seed', choice: 'jelly' }} />, { names: gameNames });
+        expect(screen.getByText('jellynut-seed is not counted yet; choose jelly')).toBeDefined();
+        expect(itemField().value).toBe('Jellynut seed');
     });
 });

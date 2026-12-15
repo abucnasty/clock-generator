@@ -12,6 +12,7 @@ import type { ConfigFormData, MachineFormData } from '../utils/configForm/formDa
 import { askEngine } from '../worker/engineClient';
 import type { EngineAnswers, CraftingMachineData } from '../worker/types';
 import { MachinesForm } from './MachinesForm';
+import { SearchOnlyRecipesContext } from '../hooks/useGameNames';
 import factorioData from '../../../clock-generator/resources/data-filtered.json';
 import { MachineIconPicker, MachinePrototypeField, RecipeNotMadeNote } from './MachineFields';
 import { MachineSettingsFields } from './EntityFields';
@@ -174,4 +175,22 @@ describe("Machine fields", () => {
         show(<RecipeNotMadeNote machine={machine({ prototype: 'assembling-machine-1' })} />, { craftingMachines });
         expect(screen.getByText("assembling-machine-1 can't craft lithium. Machines that can: chemical-plant, cryogenic-plant.")).toBeDefined();
     });
+});
+
+it('applies a search-only recipe, such as a recycling recipe, picked from its tile in a row with no machine', async () => {
+    vi.mocked(askEngine).mockImplementation(() => new Promise(() => {}));
+    const onPatch = vi.fn();
+    const form = configToFormData(ConfigSchema.parse({ setpoint: { item: 'iron-plate', items_per_second: 1, copies: 1 },
+        machines: [{ id: 1, recipe: 'iron-plate', productivity: 0, crafting_speed: 1 }], inserters: [], belts: [], chests: [] }));
+    const game = JSON.parse(data) as { names: Parameters<typeof show>[1] extends infer O ? O extends { names?: infer N } ? N : never : never };
+    const { user } = show(<SearchOnlyRecipesContext.Provider value={['processing-unit-recycling']}>{rowsOf(form, onPatch)}</SearchOnlyRecipesContext.Provider>,
+        { names: game.names });
+    await user.click(screen.getByRole('button', { name: 'Recipe, Machine 1' }));
+    const picker = screen.getByRole('dialog');
+    await user.type(within(picker).getByRole('textbox', { name: 'Search recipes' }), 'processing unit recycling');
+    await user.click(within(picker).getByRole('button', { name: 'Processing unit recycling' }));
+    const apply = within(picker).getByRole<HTMLButtonElement>('button', { name: 'Apply' });
+    expect(apply.disabled).toBe(false);
+    await user.click(apply);
+    expect(onPatch).toHaveBeenCalledWith(0, expect.objectContaining({ recipe: 'processing-unit-recycling' }));
 });

@@ -108,6 +108,6 @@ export function recipeName(owner: string): string {
 /** The name of the button on a row's machine icon, which opens the Machine picker: "Change machine, Machine 2" */
 export const changeMachineName = (owner: string) => `Change machine, ${owner}`;
 
-/** The name of the target's recipe field */
-export const TARGET_RECIPE_NAME = 'Recipe, Setpoint';
+/** The name of the setpoint's item field */
+export const TARGET_ITEM_NAME = 'Item, Setpoint';
 

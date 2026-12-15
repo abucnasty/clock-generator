@@ -1,7 +1,7 @@
 import { TextField, Typography } from '@mui/material';
 import { useState } from 'react';
-import { exactRateUnits, fraction, rateText, RATE_PRECISION_ERROR, type SetpointRate } from 'clock-generator/light';
-import { copiesProblem } from '../utils/copiesProblem';
+import { fraction, rateText, type SetpointRate } from 'clock-generator/light';
+import { ratePrecisionProblem } from '../utils/ratePrecision';
 import { ELEMENT_IDS } from '../utils/firstProblem';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { NUMBER_FIELD_INPUT_FORMAT } from '../utils/numberText';
@@ -56,30 +56,35 @@ function readRate(text: string): ReadRate {
 }
 
 /** The draft stays in the field. The form holds its parsed value or its existing incomplete value, zero. */
-export function SetpointRateField({ value, copies, onChange, capacity_problem, fluid = false }: {
-    value: SetpointRate; copies: number; onChange: (value: SetpointRate) => void; capacity_problem: string | null;
+export function SetpointRateField({ value, copies, onChange, onCommit, capacity_problem, fluid = false, id = ELEMENT_IDS.targetRate }: {
+    value: SetpointRate;
+    /** The Copies the rate is checked at for the exact precision; none where the form checks the rate where it is used */
+    copies?: number;
+    onChange: (value: SetpointRate) => void; capacity_problem: string | null;
     fluid?: boolean;
+    /** The rate once it is committed (Enter, or leaving the field), for a form that asks the engine only then */
+    onCommit?: (value: SetpointRate) => void;
+    /** The field's element id: the Setpoint panel's by default, another for a second field on the page */
+    id?: string;
 }) {
     const [draft, setDraft] = useState<{ text: string; key: string; committed: boolean } | null>(null);
     const current = draft?.key === rateText(value) ? draft : null;
     const text = current?.text ?? (typeof value === 'number' ? format.format(value) : rateText(value));
     const parsed = readRate(text);
     let problem = (!current || current.committed) && 'error' in parsed ? parsed.error : null;
-    if (typeof value !== 'number' && !copiesProblem(copies)) {
-        try { exactRateUnits(value, copies); } catch { problem = RATE_PRECISION_ERROR; }
-    }
-    problem ??= capacity_problem;
+    problem = (copies === undefined ? null : ratePrecisionProblem(value, copies)) ?? problem ?? capacity_problem;
     const update = (next: string, commit: boolean) => {
         const result = readRate(next);
         const rate = 'value' in result ? result.value : 0;
         setDraft({ key: rateText(rate), text: commit && typeof rate !== 'number' ? rateText(rate) : next, committed: commit });
         onChange(rate);
+        if (commit) onCommit?.(rate);
     };
     const label = fluid ? 'Fluid per Second' : 'Items per Second';
-    const problemId = `${ELEMENT_IDS.targetRate}-problem`;
+    const problemId = `${id}-problem`;
     const example = 'e.g. 2, 2.5 or 16/7';
     return <>
-        <TextField id={ELEMENT_IDS.targetRate} label={label} size="small" value={text} required
+        <TextField id={id} label={label} size="small" value={text} required
             error={Boolean(problem)} helperText={problem ? undefined : example} placeholder={example} sx={{ minWidth: 0 }}
             slotProps={{
                 formHelperText: { sx: VISUALLY_HIDDEN },

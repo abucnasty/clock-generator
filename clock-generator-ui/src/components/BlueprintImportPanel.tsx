@@ -1,6 +1,7 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Checkbox, Chip, FormControl, IconButton, FormControlLabel, FormLabel, Radio, RadioGroup, Typography } from '@mui/material';
 import type { GroundInserter, ImportEntity, ImportInputs, ImportNote, ImportQuestion, ImportSpeed } from 'clock-generator/browser';
+import { rateText, type SetpointRate } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
 import {
     ANOTHER_ITEM, ANSWERED, duplicateNoteText, entitiesByNumber, entityName, FOUND_IN_BLUEPRINT, GROUPED_NOTE, leftOutRows, noteText, NOTES_HEADING, notReadText, numbersUsedText, outsideFeedText, PICK_AN_ITEM, PLEASE_CHECK, productivityText, questionText,
@@ -16,12 +17,18 @@ import type { PastedBlueprint } from '../worker/types';
 import { FactorioIcon } from './FactorioIcon';
 import { FilterSlotSelector } from './FilterSlotSelector';
 import { WithQuality } from './QualityBadge';
-import { ItemSelector } from './ItemSelector';
+import { ItemPickerField } from './ItemPickerField';
+import { ItemIcon } from './ItemIcon';
+import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { PartPicker, ProductPicker } from './PartPicker';
 import { partTintsOf } from '../utils/partTints';
 import { entityAtPicture, outlineToWhole, pictureKeyOf, toWholeRow } from '../utils/selectionIds';
 import { LayoutView } from './LayoutView';
 import { NumberField } from './NumberField';
+import { MINED_NO_QUALITY } from '../utils/minedItems';
+import { SetpointRateField } from './SetpointRateField';
+import { CopiesField } from './CopiesField';
+import { copiesProblem } from '../utils/copiesProblem';
 import { ResearchProfileSelect } from './ResearchProfileSelect';
 
 /** A value of a machine the user typed over in the dialog, by the machine's entity number in the blueprint */
@@ -43,6 +50,8 @@ interface BlueprintImportPanelProps {
     filterEdits?: ImportInputs['inserterFilters'];
     onFilterEdit?: (entity: number, items: string[]) => void;
     itemNames: readonly string[];
+    /** What a drill can mine: the solid resources, offered to a question of what a drill mines */
+    minedItemNames?: readonly string[];
     unitOutline?: UnitOutline | null;
     showLayout?: boolean;
     groundInserters?: readonly GroundInserter[];
@@ -70,7 +79,7 @@ const isLaneQuestion = (question: ImportQuestion) => question.kind === 'lane-ite
  * question. A lane question that is answered keeps its row, marked, while the panel is shown. The rows under it (the
  * setpoint, each category with its machine values, and the notes) are the dialog's own, in the order of the dialog.
  */
-export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileChange, answers, onAnswer, filterEdits, onFilterEdit, itemNames, unitOutline = null, showLayout = false, groundInserters,
+export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileChange, answers, onAnswer, filterEdits, onFilterEdit, itemNames, minedItemNames = [], unitOutline = null, showLayout = false, groundInserters,
     onSelectUnits, onSelectProduct, requestedProduct, productScope }: BlueprintImportPanelProps) {
     const { itemLabel } = useGameNames();
     const entityOf = entitiesOf(pasted);
@@ -181,7 +190,7 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
         {choosingProduct && <ProductPicker pasted={pasted} answers={answers} onAnswer={onAnswer} onSelect={onSelectProduct} requested={requestedProduct ?? null} withinSection={productScope !== undefined} />}
         {rows.length > 0 && <Box role="group" aria-label="Questions" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             {rows.map(question => <QuestionRow key={question.key} question={question} entity={entityOf.get(question.subject.entity_number)}
-                answer={answers[question.key]} onAnswer={value => onAnswer(question.key, value)} itemNames={itemNames}
+                answer={answers[question.key]} onAnswer={value => onAnswer(question.key, value)} itemNames={question.kind === 'drill-ore' ? minedItemNames : itemNames}
                 marked={marked(question)} open={asked.has(question.key)}
                 answered={isLaneQuestion(question) && answers[question.key] !== undefined} onSelect={() => select(question)} />)}
         </Box>}
@@ -210,20 +219,60 @@ interface BlueprintSetpointRowProps {
     onToggle: () => void;
     /** The ids of the lines under the row that say where the setpoint comes from */
     describedBy?: string;
+    /** Which field holds an entry it does not pass on (a bad rate or count), so that Import says so; null when none */
+    onDraftProblem?: (field: 'rate' | 'copies' | null) => void;
+}
+
+/**
+ * The setpoint's rate in the paste dialog: the Setpoint panel's field (2, 2.5 or 16/7, the fraction kept exactly). What is
+ * typed stays here until it is committed, so the paste is read again once per rate, not for each key. The field reads
+ * the rate only: whether it is exact at the Copies of the build Import makes is the dialog's to say, of that build.
+ */
+function PasteRateField({ setpoint, fluid, onSetpointChange, onBad }: { setpoint: TargetValues; fluid: boolean; onSetpointChange: (setpoint: TargetValues) => void; onBad: (bad: boolean) => void }) {
+    const id = useId();
+    const held = rateText(setpoint.items_per_second);
+    // the rate typed over the held one; it lapses when the held rate changes
+    const [typed, setTyped] = useState<{ over: string; rate: SetpointRate } | null>(null);
+    const shown = typed?.over === held ? typed.rate : setpoint.items_per_second;
+    // a rate the field cannot read is 0: it stays in sight, is not passed on, and keeps Import off
+    const bad = shown === 0;
+    useEffect(() => onBad(bad), [bad, onBad]);
+    return <Box sx={{ width: 150 }}>
+        <SetpointRateField id={`paste-rate-${id}`} value={shown} capacity_problem={null} fluid={fluid}
+            onChange={rate => setTyped({ over: held, rate })}
+            onCommit={rate => { if (rate !== 0 && rateText(rate) !== held) onSetpointChange({ ...setpoint, items_per_second: rate }); }} />
+    </Box>;
+}
+
+/** The setpoint's copies in the paste dialog: the Setpoint panel's field. A count is held here until it is committed, and only a valid one is passed on */
+function PasteCopiesField({ setpoint, disabled = false, onSetpointChange, onBad }: { setpoint: TargetValues; disabled?: boolean; onSetpointChange: (setpoint: TargetValues) => void; onBad: (bad: boolean) => void }) {
+    const id = useId();
+    // the count typed over the held one; it lapses when the held count changes
+    const [typed, setTyped] = useState<{ over: number; copies: number } | null>(null);
+    const shown = typed?.over === setpoint.copies ? typed.copies : setpoint.copies;
+    const bad = copiesProblem(shown) !== null;
+    useEffect(() => onBad(bad), [bad, onBad]);
+    return <CopiesField id={`paste-copies-${id}`} value={shown} sx={{ width: 110 }} disabled={disabled}
+        onChange={copies => setTyped({ over: setpoint.copies, copies })}
+        onCommit={copies => { if (copiesProblem(copies) === null && copies !== setpoint.copies) onSetpointChange({ ...setpoint, copies }); }} />;
 }
 
 /** The one setpoint row of the confirm dialog of a pasted blueprint: its checkbox and the item, rate and copies it would write, which can be typed over */
-export function BlueprintSetpointRow({ setpoint, onSetpointChange, itemNames, checked, fluid = false, locked = false, copiesLocked = false, fixedItem = false, onToggle, describedBy }: BlueprintSetpointRowProps) {
+export function BlueprintSetpointRow({ setpoint, onSetpointChange, itemNames, checked, fluid = false, locked = false, copiesLocked = false, fixedItem = false, onToggle, describedBy, onDraftProblem }: BlueprintSetpointRowProps) {
+    const [bad, setBad] = useState({ rate: false, copies: false });
+    const badRate = useCallback((rate: boolean) => setBad(current => current.rate === rate ? current : { ...current, rate }), []);
+    const badCopies = useCallback((copies: boolean) => setBad(current => current.copies === copies ? current : { ...current, copies }), []);
+    const draft = bad.rate ? 'rate' : bad.copies ? 'copies' : null;
+    useEffect(() => { onDraftProblem?.(draft); }, [draft, onDraftProblem]);
+    // the row gone (another paste, the dialog closed), nothing it held stops an import
+    useEffect(() => () => onDraftProblem?.(null), [onDraftProblem]);
     return <Box role="group" aria-label="Setpoint" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
         <FormControlLabel control={<Checkbox checked={checked && setpoint.item !== ''} onChange={onToggle} disabled={setpoint.item === '' || locked}
             slotProps={{ input: { 'aria-describedby': describedBy } }} />} label="Setpoint" sx={{ mr: 0 }} />
-        {!fixedItem && <ItemSelector label="Setpoint item" value={setpoint.item === '' ? null : setpoint.item} options={[...itemNames]} size="small" minWidth={200}
-            onChange={item => onSetpointChange({ ...setpoint, item: item ?? '' })} />}
-        <NumberField label={fluid ? 'Fluid per Second' : 'Items per second'} size="small" min={0} sx={{ width: 120 }}
-            value={typeof setpoint.items_per_second === 'number' ? setpoint.items_per_second : setpoint.items_per_second.numerator / setpoint.items_per_second.denominator}
-            onValueCommitted={(value: number | null) => { if (value !== null && value > 0) onSetpointChange({ ...setpoint, items_per_second: value }); }} />
-        <NumberField label="Copies" size="small" min={1} step={1} sx={{ width: 96 }} value={setpoint.copies} disabled={copiesLocked}
-            onValueCommitted={(value: number | null) => { if (value !== null && Number.isInteger(value) && value >= 1) onSetpointChange({ ...setpoint, copies: value }); }} />
+        {!fixedItem && <ItemPickerField label="Setpoint item" inputAriaLabel="Setpoint item" value={refOfKey(setpoint.item)} options={itemNames} allowFluids
+            onChange={item => onSetpointChange({ ...setpoint, item: keyOfRef(item) })} sx={{ width: 240, minWidth: 200 }} />}
+        <PasteRateField setpoint={setpoint} fluid={fluid} onSetpointChange={onSetpointChange} onBad={badRate} />
+        <PasteCopiesField setpoint={setpoint} disabled={copiesLocked} onSetpointChange={onSetpointChange} onBad={badCopies} />
     </Box>;
 }
 
@@ -400,17 +449,17 @@ function QuestionRow({ question, entity, answer, onAnswer, itemNames, marked, op
         <Box sx={{ display: 'flex', gap: 0.25 }}>
             {question.candidates.slice(0, 8).map(item => <IconButton key={item} size="small" aria-label={itemLabel(item)} aria-pressed={answer === item}
                 onClick={() => onAnswer(item)} sx={answer === item ? { outline: '2px solid', outlineColor: 'secondary.main' } : undefined}>
-                <FactorioIcon name={item} size={20} alt="" />
+                <ItemIcon item={refOfKey(item)!} size={20} alt="" />
             </IconButton>)}
         </Box>
         {question.suggested_fuel !== undefined && <Typography variant="caption" color="text.secondary">
             {SUGGESTED_FUEL} · {itemLabel(question.suggested_fuel)}
         </Typography>}
         {/* the question is said once, on the row; the field's own name still says whose it is */}
-        <ItemSelector label={outside === undefined ? ANOTHER_ITEM : PICK_AN_ITEM} inputAriaLabel={text} value={answer ?? null} size="small" minWidth={220}
-            priority={{ label: question.reason === 'fuel' ? POSSIBLE_ITEMS : FOUND_IN_BLUEPRINT, ids: question.candidates }}
-            options={[...new Set([...question.candidates, ...itemNames])]}
-            onChange={value => { if (value !== null) onAnswer(value); }} />
+        <ItemPickerField label={outside === undefined ? ANOTHER_ITEM : PICK_AN_ITEM} inputAriaLabel={text} value={refOfKey(answer ?? '')} sx={{ width: 240, minWidth: 220 }}
+            priority={{ label: question.reason === 'fuel' ? POSSIBLE_ITEMS : FOUND_IN_BLUEPRINT, items: question.candidates.flatMap(item => refOfKey(item) ?? []) }}
+            options={[...new Set([...question.candidates, ...itemNames])]} clearable={false} noQuality={question.kind === 'drill-ore' ? MINED_NO_QUALITY : undefined}
+            onChange={value => { if (value !== null) onAnswer(keyOfRef(value)); }} />
         {answered && !conflict && <Typography variant="caption" color="text.secondary">{ANSWERED}</Typography>}
         {conflict && <Typography role="alert" variant="body2" color="error" sx={{ flexBasis: '100%' }}>
             {laneFeedConflictText(conflict, itemLabel)}

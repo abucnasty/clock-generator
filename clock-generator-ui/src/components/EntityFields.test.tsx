@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
-import { fireEvent, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
 import { ChestType } from 'clock-generator/light';
 import { belt as beltRow, bufferChest, infinityChest, machine as machineRow, names, show } from '../test/fixtures';
-import { FactorioIcon } from './FactorioIcon';
 import { SELECT_NAMES } from '../utils/a11yLabels';
 import { BeltLaneFields, BeltStrategyField, ChestFields, MachineSettingsFields } from './EntityFields';
 
@@ -99,7 +98,7 @@ it('keeps buffer storage clear fallback and filter edits independent', async () 
 const key = 'iron-plate/uncommon';
 const gameNames = names({ 'iron-plate': 'Iron plate' });
 /** The ingredient of lane 1 */
-const ingredient = () => screen.getAllByRole<HTMLInputElement>('combobox', { name: 'Ingredient' })[0];
+const ingredient = () => screen.getAllByRole<HTMLInputElement>('button', { name: /^Ingredient, / })[0];
 
 function editBelt(initial = 'iron-plate') {
     const changed = vi.fn();
@@ -111,58 +110,23 @@ function editBelt(initial = 'iron-plate') {
     return { ...show(<Editor />, { names: gameNames }), changed };
 }
 
-function enterIngredient(text: string) {
-    const input = ingredient();
-    fireEvent.focus(input);
-    fireEvent.change(input, { target: { value: text } });
-    fireEvent.keyDown(input, { key: 'Enter' });
-}
-
-it('offers the qualified belt ingredient by name and stores its key', async () => {
+it('picks the belt ingredient with its quality and stores its key', async () => {
     const { user, changed } = editBelt();
     await user.click(ingredient());
-    await user.click(screen.getByRole('option', { name: 'Uncommon iron plate' }));
+    const picker = screen.getByRole('dialog');
+    await user.click(within(picker).getByRole('radio', { name: 'Uncommon' }));
+    await user.click(within(picker).getByRole('button', { name: 'Apply' }));
     expect(changed).toHaveBeenLastCalledWith({ lanes: [{ ...belt.lanes[0], ingredient: key }, belt.lanes[1]] });
-    expect(ingredient().value).toBe('Uncommon iron plate');
+    expect([ingredient().value, ingredient().closest('[title]')?.getAttribute('title')]).toEqual(['Iron plate', 'Uncommon iron plate']);
 });
 
-it('names a typed qualified ingredient immediately', () => {
-    const { changed } = editBelt();
-    enterIngredient(key);
-    expect(changed).toHaveBeenLastCalledWith({ lanes: [{ ...belt.lanes[0], ingredient: key }, belt.lanes[1]] });
-    expect(ingredient().value).toBe('Uncommon iron plate');
-    expect(ingredient().parentElement?.title).toBe('Uncommon iron plate');
-});
-
-it('restores the name when the typed qualified key is already selected', () => {
-    editBelt(key);
-    expect(ingredient().value).toBe('Uncommon iron plate');
-    enterIngredient(key);
-    expect(ingredient().value).toBe('Uncommon iron plate');
-});
-
-it('uses the base icon with the qualified name when a qualified belt is reopened', () => {
+it('reopens a qualified belt ingredient with its name, the base icon and its quality pip', () => {
     const { container } = editBelt(key);
-    expect(ingredient().value).toBe('Uncommon iron plate');
-    show(<><FactorioIcon name="iron-plate" /><FactorioIcon name={key} titled /></>, { names: gameNames });
-    const normalIcon = screen.getByRole('img', { name: 'Iron plate' });
-    expect(container.querySelector('img')?.getAttribute('src')).toBe(normalIcon.getAttribute('src'));
-    const icon = screen.getByRole('img', { name: 'Uncommon iron plate' });
-    expect(icon.getAttribute('src')).toBe(normalIcon.getAttribute('src'));
-    expect(icon.title).toBe('Uncommon iron plate');
-});
-
-it.each(['iron-plate//uncommon', 'unknown-plate/uncommon', 'iron-plate/unheard-of'])('rejects the invalid ingredient %s', token => {
-    const { changed } = editBelt();
-    enterIngredient(token);
-    expect(changed).not.toHaveBeenCalled();
-    expect(ingredient().value).toBe('Iron plate');
-});
-
-it('keeps custom unqualified belt ingredients', () => {
-    const { changed } = editBelt();
-    enterIngredient('custom-plate');
-    expect(changed).toHaveBeenLastCalledWith({ lanes: [{ ...belt.lanes[0], ingredient: 'custom-plate' }, belt.lanes[1]] });
+    expect([ingredient().value, ingredient().closest('[title]')?.getAttribute('title')]).toEqual(['Iron plate', 'Uncommon iron plate']);
+    const field = ingredient().closest('.MuiInputBase-root')!;
+    expect(field.querySelector('img[src="/icons/iron-plate.png"]')).not.toBeNull();
+    expect(field.querySelector('img[src$="badge-uncommon.png"]')).not.toBeNull();
+    expect(container.querySelector('img')?.getAttribute('src')).toBe('/icons/iron-plate.png');
 });
 
 it.each([
@@ -173,7 +137,7 @@ it.each([
     const lanes = [{ ingredient: one, stack_size: 4 }, { ingredient: two, stack_size: 4 }];
     show(<BeltLaneFields belt={beltRow(4, { lanes: lanes as never })} itemNames={['iron-plate', 'copper-plate']} readOnly={false} dialog onChange={vi.fn()} />,
         { names: gameNames });
-    expect(screen.getAllByRole('combobox', { name: 'Ingredient' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /^Ingredient, Belt 4, lane [12]$/ })).toHaveLength(2);
     expect(screen.getByText('Lane 1:')).toBeDefined();
     expect(screen.getByText('Lane 2:')).toBeDefined();
     expect(screen.queryByRole('button', { name: /Add Second Lane|Add Lane|Remove lane|Delete lane/ })).toBeNull();

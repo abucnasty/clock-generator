@@ -9,7 +9,8 @@ import type { ValueReference } from '../hooks/useConfigForm';
 import { SelectField } from './SelectField';
 import { GROUP_NAMES, SELECT_NAMES } from '../utils/a11yLabels';
 import { useFullscreen } from './FullscreenContext';
-import { ItemSelector } from './ItemSelector';
+import { ItemPickerField } from './ItemPickerField';
+import { keyOfRef, refOfKey } from '../utils/itemBridge';
 
 const VALUE_TYPES = [
     { value: ValueReferenceType.CONSTANT, label: 'Constant' },
@@ -167,31 +168,28 @@ export function ValueReferenceSelector({
             )}
 
             {needsItemName(value.type) && 'item_name' in value && (
-                <ItemSelector
-                    value={value.item_name || null}
+                <ItemPickerField
+                    value={refOfKey(value.item_name ?? '')}
                     options={availableItems}
-                    onChange={(newValue) => 
-                        onChange({ ...value, item_name: newValue || '' } as ValueReference)
-                    }
+                    onChange={(newValue) => onChange({ ...value, item_name: keyOfRef(newValue) } as ValueReference)}
                     label="Item"
-                    minWidth={itemSelectorWidth}
+                    sx={{ width: value.item_name ? 80 : itemSelectorWidth, flexShrink: 0 }}
                     iconOnly
                     inputId={itemFieldId}
                     errorText={itemError}
-                    inputAriaLabel={itemAriaLabel}
+                    inputAriaLabel={itemAriaLabel ?? 'Item'}
                 />
             )}
 
             {value.type === ValueReferenceType.HAND_QUANTITY && (
-                <ItemSelector
-                    value={value.item_name || null}
+                <ItemPickerField
+                    value={refOfKey(value.item_name ?? '')}
                     options={availableItems}
-                    onChange={(newValue) => 
-                        onChange({ ...value, item_name: newValue || undefined })
-                    }
+                    onChange={(newValue) => onChange({ ...value, item_name: keyOfRef(newValue) || undefined })}
                     label="Item (optional)"
-                    minWidth={itemSelectorWidth}
+                    sx={{ width: value.item_name ? 80 : itemSelectorWidth, flexShrink: 0 }}
                     iconOnly
+                    inputAriaLabel="Item (optional)"
                 />
             )}
         </Box>

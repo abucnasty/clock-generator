@@ -15,7 +15,9 @@ import { enableControlOverrideChanged } from '../utils/enableControlDraft';
 import { FactorioIcon } from './FactorioIcon';
 import { HelpCommand } from './HelpButton';
 import { PanelSection } from './Panel';
-import { ItemSelector } from './ItemSelector';
+import { ItemPickerField } from './ItemPickerField';
+import { MINED_NO_QUALITY } from '../utils/minedItems';
+import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { SortableList } from './SortableList';
 import { entityLabel, nameInSentence, settingsSlotId } from '../utils/entityLabel';
 import { BUTTON_NAMES, SELECT_NAMES } from '../utils/a11yLabels';
@@ -31,7 +33,8 @@ const PRODUCTIVITY_COMMAND = '/c game.print(game.player.selected.productivity_bo
 
 interface DrillsFormProps {
     drills: DrillFormData[];
-    resourceNames: string[];
+    /** The resources a drill can mine: those that are items */
+    minedItemNames: string[];
     /** The build's other entities: a drill drops into one of its machines or containers */
     machines: MachineFormData[];
     belts: BeltFormData[];
@@ -49,7 +52,7 @@ interface DrillsFormProps {
 }
 
 
-function DrillRow({ drill, index, count, resourceNames, build, getRecipeInfo, outputTransfer, outputTransfersLoading, onUpdate, onRemove, onDuplicate, onReorder }: Pick<DrillsFormProps, 'resourceNames' | 'getRecipeInfo' | 'onUpdate' | 'onReorder'> & {
+function DrillRow({ drill, index, count, minedItemNames, build, getRecipeInfo, outputTransfer, outputTransfersLoading, onUpdate, onRemove, onDuplicate, onReorder }: Pick<DrillsFormProps, 'minedItemNames' | 'getRecipeInfo' | 'onUpdate' | 'onReorder'> & {
     drill: DrillFormData;
     outputTransfer: OutputTransferSummary | null;
     outputTransfersLoading: boolean;
@@ -67,9 +70,9 @@ function DrillRow({ drill, index, count, resourceNames, build, getRecipeInfo, ou
             <EntityRowTop dragHandle={dragHandle} stackBelow={600} actions={<EntityRowActions kind="drill" id={drill.id} label={label}
                 index={index} count={count} onReorder={onReorder} onDuplicate={onDuplicate} onDelete={onRemove} />}>
                 <Box data-row-first="">
-                    <ItemSelector minWidth={0} dropdownMinWidth={300} sx={{ minWidth: 0, width: '100%' }} value={drill.mined_item_name || ''}
-                        onChange={(newValue) => { if (newValue) onUpdate(index, { mined_item_name: newValue }); }}
-                        options={resourceNames} label="Mined Resource" />
+                    <ItemPickerField sx={{ minWidth: 0, width: '100%' }} value={refOfKey(drill.mined_item_name)}
+                        onChange={value => { if (value) onUpdate(index, { mined_item_name: keyOfRef(value) }); }} clearable={false} noQuality={MINED_NO_QUALITY}
+                        options={minedItemNames} label="Mined Resource" inputAriaLabel={`Mined Resource, ${label}`} />
                 </Box>
             </EntityRowTop>
             <DrillTargetField drill={drill} build={build} getRecipeInfo={getRecipeInfo} sx={{ minWidth: 0, width: '100%' }}
@@ -119,7 +122,7 @@ function DrillRow({ drill, index, count, resourceNames, build, getRecipeInfo, ou
  */
 function DrillsFormComponent({
     drills,
-    resourceNames,
+    minedItemNames,
     machines,
     belts,
     chests,
@@ -179,7 +182,7 @@ function DrillsFormComponent({
         >
             {listed && (
                 <SortableList itemKeys={drills.map((d) => d._uuid)} onReorder={onReorder}>
-                    {drills.map((drill, index) => <DrillRow key={drill._uuid} drill={drill} index={index} count={drills.length} resourceNames={resourceNames}
+                    {drills.map((drill, index) => <DrillRow key={drill._uuid} drill={drill} index={index} count={drills.length} minedItemNames={minedItemNames}
                         build={build} getRecipeInfo={getRecipeInfo} outputTransfersLoading={outputTransfersLoading}
                         outputTransfer={outputTransfers?.find(transfer => transfer.source.type === 'drill' && transfer.source.id === drill.id) ?? null}
                         onUpdate={onUpdate} onRemove={remove} onDuplicate={duplicate} onReorder={onReorder} />)}

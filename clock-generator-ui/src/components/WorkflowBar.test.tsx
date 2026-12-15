@@ -43,7 +43,7 @@ it('hides the start note alongside the introduction and keeps action tooltips', 
         await waitForElementToBeRemoved(() => screen.queryByRole('tooltip'));
     }
 
-    const problemNote = { text: 'Choose a target output', target: { kind: 'target-recipe' } } as const;
+    const problemNote = { text: 'Choose a target output', target: { kind: 'target-item' } } as const;
     rerender(<WorkflowBar {...props} note={problemNote} startHere={false} {...hideStartNote} />);
     expect(container.querySelector('#workflow-block-reason')?.textContent).toBe(problemNote.text);
 });

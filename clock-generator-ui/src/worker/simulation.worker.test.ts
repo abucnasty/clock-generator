@@ -1568,10 +1568,48 @@ describe('a setpoint named by a recipe, as the picker stores it', () => {
         }
     });
 
-    it('is answered as the item in the queries, and kept as the recipe in an imported file', async () => {
+    it('is answered as the item in the queries, and opens as its output item from a file or a share link', async () => {
         const named = jellynut('jellynut-processing');
         expect(await ask({ kind: 'target-rate-max', config: named })).toEqual(await ask({ kind: 'target-rate-max', config: jellynut('jelly') }));
-        expect((await ask({ kind: 'config-file', config: { format: 1, ...named } })).setpoint.item).toBe('jellynut-processing');
+        expect((await ask({ kind: 'config-file', config: { format: 1, ...named } })).setpoint.item).toBe('jelly');
+    });
+
+    it('restores a saved draft that names a recipe a machine makes with its output item in the Item field', async () => {
+        const saved = await ask({ kind: 'saved-config', config: { format: 1, ...jellynut('jellynut-processing') } });
+        expect(saved.problem).toBeNull();
+        expect((saved.form as Config).setpoint.item).toBe('jelly');
+    });
+
+    it('restores a saved draft or a share link that names a recipe no machine is on with an empty Item field', async () => {
+        const none = { format: 1, ...jellynut('jellynut-processing'), machines: [{ id: 1, recipe: 'iron-gear-wheel', productivity: 0,
+            crafting_speed: 1, prototype: 'assembling-machine-3' }] };
+        const saved = await ask({ kind: 'saved-config', config: none });
+        expect((saved.form as Config).setpoint.item).toBe('');
+        expect((await ask({ kind: 'config-file', config: none })).setpoint.item).toBe('');
+    });
+
+    it('restores a saved draft, a file or a share link whose setpoint names neither an item nor a fluid with an empty Item field', async () => {
+        for (const item of ['foobar', 'foobar/uncommon', 'fluorine-vent']) {
+            const unknown = { format: 1, ...jellynut('jelly'), setpoint: { item, items_per_second: 1, copies: 1 } };
+            const saved = await ask({ kind: 'saved-config', config: unknown });
+            expect(saved.problem).toBeNull();
+            expect((saved.form as Config).setpoint.item, item).toBe('');
+            expect((await ask({ kind: 'config-file', config: unknown })).setpoint.item, item).toBe('');
+        }
+        // a known item at a quality, and a fluid, open as they were saved
+        for (const item of ['jelly/uncommon', 'molten-iron']) {
+            const known = { format: 1, ...jellynut('jelly'), setpoint: { item, items_per_second: 1, copies: 1 } };
+            expect(((await ask({ kind: 'saved-config', config: known })).form as Config).setpoint.item).toBe(item);
+            expect((await ask({ kind: 'config-file', config: known })).setpoint.item).toBe(item);
+        }
+    });
+
+    it('restores a saved fluid counted as destroyed with an empty Item field, as switching Counts does', async () => {
+        const destroyed = { format: 1, ...jellynut('jelly'), setpoint: { item: 'molten-iron', items_per_second: 1, copies: 1, counts: 'destroyed' } };
+        const saved = await ask({ kind: 'saved-config', config: destroyed });
+        expect(saved.problem).toBeNull();
+        expect((saved.form as Config).setpoint).toMatchObject({ item: '', counts: 'destroyed' });
+        expect((await ask({ kind: 'config-file', config: destroyed })).setpoint).toMatchObject({ item: '', counts: 'destroyed' });
     });
 
     const seedReason = { code: 'not-counted-yet', item: 'jellynut-seed', choice: 'jelly' };

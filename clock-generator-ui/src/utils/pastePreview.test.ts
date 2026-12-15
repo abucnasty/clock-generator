@@ -414,6 +414,12 @@ describe('the causes that keep Import off', () => {
         expect(pasteBlockers(state({ blueprint: null, preview: { counts: [{ replacing: false }], crossings: [], geometryProblem: null }, writesSetpoint: true }))).toEqual([]);
     });
 
+    it("says the written setpoint's precision problem, only where Import writes the setpoint", () => {
+        const setpointPrecision = 'This rate exceeds the supported precision. Change the rate or Copies.';
+        expect(pasteBlockers(state({ writesSetpoint: true, setpointPrecision })).map(cause => cause.text)).toEqual([setpointPrecision]);
+        expect(pasteBlockers(state({ writesSetpoint: false, setpointPrecision }))).toEqual([]);
+    });
+
     it('keeps the product choice and open questions even after crossings are acknowledged', () => {
         const preview = { counts: [{ replacing: true }], crossings: [crossing], geometryProblem: null };
         const blueprint = { questions: 1, failed: false, asking: false, choosingProduct: 'blueprint' as const };

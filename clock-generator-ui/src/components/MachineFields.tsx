@@ -64,8 +64,8 @@ export function MachineIconPicker({ machine, onPatch, buttonName, rowName, child
             sx={{ pointerEvents: 'auto', display: 'inline-flex', borderRadius: 0.5 }}>
             {children}
         </ButtonBase>
-        {anchor && <FilterItemPicker anchor={anchor} label={`Choose a machine for ${rowName}`} kind="machine" initialItem={machine.prototype ?? null}
-            itemNames={names} detailOf={detailOf} onClose={close} onApply={name => { onPatch(machineChoicePatch(name, machine, data)); close(); }} />}
+        {anchor && <FilterItemPicker anchor={anchor} label={`Choose a machine for ${rowName}`} kind="machine" initialItem={machine.prototype ? { name: machine.prototype, quality: 'normal' } : null}
+            itemNames={names} detailOf={detailOf} onClose={close} onApply={({ name }) => { onPatch(machineChoicePatch(name, machine, data)); close(); }} />}
     </>;
 }
 

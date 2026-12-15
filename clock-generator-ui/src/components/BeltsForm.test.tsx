@@ -6,7 +6,7 @@ import { beltPickupSinkRefusal, ConfigSchema, FactorioDataService, laneFactsOfCo
 import automation from '../../../clock-generator/resources/config-samples/science/automation/automation-240.json';
 import metallurgic from '../../../clock-generator/resources/config-samples/science/metallurgic/metallurgic-45.json';
 import military from '../../../clock-generator/resources/config-samples/science/military/military-240.json';
-import { belt as beltRow, build, containerChest, inserter, machine, show } from '../test/fixtures';
+import { belt as beltRow, build, containerChest, inserter, machine, names, show } from '../test/fixtures';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import { addBelt } from '../utils/configForm/edits';
 import type { BeltFormData, ConfigFormData } from '../utils/configForm/formData';
@@ -354,5 +354,29 @@ describe('every belt row shows both lanes', () => {
         const { user, onUpdate } = showBelts(form(), null);
         await user.pointer({ keys: '[MouseRight]', target: picker('Ingredient, Belt 1, lane 1')! });
         expect(onUpdate).toHaveBeenLastCalledWith(0, { lanes: lanes('', '') });
+    });
+});
+
+describe('the item+quality picker on a belt row', () => {
+    const lanes = (one: string, two: string): BeltFormData['lanes'] => [{ ingredient: one, stack_size: 4 }, { ingredient: two, stack_size: 4 }];
+
+    it('writes uncommon iron ore picked on lane 1 as its item key', async () => {
+        const onUpdate = vi.fn();
+        const { user } = show(<BeltsForm belts={[beltRow(1, { lanes: lanes('', '') })]} itemNames={['iron-ore', 'iron-plate']} onAdd={vi.fn()}
+            onUpdate={onUpdate} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} copies={1} />,
+        { names: names({ 'iron-ore': 'Iron ore', 'iron-plate': 'Iron plate' }) });
+        await user.click(screen.getByRole('button', { name: 'Ingredient, Belt 1, lane 1' }));
+        const picker = screen.getByRole('dialog');
+        await user.click(within(picker).getByRole('button', { name: 'Iron ore' }));
+        await user.click(within(picker).getByRole('radio', { name: 'Uncommon' }));
+        await user.click(within(picker).getByRole('button', { name: 'Apply' }));
+        expect(onUpdate).toHaveBeenLastCalledWith(0, { lanes: lanes('iron-ore/uncommon', '') });
+    });
+
+    it('shows no Normal chip for the default strategy, and the Export chip for an export belt', () => {
+        const rowText = (id: number) => screen.getByRole('button', { name: `Entity details for Belt ${id}` }).closest('[id^="entity-belt-"]')!.textContent;
+        showBelts(build({ belts: [beltRow(1), beltRow(2, { strategy: 'export' })] }), null);
+        expect(rowText(1)).not.toMatch(/Normal/);
+        expect(rowText(2)).toMatch(/Export/);
     });
 });

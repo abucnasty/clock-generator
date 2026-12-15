@@ -17,7 +17,7 @@ const identity: LabelOf = (id) => id;
  * workflow bar and the problem chip all read from here, so the words are changed in one place.
  */
 export const PROBLEM_TEXT = {
-    noRecipe: 'Set the recipe in the Setpoint panel',
+    noItem: 'Set the item in the Setpoint panel',
     noRate: 'Set Items per Second in the Setpoint panel to more than 0',
     noCopies: COPIES_POSITIVE_PROBLEM,
     noMachines: 'Add a machine',
@@ -37,12 +37,12 @@ export const PROBLEM_TEXT = {
     /** On a build with nothing entered yet, before a manual route has been chosen */
     routes: 'Start with Paste from Factorio, try an example, or build by hand.',
     /** After choosing to build by hand: its next step, said neutrally rather than as problems */
-    start: 'Start: pick the recipe you want to make',
+    start: 'Start: pick the item you want to make',
 } as const;
 
 /** The ids of the elements a problem moves the keyboard focus to; the forms set them from here */
 export const ELEMENT_IDS = {
-    targetRecipe: 'target-recipe',
+    targetItem: 'target-item',
     targetRate: 'target-items-per-second',
     targetCopies: 'target-copies',
     targetCopyOffset: 'target-copy-offset',
@@ -67,7 +67,7 @@ export function coverageIssueElementId(issue: CoverageIssueKey): string {
 
 /** Where a problem is fixed, or where the reason for a failed check is */
 export type FocusTarget =
-    | { kind: 'target-recipe' }
+    | { kind: 'target-item' }
     | { kind: 'target-rate' }
     | { kind: 'target-copies' }
     | { kind: 'add-machine' }
@@ -103,7 +103,7 @@ interface ProblemsInput {
 export function problemsOf({ setpoint, machines, machinesMax = null, fluid = false }: ProblemsInput): Problem[] {
     const problems: Problem[] = [];
     if (!setpoint.item) {
-        problems.push({ text: PROBLEM_TEXT.noRecipe, target: { kind: 'target-recipe' } });
+        problems.push({ text: PROBLEM_TEXT.noItem, target: { kind: 'target-item' } });
     }
     if (!isPositiveRate(setpoint.items_per_second)) {
         problems.push({ text: fluid ? PROBLEM_TEXT.noRate.replace('Items per Second', 'Fluid per Second') : PROBLEM_TEXT.noRate,
@@ -156,7 +156,7 @@ export function barNoteOf({ problems, busy, checkStatus, blank = false, entryRou
     }
     if (blank && problems.length > 0) {
         return entryRoute === 'manual'
-            ? { text: PROBLEM_TEXT.start, target: { kind: 'target-recipe' } }
+            ? { text: PROBLEM_TEXT.start, target: { kind: 'target-item' } }
             : { text: PROBLEM_TEXT.routes, target: null };
     }
     if (problems.length > 0) {
@@ -176,8 +176,8 @@ export function problemCountLabel(count: number): string {
 /** The id of the element a target moves the keyboard focus to */
 export function focusIdOf(target: FocusTarget): string {
     switch (target.kind) {
-        case 'target-recipe':
-            return ELEMENT_IDS.targetRecipe;
+        case 'target-item':
+            return ELEMENT_IDS.targetItem;
         case 'target-rate':
             return ELEMENT_IDS.targetRate;
         case 'target-copies':

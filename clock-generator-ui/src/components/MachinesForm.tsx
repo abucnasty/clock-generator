@@ -26,7 +26,7 @@ import type { ResultTargetBuild } from '../utils/resultTarget';
 import { ResultTargetField } from './ResultTargetField';
 import { HelpCommand } from './HelpButton';
 import { PanelSection } from './Panel';
-import { ItemSelector } from './ItemSelector';
+import { ItemPickerField } from './ItemPickerField';
 import { MachineFactsAccordion } from './MachineFactsAccordion';
 import { MachineProductionSummary } from './MachineProductionSummary';
 import { OutputTransferPanel } from './OutputTransferPanel';
@@ -223,7 +223,7 @@ function MachineRow({ machine, index, recipeNames, build, rowFuels, getRecipeInf
                 index={index} count={count} onReorder={onReorder} onDuplicate={onDuplicate} onDelete={onRemove} canDelete={count > 1} />}>
                 <Tooltip title={machine.recipe ? nameWithId(recipeLabel(machine.recipe), machine.recipe) : ''} describeChild>
                     <Box data-row-first="" sx={{ minWidth: 0, containerType: 'inline-size', containerName: 'machine-recipe' }}>
-                        <ItemSelector
+                        <ItemPickerField
                             kind="recipe"
                             inputId={machineRecipeElementId(machine.id)}
                             sx={{
@@ -237,17 +237,14 @@ function MachineRow({ machine, index, recipeNames, build, rowFuels, getRecipeInf
                                     '& .MuiInputBase-input': { minWidth: '0 !important' },
                                 },
                             }}
-                            minWidth={0}
-                            dropdownMinWidth={300}
                             options={recipes.options}
                             searchOnlyIds={recipes.searchOnly}
                             value={machine.recipe || null}
                             onChange={(newValue) => onPatch(index, recipePatch(machine, newValue || '', craftingMachines))}
                             label="Recipe"
-                            placeholder="Search recipes..."
                             // the label says "Recipe" in every row: say whose it is
                             inputAriaLabel={recipeName(label)}
-                            freeSolo
+                            allowCustom
                         />
                     </Box>
                 </Tooltip>

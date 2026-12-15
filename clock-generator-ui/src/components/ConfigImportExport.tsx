@@ -1,4 +1,7 @@
-import { canonicalRate, configFormatProblem, modeledFluidProducts, parseItemKey, rateText, withConfigFormat } from 'clock-generator/light';
+import { canonicalRate, configFormatProblem, modeledFluidProducts, rateText, withConfigFormat } from 'clock-generator/light';
+import { FLUIDS } from '../utils/fluids';
+import { refOfKey } from '../utils/itemBridge';
+import { ratePrecisionProblem } from '../utils/ratePrecision';
 import { Check, Download, Upload, ContentPaste, MoreVert, RestartAlt, Science, MenuBook, Link, DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined, Tune } from '@mui/icons-material';
 import { Box, Button, Alert, Tooltip, FormControlLabel, Checkbox, Typography, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Divider, TextField, useMediaQuery, useTheme } from '@mui/material';
 import { useRef, useState, useCallback, useEffect, useImperativeHandle, type ReactNode, type Ref } from 'react';
@@ -223,6 +226,8 @@ interface ConfigImportExportProps {
     onOpenResearchProfiles?: () => void;
     /** The items a question of a pasted blueprint and its setpoint can name */
     itemNames?: string[];
+    /** What a drill can mine, for the question of what a pasted drill mines */
+    minedItemNames?: readonly string[];
 }
 
 /** A share link made when the ⋮ menu opens, so a click can copy it at once; tagged with the build it was made for */
@@ -256,7 +261,7 @@ export function ConfigImportExport({
     buildName,
     buildTitle,
     toolsMenuItems = [],
-    renderControls, onInstall, onCheckOnly, checkDisabled, onOpenResearchProfiles, itemNames = [],
+    renderControls, onInstall, onCheckOnly, checkDisabled, onOpenResearchProfiles, itemNames = [], minedItemNames,
 }: ConfigImportExportProps) {
     const fileInputRef = useRef<HTMLInputElement>(null);
     // below 600px the app bar's Paste button says only "Paste", so the title keeps its room
@@ -283,6 +288,8 @@ export function ConfigImportExport({
     // State for the import confirmation modal
     const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
     const [importSelections, setImportSelections] = useState<ImportSelections>(freshImportSelections);
+    // the paste setpoint row's field that holds a bad entry; Import stays off while it does
+    const [setpointDraft, setSetpointDraft] = useState<'rate' | 'copies' | null>(null);
     // the unit plan chosen for this exact preview, and the values typed over its machines, by the entity number of the pasted machine each keeps
     const [planned, setPlanned] = useState<{ source: PendingImport; plan: RepeatedUnitConversionPlan; overrides: MachineOverrides } | null>(null);
 
@@ -397,9 +404,16 @@ export function ConfigImportExport({
         ? { ...blueprintState, pasteCauses: selectedPasteCauses(pastedBlueprint.pasted,
             selectedPlan === null ? null : { plan: selectedPlan, source: pendingImport, result: selectedIncoming }) }
         : blueprintState;
+    // the setpoint Import writes: the chosen split's, the fallback's or the whole build's, as Import would apply it. Its rate
+    // is checked for the exact precision at its own Copies, never at those of a plan Import will not use; while a copy
+    // section's split is being checked, which plan Import uses is not known yet
+    const writtenSetpoint = selectedSelections.target ? selectedIncoming?.fill?.values : undefined;
+    const setpointPrecision = writtenSetpoint && !(defaultCopyPlan && checkingPlan)
+        ? ratePrecisionProblem(writtenSetpoint.items_per_second, writtenSetpoint.copies) : null;
     // why Import is off: the causes of what Import would apply, the candidate's where a split is picked
     const importCauses = selectedIncoming && selectedPreview ? pasteBlockers({ preview: selectedPreview,
-        writesSetpoint: selectedSelections.target && selectedIncoming.fill != null, blueprint: selectedBlueprintState, itemLabel, acknowledged: acknowledgedCurrent }) : [];
+        writesSetpoint: selectedSelections.target && selectedIncoming.fill != null, blueprint: selectedBlueprintState, itemLabel, acknowledged: acknowledgedCurrent,
+        setpointDraft, setpointPrecision }) : [];
     if (defaultCopyPlan && checkingPlan) importCauses.push({ code: 'asking', text: 'Checking this section for import as copies…', progress: true });
     const canImport = pendingImport !== null && importCauses.length === 0;
     // the build after import, as Import makes it: the paste's rows where they replace, the current build's where they do not
@@ -458,20 +472,18 @@ export function ConfigImportExport({
     const importedCopies = (selectedSelections.target ? selectedIncoming?.fill?.values.copies : undefined) ?? currentTarget.copies;
     const fluidProducts = pendingImport?.blueprint?.pasted.fluid_products ?? [];
     const pasted = pendingImport?.blueprint?.pasted;
-    const qualifiedItems = new Set<string>();
-    const fileItemKeys = [
+    // the items the paste names, each once: their qualities are picked in the item picker's quality row
+    const fileItems = [
         ...(pasted?.questions.flatMap(question => question.candidates) ?? []),
         ...(pasted?.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient)) ?? []),
         ...(pasted?.inserters.flatMap(inserter => inserter.filters ?? []) ?? []),
         ...(pasted?.products?.map(product => product.item) ?? []),
         ...(pasted?.suggested_target._tag === 'Some' ? [pasted.suggested_target.value.target.item] : []),
-    ];
-    for (const item of fileItemKeys) {
-        if (item.includes('/') && parseItemKey(item) !== null) qualifiedItems.add(item);
-    }
-    const pasteItemNames = [...new Set([...itemNames, ...qualifiedItems])];
+    ].flatMap(key => refOfKey(key) ?? []);
+    const pasteItemNames = [...new Set([...itemNames, ...fileItems.map(item => item.name)])];
     const pasteSetpointItems = [...new Set([...pasteItemNames, ...fluidProducts])];
-    const fluidSelected = displayedSetpoint !== undefined && fluidProducts.includes(displayedSetpoint.item);
+    // the unit is the product's own: a fluid's, whether or not a pasted machine makes it
+    const fluidSelected = displayedSetpoint !== undefined && FLUIDS.has(displayedSetpoint.item);
     const modeledFluid = displayedSetpoint !== undefined && modeledFluidProducts(candidate?.fluid_topology
         ?? pendingImport?.blueprint?.pasted.fluid_topology).includes(displayedSetpoint.item);
     const selectedInserters = candidate?.inserters ?? prospectiveInserters;
@@ -1287,7 +1299,7 @@ export function ConfigImportExport({
                         onAnswer={(key, value) => changeBlueprint({ answers: { ...pendingImport.blueprint!.answers, [key]: value } })}
                         filterEdits={pendingImport.blueprint.inserterFilters}
                         onFilterEdit={(entity, items) => changeBlueprint({ inserterFilters: { ...pendingImport.blueprint!.inserterFilters, [entity]: items } })}
-                        itemNames={pasteItemNames} showLayout={planAs !== null || structure !== null} unitOutline={unitOutline}
+                        itemNames={pasteItemNames} minedItemNames={minedItemNames} showLayout={planAs !== null || structure !== null} unitOutline={unitOutline}
                         onSelectUnits={productMode && !sectionProductMode ? undefined : units => changeBlueprint({ selection: units })}
                         productScope={sectionProductMode ? blueprint.selection : undefined}
                         onSelectProduct={productMode ? product => changeBlueprint({ product }) : undefined}
@@ -1313,6 +1325,7 @@ export function ConfigImportExport({
                                     }} itemNames={pasteSetpointItems} fluid={fluidSelected}
                                         checked={selectedSelections.target} locked={candidate !== undefined || productMode}
                                         copiesLocked={sectionCopies !== undefined && candidate !== undefined} fixedItem={productMode} onToggle={toggleBlueprintTarget}
+                                        onDraftProblem={setSetpointDraft}
                                         describedBy={pendingImport.fill ? (!candidate && maximumTargetNote(pendingImport.fill.source) ? `${TARGET_CAPTION_ID} ${TARGET_MAXIMUM_ID}` : TARGET_CAPTION_ID) : undefined} />
                                     : pendingImport.fill && <FormControlLabel
                                         control={

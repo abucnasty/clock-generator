@@ -37,6 +37,14 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: Check shows Rate fits when copies overfill one matching output lane, replacing Not checked
 - ui: Build check drops side warnings for output belts carrying the same item on both lanes
 - ui: pasting puts an item seen only on a belt's right lane on lane 2
+- ui: one item picker with quality chips for belts, filters, chests, drills and the setpoint
+- ui: the setpoint picks an item or fluid, with what the build makes first
+- ui: drills and the paste's drill question offer only solid resources, at normal quality
+- ui: a belt row names its strategy only when it is not Normal
+- ui: item fields show the full item name after its quality pip
+- ui: the paste dialog's setpoint rate takes 2, 2.5 or 16/7 and keeps the fraction
+- ui: the paste dialog's copies take partial builds such as 0.5 and 2.25
+- ui: the paste dialog keeps Import off, saying why, for a bad setpoint rate or copies
 
 ### Fixed
 - ui: swing counts show their span and explain enable-window spacing
@@ -63,6 +71,10 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Removed
 - ui: config files, saved builds and share links with one-lane belts no longer load
+- ui: the setpoint no longer picks a recipe or its output; pick the item instead
+- ui: a saved recipe setpoint opens as its output item; an unknown one opens empty
+- ui: item fields no longer take typed names; search in the picker instead
+- ui: drills no longer offer crude oil, lithium brine, fluorine vents or sulfuric acid geysers
 
 ## [0.33.0] - 2026-12-09
 

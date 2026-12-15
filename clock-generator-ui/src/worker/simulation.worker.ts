@@ -1,4 +1,6 @@
 import { canonicalRate, Option, outputLineFallbackFact } from 'clock-generator/light';
+import { FLUIDS } from '../utils/fluids';
+import { refOfKey } from '../utils/itemBridge';
 import { missingDataSections, type InternalError } from '../utils/internalError';
 /**
  * Web Worker for running clock-generator simulation.
@@ -549,7 +551,7 @@ function savedConfig(config: unknown): EngineAnswers['saved-config'] {
     const { format: _format, ...form } = config as Record<string, unknown>;
     void _format;
     const result = parseFormConfig(clockGenerator.ConfigSchema, form);
-    return result.success ? { problem: null, form: canonicalRate(form) } : { problem: result.error.message, form };
+    return result.success ? { problem: null, form: canonicalRate(withSetpointItemOf(form)) } : { problem: result.error.message, form };
 }
 
 /**
@@ -563,15 +565,25 @@ function configFile(config: unknown): EngineAnswers['config-file'] {
     if (!result.success) {
         throw new clockGenerator.ConfigValidationError(result.error);
     }
-    return withSetpointNameOf(result.data, config);
+    return withSetpointItemOf(result.data);
 }
 
-/** The setpoint of an imported file as the file names it: the schema reads a recipe's name as its item, and the form keeps the name */
-function withSetpointNameOf(read: Config, file: unknown): Config {
-    const record = (value: unknown): Record<string, unknown> | undefined => typeof value === 'object' && value !== null ? value as Record<string, unknown> : undefined;
-    const given = record(file);
-    const name = record(given?.setpoint)?.item;
-    return typeof name === 'string' ? { ...read, setpoint: { ...read.setpoint, item: name } } : read;
+/**
+ * A setpoint as the site's item picker holds it: one that names a recipe (as the recipe picker saved it) opens as the
+ * output its machines make. Any other name that is neither an item nor a fluid (a recipe no machine makes, a name typed
+ * once, an unknown item at a quality) opens with no item, for the field to ask for one. Drafts, files and share links all
+ * open through here. A fluid counted as destroyed opens empty too.
+ */
+function withSetpointItemOf<T>(config: T): T {
+    const read = clockGenerator.readRecipeSetpointAsItem(config) as T;
+    const setpoint = (read as { setpoint?: { item?: unknown } }).setpoint;
+    const name = setpoint?.item;
+    if (typeof name !== 'string' || name === '') return read;
+    const base = refOfKey(name)?.name ?? name;
+    // an item destroyed is never a fluid, as switching Counts says
+    const destroyed = (setpoint as { counts?: unknown }).counts === 'destroyed';
+    if ((FLUIDS.has(base) && !destroyed) || clockGenerator.FactorioDataService.getAllItemNames().includes(base)) return read;
+    return { ...read, setpoint: { ...setpoint, item: '' } };
 }
 
 /** The inserters a note on lanes is about, each once, in order; none where the lanes cannot be read, as the note then says nothing */
