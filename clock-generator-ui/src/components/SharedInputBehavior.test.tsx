@@ -30,7 +30,8 @@ it('announces the Delete shortcut on filled chest filter slots', async () => {
     const empty = screen.getByRole('button', { name: 'Configure filter 2' });
     expect(filled.getAttribute('aria-keyshortcuts')).toBe('Delete');
     expect(empty.hasAttribute('aria-keyshortcuts')).toBe(false);
-    filled.focus();
+    await user.tab();
+    expect(document.activeElement).toBe(filled);
     await user.keyboard('{Delete}');
     expect(onRemoveFilter).toHaveBeenCalledWith(0);
 });
