@@ -41,6 +41,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: the setpoint picks an item or fluid, with what the build makes first
 - ui: drills offer only the solid resources they mine, at normal quality
 - ui: a belt row names its strategy only when it is not Normal
+- ui: item fields show the full item name after its quality pip
+- ui: the paste dialog's setpoint rate takes 2, 2.5 or 16/7 and keeps the fraction
+- ui: the paste dialog's copies take partial builds such as 0.5 and 2.25
 
 ### Fixed
 - ui: swing counts show their span and explain enable-window spacing
@@ -64,7 +67,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ### Removed
 - ui: config files, saved builds and share links with one-lane belts no longer load
 - ui: the setpoint no longer picks a recipe or its output; pick the item instead
-- ui: a saved recipe setpoint opens as its output item, or empty if no machine makes it
+- ui: a saved recipe setpoint opens as its output item, or empty without its machine
 - ui: item fields no longer take typed names; search in the picker instead
 - ui: drills no longer offer crude oil, lithium brine, fluorine vents or sulfuric acid geysers
 
