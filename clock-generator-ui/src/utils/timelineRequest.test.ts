@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import type { Config } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '../worker/types';
 import { settledWindowCycleLabel, timelineRequestFor } from './timelineRequest';
-const belts = [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1, lane_end: { kind: 'infinite' } }, { ingredient: 'copper-plate', stack_size: 1 }] }];
+const belts = [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, lane_end: { kind: 'infinite' } }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 1 }] }];
 const config = { belts, overrides: { kick_start_items: 0 } } as unknown as Config;
 /** The end of each lane of the replayed config */
 const endsOf = (replayed: Config | undefined) => replayed?.belts.flatMap(belt => belt.lanes.map(lane => lane.lane_end?.kind));

@@ -23,7 +23,7 @@ function form(): ConfigFormData {
     config = edits.updateMachine(config, 0, 'recipe', 'copper-cable');
     config = edits.addBelt(config);
     config = edits.addChest(edits.addChest(config), ChestType.INFINITY_CHEST);
-    config = edits.updateChest(config, 0, { storage_size: 4, item_filter: 'copper-plate' });
+    config = edits.updateChest(config, 0, { storage_size: 4, item_filter: { name: "copper-plate", quality: "normal" } });
     config = edits.addDrill(edits.addDrill(config));
     config = edits.updateDrill(config, 0, { productivity: 30 });
     config = edits.updateDrill(config, 1, { target: { type: 'machine', id: 3 } });
@@ -110,7 +110,7 @@ describe('Undo', () => {
         const { after, entry } = act(original, (config) => edits.switchChestType(config, 0, ChestType.INFINITY_CHEST));
         expect(after.chests[0].type).toBe(ChestType.INFINITY_CHEST);
         expect(undoOutcome(entry)!.form.chests[0]).toEqual({
-            type: ChestType.BUFFER_CHEST, id: 1, _uuid: original.chests[0]._uuid, storage_size: 4, item_filter: 'copper-plate',
+            type: ChestType.BUFFER_CHEST, id: 1, _uuid: original.chests[0]._uuid, storage_size: 4, item_filter: { name: "copper-plate", quality: "normal" },
         });
     });
 

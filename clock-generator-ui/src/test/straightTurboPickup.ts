@@ -2,7 +2,7 @@ import type { Config } from 'clock-generator/browser';
 
 /** One gear assembler fed by a single side pickup, with four iron plates per stack on each fed lane; with one fed lane, lane 2 is empty. */
 export function straightTurboPickup(lanes: 1 | 2, feeder: Partial<Config['inserters'][number]> = {}): Config {
-    const lane = { ingredient: 'iron-plate', stack_size: 4, lane_end: { kind: 'infinite' } } as const;
+    const lane = { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: 'infinite' } } as const;
     return {
         setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }],

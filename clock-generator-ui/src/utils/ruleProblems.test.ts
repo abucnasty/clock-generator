@@ -63,9 +63,9 @@ describe('ruleProblemsOf, Clocked', () => {
 
 describe('ruleProblemsOf, Conditional', () => {
     const empty = (type: 'INVENTORY_ITEM' | 'AUTOMATED_INSERTION_LIMIT'): Condition => ({
-        left: { type, entity: 'SINK', item_name: '' },
+        left: { type, entity: 'SINK', item_name: null },
         operator: '<',
-        right: { type, entity: 'SINK', item_name: '' },
+        right: { type, entity: 'SINK', item_name: null },
     });
     const conditionalDraft = (ruleSet: RuleSet, release?: RuleSet): EnableControlDraft => ({
         ...enableControlDraftOf(),

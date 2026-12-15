@@ -108,14 +108,14 @@ describe('the lanes the layout view edits, from a paste, the questions the panel
 
     it('gives a lane that is answered, and no longer asked, its answer as the item and the candidates of its shown question', () => {
         const first = question(40, 1);
-        const { belts } = questionLanes(asking(question(40, 2)), shownOf(first, question(40, 2)), { 'lane-item:40:1': 'copper-plate' });
+        const { belts } = questionLanes(asking(question(40, 2)), shownOf(first, question(40, 2)), { 'lane-item:40:1': { name: "copper-plate", quality: "normal" } });
         expect(belts.get(1)?.lanes.map(lane => [lane.item, lane.candidates])).toEqual([['copper-plate', ['iron-plate', 'copper-plate']], [null, ['iron-plate', 'copper-plate']]]);
     });
 
     it('gives a lane that the import filled its item with no control, though its question was shown and no answer was given', () => {
         // lane 1 of the line is answered; lane 2 was asked in the first round and is filled now
         const filled = { ...paste(), questions: [], belts: [belt(1, ['copper-plate', 'iron-plate']), belt(2, ['copper-plate'])] as FeedSource['belts'] };
-        const { belts } = questionLanes(filled, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:1': 'copper-plate' });
+        const { belts } = questionLanes(filled, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:1': { name: "copper-plate", quality: "normal" } });
         expect(belts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates !== null])).toEqual([[1, 'copper-plate', true], [2, 'iron-plate', false]]);
     });
 

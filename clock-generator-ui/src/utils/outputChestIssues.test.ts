@@ -38,7 +38,7 @@ it('the output repair creates a disposal chest while retaining identity, routes 
     const after = switchChestType(before, index, ChestType.INFINITY_CHEST, true);
     expect(outputChestIssues(after.chests, after.inserters, [])).toEqual([]);
     expect(after.chests[0]).toMatchObject({ id: 9, _uuid: 'chest-9', item_filter: [], remove_unfiltered_items: true, _chest_settings: { storage_size: 48, buffer_filter: 'iron-gear-wheel' } });
-    expect(switchChestType(after, index, ChestType.BUFFER_CHEST).chests[0]).toMatchObject({ item_filter: 'iron-gear-wheel', storage_size: 48 });
+    expect(switchChestType(after, index, ChestType.BUFFER_CHEST).chests[0]).toMatchObject({ item_filter: { name: "iron-gear-wheel", quality: "normal" }, storage_size: 48 });
     expect(after.inserters).toBe(before.inserters);
     expect(before.chests[0].type).toBe(ChestType.BUFFER_CHEST);
 });

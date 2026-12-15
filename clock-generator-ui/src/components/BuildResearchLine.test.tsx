@@ -50,7 +50,7 @@ const savedAllResearch = {
 
 /** The iron build pasted as a blueprint with No research, as the paste writes it into a new build */
 function pastedIron(research: Parameters<typeof importBlueprint>[1]['research'] = { profile: 'No research', template: 'no-research', bonuses: none }): ConfigFormData {
-    return pastedBuild(ironScaffold, research, { 'drill-ore:1': 'iron-ore' });
+    return pastedBuild(ironScaffold, research, { 'drill-ore:1': { name: "iron-ore", quality: "normal" } });
 }
 
 function pastedBuild(scaffold: string, research: Parameters<typeof importBlueprint>[1]['research'], answers: Record<string, string>): ConfigFormData {
@@ -66,7 +66,7 @@ function pastedBuild(scaffold: string, research: Parameters<typeof importBluepri
 }
 
 function pastedStone(research: Parameters<typeof importBlueprint>[1]['research'] = savedAllResearch): ConfigFormData {
-    const form = pastedBuild(stoneScaffold, research, { 'drill-ore:3': 'stone' });
+    const form = pastedBuild(stoneScaffold, research, { 'drill-ore:3': { name: "stone", quality: "normal" } });
     expect(form.drills?.configs[0].target.type).toBe('machine');
     return { ...form, setpoint: { item: { name: "stone-brick", quality: "normal" }, items_per_second: 2, copies: 1 } };
 }

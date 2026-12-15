@@ -21,7 +21,7 @@ function configOf(lanes: [string, string], stack_sizes: [number, number] = [4, 4
 /** The lanes (1, 2) the core's drop leaves stacks on, for a hand of 16 gears */
 function dropLanes(lanes: [string, string], stack_sizes: [number, number] = [4, 4]): number[] {
     const { answers } = askCorePart(configOf(lanes, stack_sizes), [
-        { hold: { inserter: INSERTER, item: "iron-gear-wheel", quantity: 16 } },
+        { hold: { inserter: INSERTER, item: { name: "iron-gear-wheel", quality: "normal" }, quantity: 16 } },
         { drop: { inserter: INSERTER, tick: 0 } },
         { drop_lanes: { inserter: INSERTER } },
     ]);

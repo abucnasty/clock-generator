@@ -26,15 +26,15 @@ test("Mechanics: the core's real pickup stays carried across full-destination cl
         chests: [{ type: "car", id: 2, slot_filters: [{ slot: 1, item: "iron-plate" }, ...Array.from({ length: 32 }, (_, k) => ({ slot: 49 + k, blocked: true }))] }],
         inserters: [{ id: 3, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, stack_size: 16, filters: [{ name: "copper-cable", quality: "normal" }] }],
     };
-    const steps: PartStep[] = [{ set: { machine: MACHINE, item: "copper-cable", quantity: 32 } }];
+    const steps: PartStep[] = [{ set: { machine: MACHINE, item: { name: "copper-cable", quality: "normal" }, quantity: 32 } }];
     const hands: number[] = [];
     for (const row of native.rows) {
         steps.push({ control: { inserter: INSERTER, enabled: !row.hand.disabled, looks_ahead: false, game_clock: true } }, { tick: {} });
         hands.push(steps.length);
         steps.push({ hand: { inserter: INSERTER } });
-        if (row.tick === native.interventions[0].tick) steps.push({ container_add: { container: CAR, item: "iron-plate", quantity: native.interventions[0].inserted } });
+        if (row.tick === native.interventions[0].tick) steps.push({ container_add: { container: CAR, item: { name: "iron-plate", quality: "normal" }, quantity: native.interventions[0].inserted } });
     }
-    steps.push({ machine: { machine: MACHINE } }, { container: { container: CAR, item: "iron-plate" } });
+    steps.push({ machine: { machine: MACHINE } }, { container: { container: CAR, item: { name: "iron-plate", quality: "normal" } } });
     const { answers } = askCorePart(config, steps);
     native.rows.forEach((row, k) => expect(answers[hands[k] - 1], "the tick the world stands at").toBe(row.tick));
     const last = answers[hands.at(-1)!] as Required<PartHand>;

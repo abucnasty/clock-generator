@@ -27,16 +27,16 @@ it.skipIf(!process.getBuiltinModule('node:fs').existsSync(native.ADDON_FILE))(
         const loaded = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
         const repeat_config = { ...loaded, overrides: { ...loaded.overrides, lcm: 2, terminal_swing_count: 1 } };
         const wagon_config = await parseConfig(JSON.stringify({
-            setpoint: { item: 'iron-gear-wheel', items_per_second: 5, copies: 1 },
+            setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 5, copies: 1 },
             machines: [{ id: 1, prototype: 'assembling-machine-3', recipe: 'iron-gear-wheel', crafting_speed: 3.125, productivity: 0 }],
             belts: [],
             chests: [
                 { id: 1, type: 'cargo-wagon', quality: 'legendary' },
                 { id: 2, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
-                { id: 10, type: 'infinity-chest', item_filter: [{ item_name: 'iron-plate', request_count: 200 }] },
+                { id: 10, type: 'infinity-chest', item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 200 }] },
             ],
             inserters: [
-                { id: 1, source: { type: 'chest', id: 10 }, sink: { type: 'chest', id: 1 }, stack_size: 16, filters: ['iron-plate'] },
+                { id: 1, source: { type: 'chest', id: 10 }, sink: { type: 'chest', id: 1 }, stack_size: 16, filters: [{ name: "iron-plate", quality: "normal" }] },
                 { id: 3, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 16 },
                 { id: 4, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 }, stack_size: 16 },
             ],

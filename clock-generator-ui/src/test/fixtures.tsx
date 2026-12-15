@@ -27,10 +27,10 @@ export const inserter = (id = 1, fields: Partial<InserterFormData> = {}): Insert
 
 /** A turbo belt of iron plates on lane 1, lane 2 empty */
 export const belt = (id = 1, fields: Partial<BeltFormData> = {}): BeltFormData =>
-    ({ id, _uuid: `belt-${id}`, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }], ...fields });
+    ({ id, _uuid: `belt-${id}`, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }], ...fields });
 
 export const bufferChest = (id = 1, fields: Partial<BufferChestFormData> = {}): BufferChestFormData =>
-    ({ id, _uuid: `chest-${id}`, type: ChestType.BUFFER_CHEST, storage_size: 48, item_filter: '', ...fields });
+    ({ id, _uuid: `chest-${id}`, type: ChestType.BUFFER_CHEST, storage_size: 48, item_filter: null, ...fields });
 
 /** One that takes away whatever it is given */
 export const infinityChest = (id = 1, fields: Partial<InfinityChestFormData> = {}): InfinityChestFormData =>
@@ -42,12 +42,12 @@ export const containerChest = (id: number, type: ContainerChestFormData['type'],
 
 /** An electric drill mining iron ore into machine 1 */
 export const drill = (id = 1, fields: Partial<DrillFormData> = {}): DrillFormData =>
-    ({ id, _uuid: `drill-${id}`, type: 'electric-mining-drill', mined_item_name: 'iron-ore', speed_bonus: 0, productivity: 0,
+    ({ id, _uuid: `drill-${id}`, type: 'electric-mining-drill', mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 0, productivity: 0,
         target: { type: 'machine', id: 1 }, ...fields });
 
 /** A build of the given rows, making a gear wheel a second with one machine, unless told otherwise */
 export const build = (fields: Partial<ConfigFormData> = {}): ConfigFormData =>
-    ({ setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 }, machines: [machine()], inserters: [], belts: [], chests: [], ...fields });
+    ({ setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 }, machines: [machine()], inserters: [], belts: [], chests: [], ...fields });
 
 /** Game names for the ids a test shows: `names({ 'iron-plate': 'Iron plate' }, { 'iron-gear-wheel': 'Iron gear wheel' })` */
 export const names = (item: Record<string, string> = {}, recipe: Record<string, string> = {}): GameNames => ({ item, recipe });

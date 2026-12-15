@@ -18,6 +18,7 @@ import { ConfigSchema } from "../config/schema";
 import { beltPickupSinkRefusal } from "../config/inserter-scope";
 import { createInserterCoverageValidator, validateInserterCoverage } from "../config/inserter-coverage-validator";
 import { pickupCaptureProblem } from "../config/pickup-capture";
+import { compareItems, itemLabel, itemRef, type ItemRef } from "../data/item-ref";
 import type { FactorioData } from "../data/factorio-data-types";
 import { applyResearch } from "./apply-research";
 import * as assemble from "./assemble";
@@ -25,7 +26,7 @@ import { geometryDataOf, worldDataOf } from "./assemble";
 import { decodeBlueprint } from "./decode";
 import { beltPathOf, geometryOf, pickupPathOf } from "./geometry";
 import { importBlueprint, isPleaseCheck, NOTE_CODES, type ImportBuild, type ImportInputs, type ImportOutcome, type NoteCode } from "./index";
-import { drillsOf, pasteConfigOf, pasteSetpointOf, samePoint, settleAnswers, type Asked, type End, type Point, type Raw, type ReadFile, type ReadLane } from "../../tests/import/paste-clock/paste-clock-helpers";
+import { drillsOf, pasteConfigOf, pasteSetpointOf, readItem, samePoint, settleAnswers, type Asked, type End, type PasteAnswers, type Point, type Raw, type ReadFile, type ReadLane } from "../../tests/import/paste-clock/paste-clock-helpers";
 import { worldOf } from "./world";
 
 const ENGINE = path.resolve(__dirname, "../..");
@@ -42,7 +43,7 @@ type Tier1Build = {
     read_kind: "export" | "config" | "capture";
     frame: { transform: "identity"; translation: Point };
     research: { profile: string; template: null; bonuses: Bonuses };
-    setpoint: { item: string; copies: number };
+    setpoint: { item: ItemRef; copies: number };
     not_held: NotHeld[];
 };
 const TIER1 = (JSON.parse(read(path.join(FIXTURES, "tier1.json"))) as { builds: Tier1Build[] }).builds;
@@ -62,12 +63,12 @@ type Run = {
     text: string;
     outcome: ImportBuild;
     first: ImportBuild;
-    answers: Record<string, string>;
+    answers: PasteAnswers;
     asked: Asked[];
     unanswered: string[];
 };
 
-const inputsOf = (build: Tier1Build, answers: Record<string, string>): ImportInputs => ({ research: build.research, answers, setpoint: build.setpoint });
+const inputsOf = (build: Tier1Build, answers: PasteAnswers): ImportInputs => ({ research: build.research, answers, setpoint: build.setpoint });
 
 function buildOf(outcome: ImportOutcome, what: string): ImportBuild {
     if (outcome.kind !== "build") throw new Error(`${what}: the problem ${outcome.problem}`);
@@ -294,7 +295,7 @@ function compare(run: Run): Compared {
         lanes.forEach((lane, place) => {
             const theirs = mine.lanes[place] ?? {};
             const at = { ...where, line: lines[place], lane: place + 1 };
-            if (lane.ingredient !== undefined) check(`${what} lane ${place + 1}`, at, "ingredient", lane.ingredient, theirs.ingredient);
+            if (lane.ingredient !== undefined) check(`${what} lane ${place + 1}`, at, "ingredient", readItem(lane.ingredient), theirs.ingredient);
             if (lane.stack_size !== undefined) check(`${what} lane ${place + 1}`, at, "stack_size", lane.stack_size, theirs.stack_size);
             if (notHeld(at, "lane_end")) notHeldSkipped += 1;
             else check(`${what} lane ${place + 1}`, at, "lane_end", lane.lane_end?.kind ?? null, theirs.lane_end?.kind ?? null);
@@ -788,7 +789,7 @@ describe("installed quality modules in a paste", () => {
 });
 
 describe("a drill waiting for ore", () => {
-    const read = (target: string, answers: Record<string, string> = {}) => buildOf(importBlueprint(pack({
+    const read = (target: string, answers: PasteAnswers = {}) => buildOf(importBlueprint(pack({
         blueprint: { item: "blueprint", version: VERSION_2, entities: [
             { entity_number: 1, name: "electric-mining-drill", position: { x: 1.5, y: 4.5 }, direction: 0 },
             { entity_number: 2, name: target, position: { x: 1.5, y: 1.5 } },
@@ -849,7 +850,7 @@ describe("a text that gives no build", () => {
 const runOf = (name: string) => RUNS.find((r) => r.build.name === name)!;
 
 /** A build's blueprint with its entities changed, imported with the build's own inputs and answers */
-function changed(name: string, change: (entities: Raw[]) => void, answers?: Record<string, string>): ImportBuild {
+function changed(name: string, change: (entities: Raw[]) => void, answers?: PasteAnswers): ImportBuild {
     const run = runOf(name);
     const json = unpack(run.text);
     change(json.blueprint.entities);
@@ -1032,7 +1033,7 @@ describe("captures", () => {
 describe("the sharing of a line", () => {
     it("asks only with more than one copy, and each answer sets both lanes of the belt", () => {
         const run = runOf("stone-brick-120");
-        const ask = (copies: number, answers: Record<string, string>) => buildOf(importBlueprint(run.text, { research: run.build.research, answers, setpoint: { ...run.build.setpoint, copies } }, DATA), "stone-brick-120");
+        const ask = (copies: number, answers: PasteAnswers) => buildOf(importBlueprint(run.text, { research: run.build.research, answers, setpoint: { ...run.build.setpoint, copies } }, DATA), "stone-brick-120");
         expect(ask(1, {}).questions.filter((q) => q.kind === "lane-sharing")).toEqual([]);
         expect(ask(3, {}).questions.filter((q) => q.kind === "lane-sharing").map((q) => [q.key, q.subject.label, q.candidates])).toEqual([["lane-sharing:10", "Belt 1", ["shared", "per_copy"]]]);
         for (const answer of ["shared", "per_copy"]) {
@@ -1056,7 +1057,7 @@ describe("the other lane of a line that no drop or loader feeds", () => {
         ];
         return pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } });
     }
-    const at = (answers: Record<string, string>) => buildOf(importBlueprint(oneLeft(), { ...NO_RESEARCH, answers }, DATA), "one item left");
+    const at = (answers: PasteAnswers) => buildOf(importBlueprint(oneLeft(), { ...NO_RESEARCH, answers }, DATA), "one item left");
 
     it("gives the belt both items after the first lane is answered, as the dialog asks the import again with the answers so far", () => {
         const none = at({});
@@ -1127,7 +1128,7 @@ describe("witnesses", () => {
         const questions = ["build\tkey\tlabel\tcandidates\tanswer"];
         for (const run of RUNS) {
             if (run.asked.length === 0) questions.push([run.build.name, "-", "-", "-", "none asked"].join("\t"));
-            for (const q of run.asked) questions.push([run.build.name, q.key, q.label, q.candidates.join(" "), q.answer ?? "(none)"].join("\t"));
+            for (const q of run.asked) questions.push([run.build.name, q.key, q.label, q.candidates.map(value => typeof value === "string" ? value : itemLabel(value)).join(" "), typeof q.answer === "string" ? q.answer : q.answer ? itemLabel(q.answer) : "(none)"].join("\t"));
         }
         fs.writeFileSync(path.join(WITNESS!, "questions.tsv"), questions.join("\n") + "\n");
         const counts = ["build\tmachines\tchests\tdrills\tinserters\tbelts\tfields compared\tnot held\tallowed used\tdifferences\tone call (ms)\tnotes\tread\tignored"];
@@ -1243,7 +1244,7 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
     });
 
     describe("the rate", () => {
-        const withRate = (answers: Record<string, string>, entities: Part[] = [...beltRow(), ...throttle(10, 5, 1)]) =>
+        const withRate = (answers: PasteAnswers, entities: Part[] = [...beltRow(), ...throttle(10, 5, 1)]) =>
             buildOf(importBlueprint(pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } }), { ...NO_RESEARCH, answers: { ...ANSWERS, ...answers } }, DATA), "throttles");
 
         it("writes the answered lane as an export at that rate with no end, the belt as an export belt, and leaves the other lane as it was", () => {
@@ -1288,7 +1289,7 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
             profile: "save force", template: null,
             bonuses: { mining_drill_productivity_bonus: 79990.00000001134, inserter_stack_size_bonus: 3, bulk_inserter_capacity_bonus: 11, belt_stack_size_bonus: 3, recipes: { "processing-unit": { productivity_bonus: 250 } } },
         };
-        const asked = (answers: Record<string, string>) => buildOf(importBlueprint(text(), { research, answers, setpoint: { item: { name: "processing-unit", quality: "normal" }, copies: 1 } }, DATA), "circuit export");
+        const asked = (answers: PasteAnswers) => buildOf(importBlueprint(text(), { research, answers, setpoint: { item: { name: "processing-unit", quality: "normal" }, copies: 1 } }, DATA), "circuit export");
         const BOTH = { "lane-export:30:1": "40", "lane-export:30:2": "40" };
 
         it("asks the rate of each lane of the circuit belt, and leaves out its four throttles and their chests", () => {
@@ -1500,13 +1501,13 @@ describe("a belt whose inserters take nothing from its dropped lane but bring bi
     /** Belt 1 answered as the sample's belt 1, bioflux and jellynut; every other question as the parts test settles it */
     function settled(): ImportBuild {
         const text = cutOut();
-        const answers: Record<string, string> = {};
+        const answers: PasteAnswers = {};
         const [lane1, lane2] = sample.belts.find((b) => b.id === 1)!.lanes.map((l) => l.ingredient);
         for (let round = 0; round < 20; round++) {
             const build = buildOf(importBlueprint(text, { research: RESEARCH, answers }, DATA), "rocket fuel cut out");
             if (build.questions.length === 0) return build;
             for (const q of build.questions) {
-                answers[q.key] = q.key === "lane-item:13:1" ? "nutrients" : q.key === "lane-item:13:2" ? "jellynut-seed"
+                answers[q.key] = q.key === "lane-item:13:1" ? itemRef("nutrients") : q.key === "lane-item:13:2" ? itemRef("jellynut-seed")
                     : q.kind === "lane-item" && q.subject.label === "Belt 1" ? (q.subject.lane === 1 ? lane1 : lane2)
                     : q.kind === "lane-export" ? "10" : q.kind === "lane-sharing" ? "per_copy" : q.candidates[0];
             }
@@ -2542,7 +2543,7 @@ describe("qualified items in a pasted blueprint", () => {
             expect.objectContaining({ item_filter: [expect.objectContaining({ item_name: "iron-plate/uncommon" })] }),
         ]));
         expect(whole.inserters).toContainEqual(expect.objectContaining({ filters: ["iron-plate/uncommon"] }));
-        expect(whole.products?.map(product => product.item).sort()).toEqual(["iron-gear-wheel", "iron-gear-wheel/uncommon"]);
+        expect(whole.products?.map(product => product.item).sort(compareItems)).toEqual([itemRef("iron-gear-wheel"), itemRef("iron-gear-wheel", "uncommon")]);
         const cut = run(entities, { product: { name: "iron-gear-wheel", quality: "uncommon" } });
         expect(cut.selection?.product).toEqual({ name: "iron-gear-wheel", quality: "uncommon" });
         expect(cut.suggested_target?.target.item).toEqual({ name: "iron-gear-wheel", quality: "uncommon" });
@@ -2747,7 +2748,7 @@ describe("lane sharing proof on belt paths", () => {
     const sharingQuestions = (build: ImportBuild) => build.questions.filter(q => q.kind === "lane-sharing")
         .map(q => q.subject.entity_number);
     const textOf = (entities: Raw[]) => pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } });
-    const paste = (entities: Raw[], copies = 1, answers: Record<string, string> = {}) => buildOf(importBlueprint(
+    const paste = (entities: Raw[], copies = 1, answers: PasteAnswers = {}) => buildOf(importBlueprint(
         textOf(entities), { ...NO_RESEARCH, setpoint: { copies }, answers }, DATA), "lane sharing");
     const geometryFor = (entities: Raw[]) => {
         const decoded = decodeBlueprint(textOf(entities));

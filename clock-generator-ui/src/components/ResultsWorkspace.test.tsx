@@ -33,7 +33,7 @@ function Results({ alternatives, recommendedIndex, initialIndex, swingBackoffRep
     const props: Props = {
         installOpen: false, onInstallClose: () => {}, onInstall: () => {}, copyLabel: 'Copy blueprint',
         generatedFor: judgedStart === undefined ? null
-            : { key: JSON.stringify({ setpoint: { item: 'automation-science-pack', items_per_second: 4, copies: 1 }, machines: [], inserters: [], belts: [], chests: [],
+            : { key: JSON.stringify({ setpoint: { item: { name: "automation-science-pack", quality: "normal" }, items_per_second: 4, copies: 1 }, machines: [], inserters: [], belts: [], chests: [],
                 overrides: { judged_start: judgedStart } }), recipe: 'automation-science-pack', itemsPerSecond: 4, generatedAt: 0 },
         generationAssumptions: null, isRunning, error: null,
         alternatives, selectedIndex, onSelect: setSelectedIndex, recommendedIndex,
@@ -469,7 +469,7 @@ describe('timing and diagnostics with saved build data', () => {
             setpoint: { item: { name: "automation-science-pack", quality: "normal" }, items_per_second: 4, copies: 1 },
             machines: [], belts: [], chests: [],
             inserters: Array.from({ length: 24 }, (_, index) => ({
-                id: index + 1, source: { type: 'chest', id: 1 }, sink: { type: 'chest', id: 2 }, filters: ['copper-plate'],
+                id: index + 1, source: { type: 'chest', id: 1 }, sink: { type: 'chest', id: 2 }, filters: [{ name: "copper-plate", quality: "normal" }],
             })),
         };
         const clock = { ...views[index], id: 'dense-build' };

@@ -49,9 +49,9 @@ describe('shared machine facts cache', () => {
         await settle();
 
         expect(askEngine.mock.calls).toEqual([params, qualified, legacy].map(params => [{ kind: 'machine-facts', params }]));
-        expect(normalResult.result.current.facts?.output_item).toBe('iron-plate');
-        expect(uncommonResult.result.current.facts?.output_item).toBe('iron-plate/uncommon');
-        expect(legacyResult.result.current.facts?.output_item).toBe('iron-plate');
+        expect(normalResult.result.current.facts?.output_item).toEqual({ name: "iron-plate", quality: "normal" });
+        expect(uncommonResult.result.current.facts?.output_item).toEqual({ name: "iron-plate", quality: "uncommon" });
+        expect(legacyResult.result.current.facts?.output_item).toEqual({ name: "iron-plate", quality: "normal" });
         expect(capacity.result.current).toEqual({ machineIds: [1], perCopy: 2 });
     });
 

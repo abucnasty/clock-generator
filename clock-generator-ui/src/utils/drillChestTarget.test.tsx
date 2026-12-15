@@ -58,10 +58,10 @@ it("shows a drill's container in the one Target picker, with its icon and the or
 function pastedStoneBuild(): ConfigFormData {
     const data = JSON.parse(factorioData) as FactorioData;
     const research = { profile: 'No research', template: 'no-research' as const, bonuses: TEMPLATES[0].bonuses };
-    const pasted = importBlueprint(stoneScaffold.trim(), { research, answers: { 'drill-ore:3': 'stone' } }, data);
+    const pasted = importBlueprint(stoneScaffold.trim(), { research, answers: { 'drill-ore:3': { name: "stone", quality: "normal" } } }, data);
     if (pasted.kind !== 'build') throw new Error('Expected the stone blueprint to import');
     return configToFormData(ConfigSchema.parse({
-        setpoint: { item: 'rail', items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "rail", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [...pasted.machines, { id: 2, recipe: 'rail', prototype: 'assembling-machine-1', crafting_speed: 0.5, productivity: 0 }],
         drills: { configs: pasted.drills },
         belts: pasted.belts, inserters: pasted.inserters, chests: pasted.chests, research: pasted.research,

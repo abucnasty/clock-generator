@@ -721,7 +721,7 @@ describe('the combinator of a selection', () => {
 
     it('does the same for a drill: its tag follows the inserters\' letters, and selecting it selects its combinator', () => {
         const form: ConfigFormData = {
-            setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 }, machines: [{ ...machine(1), prototype: 'assembling-machine-3', position: { x: 10.5, y: 10.5 } }],
+            setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 }, machines: [{ ...machine(1), prototype: 'assembling-machine-3', position: { x: 10.5, y: 10.5 } }],
             inserters: [inserter(1, { position: { x: 7.5, y: 9.5 }, direction: 12 })], belts: [], chests: [],
             drills: { configs: [drill(1, { position: { x: 3, y: 3 } }), drill(2, { position: { x: 3, y: 8 } })] },
         } as unknown as ConfigFormData;

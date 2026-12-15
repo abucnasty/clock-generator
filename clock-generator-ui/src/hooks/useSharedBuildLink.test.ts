@@ -9,7 +9,7 @@ const { ask, notify } = vi.hoisted(() => ({ ask: vi.fn(), notify: vi.fn() }));
 vi.mock('../worker/engineClient', () => ({ askEngine: ask }));
 vi.mock('./useMessages', () => ({ useNotify: () => notify }));
 
-const build = { setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [] };
+const build = { setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [] };
 
 async function openWith(link: string) {
     window.history.replaceState(null, '', `/${link.slice(link.indexOf('#'))}`);
@@ -27,7 +27,7 @@ describe('a share link', () => {
         const { result } = await openWith(await encodeShareLink({ name: 'Gears', config: build as never }, 'https://example.test/'));
         await waitFor(() => expect(result.current.pending).not.toBeNull());
         expect(result.current.refused).toBeNull();
-        expect(ask.mock.calls[0][0].config.format).toBe(1);
+        expect(ask.mock.calls[0][0].config.format).toBe(2);
     });
 
     it.each(['old', 'newer'] as const)('whose build the door refuses (%s) is handed to the page in place of the build, with no toast', async problem => {

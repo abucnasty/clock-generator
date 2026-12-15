@@ -53,10 +53,10 @@ describe('readSavedConfig', () => {
 
     it('reads the saved form state, each row with its UUID', () => {
         const saved = JSON.stringify({
-            setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+            setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed: 1 }],
             inserters: [{ id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 16 }],
-            chests: [{ type: ChestType.BUFFER_CHEST, id: 1, storage_size: 2, item_filter: 'iron-gear-wheel' }],
+            chests: [{ type: ChestType.BUFFER_CHEST, id: 1, storage_size: 2, item_filter: { name: "iron-gear-wheel", quality: "normal" } }],
         });
         const config = readSavedConfig(saved);
         expect(config?.chests[0]).toMatchObject({ type: ChestType.BUFFER_CHEST, id: 1, storage_size: 2 });
@@ -66,7 +66,7 @@ describe('readSavedConfig', () => {
 
     it('loads a form saved with next ids, dropping them and keeping its ids as saved', () => {
         const saved = JSON.stringify({
-            setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+            setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: [1, 3].map((id) => ({ id, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed: 1 })),
             inserters: [1, 4].map((id) => ({ id, source: { type: 'machine', id: 1 }, sink: { type: 'machine', id: 3 }, stack_size: 16 })),
             belts: [],
@@ -85,7 +85,7 @@ describe('readSavedConfig', () => {
     it('keeps a slot filter that names a marker as its item as that item filter, in a saved build and a config', () => {
         const slot_filters = [{ slot: 1, item: 'iron-plate' }, { slot: 2, item: 'deconstruction-planner' }, { slot: 3, item: 'no-item' }];
         const build = {
-            setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+            setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed: 1 }],
             inserters: [],
             belts: [],
@@ -96,9 +96,9 @@ describe('readSavedConfig', () => {
     });
 
     it('reopens an infinity chest saved without item filters as an empty one, which a belt pickup can fill', () => {
-        const lane = { ingredient: 'iron-plate', stack_size: 4 };
+        const lane = { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 };
         const saved = JSON.stringify({
-            setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+            setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed: 1.25, prototype: 'assembling-machine-3' }],
             belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [lane, lane] }],
             inserters: [
@@ -215,9 +215,9 @@ it('saves and reopens the total rate when Copies makes it too precise to run', (
     expect(readSavedConfig(saved)?.setpoint).toEqual(form.setpoint);
 });
 
-const setpoint = { item: 'electromagnetic-science-pack', items_per_second: 240, copies: 5 };
+const setpoint = { item: { name: "electromagnetic-science-pack", quality: "normal" }, items_per_second: 240, copies: 5 };
 /** The native metadata of a steel chest, besides its id and position */
-const steelChest = { storage_size: 48, item_filter: 'electromagnetic-science-pack', prototype: 'steel-chest' };
+const steelChest = { storage_size: 48, item_filter: { name: "electromagnetic-science-pack", quality: "normal" }, prototype: 'steel-chest' };
 const typedChest = { type: ChestType.BUFFER_CHEST, id: 3, ...steelChest, position: { x: -598.5, y: 0 } };
 
 function serializedConfig(chest: object): string {

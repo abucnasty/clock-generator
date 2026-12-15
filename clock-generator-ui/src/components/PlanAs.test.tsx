@@ -25,8 +25,8 @@ const source: Config = {
     setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
     machines: Array.from({ length: 4 }, (_, i) => ({ id: i + 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 })),
     inserters: Array.from({ length: 4 }, (_, i) => [
-        { id: i * 2 + 1, source: { type: 'belt' as const, id: 1 }, sink: { type: 'machine' as const, id: i + 1 }, stack_size: 1, filters: ['iron-plate'] },
-        { id: i * 2 + 2, source: { type: 'machine' as const, id: i + 1 }, sink: { type: 'belt' as const, id: 2 }, stack_size: 1, filters: ['iron-gear-wheel'] },
+        { id: i * 2 + 1, source: { type: 'belt' as const, id: 1 }, sink: { type: 'machine' as const, id: i + 1 }, stack_size: 1, filters: [{ name: "iron-plate", quality: "normal" }] },
+        { id: i * 2 + 2, source: { type: 'machine' as const, id: i + 1 }, sink: { type: 'belt' as const, id: 2 }, stack_size: 1, filters: [{ name: "iron-gear-wheel", quality: "normal" }] },
     ]).flat(),
     belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }, { ingredient: null, stack_size: 1 }] },
         { id: 2, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }] }],
@@ -88,16 +88,16 @@ it('labels an individual refusal with the final attempted copies when the source
 it('preserves distinct research values through real contiguous composite maps and a later profile', () => {
     const config: Config = {
         setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 },
-        machines: Array.from({ length: 6 }, (_, i) => ({ id: i + 1, recipe: 'iron-plate', crafting_speed: i < 4 ? 1 : 2, productivity: 0, prototype: 'stone-furnace', fuel: 'coal' })),
-        chests: [...Array.from({ length: 6 }, (_, i) => ({ id: i + 1, type: 'buffer-chest' as const, storage_size: 2, item_filter: 'iron-plate' })),
+        machines: Array.from({ length: 6 }, (_, i) => ({ id: i + 1, recipe: 'iron-plate', crafting_speed: i < 4 ? 1 : 2, productivity: 0, prototype: 'stone-furnace', fuel: { name: "coal", quality: "normal" } })),
+        chests: [...Array.from({ length: 6 }, (_, i) => ({ id: i + 1, type: 'buffer-chest' as const, storage_size: 2, item_filter: { name: "iron-plate", quality: "normal" } })),
             { id: 7, type: 'infinity-chest', item_filter: [{ item_name: { name: "coal", quality: "normal" }, request_count: 50 }] }],
-        drills: { configs: Array.from({ length: 6 }, (_, i) => ({ id: i + 1, type: 'electric-mining-drill' as const, mined_item_name: 'iron-ore',
+        drills: { configs: Array.from({ length: 6 }, (_, i) => ({ id: i + 1, type: 'electric-mining-drill' as const, mined_item_name: { name: "iron-ore", quality: "normal" },
             speed_bonus: 0, productivity: 40, target: { type: 'machine' as const, id: i + 1 } })) },
         belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }] }],
         inserters: Array.from({ length: 6 }, (_, i) => [
-            { id: i * 3 + 1, source: { type: 'chest' as const, id: 7 }, sink: { type: 'machine' as const, id: i + 1 }, filters: ['coal'] },
-            { id: i * 3 + 2, source: { type: 'machine' as const, id: i + 1 }, sink: { type: 'chest' as const, id: i + 1 }, filters: ['iron-plate'] },
-            { id: i * 3 + 3, source: { type: 'chest' as const, id: i + 1 }, sink: { type: 'belt' as const, id: 1 }, filters: ['iron-plate'] },
+            { id: i * 3 + 1, source: { type: 'chest' as const, id: 7 }, sink: { type: 'machine' as const, id: i + 1 }, filters: [{ name: "coal", quality: "normal" }] },
+            { id: i * 3 + 2, source: { type: 'machine' as const, id: i + 1 }, sink: { type: 'chest' as const, id: i + 1 }, filters: [{ name: "iron-plate", quality: "normal" }] },
+            { id: i * 3 + 3, source: { type: 'chest' as const, id: i + 1 }, sink: { type: 'belt' as const, id: 1 }, filters: [{ name: "iron-plate", quality: "normal" }] },
         ]).flat(), overrides: { ignored_lcm_ingredients: [{ name: "coal", quality: "normal" }], kick_start_items: 0 },
     };
     const plan = planRepeatedUnitConversion(config);

@@ -76,7 +76,7 @@ describe('the live connection check', () => {
 
     it('checks again after belt edits', async () => {
         for (const { change, from, edit } of [
-            { change: 'a lane stack size', from: blacklisting(), edit: (config: Config) => ({ ...config, belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 2 }, { ingredient: '', stack_size: 2 }] }] }) },
+            { change: 'a lane stack size', from: blacklisting(), edit: (config: Config) => ({ ...config, belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 2 }, { ingredient: null, stack_size: 2 }] }] }) },
             { change: 'the belt type', from: blacklisting(), edit: (config: Config) => ({ ...config, belts: [{ ...config.belts[0], type: 'transport-belt' }] }) },
         ]) {
             await expectFreshCoverage(change, from, edit);

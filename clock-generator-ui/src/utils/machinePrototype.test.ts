@@ -60,7 +60,7 @@ describe('a machine row and its machine', () => {
 });
 
 describe('where a machine came from', () => {
-    const imported = { setpoint: { item: 'lithium-plate', items_per_second: 1, copies: 1 }, inserters: [], belts: [],
+    const imported = { setpoint: { item: { name: "lithium-plate", quality: "normal" }, items_per_second: 1, copies: 1 }, inserters: [], belts: [],
         machines: [{ id: 1, recipe: 'lithium-plate', productivity: 0, crafting_speed: 1, prototype: 'electric-furnace' },
             { id: 2, recipe: 'lithium', productivity: 0, crafting_speed: 1 }] };
 

@@ -59,7 +59,7 @@
     }
    ],
    "setpoint": {
-    "item": "iron-plate",
+    "item": {"name": "iron-plate", "quality": "normal"},
     "copies": 1
    },
    "not_held": [
@@ -240,7 +240,7 @@
     }
    ],
    "setpoint": {
-    "item": "lithium-plate",
+    "item": {"name": "lithium-plate", "quality": "normal"},
     "copies": 1
    },
    "not_held": [
@@ -334,7 +334,7 @@
     }
    ],
    "setpoint": {
-    "item": "steel-plate",
+    "item": {"name": "steel-plate", "quality": "normal"},
     "copies": 1
    },
    "not_held": [
@@ -499,7 +499,7 @@
     }
    ],
    "setpoint": {
-    "item": "logistic-science-pack",
+    "item": {"name": "logistic-science-pack", "quality": "normal"},
     "copies": 11
    },
    "not_held": [
@@ -655,7 +655,7 @@
     }
    ],
    "setpoint": {
-    "item": "stone-brick",
+    "item": {"name": "stone-brick", "quality": "normal"},
     "copies": 3
    },
    "not_held": [
@@ -784,7 +784,7 @@
     }
    ],
    "setpoint": {
-    "item": "electromagnetic-science-pack",
+    "item": {"name": "electromagnetic-science-pack", "quality": "normal"},
     "copies": 5
    },
    "not_held": [
@@ -1053,7 +1053,7 @@
     }
    ],
    "setpoint": {
-    "item": "productivity-module",
+    "item": {"name": "productivity-module", "quality": "normal"},
     "copies": 6
    },
    "not_held": [
@@ -1239,7 +1239,7 @@
     }
    ],
    "setpoint": {
-    "item": "utility-science-pack",
+    "item": {"name": "utility-science-pack", "quality": "normal"},
     "copies": 1
    },
    "not_held": [

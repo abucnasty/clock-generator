@@ -208,7 +208,7 @@ describe('the blank build introduction', () => {
 
 /** A gear assembler fed from a chest by inserter 1 and emptied into a chest by inserter 2; neither inserter states its kind or quality */
 const FILE = {
-    format: 1, setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+    format: 2, setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
     machines: [{ id: 1, recipe: 'iron-gear-wheel', prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 }],
     belts: [],
     inserters: [
@@ -216,7 +216,7 @@ const FILE = {
         { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 } },
     ],
     chests: [
-        { id: 1, type: 'infinity-chest', item_filter: [{ item_name: 'iron-plate', request_count: 100 }] },
+        { id: 1, type: 'infinity-chest', item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] },
         { id: 2, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
     ],
 };
@@ -372,7 +372,7 @@ describe('the Build check after an inserter edit', { timeout: 20_000 }, () => {
     }
 
     it('updates the fallback advisory when only the output lines change', async () => {
-        const marked = { ...FILE, belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 4 }, { ingredient: 'iron-gear-wheel', stack_size: 4 }] }],
+        const marked = { ...FILE, belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }] }],
             inserters: [FILE.inserters[0], { ...FILE.inserters[1], sink: { type: 'belt', id: 1, drop_capture: { status: 'side-loaded', tiles: 2 } } }] };
         await opened(marked);
         await advance(220);
@@ -386,7 +386,7 @@ describe('the Build check after an inserter edit', { timeout: 20_000 }, () => {
     });
 
     it('shows and clears the Epic long-handed pickup refusal and blocks Generate while it is present', async () => {
-        await opened({ format: 1, ...straightTurboPickup(1) });
+        await opened({ format: 2, ...straightTurboPickup(1) });
         const { fields, commit } = await openEditor('list');
         await pick(fields, type, 'Long-handed inserter');
         await pick(fields, quality, 'Epic');
@@ -409,7 +409,7 @@ describe('the Build check after an inserter edit', { timeout: 20_000 }, () => {
     });
 
     it('shows and clears the Normal bulk pickup advisory and permits Check with it present', async () => {
-        await opened({ format: 1, ...straightTurboPickup(2) });
+        await opened({ format: 2, ...straightTurboPickup(2) });
         const { fields, commit } = await openEditor('dialog');
         await pick(fields, type, 'Bulk inserter');
         await pick(fields, quality, 'Normal');
@@ -436,9 +436,9 @@ describe('the Build check after an inserter edit', { timeout: 20_000 }, () => {
 });
 
 describe('qualified items', { timeout: 20_000 }, () => {
-    const normal = 'iron-plate';
-    const uncommon = 'iron-plate/uncommon';
-    const coProduct = 'jellynut-seed/uncommon';
+    const normal = { name: 'iron-plate', quality: 'normal' } as const;
+    const uncommon = { name: 'iron-plate', quality: 'uncommon' } as const;
+    const coProduct = { name: 'jellynut-seed', quality: 'uncommon' } as const;
     const gameNames = names({ 'iron-plate': 'Iron plate', 'jellynut-seed': 'Jellynut seed' });
     const recipe = 'iron-plate';
     const reason = { code: 'not-counted-yet' as const, item: coProduct, choice: uncommon };
@@ -450,14 +450,14 @@ describe('qualified items', { timeout: 20_000 }, () => {
         type: 'validation-failed', requestId: message.requestId, message: reasonString(reason), diagnostics,
     }));
 
-    it('opens a format-1 build on its saved uncommon output in the Item field, and saves each item picked with its quality', async () => {
+    it('opens a format-2 build on its saved uncommon output in the Item field, and saves each item picked with its quality', async () => {
         answerQuery = async query => query.kind === 'lookups' || query.kind === 'config-file'
             ? queryWorker(query) : new Promise(() => {});
         const { container } = render(<MessageProvider><App /></MessageProvider>);
         await act(async () => {});
         const base = { recipe, prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 };
         const config = {
-            format: 1, setpoint: { item: uncommon, items_per_second: 1, copies: 1 },
+            format: 2, setpoint: { item: uncommon, items_per_second: 1, copies: 1 },
             machines: [
                 { id: 1, ...base, recipe_quality: 'rare' },
                 { id: 2, ...base, recipe_quality: 'uncommon', use_recipe_quality: true },
@@ -474,7 +474,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
         expect(setpoint.queryByRole('combobox', { name: 'Output' })).toBeNull();
         expect(setpoint.queryByText('Recipe', { selector: 'label' })).toBeNull();
         const saved = () => JSON.parse(localStorage.getItem(buildKey(sessionStorage.getItem(TAB_BUILD_KEY)!))!);
-        expect(saved().setpoint.item).toBe(uncommon);
+        expect(saved().setpoint.item).toEqual(uncommon);
 
         /** Opens the Item picker, clicks the entry of the build's tab by its name, and applies it */
         const pick = async (tab: string, name: string) => {
@@ -486,14 +486,14 @@ describe('qualified items', { timeout: 20_000 }, () => {
             await act(async () => { fireEvent.click(within(picker).getByRole('button', { name: 'Apply' })); });
         };
         await pick('Made by this build', 'Iron plate');
-        expect(saved().setpoint.item).toBe(normal);
+        expect(saved().setpoint.item).toEqual(normal);
         await pick('Made by this build', 'Uncommon iron plate');
-        expect(saved().setpoint.item).toBe(uncommon);
+        expect(saved().setpoint.item).toEqual(uncommon);
 
         fireEvent.mouseDown(setpoint.getByRole('combobox', { name: 'Counts' }), { button: 0 });
         fireEvent.click(screen.getByRole('option', { name: 'Items destroyed' }));
         await pick('Used by this build', 'Uncommon iron ore');
-        expect(saved().setpoint.item).toBe('iron-ore/uncommon');
+        expect(saved().setpoint.item).toEqual({ name: 'iron-ore', quality: 'uncommon' });
     });
 
     it('offers items and, for an item made, fluids as the Setpoint, never a resource, and gives a fluid its unit by its kind', async () => {
@@ -502,7 +502,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
         const { container } = render(<MessageProvider><App /></MessageProvider>);
         await act(async () => {});
         const config = {
-            format: 1, setpoint: { item: normal, items_per_second: 1, copies: 1 },
+            format: 2, setpoint: { item: normal, items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe, prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 }],
             belts: [], inserters: [], chests: [],
         };
@@ -638,7 +638,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
         const { container } = render(<MessageProvider><App /></MessageProvider>);
         await act(async () => {});
         const config = {
-            format: 1, setpoint: { item: coProduct, items_per_second: 1, copies: 1 },
+            format: 2, setpoint: { item: coProduct, items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe, prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 }],
             belts: [], inserters: [{ id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } }],
             chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],

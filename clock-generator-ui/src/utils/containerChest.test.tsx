@@ -60,8 +60,8 @@ function build(container: Record<string, unknown>): Config {
 }
 
 const CONTAINERS = {
-    car: { type: ChestType.CAR, slot_filters: [{ slot: 1, item: 'iron-plate' }, { slot: 2, item: 'copper-plate' }], contents: [{ slot: 3, item: 'coal', count: 50 }] },
-    tank: { type: ChestType.TANK, contents: [{ slot: 80, item: 'iron-plate', count: 100 }] },
+    car: { type: ChestType.CAR, slot_filters: [{ slot: 1, item: 'iron-plate' }, { slot: 2, item: 'copper-plate' }], contents: [{ slot: 3, item: { name: "coal", quality: "normal" }, count: 50 }] },
+    tank: { type: ChestType.TANK, contents: [{ slot: 80, item: { name: "iron-plate", quality: "normal" }, count: 100 }] },
     wagon: { type: ChestType.CARGO_WAGON, quality: 'legendary', slot_filters: [{ slot: 100, item: 'iron-plate' }] },
     silo: { type: ChestType.ROCKET_SILO, recipe_quality: 'rare', crafting_speed: 2.5, productivity: 10, contents: [{ item: 'iron-plate', count: 100 }] },
     blockedCar: { type: ChestType.CAR, slot_filters: [{ slot: 1, item: 'iron-plate' }, { slot: 2, blocked: true }, { slot: 3, blocked: true }] },
@@ -83,7 +83,7 @@ describe('cars, tanks, cargo wagons and rocket silos in the form', () => {
             if (link.kind !== 'link') throw new Error('not a share link');
             const shared = await decodeShareLink(link);
             if (shared.kind !== 'build') throw new Error('not a build');
-            expect(shared.config).toEqual({ format: 1, ...config });
+            expect(shared.config).toEqual({ format: 2, ...config });
         }
     });
 
@@ -106,7 +106,7 @@ describe('cars, tanks, cargo wagons and rocket silos in the form', () => {
     });
 
     it('lets the generator say what is wrong with a slot, unchanged by the form', () => {
-        const form = configToFormData(build({ type: ChestType.CAR, contents: [{ slot: 81, item: 'iron-plate', count: 10 }] }));
+        const form = configToFormData(build({ type: ChestType.CAR, contents: [{ slot: 81, item: { name: "iron-plate", quality: "normal" }, count: 10 }] }));
         expect(() => validateConfig(ConfigSchema.parse(formDataToConfig(form)))).toThrow('contents in slot 81, past its 80 slots');
         const refused = ConfigSchema.safeParse({ ...build(CONTAINERS.silo), chests: [{ ...CONTAINERS.silo, id: 1, storage_size: 4 }] });
         expect(refused.success).toBe(false);
@@ -128,15 +128,15 @@ describe('switching chest types', () => {
     it('keeps a silo\'s settings and a buffer chest\'s through a switch to the other and back', () => {
         const silo = formChest(CONTAINERS.silo);
         const buffer = switchedChest(silo, ChestType.BUFFER_CHEST);
-        expect(buffer).toMatchObject({ type: ChestType.BUFFER_CHEST, storage_size: 1, item_filter: '' });
-        const filled = { ...buffer, item_filter: 'iron-plate', storage_size: 8 } as ChestFormData;
+        expect(buffer).toMatchObject({ type: ChestType.BUFFER_CHEST, storage_size: 1, item_filter: null });
+        const filled = { ...buffer, item_filter: { name: "iron-plate", quality: "normal" }, storage_size: 8 } as ChestFormData;
         const back = switchedChest(filled, ChestType.ROCKET_SILO);
         const { _chest_settings: _memory, _uuid: _id, ...fields } = back;
         void _memory; void _id;
         expect(fields).toEqual({ id: 1, ...CONTAINERS.silo });
-        expect(switchedChest(back, ChestType.BUFFER_CHEST)).toMatchObject({ item_filter: 'iron-plate', storage_size: 8 });
+        expect(switchedChest(back, ChestType.BUFFER_CHEST)).toMatchObject({ item_filter: { name: "iron-plate", quality: "normal" }, storage_size: 8 });
         const infinity = switchedChest(back, ChestType.INFINITY_CHEST);
-        expect(infinity).toMatchObject({ type: ChestType.INFINITY_CHEST, item_filter: [{ item_name: 'iron-plate', request_count: 1 }] });
+        expect(infinity).toMatchObject({ type: ChestType.INFINITY_CHEST, item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 1 }] });
     });
 
     it('saves none of what it remembers', () => {
@@ -312,12 +312,12 @@ describe('belt-fed buffer chests', () => {
                 for (const fix of fixes) {
                     const prev = beltBufferForm();
                     expect(applyInserterFix(prev, missing, fix)).toBe(prev);
-                    const allows = taker({ filters: ['copper-plate'], filter_mode: 'blacklist' })(beltBufferForm());
+                    const allows = taker({ filters: [{ name: "copper-plate", quality: "normal" }], filter_mode: 'blacklist' })(beltBufferForm());
                     expect(applyInserterFix(allows, missing, fix)).toBe(allows);
                 }
 
                 for (const fix of fixes) {
-                    const prev = taker({ filters: ['iron-plate'], filter_mode: 'blacklist' })(beltBufferForm());
+                    const prev = taker({ filters: [{ name: "iron-plate", quality: "normal" }], filter_mode: 'blacklist' })(beltBufferForm());
                     expect(applyInserterFix(prev, missing, fix)).not.toBe(prev);
                 }
             });
@@ -359,7 +359,7 @@ describe('inventory filter editing', () => {
         const painted = paintSlotFilters([{ slot: 1, item: { name: "iron-plate", quality: "normal" } }], [2, 3], 'deconstruction-planner');
         expect(painted).toEqual([{ slot: 1, item: 'iron-plate' }, { slot: 2, blocked: true, _marker: 'deconstruction-planner' }, { slot: 3, blocked: true, _marker: 'deconstruction-planner' }]);
         expect(painted.map(shownSlotFilter)).toEqual(['iron-plate', 'deconstruction-planner', 'deconstruction-planner']);
-        expect(shownSlotFilter({ slot: 4, blocked: true })).toBe('no-item');
+        expect(shownSlotFilter({ slot: 4, blocked: true })).toEqual({ name: "no-item", quality: "normal" });
         expect(paintSlotFilters(painted, [2], 'coal')[1]).toEqual({ slot: 2, item: 'coal' });
     });
 });
@@ -396,7 +396,7 @@ describe('infinity chests', () => {
         if (link.kind === 'link') {
             const result = await decodeShareLink(link);
             expect(result.kind).toBe('build');
-            if (result.kind === 'build') expect(result.config).toEqual({ format: 1, ...config });
+            if (result.kind === 'build') expect(result.config).toEqual({ format: 2, ...config });
         }
     });
 
@@ -429,7 +429,7 @@ describe('infinity chests', () => {
         expect(switchedChest(switchedChest(oldBuffer, ChestType.INFINITY_CHEST, true), ChestType.BUFFER_CHEST)).toMatchObject(oldBuffer);
     });
 
-    const stock = [{ item_name: 'iron-plate', request_count: 100 }];
+    const stock = [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }];
     it.each([
         { why: 'without filters', filters: [], remove: true },
         { why: 'with a filter, removal off', filters: stock, remove: false },

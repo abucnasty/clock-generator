@@ -34,7 +34,7 @@ const CELLS = [1, 2, 3];
 test("Mechanics: the core's production source transfers derive RI5 partial sleep, activation and top-up outcomes", () => {
     const native: NativePartial = readCommittedJson(path.join(GameFixturePaths.PARTIAL_HAND_NOTIFICATIONS, "observations.json.zst"));
     const steps: PartStep[] = [
-        ...CELLS.map((n, k) => ({ add: { machine: `machine:${n}`, item: "copper-cable", quantity: [0, 8, 16][k] } })),
+        ...CELLS.map((n, k) => ({ add: { machine: `machine:${n}`, item: { name: "copper-cable", quality: "normal" }, quantity: [0, 8, 16][k] } })),
         { observe: {} },
         // the setup pickups (the TypeScript's tick 0): empty, 8 and 16 in the hands before the mapped native window
         { tick: {} },
@@ -46,11 +46,11 @@ test("Mechanics: the core's production source transfers derive RI5 partial sleep
     for (let tick = 1; tick <= 24; tick++) {
         const reads = steps.length;
         steps.push(...CELLS.map(n => ({ hand: { inserter: `inserter:${n}` } })), ...CELLS.map(n => ({ machine: { machine: `machine:${n}` } })),
-            ...CELLS.map(n => ({ container: { container: `chest:${n}`, item: "copper-cable" } })));
+            ...CELLS.map(n => ({ container: { container: `chest:${n}`, item: { name: "copper-cable", quality: "normal" } } })));
         if (tick === 8) {
-            for (const n of CELLS) steps.push({ add: { machine: `machine:${n}`, item: "copper-plate", quantity: 1 } }, { progress: { machine: `machine:${n}`, progress: 0.99, bonus: 0 } });
+            for (const n of CELLS) steps.push({ add: { machine: `machine:${n}`, item: { name: "copper-plate", quality: "normal" }, quantity: 1 } }, { progress: { machine: `machine:${n}`, progress: 0.99, bonus: 0 } });
         }
-        if (tick === 14) for (const n of CELLS) steps.push({ output_insert: { machine: `machine:${n}`, item: "copper-cable", quantity: 8 } });
+        if (tick === 14) for (const n of CELLS) steps.push({ output_insert: { machine: `machine:${n}`, item: { name: "copper-cable", quality: "normal" }, quantity: 8 } });
         steps.push({ tick: {} }, { events: {} });
         at.push({ tick, reads, events: steps.length - 1 });
     }

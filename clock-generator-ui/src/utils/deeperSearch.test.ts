@@ -32,7 +32,7 @@ describe('withDeeperSearch', () => {
         const withOthers = formDataToConfig({ ...form(), overrides: { lcm: 12, ignored_lcm_ingredients: [{ name: "copper-cable", quality: "normal" }] } });
         expect(withDeeperSearch(withOthers).overrides).toEqual({
             lcm: 12,
-            ignored_lcm_ingredients: ['copper-cable'],
+            ignored_lcm_ingredients: [{ name: "copper-cable", quality: "normal" }],
             search_for_fewer_wake_ups: true,
         });
 

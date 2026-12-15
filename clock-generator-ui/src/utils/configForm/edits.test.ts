@@ -84,9 +84,9 @@ describe('ids', () => {
 describe('target output', () => {
     it('sets one field, and leaves an optional one, the gap between copies, out when it is cleared', () => {
         const set = edits.updateSetpoint(edits.updateSetpoint(createDefaultConfig(), 'item', 'iron-gear-wheel'), 'copy_offset', { x: -12, y: 0 });
-        expect(set.setpoint).toEqual({ item: 'iron-gear-wheel', items_per_second: 1, copies: 1, copy_offset: { x: -12, y: 0 } });
+        expect(set.setpoint).toEqual({ item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1, copy_offset: { x: -12, y: 0 } });
         const cleared = edits.updateSetpoint(set, 'copy_offset', undefined);
-        expect(cleared.setpoint).toEqual({ item: 'iron-gear-wheel', items_per_second: 1, copies: 1 });
+        expect(cleared.setpoint).toEqual({ item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 });
         expect('copy_offset' in cleared.setpoint).toBe(false);
     });
 });
@@ -99,13 +99,13 @@ describe('rows of each kind', () => {
             { what: 'an inserter from machine 1 to belt 1', before: form(), add: edits.addInserter, rows: (c) => c.inserters,
                 added: { id: 4, source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1 } } },
             { what: 'a turbo belt with one empty lane', before: form(), add: edits.addBelt, rows: (c) => c.belts,
-                added: { id: 3, type: 'turbo-transport-belt', lanes: [{ ingredient: '', stack_size: 4 }, { ingredient: '', stack_size: 4 }] } },
+                added: { id: 3, type: 'turbo-transport-belt', lanes: [{ ingredient: null, stack_size: 4 }, { ingredient: null, stack_size: 4 }] } },
             { what: 'a buffer chest by default', before: form(), add: edits.addChest, rows: (c) => c.chests,
-                added: { id: 3, type: ChestType.BUFFER_CHEST, storage_size: 1, item_filter: '' } },
+                added: { id: 3, type: ChestType.BUFFER_CHEST, storage_size: 1, item_filter: null } },
             { what: 'an infinity chest when asked', before: form(), add: (c) => edits.addChest(c, ChestType.INFINITY_CHEST), rows: (c) => c.chests,
-                added: { id: 3, type: ChestType.INFINITY_CHEST, item_filter: [{ item_name: '', request_count: 1 }] } },
+                added: { id: 3, type: ChestType.INFINITY_CHEST, item_filter: [{ item_name: null, request_count: 1 }] } },
             { what: 'the first drill, enabling drills', before: createDefaultConfig(), add: edits.addDrill, rows: (c) => c.drills?.configs ?? [],
-                added: { id: 1, type: 'electric-mining-drill', mined_item_name: '', speed_bonus: 0, productivity: 0, target: { type: 'machine', id: 1 } } },
+                added: { id: 1, type: 'electric-mining-drill', mined_item_name: null, speed_bonus: 0, productivity: 0, target: { type: 'machine', id: 1 } } },
         ];
         for (const { before, add, rows, added } of cases) {
             const after = rows(add(before));
@@ -135,11 +135,11 @@ describe('rows of each kind', () => {
             { kind: 'machine', edit: (c) => edits.updateMachine(c, 1, 'recipe', 'copper-cable'), rows: (c) => c.machines,
                 expected: [{ recipe: '' }, { recipe: 'copper-cable' }, { recipe: '' }] },
             { kind: 'inserter', edit: (c) => edits.updateInserter(c, 2, { stack_size: 4, filters: [{ name: "iron-plate", quality: "normal" }] }), rows: (c) => c.inserters,
-                expected: [{ stack_size: 16 }, { stack_size: 16 }, { id: 3, stack_size: 4, filters: ['iron-plate'], source: { type: 'machine', id: 1 } }] },
+                expected: [{ stack_size: 16 }, { stack_size: 16 }, { id: 3, stack_size: 4, filters: [{ name: "iron-plate", quality: "normal" }], source: { type: 'machine', id: 1 } }] },
             { kind: 'belt', edit: (c) => edits.updateBelt(c, 0, { type: 'transport-belt' }), rows: (c) => c.belts,
                 expected: [{ type: 'transport-belt' }, { type: 'turbo-transport-belt' }] },
             { kind: 'chest', edit: (c) => edits.updateChest(c, 0, { item_filter: 'iron-plate' }), rows: (c) => c.chests,
-                expected: [{ item_filter: 'iron-plate', storage_size: 1 }, { item_filter: [{ item_name: '', request_count: 1 }] }] },
+                expected: [{ item_filter: { name: "iron-plate", quality: "normal" }, storage_size: 1 }, { item_filter: [{ item_name: null, request_count: 1 }] }] },
             { kind: 'drill', edit: (c) => edits.updateDrill(c, 1, { productivity: 490 }), rows: (c) => c.drills!.configs,
                 expected: [{ productivity: 0 }, { productivity: 490 }] },
         ];
@@ -196,23 +196,23 @@ describe('chests', () => {
     it('switches the type of a chest, keeping its id and uuid', () => {
         const before = form();
         const config = edits.switchChestType(before, 1, ChestType.BUFFER_CHEST);
-        expect(config.chests[1]).toEqual({ type: ChestType.BUFFER_CHEST, id: 2, _uuid: before.chests[1]._uuid, storage_size: 1, item_filter: '',
-            _chest_settings: { buffer_filter: '', infinity_filters: [{ item_name: '', request_count: 1 }] } });
+        expect(config.chests[1]).toEqual({ type: ChestType.BUFFER_CHEST, id: 2, _uuid: before.chests[1]._uuid, storage_size: 1, item_filter: null,
+            _chest_settings: { buffer_filter: '', infinity_filters: [{ item_name: null, request_count: 1 }] } });
         expect(config.chests[0]).toBe(before.chests[0]);
     });
 
     it('preserves filter slots and counts through type changes, including edits made as a buffer chest', () => {
-        const filters = [{ item_name: 'iron-plate', request_count: 64 }, { item_name: 'copper-plate', request_count: 32 }];
+        const filters = [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 64 }, { item_name: { name: "copper-plate", quality: "normal" }, request_count: 32 }];
         const before = edits.updateChest(form(), 1, { item_filter: filters });
         const buffer = edits.switchChestType(before, 1, ChestType.BUFFER_CHEST);
         expect(buffer.chests[1]).toMatchObject({ item_filter: 'iron-plate', _chest_settings: { infinity_filters: filters } });
-        const edited = edits.updateChest(buffer, 1, { storage_size: 24, item_filter: 'steel-plate' });
+        const edited = edits.updateChest(buffer, 1, { storage_size: 24, item_filter: { name: "steel-plate", quality: "normal" } });
         const infinity = edits.switchChestType(edited, 1, ChestType.INFINITY_CHEST);
         expect(infinity.chests[1]).toMatchObject({ item_filter: [
-            { item_name: 'steel-plate', request_count: 1 }, filters[1],
+            { item_name: { name: "steel-plate", quality: "normal" }, request_count: 1 }, filters[1],
         ] });
         expect(edits.switchChestType(infinity, 1, ChestType.BUFFER_CHEST).chests[1])
-            .toMatchObject({ storage_size: 24, item_filter: 'steel-plate' });
+            .toMatchObject({ storage_size: 24, item_filter: { name: "steel-plate", quality: "normal" } });
         expect(before.chests[1]).toMatchObject({ item_filter: filters });
     });
 
@@ -367,7 +367,7 @@ describe('overrides', () => {
         for (const [, fields, kept] of cases) {
             const config = form({ 0: fields });
             const ignored = edits.updateIgnoredIngredients(config, [{ name: "iron-plate", quality: "normal" }], ironPlan);
-            expect(ignored.overrides).toEqual({ ignored_lcm_ingredients: ['iron-plate'] });
+            expect(ignored.overrides).toEqual({ ignored_lcm_ingredients: [{ name: "iron-plate", quality: "normal" }] });
             expectForced(ignored.inserters[0], { ...kept, enable_control: { mode: 'ALWAYS' } });
             expect(ignored.inserters[1]).toBe(config.inserters[1]);
             const reverted = edits.updateIgnoredIngredients(ignored, [], ironPlan);
@@ -588,7 +588,7 @@ describe('inserter filter edits', () => {
         expect(usesBlacklist({ filters: undefined, filter_mode: 'blacklist' })).toBe(false);
     });
     it('names a captured blacklist so in each view, never as filters set by hand', () => {
-        const blacklist = { filters: ['a'], filter_mode: 'blacklist' };
+        const blacklist = { filters: [{ name: "a", quality: "normal" }], filter_mode: 'blacklist' };
         expect(filtersLabel(blacklist, 'Auto', 'Explicit')).toBe('Blacklist');
         expect(filtersLabel({ filters: [{ name: "a", quality: "normal" }] }, 'Auto', 'Explicit')).toBe('Explicit');
         expect(filtersLabel({ filters: [], filter_mode: 'blacklist' }, 'Auto', 'Explicit')).toBe('Auto');

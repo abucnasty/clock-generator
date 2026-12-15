@@ -78,7 +78,7 @@ describe("a run's saved inserters", () => {
 
     it('shows transferred items for a blacklisted belt pickup absent from the saved state history', () => {
         const saved: Config = { ...config, inserters: config.inserters.map((arm, index) => index === 0 ? arm : {
-            ...arm, source: { type: 'belt', id: 1 }, filter_mode: 'blacklist', filters: ['copper-plate'],
+            ...arm, source: { type: 'belt', id: 1 }, filter_mode: 'blacklist', filters: [{ name: "copper-plate", quality: "normal" }],
         }) };
         const { container } = showTimeline(saved, { transferHistory: { total_duration_ticks: 120, entities: [{
             entity_id: 'inserter:2', entity_type: 'inserter', label: 'Recorded transfers',

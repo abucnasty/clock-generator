@@ -19,21 +19,21 @@ import {
 const BASE = 'https://clock-generator.example/';
 
 const smallBuild = (): Config => ({
-    setpoint: { item: 'iron-gear-wheel', items_per_second: 2.5, copies: 1 },
+    setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 2.5, copies: 1 },
     machines: [{ id: 1, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed: 1.25 }],
     inserters: [{ source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 16 }],
     belts: [],
-    chests: [{ type: 'buffer-chest', id: 1, storage_size: 2, item_filter: 'iron-gear-wheel' }],
+    chests: [{ type: 'buffer-chest', id: 1, storage_size: 2, item_filter: { name: "iron-gear-wheel", quality: "normal" } }],
 } as unknown as Config);
 
 const bigBuild = (): Config => ({
-    setpoint: { item: 'electronic-circuit', items_per_second: 30, copies: 4 },
+    setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 30, copies: 4 },
     machines: [
         { id: 1, recipe: 'electronic-circuit', productivity: 0.5, crafting_speed: 2.5 },
         { id: 2, recipe: 'copper-cable', productivity: 0, crafting_speed: 2.5 },
     ],
     drills: {
-        configs: [{ id: 1, type: 'electric-mining-drill', mined_item_name: 'iron-ore', speed_bonus: 0.5, productivity: 120, target: { type: 'machine', id: 2 } }],
+        configs: [{ id: 1, type: 'electric-mining-drill', mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 0.5, productivity: 120, target: { type: 'machine', id: 2 } }],
     },
     inserters: [
         {
@@ -50,12 +50,12 @@ const bigBuild = (): Config => ({
         },
         { source: { type: 'machine', id: 2 }, sink: { type: 'machine', id: 1 }, stack_size: 12, overrides: { enable_control: { mode: 'CLOCKED', ranges: [{ start: 10, end: 90 }], window_cycle_ticks: 600 } } },
     ],
-    belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] }],
+    belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
     chests: [
-        { type: 'buffer-chest', id: 1, storage_size: 2, item_filter: 'electronic-circuit' },
-        { type: 'infinity-chest', id: 2, item_filter: [{ item_name: 'copper-plate', request_count: 100 }] },
+        { type: 'buffer-chest', id: 1, storage_size: 2, item_filter: { name: "electronic-circuit", quality: "normal" } },
+        { type: 'infinity-chest', id: 2, item_filter: [{ item_name: { name: "copper-plate", quality: "normal" }, request_count: 100 }] },
     ],
-    overrides: { lcm: 4, ignored_lcm_ingredients: ['copper-cable'] },
+    overrides: { lcm: 4, ignored_lcm_ingredients: [{ name: "copper-cable", quality: "normal" }] },
 } as unknown as Config);
 
 /** A build of `inserters` inserters, each with its own numbers, so it compresses as a real one does */
@@ -103,7 +103,7 @@ describe('share links: round trips', () => {
         expect(link.startsWith(`${BASE}#build=1.`)).toBe(true);
         // the link carries the format, first
         const decoded = await decodeShareLink(partsOf(link));
-        expect(decoded).toEqual({ kind: 'build', name, config: { format: 1, ...config } });
+        expect(decoded).toEqual({ kind: 'build', name, config: { format: 2, ...config } });
         expect(Object.keys((decoded as { config: object }).config)[0]).toBe('format');
     });
 
@@ -262,12 +262,12 @@ describe('shared builds through the real file and worker boundary', () => {
 
     it('keeps the lane facts and the way a belt moves when the build is opened, edited elsewhere, saved and shared again', async () => {
         const lanes = [
-            { ingredient: 'iron-plate', stack_size: 4, supply_rate: 120.7, lane_end: { kind: 'dead_end' }, sharing: 'per_copy' },
-            { ingredient: 'copper-plate', stack_size: 4, lane_end: { kind: 'infinite' } },
+            { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, supply_rate: 120.7, lane_end: { kind: 'dead_end' }, sharing: 'per_copy' },
+            { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: 'infinite' } },
         ];
         // what leaves the end of an export lane is its consumption: it states no lane end beside it
-        const exportLane = { ingredient: 'iron-plate', stack_size: 4, consumption_per_second: 5, sharing: 'shared' };
-        const secondLane = { ingredient: 'iron-plate', stack_size: 4, sharing: 'shared' };
+        const exportLane = { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, consumption_per_second: 5, sharing: 'shared' };
+        const secondLane = { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, sharing: 'shared' };
         const build = smallBuild();
         const config = { ...build, inserters: [{ source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 16 }, ...build.inserters],
             belts: [

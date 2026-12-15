@@ -4,18 +4,18 @@ import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigSchema, type Config } from "../config/schema";
 import { FactorioDataService } from "../data/factorio-data-service";
-import { itemKey } from "../data/item-key";
+import { isItemRef, itemRef, type ItemRef } from "../data/item-ref";
 import { generateClockAlternatives } from "./generate-blueprint";
 import { buildRegionsOf, firstOrbitOf } from "./graph/build-regions";
 import { cutRegionConfig } from "./graph/region-config";
 
 function uncommonTwin(config: Config): Config {
-    const uncommon = (name: string) => FactorioDataService.hasItem(name) ? itemKey(name, "uncommon") : name;
+    const uncommon = (item: ItemRef): ItemRef => FactorioDataService.isItem(item.name) ? itemRef(item.name, "uncommon") : item;
     return ConfigSchema.parse({
         ...config,
         setpoint: { ...config.setpoint, item: uncommon(config.setpoint.item) },
         machines: config.machines.map(machine => ({ ...machine, recipe_quality: "uncommon", use_recipe_quality: true })),
-        belts: config.belts.map(belt => ({ ...belt, lanes: belt.lanes.map(lane => ({ ...lane, ingredient: uncommon(lane.ingredient) })) })),
+        belts: config.belts.map(belt => ({ ...belt, lanes: belt.lanes.map(lane => ({ ...lane, ingredient: lane.ingredient === null ? null : uncommon(lane.ingredient) })) })),
         inserters: config.inserters.map(inserter => ({ ...inserter, filters: inserter.filters?.map(uncommon) })),
         chests: config.chests?.map(chest => {
             if (chest.type === "infinity-chest") {
@@ -32,6 +32,7 @@ function uncommonTwin(config: Config): Config {
 }
 
 function normalNames(value: unknown): unknown {
+    if (isItemRef(value)) return itemRef(value.name);
     if (typeof value === "string") return value.replace(/\/uncommon|,quality=uncommon/g, "");
     if (Array.isArray(value)) return value.map(normalNames);
     if (value instanceof Map) return new Map([...value].map(([key, entry]) => [normalNames(key), normalNames(entry)]));
@@ -65,7 +66,7 @@ function observations(config: Config) {
 }
 
 const machine = (id: number, recipe: string, crafting_speed: number) => ({ id, recipe, crafting_speed, productivity: 0 });
-const stock = (id: number, item_name: string) => ({ id, type: "infinity-chest", item_filter: [{ item_name, request_count: 100 }] });
+const stock = (id: number, item_name: string) => ({ id, type: "infinity-chest", item_filter: [{ item_name: itemRef(item_name), request_count: 100 }] });
 const disposal = (id: number) => ({ id, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true });
 const m = (id: number) => ({ type: "machine", id });
 const c = (id: number) => ({ type: "chest", id });
@@ -76,10 +77,10 @@ function bacteriaConfig(): Config {
     return ConfigSchema.parse({
         setpoint: { item: { name: "iron-bacteria", quality: "normal" }, items_per_second: 2, copies: 1 },
         machines: [machine(1, "iron-bacteria-cultivation", 8)],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: ["iron-bacteria", "bioflux"].map(ingredient => ({ ingredient, stack_size: 4 })) }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: ["iron-bacteria", "bioflux"].map(ingredient => ({ ingredient: itemRef(ingredient), stack_size: 4 })) }],
         chests: [disposal(2)],
         inserters: [
-            ...["iron-bacteria", "bioflux"].map(item => ({ ...arm({ type: "belt", id: 1 }, m(1)), stack_size: 16, filters: [item] })),
+            ...["iron-bacteria", "bioflux"].map(item => ({ ...arm({ type: "belt", id: 1 }, m(1)), stack_size: 16, filters: [itemRef(item)] })),
             { ...arm(m(1), c(2)), stack_size: 1 },
         ],
     });

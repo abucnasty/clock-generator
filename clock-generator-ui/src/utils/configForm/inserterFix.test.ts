@@ -51,7 +51,7 @@ describe('putting the missing item on the empty lane of a belt', () => {
 
     it('adds a new input belt with the item on lane 1 and lane 2 empty', () => {
         const added = applyInserterFix(form(), missingInput, newBelt).belts.at(-1)!;
-        expect(added.lanes).toEqual([{ ingredient: 'copper-cable', stack_size: 4 }, { ingredient: '', stack_size: 4 }]);
+        expect(added.lanes).toEqual([{ ingredient: { name: "copper-cable", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }]);
     });
 });
 
@@ -109,16 +109,16 @@ describe('applyInserterFix', () => {
 
     it('adds a belt of the most common type with a lane of the item, and an infinity chest asking for 100 of it', () => {
         expect(applyInserterFix(form(), missingInput, newBelt).belts[3]).toEqual({
-            id: 4, _uuid: expect.any(String), type: 'fast-transport-belt', lanes: [{ ingredient: 'copper-cable', stack_size: 4 }, { ingredient: '', stack_size: 4 }],
+            id: 4, _uuid: expect.any(String), type: 'fast-transport-belt', lanes: [{ ingredient: { name: "copper-cable", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }],
         });
         expect(applyInserterFix(form(), missingInput, newChest).chests).toEqual([
-            { type: ChestType.INFINITY_CHEST, id: 1, _uuid: expect.any(String), item_filter: [{ item_name: 'copper-cable', request_count: 100 }] },
+            { type: ChestType.INFINITY_CHEST, id: 1, _uuid: expect.any(String), item_filter: [{ item_name: { name: "copper-cable", quality: "normal" }, request_count: 100 }] },
         ]);
     });
 
     it('puts the item on the empty lane of a belt, at that lane\'s stack size', () => {
         const config = applyInserterFix(form(), missingInput, addLane(2));
-        expect(config.belts[1].lanes).toEqual([{ ingredient: 'iron-plate', stack_size: 2 }, { ingredient: 'copper-cable', stack_size: 2 }]);
+        expect(config.belts[1].lanes).toEqual([{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 2 }, { ingredient: { name: "copper-cable", quality: "normal" }, stack_size: 2 }]);
         expect(config.inserters).toEqual(form().inserters);
     });
 

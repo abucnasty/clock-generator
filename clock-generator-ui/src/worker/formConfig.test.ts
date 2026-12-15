@@ -49,7 +49,7 @@ describe('parseFormConfig', () => {
         const edited = edits.updateSetpoint(edits.updateInserter(form, 0, { stack_size: 12 }), 'items_per_second', 2);
         const reopened = configToFormData(exportAndImport(edited).data!);
         expect(reopened.inserters.map(ins => ins.sink)).toEqual(form.inserters.map(ins => ins.sink));
-        expect(reopened.machines[0].fuel).toBe('nutrients');
+        expect(reopened.machines[0].fuel).toEqual({ name: "nutrients", quality: "normal" });
         expect(reopened.overrides).toEqual(original.overrides);
         expect(readSavedConfig(serializeConfig(reopened))!.inserters.map(ins => ins.sink)).toEqual(form.inserters.map(ins => ins.sink));
         // An accepted paste/new route can create an incomplete geometry set. It must remain a draft on reload,

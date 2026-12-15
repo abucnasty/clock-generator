@@ -85,9 +85,9 @@ describe("a machine with nothing to work on, stopped, or out of fuel, on the cor
 
     test("a furnace that takes an ore every 240 ticks starts and stops each time and burns 100 J a plate more than the work", () => {
         const spec = caseOf("stops", "furnace-fed-by-drill");
-        const steps: PartStep[] = [{ set: { machine: MACHINE, item: "coal", quantity: 3 } }];
+        const steps: PartStep[] = [{ set: { machine: MACHINE, item: { name: "coal", quality: "normal" }, quantity: 3 } }];
         for (let t = 0; t < 1500; t++) {
-            if (t % 240 === 10) steps.push({ add: { machine: MACHINE, item: "iron-ore", quantity: 1 } });
+            if (t % 240 === 10) steps.push({ add: { machine: MACHINE, item: { name: "iron-ore", quality: "normal" }, quantity: 1 } });
             steps.push({ machine: { machine: MACHINE } }, { machine_tick: { machine: MACHINE } });
         }
         const remaining = (askCorePart(fuelMachineConfig(scenarioOf(stops, "furnace-fed-by-drill"), spec), steps).answers

@@ -145,7 +145,7 @@ describe("physical belt lane fallback on the core", () => {
         config.belts[0].lanes[1]!.ingredient = { name: "copper-plate", quality: "normal" };
         const input = take(config, [0, 1, 2, 3]);
         expect(input.takes).toEqual([4, 4, 0, 4]);
-        expect(input.hand.item).toBe("iron-plate");
+        expect(input.hand.item).toEqual({ name: "iron-plate", quality: "normal" });
     });
 
     it("does not use fallback for a second grab in the same tick", () => {

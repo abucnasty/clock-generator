@@ -13,10 +13,10 @@ function carRows(productivity: number, speed_bonus: number, filtered: number, ti
     const offsets: number[] = [];
     for (let tick = 1; tick <= ticks; tick++) {
         const quantity = take(tick);
-        if (quantity > 0) steps.push({ container_take: { container: "chest:1", item: "iron-ore", quantity } });
+        if (quantity > 0) steps.push({ container_take: { container: "chest:1", item: { name: "iron-ore", quality: "normal" }, quantity } });
         offsets.push(steps.length);
         steps.push({ drill_tick: { drill: "drill:1", enabled: true, tick, bonus_progress: true } },
-            { container: { container: "chest:1", item: "iron-ore" } });
+            { container: { container: "chest:1", item: { name: "iron-ore", quality: "normal" } } });
     }
     const { answers } = askCorePart(config, steps);
     return offsets.map(i => ({ ...(answers[i] as PartDrill & { bonus: number }), stock: answers[i + 1] as number }));

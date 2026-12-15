@@ -69,9 +69,9 @@ describe("an inserter filling the fuel slot", () => {
             const steps: PartStep[] = [];
             const counts: number[] = [];
             for (let t = 0; t < ticks; t++) {
-                const blocked = askCorePart(config, [...steps, { blocked: { machine: MACHINE, item: "coal" } }]).answers.at(-1);
-                if (blocked === false) steps.push({ insert: { machine: MACHINE, item: "coal", quantity: hand } });
-                counts.push(askCorePart(config, [...steps, { input: { machine: MACHINE, item: "coal" } }]).answers.at(-1) as number);
+                const blocked = askCorePart(config, [...steps, { blocked: { machine: MACHINE, item: { name: "coal", quality: "normal" } } }]).answers.at(-1);
+                if (blocked === false) steps.push({ insert: { machine: MACHINE, item: { name: "coal", quality: "normal" }, quantity: hand } });
+                counts.push(askCorePart(config, [...steps, { input: { machine: MACHINE, item: { name: "coal", quality: "normal" } } }]).answers.at(-1) as number);
             }
             return counts;
         };

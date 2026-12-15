@@ -2,7 +2,7 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { names, show } from '../test/fixtures';
-import type { ItemRef } from '../utils/itemBridge';
+import type { ItemRef } from 'clock-generator/light';
 import { FilterItemPicker } from './FilterItemPicker';
 import { ItemPickerField } from './ItemPickerField';
 

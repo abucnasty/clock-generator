@@ -33,11 +33,11 @@ test.each(fixture.initial)("Mechanics: the core's pickup from supplied inventori
     const steps: PartStep[] = [...Object.values(cell.destination_input), ...Object.values(cell.destination_output)]
         .map(s => ({ set: { machine: MACHINE, item: s.name, quantity: s.count } }));
     const first = steps.length;
-    steps.push({ pickup: { inserter: INSERTER, tick: 0 } }, { container: { container: CAR, item: "iron-gear-wheel" } }, { slots: { container: CAR } });
+    steps.push({ pickup: { inserter: INSERTER, tick: 0 } }, { container: { container: CAR, item: { name: "iron-gear-wheel", quality: "normal" } } }, { slots: { container: CAR } });
     if (accepted) {
         // independently deliver the first hand into the otherwise inert engine assembler, then pick up again
-        steps.push({ drop: { inserter: INSERTER, tick: 1 } }, { input: { machine: MACHINE, item: "iron-gear-wheel" } },
-            { pickup: { inserter: INSERTER, tick: 2 } }, { container: { container: CAR, item: "iron-gear-wheel" } });
+        steps.push({ drop: { inserter: INSERTER, tick: 1 } }, { input: { machine: MACHINE, item: { name: "iron-gear-wheel", quality: "normal" } } },
+            { pickup: { inserter: INSERTER, tick: 2 } }, { container: { container: CAR, item: { name: "iron-gear-wheel", quality: "normal" } } });
     }
     const { answers } = askCorePart(config, steps);
     const [hand, source, slots] = answers.slice(first, first + 3) as [PartHand, number, [string | null, number][]];

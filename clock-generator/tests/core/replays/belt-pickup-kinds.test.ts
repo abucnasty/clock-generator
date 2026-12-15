@@ -315,7 +315,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
                 { seed_fed: { inserter, lane: 0, dead_end: true, stacks: [[32, 4], [96, 4], [160, 4], [224, 4]] } },
                 { seed_fed: { inserter, lane: 1, dead_end: true, stacks: [[32, 4], [96, 4], [160, 4], [224, 4]] } },
                 ...Array.from({ length: 90 }, (): PartStep => ({ tick: {} })),
-                { input: { machine: "machine:1", item: "iron-plate" } },
+                { input: { machine: "machine:1", item: { name: "iron-plate", quality: "normal" } } },
                 { line: { inserter, lane: 0 } },
             ];
             let result: ReturnType<typeof askPartsOfConfig> | undefined;
@@ -379,7 +379,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
             expect(() => validateConfig(made)).not.toThrow();
             expect(itemsPutInto(made, 3, { machineOutputs: () => [], beltItems: () => [{ name: "iron-plate", quality: "normal" }, { name: "rocket-fuel", quality: "normal" }] })).toEqual(["iron-plate"]);
             const steps = Array.from({ length: 12 }, (): PartStep => ({ tick: {} }));
-            steps.push({ container: { container: "chest:3", item: "iron-plate" } });
+            steps.push({ container: { container: "chest:3", item: { name: "iron-plate", quality: "normal" } } });
             let result: ReturnType<typeof askPartsOfConfig> | undefined;
             const cargo = { ...made, machines: [], inserters: [made.inserters[0]] };
             expect(() => { result = askPartsOfConfig(cargo, steps, { configured_controls: true }); }).not.toThrow();
@@ -404,7 +404,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
                 expect(() => validateConfig(ConfigSchema.parse(made))).not.toThrow();
                 expect(itemsPutInto(made, 3, { machineOutputs: () => [], beltItems: () => [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }] })).toEqual(["iron-plate"]);
                 const steps = Array.from({ length: 12 }, (): PartStep => ({ tick: {} }));
-                steps.push({ container: { container: "chest:3", item: "iron-plate" } });
+                steps.push({ container: { container: "chest:3", item: { name: "iron-plate", quality: "normal" } } });
                 const handedOff = infinity ? configForSimulator(made) : made;
                 const placement = { ...handedOff, machines: [], inserters: [handedOff.inserters[0]] };
                 const built = askPartsOfConfig(placement, steps, { configured_controls: true });

@@ -75,7 +75,7 @@ describe('machinesMaxOf', () => {
 const recycler = (crafts: number, exact?: { numerator: number; denominator: number }) => ({
     output_item: 'iron-ore', output_per_craft: 0.25, output_rate_per_second: crafts / 4,
     ...(exact && { output_rate_ratio: exact }),
-    inputs: [{ item_name: 'iron-ore', consumption_rate_per_second: crafts, automated_insertion_limit: 4, amount_per_craft: 1 }],
+    inputs: [{ item_name: { name: "iron-ore", quality: "normal" }, consumption_rate_per_second: crafts, automated_insertion_limit: 4, amount_per_craft: 1 }],
 });
 /** The voider's recycler, with its exact output rate */
 const voider = recycler(540, { numerator: 135, denominator: 1 });
@@ -280,15 +280,15 @@ describe('agreement with the engine', () => {
      */
     function build(copies: number, items_per_second: number, crafting_speed: number, sharing: 'per_copy' | 'shared' = 'per_copy') {
         return ConfigSchema.parse({
-            setpoint: { item: 'iron-gear-wheel', copies, items_per_second },
+            setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, copies, items_per_second },
             machines: [{ id: 1, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed }],
             inserters: [
-                { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 4, filters: ['iron-plate'] },
-                { source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 2 }, stack_size: 4, filters: ['iron-gear-wheel'] },
+                { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 4, filters: [{ name: "iron-plate", quality: "normal" }] },
+                { source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 2 }, stack_size: 4, filters: [{ name: "iron-gear-wheel", quality: "normal" }] },
             ],
             belts: [
-                { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1, sharing, lane_end: { kind: 'infinite' } }, { ingredient: '', stack_size: 1 }] },
-                { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 1 }, { ingredient: 'iron-gear-wheel', stack_size: 1 }] },
+                { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, sharing, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size: 1 }] },
+                { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }] },
             ],
         });
     }

@@ -272,7 +272,7 @@ async function cutOut(): Promise<string> {
  */
 async function settled(): Promise<ImportBuild> {
     const text = await cutOut();
-    const answers: Record<string, string> = { 'lane-item:13:1': 'nutrients', 'lane-item:13:2': 'jellynut-seed' };
+    const answers: Record<string, string> = { 'lane-item:13:1': { name: "nutrients", quality: "normal" }, 'lane-item:13:2': { name: "jellynut-seed", quality: "normal" } };
     for (let round = 0; round < 20; round++) {
         const outcome = importBlueprint(text, { research: ALL_RESEARCH, answers }, data);
         if (outcome.kind !== 'build') throw new Error('no build');
@@ -290,7 +290,7 @@ describe('the inserters that take a pasted belt\'s nutrients into biochambers', 
     it('move nutrients, each of the three, once the nutrients lane beside the dropped seeds is answered nutrients', async () => {
         const build = await settled();
         const config = ConfigSchema.parse({
-            setpoint: { item: 'rocket-fuel', items_per_second: 60, copies: 1 },
+            setpoint: { item: { name: "rocket-fuel", quality: "normal" }, items_per_second: 60, copies: 1 },
             machines: build.machines, drills: { configs: build.drills }, inserters: build.inserters, belts: build.belts, chests: build.chests,
         });
         const form = configToFormData(config);

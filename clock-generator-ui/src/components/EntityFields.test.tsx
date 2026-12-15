@@ -42,7 +42,7 @@ it('switches normal belts by removing external consumption without mutating the 
     const { user } = show(<BeltStrategyField belt={belt} onChange={onChange} />);
     await user.click(screen.getByRole('combobox', { name: `${SELECT_NAMES.beltStrategy}, Belt 3` }));
     await user.click(screen.getByRole('option', { name: 'Normal' }));
-    expect(onChange).toHaveBeenCalledWith({ strategy: undefined, lanes: [{ ingredient: 'iron-plate', stack_size: 8 }, { ingredient: 'iron-plate', stack_size: 8 }] });
+    expect(onChange).toHaveBeenCalledWith({ strategy: undefined, lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 8 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 8 }] });
     expect(belt.lanes[0].consumption_per_second).toBe(2);
 });
 
@@ -56,7 +56,7 @@ it.each([false, true])('keeps imported lane geometry read-only while external co
     expect(screen.queryByRole('button', { name: /lane/i })).toBeNull();
     await user.clear(consumed[0]);
     await user.tab();
-    expect(onChange).toHaveBeenCalledWith({ lanes: [{ ingredient: 'iron-plate', stack_size: 8, consumption_per_second: undefined }, belt.lanes[1]] });
+    expect(onChange).toHaveBeenCalledWith({ lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 8, consumption_per_second: undefined }, belt.lanes[1]] });
     expect(belt.lanes[0].consumption_per_second).toBe(2);
 });
 
@@ -83,7 +83,7 @@ it('opens a stored fractional rate unchanged and saves nothing on focus then blu
 });
 
 it.each([false, true])('names a read-only lane with no item as having no item (dialog: %s)', dialog => {
-    const lanes = [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }];
+    const lanes = [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }];
     show(<BeltLaneFields belt={beltRow(5, { lanes: lanes as never })} itemNames={[]} readOnly dialog={dialog} onChange={vi.fn()} />);
     expect(screen.getByText('No item. Stack size: 4 (read-only).')).toBeDefined();
     expect(screen.queryByText(/Ingredient: \./)).toBeNull();
@@ -104,7 +104,7 @@ it.each([false, true])('preserves infinity stock zero and delegates type convers
     await user.clear(quantity);
     await user.type(quantity, '0');
     await user.click(within(picker).getByRole('button', { name: 'Apply' }));
-    expect(onChange).toHaveBeenCalledWith({ item_filter: [{ item_name: 'iron-plate', request_count: 0 }] });
+    expect(onChange).toHaveBeenCalledWith({ item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 0 }] });
     expect(chest.item_filter[0].request_count).toBe(100);
     expect(chest.remove_unfiltered_items).toBe(true);
 });
@@ -115,7 +115,7 @@ it('keeps buffer storage clear fallback and filter edits independent', async () 
     const { user } = show(<ChestFields chest={chest} itemNames={[]} onChange={onChange} onSwitchType={vi.fn()} />);
     await user.clear(screen.getByLabelText('Storage Size'));
     expect(onChange).toHaveBeenCalledWith({ storage_size: 1 });
-    expect(chest.item_filter).toBe('iron-plate');
+    expect(chest.item_filter).toEqual({ name: "iron-plate", quality: "normal" });
 });
 
 const key = 'iron-plate/uncommon';

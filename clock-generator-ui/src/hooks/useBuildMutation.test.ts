@@ -45,7 +45,7 @@ function pendingCheck() {
 }
 
 /** A saved build making a gear wheel a second */
-const saved = { ...createDefaultConfig(), setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 } };
+const saved = { ...createDefaultConfig(), setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 } };
 const withCopies = (form: ConfigFormData, copies: number) => ({ ...form, setpoint: { ...form.setpoint, copies } });
 
 function savedBuilds() {
@@ -58,12 +58,12 @@ function savedBuilds() {
 
 /** Another tab saves `form` over the open build */
 const changedElsewhere = (form: ConfigFormData) => act(() => {
-    window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: buildKey(latest().library.currentId), newValue: JSON.stringify({ format: 1, ...form }) }));
+    window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: buildKey(latest().library.currentId), newValue: JSON.stringify({ format: 2, ...form }) }));
 });
 
 /** Starts up on the saved build, its check waiting, while another tab saves it with 4 copies, which starts loading */
 function startupOvertaken(before: () => void) {
-    localStorage.setItem(buildKey('default'), JSON.stringify({ format: 1, ...saved }));
+    localStorage.setItem(buildKey('default'), JSON.stringify({ format: 2, ...saved }));
     const initial = pendingCheck(), hook = mount();
     changedElsewhere(withCopies(saved, 4));
     const newer = pendingCheck();
@@ -77,7 +77,7 @@ describe('async build loading ownership', () => {
         if (outcome === 'failed') initial.reject(new Error('Old worker failure'));
         await tick();
         expect(latest().isLoaded).toBe(false);
-        expect(localStorage.getItem(buildKey('default'))).toBe(JSON.stringify({ format: 1, ...saved }));
+        expect(localStorage.getItem(buildKey('default'))).toBe(JSON.stringify({ format: 2, ...saved }));
         expect(latest().loadError).toBeNull();
         expect(latest().loadNotice).toBeNull();
         newer.resolve(null);
@@ -98,7 +98,7 @@ describe('async build loading ownership', () => {
     });
 
     it('keeps the replayed startup validation current after effect cleanup', async () => {
-        localStorage.setItem(buildKey('default'), JSON.stringify({ format: 1, ...saved }));
+        localStorage.setItem(buildKey('default'), JSON.stringify({ format: 2, ...saved }));
         // StrictMode starts the check, cleans it up, and starts it again
         const older = pendingCheck(), newer = pendingCheck();
         mount({ reactStrictMode: true });
@@ -118,7 +118,7 @@ describe('async build loading ownership', () => {
         older.resolve('Old validation problem');
         expect(await settle(openFirst)).toBe(false);
         expect(latest().library.currentId).toBe(second);
-        expect(latest().config.setpoint.item).toBe('copper-cable');
+        expect(latest().config.setpoint.item).toEqual({ name: "copper-cable", quality: "normal" });
         expect(latest().loadNotice).toBeNull();
         expect(localStorage.getItem(backupKey(first))).toBeNull();
     });
@@ -223,7 +223,7 @@ describe('authoritative build mutation with whole-build Undo', () => {
     });
 
     it('does not accept delayed initial saved data after a build switch away and back', async () => {
-        localStorage.setItem(buildKey('default'), JSON.stringify({ format: 1, ...saved }));
+        localStorage.setItem(buildKey('default'), JSON.stringify({ format: 2, ...saved }));
         const check = pendingCheck(), hook = mount(), initial = hook.captureBuildMutation();
         const meta = hook.library.currentMeta;
         act(() => { hook.library.newBuild(); hook.library.restore({ meta, form: initial.form }); });
