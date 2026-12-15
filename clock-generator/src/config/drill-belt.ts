@@ -1,7 +1,7 @@
 import { itemRef, sameItem } from "../data/item-ref";
 import type { Config } from "./schema";
 
-type Build = Pick<Config, "belts" | "drills" | "inserters" | "setpoint">;
+type Build = Pick<Config, "belts" | "drills" | "inserters"> & { setpoint?: Pick<Config["setpoint"], "copies"> };
 type Path = (string | number)[];
 
 /** The recorded big drill and a pickup on its straight terminal tile. Both positions are tile centres. */
@@ -24,7 +24,7 @@ export function drillBeltProblems(config: Build): { path: Path; message: string 
             || (overrides.enable_control !== undefined && overrides.enable_control.mode !== "ALWAYS"))) {
             report([...at, "overrides"], "A drill that feeds a belt can only use ALWAYS control.");
         }
-        if ((config.setpoint.copies ?? 1) !== 1) report(["setpoint", "copies"], "A drill that feeds a belt requires one copy.");
+        if ((config.setpoint?.copies ?? 1) !== 1) report(["setpoint", "copies"], "A drill that feeds a belt requires one copy.");
         if (sources.has(target.id)) report([...at, "target"], "Only one drill can feed this belt.");
         sources.add(target.id);
 

@@ -978,7 +978,7 @@ export function judgedStartOf(overrides: ConfigOverrides | undefined): JudgedSta
 // Root Config
 // ============================================================================
 
-export const ConfigSchema = z.preprocess(normalizePickupCaptureConfig, z.object({
+const ConfigFields = z.object({
     setpoint: TargetProductionRateConfigSchema.describe("The setpoint: the product that the build must make, and the rate it must hold. The clock never changes it."),
     machines: z.array(MachineConfigurationSchema).describe("The machines of the build."),
     drills: DrillsConfigSchema.optional().describe("The mining drills of the build."),
@@ -1001,13 +1001,17 @@ export const ConfigSchema = z.preprocess(normalizePickupCaptureConfig, z.object(
         + "A config states output_belt or output_lines, not both."),
     fluid_topology: FluidTopologySchema.optional(),
     research: ResearchBlockSchema.optional().describe("The research that the values of the build were made with. Nothing reads it when the clock is made."),
-}).superRefine((config, context) => {
+});
+
+type ConfigWithOptionalSetpoint = Omit<z.output<typeof ConfigFields>, "setpoint"> & { setpoint?: TargetProductionRateConfig };
+
+function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.RefinementCtx) {
     for (const problem of drillBeltProblems(config)) {
         context.addIssue({ code: "custom", ...problem });
     }
     // a setpoint counts one output of one recipe, and the engine counts the one it counts today: a pick of another output,
     // or of a recipe that has no item result, is refused with the code and its data (the page words it)
-    if (FactorioDataService.isAvailable()) {
+    if (FactorioDataService.isAvailable() && config.setpoint !== undefined) {
         const { item, counts } = config.setpoint;
         const recipes = config.machines.map(machine => machine.recipe);
         const fluid = FactorioDataService.isFluid(item.name);
@@ -1025,11 +1029,12 @@ export const ConfigSchema = z.preprocess(normalizePickupCaptureConfig, z.object(
             }
         }
     }
-    if (config.output_belt !== undefined) {
+    if (config.output_belt !== undefined && config.setpoint !== undefined) {
+        const { item, copy_offset } = config.setpoint;
         // the output inserters of a copy: those that drop the target item onto a belt that carries it
         const outputs = config.inserters.filter(inserter => inserter.sink.type === TargetType.BELT && config.belts.some(belt =>
-            belt.id === inserter.sink.id && belt.lanes.some(lane => sameItem(lane.ingredient, config.setpoint.item)))).length;
-        for (const problem of outputBeltProblems(config.output_belt, config.setpoint.copy_offset, outputs)) {
+            belt.id === inserter.sink.id && belt.lanes.some(lane => sameItem(lane.ingredient, item)))).length;
+        for (const problem of outputBeltProblems(config.output_belt, copy_offset, outputs)) {
             context.addIssue({ code: "custom", path: ["output_belt", ...problem.path], message: problem.message });
         }
     }
@@ -1045,7 +1050,7 @@ export const ConfigSchema = z.preprocess(normalizePickupCaptureConfig, z.object(
         if (inserter.source.type === TargetType.BELT && inserter.source.path_position !== undefined) {
             const path = ["inserters", index, "source", "path_position"];
             const laneCount = config.belts.find(belt => belt.id === inserter.source.id)?.lanes.length ?? 0;
-            if (config.setpoint.copies > 1) {
+            if ((config.setpoint?.copies ?? 1) > 1) {
                 context.addIssue({ code: "custom", path, message: "Pickup path positions require one copy or less." });
             }
             for (const lane of ["1", "2"] as const) {
@@ -1253,7 +1258,13 @@ export const ConfigSchema = z.preprocess(normalizePickupCaptureConfig, z.object(
                 "give every inserter that drops on a belt a `drop` (position, and lane where known), or none"
         });
     }
-}));
+}
+
+export const ConfigSchema = z.preprocess(normalizePickupCaptureConfig, ConfigFields.superRefine(validateConfigFields));
+
+/** Validate pasted build rows before a setpoint is chosen for a repeat. */
+export const RepeatedUnitConfigSchema = z.preprocess(normalizePickupCaptureConfig,
+    ConfigFields.omit({ output_belt: true }).partial({ setpoint: true }).superRefine(validateConfigFields));
 
 /** Parsed configs have explicit pickup geometry on every belt source. */
 export type ParsedConfig = z.infer<typeof ConfigSchema>;

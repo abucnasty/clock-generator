@@ -7,7 +7,6 @@ import { useId, useMemo, useState, type ReactNode } from 'react';
 import type { ItemRef, SetpointReason } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
 import { setpointRefusalWords } from '../utils/setpointRefusalText';
-import { nameIdsInText } from '../utils/gameNames';
 import { COPY_OFFSET_MIN_TILES, copyOffsetOf, copyOffsetShown, SIDES, type CopyOffset } from '../utils/copyOffset';
 import { HelpButton } from './HelpButton';
 import { ItemPickerField } from './ItemPickerField';
@@ -113,7 +112,7 @@ export function SetpointForm({
                     priority={priority}
                     value={item}
                     onChange={value => onItemChange(value)}
-                    errorText={reason ? nameIdsInText(names, setpointRefusalWords(reason)) : undefined}
+                    errorText={reason ? setpointRefusalWords(reason, names) : undefined}
                     label="Item"
                     required
                     // the label says "Item" in every row: say whose it is

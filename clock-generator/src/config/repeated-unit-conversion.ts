@@ -1,5 +1,5 @@
 import { canonicalRate } from "./setpoint-rate";
-import { Config, ConfigSchema } from './schema';
+import { Config, ConfigSchema, RepeatedUnitConfigSchema } from './schema';
 import { remapSplitterFeeds } from './splitter-feeds';
 import { findRepeatedUnits } from './copies-validator';
 import { unitCapacity, unitsMakeTheirShare } from './speed-as-capacity';
@@ -97,8 +97,8 @@ interface Analysis {
 }
 
 /** Validate every reference and assign every row, including machine-free subsystems. */
-function analyze(config: RepeatedUnitSource): Analysis {
-    const parsed = ConfigSchema.safeParse(config);
+function analyze(config: RepeatedUnitSource, schema: typeof ConfigSchema | typeof RepeatedUnitConfigSchema = ConfigSchema): Analysis {
+    const parsed = schema.safeParse(config);
     if (!parsed.success || !supported(config, parsed.data)) {
         refuse('invalid-config', 'The selection contains invalid or unsupported configuration fields.');
     }
@@ -423,7 +423,8 @@ function unitMembers(config: RepeatedUnitSource, component: Component): Conversi
 export function repeatedUnitStructure(source: RepeatedUnitSource): RepeatedUnitStructure | null {
     if (source.machines.length === 0) return null;
     try {
-        const analysis = analyze(source);
+        const rows = { ...source, setpoint: undefined };
+        const analysis = analyze(rows, RepeatedUnitConfigSchema);
         const multiplicity = multiplicityOf(groupedUnits(source, analysis));
         if (multiplicity <= 1) return null;
         return {

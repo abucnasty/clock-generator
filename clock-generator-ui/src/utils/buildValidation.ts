@@ -2,6 +2,7 @@ import { sameItem } from "clock-generator/light";
 import type { InserterCoverageIssue, MachinePrototypeIssue, UncalibratedBeltPickup } from 'clock-generator/browser';
 import type { SetpointReason } from 'clock-generator/light';
 import { setpointRefusalWords } from './setpointRefusalText';
+import type { GameNames } from './gameNames';
 import { outputLineAdvisoryGroups, type OutputLineFallbackFact } from 'clock-generator/light';
 import { advisoryLine, type Advisory, type SideLoadedDropFact } from './advisory';
 import type { ChestFormData, GroundInserterNote, InserterFormData } from './configForm/formData';
@@ -117,6 +118,7 @@ function fieldLocation(path: (string | number)[], input: Pick<Input, 'machines' 
 }
 
 interface Input {
+    names?: GameNames;
     fieldProblems: Problem[];
     coverage: InserterCoverageIssue[];
     chests: ChestFormData[];
@@ -209,7 +211,7 @@ export function buildValidationIssues(input: Input): BuildValidationIssue[] {
         if (chest && key === 'item_filter' && input.chestIssues.some(issue => issue.chest.id === chest.id && issue.kind === 'removal-disabled')) continue;
         const stablePath = diagnostic.path.map((part, position) => position === 1 && typeof part === 'number'
             ? group === 'chests' ? input.chests[part]?.id ?? part : group === 'machines' ? input.machines[part]?.id ?? part : part : part);
-        add(field(fieldTarget ? focusIdOf(fieldTarget) : `field:${stablePath.join('.')}`, `${fieldLocation(diagnostic.path, input)}: ${diagnostic.reason ? setpointRefusalWords(diagnostic.reason) : diagnostic.message}`, fieldTarget));
+        add(field(fieldTarget ? focusIdOf(fieldTarget) : `field:${stablePath.join('.')}`, `${fieldLocation(diagnostic.path, input)}: ${diagnostic.reason ? setpointRefusalWords(diagnostic.reason, input.names) : diagnostic.message}`, fieldTarget));
     }
     // a Check that stopped at the refusal shown live says the same: one issue per cause
     if (input.failure && !input.failure.diagnostics?.length && input.failure.message !== input.scopeRefusal) {
