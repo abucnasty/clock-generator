@@ -41,7 +41,7 @@ export function targetToFill(suggestion: SuggestedTarget): TargetValues<number, 
  * science pack, up to 22.968/s, 1 copy"
  */
 export function targetRowLabel(target: TargetValues, name: (item: ItemRef) => string): string {
-    const rate = formatRateText(target.items_per_second, { maxDecimals: TARGET_DECIMALS, productKind: productKindOf(target.item?.name ?? '') });
+    const rate = formatRateText(target.items_per_second, { maxDecimals: TARGET_DECIMALS, productKind: productKindOf(target.item) });
     return `Setpoint: ${target.item === null ? 'No item' : name(target.item)}, up to ${rate}, ${copiesText(target.copies)}`;
 }
 
@@ -87,7 +87,7 @@ export function maximumTargetNote(source: SuggestedTarget['source']): string | n
 
 /** Said under the row when Target Output is already set, so the row starts unticked */
 export function replacesTargetNote(current: TargetValues, name: (item: ItemRef) => string): string {
-    const rate = formatRateText(current.items_per_second, { productKind: productKindOf(current.item?.name ?? '') });
+    const rate = formatRateText(current.items_per_second, { productKind: productKindOf(current.item) });
     return `Tick to replace your current target (${current.item === null ? 'no item' : nameInSentence(name(current.item))} at ${rate}).`;
 }
 

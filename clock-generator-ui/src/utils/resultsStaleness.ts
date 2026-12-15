@@ -61,7 +61,7 @@ export function isStale(generatedFor: GeneratedFor | null, currentKey: string): 
  * letter lower case
  */
 export function generatedForText({ item, itemsPerSecond, counts }: GeneratedFor, label: (item: ItemRef) => string = itemLabel, locale?: Intl.LocalesArgument): string {
-    return `${nameInSentence(label(item))} at ${formatRateText(itemsPerSecond, { productKind: productKindOf(item.name), locale })}${counts === 'destroyed' ? ' destroyed' : ''}`;
+    return `${nameInSentence(label(item))} at ${formatRateText(itemsPerSecond, { productKind: productKindOf(item), locale })}${counts === 'destroyed' ? ' destroyed' : ''}`;
 }
 
 /** "made at 14:02" for clocks made today, "made on 12 Oct" for clocks made before, in the player's own format */

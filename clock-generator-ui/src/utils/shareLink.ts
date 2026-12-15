@@ -149,7 +149,7 @@ export function sharedBuildSummary(config: Config, itemLabel: (item: ItemRef) =>
         [config.belts.length, 'belt', 'belts'],
         [config.chests?.length ?? 0, 'chest', 'chests'],
     ] as const;
-    const rate = `${formatRateText(items_per_second, { productKind: productKindOf(item?.name ?? '') })}${targetCounts === 'destroyed' ? ' destroyed' : ''}`;
+    const rate = `${formatRateText(items_per_second, { productKind: productKindOf(item) })}${targetCounts === 'destroyed' ? ' destroyed' : ''}`;
     const parts = [
         withItem ? `${item === null ? 'No setpoint item' : itemTitle(item, itemLabel)} at ${rate}` : rate,
         copiesText(copies),

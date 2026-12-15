@@ -96,8 +96,8 @@ export function buildChangesOf(generated: Config, current: Config, itemLabel: (i
         changes.push(`Item (${nameInSentence(itemLabel(before.item))} → ${nameInSentence(itemLabel(after.item))})`);
     }
     if (!same(before.items_per_second, after.items_per_second)) {
-        const oldKind = productKindOf(before.item?.name ?? '');
-        const newKind = productKindOf(after.item?.name ?? '');
+        const oldKind = productKindOf(before.item);
+        const newKind = productKindOf(after.item);
         if (oldKind === newKind) {
             const label = newKind === 'fluid' ? 'Fluid per second' : 'Items per second';
             changes.push(`${label} (${formatRateValue(before.items_per_second)} → ${formatRateValue(after.items_per_second)})`);
