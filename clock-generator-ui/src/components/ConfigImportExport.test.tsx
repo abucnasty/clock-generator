@@ -5,7 +5,7 @@ import { coreAssets } from '../test/coreWasm';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { configFormatProblem, Option, itemRef } from 'clock-generator/light';
+import { configFormatProblem, Option, itemRef, sameItem, type ItemRef } from 'clock-generator/light';
 import { ConfigImportExport, type BuildEntryHandle } from './ConfigImportExport';
 import { createDefaultConfig } from '../utils/configForm/formData';
 import { REFUSED_CONFIG_ERRORS, type EngineAnswers, type EngineQuery, type PastedEntities, type WorkerRequest, type WorkerResponse } from '../worker/types';
@@ -255,7 +255,7 @@ describe('a pasted blueprint', () => {
             ]) {
                 const text = beltBlacklist({ name: 'iron-plate', quality, comparator }, mode, 4);
                 const cause = { code, entity_number: 6, index: 4, item: 'iron-plate', quality, comparator, mode };
-                for (const setpoint of [undefined, { item: 'iron-gear-wheel/uncommon', copies: 2 }]) {
+                for (const setpoint of [undefined, { item: fixtureItem('iron-gear-wheel', 'uncommon'), copies: 2 }]) {
                     const result = await send({ type: 'query', requestId: 57, query: {
                         kind: 'pasted-blueprint', text, inputs: { research, answers: {}, setpoint },
                     } });
@@ -602,8 +602,8 @@ describe('a pasted blueprint', () => {
             workerAnswerOf(query.text, query.inputs, query.inputs.research, gameData);
         const nutrientBlueprint = nutrientReturn();
         const nutrientAnswer = reuseBlueprintAnswers(realAnswer);
-        const firstFilterEdit = { 101: ['nutrients'] };
-        const secondFilterEdit = { ...firstFilterEdit, 201: ['nutrients'] };
+        const firstFilterEdit = { 101: [fixtureItem('nutrients')] };
+        const secondFilterEdit = { ...firstFilterEdit, 201: [fixtureItem('nutrients')] };
         beforeAll(() => {
             FactorioDataService.initialize(data);
             const research = researchChoiceOf(openProfileStore(null).find('no-research')!);
@@ -733,7 +733,7 @@ describe('a pasted blueprint', () => {
             const held = new Promise<void>(resolve => { release = resolve; });
             const worker = validate.getMockImplementation()!;
             validate.mockImplementation(async (query: EngineQuery) => {
-                if (query.kind === 'pasted-blueprint' && query.inputs.sectionProduct === 'iron-gear-wheel') await held;
+                if (query.kind === 'pasted-blueprint' && sameItem(query.inputs.sectionProduct, fixtureItem('iron-gear-wheel'))) await held;
                 return worker(query);
             });
             await user.click(choice(dialog, /^iron.gear.wheel$/i));
@@ -854,7 +854,7 @@ describe('a pasted blueprint', () => {
             const held = new Promise<void>(resolve => { release = resolve; });
             const worker = validate.getMockImplementation()!;
             validate.mockImplementation(async (query: EngineQuery) => {
-                if (query.kind === 'pasted-blueprint' && 'product' in query.inputs && query.inputs.product === 'copper-cable') await held;
+                if (query.kind === 'pasted-blueprint' && 'product' in query.inputs && sameItem(query.inputs.product, fixtureItem('copper-cable'))) await held;
                 return worker(query);
             });
             const layout = within(dialog).getByRole('group', { name: 'The layout of the build' });
@@ -1133,7 +1133,7 @@ describe('a pasted blueprint', () => {
         it('shows the exact disabled split with an empty setpoint row over either destination', { timeout: 20_000 }, async () => {
             const cases = [
                 ['an existing setpoint', openSetpoint],
-                ['an empty build', { ...openSetpoint, item: '', copies: 1 }],
+                ['an empty build', { ...openSetpoint, item: null, copies: 1 }],
             ] as const;
             for (const [destination, target] of cases) {
                 resetBuildEntry();
@@ -1980,7 +1980,7 @@ describe('a pasted blueprint', () => {
         fireEvent.click(within(dialogPicker.getByRole('radiogroup', { name: 'Quality' })).getByRole('radio', { name: 'Uncommon' }));
         fireEvent.click(dialogPicker.getByRole('button', { name: 'Apply' }));
         await vi.waitFor(() => expect(lastBlueprintQuery().inputs).toMatchObject({
-            setpoint: { item: setpoint.item, copies: 1 }, inserterFilters: { 9: ['iron-plate/uncommon'] },
+            setpoint: { item: setpoint.item, copies: 1 }, inserterFilters: { 9: [fixtureItem('iron-plate', 'uncommon')] },
         }));
         const picker = within(dialog).getByRole<HTMLInputElement>('button', { name: 'Setpoint item' });
         fireEvent.click(picker);
@@ -2030,7 +2030,7 @@ describe('a pasted blueprint', () => {
         const change = vi.fn();
         cleanup();
         function ReopenedSetpoint() {
-            const [item, setItem] = useState(reopenedConfig.setpoint.item);
+            const [item, setItem] = useState<ItemRef | null>(reopenedConfig.setpoint.item);
             return <SetpointForm item={item} counts="made" copies={1} itemsPerSecond={2} machinesMax={null}
                 itemNames={[gear]} madeItems={[itemRef(gear), setpoint.item]}
                 onItemChange={next => { change(next); setItem(next); }} onCopiesChange={vi.fn()} onItemsPerSecondChange={vi.fn()} onCountsChange={vi.fn()} />;
@@ -2404,7 +2404,7 @@ describe('a pasted blueprint', () => {
         /** The answers that leave a pick with no open question */
         const answersOf = (selection: number[]) => {
             const research = JSON.parse(allResearchJson);
-            const answers: Record<string, string> = {};
+            const answers: Record<string, ItemRef | string | null> = {};
             for (let round = 0; round < 20; round++) {
                 const build = importBlueprint(made, { research, answers, selection }, data);
                 if (build.kind !== 'build' || build.questions.length === 0) break;
@@ -2847,7 +2847,7 @@ describe('a pasted blueprint', () => {
             const first = whole.units.filter(unit => unit.part === whole.parts[0].key).map(unit => unit.key);
             expect(first).toHaveLength(10);
             const settled = (() => {
-                const answers: Record<string, string> = {};
+                const answers: Record<string, ItemRef | string | null> = {};
                 for (let round = 0; round < 20; round++) {
                     const build = importBlueprint(logistic, { research, answers, selection: first }, data);
                     if (build.kind !== 'build' || build.questions.length === 0) break;
@@ -3297,7 +3297,7 @@ describe('a pasted blueprint', () => {
         });
 
         describe('the setpoint row over an open build\'s setpoint', () => {
-            const A = 'iron-gear-wheel', B = 'copper-cable';
+            const A = fixtureItem('iron-gear-wheel'), B = fixtureItem('copper-cable');
             /** The paste's own answer, with the suggestion B at 3/s, lowered to what Belt 1 carries from the 4.5/s its machines make */
             const answerB = () => validate.mockImplementation(async (query: EngineQuery) => {
                 if (query.kind !== 'pasted-blueprint') return incoming;

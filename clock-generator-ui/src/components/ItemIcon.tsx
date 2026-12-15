@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
-import { type ItemRef } from 'clock-generator/light';
+import type { ItemRef } from 'clock-generator/light';
 import { FactorioIcon } from './FactorioIcon';
 import { WithQuality } from './QualityBadge';
 

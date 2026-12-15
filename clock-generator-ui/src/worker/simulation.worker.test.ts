@@ -266,7 +266,7 @@ describe('machine row fuel', () => {
         const withWood = { ...coal, chests: furnaceBuild(['iron-ore', 'coal', 'wood']).chests };
         expect((await rowFuelFacts(withWood))?.fuel?.item_name).toEqual(fixtureItem("wood"));
         const filtered = { ...withWood, inserters: withWood.inserters.map(inserter => inserter.id === 1
-            ? { ...inserter, filters: ['iron-ore', 'coal'] } : inserter) };
+            ? { ...inserter, filters: [fixtureItem('iron-ore'), fixtureItem('coal')] } : inserter) };
         expect(await rowFuelFacts(filtered)).toEqual(explicitFacts);
         for (const config of [coal, withWood, filtered]) {
             expect(await rowFuelFacts({ ...config, machines: explicit.machines })).toEqual(explicitFacts);
@@ -847,7 +847,7 @@ describe('an infinity chest that a belt pickup fills', () => {
         expect(await coverageOf(build(true))).toMatchObject({ refusal: removes, refusal_inserters: [1] });
         const kept = await coverageOf(build(false));
         expect(kept.refusal).toBeNull();
-        expect(kept.issues.filter(issue => issue.item_name === 'iron-plate')).toEqual([]);
+        expect(kept.issues.filter(issue => issue.item_name.name === 'iron-plate' && issue.item_name.quality === 'normal')).toEqual([]);
     });
 
     it('is recorded in a plan and in a clock', async () => {
@@ -1715,7 +1715,7 @@ describe('a pasted blueprint', () => {
     const iron = ironScaffold.trim();
     const noResearch: ImportInputs['research'] = { profile: 'No research', template: 'no-research',
         bonuses: { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} } };
-    const pastedOf = (text: string, answers: Record<string, string> = {}) => ask({ kind: 'pasted-blueprint', text, inputs: { research: noResearch, answers } });
+    const pastedOf = (text: string, answers: ImportInputs['answers'] = {}) => ask({ kind: 'pasted-blueprint', text, inputs: { research: noResearch, answers } });
     /** A blueprint string of the JSON, as the game writes it */
     const pack = (json: unknown) => encodeBlueprintFileBrowser(json as Parameters<typeof encodeBlueprintFileBrowser>[0]);
     const unpack = (text: string) => decodeBlueprintFileBrowser(text.trim()) as unknown as { blueprint: { entities: Record<string, unknown>[] } };
