@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { itemRef as fixtureItem } from 'clock-generator/light';
+import { itemRef as fixtureItem, recipeRef } from 'clock-generator/light';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { FactorioDataService, regionOrbitsOfConfig, type Config, type FoundOrbit } from 'clock-generator/browser';
@@ -171,6 +171,15 @@ describe('the pictures of the Layout view', () => {
         const { container } = draw(form);
         const box = within(container).getByRole('button', { name: 'Machine 1' });
         expect(box.querySelector('image')?.getAttribute('href')).toBe('/icons/water-barrel-recipe.png');
+    });
+
+    it('draws the quality pip and names the qualified machine recipe on hover', () => {
+        const recipe = recipeRef('iron-gear-wheel', 'uncommon');
+        const form = build({ machines: [machine(1, { recipe, position: { x: 2.5, y: 2.5 } })] });
+        const { container } = draw(form);
+        const box = within(container).getByRole('button', { name: 'Machine 1' });
+        expect(box.querySelector('image[href$="/badge-uncommon.png"]')).not.toBeNull();
+        expect(box.querySelector('title')?.textContent).toBe('Machine 1: Uncommon iron-gear-wheel');
     });
 });
 
