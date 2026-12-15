@@ -8,7 +8,7 @@ import { disturbanceTrialOf, clockFromWindows, selectableAsStable, simulateClock
 import type { ClockAlternative, ClockAlternativesResult } from '../../../../src/crafting/generate-blueprint';
 import { windowDeciderCount } from '../../../../src/crafting/alternatives';
 import { decidersOf } from '../../../../src/crafting/candidates/region-copies';
-import { itemRef } from '../../../../src/data/item-ref';
+import { itemRef, sameItem } from '../../../../src/data/item-ref';
 import { stockSeriesOf } from '../../../../src/crafting/machine-stock';
 import { lossId } from '../../../../src/crafting/disturbance-trial';
 import { excessLossOf } from '../../../../src/crafting/random-margins';
@@ -177,7 +177,7 @@ const circuitExport: JobCheck[] = [
             const belt = config.belts.find(it => it.id === 2)!;
             expect(belt.strategy).toBe('export');
             expect(belt.lanes.map(lane => [lane.ingredient, 'consumption_per_second' in lane ? lane.consumption_per_second : undefined]))
-                .toEqual([['electronic-circuit', 40], ['electronic-circuit', 40]]);
+                .toEqual([[itemRef('electronic-circuit'), 40], [itemRef('electronic-circuit'), 40]]);
         },
     },
     {
@@ -324,7 +324,7 @@ const electromagnetic240: JobCheck[] = [
         run: ({ config }) => {
             expect(config.inserters.find(inserter => inserter.source.type === 'belt' && inserter.source.pickup_layout === 'bend-right-upstream')?.source)
                 .toMatchObject({ pickup_capture: { status: 'supported', model_version: 3 } });
-            const byproduct = config.inserters.find(inserter => inserter.filters?.includes({ name: "advanced-circuit", quality: "normal" }))!;
+            const byproduct = config.inserters.find(inserter => inserter.filters?.some(filter => sameItem(filter, itemRef('advanced-circuit'))))!;
             expect(byproduct.sink.type).toBe('belt');
         },
     },
@@ -357,7 +357,7 @@ const electromagnetic330: JobCheck[] = [
             ]);
             expect(clock.checked_lanes!.line.sentence).toBe("Checked with all 11 copies on the lanes they share. Every copy gets its items. "
                 + "The output goes into a chest of each copy: the infinity chest that holds electromagnetic science pack.");
-            expect(clock.checked_lanes!.line.output_chests).toEqual([{ chest_id: 1, kind: "infinity-chest", items: ["electromagnetic-science-pack"] }]);
+            expect(clock.checked_lanes!.line.output_chests).toEqual([{ chest_id: 1, kind: "infinity-chest", items: [itemRef("electromagnetic-science-pack")] }]);
             expect(reasonsOf(generated)).toEqual({
                 euclidean_swings: { code: "belt_gaps", data: { missed: 630, with_gap: 630 } },
                 takt_batches_swings_2: { code: "belt_gaps", data: { missed: 567, with_gap: 459 } },
@@ -579,7 +579,7 @@ const voiderExact: JobCheck[] = [
             for (const alternative of generated.alternatives) {
                 const [crafting] = alternative.result.random_margins!.crafting;
                 // 15.49² x ln(740.7) / (2 x 16 spare crafts x 3/4 not given back): 66.1
-                expect(crafting.backlog, alternative.id).toEqual([{ item: 'iron-ore', items: 67 }]);
+                expect(crafting.backlog, alternative.id).toEqual([{ item: itemRef('iron-ore'), items: 67 }]);
             }
             const excess = excessLossOf(generated.alternatives[0].result.random_margins!.crafting)!;
             expect(excess).toEqual({ kind: 'excess', at: [{ machine_id: 'machine:1', item: 'iron-ore', count: 67 }] });
@@ -605,7 +605,7 @@ const voiderExact: JobCheck[] = [
         run: ({ generated }) => {
             for (const alternative of generated.alternatives) {
                 const margins = alternative.result.random_margins!;
-                expect(margins.windows.map(it => it.item), alternative.id).toEqual(['iron-ore']);
+                expect(margins.windows.map(it => it.item), alternative.id).toEqual([itemRef('iron-ore')]);
                 const [returns] = margins.windows;
                 expect(returns.expected_items).toBe(320);
                 expect(returns.sigma_items).toBeCloseTo(15.4919, 4);
@@ -625,7 +625,7 @@ const voiderExact: JobCheck[] = [
         run: ({ config, generated }) => {
             for (const alternative of generated.alternatives) {
                 const report = disturbanceTrialOf(config, alternative.result.clock_windows, 144, 960, quiet);
-                expect(report.losses.map(it => [it.loss, it.recovers]), alternative.id).toEqual([[{ kind: 'supply', item: 'iron-ore' }, true]]);
+                expect(report.losses.map(it => [it.loss, it.recovers]), alternative.id).toEqual([[{ kind: 'supply', item: itemRef('iron-ore') }, true]]);
             }
         },
     },
@@ -640,7 +640,7 @@ const voiderOverbeaconed: JobCheck[] = [
             expect(crafting.capacity).toBeCloseTo(2045.52, 2);
             expect(crafting.ticks_to_cover).toBe(1);
             // 765.5 spare crafts work off what comes back over the mean: 1.4 ore waits at 1 in 740
-            expect(crafting.backlog).toEqual([{ item: 'iron-ore', items: 2 }]);
+            expect(crafting.backlog).toEqual([{ item: itemRef('iron-ore'), items: 2 }]);
         },
     },
     {
@@ -648,7 +648,7 @@ const voiderOverbeaconed: JobCheck[] = [
         run: ({ config, generated }) => {
             for (const alternative of generated.alternatives) {
                 const report = disturbanceTrialOf(config, alternative.result.clock_windows, 144, 960, quiet);
-                expect(report.losses.map(it => [it.loss, it.recovers]), alternative.id).toEqual([[{ kind: 'supply', item: 'iron-ore' }, true]]);
+                expect(report.losses.map(it => [it.loss, it.recovers]), alternative.id).toEqual([[{ kind: 'supply', item: itemRef('iron-ore') }, true]]);
             }
         },
     },
@@ -743,10 +743,10 @@ const automation240: JobCheck[] = [
         name: "lists every lane of the build once, with the end the role gives the output lane",
         run: ({ generated }) => {
             expect(generated.lanes).toEqual([
-                { belt_id: 1, lane: 1, item: "iron-gear-wheel", role: "input", end: "dead_end", end_given_by: "lane", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
-                { belt_id: 1, lane: 2, item: "copper-plate", role: "input", end: "dead_end", end_given_by: "lane", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
-                { belt_id: 2, lane: 1, item: "automation-science-pack", role: "output", end: "infinite", end_given_by: "role", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
-                { belt_id: 2, lane: 2, item: "automation-science-pack", role: "output", end: "infinite", end_given_by: "role", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
+                { belt_id: 1, lane: 1, item: itemRef("iron-gear-wheel"), role: "input", end: "dead_end", end_given_by: "lane", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
+                { belt_id: 1, lane: 2, item: itemRef("copper-plate"), role: "input", end: "dead_end", end_given_by: "lane", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
+                { belt_id: 2, lane: 1, item: itemRef("automation-science-pack"), role: "output", end: "infinite", end_given_by: "role", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
+                { belt_id: 2, lane: 2, item: itemRef("automation-science-pack"), role: "output", end: "infinite", end_given_by: "role", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
             ]);
         },
     },
