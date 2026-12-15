@@ -142,7 +142,7 @@ describe("terminal product sections", () => {
     it("asks for one product from independent routes and takes all of its producers", () => {
         const whole = run(entitiesBlueprint(independent));
         expect(whole.questions).toEqual([]);
-        expect(whole.machines.map(m => m.recipe)).toEqual(["iron-gear-wheel", "copper-cable"]);
+        expect(whole.machines.map(m => m.recipe.name)).toEqual(["iron-gear-wheel", "copper-cable"]);
         expect(numbers(whole, "inserters")).toEqual([12, 13, 22, 23]);
         expect(whole.suggested_target).toBeNull();
         expect(whole).toMatchObject({ products: [{ item: { name: "copper-cable", quality: "normal" }, units: [2] }, { item: { name: "iron-gear-wheel", quality: "normal" }, units: [1] }] });
@@ -299,7 +299,7 @@ describe("sections with no clocked machine", () => {
             const cut = run(text, { selection: [machine.entity_number] });
             expect(cut.selection?.units).toEqual([machine.entity_number]);
             expect(numbers(cut, "machines")).toEqual([machine.entity_number]);
-            expect(cut.machines).toMatchObject([{ recipe: machine.recipe, position: machine.position }]);
+            expect(cut.machines).toMatchObject([{ recipe: { name: machine.recipe, quality: "normal" }, position: machine.position }]);
             expect(cut.entities.some(e => e.entity_number === 3)).toBe(false);
             expect(cut.whole).toMatchObject({ layout: whole.layout, machines: whole.machines, entities: whole.entities });
         }

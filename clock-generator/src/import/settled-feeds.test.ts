@@ -65,7 +65,7 @@ const paste = (entities: object[], answers: ImportInputs['answers'] = {}, { sele
 const keys = (build: ImportBuild) => build.questions.map(q => q.key);
 const recipeOf = (build: ImportBuild) => {
     const row = build.entities.find(e => e.entity_number === 6)?.row;
-    return row?.list === "machines" ? build.machines.find(m => m.id === row.id)?.recipe : undefined;
+    return row?.list === "machines" ? build.machines.find(m => m.id === row.id)?.recipe.name : undefined;
 };
 const allLanes = (build: ImportBuild) => [...build.belts, ...build.layout.held_back.belts].flatMap(b => b.lanes as unknown as Record<string, unknown>[]);
 const supplyKeys = (build: ImportBuild) => (build.selection?.lanes ?? []).flatMap(l => (l.supply_key === undefined ? [] : [l.supply_key]));

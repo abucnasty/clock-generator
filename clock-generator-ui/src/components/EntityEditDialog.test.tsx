@@ -58,7 +58,7 @@ beforeEach(() => {
     }));
     vi.stubGlobal('cancelAnimationFrame', vi.fn((frame: number) => { frames.delete(frame); }));
     const config = createDefaultConfig();
-    const machine = { ...config.machines[0], recipe: 'iron-gear-wheel', prototype: 'assembling-machine-1' };
+    const machine = { ...config.machines[0], recipe: fixtureItem('iron-gear-wheel'), prototype: 'assembling-machine-1' };
     props = {
         open: true, onClose: vi.fn(), entityType: 'machine', entityId: 1, machines: [machine], inserters: [], belts: [], chests: [],
         recipeNames: ['iron-gear-wheel'], itemNames: [], minedItemNames: [], getRecipeInfo: () => ({ ingredients: [], results: [fixtureItem('current-fallback')] }),
@@ -235,5 +235,5 @@ it('opens the machine Recipe picker with the shared quality control', async () =
     const picker = within(screen.getByRole('dialog', { name: 'Choose a recipe for Recipe' }));
     expect(picker.getByRole('radiogroup', { name: 'Quality' })).toBeDefined();
     await user.click(picker.getByRole('radio', { name: 'Uncommon' }));
-    expect(picker.getByText('Uncommon iron gear wheel')).toBeDefined();
+    expect(picker.getByText('Uncommon iron-gear-wheel')).toBeDefined();
 });

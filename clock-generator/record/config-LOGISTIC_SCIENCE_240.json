@@ -3,7 +3,7 @@
   "job": "config-LOGISTIC_SCIENCE_240",
   "group": "config",
   "name": "LOGISTIC_SCIENCE_240",
-  "config_sha256": "f61240e82adcc6824d6479023bf55fb5b7c2288d6d83f24e3b8fdb931cb64a42",
+  "config_sha256": "1648fea9ff63eb06e47821ca405b77542df0a40353ef47918f3b6008d1b916f2",
   "job_results_sha256": "64c78f2160c1c45da5043bccd0344a439fd517fd66314bef0b495fa763adf9ef",
   "selected": "takt_batches_observed",
   "selected_windows": {

@@ -16,12 +16,12 @@ const all: ImportSelections = { target: true, machines: true, drills: true, inse
 const empty = (): PastedEntities => ({ machines: [], drills: [], inserters: [], belts: [], chests: [], guidance: Option.none, suggested_target: Option.none });
 const current = (): ConfigFormData => ({ ...createDefaultConfig(), machines: [], inserters: [], chests: [], belts: [] });
 // pasted rows, which have no `_uuid` yet
-const machine = (id: number) => ({ id, recipe: null, productivity: 0, crafting_speed: 1 });
+const machine = (id: number) => ({ id, recipe: fixtureItem('iron-gear-wheel'), productivity: 0, crafting_speed: 1 });
 const inserter = (id: number, type: 'machine' | 'belt' | 'chest', source = 1, sink = 1) => ({ id, source: { type, id: source }, sink: { type, id: sink } });
 const drill = (id: number, target = 1) => ({ id, type: 'electric-mining-drill' as const, mined_item_name: fixtureItem("iron-ore"), speed_bonus: 0, productivity: 0, target: { type: 'machine' as const, id: target } });
 
 /** Per endpoint type: its category and its row 1, in the form or in a paste (whose `_uuid` the preview never reads) */
-const endpoints = [['machine', 'machines', formMachine(1, { recipe: '' })], ['belt', 'belts', belt(1)], ['chest', 'chests', bufferChest(1)]] as const;
+const endpoints = [['machine', 'machines', formMachine(1, { recipe: null })], ['belt', 'belts', belt(1)], ['chest', 'chests', bufferChest(1)]] as const;
 
 describe('selective Paste preview', () => {
     it('refuses to reuse imported drop geometry across a category replacement while allowing a complete related import', () => {
@@ -36,7 +36,7 @@ describe('selective Paste preview', () => {
     });
     it('counts the incomplete raw destination and actual result independently of exportability', () => {
         const form = current(), incoming = empty();
-        form.machines = [1, 2, 3, 4].map(id => formMachine(id, { recipe: '' })); incoming.machines = [machine(1), machine(2)];
+        form.machines = [1, 2, 3, 4].map(id => formMachine(id, { recipe: null })); incoming.machines = [machine(1), machine(2)];
         const result = pastePreview(form, incoming, { ...none, machines: true });
         expect(result.counts.map(row => row.category)).toEqual(['machines', 'drills', 'inserters', 'belts', 'chests']);
         expect(result.counts[0]).toEqual({ category: 'machines', current: 4, incoming: 2, result: 2, replacing: true });
@@ -122,7 +122,7 @@ describe('atomic selective Paste', () => {
 
     it('matches the preview replacement policy for every category selection without mutating the raw destination', () => {
         const incoming = populated(), form: ConfigFormData = {
-            ...current(), machines: [formMachine(1, { recipe: '' })], inserters: [formInserter(2, { _forced_always: true })],
+            ...current(), machines: [formMachine(1, { recipe: null })], inserters: [formInserter(2, { _forced_always: true })],
             belts: [belt(4, { lanes: [{ ingredient: null, stack_size: 1 }, { ingredient: null, stack_size: 1 }] })], drills: { configs: [formDrill(3)] },
             chests: [infinityChest(5, { _chest_settings: { buffer_filter: fixtureItem("coal"), storage_size: 2 } })],
             setpoint: { item: null, copies: 0, items_per_second: 0 }, overrides: { kick_start_items: 3 },

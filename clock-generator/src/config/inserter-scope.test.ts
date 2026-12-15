@@ -1688,7 +1688,7 @@ describe("inserters loading a rocket silo from a machine or chest", () => {
         const config = ConfigSchema.parse({
             ...gears,
             setpoint: { item, items_per_second: 0.05, copies: 1 },
-            machines: [{ ...gears.machines[0], recipe: "low-density-structure" }],
+            machines: [{ ...gears.machines[0], recipe: { name: "low-density-structure", quality } }],
             chests: [
                 { id: 1, type: "infinity-chest", item_filter: inputs.map(item_name => ({ item_name, request_count: 100 })) },
                 { id: 2, type: "rocket-silo", recipe_quality: quality },

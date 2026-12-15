@@ -3,7 +3,7 @@
   "job": "variants-STEEL_PLATE_26_WAGON_CHEST_IRON_ORE_OUT_OF_PERIOD",
   "group": "variants",
   "name": "STEEL_PLATE_26_WAGON_CHEST_IRON_ORE_OUT_OF_PERIOD",
-  "config_sha256": "4c9f4fbf2b275a5c75c49dd4fb4695cfa3780bf307182e9c5e0df7bc1115f6b3",
+  "config_sha256": "50a40a6263dd6d33b0f3c55ba2d6020316d863f3cfb05c4e1eb807cd56a0558c",
   "job_results_sha256": "9bfecae75b4feae0b9220e15f45cfb1aa64c6eecae9bf0978fb4c124cdf7488a",
   "selected": "takt_batches_observed_swings_1_subtick",
   "selected_windows": {

@@ -11,7 +11,7 @@ vi.mock('../worker/engineClient', () => ({ askEngine }));
 /** A gear build whose output inserter's filters are a blacklist of iron plates, as Sidecar captures one */
 const blacklisting = (fields: object = {}): Config => ({
     setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-    machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' }, crafting_speed: 1, productivity: 0 }],
+    machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
     inserters: [
         { id: 1, source: { type: 'belt', id: 1, pickup_length: 1 }, sink: { type: 'machine', id: 1 } },
         { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, filters: [{ name: "iron-plate", quality: "normal" }], filter_mode: 'blacklist', ...fields },

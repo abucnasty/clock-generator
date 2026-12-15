@@ -21,7 +21,7 @@ function form(): ConfigFormData {
     let config = createDefaultConfig();
     config = edits.updateSetpoint(config, 'item', fixtureItem('electronic-circuit'));
     config = edits.addMachine(edits.addMachine(config));
-    config = edits.updateMachine(config, 0, 'recipe', 'copper-cable');
+    config = edits.updateMachine(config, 0, 'recipe', { name: 'copper-cable', quality: 'normal' });
     config = edits.addBelt(config);
     config = edits.addChest(edits.addChest(config), ChestType.INFINITY_CHEST);
     config = edits.updateChest(config, 0, { storage_size: 4, item_filter: { name: "copper-plate", quality: "normal" } });
@@ -100,7 +100,7 @@ describe('Undo', () => {
         const selections = { target: true, machines: true, drills: true, inserters: true, belts: true, chests: true };
         const { after, entry } = act(original, config => applyPaste(config, incoming, selections, otherConfig.setpoint));
         expect(after.setpoint).toEqual(otherConfig.setpoint);
-        expect(after.machines[0].recipe).toBe('iron-gear-wheel');
+        expect(after.machines[0].recipe).toEqual({ name: 'iron-gear-wheel', quality: 'normal' });
         expect(after.inserters).toBe(original.inserters);
         expect(after.drills).toBe(original.drills);
         expect(undoOutcome(entry)!.form).toBe(original);
@@ -147,7 +147,7 @@ describe('Undo', () => {
         const original = deepFreeze(form());
         const text = JSON.stringify(original);
         const plan = { computed_lcm: 1, entities: [] } as unknown as SerializableTransferPlan;
-        const issue: InserterCoverageIssue = { kind: 'missing_input_inserter', machine_id: 2, recipe: 'electronic-circuit', item_name: { name: "copper-cable", quality: "normal" }, fix_options: [] };
+        const issue: InserterCoverageIssue = { kind: 'missing_input_inserter', machine_id: 2, recipe: { name: 'electronic-circuit', quality: 'normal' as const }, item_name: { name: "copper-cable", quality: "normal" }, fix_options: [] };
         const all: ((config: ConfigFormData) => unknown)[] = [
             (c) => edits.updateSetpoint(c, 'items_per_second', 3),
             (c) => edits.addMachine(c), (c) => edits.updateMachine(c, 0, 'productivity', 10), (c) => edits.removeMachine(c, 0),

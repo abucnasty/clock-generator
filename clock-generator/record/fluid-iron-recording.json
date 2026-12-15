@@ -3,7 +3,7 @@
   "job": "fluid-iron-recording",
   "group": "fluid",
   "name": "iron-recording",
-  "config_sha256": "43d232e0c528d51f6b6c206d452a21f009f5a015a6ef51641bbfd08ff2e1e3b9",
+  "config_sha256": "26b75a4ac9817f368260c5d86f74dce8cbb58461784760577a9eb7f83a8ea1c7",
   "job_results_sha256": "b99fd64c37d21b03b4ea8ae970cecd8cd919d5ae58656a55d1561fe3a0d4ebc1",
   "selected": "takt_batches_observed",
   "selected_windows": {

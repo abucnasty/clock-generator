@@ -3,10 +3,10 @@ import { loadConfigFromFile } from '../../../src/config/loader';
 import { ConfigPaths } from '../../../src/config/config-paths';
 import type { Config } from '../../../src/config';
 import { configForSimulator } from '../../../src/crafting/plan/core-config';
-import { readControls } from '../../game/builds/clock-controls';
+import { configOfLanePhaseControl, readControls, type LanePhaseConfig } from '../../game/builds/clock-controls';
 import { askCorePart, type PartStep } from '../core-part';
 
-const { over_hood_turbo_trace: native } = readControls<{ over_hood_turbo_trace: { config: Config; terminal_swings: number } }>('lane-phase-controls.json');
+const { over_hood_turbo_trace: native } = readControls<{ over_hood_turbo_trace: { config: LanePhaseConfig; terminal_swings: number } }>('lane-phase-controls.json');
 const held = ['inserter:1', 'inserter:2'];
 const fillOf = (config: Config, steps: PartStep[]) => askCorePart(configForSimulator(config), steps).answers;
 type Fill = { tick: number; report: { ticks: number; end: 'repeat' | 'cap'; period: number | null; phase_ticks: number; changing?: string[] };
@@ -14,7 +14,7 @@ type Fill = { tick: number; report: { ticks: number; end: 'repeat' | 'cap'; peri
 type Phase = { period: number; belts: string[][] };
 function runLaneFill(belt: string) {
     const config: Config = {
-        ...native.config,
+        ...configOfLanePhaseControl(native.config),
         belts: native.config.belts.map(it => ({ ...it, type: belt })) as Config['belts'],
         overrides: { ...native.config.overrides, terminal_swing_count: native.terminal_swings },
     };

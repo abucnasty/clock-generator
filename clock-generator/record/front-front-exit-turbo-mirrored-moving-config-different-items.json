@@ -3,7 +3,7 @@
   "job": "front-front-exit-turbo-mirrored-moving-config-different-items",
   "group": "front",
   "name": "front-exit-turbo-mirrored-moving-config-different-items",
-  "config_sha256": "c7e33cc026b7c6936a570557445801be544fc0a9a68959e411863ec59fa4184e",
+  "config_sha256": "0be61ed521ecfaca5a383b2fbc36651a3ca7e6db98ef08e526b73a3dd149b5eb",
   "job_results_sha256": "7e8d7625271b39de711e8ed2909da35551977100a87ee8116009d5a2099da271",
   "selected": "takt_batches_swings_1",
   "selected_windows": {

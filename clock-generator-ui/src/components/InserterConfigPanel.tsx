@@ -21,7 +21,7 @@ import type {
     InserterFormData,
     MachineFormData,
 } from '../hooks/useConfigForm';
-import type { RecipeInfo } from '../hooks/useSimulationWorker';
+import type { RecipeLookup } from '../worker/types';
 import { describeEnableRule } from '../utils/enableRuleLabel';
 import { entityLabel } from '../utils/entityLabel';
 import { inferInserterItems, itemsAround } from '../utils/inferInserterItems';
@@ -43,7 +43,7 @@ interface InserterConfigPanelProps {
     /** The drills: a container holds what the ones that drop into it mine */
     drills?: readonly DrillFormData[];
     itemNames: string[];
-    getRecipeInfo: (name: string) => RecipeInfo | null;
+    getRecipeInfo: RecipeLookup;
     /** Called once, on Save, with the changed fields */
     onUpdate: (index: number, updates: Partial<InserterFormData>) => void;
     /** Closes the dialog the panel is in: after Save, and on Cancel */

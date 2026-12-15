@@ -99,7 +99,7 @@ describe("matching machines that stand alike in the structure", () => {
         { id: 2 * id - 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id }, stack_size: 16, position: places[id - 1] },
         { id: 2 * id, source: { type: "machine", id }, sink: { type: "belt", id: 2 }, stack_size: 16, position: places[id - 1] },
     ]);
-    const machinesAt = (places: { x: number; y: number }[]) => [1, 2].map(id => ({ id, recipe: "automation-science-pack", position: places[id - 1] }));
+    const machinesAt = (places: { x: number; y: number }[]) => [1, 2].map(id => ({ id, recipe: { name: "automation-science-pack", quality: "normal" as const }, position: places[id - 1] }));
 
     test("the order that keeps the layout is taken, whatever the shift of the build", () => {
         const built = [{ x: 410, y: 0 }, { x: 410, y: 5 }];
@@ -142,7 +142,7 @@ describe("matching inserters that take from chests of different types into one m
     });
     const voider = {
         setpoint: { item: itemRef("iron-ore"), items_per_second: 400, copies: 1, counts: "destroyed" },
-        machines: [{ ...recycler, productivity: 0, crafting_speed: 16.875, prototype: "recycler", result_target: { type: "chest", id: 1 } }],
+        machines: [{ ...recycler, recipe: { name: recycler.recipe, quality: "normal" }, productivity: 0, crafting_speed: 16.875, prototype: "recycler", result_target: { type: "chest", id: 1 } }],
         inserters: [1, 2, 3, 4, 5, 6].map(id => ({ id, source: { type: "chest", id: id <= 2 ? 1 : 2 }, sink: { type: "machine", id: 1 }, stack_size: 16, filters: [itemRef("iron-ore")] })),
         belts: [],
         chests: [{ type: "car", id: 1 }, { type: "infinity-chest", id: 2, item_filter: [{ item_name: itemRef("iron-ore"), request_count: 1000 }] }],

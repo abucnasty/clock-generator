@@ -89,7 +89,7 @@ export interface Problem {
 
 interface ProblemsInput {
     setpoint: { item: ItemRef | null; items_per_second: SetpointRate; copies: number; counts?: TargetCounts };
-    machines: { id: number; recipe: { name: string } | null }[];
+    machines: { id: number; recipe: import('clock-generator/light').RecipeRef | null }[];
     /** The most the machines making (or, for a target that counts the item destroyed, destroying) the target item can make; null or left out while it is not known */
     machinesMax?: MachinesMax | null;
     fluid?: boolean;

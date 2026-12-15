@@ -24,7 +24,7 @@ type Overrides = Omit<Partial<Input>, 'setpoint'> & { setpoint?: Partial<Input['
 /** A build with no field problem; `setpoint` changes only the fields it gives */
 const filledIn = ({ setpoint, ...overrides }: Overrides = {}): Input => ({
     setpoint: { item: { name: "logistic-science-pack", quality: "normal" }, items_per_second: 240, copies: 1, ...setpoint },
-    machines: [{ id: 1, recipe: 'logistic-science-pack' }],
+    machines: [{ id: 1, recipe: { name: 'logistic-science-pack', quality: 'normal' as const } }],
     ...overrides,
 });
 
@@ -70,7 +70,7 @@ describe('problemsOf', () => {
     });
 
     it('puts the target first, then each machine without a recipe, in machine order', () => {
-        const machines = [{ id: 1, recipe: 'a' }, { id: 2, recipe: '' }, { id: 3, recipe: '' }];
+        const machines = [{ id: 1, recipe: { name: 'a', quality: 'normal' as const } }, { id: 2, recipe: null }, { id: 3, recipe: null }];
         expect(problemsOf(filledIn({ setpoint: { item: null, items_per_second: 0 }, machines })))
             .toEqual([recipeProblem, rateProblem, machineProblem(2), machineProblem(3)]);
     });
@@ -84,7 +84,7 @@ describe('a target more than the machines can make', () => {
     const aboveMax: Problem = { text: 'Items per Second is more than the machines can make (at most 252.65/s)', target: { kind: 'target-rate' } };
 
     it('comes after missing machine recipes', () => {
-        const machines = [{ id: 1, recipe: 'logistic-science-pack' }, { id: 2, recipe: '' }];
+        const machines = [{ id: 1, recipe: { name: 'logistic-science-pack', quality: 'normal' as const } }, { id: 2, recipe: null }];
         expect(problemsOf({ ...tooHigh, machines })).toEqual([machineProblem(2), aboveMax]);
     });
 
@@ -175,7 +175,7 @@ describe('PROBLEM_TEXT', () => {
 
 describe('focus targets', () => {
     const coverageKey = { kind: 'missing_output_inserter', machine_id: 4, item_name: fixtureItem('logistic-science-pack') } as const;
-    const wholeIssue: InserterCoverageIssue = { ...coverageKey, recipe: 'some-recipe', fix_options: [] };
+    const wholeIssue: InserterCoverageIssue = { ...coverageKey, recipe: { name: 'some-recipe', quality: 'normal' as const }, fix_options: [] };
     const elements: [FocusTarget, string][] = [
         [{ kind: 'target-item' }, ELEMENT_IDS.targetItem],
         [{ kind: 'target-rate' }, ELEMENT_IDS.targetRate],

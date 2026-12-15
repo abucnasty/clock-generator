@@ -42,7 +42,9 @@ after the engine reads the file: a field with a default is required, but a confi
 |---|---|---|---|
 | `machines` | array of objects | yes | The machines of the build. |
 | `machines[].id` | integer > 0 | yes | The number that identifies the machine in the configuration. |
-| `machines[].recipe` | string | yes | The name of the recipe that the machine makes. |
+| `machines[].recipe` | object | yes | The recipe and quality that the machine makes. |
+| `machines[].recipe.name` | string, not empty | yes | The prototype name of the recipe in the game data, for example "iron-gear-wheel". |
+| `machines[].recipe.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the recipe; "normal" when left out. |
 | `machines[].productivity` | number ≥ 0 | yes | The productivity bonus of the machine, in percent. |
 | `machines[].crafting_speed` | number > 0 | yes | The crafting speed of the machine, with its modules and beacons. |
 | `machines[].energy_consumption_bonus` | number ≥ -80 | no | The change in energy consumption of the machine from modules and beacons, in percent. |
@@ -51,8 +53,6 @@ after the engine reads the file: a field with a default is required, but a confi
 | `machines[].fuel.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
 | `machines[].prototype` | string | no | The prototype name of the machine in the game data, for example "assembling-machine-3". |
 | `machines[].quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary` | no | The quality of the machine, for labels only: the crafting speed already includes it. |
-| `machines[].recipe_quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary` | no | The quality of the recipe. It changes the recipe's items only when use_recipe_quality is true. |
-| `machines[].use_recipe_quality` | boolean | no | Whether the recipe's item ingredients and products use the recipe quality. The default is false. |
 | `machines[].position` | object | no | Where the machine is in the game, in tiles, from the blueprint. |
 | `machines[].position.x` | number | yes | The x coordinate, in tiles. |
 | `machines[].position.y` | number | yes | The y coordinate, in tiles. |

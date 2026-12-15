@@ -1,7 +1,7 @@
 import type { SxProps, Theme } from '@mui/material';
 import { useMemo } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
-import type { RecipeInfo } from '../hooks/useSimulationWorker';
+import type { RecipeLookup } from '../worker/types';
 import type { DrillFormData } from '../utils/configForm/formData';
 import { drillTargetOptions, type DrillTargetBuild } from '../utils/drillTarget';
 import { entityLabel } from '../utils/entityLabel';
@@ -14,7 +14,7 @@ import { EntitySelector } from './EntitySelector';
 export function DrillTargetField({ drill, build, getRecipeInfo, onChange, sx }: {
     drill: Pick<DrillFormData, 'id' | 'target' | 'overrides'>;
     build: DrillTargetBuild;
-    getRecipeInfo?: (name: string) => RecipeInfo | null;
+    getRecipeInfo?: RecipeLookup;
     onChange: (target: DrillFormData['target']) => void;
     sx?: SxProps<Theme>;
 }) {

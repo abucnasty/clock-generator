@@ -3,7 +3,7 @@
   "job": "config-ROCKET_FUEL_60",
   "group": "config",
   "name": "ROCKET_FUEL_60",
-  "config_sha256": "7da6234ee48c52ca2dd21a3d15f6f7df122d617540a7fdc69fb9b8c9b3035ffa",
+  "config_sha256": "6c80f14a64b24d9c3ba4315351450cb0680fbdb4f62efdfa07980c9261d1791f",
   "job_results_sha256": "82f59bdf68c5212f58720187201e23087fdf8feed2ec73f4f9bc4d5eb27c57f5",
   "selected": "takt_batches_observed",
   "selected_windows": {

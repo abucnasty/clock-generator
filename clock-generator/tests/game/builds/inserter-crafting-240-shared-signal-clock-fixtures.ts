@@ -135,7 +135,7 @@ export function assertOwnClockHardware(recording: Recording, config: Config): vo
     const per_copy = inserterPairs(config.inserters, new Map(config.machines.map(machine => [machine.id, machine.recipe.name])));
     const expected: Record<string, number> = {...FOUNDRY_PART_INSERTERS};
     for (const [pair, count] of Object.entries(per_copy)) expected[pair] = (expected[pair] ?? 0) + count * COPIES;
-    expect(inserterPairs(recording.inserters, new Map(recorded_machines.map(machine => [machine.id, machine.recipe.name])))).toEqual(expected);
+    expect(inserterPairs(recording.inserters, new Map(recorded_machines.map(machine => [machine.id, machine.recipe])))).toEqual(expected);
 }
 
 /** The machines of the one copy are the config's, and so are the inserters between machines and belts */

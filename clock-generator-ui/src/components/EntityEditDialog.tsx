@@ -26,7 +26,6 @@ import { isBufferChest, isContainerChest, isInfinityChest } from '../hooks/useCo
 import { chestTypeIcon } from '../utils/configForm/formData';
 import type { FormLaneFacts } from '../utils/laneFacts';
 import type { BufferChestFormData } from '../hooks/useConfigForm';
-import type { RecipeInfo } from '../hooks/useSimulationWorker';
 import { chestLabel, entityLabel } from '../utils/entityLabel';
 import { SELECT_NAMES } from '../utils/a11yLabels';
 import type { EntityClickType } from './ConfigFlowDiagram';
@@ -111,7 +110,7 @@ function DrillEditSection({
     drill: DrillFormData;
     entityIndex: number;
     build: DrillTargetBuild;
-    getRecipeInfo: (name: string) => RecipeInfo | null;
+    getRecipeInfo: RecipeLookup;
     minedItemNames: string[];
     outputTransfer: OutputTransferSummary | null;
     outputTransferLoading: boolean;

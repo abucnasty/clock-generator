@@ -4,7 +4,7 @@ import { questionLanes, questionLayoutFeed, pictureOf, type FeedQuestion, type F
 import { madeBuild } from '../test/madeBuild';
 import { tileKey } from './layoutLanes';
 
-const machine = (id: number) => ({ id, recipe: null, productivity: 0, crafting_speed: 1, position: { x: id * 4, y: 0 } });
+const machine = (id: number) => ({ id, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, productivity: 0, crafting_speed: 1, position: { x: id * 4, y: 0 } });
 const belt = (id: number, [first, second]: [string, string]): FeedSource['belts'][number] => ({
     id, type: 'transport-belt', lanes: [first, second].map(name => ({ ingredient: name ? fixtureItem(name) : null, stack_size: 1 })) as FeedSource['belts'][number]['lanes'],
 });

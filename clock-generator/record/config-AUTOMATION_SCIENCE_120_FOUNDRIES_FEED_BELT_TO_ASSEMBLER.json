@@ -3,7 +3,7 @@
   "job": "config-AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER",
   "group": "config",
   "name": "AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER",
-  "config_sha256": "4a07b61ae8b9cc27306d0e9d518831d11a0a1ed5c497d28cbf3c510b9565b6e3",
+  "config_sha256": "f512f498b2e748b5d2553aeef8d4326a05720dcded0bf5562cdb4e415201c214",
   "job_results_sha256": "8596daf0314de3a968ae98724d8b2345f73a4e3cc12535b9f291defa8219e0c3",
   "selected": "takt_batches_observed",
   "selected_windows": {

@@ -3,7 +3,7 @@
   "job": "fluid-iron-sweep-066-fast-ore",
   "group": "fluid",
   "name": "iron-sweep-066-fast-ore",
-  "config_sha256": "282babf72dc1276d1edbac20be83dc675862d7c334578a00c313e10238957ecd",
+  "config_sha256": "4ceeca4675d91da8b7df565fb35485fc076c1d8e00064dc41eb95a4ffa442462",
   "job_results_sha256": "b99fd64c37d21b03b4ea8ae970cecd8cd919d5ae58656a55d1561fe3a0d4ebc1",
   "selected": "takt_batches_observed",
   "selected_windows": {

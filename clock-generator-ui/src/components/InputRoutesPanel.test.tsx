@@ -16,7 +16,7 @@ const lane = (name: string) => ({ ingredient: name ? fixtureItem(name) : null, s
 const into = (id: number, source: Endpoint, fields: Partial<InserterFormData> = {}) => inserter(id, { source, sink: { type: 'machine', id: 1 }, ...fields });
 /** Machine 1 smelts with fuel, next to belt 2 of iron and copper */
 const build = (fields: Partial<ResultTargetBuild> = {}): ResultTargetBuild => ({
-    machines: [machine(1, { recipe: 'smelt', fuel: { name: "fuel", quality: "normal" } })], belts: [belt(2, { lanes: [lane('iron'), lane('copper')] })], chests: [], inserters: [], drills: [], ...fields,
+    machines: [machine(1, { recipe: { name: 'smelt', quality: 'normal' as const }, fuel: { name: "fuel", quality: "normal" } })], belts: [belt(2, { lanes: [lane('iron'), lane('copper')] })], chests: [], inserters: [], drills: [], ...fields,
 });
 /** What the engine says came of one item a source made: placed straight into machine 1, unless told otherwise */
 const summary = (source: OutputTransferSummary['source'], item: string, direct: OutputTransferSummary['results'][number]['direct'], fields: Partial<OutputTransferSummary> = {}): OutputTransferSummary => ({
@@ -94,7 +94,7 @@ it.each([
 });
 
 it('retains a configured fuel input from source facts even when the machine form has no fuel field', () => {
-    showRoutes({ build: build({ machines: [machine(1, { recipe: 'smelt' })], belts: [belt(2, { lanes: [lane('fuel'), lane('')] })], inserters: [into(7, BELT_2)] }) });
+    showRoutes({ build: build({ machines: [machine(1, { recipe: { name: 'smelt', quality: 'normal' as const } })], belts: [belt(2, { lanes: [lane('fuel'), lane('')] })], inserters: [into(7, BELT_2)] }) });
     expect(input('Fuel').getByText('From Belt 2')).toBeDefined();
 });
 
@@ -109,7 +109,7 @@ it('keeps explicit inserter route facts when a machine transfer summary is other
 
 it('shows configured direct and drill targets as unassigned when their transfer DTOs are absent', () => {
     showRoutes({ build: build({
-        machines: [machine(1, { recipe: 'smelt' }), machine(13, { recipe: 'ore', result_target: { type: 'machine', id: 1 } })],
+        machines: [machine(1, { recipe: { name: 'smelt', quality: 'normal' as const } }), machine(13, { recipe: { name: 'ore', quality: 'normal' as const }, result_target: { type: 'machine', id: 1 } })],
         drills: [drill(14, { mined_item_name: { name: "iron", quality: "normal" } })],
     }) });
     expect(screen.getByText('Configured direct output: Machine 13 → Machine 1 · acceptance unavailable')).toBeDefined();

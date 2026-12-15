@@ -172,7 +172,10 @@ export function FilterItemPicker({ anchor, label, initialItem, initialQuantity =
                             () => { setItem(entry.name); setQuality(entry.quality); }))
                         : shownRows.map((row, index) => <Fragment key={index}>
                             {index > 0 && <Box aria-hidden sx={{ gridColumn: '1 / -1', height: 6 }} />}
-                            {row.map(name => tile(name, { name, quality: qualityOf(name) }, nameOf(name), item === name, () => setItem(name)))}
+                            {row.map(name => {
+                                const entry = { name, quality: qualityOf(name) };
+                                return tile(name, entry, recipe && withQuality ? labelOf(entry) : nameOf(name), item === name, () => setItem(name));
+                            })}
                         </Fragment>)}
                     {shownItems.length === 0 && <Typography variant="body2" sx={{ gridColumn: '1 / -1', p: 1 }}>{words.none}</Typography>}
                 </Box>

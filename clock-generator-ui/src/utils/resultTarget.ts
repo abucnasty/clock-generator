@@ -1,5 +1,5 @@
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from './configForm/formData';
-import type { RecipeLookup } from '../hooks/useSimulationWorker';
+import type { RecipeLookup } from '../worker/types';
 import { entityOptionsOf, type EntityOption } from './inserterOptions';
 
 /** The direct output target field of a machine that places its results itself: every text in one place */

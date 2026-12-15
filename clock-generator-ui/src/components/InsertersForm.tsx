@@ -21,7 +21,7 @@ import { themeTokens } from '../theme/runtimeTokens';
 import { PanelSection } from './Panel';
 import { EnableControlFormContent, type CopyFromOption } from './EnableControlModal';
 import { enableControlOverrideChanged } from '../utils/enableControlDraft';
-import type { RecipeInfo } from '../hooks/useSimulationWorker';
+import type { RecipeLookup } from '../worker/types';
 import { useGameNames } from '../hooks/useGameNames';
 import { SortableList } from './SortableList';
 import { AddButton } from './AddRow';
@@ -50,7 +50,7 @@ interface InsertersFormProps {
     /** The drills: a container holds what the ones that drop into it mine */
     drills?: readonly DrillFormData[];
     itemNames: string[];
-    getRecipeInfo: (recipeName: string) => RecipeInfo | null;
+    getRecipeInfo: RecipeLookup;
     onAdd: () => void;
     onUpdate: (index: number, updates: Partial<InserterFormData>) => void;
     onRemove: (index: number) => void;

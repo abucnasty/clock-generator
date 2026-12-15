@@ -83,7 +83,7 @@ describe("a terminal fluid setpoint", () => {
         const refusal = setpointRefusalOf({
             ...handConfig,
             setpoint: { ...handConfig.setpoint, item: { name: "ammonia", quality: "normal" } },
-            machines: [{ ...handConfig.machines[0], recipe: "ammoniacal-solution-separation" }],
+            machines: [{ ...handConfig.machines[0], recipe: { name: "ammoniacal-solution-separation", quality: "normal" } }],
         });
         expect(refusal).toMatchObject({
             params: { reason: { code: "not-counted-yet", item: itemRef("ammonia"), choice: itemRef("ice") } },
@@ -91,10 +91,10 @@ describe("a terminal fluid setpoint", () => {
     });
 
     it.each([
-        ["fluid consumer", { ...handConfig, machines: [...handConfig.machines, { ...handConfig.machines[0], id: 2, recipe: "casting-pipe-to-ground" }] }, "iron-ore-melting"],
-        ["upstream fluid", { ...handConfig, machines: [...handConfig.machines, { ...handConfig.machines[0], id: 2, recipe: "casting-pipe-to-ground" }], setpoint: { ...handConfig.setpoint, item: { name: "pipe-to-ground", quality: "normal" } } }, "iron-ore-melting"],
+        ["fluid consumer", { ...handConfig, machines: [...handConfig.machines, { ...handConfig.machines[0], id: 2, recipe: { name: "casting-pipe-to-ground", quality: "normal" } }] }, "iron-ore-melting"],
+        ["upstream fluid", { ...handConfig, machines: [...handConfig.machines, { ...handConfig.machines[0], id: 2, recipe: { name: "casting-pipe-to-ground", quality: "normal" } }], setpoint: { ...handConfig.setpoint, item: { name: "pipe-to-ground", quality: "normal" } } }, "iron-ore-melting"],
         ["wrong product", { ...handConfig, setpoint: { ...handConfig.setpoint, item: { name: "molten-copper", quality: "normal" } } }, "iron-ore-melting"],
-        ["fluid ingredient", { ...handConfig, machines: [{ ...handConfig.machines[0], recipe: "acid-neutralisation" }], setpoint: { ...handConfig.setpoint, item: { name: "steam", quality: "normal" } } }, "acid-neutralisation"],
+        ["fluid ingredient", { ...handConfig, machines: [{ ...handConfig.machines[0], recipe: { name: "acid-neutralisation", quality: "normal" } }], setpoint: { ...handConfig.setpoint, item: { name: "steam", quality: "normal" } } }, "acid-neutralisation"],
         ["destroyed fluid", { ...handConfig, setpoint: { ...handConfig.setpoint, counts: "destroyed" } }, "iron-ore-melting"],
     ])("refuses %s at the setpoint boundary", (_boundary, config, recipe) => {
         expect(setpointRefusalOf(config)).toMatchObject({

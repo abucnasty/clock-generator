@@ -75,7 +75,7 @@ export const RecipeRefSchema: z.ZodType<RecipeRef, { name: string; quality?: Ite
  * holds a stack of its product, a biochamber burns nutrients, any other crafting machine stops at its overload
  * multiplier; `entities/machine/machine-rule.ts`). That rule is internal: no config field names or sets it.
  */
-export const MachineConfigurationSchema = z.strictObject({
+export const MachineConfigurationSchema = z.object({
     id: z.number().int().positive().describe("The number that identifies the machine in the configuration."),
     recipe: RecipeRefSchema.describe("The recipe and quality that the machine makes."),
     productivity: z.number().min(0).describe("The productivity bonus of the machine, in percent."),

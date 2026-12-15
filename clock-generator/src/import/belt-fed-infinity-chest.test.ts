@@ -103,7 +103,7 @@ describe("a pasted stone furnace with no recipe fed through a belt-fed infinity 
         expect(build.questions).toEqual([]);
         const row = build.entities.find(e => e.entity_number === 6)?.row;
         expect(row?.list).toBe("machines");
-        expect(build.machines.find(m => m.id === row?.id)?.recipe).toBe("iron-plate");
+        expect(build.machines.find(m => m.id === row?.id)?.recipe?.name).toBe("iron-plate");
     });
 });
 

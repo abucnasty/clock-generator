@@ -21,7 +21,7 @@ import { OutputChestAlert } from './OutputChestAlert';
 
 // an infinity chest at the end of the line that removes nothing
 const chest = infinityChest(7, { remove_unfiltered_items: false });
-const missingOutput: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 7, recipe: 'processing-unit-recycling',
+const missingOutput: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 7, recipe: { name: 'processing-unit-recycling', quality: 'normal' as const },
     item_name: { name: "advanced-circuit", quality: "normal" }, fix_options: [] };
 // what the machine's output facts ask for before coverage has settled
 const requested = { kind: 'missing_output_inserter' as const, machine_id: 7, item_name: fixtureItem('advanced-circuit') };
@@ -356,8 +356,8 @@ describe("Belt-fed infinity chest repairs", () => {
 
     /** Machine 2, a recycler of copper cable, places its results into chest 1, which takes none of them */
     const recycler = (form: ConfigFormData): ConfigFormData => ({ ...form,
-        machines: [...form.machines, machine(2, { recipe: 'copper-cable-recycling', result_target: { type: 'chest', id: 1 } })] });
-    const rejected: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 2, recipe: 'copper-cable-recycling', item_name: { name: "copper-cable", quality: "normal" }, fix_options: [] };
+        machines: [...form.machines, machine(2, { recipe: { name: 'copper-cable-recycling', quality: 'normal' as const }, result_target: { type: 'chest', id: 1 } })] });
+    const rejected: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 2, recipe: { name: 'copper-cable-recycling', quality: 'normal' as const }, item_name: { name: "copper-cable", quality: "normal" }, fix_options: [] };
     const transfer: OutputTransferSummary = { source: { type: 'machine', id: 2 }, mechanism: 'result-placement', status: 'known', physical_target: { type: 'chest', id: 1 },
         results: [{ item_name: { name: "copper-cable", quality: "normal" }, direct: 'rejected', coverage: 'missing', inserters: [] }] };
     const ENABLE = /Enable “Also remove unfiltered items” on Chest 1/;
@@ -427,7 +427,7 @@ describe("Check failures", () => {
 });
 
 it('offers receiver removal in Other options and invokes the existing chest update without adding an inserter', async () => {
-    const issue: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 7, recipe: 'processing-unit-recycling', item_name: { name: "electronic-circuit", quality: "normal" },
+    const issue: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 7, recipe: { name: 'processing-unit-recycling', quality: 'normal' as const }, item_name: { name: "electronic-circuit", quality: "normal" },
         fix_options: [{ type: 'review_filters', inserter_id: 4, item_name: { name: "electronic-circuit", quality: "normal" } }] };
     const transfer: OutputTransferSummary = { source: { type: 'machine', id: 7 }, mechanism: 'result-placement', status: 'known', physical_target: { type: 'chest', id: 3 },
         results: [{ item_name: issue.item_name, direct: 'rejected', coverage: 'missing', inserters: [] }] };

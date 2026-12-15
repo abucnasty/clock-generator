@@ -36,7 +36,7 @@ interface ConfigInserter {
     position: Point,
     direction: number,
 }
-interface ConfigMachine { id: number, recipe: string, prototype: string, quality: string, position: Point }
+interface ConfigMachine { id: number, recipe: { name: string; quality: string }, prototype: string, quality: string, position: Point }
 
 const config: { machines: ConfigMachine[], inserters: ConfigInserter[] } = JSON.parse(fs.readFileSync(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS, 'utf-8'));
 const scaffold_path = ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS.replace(/\.json$/, '.scaffold');
@@ -90,8 +90,8 @@ const BELT = /(transport-belt|underground-belt|splitter|loader)$/;
 /** The scaffold entity at the place of each config machine, by the frame */
 const machine_entities = new Map(config.machines.map(machine => {
     const centre = placed(machine.position);
-    const found = entities.filter(it => it.position.x === centre.x && it.position.y === centre.y && it.name === machine.prototype && it.recipe === machine.recipe);
-    expect(found, `config machine ${machine.id}: one ${machine.prototype} making ${machine.recipe} at ${JSON.stringify(centre)}`).toHaveLength(1);
+    const found = entities.filter(it => it.position.x === centre.x && it.position.y === centre.y && it.name === machine.prototype && it.recipe === machine.recipe.name);
+    expect(found, `config machine ${machine.id}: one ${machine.prototype} making ${machine.recipe.name} at ${JSON.stringify(centre)}`).toHaveLength(1);
     return [machine.id, found[0]] as const;
 }));
 

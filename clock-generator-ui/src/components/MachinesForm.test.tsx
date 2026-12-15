@@ -122,11 +122,10 @@ it('lists the configured quality variant as a pending row\'s inputs and outputs'
     vi.mocked(askEngine).mockImplementation(() => new Promise(() => {}));
     const start = furnaceBuild(['iron-ore', 'coal']);
     const form = configToFormData(start);
-    const uncommon = { ...form, machines: form.machines.map(machine => ({ ...machine, recipe_quality: 'uncommon' as const, use_recipe_quality: true })) };
-    const getRecipeInfo = vi.fn<RecipeLookup>((name, settings) => {
-        const quality = settings?.use_recipe_quality ? settings.recipe_quality : 'normal';
-        return { ingredients: [fixtureItem('iron-ore', quality)], results: [fixtureItem(name, quality)] };
-    });
+    const uncommon = { ...form, machines: form.machines.map(machine => ({ ...machine, recipe: fixtureItem('iron-plate', 'uncommon') })) };
+    const getRecipeInfo = vi.fn<RecipeLookup>(({ name, quality }) => ({
+        ingredients: [fixtureItem('iron-ore', quality)], results: [fixtureItem(name, quality)],
+    }));
     show(<MachinesForm engineConfig={formDataToConfig(uncommon)} machines={uncommon.machines} belts={uncommon.belts}
         chests={uncommon.chests} inserters={uncommon.inserters} drills={[]} recipeNames={['iron-plate']} getRecipeInfo={getRecipeInfo}
         onAdd={vi.fn()} onUpdate={vi.fn()} onPatch={vi.fn()} onRemove={vi.fn()} onDuplicate={vi.fn()} onReorder={vi.fn()} />,
@@ -134,7 +133,7 @@ it('lists the configured quality variant as a pending row\'s inputs and outputs'
     await act(async () => {});
 
     const row = screen.getByRole('group', { name: 'Machine 1' });
-    expect(getRecipeInfo).toHaveBeenCalledWith('iron-plate', expect.objectContaining({ recipe_quality: 'uncommon', use_recipe_quality: true }));
+    expect(getRecipeInfo).toHaveBeenCalledWith(fixtureItem('iron-plate', 'uncommon'));
     fireEvent.click(within(row).getByRole('button', { name: 'Entity details for Machine 1' }));
     fireEvent.click(within(row).getByRole('tab', { name: 'Output Routes' }));
     expect(within(within(row).getByRole('tabpanel', { name: 'Output Routes' })).getAllByText(/Uncommon iron plate/).length).toBeGreaterThan(0);
@@ -145,7 +144,7 @@ describe("Machine fields", () => {
         machines: Object.values(factorioData.crafting_machine),
         recipeCategories: Object.fromEntries(Object.values(factorioData.recipe).map(recipe => [recipe.name, recipe.categories])),
     };
-    const machine = (fields: Partial<MachineFormData>) => machineRow(2, { recipe: { name: 'lithium', quality: 'normal' }, crafting_speed: 40, ...fields });
+    const machine = (fields: Partial<MachineFormData>) => machineRow(2, { recipe: { name: 'lithium', quality: 'normal' as const }, crafting_speed: 40, ...fields });
     const cryogenic = machine({ prototype: 'cryogenic-plant', quality: 'legendary' });
 
     it.each([
@@ -182,7 +181,7 @@ it('applies a search-only recipe, such as a recycling recipe, picked from its ti
     vi.mocked(askEngine).mockImplementation(() => new Promise(() => {}));
     const onPatch = vi.fn();
     const form = configToFormData(ConfigSchema.parse({ setpoint: { item: { name: 'iron-plate', quality: 'normal' }, items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: { name: 'iron-plate', quality: 'normal' }, productivity: 0, crafting_speed: 1 }], inserters: [], belts: [], chests: [] }));
+        machines: [{ id: 1, recipe: { name: 'iron-plate', quality: 'normal' as const }, productivity: 0, crafting_speed: 1 }], inserters: [], belts: [], chests: [] }));
     const game = JSON.parse(data) as { names: Parameters<typeof show>[1] extends infer O ? O extends { names?: infer N } ? N : never : never };
     const { user } = show(<SearchOnlyRecipesContext.Provider value={['processing-unit-recycling']}>{rowsOf(form, onPatch)}</SearchOnlyRecipesContext.Provider>,
         { names: game.names });
@@ -193,13 +192,13 @@ it('applies a search-only recipe, such as a recycling recipe, picked from its ti
     const apply = within(picker).getByRole<HTMLButtonElement>('button', { name: 'Apply' });
     expect(apply.disabled).toBe(false);
     await user.click(apply);
-    expect(onPatch).toHaveBeenCalledWith(0, expect.objectContaining({ recipe: 'processing-unit-recycling' }));
+    expect(onPatch).toHaveBeenCalledWith(0, expect.objectContaining({ recipe: fixtureItem('processing-unit-recycling') }));
 });
 
 it('selects and previews an uncommon machine recipe', async () => {
     vi.mocked(askEngine).mockImplementation(() => new Promise(() => {}));
     const form = configToFormData(ConfigSchema.parse({ setpoint: { item: { name: 'iron-plate', quality: 'normal' }, items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: { name: 'iron-plate', quality: 'normal' }, productivity: 0, crafting_speed: 1 }], inserters: [], belts: [], chests: [] }));
+        machines: [{ id: 1, recipe: { name: 'iron-plate', quality: 'normal' as const }, productivity: 0, crafting_speed: 1 }], inserters: [], belts: [], chests: [] }));
     const patch = vi.fn();
     const { user } = show(rowsOf(form, patch), { names: { item: {}, recipe: { 'iron-plate': 'Iron plate' } } });
     await user.click(screen.getByRole('button', { name: 'Recipe, Machine 1' }));

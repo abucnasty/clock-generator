@@ -51,7 +51,7 @@ describe("parseConfig", () => {
                         "crafting_speed": 1.25,
                         "id": 1,
                         "productivity": 0.5,
-                        "recipe": "iron-gear-wheel",
+                        "recipe": { "name": "iron-gear-wheel", "quality": "normal" },
                         "prototype": "assembling-machine-3"
                     }
                 ],
@@ -622,7 +622,7 @@ describe("parseConfig", () => {
                         "crafting_speed": 1,
                         "id": 1,
                         "productivity": 0,
-                        "recipe": "test"
+                        "recipe": { "name": "test", "quality": "normal" }
                     }
                 ],
                 "setpoint": {
@@ -662,7 +662,7 @@ describe("parseConfig", () => {
                         "crafting_speed": 1,
                         "id": 1,
                         "productivity": 0,
-                        "recipe": "test"
+                        "recipe": { "name": "test", "quality": "normal" }
                     }
                 ],
                 "setpoint": {

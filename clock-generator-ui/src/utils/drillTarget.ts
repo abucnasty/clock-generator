@@ -1,6 +1,6 @@
 import { EnableControlMode } from 'clock-generator/light';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from './configForm/formData';
-import type { RecipeLookup } from '../hooks/useSimulationWorker';
+import type { RecipeLookup } from '../worker/types';
 import { ENABLE_MODE_LABELS } from './enableRuleLabel';
 import { entityOptionsOf, type EntityOption } from './inserterOptions';
 

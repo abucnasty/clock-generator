@@ -3,7 +3,7 @@
   "job": "config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED",
   "group": "config",
   "name": "ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED",
-  "config_sha256": "d0e14ba570ece45168759a0b79b1c0db96d6ccacb6cc4911d46ae9f10968c6b1",
+  "config_sha256": "85721f97aacb3c7f51f103b9750145d6a1eb1386c610c3c71603ed1cfacf5150",
   "job_results_sha256": "46395e82628205feec07b01b98261beda22421b142d703996f3cd5678c990fe1",
   "selected": "coordinated_sources",
   "selected_windows": {

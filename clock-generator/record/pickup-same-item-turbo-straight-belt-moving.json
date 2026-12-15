@@ -3,7 +3,7 @@
   "job": "pickup-same-item-turbo-straight-belt-moving",
   "group": "pickup",
   "name": "same-item-turbo-straight-belt-moving",
-  "config_sha256": "a4e8892b201163c3d44a5b43de5cd19cb20400a30bdc4fc6d2f38fefb6d54269",
+  "config_sha256": "045e2fc32b73e7721da7632650b551ecdc79e8cd72b2b4cfb3dbd6a7d1e63442",
   "job_results_sha256": "004fafcf75a6198592d5125bffea68a3befc9b7894e553e9c291b2f2ac1af8f0",
   "selected": "takt_batches_observed",
   "selected_windows": {

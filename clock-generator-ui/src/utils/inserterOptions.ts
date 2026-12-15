@@ -4,7 +4,7 @@ import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, Mach
 import { beltBufferItemOf, containerItems, isBufferChest, isContainerChest, isInfinityChest, machineIconName } from './configForm/formData';
 import { chestLabel, entityLabel } from './entityLabel';
 import type { EntitySelectorOption } from './entitySelector';
-import type { RecipeLookup } from '../hooks/useSimulationWorker';
+import type { RecipeLookup } from '../worker/types';
 import { drillItemsInto, sourceItemsOf } from './inferInserterItems';
 
 export interface EntityOption extends EntitySelectorOption {

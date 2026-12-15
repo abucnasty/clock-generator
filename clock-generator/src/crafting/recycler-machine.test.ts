@@ -86,7 +86,7 @@ describe('a recycler placing results into a machine', () => {
         const withTarget = (id: number) => ({...config, machines: config.machines.map(machine => machine.id === 1 ? {...machine, result_target: {type: 'machine', id}} : machine)});
         expect(() => ConfigSchema.parse(withTarget(99))).toThrow('which is not in the config');
         expect(() => ConfigSchema.parse(withTarget(1))).toThrow('cannot place its results into itself');
-        const rejected = ConfigSchema.parse({...config, machines: config.machines.map(machine => machine.id === 2 ? {...machine, recipe: 'iron-plate'} : machine)}) as Config;
+        const rejected = ConfigSchema.parse({...config, machines: config.machines.map(machine => machine.id === 2 ? {...machine, recipe: { name: 'iron-plate', quality: "normal" }} : machine)}) as Config;
         expect(() => assertOutputTransferGenerationSupported(rejected)).toThrow('takes none');
     });
     it('refuses a target that needs several of the results until their demands can be planned together', () => {

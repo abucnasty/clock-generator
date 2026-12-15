@@ -21,7 +21,7 @@ const BASE = 'https://clock-generator.example/';
 
 const smallBuild = (): Config => ({
     setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 2.5, copies: 1 },
-    machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' }, productivity: 0, crafting_speed: 1.25 }],
+    machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, productivity: 0, crafting_speed: 1.25 }],
     inserters: [{ source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 16 }],
     belts: [],
     chests: [{ type: 'buffer-chest', id: 1, storage_size: 2, item_filter: { name: "iron-gear-wheel", quality: "normal" } }],
@@ -30,8 +30,8 @@ const smallBuild = (): Config => ({
 const bigBuild = (): Config => ({
     setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 30, copies: 4 },
     machines: [
-        { id: 1, recipe: { name: 'electronic-circuit', quality: 'normal' }, productivity: 0.5, crafting_speed: 2.5 },
-        { id: 2, recipe: { name: 'copper-cable', quality: 'normal' }, productivity: 0, crafting_speed: 2.5 },
+        { id: 1, recipe: { name: 'electronic-circuit', quality: 'normal' as const }, productivity: 0.5, crafting_speed: 2.5 },
+        { id: 2, recipe: { name: 'copper-cable', quality: 'normal' as const }, productivity: 0, crafting_speed: 2.5 },
     ],
     drills: {
         configs: [{ id: 1, type: 'electric-mining-drill', mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 0.5, productivity: 120, target: { type: 'machine', id: 2 } }],
@@ -62,7 +62,7 @@ const bigBuild = (): Config => ({
 /** A build of `inserters` inserters, each with its own numbers, so it compresses as a real one does */
 function generatedBuild(inserters: number): Config {
     const build = smallBuild();
-    build.machines = Array.from({ length: Math.ceil(inserters / 2) }, (_, i) => ({ id: i + 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' }, productivity: i * 0.01, crafting_speed: 1 + i * 0.037 }));
+    build.machines = Array.from({ length: Math.ceil(inserters / 2) }, (_, i) => ({ id: i + 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, productivity: i * 0.01, crafting_speed: 1 + i * 0.037 }));
     build.inserters = Array.from({ length: inserters }, (_, i) => ({
         source: { type: 'machine', id: (i % build.machines.length) + 1 },
         sink: { type: 'chest', id: 1 },

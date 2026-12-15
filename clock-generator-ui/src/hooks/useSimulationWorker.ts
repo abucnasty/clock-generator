@@ -24,7 +24,7 @@ import { orderAlternativeTasks } from '../worker/alternativeQueue';
 import { withOtherClocksOf } from '../utils/checkedLanes';
 import type { GenerationAssumptions, RepeatedUnitsRecovery, TaskCompletedResponse } from '../worker/types';
 
-export type { ClockAlternativeView, RecipeInfo } from '../worker/types';
+export type { ClockAlternativeView } from '../worker/types';
 
 /**
  * Where the check stands. `config` is the config the result or error is for, so the page can tell when

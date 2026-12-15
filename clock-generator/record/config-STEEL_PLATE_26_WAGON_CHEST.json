@@ -3,7 +3,7 @@
   "job": "config-STEEL_PLATE_26_WAGON_CHEST",
   "group": "config",
   "name": "STEEL_PLATE_26_WAGON_CHEST",
-  "config_sha256": "05b0b9a02081482e1e48d1cf40a2af70ec85f82e722627c4e73003d8d6e8090f",
+  "config_sha256": "552473d15e817290f1f058fff1fdfae4c9b850d5ff38ada27e85acfcf7555bdf",
   "job_results_sha256": "6087cf14dda6106233fed9cec531c6827bcbe36faee4d2df754330146f3b7fe1",
   "selected": "takt_batches_observed_swings_1_subtick",
   "selected_windows": {

@@ -3,7 +3,7 @@
   "job": "config-AUTOMATION_SCIENCE_240",
   "group": "config",
   "name": "AUTOMATION_SCIENCE_240",
-  "config_sha256": "0dc04bde4a3c2c70543603e63291dd0b5dfaff0405be2e6bf72a70213cb6a76b",
+  "config_sha256": "30877013fd2456999fe720b2f6a7b79b257c2bae9f17c42759747eee120795e7",
   "job_results_sha256": "b4a8e3a44d3e9c2d2d5a179fdc33996693dec74aff2209b8188a47bb9c5d11c6",
   "selected": "coordinated_sources",
   "selected_windows": {

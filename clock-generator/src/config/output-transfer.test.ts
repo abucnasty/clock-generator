@@ -178,10 +178,10 @@ describe('machine result facts', () => {
 });
 
 it('qualifies the inputs and outputs of a machine recipe without a flag', () => {
-    const params = { recipe: { name: 'iron-gear-wheel', quality: 'uncommon' }, crafting_speed: 1, productivity: 0 };
-    const result = Reflect.apply(computeMachineFacts, undefined, [params]);
+    const params = { recipe: { name: 'iron-gear-wheel', quality: 'uncommon' as const }, crafting_speed: 1, productivity: 0 };
+    const result = computeMachineFacts(params);
     expect(result.inputs).toEqual(expect.arrayContaining([expect.objectContaining({ item_name: { name: 'iron-plate', quality: 'uncommon' } })]));
     expect(result.output_item).toEqual({ name: 'iron-gear-wheel', quality: 'uncommon' });
-    expect(() => Reflect.apply(computeMachineFacts, undefined, [{ ...params, recipe: { ...params.recipe, name: 'advanced-oil-processing' } }]))
-        .toThrow(/does not allow quality/);
+    expect(() => computeMachineFacts({ ...params, recipe: { ...params.recipe, name: 'advanced-oil-processing' } }))
+        .toThrow(/quality is disabled/);
 });

@@ -22,7 +22,7 @@ describe("the game data of Factorio 2.1.24", () => {
             expect(recipe.ingredients.map(it => it.name)).toEqual([itemRef(`${fluid.replace("molten-", "")}-ore`), itemRef("calcite")]);
             expect(recipe.categories).toEqual(["metallurgy"]);
         }
-        expect(() => FactorioDataService.findRecipeOrThrow("molten-iron")).toThrow("Recipe \"molten-iron\" (normal quality) is not in the game data");
+        expect(() => FactorioDataService.findRecipeOrThrow("molten-iron")).toThrow("Recipe \"Molten iron\" (normal quality) is not in the game data");
     });
 
     it("gives every recipe a list of crafting categories, several where 2.1 reworked them", () => {
@@ -159,7 +159,10 @@ describe("a result's chance in the 2.1 data", () => {
 });
 
 it.each(["normal", "uncommon"] as const)("reports a missing recipe with %s quality", quality => {
-    expect(() => Reflect.apply(FactorioDataService.findRecipeOrThrow, FactorioDataService, [
-        { name: "my-mod-recipe", quality },
-    ])).toThrow(`Recipe "my-mod-recipe" (${quality} quality) is not in the game data`);
+    expect(() => FactorioDataService.findRecipeOrThrow({ name: "my-mod-recipe", quality })).toThrow(`Recipe "my-mod-recipe" (${quality} quality) is not in the game data`);
+});
+
+it("reports a missing recipe with no name", () => {
+    expect(() => FactorioDataService.findRecipeOrThrow({ name: "", quality: "normal" }))
+        .toThrow("A recipe with no name is not in the game data");
 });

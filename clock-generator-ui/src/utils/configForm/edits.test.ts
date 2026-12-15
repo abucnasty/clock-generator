@@ -134,8 +134,8 @@ describe('rows of each kind', () => {
 
     it('merges row updates without changing other fields or rows', () => {
         const cases: { kind: string; edit: Edit; rows: Rows; expected: object[] }[] = [
-            { kind: 'machine', edit: (c) => edits.updateMachine(c, 1, 'recipe', 'copper-cable'), rows: (c) => c.machines,
-                expected: [{ recipe: '' }, { recipe: 'copper-cable' }, { recipe: '' }] },
+            { kind: 'machine', edit: (c) => edits.updateMachine(c, 1, 'recipe', { name: 'copper-cable', quality: 'normal' }), rows: (c) => c.machines,
+                expected: [{ recipe: null }, { recipe: { name: 'copper-cable', quality: 'normal' } }, { recipe: null }] },
             { kind: 'inserter', edit: (c) => edits.updateInserter(c, 2, { stack_size: 4, filters: [fixtureItem("iron-plate")] }), rows: (c) => c.inserters,
                 expected: [{ stack_size: 16 }, { stack_size: 16 }, { id: 3, stack_size: 4, filters: [fixtureItem("iron-plate")], source: { type: 'machine', id: 1 } }] },
             { kind: 'belt', edit: (c) => edits.updateBelt(c, 0, { type: 'transport-belt' }), rows: (c) => c.belts,

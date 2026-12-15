@@ -134,8 +134,8 @@ describe("an entity number that two entities of the paste share", () => {
     it.each([chest, laterAssembler])("gets its row from the kept assembler when a $name is dropped", dropped => {
         const build = paste([assembler, dropped]);
         expect(build.machines).toMatchObject([{
-            prototype: "assembling-machine-2", recipe: "iron-gear-wheel", position: { x: 1.5, y: 1.5 },
-            quality: "uncommon", recipe_quality: "rare",
+            prototype: "assembling-machine-2", recipe: { name: "iron-gear-wheel", quality: "rare" }, position: { x: 1.5, y: 1.5 },
+            quality: "uncommon",
         }]);
         expect(build.machines).toEqual(paste([assembler]).machines);
         expect(build.speeds).toEqual(paste([assembler]).speeds);
@@ -201,13 +201,13 @@ describe("duplicate identities through a cut", () => {
         expect(cut.selection?.units).toEqual([1]);
         expect(otherCut.selection?.units).toEqual([2]);
         for (const selected of [cut, otherCut]) {
-            expect(selected.whole?.machines.map(machine => machine.recipe)).toEqual(["iron-gear-wheel", "copper-cable"]);
+            expect(selected.whole?.machines.map(machine => machine.recipe.name)).toEqual(["iron-gear-wheel", "copper-cable"]);
         }
         for (const build of [whole, cut]) {
             expect(build.entities.filter(entity => entity.entity_number === 1)).toEqual([expectedEntity]);
         }
         expect(otherCut.entities.filter(entity => entity.entity_number === 1)).toEqual([]);
-        expect(otherCut.machines.map(machine => machine.recipe)).toEqual(["copper-cable"]);
+        expect(otherCut.machines.map(machine => machine.recipe.name)).toEqual(["copper-cable"]);
     });
 
     it("groups the kept entry and two drops in paste order, separately from the invalid entry", () => {

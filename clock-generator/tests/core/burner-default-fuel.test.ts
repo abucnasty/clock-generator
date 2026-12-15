@@ -78,7 +78,9 @@ const chestCases = [
 ] as const;
 
 type FuelReference = Record<"inferred" | "explicit" | "high" | "supplied" | "named", ReturnType<typeof fieldsOf>> & {
-    refused: ReturnType<typeof thrownBy>["value"];
+    refused: Omit<ReturnType<typeof thrownBy>["value"], "issues"> & {
+        issues: (Omit<InserterCoverageError["issues"][number], "recipe"> & { recipe: string })[];
+    };
     planningFuel: BuildRun["fuel_levels"];
 };
 const reference = decodeCorpus(readFileSync(path.join(__dirname, "burner-reference.json"), "utf8")) as FuelReference;
@@ -148,5 +150,8 @@ test("a burner supplied no fuel: the core refuses it by name and TypeScript's ow
     expect(reference.refused.issues).toMatchObject([{ kind: "missing_input_inserter", machine_id: 1, recipe: "iron-plate", item_name: { name: "wood", quality: "normal" }, is_fuel: true }]);
     expect(reference.refused.message).toBe(`Missing inserter coverage (1 issue):\n  - ${REFUSAL}`);
     expect(cored.error).toBeInstanceOf(InserterCoverageError);
-    expect(cored.value).toEqual(reference.refused);
+    expect(cored.value).toEqual({
+        ...reference.refused,
+        issues: reference.refused.issues.map(issue => ({ ...issue, recipe: { name: issue.recipe, quality: "normal" } })),
+    });
 });

@@ -1597,7 +1597,7 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
 
     it("suggests rocket fuel when the dropped nutrients reach a taker into the rocket fuel biochamber", () => {
         const build = imported([...maker, ...straight, ...rocket], { answers: { "lane-item:3:2": { name: "jelly", quality: "normal" } } });
-        expect(build.machines.map(m => m.recipe)).toEqual(["nutrients-from-bioflux", "rocket-fuel-from-jelly"]);
+        expect(build.machines.map(m => m.recipe.name)).toEqual(["nutrients-from-bioflux", "rocket-fuel-from-jelly"]);
         expect(inserter(build, 101)).toMatchObject({
             source: { type: "machine", id: rowId(build, 100) }, sink: { type: "belt", id: beltId(build, 3) },
         });
@@ -1708,7 +1708,7 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
     it("uses the cut's eligible product for the output walk, lane flags and export questions", () => {
         const build = imported(cutEntities, { selection: [100, 200], research: cutResearch });
         expect(build.selection?.units).toEqual([100, 200]);
-        expect(build.machines.map(m => m.recipe)).toEqual(["nutrients-from-bioflux", "rocket-fuel-from-jelly"]);
+        expect(build.machines.map(m => m.recipe.name)).toEqual(["nutrients-from-bioflux", "rocket-fuel-from-jelly"]);
         expect(cutLane(build, 20, 1)).toMatchObject({ role: "drops", item: { name: "rocket-fuel", quality: "normal" }, target: true });
         expect(build.output_lines_item).toEqual({ name: "rocket-fuel", quality: "normal" });
         expect(cutLane(build, 30, 2)).toMatchObject({ role: "drops", item: { name: "nutrients", quality: "normal" }, target: false });
@@ -1740,7 +1740,7 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
     it("suggests nutrients again when a cut removes the taker", () => {
         const build = imported(cutEntities, { selection: [100] });
         expect(build.selection?.units).toEqual([100]);
-        expect(build.machines.map(m => m.recipe)).toEqual(["nutrients-from-bioflux"]);
+        expect(build.machines.map(m => m.recipe.name)).toEqual(["nutrients-from-bioflux"]);
         expect(cutLane(build, 3, 1)).toMatchObject({ role: "drops", item: { name: "nutrients", quality: "normal" }, target: true });
         expect(build.suggested_target?.target.item).toEqual({ name: "nutrients", quality: "normal" });
     });
@@ -2508,7 +2508,7 @@ describe("outside-fed lane questions", () => {
         ]);
         const cut = importLine(extra, { selection: [20] });
         expect(cut.selection?.units).toEqual([20]);
-        expect(cut.machines.map(m => m.recipe)).toEqual(["iron-gear-wheel"]);
+        expect(cut.machines.map(m => m.recipe.name)).toEqual(["iron-gear-wheel"]);
         expect(choices(cut)).toEqual(choices(whole));
         expect(choices(importLine(extra, { selection: [20], answers: { [key(1)]: itemRef("raw-fish") } }))).toEqual([]);
     });

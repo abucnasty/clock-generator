@@ -4,10 +4,10 @@ import {OpenRange} from "../data-types";
 import {FREE_RUNNING_CHECK_TICKS, runAsBuiltCheck, runClockOnBuild} from "./trial";
 import * as planning from "./plan/unclocked-run";
 import {SerializableClockWindows} from "./clock";
-import {readControls} from "../../tests/game/builds/clock-controls";
+import {configOfLanePhaseControl, readControls, type LanePhaseConfig} from "../../tests/game/builds/clock-controls";
 
 interface NativeControl {
-    config: Config;
+    config: LanePhaseConfig;
     period: number;
     terminal_swings: number;
     expected: number;
@@ -26,7 +26,7 @@ function outputWithPhases(window: NativeControl["windows"][number]): number[] {
     }) as [number, number];
     const windows = new Map(Object.entries(native.clock_windows).map(([id, ranges]) =>
         [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
-    const run = runClockOnBuild({...native.config, overrides: {...native.config.overrides,
+    const run = runClockOnBuild({...configOfLanePhaseControl(native.config), overrides: {...native.config.overrides,
         terminal_swing_count: native.terminal_swings}}, windows, native.period, quiet, {
         cold_start: true, warmup_window_cycles: 10, simulate_window_cycles: 10, machine_stock: true, factorio_states: false,
         moving_pickup_phases: new Map([["inserter:2", phases]]),
@@ -72,7 +72,7 @@ afterEach(() => vi.restoreAllMocks());
 
 /** The clock-only check of the native clock from one start phase, its lane starts judged over their cycle with `pickup_phase_cycles` */
 function nativeCheck(long_run_ticks: number, pickup_phase_cycles = false) {
-    const config = {...native.config, overrides: {...native.config.overrides, terminal_swing_count: native.terminal_swings}};
+    const config = {...configOfLanePhaseControl(native.config), overrides: {...native.config.overrides, terminal_swing_count: native.terminal_swings}};
     const windows = new Map(Object.entries(native.clock_windows).map(([id, ranges]) =>
         [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
     return runAsBuiltCheck(config, windows, native.period, quiet, 1, undefined, long_run_ticks, undefined, pickup_phase_cycles).check;

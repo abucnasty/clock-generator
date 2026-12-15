@@ -222,7 +222,7 @@ describe('the blank build introduction', () => {
 /** A gear assembler fed from a chest by inserter 1 and emptied into a chest by inserter 2; neither inserter states its kind or quality */
 const FILE = {
     format: 2, setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-    machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' }, prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 }],
+    machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 }],
     belts: [],
     inserters: [
         { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 } },
@@ -502,12 +502,12 @@ describe('qualified items', { timeout: 20_000 }, () => {
             ? queryWorker(query) : new Promise(() => {});
         const { container } = render(<MessageProvider><App /></MessageProvider>);
         await act(async () => {});
-        const base = { recipe: { name: recipe, quality: 'normal' }, prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 };
+        const base = { recipe: fixtureItem(recipe), prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 };
         const config = {
             format: 2, setpoint: { item: uncommon, items_per_second: 1, copies: 1 },
             machines: [
-                { id: 1, ...base, recipe_quality: 'rare' },
-                { id: 2, ...base, recipe_quality: 'uncommon', use_recipe_quality: true },
+                { id: 1, ...base },
+                { id: 2, ...base, recipe: fixtureItem(recipe, 'uncommon') },
             ],
             belts: [], inserters: [], chests: [],
         };
@@ -550,7 +550,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
         await act(async () => {});
         const config = {
             format: 2, setpoint: { item: normal, items_per_second: 1, copies: 1 },
-            machines: [{ id: 1, recipe: { name: recipe, quality: 'normal' }, prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 }],
+            machines: [{ id: 1, recipe: { name: recipe, quality: 'normal' as const }, prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 }],
             belts: [], inserters: [], chests: [],
         };
         await act(async () => {
@@ -588,12 +588,12 @@ describe('qualified items', { timeout: 20_000 }, () => {
         expect(await found('fluorine vent')).not.toContain('Fluorine vent');
     });
 
-    it('returns on-demand worker facts for the opted-in recipe without qualifying a legacy label', async () => {
+    it('returns on-demand worker facts for normal and uncommon recipes', async () => {
         const params = { recipe: { name: recipe, quality: 'uncommon' as const }, crafting_speed: 1, productivity: 0 };
-        const qualified = await queryWorker({ kind: 'machine-facts', params: { ...params, use_recipe_quality: true } });
-        const legacy = await queryWorker({ kind: 'machine-facts', params });
+        const qualified = await queryWorker({ kind: 'machine-facts', params });
+        const normalFacts = await queryWorker({ kind: 'machine-facts', params: { ...params, recipe: fixtureItem(recipe) } });
         expect(qualified).toMatchObject({ recipe, output_item: uncommon, inputs: [{ item_name: { name: "iron-ore", quality: "uncommon" } }] });
-        expect(legacy).toMatchObject({ recipe, output_item: normal, inputs: [{ item_name: { name: "iron-ore", quality: "normal" } }] });
+        expect(normalFacts).toMatchObject({ recipe, output_item: normal, inputs: [{ item_name: { name: "iron-ore", quality: "normal" } }] });
         const { recipeVariants } = await queryWorker({ kind: 'lookups' });
         expect(recipeVariants.get('molten-iron-from-lava')?.get('uncommon')?.output).toMatchObject({
             item: { name: "stone", quality: "uncommon" }, choices: [{ name: "molten-iron", quality: "normal" }, { name: "stone", quality: "uncommon" }], fluid_choice: { name: "molten-iron", quality: "normal" },
@@ -607,8 +607,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
 
     it('keeps the edited draft current with or without a configured lookup', async () => {
         for (const variantAvailable of [true, false]) {
-            const configured = { recipe_quality: 'uncommon' as const, use_recipe_quality: true };
-            const row = machine(1, { recipe: { name: recipe, quality: 'normal' }, ...configured, prototype: 'electric-furnace', crafting_speed: variantAvailable ? 4 : 6 });
+            const row = machine(1, { recipe: fixtureItem(recipe, 'uncommon'), prototype: 'electric-furnace', crafting_speed: variantAvailable ? 4 : 6 });
             const editedPrototype = 'steel-furnace';
             const facts: SerializableMachineFacts = {
                 recipe, crafting_speed: row.crafting_speed, productivity: 0, type: 'furnace', output_item: normal,
@@ -621,7 +620,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
             const props = {
                 open: true, entityType: 'machine' as const, entityId: 1, onClose: vi.fn(),
                 machines: [row], belts: [], chests: [], inserters: [], recipeNames: [recipe], itemNames: [], minedItemNames: [],
-                getRecipeInfo: (_: string, settings?: { use_recipe_quality?: boolean }) => settings?.use_recipe_quality
+                getRecipeInfo: ({ quality }: import('clock-generator/light').RecipeRef) => quality === 'uncommon'
                     ? variantAvailable ? { ingredients: [], results: [uncommon] } : null : { ingredients: [], results: [normal] },
                 onPatchMachine: vi.fn(), onUpdateInserter: vi.fn(), onUpdateBelt: vi.fn(), onUpdateChest: vi.fn(), onSwitchChestType: vi.fn(),
                 outputTransfers: [transfer(normal, 7)], onEditInserter: vi.fn(),
@@ -649,7 +648,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
             await act(async () => resolveFacts({ ...facts, output_item: uncommon }));
             expect(dialog.getByRole('group', { name: 'Uncommon iron plate' })).toBeDefined();
             fireEvent.click(dialog.getByRole('button', { name: /Machine Facts/i }));
-            expect(dialog.getAllByText('Uncommon iron plate')).toHaveLength(2);
+            expect(dialog.getAllByText('Uncommon iron plate')).toHaveLength(3);
             rerender(<EntityEditDialog {...props} machines={[{ ...row, prototype: editedPrototype }]}
                 outputTransfers={[transfer(uncommon, 8)]} />);
             expect(dialog.getByRole('button', { name: 'Edit Inserter 8' })).toBeDefined();
@@ -664,7 +663,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
             const item = fixtureItem('iron-bacteria', qualified ? 'uncommon' : 'normal');
             const config = ConfigSchema.parse({
                 ...base, setpoint: { ...base.setpoint, item },
-                machines: base.machines.map(machine => ({ ...machine, ...(qualified && { recipe_quality: 'uncommon', use_recipe_quality: true }) })),
+                machines: base.machines.map(machine => ({ ...machine, recipe: { ...machine.recipe, quality: qualified ? 'uncommon' : 'normal' } })),
                 belts: base.belts.map(belt => ({ ...belt, lanes: belt.lanes.map(lane => ({
                     ...lane, ingredient: qualified && sameItem(lane.ingredient, fixtureItem('bioflux')) ? fixtureItem('bioflux', 'uncommon') : lane.ingredient,
                 })) })),
@@ -686,7 +685,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
         await act(async () => {});
         const config = {
             format: 2, setpoint: { item: coProduct, items_per_second: 1, copies: 1 },
-            machines: [{ id: 1, recipe: { name: recipe, quality: 'normal' }, prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 }],
+            machines: [{ id: 1, recipe: { name: recipe, quality: 'normal' as const }, prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 }],
             belts: [], inserters: [{ id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } }],
             chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
         };

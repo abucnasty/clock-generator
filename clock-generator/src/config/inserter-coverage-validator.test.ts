@@ -24,7 +24,7 @@ describe('validateInserterCoverage', () => {
                     sameItem(i.item_name, itemRef('iron-plate')),
             );
             expect(issue).toBeDefined();
-            expect(issue?.recipe).toBe('accumulator');
+            expect(issue?.recipe).toEqual({ name: "accumulator", quality: "normal" });
         });
 
         it('reports a missing output inserter for accumulator on machine 1', async () => {
@@ -37,7 +37,7 @@ describe('validateInserterCoverage', () => {
                     sameItem(i.item_name, itemRef('accumulator')),
             );
             expect(issue).toBeDefined();
-            expect(issue?.recipe).toBe('accumulator');
+            expect(issue?.recipe).toEqual({ name: "accumulator", quality: "normal" });
         });
     });
 

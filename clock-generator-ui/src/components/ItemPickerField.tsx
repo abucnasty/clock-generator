@@ -85,6 +85,10 @@ interface NameFieldProps extends FieldProps {
     searchOnlyIds?: readonly string[];
 }
 
+function picksName(props: ItemFieldProps | RecipeFieldProps | NameFieldProps): props is NameFieldProps {
+    return props.kind === 'recipe-name' || props.kind === 'machine';
+}
+
 /** An inline field that opens the shared category picker: an item with its quality, a recipe or a machine. */
 export function ItemPickerField(props: ItemFieldProps | RecipeFieldProps | NameFieldProps) {
     const { label, inputAriaLabel, options, readOnly = false, placeholder, inputId, required, errorText, sx, size = 'small', iconOnly = false, icon, detailOf } = props;
@@ -97,9 +101,11 @@ export function ItemPickerField(props: ItemFieldProps | RecipeFieldProps | NameF
     const close = () => setAnchor(null);
     const kind = props.kind ?? 'item';
     const recipe = props.kind === 'recipe' || props.kind === 'recipe-name';
-    const named = props.kind === 'recipe-name' || props.kind === 'machine';
+    const named = picksName(props);
     const itemProps = props.kind === undefined || props.kind === 'item' ? props : undefined;
-    const value = named ? props.value ? { name: props.value, quality: 'normal' as const } : null : props.value;
+    const value: ItemRef | null = named
+        ? props.value ? { name: props.value, quality: 'normal' } : null
+        : props.value;
     const choose = CHOOSE[recipe ? 'recipe' : kind === 'machine' ? 'machine' : itemProps?.allowFluids ? 'fluid' : 'item'];
     // the tooltip and screen reader include the quality that the field shows as a pip
     const shown = value === null ? '' : recipe ? recipeLabel(value) : itemLabel(value);
@@ -109,7 +115,7 @@ export function ItemPickerField(props: ItemFieldProps | RecipeFieldProps | NameF
     const clearable = kind !== 'machine' && (itemProps?.clearable ?? true);
     const offered = kind !== 'item' && value && !options.includes(value.name) ? [value.name, ...options] : options;
     const change = (next: ItemRef | null) => {
-        if (props.kind === 'recipe-name' || props.kind === 'machine') props.onChange(next?.name ?? null);
+        if (picksName(props)) props.onChange(next?.name ?? null);
         else props.onChange(next);
     };
     const startIcon = value === null ? null : icon ?? (named ? <FactorioIcon name={value.name} recipe={recipe} size={20} alt="" />

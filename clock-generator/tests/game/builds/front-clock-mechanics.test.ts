@@ -117,7 +117,7 @@ function sidecarRecording(config: Config, inputLaneEnd: LaneEndKind): Recording 
             {...outputRef, id: 2, name: "stack-inserter", drop_lane: {index: 1, length: 1},
                 samples: {held_count: [2 * stack, stack, 0], held_item: [[0, config.setpoint.item.name]], status: [[0, "working"]]}},
         ],
-        machines: [{id: 1, name: machine.prototype, recipe: machine.recipe, samples: {status: [[0, "working"]], crafting_progress: [0, 0, 0],
+        machines: [{id: 1, name: machine.prototype, recipe: machine.recipe.name, samples: {status: [[0, "working"]], crafting_progress: [0, 0, 0],
             bonus_progress: [0, 0, 0], products_finished: [0, 0, 0], inputs: {}, outputs: {}}}],
     });
 }

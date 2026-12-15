@@ -3,7 +3,7 @@
   "job": "config-PRODUCTION_SCIENCE_120_TWO_BELTS",
   "group": "config",
   "name": "PRODUCTION_SCIENCE_120_TWO_BELTS",
-  "config_sha256": "851dc791c2a581a0353c3654f37a8a1840d879ed389c374e0ec873c5a8597584",
+  "config_sha256": "577fc5adef28df33cd2e5a528fb74431cd9eb44da58dbcb42eec5396180ffe2d",
   "job_results_sha256": "5a1c97e7b0023270c5caa5088835ae912e2a96b0b24291fe3d7768ed450d5728",
   "selected": "coordinated_sources",
   "selected_windows": {

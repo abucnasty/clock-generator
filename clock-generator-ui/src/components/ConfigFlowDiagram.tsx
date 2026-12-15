@@ -1,3 +1,4 @@
+import type { RecipeLookup } from '../worker/types';
 import { useState, useMemo, useCallback, useEffect, useRef, memo, type FocusEvent, type KeyboardEvent } from 'react';
 import {
     ReactFlow,
@@ -125,7 +126,7 @@ interface FlowContentProps {
     chests: ChestFormData[];
     drills: DrillFormData[];
     outputTransfers?: readonly OutputTransferSummary[] | null;
-    getRecipeInfo?: (name: string) => import('../hooks/useSimulationWorker').RecipeInfo | null;
+    getRecipeInfo?: RecipeLookup;
     onNodeSelect: (type: EntityClickType, id: number) => void;
     onUpdateInserter?: (index: number, updates: Partial<InserterFormData>) => void;
     onAddMachine?: () => void;

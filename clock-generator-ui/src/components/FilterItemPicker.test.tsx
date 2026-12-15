@@ -25,7 +25,7 @@ it('uses the selected quality for a custom machine recipe ID', () => {
     fireEvent.click(picker.getByRole('radio', { name: 'Uncommon' }));
     fireEvent.change(picker.getByRole('textbox'), { target: { value: 'custom-recipe' } });
     fireEvent.click(picker.getByRole('button', { name: /Use recipe ID/ }));
-    expect(apply).toHaveBeenCalledWith({ name: 'custom-recipe', quality: 'uncommon' });
+    expect(apply).toHaveBeenCalledWith({ name: "custom-recipe", quality: "uncommon" }, 1);
 });
 
 it('locks a recipe that disallows quality to Normal', () => {

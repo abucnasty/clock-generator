@@ -9,7 +9,7 @@ import { focusIdOf, problemsOf, PROBLEM_TEXT } from './firstProblem';
 
 const empty = infinityChest(7, { remove_unfiltered_items: false });
 const route = inserter(2, { stack_size: 1, source: { type: 'machine', id: 3 }, sink: { type: 'chest', id: 7 } });
-const output: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 3, recipe: 'iron-gear-wheel', item_name: { name: "iron-gear-wheel", quality: "normal" }, fix_options: [{ type: 'infinity_chest', item_name: { name: "iron-gear-wheel", quality: "normal" } }] };
+const output: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 3, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, item_name: { name: "iron-gear-wheel", quality: "normal" }, fix_options: [{ type: 'infinity_chest', item_name: { name: "iron-gear-wheel", quality: "normal" } }] };
 /** Nothing to report on machine 3 */
 const none = { fieldProblems: [], coverage: [], chests: [], inserters: [], machines: [{ id: 3 }], chestIssues: [], coverageText: () => '' };
 const collect = (chests: ChestFormData[] = [empty], coverage: InserterCoverageIssue[] = [], failure?: Parameters<typeof buildValidationIssues>[0]['failure']) => buildValidationIssues({

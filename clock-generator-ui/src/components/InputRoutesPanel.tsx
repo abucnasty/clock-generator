@@ -2,7 +2,7 @@ import { ItemMap, ItemSet, sameItem, type ItemRef } from "clock-generator/light"
 import { ArrowForward } from '@mui/icons-material';
 import { Box, Button, Typography } from '@mui/material';
 import type { OutputTransferSummary } from 'clock-generator/browser';
-import type { RecipeInfo } from '../hooks/useSimulationWorker';
+import type { RecipeLookup } from '../worker/types';
 import { useGameNames } from '../hooks/useGameNames';
 import { sourceItemsOf } from '../utils/inferInserterItems';
 import type { ResultTargetBuild } from '../utils/resultTarget';
@@ -13,7 +13,7 @@ import { ItemIcon } from './ItemIcon';
 interface InputRoutesPanelProps {
     machineId: number;
     build: ResultTargetBuild;
-    getRecipeInfo?: (name: string) => RecipeInfo | null;
+    getRecipeInfo?: RecipeLookup;
     /** Recipe ingredients plus fuel, when known. */
     inputs: readonly ItemRef[];
     /** Null means route evidence has not been provided; an unavailable summary stays unavailable. */

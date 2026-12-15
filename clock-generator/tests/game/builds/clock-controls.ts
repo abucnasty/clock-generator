@@ -1,8 +1,19 @@
 import fs from "fs";
 import path from "path";
 import {createHash} from "crypto";
+import type {Config} from "../../../src/config/schema";
+import {recipeRef} from "../../../src/data/item-ref";
 import {clockIdentity} from "../../../src/crafting/clock-identity";
 import {runHolds as judgedRunHolds} from "../helpers/run-judgement";
+
+/** The config captured with the lane-phase control, before recipe quality was part of a recipe reference. */
+export type LanePhaseConfig = Omit<Config, "machines"> & {
+    machines: (Omit<Config["machines"][number], "recipe"> & {recipe: string})[];
+};
+
+export function configOfLanePhaseControl(config: LanePhaseConfig): Config {
+    return { ...config, machines: config.machines.map(machine => ({ ...machine, recipe: recipeRef(machine.recipe) })) };
+}
 
 /**
  * Where a control came from: the PR that recorded it in the game (or pinned it), the commit that added it, and the

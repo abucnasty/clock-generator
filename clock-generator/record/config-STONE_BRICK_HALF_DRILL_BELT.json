@@ -3,7 +3,7 @@
   "job": "config-STONE_BRICK_HALF_DRILL_BELT",
   "group": "config",
   "name": "STONE_BRICK_HALF_DRILL_BELT",
-  "config_sha256": "12a08c634b3efc723d14621d13b8e4a28d37802074bc8abb4fb39b24a5b6976a",
+  "config_sha256": "b9e2ee19decc29e7d7090bbf2695c274aa3f315c0d65d5a849e18bead040a813",
   "job_results_sha256": "d6aa114daac099a147fbbe9943b4c008054d6812aadaf6b4318d2428c4b2ec17",
   "selected": "coordinated_sources",
   "selected_windows": {
