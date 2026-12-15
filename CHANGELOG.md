@@ -87,7 +87,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: explain why oil processing cannot supply a clock setpoint
 
 ### Removed
-- ui: configuration files with a bare machine recipe name no longer load
+- ui: old saved builds and share links no longer load
 - ui: config files, saved builds and share links with one-lane belts no longer load
 - ui: the setpoint no longer picks a recipe or its output; pick the item instead
 - ui: recipe setpoints must be replaced with an item or fluid

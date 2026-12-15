@@ -1,4 +1,4 @@
-import { itemRef as fixtureItem } from "../data/item-ref";
+import { itemRef as fixtureItem, recipeRef } from "../data/item-ref";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -112,6 +112,14 @@ describe("inferSuggestedTarget", () => {
         const fast = assembler("iron-gear-wheel", 1.25);
         expect(O.toNullable(inferSuggestedTarget(machines(slow, fast)))?.items_per_second)
             .toBeCloseTo(factsRate(slow) + factsRate(fast), 10);
+    });
+
+    it("suggests only the faster quality of the same recipe at its own rate", () => {
+        const normal = assembler("iron-gear-wheel");
+        const uncommon = { ...assembler("iron-gear-wheel", 1.25), recipe: recipeRef("iron-gear-wheel", "uncommon") };
+        const expected = O.some({ item: fixtureItem("iron-gear-wheel", "uncommon"), items_per_second: factsRate(uncommon), copies: 1 });
+        expect(inferSuggestedTarget(machines(normal, uncommon))).toEqual(expected);
+        expect(inferSuggestedTarget(machines(uncommon, normal))).toEqual(expected);
     });
 
     it("skips an intermediate product for the one that consumes it", () => {

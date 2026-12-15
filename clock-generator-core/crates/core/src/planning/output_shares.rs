@@ -66,6 +66,35 @@ pub(super) fn recipe_shares_of<'a>(build: &'a PlanBuild, machines: &[&'a PlanMac
     Ok(shares)
 }
 
+#[cfg(test)]
+mod tests {
+    use super::recipe_shares_of;
+    use crate::config::{build_for_run, config_of_value};
+    use serde_json::json;
+
+    #[test]
+    fn output_shares_keep_recipe_qualities_apart() {
+        let config = config_of_value(json!({
+            "setpoint": {"item": {"name": "iron-gear-wheel"}, "items_per_second": 1, "copies": 1},
+            "machines": [
+                {"id": 1, "recipe": {"name": "iron-gear-wheel"}, "crafting_speed": 4, "productivity": 0},
+                {"id": 2, "recipe": {"name": "iron-gear-wheel", "quality": "uncommon"}, "crafting_speed": 2.5, "productivity": 0}
+            ],
+            "belts": [],
+            "chests": [{"id": 1, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true}],
+            "inserters": [
+                {"id": 1, "stack_size": 1, "source": {"type": "machine", "id": 1}, "sink": {"type": "chest", "id": 1}},
+                {"id": 2, "stack_size": 1, "source": {"type": "machine", "id": 2}, "sink": {"type": "chest", "id": 1}}
+            ]
+        })).unwrap();
+        let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
+        let build = build_for_run(&config, &data).unwrap().plan_build();
+        let machines = build.machines.iter().collect::<Vec<_>>();
+
+        assert!(recipe_shares_of(&build, &machines, 1.0).unwrap().is_empty());
+    }
+}
+
 struct HandLimit<'a, 'b> {
     machine: &'b OutputMachine<'a>,
     cap: f64,

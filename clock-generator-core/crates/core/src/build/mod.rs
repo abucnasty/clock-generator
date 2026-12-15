@@ -1881,7 +1881,7 @@ mod tests {
     }
 
     #[test]
-    fn refuses_non_normal_quality_when_recipe_quality_is_disabled() {
+    fn refuses_non_normal_quality_when_the_recipe_disallows_quality() {
         let mut data = mock_gear_data();
         data["recipe"]["iron-gear-wheel"]["allow_quality"] = json!(false);
         assert_gear_recipe_refusal(data, "uncommon", "recipe iron-gear-wheel: quality is disabled");

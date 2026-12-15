@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { itemRef } from "../../src/data/item-ref";
+import { itemRef, recipeRef } from "../../src/data/item-ref";
 import type { Config } from "../../src/config";
 import { roundRobinPollingCycles, roundRobinPollingRefusedBeforeAnyCheck } from "../../src/crafting/candidates/round-robin-polling";
 import { generateClockForConfig } from "../../src/crafting/generate-clock";
@@ -8,6 +8,7 @@ import { corePrepare } from "../../src/crafting/plan/core-check";
 import { plannedOutputCycleOf, runBuild, transferPlanOf, unclockedRun } from "../../src/crafting/plan/unclocked-run";
 import { createEntityRegistryFromConfig } from "../../src/crafting/sequence/config-registry";
 import { OutputCyclePlan, plannedTerminalSwingCount } from "../../src/crafting/sequence/cycle/output-cycle";
+import { recipeSharesOf } from "../../src/crafting/sequence/cycle/output-shares";
 import { Entity, type Inserter } from "../../src/entities";
 import { gearSetpoint } from "../configs/fractional-setpoint";
 
@@ -106,6 +107,16 @@ function expectLedgers(config: Config, period: number, requested: number, arm_ha
 }
 
 describe("same-recipe output shares", () => {
+    it("does not share output across qualities of the same recipe", () => {
+        const config = gearMachines([4, 2.5], 4, 1);
+        config.machines[1].recipe = recipeRef("iron-gear-wheel", "uncommon");
+        const registry = createEntityRegistryFromConfig(config);
+        const machines = registry.getAll().filter(Entity.isMachine);
+
+        expect(machines).toHaveLength(2);
+        expect(recipeSharesOf(config, machines, registry, 4)).toEqual([]);
+    });
+
     it("normalizes rates even when 44 ticks only have room for two of four hands", () => {
         const rates = computeMachineTargetRates(fourGearMachines());
         expect(rates.map(machine => machine.output_rate_per_second)).toEqual([

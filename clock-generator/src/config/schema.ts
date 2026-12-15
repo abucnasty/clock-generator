@@ -66,7 +66,7 @@ export const ItemRefSchema: z.ZodType<ItemRef, { name: string; quality?: ItemQua
 
 export const RecipeRefSchema: z.ZodType<RecipeRef, { name: string; quality?: ItemQuality }> = z.strictObject({
     name: z.string().min(1).regex(/^[^/]+$/, "Recipe name must not contain '/'.")
-        .describe("The prototype name of the recipe in the game data, for example \"iron-gear-wheel\"."),
+        .describe("The prototype name of the recipe in the game data, for example \"iron-gear-wheel\". It cannot contain \"/\"."),
     quality: ItemQualitySchema.default("normal").describe("The quality of the recipe; \"normal\" when left out."),
 });
 
@@ -75,7 +75,7 @@ export const RecipeRefSchema: z.ZodType<RecipeRef, { name: string; quality?: Ite
  * holds a stack of its product, a biochamber burns nutrients, any other crafting machine stops at its overload
  * multiplier; `entities/machine/machine-rule.ts`). That rule is internal: no config field names or sets it.
  */
-export const MachineConfigurationSchema = z.object({
+export const MachineConfigurationSchema = z.strictObject({
     id: z.number().int().positive().describe("The number that identifies the machine in the configuration."),
     recipe: RecipeRefSchema.describe("The recipe and quality that the machine makes."),
     productivity: z.number().min(0).describe("The productivity bonus of the machine, in percent."),

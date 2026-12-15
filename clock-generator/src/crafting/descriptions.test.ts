@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import Fraction, { fraction } from "../data-types/fraction";
 import { OpenRange } from "../data-types";
-import { ItemSet, itemRef } from "../data/item-ref";
+import { ItemSet, itemRef, recipeRef, type ItemQuality } from "../data/item-ref";
 import { fitPlayerDescription, MAX_PLAYER_DESCRIPTION_BYTES, SignalId, wasCut } from "../blueprints/components";
 import { EntityId, ReadableEntityRegistry } from "../entities";
 import { chestDrillDescriptionLines, clockDescriptionLines, deciderWindows, plannedDescriptionLines, shownWindowCycleTicks, turnLine, unplannedDescriptionLines } from "./descriptions";
@@ -9,7 +9,8 @@ import { InserterClock } from "./sequence/unplanned-inserter-clock";
 import { GENERATOR } from "../generator";
 
 describe("the description of an enabling combinator", () => {
-    const machine = (id: number, recipe: string) => ({ entity_id: EntityId.forMachine(id), metadata: { recipe: { name: recipe } } });
+    const machine = (id: number, recipe: string, quality?: ItemQuality) =>
+        ({ entity_id: EntityId.forMachine(id), metadata: { recipe: recipeRef(recipe, quality) } });
     const inserter = (id: number, source: EntityId, sink: EntityId) =>
         ({ entity_id: EntityId.forInserter(id), source: { entity_id: source }, sink: { entity_id: sink } });
     const belt = EntityId.forBelt(1);
@@ -28,7 +29,7 @@ describe("the description of an enabling combinator", () => {
         inserter(4, wagon, belt),
         inserter(5, belt, EntityId.forMachine(3)),
         inserter(6, chest, EntityId.forMachine(2)),
-        { entity_id: EntityId.forMachine(4), metadata: { recipe: { name: "steel-plate" }, prototype: "electric-furnace" } },
+        { entity_id: EntityId.forMachine(4), metadata: { recipe: recipeRef("steel-plate"), prototype: "electric-furnace" } },
         { entity_id: EntityId.forChest(3), chest_type: "buffer-chest", prototype: "steel-chest" },
         inserter(7, EntityId.forMachine(4), EntityId.forChest(3)),
         inserter(8, EntityId.forChest(3), EntityId.forMachine(4)),
@@ -69,7 +70,7 @@ describe("the description of an enabling combinator", () => {
         const ids = Array.from({ length: 8 }, (_, index) => EntityId.forInserter(index + 5));
         const machines = Array.from({ length: 8 }, (_, index) => ({
             entity_id: EntityId.forMachine(index + 1),
-            metadata: { prototype: "assembling-machine-3", recipe: { name: index < 4 ? "chemical-science-pack" : "engine-unit" } },
+            metadata: { prototype: "assembling-machine-3", recipe: recipeRef(index < 4 ? "chemical-science-pack" : "engine-unit") },
         }));
         const second_belt = EntityId.forBelt(2);
         const parts = [...machines, { entity_id: belt, prototype: "turbo-transport-belt" },
@@ -91,9 +92,9 @@ describe("the description of an enabling combinator", () => {
     });
 
     it("keeps all 15 IDs and the three routes master showed for Utility science 320 metered takers group A", () => {
-        const assembler = { entity_id: EntityId.forMachine(1), metadata: { recipe: { name: "utility-science-pack" }, prototype: "assembling-machine-3" } };
-        const cryogenic = { entity_id: EntityId.forMachine(4), metadata: { recipe: { name: "plastic-bar" }, prototype: "cryogenic-plant" } };
-        const chemical = { entity_id: EntityId.forMachine(3), metadata: { recipe: { name: "flying-robot-frame" }, prototype: "assembling-machine-3" } };
+        const assembler = { entity_id: EntityId.forMachine(1), metadata: { recipe: recipeRef("utility-science-pack"), prototype: "assembling-machine-3" } };
+        const cryogenic = { entity_id: EntityId.forMachine(4), metadata: { recipe: recipeRef("plastic-bar"), prototype: "cryogenic-plant" } };
+        const chemical = { entity_id: EntityId.forMachine(3), metadata: { recipe: recipeRef("flying-robot-frame"), prototype: "assembling-machine-3" } };
         const turbo = { entity_id: EntityId.forBelt(4), prototype: "turbo-transport-belt" };
         const express = { entity_id: EntityId.forBelt(1), prototype: "express-transport-belt" };
         const carrying = (ids: number[], source: EntityId, sink: EntityId, ...items: string[]) =>
@@ -202,6 +203,21 @@ describe("the description of an enabling combinator", () => {
         ]);
     });
 
+    it("keeps routes to different qualities of the same recipe separate", () => {
+        const mixed = [...entities, machine(5, "rocket-fuel-from-jelly", "uncommon"), inserter(9, belt, EntityId.forMachine(5))];
+        const mixed_registry = {
+            getEntityById: (id: EntityId) => mixed.find(entity => entity.entity_id.id === id.id) ?? null,
+        } as unknown as ReadableEntityRegistry;
+        const ids = [EntityId.forInserter(1), EntityId.forInserter(9)];
+        const lines = plannedDescriptionLines(ids, mixed_registry, [itemRef("jelly")],
+            ids.map(entity_id => ({ entity_id, swings: fraction(2) })), two_windows, "144");
+
+        expect(lines.slice(1, 3)).toEqual([
+            "Inserter 1: [entity=turbo-transport-belt] → [item=jelly] → machine 1 [recipe=rocket-fuel-from-jelly]",
+            "Inserter 9: [entity=turbo-transport-belt] → [item=jelly] → machine 5 [recipe=rocket-fuel-from-jelly,quality=uncommon]",
+        ]);
+    });
+
     it("gives the range and each count by who moves it when the inserters of one combinator move different numbers", () => {
         const ids = [EntityId.forInserter(1), EntityId.forInserter(5), EntityId.forInserter(3)];
         expect(planned(ids, [fraction(2), fraction(3), fraction(2)])[3])
@@ -242,9 +258,9 @@ describe("the description of an enabling combinator", () => {
 
     it("joins the inserters that share both ends, with all their items, when a line for each would not fit in the 500 bytes Factorio keeps", () => {
         const carrying = (id: number, source: EntityId, sink: EntityId, ...items: string[]) => ({ ...inserter(id, source, sink), filtered_items: new ItemSet(items.map(name => itemRef(name))) });
-        const foundry = { entity_id: EntityId.forMachine(11), metadata: { recipe: { name: "casting-iron" }, prototype: "foundry" } };
-        const plant = { entity_id: EntityId.forMachine(12), metadata: { recipe: { name: "electronic-circuit" }, prototype: "electromagnetic-plant" } };
-        const cryo = { entity_id: EntityId.forMachine(13), metadata: { recipe: { name: "plastic-bar" }, prototype: "cryogenic-plant" } };
+        const foundry = { entity_id: EntityId.forMachine(11), metadata: { recipe: recipeRef("casting-iron"), prototype: "foundry" } };
+        const plant = { entity_id: EntityId.forMachine(12), metadata: { recipe: recipeRef("electronic-circuit"), prototype: "electromagnetic-plant" } };
+        const cryo = { entity_id: EntityId.forMachine(13), metadata: { recipe: recipeRef("plastic-bar"), prototype: "cryogenic-plant" } };
         const store = { entity_id: EntityId.forChest(4), chest_type: "buffer-chest", prototype: "steel-chest" };
         const crowded = {
             getEntityById: (id: EntityId) => [
@@ -356,7 +372,7 @@ describe("the description of an enabling combinator", () => {
 });
 
 describe("the letter at the end of the first line of an enabling combinator", () => {
-    const machine = (id: number, recipe: string, prototype: string) => ({ entity_id: EntityId.forMachine(id), metadata: { recipe: { name: recipe }, prototype } });
+    const machine = (id: number, recipe: string, prototype: string) => ({ entity_id: EntityId.forMachine(id), metadata: { recipe: recipeRef(recipe), prototype } });
     const carrying = (id: number, source: EntityId, sink: EntityId, ...items: string[]) =>
         ({ entity_id: EntityId.forInserter(id), source: { entity_id: source }, sink: { entity_id: sink }, filtered_items: new ItemSet(items.map(name => itemRef(name))) });
     const belt = { entity_id: EntityId.forBelt(1), prototype: "turbo-transport-belt" };

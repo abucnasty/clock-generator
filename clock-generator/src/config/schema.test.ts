@@ -116,4 +116,9 @@ describe("format 2 machine recipes", () => {
     ])("refuses %j as the machine recipe", recipe => {
         expect(MachineConfigurationSchema.safeParse({ ...machine, recipe }).success).toBe(false);
     });
+
+    it.each([{ recipe_quality: "uncommon" }, { use_recipe_quality: true }])("refuses a machine with the removed field %j", legacy => {
+        const recipe = { name: "iron-gear-wheel", quality: "uncommon" };
+        expect(MachineConfigurationSchema.safeParse({ ...machine, recipe, ...legacy }).success).toBe(false);
+    });
 });

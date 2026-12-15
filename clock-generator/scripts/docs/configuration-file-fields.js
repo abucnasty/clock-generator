@@ -49,7 +49,7 @@ let anyCount = 0;
 function rows(node, field, required) {
     const { type, below, description } = typeOf(node, field);
     const defaulted = node.default !== undefined ? `, default ${code(node.default)}` : "";
-    return [{ field, type: type + defaulted, required, description: node.description ?? description ?? "" }, ...below];
+    return [{ field, type: type + defaulted, required: required && node.default === undefined, description: node.description ?? description ?? "" }, ...below];
 }
 
 /** The rows of the properties of an object, each path from `field` */
@@ -156,8 +156,8 @@ There is one table for each top-level field. A field below another has the path 
 - \`{2}\` is the second variant of a union that has no such field.
 
 The type comes from the JSON Schema that zod makes of \`ConfigSchema\`. The type of a field that JSON Schema cannot
-show, such as a custom check or a transform, is "${ANY}". "Required" is yes when the field must be in its object
-after the engine reads the file: a field with a default is required, but a configuration file can leave it out.
+show, such as a custom check or a transform, is "${ANY}". "Required" is yes when the field must be in the file.
+The engine supplies the value of an omitted field with a default.
 
 ${sections.join("\n\n")}
 `;
