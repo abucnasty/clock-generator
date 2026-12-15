@@ -214,8 +214,8 @@ function analyze(config: Config): Analysis {
         const chestFed = (belt: string): boolean => config.inserters.some((ins, index) => outside.has(index) && keyOf(ins.sink.type, ins.sink.id) === belt);
         if (usedBy.size === 0 && chestFed(key)) {
             const belts = [...users].filter(([belt, by]) => belt.startsWith('belt:') && by.size === 0 && chestFed(belt)).map(([belt]) => Number(belt.slice(5)));
-            throw Object.assign(new Refusal('unassigned-entities', belts.length === 1 ? `Belt ${belts[0]} is filled from chests, and no unit takes from it.`
-                : `Belts ${listed(belts)} are filled from chests, and no unit takes from them.`), { belts });
+            throw Object.assign(new Refusal('unassigned-entities', belts.length === 1 ? `Belt ${belts[0]} is filled from chests, and no group takes from it.`
+                : `Belts ${listed(belts)} are filled from chests, and no group takes from them.`), { belts });
         }
         if (usedBy.size === 0) refuse('unassigned-entities', 'An unreferenced belt or infinity chest cannot be assigned to a complete copy.');
         if (key.startsWith('belt:')) {
@@ -465,9 +465,9 @@ function listed(numbers: readonly number[]): string {
     }
     return parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
-/** "Unit 3 (machine 3)", "units 1, 2 and 4 (machines 1, 2 and 4 to 9)": units by their place in the order of their lowest machine */
+/** "Group 3 (machine 3)", "groups 1, 2 and 4 (machines 1, 2 and 4 to 9)": units by their place in the order of their lowest machine */
 function unitsText(numbers: readonly number[], machines: readonly number[], capital: boolean): string {
-    const word = numbers.length === 1 ? 'unit' : 'units';
+    const word = numbers.length === 1 ? 'group' : 'groups';
     return `${capital ? word.charAt(0).toUpperCase() + word.slice(1) : word} ${listed(numbers)} (${machines.length === 1 ? 'machine' : 'machines'} ${listed(machines)})`;
 }
 /** A copy of a witness without each property of the name, at every depth */
@@ -484,11 +484,11 @@ const NAMED_DIFFERENCES: {
     key: string; code: RepeatedUnitConversionReasonCode; message: (named: string, others: string) => string;
 }[] = [
     { key: 'near_lane', code: 'near-lane-differs', message: (named, others) =>
-        `${named} ${/^Unit /.test(named) ? 'picks' : 'pick'} up from a different near lane from ${others}. A clock made for one unit can fall short on a unit that picks up from the other lane.` },
+        `${named} ${/^Group /.test(named) ? 'picks' : 'pick'} up from a different near lane from ${others}. A clock made for one group can fall short on a group that picks up from the other lane.` },
     // a lane of an end not known is run as a dead end and as a moving end, and its pickups get moving starts; the checked lanes
     // report each end as it is
     { key: 'lane_end', code: 'lane-ends-differ', message: (named, others) =>
-        `${named} ${/^Unit /.test(named) ? 'takes' : 'take'} from lanes that end differently from the lanes of ${others}: a dead end, a moving belt or an end not known. Give these lanes the same end to plan the build as copies.` },
+        `${named} ${/^Group /.test(named) ? 'takes' : 'take'} from lanes that end differently from the lanes of ${others}: a dead end, a moving belt or an end not known. Give these lanes the same end to plan the build as copies.` },
 ];
 
 /**
@@ -552,7 +552,7 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
         }
         // copies found by their capacity are units that differ in speed: whether a group of them makes its share is not known
         if (by_capacity && split !== multiplicity && split !== 1) {
-            refuse('split-by-capacity', 'Copies found by their capacity are offered as one unit or as the whole build only.');
+            refuse('split-by-capacity', 'Copies found by their capacity are offered as one group or as the whole build only.');
         }
         const keptNodes = new Set<string>(), keptInserters = new Set<number>(), keptUnits = new Set<Component>();
         for (const group of groups.values()) {
@@ -629,7 +629,7 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
         // units which are copies of each other again (two groups alike but for the belt each takes from) is no such cut
         const repeats = split === 1 ? multiplicity : multiplicityOf(groupedUnits(candidate, analyze(candidate)));
         if (Math.max(1, repeats) !== multiplicity / split) {
-            refuse('candidate-still-repeated', `The retained units repeat ${Math.max(1, repeats)} times, not ${multiplicity / split}.`);
+            refuse('candidate-still-repeated', `The retained groups repeat ${Math.max(1, repeats)} times. This split needs ${multiplicity / split} repetitions.`);
         }
         // the unit kept is checked with its speeds: speed is read as a capacity on the whole build only, where copies differ in it
         if (split === multiplicity && findRepeatedUnits(candidate, 'with-speed').gcd > 1) {

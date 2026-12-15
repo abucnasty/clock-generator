@@ -89,6 +89,8 @@ interface BlueprintSession {
     suggested: boolean;
     /** The user chose or cleared the item itself */
     itemEdited: boolean;
+    /** The user chose to keep this copy section as drawn. */
+    preferWholeSection?: boolean;
     pasted: PastedBlueprint;
     /** The last ask failed: the dialog says so and imports nothing */
     failed: boolean;
@@ -324,6 +326,9 @@ export function ConfigImportExport({
     const completePreview = pendingImport && !pendingImport.reduction && pasteCauses.length === 0
         && preview?.counts.every(row => (row.incoming === 0 || row.replacing) && (row.current === 0 || row.replacing));
     const pastedBlueprint = pendingImport?.blueprint;
+    const pickedUnits = pastedBlueprint?.pasted.selection?.units;
+    const sectionCopies = pickedUnits?.length ? pastedBlueprint?.pasted.parts.find(part => part.copies !== undefined
+        && part.units.length === pickedUnits.length && part.units.every(key => pickedUnits.includes(key)))?.copies : undefined;
     const noSuggestion = pastedBlueprint !== undefined && Option.isNone(pastedBlueprint.pasted.suggested_target);
     let structureSource: RepeatedUnitSource | null = null;
     let simplificationConfig: Config | null = null;
@@ -348,23 +353,33 @@ export function ConfigImportExport({
         } else if (pendingImport.fill && prospectiveTarget.item !== '') {
             simplificationConfig = { ...formDataToConfig(currentForm), ...rows, setpoint: prospectiveTarget };
         }
+        if (sectionCopies !== undefined && simplificationConfig) {
+            // The section already contains every copy. Prove the split of those rows with their own output lines.
+            simplificationConfig = { ...simplificationConfig, output_lines: pendingImport.output_lines ?? undefined,
+                fluid_topology: pendingImport.fluid_topology,
+                setpoint: { ...simplificationConfig.setpoint, copies: 1 } };
+        }
     }
 
     const structure = usePlanStructure(structureSource);
-    const planAs = usePlanAs(pastedBlueprint ? simplificationConfig : null, noSuggestion ? pastedBlueprint : undefined);
-    const planPreview = structureSource && pastedBlueprint
+    const { answer: planAs, pending: checkingPlan } = usePlanAs(pastedBlueprint ? simplificationConfig : null, noSuggestion ? pastedBlueprint : undefined);
+    const planPreview = !simplificationConfig && structureSource && pastedBlueprint
         ? { ...structureSource, setpoint: pastedBlueprint.setpoint } : simplificationConfig;
     const setpointPrompt = !noSuggestion ? undefined : pendingImport?.fill == null ? 'Set a setpoint to check these splits.'
         : !writesTarget ? 'Select the Setpoint box to check these splits.' : undefined;
-    const selectedPlan = planned?.source === pendingImport && simplificationConfig && planAs?.kind === 'available'
-        && planned.plan.sourceConfigKey === JSON.stringify(canonicalRate(simplificationConfig))
-        && planAs.splits.some(choice => choice.kind === 'available' && choice.plan === planned.plan) ? planned.plan : null;
+    const manualPlan = planned?.source === pendingImport ? planned : null;
+    const defaultCopyPlan = sectionCopies !== undefined && !pastedBlueprint?.preferWholeSection;
+    const sourceKey = simplificationConfig ? JSON.stringify(canonicalRate(simplificationConfig)) : null;
+    const chosenSplit = planAs?.kind === 'available' ? planAs.splits.find(choice => choice.kind === 'available'
+        && choice.plan.sourceConfigKey === sourceKey && (manualPlan ? choice.plan === manualPlan.plan
+            : defaultCopyPlan && choice.split === sectionCopies && choice.plan.copies === sectionCopies)) : undefined;
+    const selectedPlan = chosenSplit?.kind === 'available' ? chosenSplit.plan : null;
     // a unit plan lists its kept machines, numbered as imported: each keeps a pasted machine, whose row in the paste it reads
     const keptOf = selectedPlan && pendingImport ? new Map(selectedPlan.retained.machines.flatMap(it => {
         const source = it.sourceId ?? pendingImport.machines[it.sourceIndex]?.id;
         return source === undefined ? [] : [[it.resultId, source] as const];
     })) : null;
-    const candidate = selectedPlan && pendingImport?.blueprint ? withUnitOverrides(selectedPlan.candidate, keptOf!, machineNumbersOf(pendingImport.blueprint.pasted), planned!.overrides)
+    const candidate = selectedPlan && pendingImport?.blueprint && manualPlan ? withUnitOverrides(selectedPlan.candidate, keptOf!, machineNumbersOf(pendingImport.blueprint.pasted), manualPlan.overrides)
         : selectedPlan?.candidate;
     // what Import applies: a repeated-unit candidate replaces the original rows, with its own output lines, never the original paste's
     const selectedIncoming = selectedPlan && candidate && pendingImport ? { ...pendingImport, machines: candidate.machines, inserters: candidate.inserters,
@@ -384,6 +399,7 @@ export function ConfigImportExport({
     // why Import is off: the causes of what Import would apply, the candidate's where a split is picked
     const importCauses = selectedIncoming && selectedPreview ? pasteBlockers({ preview: selectedPreview,
         writesSetpoint: selectedSelections.target && selectedIncoming.fill != null, blueprint: selectedBlueprintState, itemLabel, acknowledged: acknowledgedCurrent }) : [];
+    if (defaultCopyPlan && checkingPlan) importCauses.push({ code: 'asking', text: 'Checking this section for import as copies…', progress: true });
     const canImport = pendingImport !== null && importCauses.length === 0;
     // the build after import, as Import makes it: the paste's rows where they replace, the current build's where they do not
     const importedForm = (): ConfigFormData | null => {
@@ -773,7 +789,7 @@ export function ConfigImportExport({
     }, [pendingOf, settle, heldItem]);
 
     /** A change in the dialog of a pasted blueprint; the import is asked again where the change can move what it gives */
-    const changeBlueprint = useCallback((change: Partial<Pick<BlueprintSession, 'answers' | 'inserterFilters' | 'profileId' | 'setpoint' | 'itemEdited' | 'overrides' | 'selection' | 'product'>>) => {
+    const changeBlueprint = useCallback((change: Partial<Pick<BlueprintSession, 'answers' | 'inserterFilters' | 'profileId' | 'setpoint' | 'itemEdited' | 'overrides' | 'selection' | 'product' | 'preferWholeSection'>>) => {
         const current = pendingImport?.blueprint;
         if (!current) return;
         const fluids = current.pasted.fluid_products ?? [];
@@ -782,6 +798,7 @@ export function ConfigImportExport({
             && (fluids.includes(current.setpoint.item) || fluids.includes(change.setpoint.item));
         // a setpoint the user typed is theirs: it no longer follows the suggestion, and the row is ticked for it
         const next: BlueprintSession = { ...current, ...change, ...(change.setpoint && { suggested: follows }),
+            ...(change.selection !== undefined && { preferWholeSection: false }),
             ...((change.product !== undefined || (change.selection !== undefined && current.product !== undefined)) && {
                 // A shared boundary can carry a different item in the next selection.
                 answers: Object.fromEntries(Object.entries(current.answers).filter(([key]) => !/^lane-(export|supply):/.test(key))),
@@ -1218,14 +1235,21 @@ export function ConfigImportExport({
                     structure={structure} setpointPrompt={setpointPrompt} selected={selectedPlan}
                     onSelect={plan => {
                         // back to Whole build, a value typed under the plan goes to that machine in every copy; any other change of the plan drops it
-                        if (plan === null && selectedPlan && planned && Object.keys(planned.overrides).length > 0 && pendingImport.blueprint) {
-                            const current = pendingImport.blueprint.overrides;
-                            const carried = overridesInEveryCopy(selectedPlan, planned.overrides, pendingImport.machines, machineNumbersOf(pendingImport.blueprint.pasted));
-                            changeBlueprint({ overrides: { ...current, ...Object.fromEntries(Object.entries(carried).map(([number, values]) =>
-                                [number, { ...current[Number(number)], ...values }])) } });
+                        if (plan === null && pendingImport.blueprint) {
+                            const { overrides: current, pasted } = pendingImport.blueprint;
+                            const carried = selectedPlan && manualPlan && Object.keys(manualPlan.overrides).length > 0
+                                ? overridesInEveryCopy(selectedPlan, manualPlan.overrides, pendingImport.machines, machineNumbersOf(pasted)) : null;
+                            if (carried || sectionCopies !== undefined) changeBlueprint({
+                                ...(sectionCopies !== undefined && { preferWholeSection: true }),
+                                ...(carried && { overrides: { ...current, ...Object.fromEntries(Object.entries(carried).map(([number, values]) =>
+                                    [number, { ...current[Number(number)], ...values }])) } }),
+                            });
                         }
                         setPlanned(plan ? { source: pendingImport, plan, overrides: {} } : null);
                     }} />}
+                {defaultCopyPlan && !checkingPlan && !selectedPlan && simplificationConfig && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                    This section will import with all its machines.
+                </Typography>}
                 {pendingImport && !pendingImport.blueprint && <ImportSimplification config={simplificationConfig} applied={pendingImport.reduction}
                     onRepeated={sourceKey => {
                         if (simplificationConfig && sourceKey === JSON.stringify(canonicalRate(simplificationConfig)) && pendingImport.repeatedSourceKey !== sourceKey)
@@ -1286,7 +1310,8 @@ export function ConfigImportExport({
                                             },
                                         });
                                     }} itemNames={pasteSetpointItems} fluid={fluidSelected}
-                                        checked={selectedSelections.target} locked={candidate !== undefined || productMode} fixedItem={productMode} onToggle={toggleBlueprintTarget}
+                                        checked={selectedSelections.target} locked={candidate !== undefined || productMode}
+                                        copiesLocked={sectionCopies !== undefined && candidate !== undefined} fixedItem={productMode} onToggle={toggleBlueprintTarget}
                                         describedBy={pendingImport.fill ? (!candidate && maximumTargetNote(pendingImport.fill.source) ? `${TARGET_CAPTION_ID} ${TARGET_MAXIMUM_ID}` : TARGET_CAPTION_ID) : undefined} />
                                     : pendingImport.fill && <FormControlLabel
                                         control={
@@ -1341,12 +1366,14 @@ export function ConfigImportExport({
                                     </Typography>
                                     {leftOut[row.category] && <Typography variant="body2" color="text.secondary" sx={{ ml: 4 }}>{leftOut[row.category]}</Typography>}
                                     {row.category === 'machines' && row.replacing && pendingImport.blueprint
-                                        && <>{candidate && <Typography variant="body2" color="text.secondary">Values of the kept unit, numbered as after import. A change applies to that machine in every copy.</Typography>}
-                                            {candidate && keptOf
+                                        && <>{candidate && <Typography variant="body2" color="text.secondary">Machine values after import. A change applies to that machine in every copy.</Typography>}
+                                            {candidate && selectedPlan && keptOf
                                                 // a unit plan's value is the unit's: it stays with the plan and imports on that machine, which every copy repeats
                                                 ? <BlueprintMachineValues pasted={pendingImport.blueprint.pasted} machines={candidate.machines} kept={keptOf}
-                                                    onOverride={(number, field, value) => setPlanned(current => current && { ...current, overrides: { ...current.overrides,
-                                                        [number]: { ...current.overrides[number], [field]: value } } })} />
+                                                    onOverride={(number, field, value) => setPlanned(current => {
+                                                        const overrides = current?.source === pendingImport && current.plan === selectedPlan ? current.overrides : {};
+                                                        return { source: pendingImport, plan: selectedPlan, overrides: { ...overrides, [number]: { ...overrides[number], [field]: value } } };
+                                                    })} />
                                                 : <BlueprintMachineValues pasted={pendingImport.blueprint.pasted} machines={pendingImport.machines}
                                                     onOverride={(number, field, value) => changeBlueprint({ overrides: { ...pendingImport.blueprint!.overrides,
                                                         [number]: { ...pendingImport.blueprint!.overrides[number], [field]: value } } })} />}</>}

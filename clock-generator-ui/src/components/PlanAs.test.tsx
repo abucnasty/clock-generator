@@ -38,7 +38,7 @@ function planAt(split: number) {
     return plan;
 }
 function Checked({ config }: { config: Config }) {
-    const answer = usePlanAs(config);
+    const { answer } = usePlanAs(config);
     const [selected, setSelected] = useState<RepeatedUnitConversionPlan | null>(null);
     return answer ? <PlanAs config={config} checked={answer} selected={selected} onSelect={setSelected} /> : <span>Waiting for the check</span>;
 }
@@ -48,13 +48,13 @@ it('offers only worker-approved splits and explains a divisor refused by Check',
     const validation = validateConfig(plan.candidate);
     const checked: CheckedRepeatedUnitConversion = { kind: 'available', plan, validation, splits: [
         { kind: 'available', split: 2, plan: half, validation },
-        { kind: 'unavailable', split: 4, stage: 'check', reason: { code: 'candidate-check-failed', message: 'Unit 1 cannot reach the selected target.' } },
+        { kind: 'unavailable', split: 4, stage: 'check', reason: { code: 'candidate-check-failed', message: 'Group 1 cannot reach the selected target.' } },
     ] };
     const onSelect = vi.fn();
     render(<PlanAs config={source} checked={checked} selected={null} onSelect={onSelect} />);
     expect(screen.getAllByRole('radio').map(radio => radio.getAttribute('value'))).toEqual(['1', '2']);
-    expect(screen.getByText('4 copies: Unit 1 cannot reach the selected target.')).toBeDefined();
-    await userEvent.setup().click(screen.getByRole('radio', { name: '2 units × 2 copies: 2 machines' }));
+    expect(screen.getByText('4 copies: Group 1 cannot reach the selected target.')).toBeDefined();
+    await userEvent.setup().click(screen.getByRole('radio', { name: '2 groups × 2 copies: 2 machines' }));
     expect(onSelect).toHaveBeenCalledWith(half);
 });
 
@@ -69,7 +69,7 @@ it('counts the two kept units framed by a composite plan instead of dividing its
     const form = configToFormData(config);
     const { container } = render(<><PlanAs config={config} selected={plan} onSelect={() => {}} checked={checked} />
         <LayoutView {...form} drills={[]} orbits={null} selection={null} onSelectionChange={() => {}} unitOutline={planUnitOutline(checked, plan)} /></>);
-    expect.soft(screen.getByRole('radio', { name: '2 units × 2 copies: 2 machines' })).toBeDefined();
+    expect.soft(screen.getByRole('radio', { name: '2 groups × 2 copies: 2 machines' })).toBeDefined();
     expect(container.querySelectorAll('[data-unit-frame][data-kept="true"]')).toHaveLength(2);
 });
 
@@ -80,9 +80,9 @@ it('labels an individual refusal with the final attempted copies when the source
     const validation = validateConfig(plan.candidate);
     render(<PlanAs config={config} selected={null} onSelect={() => {}} checked={{ kind: 'available', plan, validation, splits: [
         { kind: 'available', split: 4, plan, validation },
-        { kind: 'unavailable', split: 2, stage: 'check', reason: { code: 'candidate-check-failed', message: 'Unit 2 cannot reach the selected target.' } },
+        { kind: 'unavailable', split: 2, stage: 'check', reason: { code: 'candidate-check-failed', message: 'Group 2 cannot reach the selected target.' } },
     ] }} />);
-    expect(screen.getByText('4 copies: Unit 2 cannot reach the selected target.')).toBeDefined();
+    expect(screen.getByText('4 copies: Group 2 cannot reach the selected target.')).toBeDefined();
 });
 
 it('preserves distinct research values through real contiguous composite maps and a later profile', () => {
@@ -126,11 +126,11 @@ it('preserves distinct research values through real contiguous composite maps an
 
 it('shows a named refusal even with gcd one, as its own sentence', () => {
     render(<PlanAs config={source} selected={null} onSelect={() => {}} checked={{ kind: 'unavailable', stage: 'proof', repeatedGroups: 1,
-        reason: { code: 'near-lane-differs', message: 'Unit 3 picks up from a different near lane.', units: [{ number: 3, machines: [25] }] } }} />);
+        reason: { code: 'near-lane-differs', message: 'Group 3 picks up from a different near lane.', units: [{ number: 3, machines: [25] }] } }} />);
     expect(screen.queryByRole('radio')).toBeNull();
     expect(screen.getByText('Plan as: whole build only')).toBeDefined();
-    expect(screen.getByText('Unit 3 picks up from a different near lane.')).toBeDefined();
-    expect(screen.getByText(/The units it names are outlined/)).toBeDefined();
+    expect(screen.getByText('Group 3 picks up from a different near lane.')).toBeDefined();
+    expect(screen.getByText(/The groups it names are outlined/)).toBeDefined();
 });
 
 it('keeps the existing Sidecar simplification refusal wording', async () => {

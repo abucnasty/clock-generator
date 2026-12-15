@@ -352,10 +352,22 @@ describe("sections with no clocked machine", () => {
 });
 
 describe("parts and canonical unit selections", () => {
+    it("marks a section as copies only when every member has the same modeled signature", () => {
+        const first = assembler(10, 1.5, 1.5, "iron-gear-wheel");
+        const second = assembler(20, 6.5, 1.5, "iron-gear-wheel");
+        const other = assembler(30, 11.5, 1.5, "copper-cable");
+        const same = entitiesBlueprint([first, second, other]);
+        expect(run(same).parts).toEqual([{ key: 10, units: [10, 20], copies: 2 }, { key: 30, units: [30] }]);
+        expect(run(same, { selection: [10, 20] }).parts).toEqual(run(same).parts);
+        const slower = entitiesBlueprint([first, { ...second, name: "assembling-machine-1" }, other]);
+        expect(run(slower).parts).toEqual([{ key: 10, units: [10, 20] }, { key: 30, units: [30] }]);
+    });
+
     it("pins the made build's original machine keys before answers and after answers", () => {
         for (const b of [run(), settle()]) {
             expect(b.units.map(u => u.key)).toEqual(keysets.flat());
-            expect(b.parts).toEqual([{ key: 63, units: keysets[0] }, { key: 100, units: keysets[1] }]);
+            expect(b.parts.map(part => part.units)).toEqual(keysets);
+            expect(b.parts.map(part => part.key)).toEqual([63, 100]);
             expect(b.units.map(u => u.machines)).toEqual(keysets.flat().map(n => [n]));
         }
     });

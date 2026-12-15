@@ -46,6 +46,7 @@ export type GlossaryId =
     | 'layout'
     | 'not-clocked'
     | 'region'
+    | 'section'
     | 'group'
     | 'share-link'
     | 'clock'
@@ -187,11 +188,17 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         provisional: true,
     },
     {
+        id: 'section',
+        term: 'section',
+        definition: 'A piece of a pasted blueprint you can pick to clock. The Layout tints each section. The paste dialog lists its groups or copies.',
+        insteadOf: 'part, piece of a paste',
+    },
+    {
         id: 'group',
         term: 'group',
         definition: 'One or more machines you can select together within a section of a pasted blueprint. '
-            + 'Inserters join machines in a group. Belts separate groups. A group can also contain buffer chests and mining drills.',
-        insteadOf: 'unit in the section picker',
+            + 'Inserters join machines in a group. A belt does not join groups. A group can also contain buffer chests and mining drills.',
+        insteadOf: 'unit',
     },
     {
         id: 'your-configurations',

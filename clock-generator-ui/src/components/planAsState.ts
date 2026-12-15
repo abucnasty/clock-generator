@@ -8,7 +8,7 @@ import type { UnitOutline } from '../utils/layoutRegions';
 type PlanQuery = Extract<EngineQuery, { kind: 'repeated-unit-conversion' | 'repeated-unit-structure' }>;
 
 /** Each proof or Check belongs to the exact preview that requested it. */
-function usePlanAnswer<Q extends PlanQuery>(query: Q | null, revision?: object): EngineAnswers[Q['kind']] | null {
+function usePlanAnswer<Q extends PlanQuery>(query: Q | null, revision?: object) {
     const key = query ? JSON.stringify(query) : null;
     const [result, setResult] = useState<{ key: string; revision?: object; answer: EngineAnswers[Q['kind']] | null } | null>(null);
     const matches = result !== null && result.key === key && result.revision === revision;
@@ -24,15 +24,15 @@ function usePlanAnswer<Q extends PlanQuery>(query: Q | null, revision?: object):
         }, 200);
         return () => { current = false; clearTimeout(timer); };
     }, [key, revision]);
-    return matches ? result.answer : null;
+    return { answer: matches ? result.answer : null, pending: key !== null && !matches };
 }
 
-export function usePlanAs(config: Config | null, revision?: object): CheckedRepeatedUnitConversion | null {
+export function usePlanAs(config: Config | null, revision?: object) {
     return usePlanAnswer(config ? { kind: 'repeated-unit-conversion', config: canonicalRate(config) } : null, revision);
 }
 
 export function usePlanStructure(source: RepeatedUnitSource | null): RepeatedUnitStructure | null {
-    return usePlanAnswer(source ? { kind: 'repeated-unit-structure', source } : null);
+    return usePlanAnswer(source ? { kind: 'repeated-unit-structure', source } : null).answer;
 }
 
 /** The proof's unit membership and names, drawn on the original paste even when fewer units are selected. */
@@ -48,7 +48,7 @@ export function planUnitOutline(answer: CheckedRepeatedUnitConversion | null, se
                 for (const id of unit[kind]) of.set(`${singular}:${id}`, number);
             }
             const kept = selected?.units[index].kept ?? null;
-            return { unit: number, kept, label: `Unit ${number}${kept === null ? '' : kept ? ' (kept)' : ' (repeated)'}` };
+            return { unit: number, kept, label: `Group ${number}${kept === null ? '' : kept ? ' (kept)' : ' (repeated)'}` };
         });
         return { of, twins: new Map(), count: frames.length, frames };
     }
@@ -60,10 +60,10 @@ export function planUnitOutline(answer: CheckedRepeatedUnitConversion | null, se
     const why = reason.code === 'near-lane-differs' ? 'a different near lane' : reason.code === 'lane-ends-differ' ? 'lanes that end differently' : 'differs';
     const frames = units.map(unit => {
         unit.machines.forEach(id => of.set(`machine:${id}`, unit.number));
-        return { unit: unit.number, kept: null, label: `Unit ${unit.number}: ${why}` };
+        return { unit: unit.number, kept: null, label: `Group ${unit.number}: ${why}` };
     });
     return { of, twins: new Map(), count: frames.length, frames, ...(belts.length > 0 && {
         namedBelts: new Set(belts),
-        beltLabel: `${belts.length === 1 ? 'Belt' : 'Belts'} ${belts.join(' and ')}: filled from chests, no unit takes from ${belts.length === 1 ? 'it' : 'them'}`,
+        beltLabel: `${belts.length === 1 ? 'Belt' : 'Belts'} ${belts.join(' and ')}: filled from chests, no group takes from ${belts.length === 1 ? 'it' : 'them'}`,
     }) };
 }

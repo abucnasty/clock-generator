@@ -147,7 +147,7 @@ function Legend({ unitOutline, partTints = null, layout, regions, belts, combina
             {regionNumbers.map(region => (
                 <Typography variant="caption" key={`region-${region}`}>{partTints === null ? <Swatch colour={regionColour(region)} /> : <OutlineMark />}{unitOutline?.frames.find(frame => frame.unit === region)?.label ?? `Region ${region}`}: machines {machinesIn(region).join(', ')}</Typography>
             ))}
-            {regions !== null && !regions.namedBelts && partTints === null && <Typography variant="caption"><Swatch colour={regionColour(0)} />{unitOutline ? 'Not in a unit' : 'Between the regions'}</Typography>}
+            {regions !== null && !regions.namedBelts && partTints === null && <Typography variant="caption"><Swatch colour={regionColour(0)} />{unitOutline ? 'Outside the groups' : 'Between the regions'}</Typography>}
             {unitOutline?.beltLabel && <Typography variant="caption"><Box component="span" sx={{ display: 'inline-block', width: 14, height: 14, border: '3px solid #ff6b5e', verticalAlign: 'text-bottom', mr: 0.75 }} />{unitOutline.beltLabel}</Typography>}
             {combinators.length === 0 && regions !== null && regions.twins.size > 0 && <Typography variant="caption">=N: the matching inserter of another region</Typography>}
             {combinators.map(combinator => (

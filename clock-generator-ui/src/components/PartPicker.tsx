@@ -141,16 +141,27 @@ export function PartPicker({ pasted, answers, onAnswer, onSelect, counted = null
     const value = taken.length === 0 ? WHOLE : pickedPart >= 0 ? `part:${parts[pickedPart].key}` : '';
     const partName = (part: ImportPart) => {
         const recipes = [...new Set(unitsOf(part).flatMap(unit => unit.machines.map(number => machineOf(number)?.recipe ?? '')).filter(recipe => recipe !== ''))];
-        return `Section ${parts.indexOf(part) + 1}: ${machinesText(machineCount(part.units))}${recipes.length > 0 ? `, ${recipes.map(recipeLabel).join(', ')}` : ''}`;
+        const copies = part.copies === undefined ? '' : `${part.copies} copies, `;
+        return `Section ${parts.indexOf(part) + 1}: ${copies}${machinesText(machineCount(part.units))}${recipes.length > 0 ? `, ${recipes.map(recipeLabel).join(', ')}` : ''}`;
     };
+    const onlyPart = takenParts.length === 1 ? parts.find(part => part.key === takenParts[0]) : undefined;
+    const selectionCount = onlyPart?.copies !== undefined ? `${taken.length} of ${onlyPart.copies} copies, `
+        : parts.some(part => part.copies !== undefined) ? '' : `${taken.length} of ${units.length} groups, `;
     const status = taken.length === 0 ? `The whole paste: ${machinesText(total)}`
         : pickedPart >= 0 ? `Section ${pickedPart + 1} picked: ${machinesText(machineCount(taken))}`
-            : `Custom selection: ${taken.length} of ${units.length} groups, ${machineCount(taken)} of ${total} machines, from ${listed(takenParts.map(key => `section ${parts.findIndex(part => part.key === key) + 1}`))}`;
+            : `Custom selection: ${selectionCount}${machineCount(taken)} of ${total} machines, from ${listed(takenParts.map(key => `section ${parts.findIndex(part => part.key === key) + 1}`))}`;
+    const boxCount = counted === null ? '' : (() => {
+        const containing = parts.find(part => counted.every(key => part.units.includes(key)));
+        const noun = containing?.copies !== undefined ? (counted.length === 1 ? 'copy' : 'copies')
+            : parts.some(part => part.copies !== undefined && counted.some(key => part.units.includes(key))) ? null
+            : (counted.length === 1 ? 'group' : 'groups');
+        return noun === null ? '' : ` (${counted.length} ${noun})`;
+    })();
     const toggle = (key: number) => onSelect(taken.includes(key) ? taken.filter(unit => unit !== key) : [...taken, key].sort((a, b) => a - b));
     const clearable = taken.length > 0;
     return <Box data-part-picker="" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         <Typography variant="subtitle2">Section to clock</Typography>
-        <Typography variant="caption" color="text.secondary">Pick a section here or on the layout. A box on the layout takes each group with a machine centre inside.</Typography>
+        <Typography variant="caption" color="text.secondary">Pick a section here or on the layout. A box takes each group or copy with a machine centre inside.</Typography>
         <RadioGroup aria-label="Section to clock" value={value} onChange={(_, next) => onSelect(next === WHOLE ? [] : parts.find(part => `part:${part.key}` === next)?.units ?? [])}>
             <FormControlLabel value={WHOLE} control={<Radio size="small" />} label={`The whole paste (${machinesText(total)})`} />
             {parts.map((part, index) => <FormControlLabel key={part.key} value={`part:${part.key}`} control={<Radio size="small" />}
@@ -162,14 +173,14 @@ export function PartPicker({ pasted, answers, onAnswer, onSelect, counted = null
         </Box>
         {/* the line always takes its room, so that the count appearing while a box is drawn moves nothing under the pointer */}
         <Typography variant="body2" aria-live="polite" data-box-count="" sx={{ minHeight: '1.5em' }}>
-            {counted !== null && counted.length > 0 && `The selection takes ${machineCount(counted)} of ${total} machines (${counted.length} ${counted.length === 1 ? 'group' : 'groups'})`}
+            {counted !== null && counted.length > 0 && `The selection takes ${machineCount(counted)} of ${total} machines${boxCount}`}
         </Typography>
-        <Typography variant="caption" color="text.secondary">Inserters join machines in a group. Belts separate groups.</Typography>
+        <Typography variant="caption" color="text.secondary">Inserters join machines in a group. A belt does not join groups.</Typography>
         {parts.map((part, index) => <Box key={part.key} component="details">
-            <Typography component="summary" variant="body2" sx={{ cursor: 'pointer' }}>Groups in section {index + 1}</Typography>
+            <Typography component="summary" variant="body2" sx={{ cursor: 'pointer' }}>{part.copies === undefined ? 'Groups' : 'Copies'} in section {index + 1}</Typography>
             {unitsOf(part).map((unit, ordinal) => <Box key={unit.key} data-unit-key={unit.key}>
                 <FormControlLabel control={<Checkbox size="small" checked={taken.includes(unit.key)} onChange={() => toggle(unit.key)} />}
-                    label={`Group ${ordinal + 1}: ${machineNames(machineIds(unit))}`} />
+                    label={part.copies === undefined ? `Group ${ordinal + 1}: ${machineNames(machineIds(unit))}` : `Copy ${ordinal + 1} of ${part.copies}`} />
             </Box>)}
         </Box>)}
         {productScope === undefined && selection !== null && <CutLanes lanes={selection.lanes} questions={pasted.questions} answers={answers} onAnswer={onAnswer} />}

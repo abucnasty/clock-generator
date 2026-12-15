@@ -25,7 +25,7 @@ export function PlanAs({ config, checked, structure, setpointPrompt, selected, o
             <AlertTitle>Plan as: whole build only</AlertTitle>
             <Typography variant="body2">{checked.reason.message}</Typography>
             <Typography variant="body2" sx={{ mt: 0.75 }}>
-                {named || belts ? `The ${belts ? 'belts' : 'units'} it names are outlined on the layout below. ` : ''}The build comes in as one build.
+                {named || belts ? `The ${belts ? 'belts' : 'groups'} it names are outlined on the layout below. ` : ''}The build comes in as one build.
             </Typography>
         </Alert>;
     }
@@ -51,14 +51,14 @@ export function PlanAs({ config, checked, structure, setpointPrompt, selected, o
                     const copies = plan?.copies ?? fraction(before.copies).multiply(split).toDecimal();
                     const machines = plan?.candidate.machines.length ?? before.machines / split;
                     return <FormControlLabel key={split} value={split} control={<Radio size="small" />} disabled={!plan}
-                        label={`${units} ${units === 1 ? 'unit' : 'units'} × ${copies} copies: ${machines} machines`} />;
+                        label={`${units} ${units === 1 ? 'group' : 'groups'} × ${copies} copies: ${machines} machines`} />;
                 })}
             </RadioGroup>
         </FormControl>
         {available.length > 0 && <Typography variant="body2" sx={{ mt: 1 }} data-plan-counts>
             Copies {before.copies} → {after.copies}. Machines {before.machines} → {after.machines}. Inserters {before.inserters} → {after.inserters}. Belts {before.belts} → {after.belts}. Chests {before.chests} → {after.chests}.{before.drills > 0 && ` Drills ${before.drills} → ${after.drills}.`}
         </Typography>}
-        {available.length > 0 && <Typography variant="caption" color="text.secondary">Nothing changes until Import. Each unit is framed on the layout; the clock is made for the kept units (gold frame), and the faded units repeat them.</Typography>}
+        {available.length > 0 && <Typography variant="caption" color="text.secondary">The layout frames each group. Gold frames show the groups used to make the clock. Faded frames show where they repeat.</Typography>}
         {structure && setpointPrompt && <Typography variant="body2" sx={{ mt: 1 }}>{setpointPrompt}</Typography>}
         {structure && checked?.kind === 'unavailable' && <Typography variant="body2" sx={{ mt: 1 }}>{checked.reason.message}</Typography>}
         {checked?.kind === 'available' && checked.splits.filter(split => split.kind === 'unavailable').map(split => <Typography key={split.split} variant="body2" sx={{ mt: 1 }}>

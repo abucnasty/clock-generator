@@ -83,9 +83,37 @@ describe('the part picker', () => {
         });
         const picker = within(container);
         expect(picker.getByText('Groups in section 1')).toBeDefined();
-        expect(picker.getByText('Inserters join machines in a group. Belts separate groups.')).toBeDefined();
+        expect(picker.getByText('Inserters join machines in a group. A belt does not join groups.')).toBeDefined();
         await user.click(picker.getByRole('checkbox', { name: 'Group 1: Machines 1–2, 4' }));
         expect(onSelect).toHaveBeenLastCalledWith([10]);
+    });
+
+    it('shows the number of identical copies and selects them by their original keys', async () => {
+        const pasted = workerAnswerOfEntities([
+            { entity_number: 10, name: 'assembling-machine-2', position: { x: 1.5, y: 1.5 }, recipe: 'iron-gear-wheel' },
+            { entity_number: 20, name: 'assembling-machine-2', position: { x: 6.5, y: 1.5 }, recipe: 'iron-gear-wheel' },
+            { entity_number: 30, name: 'assembling-machine-2', position: { x: 11.5, y: 1.5 }, recipe: 'copper-cable' },
+        ]);
+        const { container, user, onSelect } = draw(pasted);
+        const picker = within(container);
+        expect(picker.getByRole('radio', { name: /Section 1: 2 copies, 2 machines/ })).toBeDefined();
+        expect(picker.getByText('Copies in section 1')).toBeDefined();
+        await user.click(picker.getByRole('checkbox', { name: 'Copy 2 of 2' }));
+        expect(onSelect).toHaveBeenLastCalledWith([20]);
+    });
+
+    it('labels a group with no machine number without using blueprint entity numbers', () => {
+        const pasted = workerAnswerOfEntities([
+            { entity_number: 10, name: 'assembling-machine-2', position: { x: 1.5, y: 1.5 }, recipe: 'iron-gear-wheel' },
+            { entity_number: 20, name: 'assembling-machine-2', position: { x: 6.5, y: 1.5 } },
+            { entity_number: 30, name: 'assembling-machine-2', position: { x: 11.5, y: 1.5 }, recipe: 'copper-cable' },
+        ]);
+        const { container } = draw({
+            ...pasted,
+            parts: [{ key: 10, units: [10, 20] }, { key: 30, units: [30] }],
+            units: [...pasted.units, { key: 20, part: 10, machines: [20], drills: [], chests: [], inserters: [] }],
+        });
+        expect(within(container).getByRole('checkbox', { name: 'Group 2: No clocked machines' })).toBeDefined();
     });
 
     it('shows the lanes where the selection is cut: a taken lane with a supply field that defaults to its capacity, until a value is typed', async () => {

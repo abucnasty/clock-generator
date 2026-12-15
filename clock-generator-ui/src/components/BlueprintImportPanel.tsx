@@ -205,6 +205,7 @@ interface BlueprintSetpointRowProps {
     fluid?: boolean;
     /** A selected complete split always imports its setpoint. Editing a value first restores Whole build. */
     locked?: boolean;
+    copiesLocked?: boolean;
     fixedItem?: boolean;
     onToggle: () => void;
     /** The ids of the lines under the row that say where the setpoint comes from */
@@ -212,7 +213,7 @@ interface BlueprintSetpointRowProps {
 }
 
 /** The one setpoint row of the confirm dialog of a pasted blueprint: its checkbox and the item, rate and copies it would write, which can be typed over */
-export function BlueprintSetpointRow({ setpoint, onSetpointChange, itemNames, checked, fluid = false, locked = false, fixedItem = false, onToggle, describedBy }: BlueprintSetpointRowProps) {
+export function BlueprintSetpointRow({ setpoint, onSetpointChange, itemNames, checked, fluid = false, locked = false, copiesLocked = false, fixedItem = false, onToggle, describedBy }: BlueprintSetpointRowProps) {
     return <Box role="group" aria-label="Setpoint" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
         <FormControlLabel control={<Checkbox checked={checked && setpoint.item !== ''} onChange={onToggle} disabled={setpoint.item === '' || locked}
             slotProps={{ input: { 'aria-describedby': describedBy } }} />} label="Setpoint" sx={{ mr: 0 }} />
@@ -221,7 +222,7 @@ export function BlueprintSetpointRow({ setpoint, onSetpointChange, itemNames, ch
         <NumberField label={fluid ? 'Fluid per Second' : 'Items per second'} size="small" min={0} sx={{ width: 120 }}
             value={typeof setpoint.items_per_second === 'number' ? setpoint.items_per_second : setpoint.items_per_second.numerator / setpoint.items_per_second.denominator}
             onValueCommitted={(value: number | null) => { if (value !== null && value > 0) onSetpointChange({ ...setpoint, items_per_second: value }); }} />
-        <NumberField label="Copies" size="small" min={1} step={1} sx={{ width: 96 }} value={setpoint.copies}
+        <NumberField label="Copies" size="small" min={1} step={1} sx={{ width: 96 }} value={setpoint.copies} disabled={copiesLocked}
             onValueCommitted={(value: number | null) => { if (value !== null && Number.isInteger(value) && value >= 1) onSetpointChange({ ...setpoint, copies: value }); }} />
     </Box>;
 }
