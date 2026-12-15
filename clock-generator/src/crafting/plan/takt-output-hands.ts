@@ -74,8 +74,9 @@ function allowancesOf(plan: UnclockedRun): (OutputArm & Allowance)[] {
 }
 
 /** Record the hand at tick zero without the timetable's fill alignment. Stock starts after the first executed tick. */
-function handRecordingOptions(ticks: number) {
+function handRecordingOptions(ticks: number, { keepOutputLines = false } = {}) {
     return { machine_stock: true, stock_detail: "loop-windows" as const, factorio_states: false,
+        ...(!keepOutputLines && { without_output_lines: true as const }),
         timeline_recording: { window_cycle_ticks: ticks, max_ticks: 0 } };
 }
 
@@ -305,8 +306,10 @@ export function checkTaktReplayHands(plan: UnclockedRun, windows: Map<string, Op
     inserter_clocks?: ReadonlyMap<string, InserterClock>, options: Parameters<typeof runClockOnBuild>[4] = {}): number {
     const span = plannedSpanOf(plan, "replay", 0);
     const ticks = span.period;
+    // The as-built clock can retain a hand replay and use its output-line evidence in the alternative.
     const replayOptions: Parameters<typeof runClockOnBuild>[4] = {
-        ...(usesEqualOutputShares(plan.run.output_cycle_plan) && { equal_output_shares: true }), ...options, ...handRecordingOptions(ticks),
+        ...(usesEqualOutputShares(plan.run.output_cycle_plan) && { equal_output_shares: true }), ...options,
+        ...handRecordingOptions(ticks, { keepOutputLines: true }),
     };
     const purpose = options.main_clock_shift === undefined ? "first_span" : "start_phase";
     const replay = withTickPurpose(purpose, () => runClockOnBuild(plan.config, windows, ticks, plan.logger,

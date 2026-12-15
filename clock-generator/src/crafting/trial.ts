@@ -585,7 +585,8 @@ function longRunInputsOf(config: Config, windows: Map<string, OpenRange[]>, wind
     const optionsOf = (simulate_window_cycles: number, observation_ticks?: number, detect_repeat = observation_ticks === undefined): RunOptions =>
         ({ ...clock_options, simulate_window_cycles, machine_stock: true, factorio_states: false,
             detect_repeat, ...(observation_ticks !== undefined && { observation_ticks }),
-            stock_detail, record_histories: false, ...(record_timetable && { record_timetable: true }) });
+            stock_detail, record_histories: false, without_output_lines: true,
+            ...(record_timetable && { record_timetable: true }) });
     return { built, repeat, orbit, optionsOf,
         first: optionsOf(orbit === undefined ? window_cycles : orbit.end / window_cycle_ticks, orbit?.end, orbit?.seek_repeat) };
 }
@@ -913,6 +914,7 @@ export function disturbanceTrialOf(
     const runOf = (loss: DisturbanceTrialOptions["loss"], skipped?: readonly SkippedTrial[]): LossOutcome => runClockOnBuild(check_config, windows, window_cycle_ticks, logger, {
         ...swings,
         factorio_states: false,
+        without_output_lines: true,
         disturbance_trial: { loss_limit_ticks: loss_limit?.ticks, ...options, ...options_for?.(loss), loss, window_cycle_ticks, expected_output_items,
             ...(skipped !== undefined && { skipped_trials: skipped }) },
     }).disturbance_trial!;
@@ -1611,7 +1613,8 @@ function afterTheLongRun(
             const options = { ...swings, factorio_states: false, main_clock_shift: offset };
             if (sampled_start_owner === undefined || prove_phases || !Number.isInteger(window_cycle_ticks)
                 || !Reflect.ownKeys(options).every(key => key === "fractional_swings" || key === "factorio_states" || key === "main_clock_shift")) {
-                return withMembersUnread(() => firstClockSpan(config, decider_windows, window_cycle_ticks, logger, options)).stability_check;
+                return withMembersUnread(() => firstClockSpan(config, decider_windows, window_cycle_ticks, logger,
+                    { ...options, without_output_lines: true })).stability_check;
             }
             return withMembersUnread(() => measureSampledStart(...clockBuildInputs(config, decider_windows, window_cycle_ticks, logger, options),
                 { owner: sampled_start_owner, save: !strict, enable_windows: decider_windows, offset }));
@@ -1741,7 +1744,8 @@ function heldUnderOtherTakerOrders(
     for (const order of orders) {
         check.taker_orders_checked++;
         // only its stability check is read (below): made with no final history and no transitions where the run backend can leave them out
-        const run = underOrder(() => withMembersUnread(() => firstClockSpan(config, decider_windows, window_cycle_ticks, logger, { ...swings, factorio_states: false, competing_takers_order: order })));
+        const run = underOrder(() => withMembersUnread(() => firstClockSpan(config, decider_windows, window_cycle_ticks, logger,
+            { ...swings, factorio_states: false, competing_takers_order: order, without_output_lines: true })));
         let failed: { actual_output_items: number; full_output_chests?: FullOutputChest[]; export_shortfalls?: ExportShortfall[];
             repeat_window_cycles?: number; repeat_output_items?: number } | null = run.stability_check.holds ? null : run.stability_check;
         let amount: ReturnType<typeof measuredAmountOf> | null = null;
@@ -1793,7 +1797,7 @@ function takerOrderSeamInputs(
 ): [Config, RunOptions, boolean][] {
     const inputs: [Config, RunOptions, boolean][] = [];
     for (const order of orders) {
-        const span: ClockTrialOptions = { ...swings, factorio_states: false, competing_takers_order: order };
+        const span: ClockTrialOptions = { ...swings, factorio_states: false, competing_takers_order: order, without_output_lines: true };
         const repeat = wholeCounterOf(window_cycle_ticks, span.exact_window_cycle);
         // the span is made inside `withMembersUnread` (the loop above): so is its request
         inputs.push([...clockSeamInputs(config, decider_windows, window_cycle_ticks, logger, repeat === null ? span

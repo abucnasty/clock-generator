@@ -123,7 +123,8 @@ export function orbitJudgingOn(): boolean {
  */
 export function requestOf(config: Config, options: RunOptions, members?: Record<string, boolean>): { text: string; config_text: string; options_text: string; live: string[] } {
     // the raw transfer records and the transitions left out are members asked for or not (`membersAsked`), not options of the run
-    const { logger: _logger, raw_transfers: _raw_transfers, without_transitions: _without_transitions, ...entered } = options;
+    const { logger: _logger, raw_transfers: _raw_transfers, without_transitions: _without_transitions,
+        without_output_lines: _without_output_lines, ...entered } = options;
     const config_made = encodeCorpus(configForSimulator(config));
     const output_swings = options.cold_start || options.fractional_swings === true ? undefined : activeOutputSwingPass(config);
     const options_made = encodeCorpus(output_swings === undefined ? entered : { ...entered,

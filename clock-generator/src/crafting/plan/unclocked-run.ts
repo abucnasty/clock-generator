@@ -670,6 +670,8 @@ export interface RunOptions {
      * room step's recordings); its `state_transition_history` is not to be read. It changes no run
      */
     without_transitions?: true;
+    /** Omit the output-line hand trace for a run whose caller does not read it. */
+    without_output_lines?: true;
     /**
      * Whether the run records the transfers of its inserters and the transitions of its states (default true). A run
      * whose caller reads only what the machines and inserters held (`machine_stock`) and its stability check's chests

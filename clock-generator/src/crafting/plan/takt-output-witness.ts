@@ -265,7 +265,7 @@ export function outputWitnessClock(plan: UnclockedRun, options: GenerateClockOpt
         return witnessRefusal("The build exports an item outside the verified output routes.");
     }
     const swings = fractionalSwingsOf(own.run.output_cycle_plan);
-    const recording = { ...swings, machine_stock: true, factorio_states: false,
+    const recording = { ...swings, machine_stock: true, factorio_states: false, without_output_lines: true,
         timeline_recording: { window_cycle_ticks: period, max_ticks: 0 } } as const;
     const audit = (stage: "planning" | "replay", replay: TrialRun, driven: Map<string, OpenRange[]>, firstCycle: number, cycles: number, shift = 0) => {
         if (replay.machine_stock === undefined || replay.clock_tick_at_start === undefined) {
@@ -729,9 +729,9 @@ function compileSupplyWindows(witness: Witness, supply: SupplyInputs, outputWind
     const { master, outputMasks, drafts, terminalInputs, drainedCycles, drainedStock, referenceWakes, candidates } = supply;
     const ends = inserterEnds(config);
     const swings = fractionalSwingsOf(run.output_cycle_plan);
-    // Long checks read stock without requesting transfer or timetable histories.
+    // Gate checks use stock to assess the clock and request a timetable only when needed.
     const gateRecord = { ...swings, machine_stock: true, factorio_states: false,
-        without_transitions: true, record_histories: false } as const;
+        without_transitions: true, record_histories: false, without_output_lines: true } as const;
     const clockRecord = { ...gateRecord, record_timetable: true, timetable_span_only: true, align_fill: true,
         timeline_recording: { window_cycle_ticks: period, max_ticks: 0 } } as const;
     const { settledBins, marginBins, drainedSettledBins } = witnessHorizons(period);

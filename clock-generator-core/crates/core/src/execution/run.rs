@@ -515,7 +515,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     // the config the install of the output section reads: a run of the copies reads the copies record's where given
     let lines_config = copies.map_or(input.config, |c| c.install_config(input.config));
     // the member for a config that states `output_lines`; for one of the hand section, or of neither, where asked
-    let lines_asked = lines_config.output_lines.is_some() || input.members.output_lines;
+    let lines_asked = input.members.output_lines.unwrap_or_else(|| lines_config.output_lines.is_some());
     // the cold build with its counters (recordedBuildOf), on its controls (`withEnableControls`); for a planning run the
     // prepared planned build
     let span_timetable = (!planning || check_fluid) && o.record_timetable == Some(true) && o.timetable_span_only == Some(true);
@@ -550,6 +550,9 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
                 if let Some(request) = &c.trace { record.trace = Some(crate::copies_trace::Trace::new(request, &world, &labels)?); }
                 world.copies_record = Some(Box::new(if input.members.copies { record } else { record.made_only() }));
             }
+        }
+        if !lines_asked {
+            if let Some(belt) = world.belts.output_belt.as_mut() { belt.hands.evidence = None; }
         }
         // `runAlone`'s recorders (`recordInserters`, on_context), where asked: before the fill, as the copies record
         if o.record_timetable == Some(true) && !span_timetable {
@@ -685,6 +688,9 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         // install site: the planned run of one copy
         if copies.is_none() && o.output_belt == Some(true) {
             lines_statuses = crate::output_belt_config::install_one_copy(&mut world, &mut labels, input.config)?.statuses.filter(|_| lines_asked);
+            if !lines_asked {
+                if let Some(belt) = world.belts.output_belt.as_mut() { belt.hands.evidence = None; }
+            }
         }
         // useControls on a live list, in the context's order: the swap, then `controlSwapped` alarms the member
         let configured = build.configured_controls(exact_period.filter(|_| o.exact_window_cycle.is_some()), plan)?;
@@ -1360,7 +1366,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     // last tick (`copiesViewOf`), in the record's ticks (the world's); a run of one copy up to its span's, from its relative
     // start; every event after the window's end is left out, so no extra span or loss trial reaches it
     // a config of neither section: its marked drops' status `legacy` (the preflight's), where the member is asked
-    if lines_statuses.is_none() && input.members.output_lines && lines_config.output_belt.is_none() && lines_config.output_lines.is_none() {
+    if lines_statuses.is_none() && lines_asked && lines_config.output_belt.is_none() && lines_config.output_lines.is_none() {
         lines_statuses = Some(crate::output_belt_config::preflight(lines_config)?);
     }
     let lines_member = lines_statuses.as_ref().map(|statuses| {
