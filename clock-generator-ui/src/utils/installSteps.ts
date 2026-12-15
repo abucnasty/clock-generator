@@ -1,3 +1,4 @@
+import { entityLabel, entityListLabel } from './entityLabel';
 /**
  * The steps that put a generated clock into the game, as the page shows them. Every word is a named constant here, so
  * that a change of wording is one edit; each claim is from the code that builds the blueprint (2.5 spec, its checkpoint
@@ -191,9 +192,6 @@ export function itemsInWiringLine(line: string | undefined): string[] {
         part.kind === 'icon' && part.icon === 'item' ? [wiringItemKey(part)] : []))];
 }
 
-/** "Inserters 1, 5" or "Drill 2", as the engine's description header names a combinator's entities */
-const namesText = (kind: 'Inserter' | 'Drill', ids: number[]) => `${kind}${ids.length > 1 ? 's' : ''} ${ids.join(', ')}`;
-
 /**
  * The wiring list: one row per combinator, inserters first and then drills, each ordered by its first number, with
  * what each inserter or drill moves and between which ends (`movesOf`, keyed "inserter:3"; empty when unknown), and the
@@ -203,22 +201,22 @@ export function wiringList(
     facts: Pick<InstallInput, 'wiring' | 'drills' | 'lines' | 'letters'>,
     movesOf: (id: string) => WiringMoves,
 ): WiringRow[] {
-    const rows = (kind: 'Inserter' | 'Drill', groups: number[][]): WiringRow[] => groups
+    const rows = (kind: WiringRow['kind'], groups: number[][]): WiringRow[] => groups
         .map(ids => [...ids].sort((a, b) => a - b))
         .filter(ids => ids.length > 0)
         .sort((a, b) => a[0] - b[0])
         .map(ids => {
-            const key = wiringRowKey(kind === 'Inserter' ? 'inserter' : 'drill', ids);
+            const key = wiringRowKey(kind, ids);
             const line = facts.lines?.[key], letter = facts.letters?.[key];
             return {
-                combinator: namesText(kind, ids),
-                kind: kind === 'Inserter' ? 'inserter' : 'drill',
+                combinator: entityListLabel(kind, ids, ids => ids.join(', ')),
+                kind,
                 ids,
                 ...(line !== undefined ? { line } : {}),
                 ...(letter !== undefined ? { letter } : {}),
-                entries: ids.map(id => ({ label: `${kind} ${id}`, ...movesOf(`${kind.toLowerCase()}:${id}`) })),
+                entries: ids.map(id => ({ label: entityLabel(kind, id), ...movesOf(`${kind}:${id}`) })),
             };
         });
-    return [...rows('Inserter', facts.wiring), ...rows('Drill', facts.drills)];
+    return [...rows('inserter', facts.wiring), ...rows('drill', facts.drills)];
 }
 

@@ -133,12 +133,12 @@ it('shows a named refusal even with gcd one, as its own sentence', () => {
     expect(screen.getByText(/The groups it names are outlined/)).toBeDefined();
 });
 
-it('keeps the existing Sidecar simplification refusal wording', async () => {
+it('keeps internal capitals in the Sidecar simplification refusal', async () => {
     ask.mockResolvedValue({ kind: 'unavailable', stage: 'proof', repeatedGroups: 4,
-        reason: { code: 'unsupported-boundary', message: 'Export belts have fixed external demand and cannot be converted automatically.' } });
+        reason: { code: 'copies-not-representable', message: 'The multiplied Copies value cannot be represented exactly.' } });
     render(<ImportSimplification config={source} onSimplify={() => {}} onRestore={() => {}} onRepeated={() => {}} />);
     expect(await screen.findByText('Imported as one build')).toBeDefined();
-    expect(screen.getByText(/This blueprint holds 4 identical copies of a build/)).toBeDefined();
+    expect(screen.getByText(/because the multiplied Copies value cannot be represented exactly/)).toBeDefined();
     expect(screen.queryByText(/Plan as/)).toBeNull();
 });
 

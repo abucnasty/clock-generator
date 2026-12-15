@@ -1,3 +1,4 @@
+import { entityLabel } from '../../utils/entityLabel';
 /** Timing rows from programmed enable windows and the selected simulation recording. */
 import type { Config, TimelineRecording } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '../../worker/types';
@@ -114,7 +115,7 @@ function baseRows(config: Config | null | undefined, clock: ClockAlternativeView
         if (kind === 'drill') {
             const drill = config?.drills?.configs?.find(it => it.id === number);
             rows.push({
-                ...shared, label: `Drill ${number}`,
+                ...shared, label: entityLabel('drill', number),
                 items: itemsOf(id, drill ? [drill.mined_item_name] : []),
                 source: drillEnd(number),
                 sink: endOf(config, drill?.target ?? idOf(entity?.sink?.entity_id)),
@@ -126,7 +127,7 @@ function baseRows(config: Config | null | undefined, clock: ClockAlternativeView
         const fallback = inserter?.filter_mode === 'blacklist' ? transferred.get(id) ?? []
             : inserter?.filters?.length ? inserter.filters : chest && config ? chestConfigItems(chest, config) : [];
         rows.push({
-            ...shared, label: `Inserter ${number}`,
+            ...shared, label: entityLabel('inserter', number),
             items: itemsOf(id, fallback),
             source: endOf(config, inserter?.source ?? idOf(entity?.source?.entity_id)),
             sink: endOf(config, inserter?.sink ?? idOf(entity?.sink?.entity_id)),
@@ -236,7 +237,7 @@ export function rowsOf(view: TimingView, config: Config | null | undefined, cloc
     // the machines the inserters feed and empty: their recorded states, next to their inserters
     const machines = (recording?.entities ?? []).filter(entity => entity.type === 'machine').map((entity): TimingRow => {
         const number = Number(entity.id.split(':')[1]);
-        return activityRow({ id: entity.id, kind: 'machine', number, label: `Machine ${number}`, items: [], recipe: entity.recipe,
+        return activityRow({ id: entity.id, kind: 'machine', number, label: entityLabel('machine', number), items: [], recipe: entity.recipe,
             bars: [], repeats: false, windowsKey: 'machine', windowCount: 0, swingCount: 0 }, recording, W);
     });
     return [...rows, ...machines.sort((a, b) => a.number - b.number)];

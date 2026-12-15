@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exampleSummary, exampleTitle, readExampleManifest, type ExampleBuild } from './exampleBuilds';
+import { exampleSummary, readExampleManifest, type ExampleBuild } from './exampleBuilds';
 
 const logistic: ExampleBuild = { id: 'logistic-science', file: 'logistic-science.json', recipe: 'logistic-science-pack',
     items_per_second: 240, copies: 11, machines: 1, inserters: 2, belts: 2, chests: 0 };
@@ -38,24 +38,12 @@ describe('readExampleManifest', () => {
     });
 });
 
-describe('exampleTitle', () => {
-    it('preserves exact fractional example setpoints', () => {
-        const cases = [
-            { why: "the game's name of the recipe", name: (id: string) => (id === 'logistic-science-pack' ? 'Logistic science pack (named)' : id), title: 'Logistic science pack (named)' },
-            { why: 'the recipe in sentence case if unnamed', name: (id: string) => id, title: 'Logistic science pack' },
-        ];
-        for (const { name, title } of cases) {
-            expect(exampleTitle(logistic, name)).toBe(title);
-        }
-    });
-});
-
 describe('exampleSummary', () => {
     it('summarizes rates, copy counts and inventories', () => {
         const cases = [
             { why: '11 copies, 1 machine and 2 inserters', example: logistic, summary: '240/s · 11 copies · 1 machine, 2 inserters' },
             { why: 'a rate that is an exact fraction', example: { ...logistic, items_per_second: { numerator: 480, denominator: 11 }, copies: 1 },
-                summary: '480/11/s · 1 copy · 1 machine, 2 inserters' },
+                summary: '480/11 items/s · 1 copy · 1 machine, 2 inserters' },
             { why: '1 copy, 4 machines and 1 inserter', example: { ...logistic, items_per_second: 22.5, copies: 1, machines: 4, inserters: 1 },
                 summary: '22.5/s · 1 copy · 4 machines, 1 inserter' },
         ];
@@ -63,4 +51,13 @@ describe('exampleSummary', () => {
             expect(exampleSummary(example)).toBe(summary);
         }
     });
+});
+
+it('shows a fractional fluid rate with its fluid unit', () => {
+    expect(exampleSummary({ ...logistic, recipe: 'steam', items_per_second: { numerator: 125, denominator: 3 } }))
+        .toBe('125/3 fluid/s · 11 copies · 1 machine, 2 inserters');
+});
+
+it('localizes copies without rounding away the number of copies', () => {
+    expect(exampleSummary({ ...logistic, copies: 2.0625 }, 'de-DE')).toContain('2,0625 copies');
 });

@@ -1,19 +1,7 @@
-import { entityLabel } from './entityLabel';
-
-/** Consecutive runs, including those inside a split list: "2, 5–7". */
-export function idList(ids: number[]): string {
-    const sorted = [...new Set(ids)].sort((a, b) => a - b);
-    const parts: string[] = [];
-    for (let i = 0; i < sorted.length; i++) {
-        const first = sorted[i];
-        while (i + 1 < sorted.length && sorted[i + 1] === sorted[i] + 1) i++;
-        parts.push(first === sorted[i] ? `${first}` : `${first}–${sorted[i]}`);
-    }
-    return parts.join(', ');
-}
+import { entityListLabel } from './entityLabel';
 
 export function selectionLabel(ids: number[]): string {
-    return ids.length === 1 ? entityLabel('inserter', ids[0]) : `Inserters ${idList(ids)}`;
+    return entityListLabel('inserter', ids);
 }
 
 export function pruneSelection(selected: ReadonlySet<string>, uuids: string[]): ReadonlySet<string> {

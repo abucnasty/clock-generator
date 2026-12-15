@@ -63,7 +63,7 @@ describe('copyBlueprintLabelOf', () => {
 describe('sentence numbers in warning and Copy text', () => {
     it('formats below-target rates on the Copy action', () => {
         const cases: [number, string][] = [
-            [12.5, '12.5'], [1 / 3, '0.33'], [0.004, '0'],
+            [12.5, '12.5'], [1 / 3, '0.33'], [0.004, '0.004'],
         ];
         for (const [rate, text] of cases) {
             const result = clock(rate, -1, false);
@@ -98,8 +98,8 @@ describe('sentence numbers in warning and Copy text', () => {
 
     it('formats off-target rates and their offsets', () => {
         const cases: [number, number, string, string][] = [
-            [12.5, -0.5, '12.5', '13'], [0.004, -1, '0', '1'],
-            [-12.5, -0.5, '-12.5', '-12'], [1.005, -1, '1', '2'],
+            [12.5, -0.5, '12.5', '13'], [0.004, -1, '0.004', '1'],
+            [-12.5, -0.5, '-12.5', '-12'], [1.005, -1, '1.01', '2.01'],
         ];
         for (const [rate, off, shown, target] of cases) {
             expect(rateWarningOf(clock(rate, off, false))).toBe(`This clock’s output rate differs from the setpoint: it runs at ${shown}/s; requested ${target}/s in the simulator.`);

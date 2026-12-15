@@ -106,8 +106,8 @@ const GLOSSARY: readonly GlossaryEntry[] = [
     {
         id: 'crafting-cycle',
         term: 'output cycle',
-        definition: 'The time in which each output inserter makes its set number of swings at your setpoint. A window cycle is '
-            + 'a whole number of output cycles.',
+        definition: 'Each output machine’s output inserters share a set number of swings in this time. '
+            + 'A window cycle is a whole number of output cycles.',
         insteadOf: 'crafting cycle, cycle',
     },
     {

@@ -1,9 +1,10 @@
-import { canonicalRate, configFormatProblem, modeledFluidProducts, rateText, withConfigFormat } from 'clock-generator/light';
+import { Check, Download, Upload, ContentPaste, MoreVert, RestartAlt, Science, MenuBook, Link, DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined, Tune } from '@mui/icons-material';
+import { Box, Button, Alert, Tooltip, FormControlLabel, Checkbox, Typography, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Divider, TextField, useMediaQuery, useTheme } from '@mui/material';
+import { copiesText, formatRateText } from '../utils/numberText';
+import { canonicalRate, configFormatProblem, modeledFluidProducts, withConfigFormat } from 'clock-generator/light';
 import { FLUIDS } from '../utils/fluids';
 import { refOfKey } from '../utils/itemBridge';
 import { ratePrecisionProblem } from '../utils/ratePrecision';
-import { Check, Download, Upload, ContentPaste, MoreVert, RestartAlt, Science, MenuBook, Link, DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined, Tune } from '@mui/icons-material';
-import { Box, Button, Alert, Tooltip, FormControlLabel, Checkbox, Typography, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Divider, TextField, useMediaQuery, useTheme } from '@mui/material';
 import { useRef, useState, useCallback, useEffect, useImperativeHandle, type ReactNode, type Ref } from 'react';
 import type { Config, ImportNote, PasteRefusal, RepeatedUnitConversionPlan, RepeatedUnitSource, SuggestedTarget } from 'clock-generator/browser';
 import { Option } from 'clock-generator/light';
@@ -1340,7 +1341,7 @@ export function ConfigImportExport({
                                 {pendingImport.fill && <>
                                     <Typography id={TARGET_CAPTION_ID} variant="body2" color="text.secondary" sx={{ ml: 4 }}>
                                         {fluidSelected ? (modeledFluid ? MODELED_FLUID_SETPOINT_CAPTION : FLUID_SETPOINT_CAPTION) : candidate
-                                            ? `The chosen split imports ${candidate.setpoint.copies} copies at the same total output: ${rateText(candidate.setpoint.items_per_second)}/s ${nameInSentence(itemLabel(candidate.setpoint.item))}.`
+                                            ? `Imports ${copiesText(candidate.setpoint.copies)} at ${formatRateText(candidate.setpoint.items_per_second)} total.`
                                             : targetRowCaption(pendingImport.fill.source, pendingImport.fill.beltLimit, pendingImport.fill.buildLimit)}
                                         {currentTarget.item !== '' && ` ${candidate ? 'The chosen split replaces your current target.' : replacesTargetNote(currentTarget, recipeLabel)}`}
                                     </Typography>
@@ -1418,8 +1419,8 @@ export function ConfigImportExport({
                             <Box sx={{ mt: 1 }}>
                                 <InserterDetails inserters={selectedInserters} />
                                 {selectedInserters.flatMap((inserter, i) => inserter.sink.type === 'belt' && inserter.sink.drop
-                                    ? [<Typography key={`drop-${i}`} variant="body2">Inserter {inserter.id ?? i + 1}: imported drop on Belt {inserter.sink.id}, {inserter.sink.drop.lane === undefined ? 'either lane' : `lane ${inserter.sink.drop.lane}`}, position {inserter.sink.drop.position} (read-only).</Typography>] : [])}
-                                {selectedMachines.flatMap(machine => machine.fuel === undefined ? [] : [<Typography key={`fuel-${machine.id}`} variant="body2" title={nameWithId(itemLabel(machine.fuel), machine.fuel)}>Machine {machine.id}: imported fuel {nameInSentence(itemLabel(machine.fuel))} (read-only).</Typography>])}
+                                    ? [<Typography key={`drop-${i}`} variant="body2">{entityLabel('inserter', inserter.id ?? i + 1)}: imported drop on {entityLabel('belt', inserter.sink.id)}, {inserter.sink.drop.lane === undefined ? 'either lane' : `lane ${inserter.sink.drop.lane}`}, position {inserter.sink.drop.position} (read-only).</Typography>] : [])}
+                                {selectedMachines.flatMap(machine => machine.fuel === undefined ? [] : [<Typography key={`fuel-${machine.id}`} variant="body2" title={nameWithId(itemLabel(machine.fuel), machine.fuel)}>{entityLabel('machine', machine.id)}: imported fuel {nameInSentence(itemLabel(machine.fuel))} (read-only).</Typography>])}
                                 {currentForm.overrides && <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>Retained run overrides: {JSON.stringify(currentForm.overrides)}.</Typography>}
                             </Box>
                         </Disclosure>

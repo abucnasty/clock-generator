@@ -1,4 +1,6 @@
+import glossary from '../../../docs/maintainer/glossary.md?raw';
 import { describe, expect, it } from 'vitest';
+import { glossaryWithFocus } from './glossary';
 import { outputEnableWindowsText, outputSwingDetail, outputSwingSpanText, outputSwingText, shortSwingCount, swingCountText } from './swingCounts';
 
 type OutputCount = Parameters<typeof outputSwingText>[0];
@@ -91,4 +93,16 @@ describe('output enable windows', () => {
             clockWindows: { 'inserter:1': [0, 54, 108, 162].map(start => ({ start, end: start })) },
         })).toBe('2 enable windows per output inserter in each output cycle, one every 54 ticks');
     });
+});
+
+it('uses the same output cycle with a shorter display precision in the rail', () => {
+    const cycleTicks = 108.125;
+    expect(shortSwingCount(2, { kind: 'output cycle', ticks: cycleTicks }).span).toBe('per 108.125 ticks');
+    expect(outputSwingSpanText({ cycleTicks })).toBe(' / 108.13t');
+});
+
+it('defines the output cycle by the swing count shared by each output machine’s inserters', () => {
+    const [entry] = glossaryWithFocus(['crafting-cycle']).related;
+    expect(entry.definition).toContain('Each output machine’s output inserters share a set number of swings');
+    expect(glossary).toContain(`**Output cycle**:\n${entry.definition}`);
 });

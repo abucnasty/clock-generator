@@ -1,10 +1,36 @@
-import { entityLabel, machineNameOf, theName, type ChestType, type LabelKind, type MachineToName } from 'clock-generator/light';
+import { entityLabel, machineNameOf, theName, ChestType, type LabelKind, type MachineToName } from 'clock-generator/light';
 
 export { entityLabel, type LabelKind };
 
 /** A chest by what it is and its id, as the engine names it: "Car 1", "Cargo wagon 2", "Rocket silo 3", "Chest 4" */
-export function chestLabel(chest: { id: number; type?: ChestType }): string {
-    return entityLabel('chest', chest.id, chest.type);
+export function chestLabel(chest: { id: number; type?: string }): string {
+    const type = Object.values(ChestType).find(type => type === chest.type);
+    return entityLabel('chest', chest.id, type);
+}
+
+export function beltLaneLabel(belt: number, lane: number): string {
+    return `${entityLabel('belt', belt)}, lane ${lane}`;
+}
+
+/** Consecutive runs, including those inside a split list: "2, 5–7". */
+export function idList(ids: readonly number[]): string {
+    const sorted = [...new Set(ids)].sort((a, b) => a - b);
+    const parts: string[] = [];
+    for (let i = 0; i < sorted.length; i++) {
+        const first = sorted[i];
+        while (i + 1 < sorted.length && sorted[i + 1] === sorted[i] + 1) i++;
+        parts.push(first === sorted[i] ? `${first}` : `${first}–${sorted[i]}`);
+    }
+    return parts.join(', ');
+}
+
+export const PLURAL_LABELS: Record<LabelKind, string> = {
+    machine: 'Machines', inserter: 'Inserters', belt: 'Belts', chest: 'Chests', drill: 'Drills',
+};
+
+/** The entity label for one ID and a compact list for several. */
+export function entityListLabel(kind: LabelKind, ids: readonly number[], formatIds = idList): string {
+    return ids.length === 1 ? entityLabel(kind, ids[0]) : `${PLURAL_LABELS[kind]} ${formatIds(ids)}`;
 }
 
 /** `entityLabel`, with a chest named by its type when the build's chests have one of that id: "Car 1" */

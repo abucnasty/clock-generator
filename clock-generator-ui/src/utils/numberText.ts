@@ -14,11 +14,6 @@ export const TICK_DECIMALS = 3;
 /** Decimals a number field shows while it is not focused */
 export const FIELD_DECIMALS = 3;
 
-/** A rate in a sentence: fixed to two decimals, without trailing zeros or locale formatting. */
-export function sentenceFigure(rate: number): string {
-    return Number(rate.toFixed(2)).toString();
-}
-
 /** A share in a sentence: "2.32%", or "under 0.01%" below the unrounded threshold. */
 export function sentencePercent(share: number): string {
     return share * 100 < 0.005 ? 'under 0.01%' : `${Number((share * 100).toFixed(2))}%`;
@@ -81,6 +76,7 @@ interface NumberTextOptions {
     maxDecimals?: number;
     /** Defaults to the browser's, as the number fields use */
     locale?: Intl.LocalesArgument;
+    useGrouping?: boolean;
 }
 
 /**
@@ -95,11 +91,34 @@ export function formatNumberText(value: number, options: NumberTextOptions = {})
         return '0';
     }
     const maxDecimals = options.maxDecimals ?? RATE_DECIMALS;
+    const useGrouping = options.useGrouping ?? false;
     const tooSmall = Math.abs(value) < 0.5 * 10 ** -maxDecimals;
     const format: Intl.NumberFormatOptions = tooSmall
-        ? { maximumSignificantDigits: 2, useGrouping: false }
-        : { maximumFractionDigits: maxDecimals, minimumFractionDigits: 0, useGrouping: false };
+        ? { maximumSignificantDigits: 2, useGrouping }
+        : { maximumFractionDigits: maxDecimals, minimumFractionDigits: 0, useGrouping };
     return new Intl.NumberFormat(options.locale, format).format(value);
+}
+
+/** The value of a rate, with exact fractions intact. */
+export function formatRateValue(rate: SetpointRate, options: NumberTextOptions = {}): string {
+    return typeof rate === 'number' ? formatNumberText(rate, options) : rateText(rate);
+}
+
+/** A displayed rate with its product unit when known. */
+export function formatRateText(rate: SetpointRate, options: NumberTextOptions & { productKind?: 'fluid' } = {}): string {
+    const exact = typeof rate !== 'number';
+    const value = formatRateValue(rate, options);
+    const unit = options.productKind === 'fluid' ? ' fluid/s' : exact ? ' items/s' : '/s';
+    return value + unit;
+}
+
+/** Preserve the precision of supported copies, including fractions like 1/512. */
+export function formatCopies(copies: number, locale?: Intl.LocalesArgument): string {
+    return formatNumberText(copies, { maxDecimals: 9, locale });
+}
+
+export function copiesText(copies: number, locale?: Intl.LocalesArgument): string {
+    return `${formatCopies(copies, locale)} ${copies === 1 ? 'copy' : 'copies'}`;
 }
 
 /**
@@ -122,8 +141,8 @@ export function shownNumberText(args: {
 }
 
 /** The most a machine can make: "max 22.97/s" */
-export function maxRateLabel(rate: number, locale?: Intl.LocalesArgument, unit = '/s'): string {
-    return `max ${formatNumberText(rate, { locale })}${unit}`;
+export function maxRateLabel(rate: number, locale?: Intl.LocalesArgument, productKind?: 'fluid'): string {
+    return `max ${formatRateText(rate, { locale, productKind })}`;
 }
 
 /** Under Items per Second: the target is the total for every copy, and what one copy makes of it */
@@ -141,16 +160,16 @@ export function itemsPerSecondHelper(itemsPerSecond: SetpointRate, copies: numbe
     if (!shared) {
         return 'Total for the build';
     }
-    return `Total for all ${copies} copies (${formatNumberText(itemsPerSecond / copies, { locale })}/s each)`;
+    return `Total for all ${copiesText(copies, locale)} (${formatNumberText(itemsPerSecond / copies, { locale })}/s each)`;
 }
 
-/** A non-breaking space: a duration's seconds never wrap inside their brackets */
-const NBSP = ' ';
+export function secondsText(ticks: number, { locale, space = false }: { locale?: Intl.LocalesArgument; space?: boolean } = {}): string {
+    return `${formatNumberText(ticks / 60, { locale })}${space ? '\u00a0' : ''}s`;
+}
 
 /** A stretch of time as Results prints every one: "240 ticks (4 s)", "1.5 ticks (0.03 s)" */
 export function durationText(ticks: number, locale?: Intl.LocalesArgument): string {
-    const seconds = formatNumberText(ticks / 60, { locale });
-    return `${formatNumberText(ticks, { maxDecimals: TICK_DECIMALS, locale })} ticks (${seconds}${NBSP}s)`;
+    return `${formatNumberText(ticks, { maxDecimals: TICK_DECIMALS, locale })} ticks (${secondsText(ticks, { locale, space: true })})`;
 }
 
 /** The diagram machine node's last line: "5.224t craft · insertion limit ×15", the ticks at the precision Machine Facts uses */

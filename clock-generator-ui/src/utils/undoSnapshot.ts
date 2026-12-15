@@ -1,11 +1,11 @@
-import { canonicalRate } from 'clock-generator/light';
-import { idList, selectionLabel } from './bulkEdit';
-import { ChestType } from 'clock-generator/light';
+import { canonicalRate, ChestType } from 'clock-generator/light';
+import { selectionLabel } from './bulkEdit';
+import { itemTitle } from './buildLibrary';
 import * as edits from './configForm/edits';
 import { CHEST_TYPE_LABELS, type ConfigFormData, type EntityKind } from './configForm/formData';
-import { chestLabel, entityLabel, type LabelKind } from './entityLabel';
+import { chestLabel, entityLabel, entityListLabel, idList, nameInSentence, PLURAL_LABELS, type LabelKind } from './entityLabel';
 import type { MessageInput } from './messages';
-import { exampleTitle, type ExampleBuild } from './exampleBuilds';
+import type { ExampleBuild } from './exampleBuilds';
 
 // Every text of the Undo messages, so that the copy changes in one place. An Undo message has no timer: it stays until
 // the build is edited, another action offers Undo, or it is closed (decided 2026-10-14). The notice after it has one.
@@ -20,18 +20,17 @@ export const UNDO_KEY_HINT = { mac: 'Or press Cmd+Z to undo.', other: 'Or press 
 /** The same keys, for the Undo button's `aria-keyshortcuts` */
 const UNDO_KEY_SHORTCUTS = 'Control+Z Meta+Z';
 
-/** One of a kind, for `entityLabel`, and the kind's name for several ("Inserters 3–5 are now 2–4") */
-const KINDS: Record<EntityKind, { one: LabelKind; many: string }> = {
-    machines: { one: 'machine', many: 'Machines' },
-    inserters: { one: 'inserter', many: 'Inserters' },
-    belts: { one: 'belt', many: 'Belts' },
-    chests: { one: 'chest', many: 'Chests' },
-    drills: { one: 'drill', many: 'Drills' },
+const KINDS: Record<EntityKind, LabelKind> = {
+    machines: 'machine',
+    inserters: 'inserter',
+    belts: 'belt',
+    chests: 'chest',
+    drills: 'drill',
 };
 
 /** The name of one row of the form: "Machine 2", and a chest by what it is, "Car 1" */
 function rowLabel(kind: EntityKind, row: { id: number; type?: unknown }): string {
-    return kind === 'chests' ? chestLabel(row as { id: number; type?: ChestType }) : entityLabel(KINDS[kind].one, row.id);
+    return kind === 'chests' ? chestLabel(row as { id: number; type?: ChestType }) : entityLabel(KINDS[kind], row.id);
 }
 
 /**
@@ -123,14 +122,14 @@ export function describeConfigEdit(before: ConfigFormData, after: ConfigFormData
         if (edited) {
             return { message: `Updated ${rowLabel(kind, edited)}.`, key: `${kind}:${edited._uuid}` };
         }
-        return { message: `Updated ${KINDS[kind].many.toLowerCase()}.`, key: kind };
+        return { message: `Updated ${nameInSentence(PLURAL_LABELS[KINDS[kind]])}.`, key: kind };
     }
     return { message: 'Updated build settings.', key: 'build-settings' };
 }
 
 /** The Undo message after an example replaced the build: "Example loaded: Logistic science pack." */
 export function exampleUndoMessage(example: Pick<ExampleBuild, 'recipe'>, name: (id: string) => string): string {
-    return `Example loaded: ${exampleTitle(example, name)}.`;
+    return `Example loaded: ${itemTitle(example.recipe, name)}.`;
 }
 
 /** "3 machines", "1 machine" */
@@ -138,7 +137,7 @@ export const countOf = (n: number, one: string, many: string) => `${n} ${n === 1
 
 /** "Inserter 3", "Inserters 1–2", "Inserters 1, 3" */
 function named(kind: EntityKind, ids: number[]): string {
-    return ids.length === 1 ? entityLabel(KINDS[kind].one, ids[0]) : `${KINDS[kind].many} ${idList(ids)}`;
+    return entityListLabel(KINDS[kind], ids);
 }
 
 const hasOrHave = (ids: number[]) => (ids.length === 1 ? 'has' : 'have');

@@ -24,7 +24,17 @@ describe('inserter metadata and Automatic stack size', () => {
         expect(effectiveInserterStackSize({ prototype: 'burner-inserter' })).toBeNaN();
     });
     it('shows read-only imported details with the engine defaults when they are missing', () => {
-        expect(inserterTimingLabels({ prototype: 'bulk-inserter', quality: 'normal' })).toEqual({ type: 'Bulk inserter', quality: 'Normal quality' });
-        expect(inserterTimingLabels({})).toEqual({ type: 'Stack inserter', quality: 'Legendary quality' });
+        expect(inserterTimingLabels({ prototype: 'bulk-inserter', quality: 'normal' }, () => 'Bulk inserter')).toEqual({ type: 'Bulk inserter', quality: 'Normal quality' });
+        expect(inserterTimingLabels({}, id => id)).toEqual({ type: 'Stack inserter', quality: 'Legendary quality' });
     });
+});
+
+it('uses the game’s spelling in inserter timing labels', () => {
+    const labels = inserterTimingLabels({ prototype: 'long-handed-inserter', quality: 'rare' }, () => 'Long-handed inserter');
+    expect(labels).toEqual({ type: 'Long-handed inserter', quality: 'Rare quality' });
+});
+
+it('keeps a readable timing label for a quality ID outside the picker', () => {
+    const labels = inserterTimingLabels({ quality: 'very-rare' }, id => id);
+    expect(labels.quality).toBe('Very rare quality');
 });

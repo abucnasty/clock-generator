@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Controls, ReactFlow, ReactFlowProvider, useReactFlow, useStore, type Node, type NodeProps, type EdgeMarker, type Viewport } from '@xyflow/react';
 import { Box, Button, Checkbox, FormControlLabel, LinearProgress, Typography } from '@mui/material';
 import { Pause, PlayArrow, SkipNext, SkipPrevious } from '@mui/icons-material';
 import { useTheme } from '@mui/material/styles';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Controls, ReactFlow, ReactFlowProvider, useReactFlow, useStore, type Node, type NodeProps, type EdgeMarker, type Viewport } from '@xyflow/react';
 import type { Config, TimelineEvent, TimelineRecording } from 'clock-generator/browser';
 import { buildFlowGraph, type EntityNodeData, type InserterNodeData, type DrillNodeData, ENTITY_NODE_WIDTH, INSERTER_NODE_WIDTH, INSERTER_NODE_CHIP_WIDTH, DRILL_NODE_WIDTH } from '../utils/buildFlowGraph';
 import { configToFormData } from '../utils/configForm/configMapping';
@@ -27,7 +27,7 @@ import { useFlowFitBounds } from '../hooks/useFlowFitBounds';
 import { useFlowPortUpdates } from '../hooks/useFlowPortUpdates';
 import { FlowTileBackground } from './FlowTileBackground';
 import { FlowFitButton } from './FlowFitButton';
-import { nameInSentence } from '../utils/entityLabel';
+import { entityLabel, nameInSentence } from '../utils/entityLabel';
 import { TickScrubberRuler } from './TickScrubberRuler';
 import { SelectField } from './SelectField';
 
@@ -47,7 +47,7 @@ function ReplayNode({ data }: NodeProps<Node<ReplayData>>) {
     const entity = 'entityType' in data ? data : null;
     const ins = 'inserterId' in data ? data : null;
     const drill = 'drillId' in data ? data : null;
-    const label = entity?.label ?? (ins ? `Inserter ${ins.inserterId}` : `Drill ${drill?.drillId}`);
+    const label = entity?.label ?? (ins ? entityLabel('inserter', ins.inserterId) : drill ? entityLabel('drill', drill.drillId) : undefined);
     const icon = entity?.iconName ?? drill?.drillType ?? '';
     const role = entity?.entityType === 'belt' ? 'blue' : entity?.entityType === 'chest' ? 'green' : 'orange';
     const color = ins ? tokens.control.border : tokens.role[role].main;

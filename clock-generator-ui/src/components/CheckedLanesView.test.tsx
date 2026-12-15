@@ -237,3 +237,15 @@ describe("Lane diagnostics for one copy", () => {
         expect(container.textContent).toBe('Output inserter misses 4 of 54 swings');
     });
 });
+
+it('names each specialized output container by its type and ID', () => {
+    const clock = viewOf(ELECTROMAGNETIC_330, 'takt_batches_observed');
+    const checkedLanes = clock.checkedLanes!;
+    const line = { ...checkedLanes.line, copies: 1, output_chests: [
+        { chest_id: 4, kind: 'car', items: [] },
+        { chest_id: 5, kind: 'cargo-wagon', items: [] },
+        { chest_id: 6, kind: '', items: [] },
+    ] };
+    const { container } = show(<LaneDiagnostics clock={{ ...clock, copies: 1, checkedLanes: { ...checkedLanes, line } }} />);
+    expect(container.querySelector('[data-checked-line]')?.textContent).toContain('The output goes into car 4, cargo wagon 5 and chest 6.');
+});

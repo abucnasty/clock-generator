@@ -1,8 +1,8 @@
 import { Box, Button, Checkbox, Chip, FormControlLabel, Radio, RadioGroup, Typography } from '@mui/material';
+import { formatNumberText } from '../utils/numberText';
 import type { ImportCutLane, ImportPart, ImportUnit } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
-import { idList } from '../utils/bulkEdit';
-import { entityLabel } from '../utils/entityLabel';
+import { beltLaneLabel, entityListLabel } from '../utils/entityLabel';
 import { regionColour } from '../utils/layoutColours';
 import { IMPORT_CAUSE_WORDS, PLEASE_CHECK, PRODUCT_UNAVAILABLE } from '../utils/blueprintPaste';
 import { pictureOf } from '../utils/questionLayoutFeed';
@@ -28,10 +28,10 @@ type PartCutLane = ImportCutLane & {
 const WHOLE = 'whole';
 const machinesText = (count: number) => `${count} ${count === 1 ? 'machine' : 'machines'}`;
 const machineNames = (ids: number[]) => ids.length === 0 ? 'No clocked machines'
-    : ids.length === 1 ? entityLabel('machine', ids[0]) : `Machines ${idList(ids)}`;
+    : entityListLabel('machine', ids);
 const sameSet = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every(value => b.includes(value));
 const listed = (words: string[]) => words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
-const laneText = (lane: ImportCutLane) => `Belt ${lane.place}, lane ${lane.lane}`;
+const laneText = (lane: { place: number; lane: number }) => beltLaneLabel(lane.place, lane.lane);
 
 function Swatch({ part }: { part: number }) {
     return <Box component="span" sx={{ display: 'inline-block', width: 14, height: 14, bgcolor: regionColour(part), border: '1px solid', borderColor: 'text.primary', borderRadius: '2px', verticalAlign: 'text-bottom', mr: 0.75 }} />;
@@ -61,7 +61,7 @@ function CutLane({ lane, itemAsked, answer, onAnswer }: {
             {!stated && <Typography variant="caption" color="text.secondary">the lane's capacity; what feeds it is not in the selection</Typography>}
         </>}
         {lane.terminal_lanes?.map(terminal => <Typography key={`${terminal.place}/${terminal.lane}`} variant="caption" color="text.secondary">
-            Belt {terminal.place}, lane {terminal.lane} carries {terminal.capacity} a second
+            {laneText(terminal)} carries {formatNumberText(terminal.capacity)} a second
         </Typography>)}
         {lane.role === 'drops' && lane.target && <Typography variant="caption" color="text.secondary">the setpoint of this section</Typography>}
     </Box>;

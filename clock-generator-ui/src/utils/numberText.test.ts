@@ -8,27 +8,13 @@ import {
     machineNodeCraftLine,
     maxRateLabel,
     shownNumberText,
-    sentenceFigure,
+    formatRateText,
     sentencePercent,
     NUMBER_FIELD_INPUT_FORMAT,
     isUneditedPrecisionLoss,
 } from './numberText';
 
 const locale = 'en-US';
-
-describe('sentenceFigure', () => {
-    it('rounds sentence rates to two decimals without trailing zeros', () => {
-        const cases: [number, string][] = [
-            [12.5, '12.5'], [240, '240'], [1 / 3, '0.33'],
-            [0.004, '0'], [-0.004, '0'], [0, '0'], [-0, '0'],
-            [-12.5, '-12.5'], [1.005, '1'],
-            [NaN, 'NaN'], [Infinity, 'Infinity'], [-Infinity, '-Infinity'],
-        ];
-        for (const [value, text] of cases) {
-            expect(sentenceFigure(value)).toBe(text);
-        }
-    });
-});
 
 describe('sentencePercent', () => {
     it('rounds percentages at the unrounded threshold', () => {
@@ -44,19 +30,11 @@ describe('sentencePercent', () => {
     });
 });
 
-describe('sentence and localized number formats', () => {
-    it('distinguishes sentence decimals from localized display decimals', () => {
-        const cases = [
-            ['en-US', '22.97', '0.004'],
-            ['de-DE', '22,97', '0,004'],
-        ] satisfies [unknown, unknown, unknown, ...unknown[]][];
-        for (const [locale, rounded, tiny] of cases) {
-            expect(formatNumberText(22.9687, { locale })).toBe(rounded);
-            expect(formatNumberText(0.004, { locale })).toBe(tiny);
-            expect(sentenceFigure(22.9687)).toBe('22.97');
-            expect(sentenceFigure(0.004)).toBe('0');
-            expect(sentencePercent(0.025)).toBe('2.5%');
-        }
+describe('formatRateText', () => {
+    it('localizes decimal rates and keeps fractions intact', () => {
+        expect(formatRateText(0.004, { locale: 'de-DE' })).toBe('0,004/s');
+        expect(formatRateText(22.9687, { productKind: 'fluid', locale: 'de-DE' })).toBe('22,97 fluid/s');
+        expect(formatRateText({ numerator: 480, denominator: 11 }, { locale: 'de-DE' })).toBe('480/11 items/s');
     });
 });
 

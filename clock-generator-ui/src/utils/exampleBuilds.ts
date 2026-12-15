@@ -1,5 +1,6 @@
-import { isPositiveRate, isShortDecimalCopies, rateText, type SetpointRate } from 'clock-generator/light';
-import { formatNumberText } from './numberText';
+import { isPositiveRate, isShortDecimalCopies, type SetpointRate } from 'clock-generator/light';
+import { copiesText, formatRateText } from './numberText';
+import { productKindOf } from './fluids';
 
 /** Where the examples dialog finds the list, which `scripts/game-data-plugin.ts` writes into `public/` when Vite starts */
 export const EXAMPLE_MANIFEST_URL = '/examples/index.json';
@@ -51,26 +52,13 @@ export function readExampleManifest(text: string): ExampleBuild[] {
     return Array.isArray(parsed) && parsed.every(isExampleBuild) ? parsed : [];
 }
 
-/**
- * "Logistic science pack": the game's name of the build's recipe, given by `name`; the id in sentence case when the
- * game data has no name for it
- */
-export function exampleTitle(example: Pick<ExampleBuild, 'recipe'>, name: (id: string) => string): string {
-    const named = name(example.recipe);
-    if (named !== example.recipe) {
-        return named;
-    }
-    const words = example.recipe.replace(/-/g, ' ');
-    return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
 const countOf = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** "240/s · 11 copies · 1 machine, 2 inserters"; "400/s destroyed · 1 copy · …" for a rate that counts the item destroyed */
-export function exampleSummary(example: ExampleBuild): string {
+export function exampleSummary(example: ExampleBuild, locale?: Intl.LocalesArgument): string {
     return [
-        `${typeof example.items_per_second === 'number' ? formatNumberText(example.items_per_second) : rateText(example.items_per_second)}/s${example.counts === 'destroyed' ? ' destroyed' : ''}`,
-        countOf(example.copies, 'copy', 'copies'),
+        `${formatRateText(example.items_per_second, { productKind: productKindOf(example.recipe), locale })}${example.counts === 'destroyed' ? ' destroyed' : ''}`,
+        copiesText(example.copies, locale),
         `${countOf(example.machines, 'machine', 'machines')}, ${countOf(example.inserters, 'inserter', 'inserters')}`,
     ].join(' · ');
 }

@@ -1,5 +1,5 @@
-import type { ClockInsight } from 'clock-generator/browser';
 import { Box } from '@mui/material';
+import type { ClockInsight } from 'clock-generator/browser';
 import type { ReactNode } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
@@ -19,14 +19,14 @@ function numericColumns(table: NonNullable<ClockInsight['table']>): boolean[] {
 
 /** The numbers behind a note's words, as the engine gives them */
 export function InsightTable({ table, title }: { table: NonNullable<ClockInsight['table']>; title: string }) {
-    const { names, nameIdsIn } = useGameNames();
+    const { iconLabel, recipeLabel, nameIdsIn } = useGameNames();
     const label = `${nameIdsIn(title)} table`;
     const numeric = numericColumns(table);
     // a cell that is exactly an id of the game data shows its name; the engine's other text is left as it is
     const cellOf = (cell: string, columnName: string): ReactNode => {
-        if (columnName === 'Recipe' && Object.hasOwn(names.recipe, cell)) return <GameName id={cell} kind="recipe" />;
-        if (Object.hasOwn(names.recipe, cell) && !Object.hasOwn(names.item, cell)) return <GameName id={cell} kind="recipe" />;
-        return Object.hasOwn(names.item, cell) ? <GameName id={cell} /> : nameIdsIn(cell);
+        const isRecipe = columnName === 'Recipe';
+        const name = isRecipe ? recipeLabel(cell) : iconLabel(cell);
+        return name === cell ? nameIdsIn(cell) : <GameName id={cell} kind={isRecipe ? 'recipe' : 'icon'} />;
     };
     return (
         <DataTable label={label} caption={<Box component="span" sx={VISUALLY_HIDDEN}>{label}</Box>}

@@ -605,3 +605,33 @@ describe('enable changes and deeper search', () => {
         expect(document.querySelector('[data-text-panel]')!.textContent).toContain(UNCLOCKED_RECOVERY_UNAVAILABLE);
     });
 });
+
+it('shows Hands brought in for a destroyed-item clock', () => {
+    const clock = { ...viewsOf(MILITARY_240)[0], counts: 'destroyed' as const };
+    const { container } = results([clock], 0, 0);
+    expect(container.querySelector('[data-header-swings] dt')?.textContent).toBe('Hands brought in');
+});
+
+it('opens the rail swing details on keyboard focus', async () => {
+    const clock = viewsOf(MILITARY_240)[0];
+    const { user } = results([clock], 0, 0);
+    const rail = rowOf(clock.id);
+    expect(rail.tabIndex).toBe(0);
+    expect(rail.querySelector('[data-rail-swings]')!.hasAttribute('tabindex')).toBe(false);
+    for (let i = 0; i < 12 && document.activeElement !== rail; i++) await user.tab();
+    expect(document.activeElement).toBe(rail);
+    expect((await screen.findByRole('tooltip')).textContent).toContain('per output machine');
+});
+
+it('shows the rounded window cycle once in the rail preview and in the timing tile', async () => {
+    const clock = { ...viewsOf(MILITARY_240)[0], simulationDurationTicks: 973.25, roundedWindowCycleTicks: 972 };
+    const { container } = results([clock], 0, 0);
+    fireEvent.pointerMove(rowOf(clock.id), { pointerType: 'mouse' });
+    await waitFor(() => expect(container.querySelector('[data-fact="period"] dd')?.textContent).toContain('972 ticks'));
+    await waitFor(() => {
+        const preview = document.querySelector('[data-rail-preview]')?.textContent;
+        expect(preview).toContain('972 ticks');
+        expect(preview).toContain('Enable windows over one window cycle · one row per inserter');
+        expect(preview).not.toContain('973.25');
+    });
+});

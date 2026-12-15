@@ -1,6 +1,7 @@
 import { CraftingSpeedField, ProductivityField } from './MachineFields';
 import { Add, Delete } from '@mui/icons-material';
 import { Box, Button, IconButton, Typography } from '@mui/material';
+import { formatNumberText } from '../utils/numberText';
 import { ChestType } from 'clock-generator/light';
 import type { ReactNode } from 'react';
 import {
@@ -30,7 +31,7 @@ export function ContainerChestSummary({ chest }: { chest: ContainerChestFormData
     const items = contents.reduce((total, row) => total + row.count, 0);
     const stock = items === 0 ? 'Starts empty' : `Starts with ${items} ${items === 1 ? 'item' : 'items'}`;
     const details = isRocketSilo(chest)
-        ? [`Speed ${chest.crafting_speed ?? 1}×`, `Productivity ${chest.productivity ?? 0}%`, `Recipe quality: ${qualityLabel(chest.recipe_quality ?? 'normal')}`, stock]
+        ? [`Speed ${formatNumberText(chest.crafting_speed ?? 1, { maxDecimals: 3 })}×`, `Productivity ${formatNumberText(chest.productivity ?? 0)}%`, `Recipe quality: ${qualityLabel(chest.recipe_quality ?? 'normal')}`, stock]
         : [
             ...(chest.type === ChestType.CARGO_WAGON ? [`${qualityLabel(chest.quality ?? 'normal')} quality`] : []),
             // the same count as the grid's

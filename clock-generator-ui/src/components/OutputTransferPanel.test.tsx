@@ -128,3 +128,10 @@ it.each([
     expect(screen.getByText(status)).toBeDefined();
     expect(screen.queryByText(/needs? a route/)).toBeNull();
 });
+
+it('shows the fluid unit for each fluid product, even while route data is pending', () => {
+    const outputs = [{ ...facts.outputs![0], product_kind: 'fluid' as const }, facts.outputs![1]];
+    showPanel({ facts: { ...facts, outputs } });
+    expect(product('Electronic circuit').getByText('3 per craft · Capacity: 0.5 fluid/s')).toBeDefined();
+    expect(product('Advanced circuit').getByText(ADVANCED_RATE)).toBeDefined();
+});

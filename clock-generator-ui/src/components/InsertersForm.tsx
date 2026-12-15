@@ -1,7 +1,3 @@
-import { useCraftingMachines } from '../hooks/useCraftingMachines';
-import { InserterIcon } from './InserterIcon';
-import { EntitySettings } from './EntitySettings';
-import { effectiveInserterStackSize, inserterTimingLabels } from '../utils/inserterMetadata';
 import { ArrowDownward, ArrowUpward } from '@mui/icons-material';
 import {
     Box,
@@ -11,11 +7,15 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
+import type { Theme } from '@mui/material/styles';
+import { useCraftingMachines } from '../hooks/useCraftingMachines';
+import { InserterIcon } from './InserterIcon';
+import { EntitySettings } from './EntitySettings';
+import { effectiveInserterStackSize, inserterTimingLabels } from '../utils/inserterMetadata';
 import { useMemo, useState, useCallback, useEffect, useRef, memo, type MouseEvent } from 'react';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
 import { useEntityRows } from '../hooks/useEntityRows';
 import { themeTokens } from '../theme/runtimeTokens';
-import type { Theme } from '@mui/material/styles';
 import { PanelSection } from './Panel';
 import { EnableControlFormContent, type CopyFromOption } from './EnableControlModal';
 import { enableControlOverrideChanged } from '../utils/enableControlDraft';
@@ -149,8 +149,9 @@ function InsertersFormComponent({
     onDuplicate,
     onBulkUpdate,
 }: InsertersFormProps) {
-    const typeText = (row: InserterFormData) => `Type: ${row.prototype === undefined ? 'Automatic' : 'Explicit'} ${inserterTimingLabels(row).type}`;
-    const qualityText = (row: InserterFormData) => `Quality: ${row.quality === undefined ? 'Automatic' : 'Explicit'} ${inserterTimingLabels(row).quality}`;
+    const { itemLabel, recipeLabel } = useGameNames();
+    const typeText = (row: InserterFormData) => `Type: ${row.prototype === undefined ? 'Automatic' : 'Explicit'} ${inserterTimingLabels(row, itemLabel).type}`;
+    const qualityText = (row: InserterFormData) => `Quality: ${row.quality === undefined ? 'Automatic' : 'Explicit'} ${inserterTimingLabels(row, itemLabel).quality}`;
     const commonType = inserters.length > 0 && inserters.every(row => row.prototype === inserters[0].prototype);
     const commonQuality = inserters.length > 0 && inserters.every(row => row.quality === inserters[0].quality);
     const commonMetadata = inserters.length === 0 ? [] : [commonType ? typeText(inserters[0]) : null, commonQuality ? qualityText(inserters[0]) : null].filter(Boolean);
@@ -159,7 +160,6 @@ function InsertersFormComponent({
     const automaticStacks = inserters.filter(row => row.stack_size === undefined).length;
     const automaticFilters = inserters.filter(row => usesAutomaticFilters(row.filters)).length;
     const automaticRules = inserters.filter(row => row.overrides?.enable_control === undefined).length;
-    const { itemLabel, recipeLabel } = useGameNames();
 
     const options = useMemo(() => entityOptionsOf(machines, belts, chests, { item: itemLabel, recipe: recipeLabel }, { inserters, getRecipeInfo, drills }), [machines, belts, chests, itemLabel, recipeLabel, inserters, getRecipeInfo, drills]);
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NOTE_CODES, type ImportNote, type ImportProblem, type NoteCode, type ImportQuestion, type ImportSpeed } from 'clock-generator/browser';
 import {
-    BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, entityName, isJsonText, leftOutRows, notClockedText, noteText, notReadText, numbersUsedText, productivityText,
+    BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, IMPORT_CAUSE_WORDS, entityName, isJsonText, leftOutRows, notClockedText, noteText, notReadText, numbersUsedText, productivityText,
     questionText, readText, SHARING_ANSWER_TEXT, speedText, type BlueprintNoteValues,
 } from './blueprintPaste';
 import { TEMPLATES } from './researchProfiles';
@@ -220,4 +220,14 @@ it.each([
 ] as const)('has paste note words for %s', (code, words) => {
     expect(NOTE_CODES).toContain(code);
     expect(noteText({ code })).toBe(words);
+});
+
+it('tells the user how to fix a quality module on its original blueprint entity', () => {
+    expect(IMPORT_CAUSE_WORDS.paste({ code: 'quality-module', entity_number: 42, dependencies: [], unresolved: [] }, name))
+        .toBe('Remove the quality modules from Machine 42 in Factorio, then paste again.');
+});
+
+it('preserves capitals in names of items requested at an unsupported quality', () => {
+    expect(IMPORT_CAUSE_WORDS.requester({ entity_number: 42, reason: 'quality', quality: 'rare', item: 'armor' }, () => 'Power armor MK2'))
+        .toContain('rare power armor MK2');
 });

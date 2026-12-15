@@ -1,5 +1,7 @@
-import { canonicalRate, rateText } from 'clock-generator/light';
 import { Alert, AlertTitle, Box, Button, Typography } from '@mui/material';
+import { copiesText, formatRateText } from '../utils/numberText';
+import { productKindOf } from '../utils/fluids';
+import { canonicalRate } from 'clock-generator/light';
 import { useEffect, useRef, useState } from 'react';
 import type { Config, RepeatedUnitConversionPlan } from 'clock-generator/browser';
 import type { CheckedRepeatedUnitConversion } from '../worker/types';
@@ -56,7 +58,7 @@ export function ImportSimplification({ config, applied, onSimplify, onRestore, o
     if (applied) return <Alert severity="success" sx={{ mb: 2 }}>
         <AlertTitle>Simpler build ready to import</AlertTitle>
         <Changes reduction={applied} />
-        <Typography variant="body2">Total output: {rateText(applied.target.items_per_second)}/s {nameInSentence(recipeLabel(applied.target.item))} across {applied.copies} copies.</Typography>
+        <Typography variant="body2">Total output: {formatRateText(applied.target.items_per_second, { productKind: productKindOf(applied.target.item) })} {nameInSentence(recipeLabel(applied.target.item))} across {copiesText(applied.copies)}.</Typography>
         <Button size="small" color="inherit" onClick={onRestore} sx={{ mt: 0.5 }}>Review full pasted build</Button>
     </Alert>;
     const checked = result?.key === key ? result.checked : null;
