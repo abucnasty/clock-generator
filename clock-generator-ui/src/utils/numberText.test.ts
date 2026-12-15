@@ -9,6 +9,7 @@ import {
     maxRateLabel,
     shownNumberText,
     formatRateText,
+    secondsText,
     sentencePercent,
     NUMBER_FIELD_INPUT_FORMAT,
     isUneditedPrecisionLoss,
@@ -122,6 +123,15 @@ describe('durationText', () => {
         expect(durationText(240, locale)).toBe('240 ticks (4\u00a0s)');
         expect(durationText(1234.5678, locale)).toBe('1234.568 ticks (20.58\u00a0s)');
         expect(durationText(1.5, locale)).toBe('1.5 ticks (0.03\u00a0s)');
+    });
+});
+
+describe('secondsText', () => {
+    it('includes trailing zeros when the timeline sizes its readout', () => {
+        expect(secondsText(84, { locale })).toBe('1.4s');
+        expect(secondsText(84, { locale, fixedDecimals: true })).toBe('1.40s');
+        expect(secondsText(0, { locale, fixedDecimals: true })).toBe('0.00s');
+        expect(secondsText(600, { locale: 'de-DE', fixedDecimals: true })).toBe('10,00s');
     });
 });
 

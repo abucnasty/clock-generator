@@ -103,6 +103,8 @@ export function isUneditedPrecisionLoss(args: {
 interface NumberTextOptions {
     /** At most this many decimals; trailing zeros are dropped. Defaults to the decimals of a rate */
     maxDecimals?: number;
+    /** Always show all decimals, including trailing zeros. */
+    fixedDecimals?: boolean;
     /** Defaults to the browser's, as the number fields use */
     locale?: Intl.LocalesArgument;
     useGrouping?: boolean;
@@ -110,21 +112,21 @@ interface NumberTextOptions {
 
 /**
  * `value` rounded to at most `maxDecimals` decimals, without trailing zeros or grouping ("5.2", "63", "12345.68").
- * A value too small to show at those decimals is shown to 2 significant digits instead, so it never reads as 0.
+ * Unless decimals are fixed, a value too small to show at those decimals is shown to 2 significant digits instead.
  */
 export function formatNumberText(value: number, options: NumberTextOptions = {}): string {
     if (!Number.isFinite(value)) {
         return String(value);
     }
-    if (value === 0) {
+    if (value === 0 && !options.fixedDecimals) {
         return '0';
     }
     const maxDecimals = options.maxDecimals ?? RATE_DECIMALS;
     const useGrouping = options.useGrouping ?? false;
-    const tooSmall = Math.abs(value) < 0.5 * 10 ** -maxDecimals;
+    const tooSmall = !options.fixedDecimals && Math.abs(value) < 0.5 * 10 ** -maxDecimals;
     const format: Intl.NumberFormatOptions = tooSmall
         ? { maximumSignificantDigits: 2, useGrouping }
-        : { maximumFractionDigits: maxDecimals, minimumFractionDigits: 0, useGrouping };
+        : { maximumFractionDigits: maxDecimals, minimumFractionDigits: options.fixedDecimals ? maxDecimals : 0, useGrouping };
     return new Intl.NumberFormat(options.locale, format).format(value);
 }
 
@@ -192,8 +194,12 @@ export function itemsPerSecondHelper(itemsPerSecond: SetpointRate, copies: numbe
     return `Total for all ${copiesText(copies, locale)} (${formatNumberText(itemsPerSecond / copies, { locale })}/s each)`;
 }
 
-export function secondsText(ticks: number, { locale, space = false }: { locale?: Intl.LocalesArgument; space?: boolean } = {}): string {
-    return `${formatNumberText(ticks / 60, { locale })}${space ? '\u00a0' : ''}s`;
+export function secondsText(ticks: number, { locale, space = false, fixedDecimals }: {
+    locale?: Intl.LocalesArgument;
+    space?: boolean;
+    fixedDecimals?: boolean;
+} = {}): string {
+    return `${formatNumberText(ticks / 60, { locale, fixedDecimals })}${space ? '\u00a0' : ''}s`;
 }
 
 /** A stretch of time as Results prints every one: "240 ticks (4 s)", "1.5 ticks (0.03 s)" */
