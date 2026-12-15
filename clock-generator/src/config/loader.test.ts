@@ -12,7 +12,7 @@ describe("parseConfig", () => {
     describe("valid configurations", () => {
         it("reads a denominator-first rate through the JSON file entry", async () => {
             const source = { belts: [], inserters: [], machines: [], setpoint: {
-                copies: 2.25, items_per_second: { denominator: 7, numerator: 16 }, item: "iron-gear-wheel" } };
+                copies: 2.25, items_per_second: { denominator: 7, numerator: 16 }, item: { name: "iron-gear-wheel", quality: "normal" } } };
             const parsed = await parseConfig(JSON.stringify(source));
             expect(JSON.stringify(parsed.setpoint.items_per_second)).toBe('{"numerator":16,"denominator":7}');
             expect(parsed.setpoint.copies).toBe(2.25);
@@ -25,7 +25,7 @@ describe("parseConfig", () => {
                 "setpoint": {
                     "copies": 2,
                     "items_per_second": 1.5,
-                    "item": "electronic-circuit"
+                    "item": {"name": "electronic-circuit", "quality": "normal"}
                 }
             }`;
 
@@ -58,7 +58,7 @@ describe("parseConfig", () => {
                 "setpoint": {
                     "copies": 1,
                     "items_per_second": 2,
-                    "item": "iron-gear-wheel"
+                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
                 }
             }`;
 
@@ -94,7 +94,7 @@ describe("parseConfig", () => {
                 "setpoint": {
                     "copies": 1,
                     "items_per_second": 1,
-                    "item": "electronic-circuit"
+                    "item": {"name": "electronic-circuit", "quality": "normal"}
                 }
             }`;
 
@@ -112,8 +112,8 @@ describe("parseConfig", () => {
                 "inserters": [
                     {
                         "filters": [
-                            "iron-plate",
-                            "copper-plate"
+                            {"name": "iron-plate", "quality": "normal"},
+                            {"name": "copper-plate", "quality": "normal"}
                         ],
                         "overrides": {
                             "animation": {
@@ -135,7 +135,7 @@ describe("parseConfig", () => {
                 "setpoint": {
                     "copies": 1,
                     "items_per_second": 1,
-                    "item": "electronic-circuit"
+                    "item": {"name": "electronic-circuit", "quality": "normal"}
                 }
             }`;
 
@@ -154,7 +154,7 @@ describe("parseConfig", () => {
                         "id": 1,
                         "lanes": [
                             {
-                                "ingredient": "iron-plate",
+                                "ingredient": {"name": "iron-plate", "quality": "normal"},
                                 "stack_size": 4
                             }
                         ],
@@ -166,11 +166,11 @@ describe("parseConfig", () => {
                 "setpoint": {
                     "copies": 1,
                     "items_per_second": 1,
-                    "item": "electronic-circuit"
+                    "item": {"name": "electronic-circuit", "quality": "normal"}
                 }
             }`;
 
-            // every belt lists two lanes; a lane with no item has ingredient ""
+            // every belt lists two lanes; a lane with no item has ingredient null
             await expect(parseConfig(json)).rejects.toThrow(ConfigValidationError);
         });
 
@@ -181,11 +181,11 @@ describe("parseConfig", () => {
                         "id": 1,
                         "lanes": [
                             {
-                                "ingredient": "iron-plate",
+                                "ingredient": {"name": "iron-plate", "quality": "normal"},
                                 "stack_size": 4
                             },
                             {
-                                "ingredient": "copper-plate",
+                                "ingredient": {"name": "copper-plate", "quality": "normal"},
                                 "stack_size": 4
                             }
                         ],
@@ -197,7 +197,7 @@ describe("parseConfig", () => {
                 "setpoint": {
                     "copies": 1,
                     "items_per_second": 1,
-                    "item": "electronic-circuit"
+                    "item": {"name": "electronic-circuit", "quality": "normal"}
                 }
             }`;
 
@@ -214,7 +214,7 @@ describe("parseConfig", () => {
                     "configs": [
                         {
                             "id": 1,
-                            "mined_item_name": "iron-ore",
+                            "mined_item_name": {"name": "iron-ore", "quality": "normal"},
                             "speed_bonus": 0.5,
                             "productivity": 500,
                             "target": {
@@ -230,7 +230,7 @@ describe("parseConfig", () => {
                 "setpoint": {
                     "copies": 1,
                     "items_per_second": 1,
-                    "item": "iron-plate"
+                    "item": {"name": "iron-plate", "quality": "normal"}
                 }
             }`;
 
@@ -260,7 +260,7 @@ describe("parseConfig", () => {
                 "setpoint": {
                     "copies": 1,
                     "items_per_second": 1,
-                    "item": "electronic-circuit"
+                    "item": {"name": "electronic-circuit", "quality": "normal"}
                 }
             }`;
 
@@ -274,17 +274,17 @@ describe("parseConfig", () => {
             belts: [],
             inserters: [{ overrides, sink: { id: 1, type: "machine" }, source: { id: 1, type: "belt" }, stack_size: 4 }],
             machines: [],
-            setpoint: { copies: 1, items_per_second: 1, item: "test" },
+            setpoint: { copies: 1, items_per_second: 1, item: { name: "iron-gear-wheel", quality: "normal" } },
         });
         const drillConfig = (overrides: object) => JSON.stringify({
             belts: [],
             drills: { configs: [{
-                id: 1, mined_item_name: "iron-ore", overrides, speed_bonus: 0.5, productivity: 500,
+                id: 1, mined_item_name: { name: "iron-ore", quality: "normal" }, overrides, speed_bonus: 0.5, productivity: 500,
                 target: { id: 1, type: "machine" }, type: "electric-mining-drill",
             }] },
             inserters: [],
             machines: [],
-            setpoint: { copies: 1, items_per_second: 1, item: "test" },
+            setpoint: { copies: 1, items_per_second: 1, item: { name: "iron-gear-wheel", quality: "normal" } },
         });
 
         it("should parse inserter enable_control override with AUTO mode", async () => {
@@ -372,11 +372,11 @@ describe("parseConfig", () => {
                         "id": 1,
                         "lanes": [
                             {
-                                "ingredient": "iron-plate",
+                                "ingredient": {"name": "iron-plate", "quality": "normal"},
                                 "stack_size": 1
                             },
                             {
-                                "ingredient": "",
+                                "ingredient": null,
                                 "stack_size": 1
                             }
                         ],
@@ -388,7 +388,7 @@ describe("parseConfig", () => {
                 "setpoint": {
                     "copies": 1,
                     "items_per_second": 1,
-                    "item": "test"
+                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
                 }
             }`;
 
@@ -406,7 +406,7 @@ describe("parseConfig", () => {
                     "configs": [
                         {
                             "id": 1,
-                            "mined_item_name": "iron-ore",
+                            "mined_item_name": {"name": "iron-ore", "quality": "normal"},
                             "speed_bonus": 0,
                             "productivity": 0,
                             "target": {
@@ -422,7 +422,7 @@ describe("parseConfig", () => {
                 "setpoint": {
                     "copies": 1,
                     "items_per_second": 1,
-                    "item": "test"
+                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
                 }
             }`;
 
@@ -439,7 +439,7 @@ describe("parseConfig", () => {
                 "inserters": [],
                 "machines": [],
                 "setpoint": {
-                    "item": "electronic-circuit"
+                    "item": {"name": "electronic-circuit", "quality": "normal"}
                 }
             }`;
 
@@ -454,7 +454,7 @@ describe("parseConfig", () => {
                 "setpoint": {
                     "copies": 1,
                     "items_per_second": "not a number",
-                    "item": "electronic-circuit"
+                    "item": {"name": "electronic-circuit", "quality": "normal"}
                 }
             }`;
 
@@ -468,11 +468,11 @@ describe("parseConfig", () => {
                         "id": 1,
                         "lanes": [
                             {
-                                "ingredient": "iron-plate",
+                                "ingredient": {"name": "iron-plate", "quality": "normal"},
                                 "stack_size": 1
                             },
                             {
-                                "ingredient": "",
+                                "ingredient": null,
                                 "stack_size": 1
                             }
                         ],
@@ -484,7 +484,7 @@ describe("parseConfig", () => {
                 "setpoint": {
                     "copies": 1,
                     "items_per_second": 1,
-                    "item": "test"
+                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
                 }
             }`;
 
@@ -498,7 +498,7 @@ describe("parseConfig", () => {
                     "configs": [
                         {
                             "id": 1,
-                            "mined_item_name": "iron-ore",
+                            "mined_item_name": {"name": "iron-ore", "quality": "normal"},
                             "speed_bonus": 0,
                             "productivity": 0,
                             "target": {
@@ -514,7 +514,7 @@ describe("parseConfig", () => {
                 "setpoint": {
                     "copies": 1,
                     "items_per_second": 1,
-                    "item": "test"
+                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
                 }
             }`;
 
@@ -541,7 +541,7 @@ describe("parseConfig", () => {
                 "setpoint": {
                     "copies": 1,
                     "items_per_second": 1,
-                    "item": "test"
+                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
                 }
             }`;
 
@@ -556,7 +556,7 @@ describe("parseConfig", () => {
                 "setpoint": {
                     "copies": 1,
                     "items_per_second": -1,
-                    "item": "electronic-circuit"
+                    "item": {"name": "electronic-circuit", "quality": "normal"}
                 }
             }`;
 
@@ -603,7 +603,7 @@ describe("parseConfig", () => {
                 "setpoint": {
                     "copies": 1,
                     "items_per_second": 1,
-                    "item": "test"
+                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
                 }
             }`;
 
@@ -628,7 +628,7 @@ describe("parseConfig", () => {
                 "setpoint": {
                     "copies": 1,
                     "items_per_second": 1,
-                    "item": "test"
+                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
                 }
             }`;
 
@@ -645,7 +645,7 @@ describe("parseConfig", () => {
                     "configs": [
                         {
                             "id": 1,
-                            "mined_item_name": "iron-ore",
+                            "mined_item_name": {"name": "iron-ore", "quality": "normal"},
                             "speed_bonus": 0,
                             "productivity": 0,
                             "target": {
@@ -668,7 +668,7 @@ describe("parseConfig", () => {
                 "setpoint": {
                     "copies": 1,
                     "items_per_second": 1,
-                    "item": "test"
+                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
                 }
             }`;
 
@@ -689,7 +689,7 @@ describe("parseConfigSafe", () => {
                 "setpoint": {
                     "copies": 1,
                     "items_per_second": 1,
-                    "item": "test"
+                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
                 }
             }`;
 
@@ -697,7 +697,7 @@ describe("parseConfigSafe", () => {
 
         expect(result.success).toBe(true);
         if (result.success) {
-            expect(result.config.setpoint.item).toEqual({ name: "test", quality: "normal" });
+            expect(result.config.setpoint.item).toEqual({ name: "iron-gear-wheel", quality: "normal" });
         }
     });
 
@@ -705,7 +705,7 @@ describe("parseConfigSafe", () => {
         const json = `{
                 "machines": [],
                 "setpoint": {
-                    "item": "test"
+                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
                 }
             }`;
 
@@ -745,7 +745,7 @@ describe("ConfigValidationError", () => {
         const json = `{
                 "machines": [],
                 "setpoint": {
-                    "item": "test"
+                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
                 }
             }`;
 
@@ -765,10 +765,10 @@ describe("a drop spot on a belt", () => {
     const inserter = (id: number, sink: object, source: object = { type: "machine", id: 1 }) =>
         ({ id, source, sink });
     const config = (inserters: object[]) => JSON.stringify({
-        belts: [{ id: 3, type: "turbo-transport-belt", lanes: [{ ingredient: "utility-science-pack", stack_size: 4 }, { ingredient: "", stack_size: 4 }] }],
+        belts: [{ id: 3, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "utility-science-pack", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
         inserters,
         machines: [],
-        setpoint: { copies: 1, items_per_second: 1, item: "utility-science-pack" }
+        setpoint: { copies: 1, items_per_second: 1, item: { name: "utility-science-pack", quality: "normal" } }
     });
     const drop = (position: number) => ({ type: "belt", id: 3, drop: { lane: 1, position } });
 
