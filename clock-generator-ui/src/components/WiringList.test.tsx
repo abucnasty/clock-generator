@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, beforeAll } from 'vitest';
-import { names, show } from '../test/fixtures';
-import { INSTALL_COPY, type WiringMoves } from '../utils/installSteps';
+import { inserter, machine, names, show } from '../test/fixtures';
+import { INSTALL_COPY, wiringRowKey, type WiringMoves } from '../utils/installSteps';
 import type { ClockInstallFacts } from '../worker/installFacts';
 import { WiringList, type WiringPictures } from './InstallSteps';
 import { FactorioDataService } from 'clock-generator/browser';
@@ -15,6 +15,10 @@ import { configToFormData } from '../utils/configForm/configMapping';
 import type { ConfigFormData } from '../utils/configForm/formData';
 import { layoutOf, type Layout } from '../utils/layoutOf';
 import { tileSizeOf } from '../utils/layoutSizes';
+import { LayoutView } from './LayoutView';
+import { fraction } from 'clock-generator/light';
+import { EntityId, type ReadableEntityRegistry } from '../../../clock-generator/dist/entities/index.js';
+import { plannedDescriptionLines } from '../../../clock-generator/dist/crafting/descriptions.js';
 
 const noMoves = () => ({ items: [], route: '' });
 const gameNames = names({ car: 'Car', 'iron-ore': 'Iron ore', 'big-mining-drill': 'Big mining drill', 'iron-plate': 'Iron plate', 'iron-gear-wheel': 'Iron gear wheel' }, { 'iron-plate': 'Iron plate', 'iron-gear-wheel': 'Iron gear wheel' });
@@ -85,6 +89,74 @@ const layoutOfForm = (form: ConfigFormData): Layout => layoutOf({ machines: form
 const showWiringPictures = (install: ClockInstallFacts, pictures?: WiringPictures) => show(<WiringList install={install} movesOf={noMoves} pictures={pictures} />);
 const rowOf = (container: HTMLElement, combinator: string) => container.querySelector(`[data-wiring-row="${combinator}"]`) as HTMLElement;
 
+describe('wiring group summaries and details', () => {
+    const first = [1, 2, 3, 4, 5, 6, 7];
+    const second = [8, 9, 10, 11, 12, 13];
+    const firstKey = wiringRowKey('inserter', first);
+    const secondKey = wiringRowKey('inserter', second);
+    const install: ClockInstallFacts = {
+        book: false, wiring: [first, second], drills: [],
+        lines: { [firstKey]: '7 inserters (1, 2, 3, 4, 5, 6, 7) (A)' },
+        letters: { [firstKey]: { letter: 'A', colour: 0, round: false }, [secondKey]: { letter: 'B', colour: 1, round: false } },
+    };
+    const layout = layoutOf({
+        machines: [{ id: 1, position: { x: 0, y: 0 } }],
+        inserters: [], drills: [], belts: [], chests: [],
+    }, tileSizeOf);
+
+    it('summarises routes and starts the diagram before the numbered details, with its existing accessible name', () => {
+        show(<WiringList install={install} pictures={{ layout, regions: null }} movesOf={id => {
+            const number = Number(id.split(':')[1]);
+            return { items: [], route: '', from: { label: `Machine ${number}` }, to: { label: number % 2 === 0 ? 'Belt 5' : 'Belt 4' } };
+        }} />);
+        expect(screen.getByText('· 7 inserters · machines → Belt 4 and Belt 5')).toBeTruthy();
+        const picture = screen.getByRole('img', { name: 'Where inserters 1, 2, 3, 4, 5, 6, 7 are in the build' });
+        const details = screen.getByText('Show the 7 inserters').closest('details')!;
+        expect(picture.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(details.textContent).toContain('7 inserters (1, 2, 3, 4, 5, 6, 7) (A)');
+        expect(details.querySelectorAll('[data-wiring-entry]')).toHaveLength(7);
+    });
+
+    it('starts with seven inserters collapsed and six expanded', () => {
+        showWiringPictures(install, { layout, regions: null });
+        expect(screen.getByText('Show the 7 inserters').closest('details')?.open).toBe(false);
+        expect(screen.getByText('Show the 6 inserters').closest('details')?.open).toBe(true);
+    });
+
+    it('folds the numbered details of a large group even when the build has no picture', () => {
+        showWiringPictures(install);
+        expect(screen.queryByRole('img', { name: /^Where inserters/ })).toBeNull();
+        const details = screen.getByText('Show the 7 inserters').closest('details')!;
+        expect(details.open).toBe(false);
+        expect(details.querySelectorAll('[data-wiring-entry]')).toHaveLength(7);
+    });
+
+    it('uses the same group summary in the legend, wiring reference, and game description', () => {
+        const arms = first.map(id => inserter(id, {
+            source: { type: 'machine', id }, sink: { type: 'belt', id: id % 2 === 0 ? 5 : 4 },
+        }));
+        const ids = arms.map(arm => EntityId.forInserter(arm.id));
+        const models = arms.map((arm, index) => ({
+            entity_id: ids[index], source: { entity_id: EntityId.forMachine(arm.source.id) }, sink: { entity_id: EntityId.forBelt(arm.sink.id) },
+        }));
+        const registry = { getEntityById: (id: EntityId) => models.find(model => model.entity_id.id === id.id) ?? null } as unknown as ReadableEntityRegistry;
+        const [description] = plannedDescriptionLines(ids, registry, [], ids.map(entity_id => ({ entity_id, swings: fraction(2) })),
+            { count: 1, listed: null }, '60', undefined, 'A');
+        const view = show(<>
+            <WiringList install={install} movesOf={id => {
+                const arm = arms.find(arm => id === `inserter:${arm.id}`);
+                return arm ? { items: [], route: '', from: { label: `Machine ${arm.source.id}` }, to: { label: `Belt ${arm.sink.id}` } } : noMoves();
+            }} />
+            <LayoutView install={install} machines={[machine(1, { position: { x: 0, y: 0 } })]} inserters={arms}
+                belts={[]} chests={[]} drills={[]} orbits={null} selection={null} onSelectionChange={() => {}} />
+        </>);
+        const text = '7 inserters · machines → Belt 4 and Belt 5';
+        expect(description).toBe(`${text} (A)`);
+        expect(within(list()).getByText(`· ${text}`)).toBeTruthy();
+        expect(view.container.querySelector('[data-layout-combinator="A"]')?.textContent).toContain(text);
+    });
+});
+
 describe('the rows of the wiring list of a clock with letters (utility 320)', () => {
     const install = installOf(UTILITY_320_WIRING);
 
@@ -116,10 +188,10 @@ describe('the rows of the wiring list of a clock with letters (utility 320)', ()
     });
 });
 
-describe('the pictures beside the rows of the wiring list (utility 320)', () => {
+describe('the pictures in the wiring list (utility 320)', () => {
     const install = installOf(UTILITY_320_WIRING);
 
-    it('draws a small picture for each row, with the inserters of its combinator ringed in its colour and the rest dimmed, no icons', () => {
+    it('draws a large picture for each row, with the inserters of its combinator ringed in its colour and the rest dimmed, no icons', () => {
         const pictures = { layout: layoutOfForm(utility), regions: null };
         const { container } = showWiringPictures(install, pictures);
         const drawn = [...container.querySelectorAll('[data-row-picture]')];
@@ -133,10 +205,9 @@ describe('the pictures beside the rows of the wiring list (utility 320)', () => 
         const circles = ring.querySelectorAll('circle');
         expect(circles[0].getAttribute('stroke')).toBe('#1a1a1a');
         expect(circles[1].getAttribute('stroke')).toBe(COMBINATOR_COLOURS[4]);
-        // about 200 pixels on the longer side, and no icons in it
+        // the layout gets room to read, with no icons
         for (const picture of drawn) {
-            expect(Math.max(Number(picture.getAttribute('width')), Number(picture.getAttribute('height')))).toBeLessThanOrEqual(200.5);
-            expect(Math.max(Number(picture.getAttribute('width')), Number(picture.getAttribute('height')))).toBeGreaterThan(150);
+            expect(Math.max(Number(picture.getAttribute('width')), Number(picture.getAttribute('height')))).toBeGreaterThan(400);
             expect(picture.querySelector('img, image, foreignObject')).toBeNull();
         }
         expect(within(rowOf(container, 'Inserters 5, 14')).getByRole('img', { name: 'Where inserters 5, 14 are in the build' })).toBeTruthy();

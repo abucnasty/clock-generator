@@ -30,7 +30,7 @@ export function InstallClockDialog({ open, onClose, selected, blueprintString, s
     copyLabel: string;
     copied: boolean;
     onCopy: () => void;
-    /** The build the clock is for, to draw a small picture beside each row of the wiring reference; none: no picture */
+    /** The build the clock is for, to draw each group's diagram in the wiring reference */
     build?: LayoutLists | null;
     /** What the engine found of the copied regions of the build: null while it loads, where there is none and where it could not tell */
     orbits?: FoundOrbit[] | null;

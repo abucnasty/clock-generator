@@ -45,13 +45,13 @@ describe('installSteps', () => {
             ['says to use the first blueprint of a book', book, 'book', ['Use the first blueprint', 'the book opens on it']],
             ['says how to wire a drill and set it to switch on', drillOnly, 'drills', ['"1 drill"', 'Anything > 0']],
             ['says how to set an inserter to switch on', plain, 'enable', ['Anything > 0', 'Enable if']],
-            ['says what the combinator\'s lines hold: the count of inserters, then source, item and sink', plain, 'wire', [
+            ['names the count in the description and the routes in the wiring reference', plain, 'wire', [
                 'starts with a count of inserters, such as "2 inserters"',
-                'each inserter has a line of source, item and sink',
+                'the wiring reference gives each inserter’s source, item and sink',
             ]],
-            ['names the clock lock among the parts to leave, and points the description to the list', plain, 'wire', [
+            ['names the clock lock among the parts to leave, and points to the full inserter list', plain, 'wire', [
                 'the Clock lock and every combinator described "Part of the clock"',
-                'The combinator\'s description names the same inserters; this list has all of it.',
+                'Open a group’s inserter details for the full list.',
             ]],
             ['says what an inserter outside the list does, true for Always on and nothing to wait for, and how to undo an older clock', plain, 'others', [
                 'gets no combinator',

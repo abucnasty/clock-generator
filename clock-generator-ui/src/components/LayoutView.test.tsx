@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { FactorioDataService, regionOrbitsOfConfig, type Config, type FoundOrbit } from 'clock-generator/browser';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
@@ -651,15 +651,19 @@ describe('the Layout view of a clock that is current for the build (utility 320)
         }
     });
 
-    it('lists each combinator in the legend: its swatch and letter, the decider and its item as pictures, and its inserters\' numbers', () => {
-        const { container } = draw(utility, { install });
+    it('shows each combinator’s letter, icons and route summary, and describes its individual inserters', async () => {
+        const { container, user } = draw(utility, { install });
         const lines = [...container.querySelectorAll('[data-layout-combinator]')];
         expect(lines).toHaveLength(11);
         const e = lines.find(line => line.getAttribute('data-layout-combinator') === 'E')!;
-        expect(e.textContent).toContain('inserters 5, 14');
+        expect(e.textContent).toContain('2 inserters · ');
+        expect(e.textContent).not.toContain('inserters 5, 14');
+        expect(e.getAttribute('aria-description')).toBe('inserters 5, 14');
+        await user.hover(e as HTMLElement);
+        expect((await screen.findByRole('tooltip')).textContent).toBe('inserters 5, 14');
         expect(within(e as HTMLElement).getByRole('img', { name: 'Combinator E' })).toBeTruthy();
         expect([...e.querySelectorAll('img')].map(icon => icon.getAttribute('src'))).toEqual(['/icons/decider-combinator.png', '/icons/iron-plate.png']);
-        expect(lines.find(line => line.getAttribute('data-layout-combinator') === 'G')!.textContent).toContain('inserter 7');
+        expect(lines.find(line => line.getAttribute('data-layout-combinator') === 'G')!.textContent).toContain('1 inserter · ');
     });
 
     it('is exactly the view of the build alone while there is no clock, a stale one, or one with no letters', () => {
@@ -682,7 +686,7 @@ describe('the combinator of a selection', () => {
 
     it('says the combinator and its inserters on the selected line, and joins them by a line in its colour for that combinator only', () => {
         const { container } = draw(utility, { install, selection: { kind: 'inserter', id: 5 } });
-        expect(container.textContent).toContain('Selected: Inserter 5. Combinator E: inserters 5, 14.');
+        expect(container.textContent).toContain('Selected: Inserter 5. Combinator E: 2 inserters · ');
         const joins = [...container.querySelectorAll('[data-combinator-join]')];
         expect(joins.map(join => join.getAttribute('data-combinator-join'))).toEqual(['E']);
         const lines = joins[0].querySelectorAll('polyline');
@@ -710,7 +714,7 @@ describe('the combinator of a selection', () => {
         } as unknown as ConfigFormData;
         const { container } = draw(form, { install: installOf([[1]], [[1, 2]]), selection: { kind: 'drill', id: 2 } });
         expect(tags(container).map(tag => [tag.getAttribute('data-tag-for'), tag.getAttribute('data-combinator-tag')])).toEqual([['inserter:1', 'A'], ['drill:1', 'B'], ['drill:2', 'B']]);
-        expect(container.textContent).toContain('Selected: Drill 2. Combinator B: drills 1, 2.');
+        expect(container.textContent).toContain('Selected: Drill 2. Combinator B: 2 drills');
         expect(container.querySelectorAll('[data-combinator-join="B"]')).toHaveLength(1);
     });
 });

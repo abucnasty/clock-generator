@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BlueprintGenerationResult } from 'clock-generator/browser';
 import { installFactsOf } from './installFacts';
+import { layoutCombinatorsOf } from '../utils/layoutCombinators';
 
 type Input = Parameters<typeof installFactsOf>[0];
 
@@ -37,6 +38,21 @@ const expectDrills = (name: string, rows: number[][], blueprint: Input['blueprin
 };
 
 describe('installFactsOf', () => {
+    it('keeps the legend’s output icons when the game description has no room for them', () => {
+        const facts = factsOf({
+            schedule: schedule([[1, 2, 3, 4, 5, 6, 7]]),
+            blueprint: { ...empty, entities: [{
+                entity_number: 3, name: 'decider-combinator', position: { x: 0, y: 0 },
+                player_description: '7 inserters · machines → Belt 4 (A)',
+                control_behavior: { decider_conditions: { outputs: [
+                    { signal: { type: 'item', name: 'iron-plate', quality: 'legendary' } },
+                    { signal: { type: 'virtual', name: 'signal-A' } },
+                ] } },
+            }] },
+        });
+        expect(layoutCombinatorsOf(facts)[0].items).toEqual(['iron-plate/legendary']);
+    });
+
     it('is a book exactly when there is a modulo blueprint', () => {
         expect(factsOf({ schedule: schedule([[1]]), blueprint: empty, modulo_blueprint: someBlueprint }).book).toBe(true);
         expect(factsOf({ schedule: schedule([[1]]), blueprint: empty, modulo_blueprint: undefined }).book).toBe(false);

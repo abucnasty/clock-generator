@@ -1,8 +1,9 @@
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { Box, IconButton, Typography } from '@mui/material';
+import { Box, IconButton, Tooltip, Typography } from '@mui/material';
 import { Add, CenterFocusStrong, HighlightAlt, Remove } from '@mui/icons-material';
 import type { FoundOrbit } from 'clock-generator/browser';
+import { wiringGroupSummary } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
 import { machineIconName, chestTypeIcon, type GroundInserterNote } from '../utils/configForm/formData';
@@ -120,14 +121,16 @@ function OutlineMark() {
     return <Box component="span" data-outline-mark="" sx={{ display: 'inline-block', width: 14, height: 14, border: '2px solid', borderColor: 'text.primary', borderRadius: '2px', verticalAlign: 'text-bottom', mr: 0.75 }} />;
 }
 
+type LegendCombinator = LayoutCombinator & { summary: string };
+
 interface LegendProps {
     unitOutline?: UnitOutline | null;
     partTints?: PartTints | null;
     layout: Layout;
     regions: ReturnType<typeof regionTintsOf>;
     belts: readonly BeltFormData[];
-    combinators: readonly LayoutCombinator[];
-    selectedCombinator: LayoutCombinator | undefined;
+    combinators: readonly LegendCombinator[];
+    selectedCombinator: LegendCombinator | undefined;
     onSelectCombinator(combinator: LayoutCombinator): void;
     /** A pick opens the edit dialog: the help says how */
     editable: boolean;
@@ -151,15 +154,17 @@ function Legend({ unitOutline, partTints = null, layout, regions, belts, combina
             {unitOutline?.beltLabel && <Typography variant="caption"><Box component="span" sx={{ display: 'inline-block', width: 14, height: 14, border: '3px solid #ff6b5e', verticalAlign: 'text-bottom', mr: 0.75 }} />{unitOutline.beltLabel}</Typography>}
             {combinators.length === 0 && regions !== null && regions.twins.size > 0 && <Typography variant="caption">=N: the matching inserter of another region</Typography>}
             {combinators.map(combinator => (
-                <Typography variant="caption" key={`combinator-${combinator.key}`} component="button" type="button" onClick={() => onSelectCombinator(combinator)}
-                    aria-pressed={selectedCombinator === combinator} data-layout-combinator={combinator.letter.letter}
-                    sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, border: 0, p: 0, bgcolor: 'transparent', color: 'inherit', font: 'inherit', cursor: 'pointer', textAlign: 'left',
-                        fontWeight: selectedCombinator === combinator ? 700 : undefined }}>
-                    <CombinatorTag letter={combinator.letter} />
-                    <FactorioIcon name="decider-combinator" size={16} titled />
-                    {combinator.items.map(item => <FactorioIcon key={item} name={item} size={16} titled />)}
-                    {switchesText(combinator)}
-                </Typography>
+                <Tooltip key={`combinator-${combinator.key}`} title={switchesText(combinator)} describeChild>
+                    <Typography variant="caption" component="button" type="button" onClick={() => onSelectCombinator(combinator)}
+                        aria-pressed={selectedCombinator === combinator} aria-description={switchesText(combinator)} data-layout-combinator={combinator.letter.letter}
+                        sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, border: 0, p: 0, bgcolor: 'transparent', color: 'inherit', font: 'inherit', cursor: 'pointer', textAlign: 'left',
+                            fontWeight: selectedCombinator === combinator ? 700 : undefined }}>
+                        <CombinatorTag letter={combinator.letter} />
+                        <FactorioIcon name="decider-combinator" size={16} />
+                        {combinator.items.map(item => <FactorioIcon key={item} name={item} size={16} />)}
+                        {combinator.summary}
+                    </Typography>
+                </Tooltip>
             ))}
             {layout.belts.filter(belt => belt.tiles > 0).map(belt => (
                 <Typography variant="caption" key={`belt-${belt.id}`} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
@@ -193,7 +198,19 @@ export function LayoutView({ machines, inserters, belts, chests, drills, notCloc
     const tints = useMemo(() => unitOutline ?? regionTintsOf(orbits), [orbits, unitOutline]);
     // the fill is the part's where parts are given, else the tints' own
     const fill = partTints ?? tints;
-    const combinatorList = useMemo(() => layoutCombinatorsOf(install), [install]);
+    const combinatorList = useMemo((): LegendCombinator[] => {
+        const groups = layoutCombinatorsOf(install);
+        if (groups.length === 0) return [];
+        const endLabel = (end: { type: LabelKind; id: number }) => labelOf(chests, { kind: end.type, id: end.id });
+        const moves = new Map<string, { from?: string; to: string }>([
+            ...inserters.map(({ id, source, sink }) => [`inserter:${id}`, { from: endLabel(source), to: endLabel(sink) }] as const),
+            ...drills.map(({ id, target }) => [`drill:${id}`, { to: endLabel(target) }] as const),
+        ]);
+        return groups.map(group => ({
+            ...group,
+            summary: wiringGroupSummary(group.kind, group.ids.length, group.ids.flatMap(id => moves.get(`${group.kind}:${id}`) ?? [])),
+        }));
+    }, [install, inserters, drills, chests]);
     // null with no clock: the view is then exactly the view of the build alone
     const combinators = useMemo(() => combinatorList.length === 0 ? null : combinatorOfEntity(combinatorList), [combinatorList]);
     const marks = useMemo(
@@ -360,7 +377,7 @@ export function LayoutView({ machines, inserters, belts, chests, drills, notCloc
         <Box sx={{ mb: playback || zoomSlot ? 0 : 3 }}>
             {selection && (
                 <Typography variant="body2" sx={{ mb: 0.5 }}>
-                    Selected: {labelOf(chests, selection)}.{edit && ` ${OPEN_TO_EDIT}`}{selectedCombinator !== undefined && ` Combinator ${selectedCombinator.letter.letter}: ${switchesText(selectedCombinator)}.`}
+                    Selected: {labelOf(chests, selection)}.{edit && ` ${OPEN_TO_EDIT}`}{selectedCombinator !== undefined && ` Combinator ${selectedCombinator.letter.letter}: ${selectedCombinator.summary}.`}
                 </Typography>
             )}
             <Box sx={{ position: 'relative', height, maxHeight: zoomSlot && !playback ? 'clamp(240px, 100dvh - 285px, 500px)' : undefined, border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>

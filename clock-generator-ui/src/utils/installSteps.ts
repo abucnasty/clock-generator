@@ -5,6 +5,7 @@
  */
 
 import type { CombinatorLetter } from 'clock-generator/browser';
+import { richTextParts } from './richText';
 
 interface InstallInput {
     /** The string is a book of two blueprints of the same clock */
@@ -55,10 +56,10 @@ export const INSTALL_COPY = {
     wire: {
         title: 'Wire the output of each combinator to its inserters.',
         detail: 'A combinator whose description starts with a count of inserters, such as "2 inserters", switches them on; '
-            + 'under it, each inserter has a line of source, item and sink, such as "[car] → [iron plate] → [electric furnace]".'
+            + 'the wiring reference gives each inserter’s source, item and sink, such as "[car] → [iron plate] → [electric furnace]".'
             + LETTER_SENTENCE + ' '
             + 'With a green wire, connect its output to each inserter in the wiring reference; the numbers are the ones on '
-            + 'Configure. The combinator\'s description names the same inserters; this list has all of it. The Clock, the '
+            + 'Configure. Open a group’s inserter details for the full list. The Clock, the '
             + 'Clock lock and every combinator described "Part of the clock" are the clock itself: leave them.',
         drills: ' A combinator whose first line starts with "1 drill" switches that mining drill on: wire it the same way.',
     },
@@ -181,6 +182,14 @@ export const wiringRowKey = (kind: 'inserter' | 'drill', ids: readonly number[])
 
 /** The first line of a description: what the game shows of a combinator on the map, and the line the clock's players match */
 export const firstLineOf = (description: string) => description.split('\n', 1)[0];
+
+export const wiringItemKey = ({ name, quality }: { name: string; quality?: string }): string =>
+    quality === undefined || quality === 'normal' ? name : `${name}/${quality}`;
+
+export function itemsInWiringLine(line: string | undefined): string[] {
+    return [...new Set(richTextParts(line ?? '').flatMap(part =>
+        part.kind === 'icon' && part.icon === 'item' ? [wiringItemKey(part)] : []))];
+}
 
 /** "Inserters 1, 5" or "Drill 2", as the engine's description header names a combinator's entities */
 const namesText = (kind: 'Inserter' | 'Drill', ids: number[]) => `${kind}${ids.length > 1 ? 's' : ''} ${ids.join(', ')}`;
