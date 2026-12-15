@@ -1,4 +1,5 @@
-import { canonicalRate, ItemSet, Option, outputLineFallbackFact } from 'clock-generator/light';
+import { canonicalRate, isItemRef, ItemSet, Option, outputLineFallbackFact } from 'clock-generator/light';
+import { FLUIDS } from '../utils/fluids';
 import { missingDataSections, type InternalError } from '../utils/internalError';
 /**
  * Web Worker for running clock-generator simulation.
@@ -548,8 +549,9 @@ function savedConfig(config: unknown): EngineAnswers['saved-config'] {
     // the format is of the saved text; the form state loaded has none
     const { format: _format, ...form } = config as Record<string, unknown>;
     void _format;
-    const result = parseFormConfig(clockGenerator.ConfigSchema, form);
-    return result.success ? { problem: null, form: canonicalRate(withFormItemQualities(form)) } : { problem: result.error.message, form };
+    const editable = withoutDestroyedFluidSetpoint(form);
+    const result = parseFormConfig(clockGenerator.ConfigSchema, editable);
+    return result.success ? { problem: null, form: canonicalRate(withFormItemQualities(editable)) } : { problem: result.error.message, form };
 }
 
 /**
@@ -559,11 +561,22 @@ function savedConfig(config: unknown): EngineAnswers['saved-config'] {
 function configFile(config: unknown): EngineAnswers['config-file'] {
     const refused = clockGenerator.configFormatProblem(config);
     if (refused !== null) throw new Error(REFUSED_CONFIG_ERRORS[refused]);
-    const result = parseFormConfig(clockGenerator.ConfigSchema, config);
+    const result = parseFormConfig(clockGenerator.ConfigSchema, withoutDestroyedFluidSetpoint(config));
     if (!result.success) {
         throw new clockGenerator.ConfigValidationError(result.error);
     }
     return result.data;
+}
+
+/** Match the editor's Counts switch when reopening a draft that counts a fluid as destroyed. */
+function withoutDestroyedFluidSetpoint(config: unknown): unknown {
+    if (!config || typeof config !== 'object' || !('setpoint' in config)) return config;
+    const { setpoint } = config;
+    if (!setpoint || typeof setpoint !== 'object' || !('counts' in setpoint) || setpoint.counts !== 'destroyed' || !('item' in setpoint)) return config;
+    const item = withFormItemQualities(setpoint.item, true);
+    return isItemRef(item) && item.quality === 'normal' && FLUIDS.has(item.name)
+        ? { ...config, setpoint: { ...setpoint, item: null } }
+        : config;
 }
 
 /** The inserters a note on lanes is about, each once, in order; none where the lanes cannot be read, as the note then says nothing */
