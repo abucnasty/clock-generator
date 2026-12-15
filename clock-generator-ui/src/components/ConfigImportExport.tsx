@@ -1,4 +1,4 @@
-import { Check, Download, Upload, ContentPaste, MoreVert, RestartAlt, Science, MenuBook, Link, DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined, Tune } from '@mui/icons-material';
+import { Check, Download, Upload, ContentPaste, MoreVert, RestartAlt, Science, MenuBook, Link, DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined, Tune, ContentCopy } from '@mui/icons-material';
 import { Box, Button, Alert, Tooltip, FormControlLabel, Checkbox, Typography, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Divider, TextField, useMediaQuery, useTheme } from '@mui/material';
 import { copiesText, formatRateText } from '../utils/numberText';
 import { canonicalRate, configFormatProblem, isItemRef, modeledFluidProducts, sameItem, withConfigFormat, type ItemRef, type SetpointRate } from 'clock-generator/light';
@@ -63,6 +63,8 @@ import type { ImportInputs } from 'clock-generator/browser';
 import type { PastedBlueprint } from '../worker/types';
 
 const SAVED_MESSAGE = 'Build saved to a file.';
+const CONFIG_COPIED_MESSAGE = 'Configuration copied.';
+const CONFIG_COPY_FAILED_MESSAGE = 'Could not copy the configuration. Check your clipboard permissions and try again.';
 const TARGET_CAPTION_ID = 'paste-target-caption';
 const TARGET_MAXIMUM_ID = 'paste-target-maximum';
 const IMPORT_CAUSES_ID = 'paste-import-causes';
@@ -73,6 +75,11 @@ const IMPORT_PROGRESS_ID = 'paste-import-progress';
 const PASTE_CATEGORIES: readonly PasteCategory[] = ['machines', 'drills', 'inserters', 'belts', 'chests'];
 const EXAMPLE_FAILED_MESSAGE = 'Could not load the example. Check your connection and try again.';
 const freshImportSelections = (): ImportSelections => ({ target: false, machines: true, drills: true, inserters: true, belts: true, chests: true });
+
+/** The configuration text shared by Save configuration file and Copy configuration. */
+function configurationFileText(config: Config): string {
+    return JSON.stringify(withConfigFormat(canonicalRate(config)), null, 2);
+}
 
 /**
  * A pasted blueprint while the confirm dialog is open: the text, what the user chose and typed, and the import's last
@@ -522,7 +529,7 @@ export function ConfigImportExport({
 
     const handleExport = useCallback(() => {
         if (!config) return;
-        const jsonString = JSON.stringify(withConfigFormat(canonicalRate(config)), null, 2);
+        const jsonString = configurationFileText(config);
         const blob = new Blob([jsonString], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -534,6 +541,21 @@ export function ConfigImportExport({
         URL.revokeObjectURL(url);
         notify({ severity: 'success', text: SAVED_MESSAGE });
     }, [config, buildTitle, notify]);
+
+    const handleCopyConfiguration = useCallback(() => {
+        if (!config) return;
+        let writing: Promise<void>;
+        try {
+            writing = navigator.clipboard.writeText(configurationFileText(config));
+        } catch (error) {
+            // no clipboard API: a page not served over https, or an old browser
+            writing = Promise.reject(error);
+        }
+        writing.then(
+            () => notify({ severity: 'success', text: CONFIG_COPIED_MESSAGE }),
+            () => notify({ severity: 'error', text: CONFIG_COPY_FAILED_MESSAGE }),
+        );
+    }, [config, notify]);
 
     // the share link, made when the menu opens: the copy then runs inside the click, which a browser asks of it
     const preparedLinkRef = useRef<PreparedLink | null>(null);
@@ -1021,6 +1043,11 @@ export function ConfigImportExport({
         handleExport();
     }, [handleMenuClose, handleExport]);
 
+    const handleMenuCopyConfiguration = useCallback(() => {
+        handleMenuClose();
+        handleCopyConfiguration();
+    }, [handleMenuClose, handleCopyConfiguration]);
+
     const handleMenuShare = useCallback(() => {
         handleMenuClose();
         handleCopyShareLink();
@@ -1119,6 +1146,12 @@ export function ConfigImportExport({
                         <Download fontSize="small" />
                     </ListItemIcon>
                     <ListItemText>Save configuration file</ListItemText>
+                </MenuItem>
+                <MenuItem onClick={handleMenuCopyConfiguration} disabled={!config}>
+                    <ListItemIcon>
+                        <ContentCopy fontSize="small" />
+                    </ListItemIcon>
+                    <ListItemText>Copy configuration</ListItemText>
                 </MenuItem>
                 <MenuItem onClick={handleMenuShare} disabled={!config}>
                     <ListItemIcon>
