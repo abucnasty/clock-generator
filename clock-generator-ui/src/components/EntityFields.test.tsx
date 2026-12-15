@@ -70,6 +70,18 @@ it('stores a fraction as a numeric consumption rate', async () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ lanes: [{ ...belt.lanes[0], consumption_per_second: 16 / 7 }, belt.lanes[1]] });
 });
 
+it('opens a stored fractional rate unchanged and saves nothing on focus then blur or Enter', async () => {
+    const onChange = vi.fn();
+    const stored = beltRow(3, { strategy: 'export', lanes: [{ ingredient: 'iron-plate', stack_size: 8, consumption_per_second: 16 / 7 }, { ingredient: 'iron-plate', stack_size: 8 }] });
+    const { user } = show(<BeltLaneFields belt={stored} itemNames={[]} readOnly onChange={onChange} />);
+    const [consumed] = screen.getAllByRole('spinbutton', { name: 'Consumed /s' });
+    await user.click(consumed);
+    await user.tab();
+    await user.click(consumed);
+    await user.keyboard('{Enter}');
+    expect(onChange).not.toHaveBeenCalled();
+});
+
 it.each([false, true])('names a read-only lane with no item as having no item (dialog: %s)', dialog => {
     const lanes = [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }];
     show(<BeltLaneFields belt={beltRow(5, { lanes: lanes as never })} itemNames={[]} readOnly dialog={dialog} onChange={vi.fn()} />);
