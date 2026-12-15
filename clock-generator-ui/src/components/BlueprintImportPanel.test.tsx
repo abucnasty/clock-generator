@@ -519,6 +519,25 @@ describe('the machines that are not clocked', () => {
 
 });
 
+it('identifies omitted supply inserters by blueprint number and explains both reasons', () => {
+    const pasted = workerAnswerOfEntities([
+        { entity_number: 52, name: 'fast-inserter', position: { x: 0.5, y: 0.5 } },
+        { entity_number: 54, name: 'fast-inserter', position: { x: 2.5, y: 0.5 } },
+    ]);
+    const { container } = show(<BlueprintNotes pasted={{
+        ...pasted,
+        notes: [
+            { code: 'inserter-left-out:unused-supply', entity_number: 52, please_check: false },
+            { code: 'inserter-left-out:splitter-supply', entity_number: 54, please_check: true },
+        ],
+    }} />);
+    expect(container.querySelector('[data-note="inserter-left-out:unused-supply"]')?.textContent)
+        .toContain('Inserter 52 in the blueprint: left out because its items reach nothing in the selected section.');
+    expect(container.querySelector('[data-note="inserter-left-out:splitter-supply"]')?.textContent)
+        .toContain('Inserter 54 in the blueprint: left out because the clock generator cannot follow its items through the splitter.');
+    expect(screen.getByText('please check')).toBeTruthy();
+});
+
 describe('the note on dropped circuit conditions', () => {
     /**
      * `count` rows of a chest, an inserter with a circuit condition and a machine, four tiles apart; the inserters of the

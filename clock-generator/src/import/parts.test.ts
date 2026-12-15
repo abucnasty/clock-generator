@@ -118,6 +118,23 @@ describe("a shared input belt with an unused coal lane", () => {
         expect(() => validateConfig(config)).not.toThrow();
         expect(numbers(build, "inserters")).not.toContain(coalFeeder);
         expect(numbers(build, "inserters")).toContain(ironFeeder);
+        expect(build.notes).toContainEqual({ code: "inserter-left-out:unused-supply", entity_number: coalFeeder, please_check: false });
+        expect(build.notes).not.toContainEqual(expect.objectContaining({ code: "chest:untouched", entity_number: 51 }));
+        expect(numbers(build, "chests")).not.toContain(51);
+    });
+
+    it("explains the omitted feeder while a lane item is still open", () => {
+        const open = entitiesBlueprint(entities.map(e => {
+            if (e.entity_number === 53) return source(53, 2.5, 2.5, "iron-plate");
+            if (e.entity_number === ironFeeder) return arm(ironFeeder, 2.5, 3.5);
+            return e;
+        }));
+        const build = run(open, { selection: [1] });
+        expect(build.questions.some(q => q.kind === "lane-item" && q.subject.entity_number === 30)).toBe(true);
+        expect(numbers(build, "inserters")).not.toContain(coalFeeder);
+        expect(build.notes.filter(n => n.entity_number === coalFeeder && n.code.startsWith("inserter-left-out:")).map(n => n.code))
+            .toEqual(["inserter-left-out:unused-supply"]);
+        expect(build.notes).not.toContainEqual(expect.objectContaining({ code: "chest:untouched", entity_number: 51 }));
     });
 
     const plastic = entities.map(e => {
@@ -135,15 +152,30 @@ describe("a shared input belt with an unused coal lane", () => {
         expect(numbers(plastics, "inserters")).not.toContain(ironFeeder);
     });
 
-    it.each([
-        { settings: {}, keepsSupply: true },
-        { settings: { output_priority: "left" }, keepsSupply: false },
-    ])("keeps the coal supply through a splitter only when the planner can link it ($keepsSupply)", ({ settings, keepsSupply }) => {
-        const shared = entitiesBlueprint(plastic.map(e => e.entity_number === 32
-            ? entity(32, "turbo-splitter", 2.5, 5, { direction: 4, ...settings }) : e));
-        const build = run(shared, { selection: [2] });
+    const withSplitter = (settings: object) => entitiesBlueprint(plastic.map(e => e.entity_number === 32
+        ? entity(32, "turbo-splitter", 2.5, 5, { direction: 4, ...settings }) : e));
+
+    it("keeps the coal supply through a splitter the planner can link", () => {
+        const build = run(withSplitter({}), { selection: [2] });
         expect(build.selection?.units).toEqual([2]);
-        expect(numbers(build, "inserters").includes(coalFeeder)).toBe(keepsSupply);
+        expect(numbers(build, "inserters")).toContain(coalFeeder);
+        expect(build.notes.some(n => n.code === "inserter-left-out:splitter-supply")).toBe(false);
+    });
+
+    it.each([
+        ["output priority", { output_priority: "left" }],
+        ["a filter alone", { filter: { name: "coal" } }],
+        ["a filter", { filter: { name: "coal" }, output_priority: "left" }],
+    ] as const)("explains the omitted coal supply when its route crosses a splitter with %s", async (_, settings) => {
+        const build = run(withSplitter(settings), { selection: [2] });
+        expect(build.questions).toEqual([]);
+        expect(numbers(build, "inserters")).not.toContain(coalFeeder);
+        expect(numbers(build, "inserters")).not.toContain(ironFeeder);
+        expect(build.notes).toContainEqual({ code: "inserter-left-out:splitter-supply", entity_number: coalFeeder, please_check: true });
+        expect(build.notes).toContainEqual({ code: "inserter-left-out:unused-supply", entity_number: ironFeeder, please_check: false });
+        expect(build.selection?.lanes).toContainEqual(expect.objectContaining({ role: "takes", item: fixtureItem("coal") }));
+        const config = await parseConfig(JSON.stringify(pasteConfigOf(build, { item: fixtureItem("plastic-bar"), copies: 1, items_per_second: 0.5 })));
+        expect(() => validateConfig(config)).not.toThrow();
     });
 });
 

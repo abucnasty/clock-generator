@@ -53,8 +53,8 @@ export type FlowsInputs = {
     outsideFeedKeys?: ReadonlySet<string>;
     /** Known conflicts on lanes retained in a section. */
     feedConflicts?: ReadonlyMap<string, LaneFeedConflict>;
-    /** Find external supply inserters the cut can leave out. */
-    findUnusedSupplies?: true;
+    /** Find external supply inserters the section cannot use. */
+    findSectionSupplies?: true;
 };
 
 /** Where a lane's items come from. */
@@ -259,6 +259,8 @@ type DrillRule = {
     steps: OreStep[];
 };
 
+type SectionSupplies = { unused: number[]; unlinked: number[] };
+
 /**
  * What one run of the fixed point gives, with the answers applied. `fills`: by question key, the lane that no drop or
  * loader feeds and one item is left for, once the other lane of its line is answered
@@ -268,7 +270,7 @@ type Solved = {
     fills: ReadonlyMap<string, ItemRef>;
     conflicts: ReadonlyMap<string, LaneFeedConflict>;
     internalItems: () => ItemSet;
-    unusedSupplies: () => number[];
+    sectionSupplies: () => SectionSupplies;
     mixedLanes: MixedLaneCause[];
     siloFilterMismatch?: number;
 };
@@ -561,7 +563,7 @@ export function flowsOf(
     outside_feed_keys: ReadonlySet<string>;
     mixed_lanes: MixedLaneCause[];
     silo_filter_mismatch?: number;
-    unused_supplies?: number[];
+    section_supplies?: SectionSupplies;
 } {
     const reads = new Map<number, BlueprintEntityRead>();
     for (const e of entities) if (!reads.has(e.entity_number)) reads.set(e.entity_number, e);
@@ -1692,7 +1694,7 @@ export function flowsOf(
             const bases = new Set(filter.items.map(item => item.name));
             return feeds.some(item => bases.has(item.name)) && !feeds.some(item => lets(ins, item));
         })?.n;
-        const unusedSupplies = (): number[] => {
+        const sectionSupplies = (): SectionSupplies => {
             const ends = new Map(geometry.ends.map(end => [end.inserter, end]));
             const pickups = new Map<number, InserterEnds[]>();
             for (const end of geometry.ends) {
@@ -1711,10 +1713,10 @@ export function flowsOf(
                 const fuels = listOf(own(data.crafting_machines, sink.name)?.burner_fuels);
                 return need === null || need.has(item) || fuels.some(fuel => sameItem(fuel, item));
             };
-            const reachesTaker = (start: BeltPiece, lane: number, item: ItemRef): boolean => {
+            const reachesTaker = (start: BeltPiece, lane: number, item: ItemRef, throughUnsupportedSplitters: boolean): boolean => {
                 let reached = false;
                 walkBeltLane(world, start, lane, new Set(), (_, piece, physicalLane) => {
-                    if (!allowsSplitterFeed(piece, reads.get(piece.entity_number))) return false;
+                    if (reached || (!throughUnsupportedSplitters && !allowsSplitterFeed(piece, reads.get(piece.entity_number)))) return false;
                     const line = lineOfPiece.get(piece.entity_number);
                     const answer = line === undefined ? undefined : own(answers, `lane-export:${line}:${physicalLane}`);
                     const rate = isItemRef(answer) ? NaN : Number(answer);
@@ -1725,7 +1727,9 @@ export function flowsOf(
                 return reached;
             };
             const itemsOfDrop = new Map(drop_hands.map(hand => [hand.inserter, hand.items]));
-            return geometry.drops.flatMap(drop => {
+            const unused: number[] = [];
+            const unlinked: number[] = [];
+            for (const drop of geometry.drops) {
                 const end = ends.get(drop.inserter);
                 const source = end?.source;
                 const start = world.piece(drop.piece);
@@ -1733,12 +1737,16 @@ export function flowsOf(
                 const { value: lane, basis } = drop.line;
                 // A chest filled in the build can carry a product. Only trim external supplies with a known item.
                 if (end?.basis !== "game" || source?.target !== "chest" || incoming.has(source.entity_number)
-                    || start === undefined || start.splitter !== null || items?.length !== 1) return [];
+                    || start === undefined || start.splitter !== null || items?.length !== 1) continue;
                 const possibleLanes = basis === "game" && lane !== null ? [lane] : PHYSICAL_LANES;
-                return possibleLanes.some(lane => reachesTaker(start, lane, items[0])) ? [] : [drop.inserter];
-            });
+                if (possibleLanes.some(lane => reachesTaker(start, lane, items[0], false))) continue;
+                // A possible taker beyond an unsupported splitter needs a different omission note.
+                if (possibleLanes.some(lane => reachesTaker(start, lane, items[0], true))) unlinked.push(drop.inserter);
+                else unused.push(drop.inserter);
+            }
+            return { unused, unlinked };
         };
-        return { flows, fills, conflicts, internalItems, mixedLanes, siloFilterMismatch, unusedSupplies };
+        return { flows, fills, conflicts, internalItems, mixedLanes, siloFilterMismatch, sectionSupplies };
     }
 
     // an answer counts only for a key that is asked; one answer can make another key appear, so this repeats until none is added.
@@ -1779,7 +1787,7 @@ export function flowsOf(
                 outside_feed_keys: new Set([...answeredOutside, ...outside]),
                 mixed_lanes: solved.mixedLanes,
                 silo_filter_mismatch: solved.siloFilterMismatch,
-                ...(inputs.findUnusedSupplies && { unused_supplies: solved.unusedSupplies() }),
+                ...(inputs.findSectionSupplies && { section_supplies: solved.sectionSupplies() }),
             };
         }
         seen.add(state);

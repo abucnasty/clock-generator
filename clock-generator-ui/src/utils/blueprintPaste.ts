@@ -314,6 +314,8 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'ids:splitter-or-loader-lane': 'a lane through a splitter or a loader: the site reads it as one belt lane.',
     'inserter-left-out:pickup': 'left out: it takes from nothing the site reads.',
     'inserter-left-out:drop': 'left out: it drops into nothing the site reads.',
+    'inserter-left-out:unused-supply': 'left out because its items reach nothing in the selected section.',
+    'inserter-left-out:splitter-supply': 'left out because the clock generator cannot follow its items through the splitter.',
     'inserter-left-out:ground-drop': 'left out: it drops onto the ground. Dropping onto the ground is not supported.',
     'inserter-left-out:ground-pickup': 'left out: it picks up from the ground. Picking up from the ground is not supported.',
     'inserter-left-out:ground-both': 'left out: it picks up from and drops onto the ground. Items on the ground are not supported.',
@@ -348,6 +350,7 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
 const LEFT_OUT_CATEGORY: Partial<Record<NoteCode, PasteCategory>> = {
     'inserter-left-out:ground-drop': 'inserters', 'inserter-left-out:ground-pickup': 'inserters', 'inserter-left-out:ground-both': 'inserters',
     'inserter-left-out:pickup': 'inserters', 'inserter-left-out:drop': 'inserters', 'inserter-left-out:throttle': 'inserters',
+    'inserter-left-out:unused-supply': 'inserters', 'inserter-left-out:splitter-supply': 'inserters',
     // an inserter the geometry cannot place has no ends: its note is why it is left out
     'geometry:no-vectors': 'inserters', 'geometry:bad-direction': 'inserters',
     'drill:no-target': 'drills', 'drill:two-targets': 'drills', 'drill:onto-belt': 'drills', 'drill:no-ore-item': 'drills', 'drill:no-data': 'drills',
