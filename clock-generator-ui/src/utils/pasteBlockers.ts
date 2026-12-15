@@ -29,13 +29,15 @@ export interface PasteState {
     acknowledged: boolean;
     /** The setpoint row's field that holds an entry it does not pass on: a bad rate or count, kept in sight with its problem */
     setpointDraft?: 'rate' | 'copies' | null;
+    /** What is wrong with the precision of the setpoint Import writes, at its own Copies; null when it is exact */
+    setpointPrecision?: string | null;
 }
 
 /**
  * Why a paste cannot be imported yet, in the order the dialog lists them; none where Import can apply it. The dialog's
  * button, its handler and what it draws all read this one list.
  */
-export function pasteBlockers({ preview, writesSetpoint, blueprint, acknowledged, itemLabel = item => item, setpointDraft = null }: PasteState): ImportCause[] {
+export function pasteBlockers({ preview, writesSetpoint, blueprint, acknowledged, itemLabel = item => item, setpointDraft = null, setpointPrecision = null }: PasteState): ImportCause[] {
     const causes: ImportCause[] = [];
     if (blueprint?.failed) causes.push({ code: 'failed', text: BLUEPRINT_FAILED_PROMPT.text, progress: false });
     for (const number of blueprint?.missingCircuitRecipes ?? []) {
@@ -53,6 +55,7 @@ export function pasteBlockers({ preview, writesSetpoint, blueprint, acknowledged
     if (preview.geometryProblem) causes.push({ code: 'geometry', text: preview.geometryProblem, progress: false });
     if (preview.crossings.length > 0 && !acknowledged) causes.push({ code: 'crossings', text: IMPORT_CAUSE_WORDS.crossings, progress: false });
     if (writesSetpoint && setpointDraft) causes.push({ code: 'setpoint', text: `Correct the setpoint's ${setpointDraft}.`, progress: false });
+    if (writesSetpoint && setpointPrecision) causes.push({ code: 'setpoint', text: setpointPrecision, progress: false });
     if (!writesSetpoint && !preview.counts.some(row => row.replacing)) causes.push({ code: 'nothing', text: IMPORT_CAUSE_WORDS.nothing, progress: false });
     return causes;
 }

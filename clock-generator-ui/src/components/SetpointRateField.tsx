@@ -57,7 +57,10 @@ function readRate(text: string): ReadRate {
 
 /** The draft stays in the field. The form holds its parsed value or its existing incomplete value, zero. */
 export function SetpointRateField({ value, copies, onChange, onCommit, capacity_problem, fluid = false, id = ELEMENT_IDS.targetRate }: {
-    value: SetpointRate; copies: number; onChange: (value: SetpointRate) => void; capacity_problem: string | null;
+    value: SetpointRate;
+    /** The Copies the rate is checked at for the exact precision; none where the form checks the rate where it is used */
+    copies?: number;
+    onChange: (value: SetpointRate) => void; capacity_problem: string | null;
     fluid?: boolean;
     /** The rate once it is committed (Enter, or leaving the field), for a form that asks the engine only then */
     onCommit?: (value: SetpointRate) => void;
@@ -69,7 +72,7 @@ export function SetpointRateField({ value, copies, onChange, onCommit, capacity_
     const text = current?.text ?? (typeof value === 'number' ? format.format(value) : rateText(value));
     const parsed = readRate(text);
     let problem = (!current || current.committed) && 'error' in parsed ? parsed.error : null;
-    problem = ratePrecisionProblem(value, copies) ?? problem ?? capacity_problem;
+    problem = (copies === undefined ? null : ratePrecisionProblem(value, copies)) ?? problem ?? capacity_problem;
     const update = (next: string, commit: boolean) => {
         const result = readRate(next);
         const rate = 'value' in result ? result.value : 0;

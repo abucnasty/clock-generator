@@ -70,6 +70,8 @@ function Render(gameNames?: Parameters<typeof GameNamesContext.Provider>[0]['val
 }
 const testPage = window.location.href;
 const apply = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Import Selected' });
+/** The first reason Import is off, as the dialog says it */
+const importLine = () => document.getElementById('paste-import-line')?.textContent;
 // a disabled Apply takes no pointer events; a click dispatched on it still must not import
 const tryApply = () => fireEvent.click(apply());
 function resetBuildEntry() {
@@ -1209,7 +1211,7 @@ describe('a pasted blueprint', () => {
             }
         });
 
-        it('commits a refused rate against no preview but its own: choosing a split keeps the split, and Import off', { timeout: 20_000 }, async () => {
+        it('checks a rate at 0.5 copies against the whole build it is committed to, so no split is chosen against it', { timeout: 20_000 }, async () => {
             await answerWithRealWorker();
             const worker = validate.getMockImplementation()!;
             validate.mockImplementation(query => {
@@ -1223,25 +1225,29 @@ describe('a pasted blueprint', () => {
             props.itemNames = [...(props.itemNames ?? []), 'electronic-circuit'];
             const { user, dialog, setpoint } = await openRepeat({ item: 'electronic-circuit', items_per_second: 1, copies: 1 }, repeatedPair(true));
             await pickItem(user, setpoint.getByRole('button', { name: 'Setpoint item' }), 'electronic', /^electronic.circuit$/i);
-            const split = () => within(dialog).getByRole<HTMLInputElement>('radio', { name: /^1 group × / });
+            const split = () => within(dialog).queryByRole<HTMLInputElement>('radio', { name: /^1 group × / });
             const whole = () => within(dialog).getByRole<HTMLInputElement>('radio', { name: /^Whole build/ });
-            await vi.waitFor(() => expect(split().disabled).toBe(false));
+            await vi.waitFor(() => expect(split()?.disabled).toBe(false));
             const rate = () => setpoint.getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' });
             await typeInto(user, setpoint.getByRole('textbox', { name: /^Copies/ }), '0.5');
             await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toMatchObject({ copies: 0.5 }));
             // past the exact precision at 0.5 copies, within it at 1
             await typeInto(user, rate(), '6000000000000000/6000000000000001');
-            expect(setpoint.getByText('This rate exceeds the supported precision. Change the rate or Copies.')).toBeDefined();
-            await vi.waitFor(() => expect(apply().disabled).toBe(true));
-            await vi.waitFor(() => expect(split().disabled).toBe(false));
-            await user.click(split());
             await act(async () => { await new Promise(resolve => setTimeout(resolve, 200)); });
-            // the split is kept: the fraction was never committed against Whole build
-            expect(split().checked).toBe(true);
-            expect(whole().checked).toBe(false);
-            // the draft differs from the split's committed rate: Import stays off and says why
+            // the rate is the whole build's, at 0.5 copies: Import stays off and says why, and Check proves no split from it
             expect(apply().disabled).toBe(true);
-            expect(within(dialog).getAllByText("Correct the setpoint's rate.").length).toBeGreaterThan(0);
+            expect(importLine()).toBe('This rate exceeds the supported precision. Change the rate or Copies.');
+            expect(whole().checked).toBe(true);
+            expect(split()?.disabled ?? true).toBe(true);
+            // a rate exact at 0.5: the split is proved again, and once chosen it imports its own Copies
+            await typeInto(user, rate(), '1/2');
+            await vi.waitFor(() => expect(split()?.disabled).toBe(false));
+            await user.click(split()!);
+            await vi.waitFor(() => expect(apply().disabled).toBe(false));
+            expect(split()!.checked).toBe(true);
+            await user.click(apply());
+            const [next] = vi.mocked(props.onApplyPaste).mock.calls[0];
+            expect(next.setpoint).toMatchObject({ items_per_second: { numerator: 1, denominator: 2 }, copies: 1 });
         });
 
         it('keeps a split disabled after a failed Check and removes it when a category is retained', async () => {
@@ -1591,22 +1597,22 @@ describe('a pasted blueprint', () => {
         await vi.waitFor(() => expect(apply().disabled).toBe(false));
         // both operands read, but a tick's share of the rate needs a denominator past the exact limit
         await typeInto(user, rate(), '1/9007199254740991');
-        expect(row().getByText(precision)).toBeDefined();
         await vi.waitFor(() => expect(apply().disabled).toBe(true));
-        expect(within(dialog).getAllByText("Correct the setpoint's rate.").length).toBeGreaterThan(0);
+        // the field reads the rate; Import says it is past the precision of the build it makes
+        expect(importLine()).toBe(precision);
+        expect(row().queryByText(precision)).toBeNull();
         await typeInto(user, rate(), '16/7');
         await vi.waitFor(() => expect(apply().disabled).toBe(false));
-        expect(row().queryByText(precision)).toBeNull();
+        expect(within(dialog).queryByText(precision)).toBeNull();
         // a rate exact for one copy and not for two: Copies corrects it
         await typeInto(user, rate(), '1/150000000000000');
         await vi.waitFor(() => expect(apply().disabled).toBe(false));
         await typeInto(user, copies(), '2');
-        expect(row().getByText(precision)).toBeDefined();
         await vi.waitFor(() => expect(apply().disabled).toBe(true));
-        expect(within(dialog).getAllByText("Correct the setpoint's rate.").length).toBeGreaterThan(0);
+        expect(importLine()).toBe(precision);
         await typeInto(user, copies(), '1');
         await vi.waitFor(() => expect(apply().disabled).toBe(false));
-        expect(row().queryByText(precision)).toBeNull();
+        expect(within(dialog).queryByText(precision)).toBeNull();
         await user.click(apply());
         const config = formDataToConfig(vi.mocked(props.onApplyPaste).mock.calls[0]![0]);
         expect(config.setpoint).toMatchObject({ items_per_second: { numerator: 1, denominator: 150000000000000 }, copies: 1 });
@@ -1625,10 +1631,10 @@ describe('a pasted blueprint', () => {
         const precision = 'This rate exceeds the supported precision. Change the rate or Copies.';
         await typeInto(user, copies(), '2');
         await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toMatchObject({ copies: 2 }));
-        // refused at two copies: the fraction stays in the field only
+        // past the precision at two copies: Import stays off and says why
         await typeInto(user, rate(), '1/150000000000000');
-        expect(row().getByText(precision)).toBeDefined();
         await vi.waitFor(() => expect(apply().disabled).toBe(true));
+        expect(importLine()).toBe(precision);
         await typeInto(user, copies(), '1');
         await vi.waitFor(() => expect(apply().disabled).toBe(false));
         expect(rate().value).toBe('1/150000000000000');
@@ -2423,30 +2429,28 @@ describe('a pasted blueprint', () => {
             validate.mockImplementation(async (query: EngineQuery) => query.kind === 'pasted-blueprint' ? cutBlueprintAnswer(query) : incoming);
         });
 
-        it("checks a paste rate against the copy section's split Copies it imports with, and against the whole section's once Whole build is chosen", async () => {
+        it("checks a paste rate at the copy section's own Copies once the split's proof refuses it, and imports the section as drawn", async () => {
             answerWithSplits([2]);
             const { user } = Render();
             await pasteText(copySection());
             const dialog = await dialogOpen();
             await user.click(radio(dialog, COPY_SECTION));
             const row = () => within(within(dialog).getByRole('group', { name: 'Setpoint' }));
+            const split = () => within(dialog).queryByRole<HTMLInputElement>('radio', { name: /^1 group × 2 copies/ });
             // the section imports as 1 group × 2 copies: Copies is the split's, and fixed
-            await vi.waitFor(() => expect(radio(dialog, /^1 group × 2 copies/).checked).toBe(true));
+            await vi.waitFor(() => expect(split()?.checked).toBe(true));
             expect(row().getByRole<HTMLInputElement>('textbox', { name: 'Copies' }).value).toBe('2');
-            // exact at 1 copy, past the precision at the 2 copies it would import with
+            // exact at the section's 1 copy, past the precision at the split's 2: the proof refuses the split, so
+            // Import makes the section as drawn, at 1 copy, where the rate is exact
             await typeInto(user, row().getByRole('textbox', { name: 'Items per Second' }), '1/150000000000000');
-            expect(row().getByText('This rate exceeds the supported precision. Change the rate or Copies.')).toBeDefined();
-            await act(async () => { await new Promise(resolve => setTimeout(resolve, 200)); });
-            expect(radio(dialog, /^1 group × 2 copies/).checked).toBe(true);
-            expect(apply().disabled).toBe(true);
-            expect(within(dialog).getAllByText("Correct the setpoint's rate.").length).toBeGreaterThan(0);
-            // Whole build imports the section at its own 1 copy, where the rate is exact: it is committed for that build
-            await user.click(radio(dialog, /^Whole build/));
+            await within(dialog).findByText(/This section will import with all its machines\.$/);
             await vi.waitFor(() => expect(apply().disabled).toBe(false));
-            expect(within(dialog).queryByRole<HTMLInputElement>('radio', { name: /^1 group × 2 copies/ })?.checked ?? false).toBe(false);
+            expect(split()?.checked ?? false).toBe(false);
+            expect(within(dialog).queryByText(/supported precision/)).toBeNull();
             await user.click(apply());
             const [next] = vi.mocked(props.onApplyPaste).mock.calls[0];
             expect(next.setpoint).toMatchObject({ items_per_second: { numerator: 1, denominator: 150000000000000 }, copies: 1 });
+            expect(next.machines.map(machine => machine.recipe)).toEqual(['copper-cable', 'copper-cable']);
         });
 
         it("checks a paste rate at the Copies of a refused copy section's fallback, never at the split Check ruled out", async () => {
@@ -2494,7 +2498,7 @@ describe('a pasted blueprint', () => {
             await act(async () => { await new Promise(resolve => setTimeout(resolve, 200)); });
             // Import would make the whole section at 0.5 copies: it stays off, and says why, of that build
             expect(apply().disabled).toBe(true);
-            expect(document.getElementById('paste-import-line')?.textContent).toBe('This rate exceeds the supported precision. Change the rate or Copies.');
+            expect(importLine()).toBe('This rate exceeds the supported precision. Change the rate or Copies.');
             // the field reads the rate; it checks no Copies of a build
             expect(within(panel.getByRole('group', { name: 'Setpoint' })).queryByText(/supported precision/)).toBeNull();
             tryApply();

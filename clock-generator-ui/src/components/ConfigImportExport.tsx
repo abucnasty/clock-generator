@@ -1,6 +1,7 @@
-import { canonicalRate, configFormatProblem, modeledFluidProducts, multipliedCopies, rateText, withConfigFormat } from 'clock-generator/light';
+import { canonicalRate, configFormatProblem, modeledFluidProducts, rateText, withConfigFormat } from 'clock-generator/light';
 import { FLUIDS } from '../utils/fluids';
 import { refOfKey } from '../utils/itemBridge';
+import { ratePrecisionProblem } from '../utils/ratePrecision';
 import { Check, Download, Upload, ContentPaste, MoreVert, RestartAlt, Science, MenuBook, Link, DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined, Tune } from '@mui/icons-material';
 import { Box, Button, Alert, Tooltip, FormControlLabel, Checkbox, Typography, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Divider, TextField, useMediaQuery, useTheme } from '@mui/material';
 import { useRef, useState, useCallback, useEffect, useImperativeHandle, type ReactNode, type Ref } from 'react';
@@ -379,10 +380,6 @@ export function ConfigImportExport({
         && choice.plan.sourceConfigKey === sourceKey && (manualPlan ? choice.plan === manualPlan.plan
             : defaultCopyPlan && choice.split === sectionCopies)) : undefined;
     const selectedPlan = chosenSplit?.kind === 'available' ? chosenSplit.plan : null;
-    // the Copies an edit of the setpoint imports with: a copy section's default split keeps its split after an edit, at the
-    // section's copies times the split; any other edit goes to the whole paste, at its own copies
-    const wholeCopies = pastedBlueprint?.setpoint.copies ?? 1;
-    const editedCopies = defaultCopyPlan ? multipliedCopies(wholeCopies, sectionCopies!) ?? wholeCopies : wholeCopies;
     const copyFallbackReason = simplificationConfig ? 'The copies split did not pass Check.'
         : pendingImport?.fill ? 'Select the Setpoint box to check the copies split.' : 'Set a setpoint to check the copies split.';
     // a unit plan lists its kept machines, numbered as imported: each keeps a pasted machine, whose row in the paste it reads
@@ -407,10 +404,16 @@ export function ConfigImportExport({
         ? { ...blueprintState, pasteCauses: selectedPasteCauses(pastedBlueprint.pasted,
             selectedPlan === null ? null : { plan: selectedPlan, source: pendingImport, result: selectedIncoming }) }
         : blueprintState;
+    // the setpoint Import writes: the chosen split's, the fallback's or the whole build's, as Import would apply it. Its rate
+    // is checked for the exact precision at its own Copies, never at those of a plan Import will not use; while a copy
+    // section's split is being checked, which plan Import uses is not known yet
+    const writtenSetpoint = selectedSelections.target ? selectedIncoming?.fill?.values : undefined;
+    const setpointPrecision = writtenSetpoint && !(defaultCopyPlan && checkingPlan)
+        ? ratePrecisionProblem(writtenSetpoint.items_per_second, writtenSetpoint.copies) : null;
     // why Import is off: the causes of what Import would apply, the candidate's where a split is picked
     const importCauses = selectedIncoming && selectedPreview ? pasteBlockers({ preview: selectedPreview,
         writesSetpoint: selectedSelections.target && selectedIncoming.fill != null, blueprint: selectedBlueprintState, itemLabel, acknowledged: acknowledgedCurrent,
-        setpointDraft }) : [];
+        setpointDraft, setpointPrecision }) : [];
     if (defaultCopyPlan && checkingPlan) importCauses.push({ code: 'asking', text: 'Checking this section for import as copies…', progress: true });
     const canImport = pendingImport !== null && importCauses.length === 0;
     // the build after import, as Import makes it: the paste's rows where they replace, the current build's where they do not
@@ -1322,7 +1325,7 @@ export function ConfigImportExport({
                                     }} itemNames={pasteSetpointItems} fluid={fluidSelected}
                                         checked={selectedSelections.target} locked={candidate !== undefined || productMode}
                                         copiesLocked={sectionCopies !== undefined && candidate !== undefined} fixedItem={productMode} onToggle={toggleBlueprintTarget}
-                                        onDraftProblem={setSetpointDraft} writesCopies={editedCopies}
+                                        onDraftProblem={setSetpointDraft}
                                         describedBy={pendingImport.fill ? (!candidate && maximumTargetNote(pendingImport.fill.source) ? `${TARGET_CAPTION_ID} ${TARGET_MAXIMUM_ID}` : TARGET_CAPTION_ID) : undefined} />
                                     : pendingImport.fill && <FormControlLabel
                                         control={
