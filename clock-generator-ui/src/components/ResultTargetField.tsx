@@ -20,10 +20,10 @@ export function ResultTargetField({ machine, machineLabel, build, getRecipeInfo,
     onChange: (resultTarget: MachineFormData['result_target']) => void;
     sx?: SxProps<Theme>;
 }) {
-    const { itemLabel, recipeLabel } = useGameNames();
-    const options = useMemo(() => resultTargetOptions(build, { item: itemLabel, recipe: recipeLabel }, getRecipeInfo)
+    const { recipeLabel } = useGameNames();
+    const options = useMemo(() => resultTargetOptions(build, recipeLabel, getRecipeInfo)
         .filter(option => option.type !== 'machine' || option.id !== machine.id),
-        [build, itemLabel, recipeLabel, getRecipeInfo, machine.id]);
+        [build, recipeLabel, getRecipeInfo, machine.id]);
     const named = machine.result_target;
     const chosen = named === undefined ? undefined : options.find(option => option.type === named.type && option.id === named.id);
     return <Box sx={[{ display: 'flex', alignItems: 'center', gap: 0.5 }, ...(Array.isArray(sx) ? sx : [sx])]}>

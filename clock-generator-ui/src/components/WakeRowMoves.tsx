@@ -1,8 +1,9 @@
 import { Box } from '@mui/material';
 import { Fragment } from 'react';
+import { entitySelectorDetail } from '../utils/entitySelector';
 import type { WakeWindowRow } from '../utils/wakeWindows';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
-import { FactorioIcon } from './FactorioIcon';
+import { ItemIcon } from './ItemIcon';
 import { GameName } from './GameName';
 import { RouteBadge, ContentIcons } from './RouteIdentity';
 import { useGameNames } from '../hooks/useGameNames';
@@ -12,8 +13,7 @@ export function WakeRowMoves({ row }: { row: Pick<WakeWindowRow, 'items' | 'rout
     const { itemLabel } = useGameNames();
     const ends = [row.source, row.sink].filter(option => option !== undefined);
     if (row.sink && (row.source || row.route.startsWith('into '))) {
-        const description = ends.map(option => [option.label, option.sublabel,
-            !option.sublabel ? option.ingredientIcons?.map(itemLabel).join(', ') : undefined].filter(Boolean).join(' · ')).join(' → ');
+        const description = ends.map(option => [option.label, entitySelectorDetail(option, itemLabel)].filter(Boolean).join(' · ')).join(' → ');
         return <Box component="span" role="img" aria-label={description} title={description}
             sx={{ display: 'inline-flex', flexDirection: 'column', gap: 0.25, maxWidth: '100%', verticalAlign: 'middle' }}>
             <Box component="span" aria-hidden sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
@@ -32,7 +32,7 @@ export function WakeRowMoves({ row }: { row: Pick<WakeWindowRow, 'items' | 'rout
                     <Fragment key={index}>
                         {/* the icons stand apart on screen; a screen reader hears "Bioflux, Jelly", not one run of names */}
                         {index > 0 && <Box component="span" sx={VISUALLY_HIDDEN}>, </Box>}
-                        <FactorioIcon name={item} size={20} titled fallback={<GameName id={item} />} />
+                        <ItemIcon item={item} size={20} titled fallback={<GameName id={item} />} />
                     </Fragment>
                 ))}
             </Box>

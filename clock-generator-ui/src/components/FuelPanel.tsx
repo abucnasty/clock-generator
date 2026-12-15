@@ -8,7 +8,7 @@ import type { FuelRunView, FuelSwing, FuelViewData } from '../worker/types';
 import { CHART_NAMES, SCROLL_REGION_NAMES } from '../utils/a11yLabels';
 import { entityInSentence, entityLabel, machineInSentence, sentenceStart } from '../utils/entityLabel';
 import { useGameNames } from '../hooks/useGameNames';
-import { FactorioIcon } from './FactorioIcon';
+import { ItemIcon } from './ItemIcon';
 import { ChartSwatch } from './BeltChart';
 import { GameName } from './GameName';
 import { InserterStatus, MachineStatus } from 'clock-generator/light';
@@ -86,15 +86,15 @@ function MachineTable({ machines, run }: { machines: FuelMachinePlan[]; run: Fue
     const levelsOf = (machine: FuelMachinePlan) => run?.levels.find(levels => levels.machine_id === machine.machine_id);
     return <DataTable label={SCROLL_REGION_NAMES.fuelConsumption} minWidth={720} sx={NOWRAP_CELLS} rows={machines} rowKey={machine => machine.machine_id} columns={[
         { header: 'Machine', sx: { minWidth: 160 }, cell: machine => <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-            <FactorioIcon name={machine.output_item} size={18} alt="" />
+            <ItemIcon item={machine.output_item} size={18} titled />
             <Box>
                 {entityLabel('machine', machine.machine_number)}
                 <Typography variant="caption" color="text.secondary" component="div"><GameName id={machine.recipe} kind="recipe" /></Typography>
             </Box>
         </Box> },
         { header: 'Fuel', cell: machine => <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-            <FactorioIcon name={machine.fuel_item} size={18} alt="" />
-            <GameName id={machine.fuel_item} />
+            <ItemIcon item={machine.fuel_item} size={18} alt="" />
+            <GameName id={machine.fuel_item} withQualityPip />
         </Box> },
         { header: 'Burn while crafting', align: 'right', cell: machine => formatRateText(machine.burn_rate_per_second, { maxDecimals: 3 }) },
         { header: 'Crafts', align: 'right', cell: machine => percent(machine.crafting_share) },
@@ -326,7 +326,7 @@ function FuelTimeline({ fuel, run, inserters }: { fuel: FuelViewData; run: FuelR
                             <Box sx={{ display: 'flex', alignItems: 'center' }}>
                                 <Box sx={{ width: LABEL_WIDTH, flexShrink: 0, pr: 1 }}>
                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                        <FactorioIcon name={machine.output_item} size={18} alt="" />
+                                        <ItemIcon item={machine.output_item} size={18} titled />
                                         {/* wraps: a long recipe name is not cut at the label column's edge */}
                                         <Typography variant="body2" sx={{ fontSize: '0.75rem', minWidth: 0 }}>
                                             {entityLabel('machine', machine.machine_number)} (<GameName id={machine.recipe} kind="recipe" />)

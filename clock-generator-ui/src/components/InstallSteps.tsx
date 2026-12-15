@@ -7,6 +7,7 @@ import { WIRING_LIST_NAME } from '../utils/a11yLabels';
 import { INSTALL_COPY, installSteps, wiringList, type WiringEnd, type WiringMoves, type WiringRow } from '../utils/installSteps';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { FactorioIcon } from './FactorioIcon';
+import { ItemIcon } from './ItemIcon';
 import { GameName } from './GameName';
 import { RichText } from './RichText';
 import { WakeRowMoves } from './WakeRowMoves';
@@ -119,7 +120,7 @@ function WiringEntryText({ entry, region }: { entry: WiringRow['entries'][number
                 {entry.items.map((item, index) => (
                     <Fragment key={index}>
                         {index > 0 && <Box component="span" sx={VISUALLY_HIDDEN}>, </Box>}
-                        <FactorioIcon name={item} size={20} titled fallback={<GameName id={item} />} />
+                        <ItemIcon item={item} size={20} titled fallback={<GameName id={item} />} />
                     </Fragment>
                 ))}
             </Box>

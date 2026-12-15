@@ -9,5 +9,5 @@ it('names a single copy and keeps the fluid setpoint fraction in the import summ
     show(<ImportSimplification config={null} applied={{ changes: [], copies: 1,
         target: { item: itemRef('steam'), copies: 1, items_per_second: { numerator: 125, denominator: 3 } } }}
         onSimplify={() => {}} onRestore={() => {}} onRepeated={() => {}} />, { names: names({ steam: 'Steam' }) });
-    expect(screen.getByText('Total output: 125/3 fluid/s steam across 1 copy.')).toBeTruthy();
+    expect(screen.getByText(/^Total output:/).textContent).toBe('Total output: 125/3 fluid/s steam across 1 copy.');
 });

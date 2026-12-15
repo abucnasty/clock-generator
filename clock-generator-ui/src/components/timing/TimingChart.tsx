@@ -1,3 +1,4 @@
+import { useGameNames } from '../../hooks/useGameNames';
 import { Box, ButtonBase, Tooltip, Typography, useTheme } from '@mui/material';
 import { ChevronRight, ExpandMore } from '@mui/icons-material';
 import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -9,6 +10,8 @@ import { inserterNumbered } from '../../utils/inserterMetadata';
 import { InserterChipIcon } from '../NoteLine';
 import { TickScrubberRuler } from '../TickScrubberRuler';
 import { FactorioIcon } from '../FactorioIcon';
+import { GameName } from '../GameName';
+import { ItemIcon } from '../ItemIcon';
 import { barLabel, rangesText, spansText, timingKey, type End, type RowGroup, type TimingRow, type TimingView } from './timingRows';
 import { compareNote, missedText, recordedSwingText, type CompareTags, type Missed } from './chartLogic';
 
@@ -83,7 +86,7 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
 
 function EndIcon({ end }: { end: End }) {
     const name = end.type === 'belt' ? 'turbo-transport-belt' : end.type === 'chest' ? 'steel-chest' : end.type === 'drill' ? 'electric-mining-drill' : end.recipe ?? 'assembling-machine-3';
-    return <FactorioIcon name={name} size={15} alt="" />;
+    return <FactorioIcon name={name} recipe={end.recipe !== undefined} size={15} alt="" />;
 }
 
 export interface LaneChip { belt: number; lane: number; label: string; tone: 'holds' | 'loss' | 'caution' | 'quiet' }
@@ -178,6 +181,7 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
         if (home) laneHome.set(`${chip.belt}:${chip.lane}`, home.key);
     }
     const lines = groups.reduce((sum, group) => sum + unitsOf(group, other, missed, missedB).reduce((count, unit) => count + (unit.rows.length > 1 && open.has(unit.key) ? unit.rows.length + 1 : 1), 0), 0);
+    const { plainItemLabel } = useGameNames();
     const heads = groups.filter(group => group.title).length;
     const reasons = groups.reduce((sum, group) => sum + group.rows.filter(row => row.kind === 'inserter' && missed.has(row.number)).length + (showB ? group.rows.filter(row => row.kind === 'inserter' && missedB.has(row.number)).length : 0), 0);
     const per = 1 + (showB ? 0.62 : 0);
@@ -237,8 +241,10 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
                             {group.sinks[0] && <EndIcon end={group.sinks[0]} />}
                             <Typography variant="body2" sx={{ fontWeight: 700, fontSize: extra >= 10 ? 15 : 13, color: 'var(--studio-title)', whiteSpace: 'nowrap' }}>{group.title.split(' → ')[1]}</Typography>
                         </> : <>
-                            {group.items.slice(0, 3).map((item, index) => <FactorioIcon key={index} name={item} size={15} alt="" />)}
-                            <Typography variant="body2" sx={{ fontWeight: 700, fontSize: extra >= 10 ? 15 : 13, color: 'var(--studio-title)', whiteSpace: 'nowrap' }}>{group.title}</Typography>
+                            {group.items.slice(0, 3).map((item, index) => <ItemIcon key={index} item={item} size={15} titled />)}
+                            <Typography variant="body2" sx={{ fontWeight: 700, fontSize: extra >= 10 ? 15 : 13, color: 'var(--studio-title)', whiteSpace: 'nowrap' }}>{group.items.length ? group.items.map((item, index) => <span key={index}>{index > 0 && ' + '}
+                                {index < 3 ? plainItemLabel(item) : <GameName id={item} iconSize={item.quality === 'normal' ? undefined : 15} />}
+                            </span>) : group.title}</Typography>
                         </>}
                         <Typography variant="caption" sx={{ fontFamily: MONO, fontSize: extra >= 10 ? 13 : 11.5, color: 'var(--studio-quiet)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: 1, minWidth: 40 }} title={spanLabel} data-group-span="">
                             · {spanLabel.startsWith('ticks ') ? <><span data-tick-unit="">ticks </span>{spanLabel.slice(6)}</> : spanLabel}<span data-group-count=""> · {movers.length} {movers.length === 1 ? movers[0]?.kind ?? 'inserter' : `${movers[0]?.kind ?? 'inserter'}s`}</span>
@@ -333,9 +339,9 @@ function RowLabel({ row, indent, inserters }: { row: TimingRow; indent?: boolean
     const icon = row.kind === 'machine' ? row.recipe ?? 'assembling-machine-3' : 'electric-mining-drill';
     return <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, pl: indent ? 2.25 : 0.5 }}>
         {row.kind === 'inserter' ? <InserterChipIcon size={15} value={inserterNumbered(inserters, row.number)} />
-            : <FactorioIcon name={icon} size={15} alt="" />}
+            : <FactorioIcon name={icon} recipe={row.kind === 'machine' && row.recipe !== undefined} size={15} alt="" />}
         <Typography variant="body2" sx={{ whiteSpace: 'nowrap', fontSize: 12.5, fontWeight: 600, color: row.kind === 'machine' ? 'var(--studio-quiet)' : 'var(--studio-text)' }}>{row.label}</Typography>
-        {row.items.slice(0, 3).map((item, index) => <FactorioIcon key={index} name={item} size={15} alt="" />)}
+        {row.items.slice(0, 3).map((item, index) => <ItemIcon key={index} item={item} size={15} titled />)}
     </Box>;
 }
 

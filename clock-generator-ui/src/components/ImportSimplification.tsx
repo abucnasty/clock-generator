@@ -6,10 +6,9 @@ import type { Config, RepeatedUnitConversionPlan } from 'clock-generator/browser
 import type { CheckedRepeatedUnitConversion } from '../worker/types';
 import { askEngine } from '../worker/engineClient';
 import { useConfigSnapshot } from "../hooks/useConfigSnapshot";
-import { useGameNames } from '../hooks/useGameNames';
+import { GameName } from './GameName';
 import { importReduction, type ImportReduction } from '../utils/importReduction';
 import { IMPORTED_AS_ONE_BUILD, importedAsOneUnitText } from '../utils/pasteText';
-import { nameInSentence } from '../utils/entityLabel';
 
 function Changes({ reduction }: { reduction: ImportReduction }) {
     return <Box component="ul" sx={{ my: 1, pl: 2 }}>
@@ -27,7 +26,6 @@ export function ImportSimplification({ config, applied, onSimplify, onRestore, o
     onRestore: () => void;
     onRepeated: (sourceKey: string) => void;
 }) {
-    const { itemLabel } = useGameNames();
     const snapshot = useConfigSnapshot(config);
     const key = snapshot?.key ?? null;
     const [result, setResult] = useState<{ key: string; checked: CheckedRepeatedUnitConversion | null } | null>(null);
@@ -60,7 +58,7 @@ export function ImportSimplification({ config, applied, onSimplify, onRestore, o
     if (applied) return <Alert severity="success" sx={{ mb: 2 }}>
         <AlertTitle>Simpler build ready to import</AlertTitle>
         <Changes reduction={applied} />
-        <Typography variant="body2">Total output: {formatRateText(applied.target.items_per_second, { productKind: productKindOf(applied.target.item) })} {nameInSentence(itemLabel(applied.target.item))} across {copiesText(applied.copies)}.</Typography>
+        <Typography variant="body2">Total output: {formatRateText(applied.target.items_per_second, { productKind: productKindOf(applied.target.item) })} <GameName id={applied.target.item} iconSize={16} inSentence /> across {copiesText(applied.copies)}.</Typography>
         <Button size="small" color="inherit" onClick={onRestore} sx={{ mt: 0.5 }}>Review full pasted build</Button>
     </Alert>;
     const checked = result?.key === key ? result.checked : null;

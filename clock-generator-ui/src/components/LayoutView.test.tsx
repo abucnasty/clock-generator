@@ -304,6 +304,18 @@ describe('playback and docked layout', () => {
 });
 
 describe('the pictures of a drill and a chest', () => {
+    it('keeps the drill ore quality when a missing sprite falls back to a plain label', () => {
+        const form = build({ drills: { configs: [drill(1, {
+            position: { x: 4.5, y: 10.5 }, mined_item_name: fixtureItem('iron-ore', 'uncommon'),
+        })] } });
+        const { container } = draw(form);
+        const tile = within(container).getByRole('button', { name: 'Drill 1' });
+        fireEvent.error(tile.querySelector('image[href="/icons/iron-ore.png"]')!);
+        expect.soft(tile.querySelector('[data-box-label]')?.textContent).not.toContain('Uncommon');
+        expect.soft(tile.querySelector('image[href$="/badge-uncommon.png"]')).not.toBeNull();
+        expect(tile.querySelector('title')?.textContent).toBe('Drill 1: Uncommon iron-ore');
+    });
+
     it('draws a drill as its ore\'s icon with its type in the corner, and a chest and a car as their types\' icons', () => {
         const form = build({
             machines: [machine(1, { position: { x: 10.5, y: 10.5 }, prototype: 'assembling-machine-3' })],
@@ -594,6 +606,17 @@ for (const direction of [0, 4, 8, 12]) {
             expect(within(group).queryByRole('button', { name: /for lane 2/ })).toBeNull();
             expect(within(group).queryByRole('combobox', { name: /lane 2/ })).toBeNull();
             expect(group.querySelector('[data-lane-editor="2"]')?.textContent).toContain('iron-plate');
+        });
+
+        it('shows a fixed lane item with its pip and plain name', () => {
+            const beltLanes = lanesOf(new Map([[tileKey(0.5, 0.5), 4]]));
+            const fixed = { ...beltLanes, lanes: beltLanes.lanes.map(lane =>
+                lane.id === 2 ? { ...lane, item: fixtureItem('iron-plate', 'uncommon') } : lane) };
+            const { container } = draw(editor(new Map([[1, fixed]])), { selection: { kind: 'belt', id: 1 } });
+            const row = container.querySelector('[data-lane-editor="2"]')!;
+            expect.soft(row.querySelector('img[src$="/badge-uncommon.png"]')).not.toBeNull();
+            expect.soft(within(row as HTMLElement).queryByText('iron-plate')?.getAttribute('aria-hidden')).toBe('true');
+            expect.soft(within(row as HTMLElement).queryByTitle('Uncommon iron-plate (iron-plate)')).not.toBeNull();
         });
 
         it('opens the item picker of "Another item" over the editor with the focus in it, and calls back with the item and quality', async () => {

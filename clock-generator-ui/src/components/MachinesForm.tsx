@@ -36,6 +36,7 @@ import { InputRoutesPanel } from './InputRoutesPanel';
 import { SortableList } from './SortableList';
 import { AddButton } from './AddRow';
 import { EntityRow, EntityRowActions, EntityRowTop } from './EntityRow';
+import { GameName } from './GameName';
 import { useGameNames } from '../hooks/useGameNames';
 import { nameWithId } from '../utils/gameNames';
 import { entityLabel, settingsSlotId } from '../utils/entityLabel';
@@ -286,7 +287,7 @@ function MachineRow({ machine, index, recipeNames, build, rowFuels, getRecipeInf
             <MachineSettingsFields machine={machine} onChange={(field, value) => onUpdate(index, field, value)} onPatch={patch => onPatch(index, patch)}
                 nutrients={burnsNutrients(machine, craftingMachines)} />
 
-            {machine.fuel !== undefined && <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }} title={nameWithId(itemLabel(machine.fuel), machine.fuel.name)}>Imported fuel (read-only): {itemLabel(machine.fuel)}.</Typography>}
+            {machine.fuel !== undefined && <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>Imported fuel (read-only): <GameName id={machine.fuel} iconSize={16} />.</Typography>}
             </EntitySettings>
         </>}
     </EntityRow>;

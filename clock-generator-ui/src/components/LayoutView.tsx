@@ -22,6 +22,7 @@ import type { LaneEditor } from '../utils/layoutLanes';
 import { LayoutGround, LayoutPicture, type BoxName, type LayoutPlayback } from './LayoutPicture';
 import { LayoutLanePopover } from './LayoutLanePopover';
 import { FactorioIcon } from './FactorioIcon';
+import { ItemIcon } from './ItemIcon';
 import { CombinatorTag } from './CombinatorTag';
 import type { ClockInstallFacts } from '../worker/installFacts';
 import { combinatorOfEntity, layoutCombinatorsOf, switchesText, type LayoutCombinator } from '../utils/layoutCombinators';
@@ -141,6 +142,7 @@ interface LegendProps {
 }
 
 function Legend({ unitOutline, partTints = null, layout, regions, belts, combinators, selectedCombinator, onSelectCombinator, editable, docked, brief = false }: LegendProps) {
+    const { itemLabel } = useGameNames();
     const regionNumbers = regions === null ? [] : unitOutline ? unitOutline.frames.map(frame => frame.unit) : Array.from({ length: regions.count }, (_, index) => index + 1);
     const machinesIn = (region: number) => [...(regions?.of ?? [])].flatMap(([key, number]) => number === region && key.startsWith('machine:') ? [Number(key.slice('machine:'.length))] : []).sort((a, b) => a - b);
     return (
@@ -154,24 +156,26 @@ function Legend({ unitOutline, partTints = null, layout, regions, belts, combina
             {regions !== null && !regions.namedBelts && partTints === null && <Typography variant="caption"><Swatch colour={regionColour(0)} />{unitOutline ? 'Outside the groups' : 'Between the regions'}</Typography>}
             {unitOutline?.beltLabel && <Typography variant="caption"><Box component="span" sx={{ display: 'inline-block', width: 14, height: 14, border: '3px solid #ff6b5e', verticalAlign: 'text-bottom', mr: 0.75 }} />{unitOutline.beltLabel}</Typography>}
             {combinators.length === 0 && regions !== null && regions.twins.size > 0 && <Typography variant="caption">=N: the matching inserter of another region</Typography>}
-            {combinators.map(combinator => (
-                <Tooltip key={`combinator-${combinator.key}`} title={switchesText(combinator)} describeChild>
+            {combinators.map(combinator => {
+                const switches = switchesText(combinator);
+                const qualifiedItems = combinator.items.filter(item => item.quality !== 'normal').map(itemLabel);
+                return <Tooltip key={`combinator-${combinator.key}`} title={[switches, ...qualifiedItems].join(' · ')} describeChild>
                     <Typography variant="caption" component="button" type="button" onClick={() => onSelectCombinator(combinator)}
-                        aria-pressed={selectedCombinator === combinator} aria-description={switchesText(combinator)} data-layout-combinator={combinator.letter.letter}
+                        aria-pressed={selectedCombinator === combinator} aria-description={switches} data-layout-combinator={combinator.letter.letter}
                         sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, border: 0, p: 0, bgcolor: 'transparent', color: 'inherit', font: 'inherit', cursor: 'pointer', textAlign: 'left',
                             fontWeight: selectedCombinator === combinator ? 700 : undefined }}>
                         <CombinatorTag letter={combinator.letter} />
                         <FactorioIcon name="decider-combinator" size={16} />
-                        {combinator.items.map((item, index) => <FactorioIcon key={index} name={item} size={16} />)}
+                        {combinator.items.map((item, index) => <ItemIcon key={index} item={item} size={16} />)}
                         {combinator.summary}
                     </Typography>
-                </Tooltip>
-            ))}
+                </Tooltip>;
+            })}
             {layout.belts.filter(belt => belt.tiles > 0).map(belt => (
                 <Typography variant="caption" key={`belt-${belt.id}`} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
                     <Swatch colour={beltColour(belt.id)} />{entityLabel('belt', belt.id)}
                     {/* the items its lanes carry, as pictures; their names are the pictures' own text */}
-                    {[...new ItemSet((belts.find(it => it.id === belt.id)?.lanes ?? []).map(lane => lane.ingredient).filter(item => item !== null))].map((item, index) => <FactorioIcon key={index} name={item} size={16} titled />)}
+                    {[...new ItemSet((belts.find(it => it.id === belt.id)?.lanes ?? []).map(lane => lane.ingredient).filter(item => item !== null))].map((item, index) => <ItemIcon key={index} item={item} size={16} titled />)}
                 </Typography>
             ))}
             {!brief && <Typography variant="caption" sx={{ flexBasis: '100%' }}>
@@ -194,7 +198,7 @@ function Legend({ unitOutline, partTints = null, layout, regions, belts, combina
  * the diagram's edit dialog, and the view itself changes nothing.
  */
 export function LayoutView({ machines, inserters, belts, chests, drills, notClocked, groundInserters, orbits, selection, onSelectionChange, install = null, height = 640, zoomSlot, laneEditor = null, unitOutline = null, partTints = null, box, taken = null, edit, playback = null }: LayoutViewProps) {
-    const { recipeLabel, itemLabel } = useGameNames();
+    const { recipeLabel } = useGameNames();
     const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests, notClocked, groundInserters }, tileSizeOf), [machines, drills, inserters, belts, chests, notClocked, groundInserters]);
     const tints = useMemo(() => unitOutline ?? regionTintsOf(orbits), [orbits, unitOutline]);
     // the fill is the part's where parts are given, else the tints' own
@@ -225,9 +229,9 @@ export function LayoutView({ machines, inserters, belts, chests, drills, notCloc
         ...machines.map(machine => [`machine:${machine.id}`, { title: entityLabel('machine', machine.id), id: machine.id, icon: machine.recipe, recipe: true,
             corner: machineIconName(machine), detail: machine.recipe ? recipeLabel(machine.recipe) : undefined }] as const),
         ...drills.map(drill => [`drill:${drill.id}`, { title: entityLabel('drill', drill.id), id: drill.id, icon: drill.mined_item_name ?? undefined,
-            corner: drill.type, detail: drill.mined_item_name === null ? undefined : itemLabel(drill.mined_item_name) }] as const),
+            corner: drill.type }] as const),
         ...chests.map(chest => [`chest:${chest.id}`, { title: chestLabel(chest), id: chest.id, icon: chestTypeIcon(chest.type) }] as const),
-    ]), [machines, drills, chests, recipeLabel, itemLabel]);
+    ]), [machines, drills, chests, recipeLabel]);
 
     // the lane editor: the selected belt's tile that its editor stands beside
     const [anchor, setAnchor] = useState<SVGGElement | null>(null);

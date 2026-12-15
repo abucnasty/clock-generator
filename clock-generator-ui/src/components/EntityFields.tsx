@@ -3,7 +3,7 @@ import { Box, InputAdornment, Tooltip, Typography } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import type { ChestType } from 'clock-generator/light';
-import { useGameNames } from '../hooks/useGameNames';
+import { GameName } from './GameName';
 import { BELT_FORM_DEFAULT_STACK_SIZE, BELT_STRATEGIES, LANE_CONSUMPTION_TOOLTIP, beltStrategyUpdate, isBufferChest, isContainerChest, isInfinityChest, laneFieldUpdate,
     type BeltFormData, type BeltLaneFormData, type BeltStrategyFormValue, type ChestFormData, type MachineFormData } from '../hooks/useConfigForm';
 import { SELECT_NAMES } from '../utils/a11yLabels';
@@ -88,7 +88,6 @@ export function BeltLaneFields({ belt, itemNames, readOnly, onChange, dialog = f
     /** The copies of the build: the sharing of a lane is asked where there is more than one */
     copies?: number;
 }) {
-    const { itemLabel } = useGameNames();
     const updateLane = <K extends keyof BeltLaneFormData>(index: number, field: K, value: BeltLaneFormData[K] | undefined) => {
         const lanes = [...belt.lanes] as BeltFormData['lanes'];
         lanes[index] = laneFieldUpdate(lanes[index], field, value);
@@ -115,7 +114,7 @@ export function BeltLaneFields({ belt, itemNames, readOnly, onChange, dialog = f
                 : { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1, alignItems: 'start', mb: 1, minWidth: 0 }}>
                 <Box sx={dialog ? { display: 'contents' } : { display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'flex-start', minWidth: 0 }}>
                 <Typography variant="body2" sx={{ width: dialog ? 56 : 60, flexShrink: 0, pt: dialog ? 0 : 1 }}>Lane {index + 1}:</Typography>
-                {readOnly ? <Typography variant="body2" sx={{ overflowWrap: 'anywhere', pt: dialog ? 0 : 1, flex: '1 1 100%' }}>{lane.ingredient ? `Ingredient: ${itemLabel(lane.ingredient)}` : 'No item'}. Stack size: {lane.stack_size} (read-only).</Typography> : <>
+                {readOnly ? <Typography variant="body2" sx={{ overflowWrap: 'anywhere', pt: dialog ? 0 : 1, flex: '1 1 100%' }}>{lane.ingredient ? <>Ingredient: <GameName id={lane.ingredient} iconSize={16} /></> : 'No item'}. Stack size: {lane.stack_size} (read-only).</Typography> : <>
                     {dialog && <ItemPickerField value={lane.ingredient} options={itemNames} label="Ingredient" inputAriaLabel={`Ingredient, ${owner}`}
                         onChange={value => updateLane(index, 'ingredient', value)} sx={{ flex: '1 1 200px', minWidth: 'min(200px, 100%)' }} />}
                     <StackSizeField value={lane.stack_size} min={1}

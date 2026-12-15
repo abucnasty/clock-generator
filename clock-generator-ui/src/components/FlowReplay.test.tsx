@@ -90,6 +90,17 @@ const replay = (props: Partial<Parameters<typeof FlowReplay>[0]> = {}) => <FlowR
     config={config} recording={recording} tick={0} cycleTicks={20} inspection={DEFAULT_INSPECTION}
     onTick={() => {}} onChange={() => {}} onInspectActivity={() => {}} {...props} />;
 
+it('uses a pip and plain name for the drill ore caption', () => {
+    const qualified = formDataToConfig(build({ drills: { configs: [drill(1, {
+        mined_item_name: { name: 'iron-ore', quality: 'uncommon' },
+    })] } }));
+    show(replay({ config: qualified }), { names: names({ 'iron-ore': 'Iron ore' }) });
+    const caption = screen.getByText('Drill 1').parentElement?.nextElementSibling as HTMLElement;
+    expect.soft(caption.querySelector('img[src$="/badge-uncommon.png"]')).not.toBeNull();
+    expect.soft(within(caption).queryByText('Iron ore')?.getAttribute('aria-hidden')).toBe('true');
+    expect.soft(within(caption).queryByTitle('Uncommon iron ore (iron-ore)')).not.toBeNull();
+});
+
 it('scrubs standalone and updates the selected detail, nodes and edges at the supplied tick', () => {
     const onTick = vi.fn();
     const onChange = vi.fn();

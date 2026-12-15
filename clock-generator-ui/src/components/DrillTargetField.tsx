@@ -18,9 +18,9 @@ export function DrillTargetField({ drill, build, getRecipeInfo, onChange, sx }: 
     onChange: (target: DrillFormData['target']) => void;
     sx?: SxProps<Theme>;
 }) {
-    const { itemLabel, recipeLabel } = useGameNames();
-    const options = useMemo(() => drillTargetOptions(drill, build, { item: itemLabel, recipe: recipeLabel }, getRecipeInfo),
-        [drill, build, itemLabel, recipeLabel, getRecipeInfo]);
+    const { recipeLabel } = useGameNames();
+    const options = useMemo(() => drillTargetOptions(drill, build, recipeLabel, getRecipeInfo),
+        [drill, build, recipeLabel, getRecipeInfo]);
     const value = options.find(option => option.type === drill.target.type && option.id === drill.target.id) ?? null;
     return <EntitySelector label="Drop target" ariaLabel={`Drop target, ${entityLabel('drill', drill.id)}`} options={options} value={value}
         error={!value} disabledReason={option => option.disabledReason} sx={sx}

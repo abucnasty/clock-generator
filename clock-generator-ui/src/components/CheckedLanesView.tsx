@@ -3,7 +3,7 @@ import { Box, Table, TableBody, TableCell, TableHead, TableRow, Typography, useM
 import { useId, type ReactNode } from 'react';
 import type { BuildLane, CheckedLaneRow, CheckedLanes, SharedLaneCause } from 'clock-generator/browser';
 import type { ClockAlternativeView, ClockModelAssumptions } from '../worker/types';
-import { useGameNames } from '../hooks/useGameNames';
+import { GameName } from './GameName';
 import {
     CHECKED_LANES_COPY, endText, laneOf, lanesCountText, laneText, lineShownText, roleText, rowSentenceShown, stateLabelOf, stateTone, supplyText, togetherText,
     type OneCopyRow, type StateTone,
@@ -45,14 +45,13 @@ function State({ row, oneCopy }: { row: CheckedLaneRow; oneCopy: OneCopyRow | un
 }
 
 /** The cells of a row after its lane, in the columns' order, each with its column's name */
-function useCellsOf(checked: CheckedLanes, lanes: readonly BuildLane[] | undefined) {
-    const { itemLabel } = useGameNames();
+function laneCells(checked: CheckedLanes, lanes: readonly BuildLane[] | undefined) {
     const { columns } = CHECKED_LANES_COPY;
     return (row: CheckedLaneRow) => {
         const lane = laneOf(lanes, row);
         return [
             { name: columns.role, value: { value: roleText(lane) } },
-            { name: columns.item, value: { value: lane?.item ? itemLabel(lane.item) : '—' } },
+            { name: columns.item, value: { value: lane?.item ? <GameName id={lane.item} iconSize={16} /> : '—' } },
             { name: columns.end, value: endText(lane), nowrap: true },
             { name: columns.together(checked.line.copies), value: togetherText(row), nowrap: true, right: true },
             { name: columns.supply, value: supplyText(row, lane), nowrap: true, right: true },
@@ -84,7 +83,7 @@ export function SharedLanesTable({ checked, lanes, assumptions, level, narrow }:
     const oneCopyOf = (row: CheckedLaneRow): OneCopyRow | undefined => named
         ? { named, takers: checked.cause?.where.data.takers ?? [], item: laneOf(lanes, row)?.item } : undefined;
     const narrowPage = useMediaQuery(useTheme().breakpoints.down('sm'), { noSsr: true });
-    const cellsOf = useCellsOf(checked, lanes);
+    const cellsOf = laneCells(checked, lanes);
     const { columns } = CHECKED_LANES_COPY;
     const blocks = narrow ?? narrowPage;
     return <Box sx={{ minWidth: 0 }} data-shared-lanes={blocks ? 'blocks' : 'table'}>

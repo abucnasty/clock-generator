@@ -31,7 +31,7 @@ interface FilterSlotSelectorProps {
 export function FilterSlotSelector({ priority, filters, compact,
     inferredFilters = [], itemNames, onFilterChange, onRemoveFilter, maxSlots = 5,
 }: FilterSlotSelectorProps) {
-    const { itemLabel } = useGameNames();
+    const { itemLabel, plainItemLabel } = useGameNames();
     const automatic = usesAutomaticFilters(filters);
     const displayed = automatic ? inferredFilters.slice(0, maxSlots) : filters!;
     // Older imported configurations remain editable, without offering additional slots beyond the new limit.
@@ -48,7 +48,7 @@ export function FilterSlotSelector({ priority, filters, compact,
                     aria-label={item ? `Filter ${index + 1}: ${itemLabel(item)}${auto ? ' (auto)' : ''}` : `Add filter ${index + 1}`}
                     onOpen={anchor => open(index, anchor)} onClear={item ? () => remove(index) : undefined}
                     sx={{ width: compact ? 32 : 36, height: compact ? 32 : 36 }}>
-                    {item && <ItemIcon item={item} size={26} alt="" fallback={<Typography variant="caption">{itemLabel(item).slice(0, 2)}</Typography>} />}
+                    {item && <ItemIcon item={item} size={26} alt="" fallback={<Typography variant="caption">{plainItemLabel(item).slice(0, 2)}</Typography>} />}
                     {auto && <Box aria-hidden sx={AUTO_BADGE_SX}>AUTO</Box>}
                 </FilterSlotTrigger>;
             })}

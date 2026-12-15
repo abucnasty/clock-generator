@@ -5,6 +5,7 @@ import { Box, Typography, Popover, TextField, Button, ButtonBase, IconButton, In
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
 import { FactorioIcon } from './FactorioIcon';
+import { GameName } from './GameName';
 import { ItemIcon } from './ItemIcon';
 import { QualityPip } from './QualityBadge';
 import type { ItemQuality, ItemRef } from 'clock-generator/light';
@@ -61,7 +62,7 @@ const WORDS = {
 } as const;
 
 export function FilterItemPicker({ anchor, label, initialItem, initialQuantity = 1, quantityLabel, minQuantity = 1, itemNames, priority, onClose: close, onApply, onClear, clearLabel = 'Clear slot', kind = 'item', searchOnlyIds = [], allowCustom = false, detailOf, allowFluids = false, lockedNames = [], noQuality }: FilterItemPickerProps) {
-    const { itemLabel, recipeLabel } = useGameNames();
+    const { itemLabel, plainItemLabel, recipeLabel } = useGameNames();
     const items = kind === 'item';
     const nameOf = kind === 'recipe' ? recipeLabel : itemLabel;
     const groupData: PickerGroup[] = kind === 'recipe' ? recipePickerGroups : kind === 'machine' ? MACHINE_GROUPS : itemPickerGroups;
@@ -125,7 +126,7 @@ export function FilterItemPicker({ anchor, label, initialItem, initialQuantity =
     const tile = (key: string, entry: ItemRef, name: string, pressed: boolean, pick: () => void) => <Tooltip key={key} title={name}>
         <ButtonBase ref={pressed ? selectedRef : undefined} aria-label={name} aria-pressed={pressed} onClick={pick} sx={slotStyles(pressed, '100%')}>
             {items
-                ? <ItemIcon item={entry} size={28} alt="" fallback={<Typography variant="caption">{name.slice(0, 2)}</Typography>} />
+                ? <ItemIcon item={entry} size={28} alt="" fallback={<Typography variant="caption">{plainItemLabel(entry).slice(0, 2)}</Typography>} />
                 : <FactorioIcon name={entry.name} recipe={kind === 'recipe'} size={28} alt="" fallback={<Typography variant="caption">{name.slice(0, 2)}</Typography>} />}
         </ButtonBase>
     </Tooltip>;
@@ -186,7 +187,7 @@ export function FilterItemPicker({ anchor, label, initialItem, initialQuantity =
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, my: 1.5, minWidth: 0 }}>
                     {chosen && (items ? <ItemIcon item={chosen} size={28} alt="" /> : <FactorioIcon name={chosen.name} recipe={kind === 'recipe'} size={28} alt="" />)}
                     <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{chosen ? items ? itemLabel(chosen) : nameOf(chosen.name) : words.above}</Typography>
+                        <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{chosen ? items ? <GameName id={chosen} withQualityPip /> : nameOf(chosen.name) : words.above}</Typography>
                         {item && detailOf?.(item) && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{detailOf(item)}</Typography>}
                     </Box>
                     {quantityLabel && <NumberField label={quantityLabel} size="small" draft={{ text: quantity, onChange: setQuantity }}

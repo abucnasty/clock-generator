@@ -53,10 +53,10 @@ const NO_DRILLS: readonly DrillFormData[] = [];
 export const InserterEditor = memo(function InserterEditor({ value, label, layout, machines, inserters, belts, chests, drills = NO_DRILLS, itemNames, getRecipeInfo, onChange, rowActions, routeActions, routeSummary, rowSettings, options, identity }: InserterEditorProps) {
     const row = layout !== 'stacked';
     const workbench = layout === 'workbench';
-    const { itemLabel, recipeLabel } = useGameNames();
+    const { recipeLabel } = useGameNames();
     const announce = useAnnounce();
     const filtersRef = useRef<HTMLDivElement>(null);
-    const ownOptions = useMemo(() => options ?? entityOptionsOf(machines, belts, chests, { item: itemLabel, recipe: recipeLabel }, { inserters, getRecipeInfo, drills }), [options, machines, belts, chests, itemLabel, recipeLabel, inserters, getRecipeInfo, drills]);
+    const ownOptions = useMemo(() => options ?? entityOptionsOf(machines, belts, chests, recipeLabel, { inserters, getRecipeInfo, drills }), [options, machines, belts, chests, recipeLabel, inserters, getRecipeInfo, drills]);
     const craftingMachines = useCraftingMachines();
     const inferred = useMemo(() => inferInserterItems(value, machines, belts, chests, getRecipeInfo, inserters, craftingMachines, drills), [value, machines, belts, chests, getRecipeInfo, inserters, craftingMachines, drills]);
     const priority = useMemo(() => ({ label: `From ${findOption(ownOptions, value.source.type, value.source.id)?.label ?? 'source'}`, ids: sourceItemsOf(value.source, machines, belts, chests, getRecipeInfo, inserters, drills) }), [ownOptions, value.source, machines, belts, chests, getRecipeInfo, inserters, drills]);
@@ -71,7 +71,7 @@ export const InserterEditor = memo(function InserterEditor({ value, label, layou
         // Show this route's items in the field: a silo's incoming ingredients can differ from its outgoing cargo.
         const items = usesAutomaticFilters(value.filters) ? inferred : value.filters?.filter(Boolean) ?? [];
         return { ...option, ingredientIcons: items.length ? items : undefined,
-            sublabel: items.length ? items.map(itemLabel).join(', ') : 'No items inferred' };
+            sublabel: items.length ? undefined : 'No items inferred' };
     };
     const dropNote = value.sink.drop && `Drop: ${value.sink.drop.lane === undefined ? 'either lane' : `lane ${value.sink.drop.lane}`}, position ${value.sink.drop.position}. ${DROP_ROUTE_READ_ONLY}`;
     const picker = (side: 'source' | 'sink', name: string) => (

@@ -89,6 +89,17 @@ describe("a run's saved inserters", () => {
         expect(pictures(row)).not.toContain('/icons/copper-plate.png');
     });
 
+    it('shows the Swing Plan item legend with a pip and a plain name', () => {
+        const ore = { name: 'iron-plate', quality: 'uncommon' } as const;
+        const saved: Config = { ...config, inserters: config.inserters.map(arm => ({ ...arm, filters: [ore] })) };
+        showTimeline(saved);
+        const legend = screen.getByRole('list', { name: 'Item legend' });
+        const label = within(legend).queryByText('iron-plate');
+        expect.soft(label?.getAttribute('aria-hidden')).toBe('true');
+        expect.soft(legend.querySelector('img[src$="/badge-uncommon.png"]')).not.toBeNull();
+        expect.soft(within(legend).queryByTitle('Uncommon iron-plate (iron-plate)')).not.toBeNull();
+    });
+
     it("draws the fuel timeline row by the fuel plan's inserter number", async () => {
         const { user } = show(<DetailsPanel insights={[]} shiftOptions={null} swingBackoffReport={null}
             fuelView={fuel} inserters={config.inserters} />);

@@ -163,7 +163,7 @@ function InsertersFormComponent({
     const automaticFilters = inserters.filter(row => usesAutomaticFilters(row.filters)).length;
     const automaticRules = inserters.filter(row => row.overrides?.enable_control === undefined).length;
 
-    const options = useMemo(() => entityOptionsOf(machines, belts, chests, { item: itemLabel, recipe: recipeLabel }, { inserters, getRecipeInfo, drills }), [machines, belts, chests, itemLabel, recipeLabel, inserters, getRecipeInfo, drills]);
+    const options = useMemo(() => entityOptionsOf(machines, belts, chests, recipeLabel, { inserters, getRecipeInfo, drills }), [machines, belts, chests, recipeLabel, inserters, getRecipeInfo, drills]);
 
     const { cardRef, add: addRow, duplicate, remove } = useEntityRows(inserters, {
         labelOf: row => entityLabel('inserter', row.id), onRemove, onDuplicate,

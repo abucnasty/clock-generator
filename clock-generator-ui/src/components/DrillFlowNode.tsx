@@ -3,6 +3,7 @@ import { themeTokens } from '../theme/runtimeTokens';
 import type { NodeProps, Node } from '@xyflow/react';
 import { Box, Typography } from '@mui/material';
 import { FactorioIcon } from './FactorioIcon';
+import { ItemIcon } from './ItemIcon';
 import { FlowNodeHandles } from './FlowNodeHandles';
 import { GameName } from './GameName';
 import { DRILL_NODE_WIDTH, type DrillNodeData } from '../utils/buildFlowGraph';
@@ -45,7 +46,7 @@ export function DrillFlowNode({ data }: NodeProps<DrillFlowNodeType>) {
                         </Typography>
                         {data.minedItem ? (
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                <FactorioIcon name={data.minedItem} size={14} alt="" />
+                                <ItemIcon item={data.minedItem} size={14} alt="" />
                                 <Typography
                                     variant="caption"
                                     sx={{
@@ -57,7 +58,7 @@ export function DrillFlowNode({ data }: NodeProps<DrillFlowNodeType>) {
                                         whiteSpace: 'nowrap',
                                     }}
                                 >
-                                    <GameName id={data.minedItem} />
+                                    <GameName id={data.minedItem} withQualityPip />
                                 </Typography>
                             </Box>
                         ) : (

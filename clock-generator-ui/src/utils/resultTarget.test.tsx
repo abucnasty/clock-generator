@@ -7,7 +7,7 @@ import exact from '../../../clock-generator/resources/config-samples/recycling/i
 import { show } from '../test/fixtures';
 import { configToFormData } from './configForm/configMapping';
 import { patchMachine, removeChest } from './configForm/edits';
-import { itemRef as fixtureItem, type ItemRef } from 'clock-generator/light';
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import type { ConfigFormData, MachineFormData } from './configForm/formData';
 import { focusProblemTarget } from './firstProblem';
 import { machineChoicePatch, placesResults } from './machinePrototype';
@@ -25,7 +25,7 @@ const craftingMachines: CraftingMachineData = {
 
 // one recycler voiding iron ore: four infinity-chest inserters in, a car for its results, two inserters from the car back in
 const config = ConfigSchema.parse(exact);
-const labels = { item: (item: ItemRef) => `<${item.name}>`, recipe: (id: string) => `[${id}]` };
+const recipeLabel = (id: string) => `[${id}]`;
 
 describe('the machine a row is, and the container it puts its results into', () => {
     it('is a field of the machine the draft dialog saves, and a machine changed to one that places nothing loses it', () => {
@@ -62,18 +62,18 @@ describe('the direct output target picker', () => {
     const build = buildOf(form);
 
     it('offers the build\'s machines and containers with what they hold', () => {
-        const options = resultTargetOptions(build, labels);
+        const options = resultTargetOptions(build, recipeLabel);
         expect(options.map(option => [option.type, option.id, option.icon])).toEqual([['machine', 1, 'recycler'], ['chest', 1, 'car'], ['chest', 2, 'infinity-chest']]);
-        expect(options[2]).toMatchObject({ label: 'Chest 2', sublabel: '<iron-ore>' });
+        expect(options[2]).toMatchObject({ label: 'Chest 2', ingredientIcons: [fixtureItem('iron-ore')] });
     });
 
     it('names the car by what the recycler puts into it, as the engine counts the container\'s items', () => {
         const getRecipeInfo = (name: string) => name === config.machines[0].recipe ? { ingredients: [fixtureItem('iron-ore')], results: [fixtureItem('iron-ore')] } : null;
-        const options = resultTargetOptions(build, labels, getRecipeInfo);
-        expect(options[1]).toMatchObject({ label: 'Car 1', sublabel: '<iron-ore>', ingredientIcons: [fixtureItem('iron-ore')] });
+        const options = resultTargetOptions(build, recipeLabel, getRecipeInfo);
+        expect(options[1]).toMatchObject({ label: 'Car 1', ingredientIcons: [fixtureItem('iron-ore')] });
         // a machine that puts its results elsewhere does not name this one
         const elsewhere = { ...build, machines: build.machines.map(machine => ({ ...machine, result_target: { type: 'chest' as const, id: 2 } })) };
-        expect(resultTargetOptions(elsewhere, labels, getRecipeInfo)[1].sublabel).toBe('No items inferred');
+        expect(resultTargetOptions(elsewhere, recipeLabel, getRecipeInfo)[1].sublabel).toBe('No items inferred');
     });
 
     const showField = (machine: Pick<MachineFormData, 'id' | 'result_target'>, of = build, onChange = vi.fn()) =>

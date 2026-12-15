@@ -170,6 +170,19 @@ describe('the page\'s blueprint of a selected clock with no enable windows', () 
     });
 });
 
+it('shows the qualified setpoint as a pip in the Results header', async () => {
+    const item = { name: 'iron-gear-wheel', quality: 'uncommon' } as const;
+    localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(build({
+        setpoint: { item, items_per_second: 1, copies: 1 },
+    })));
+    const { container } = render(<MessageProvider><App /></MessageProvider>);
+    await act(async () => {});
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Results' })); });
+    const summary = container.querySelector('[data-header-setpoint]');
+    expect.soft(summary?.querySelector('img[src$="/badge-uncommon.png"]')).not.toBeNull();
+    expect(summary?.textContent).toMatch(/Uncommon iron gear wheel/i);
+});
+
 describe('the page footer', () => {
     it.each(['Paste', 'Configure', 'Results'])('offers changelog, credits and support on %s', async (stage) => {
         if (stage === 'Results') {

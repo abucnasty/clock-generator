@@ -1,4 +1,4 @@
-import { itemRef, type ItemRef } from 'clock-generator/light';
+import { itemRef } from 'clock-generator/light';
 import data from '../../../clock-generator/resources/data-filtered.json?raw';
 import { describe, expect, it } from 'vitest';
 import { ConfigSchema, FactorioDataService, type Config } from 'clock-generator/browser';
@@ -8,7 +8,7 @@ import type { ConfigFormData, DrillFormData } from './configForm/formData';
 
 FactorioDataService.initialize(JSON.parse(data));
 
-const labels = { item: (item: ItemRef) => `<${item.name}>`, recipe: (id: string) => `[${id}]` };
+const recipeLabel = (id: string) => `[${id}]`;
 
 // a furnace, a belt and one container of each kind; drill 1 drops into the car
 const config: Config = {
@@ -32,7 +32,7 @@ const config: Config = {
 };
 
 const buildOf = (form: ConfigFormData) => ({ machines: form.machines, belts: form.belts, chests: form.chests, inserters: form.inserters, drills: form.drills!.configs });
-const optionsFor = (form: ConfigFormData, drill: DrillFormData) => drillTargetOptions(drill, buildOf(form), labels);
+const optionsFor = (form: ConfigFormData, drill: DrillFormData) => drillTargetOptions(drill, buildOf(form), recipeLabel);
 
 describe('the drill Target picker', () => {
     it('shows the configured belt of a belt-fed drill', () => {
@@ -58,7 +58,7 @@ describe('the drill Target picker', () => {
     it('names what the drills put into a container, as its items', () => {
         const form = configToFormData(config);
         const car = optionsFor(form, form.drills!.configs[0]).find(option => option.type === 'chest' && option.id === 2);
-        expect(car).toMatchObject({ sublabel: '<iron-ore>', ingredientIcons: [itemRef('iron-ore')] });
+        expect(car).toMatchObject({ ingredientIcons: [itemRef('iron-ore')] });
     });
 
     it('does not offer a container to a drill whose rule is CONDITIONAL, but keeps its own target', () => {
