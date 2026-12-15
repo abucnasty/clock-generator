@@ -50,15 +50,17 @@ async function pageAndEngine(file: string) {
     const tightened = tighten === null ? null : runTightenSelectedTask(config, posted(tighten.input), { logger: quiet });
     const page = tightened === null ? shipped : combineClockAlternativeRuns(replaceAlternativeInRuns(runs, tightened, selected), rank);
     const engine = generateClockAlternatives(config, { logger: quiet });
-    return { page: page.alternatives[page.selected_index], engine: engine.alternatives[engine.selected_index] };
+    return { page: page.alternatives[page.selected_index], engine: engine.alternatives[engine.selected_index], tightenInput: tighten?.input };
 }
 
 describe('the page\'s generation of a build with repeated groups of machines', () => {
     it('utility science 320: lists one group\'s clock on both groups and recommends it, as the engine\'s own generation does', async () => {
-        const { page, engine } = await pageAndEngine(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
+        const { page, engine, tightenInput } = await pageAndEngine(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
         expect([page.maker, page.verdict]).toEqual(['region-layer', 'stable']);
         expect([page.id, page.assessment.wake_ups_per_minute, page.deciders]).toEqual([engine.id, engine.assessment.wake_ups_per_minute, engine.deciders]);
         expect(page.result.clock_windows).toEqual(engine.result.clock_windows);
+        expect(tightenInput?.id).toBe(page.id);
+        await expect(JSON.stringify(tightenInput, null, 2) + '\n').toMatchFileSnapshot('../test/region-layer-tighten-input.json');
     }, 600_000);
 
     it('grenade 240: moves the other group by the offset of the clock the page recommends before, as the engine\'s own generation does', async () => {

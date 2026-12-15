@@ -7,6 +7,7 @@ import grenadeSample from '../../../clock-generator/resources/config-samples/int
 import advancedCircuitSample from '../../../clock-generator/resources/config-samples/intermediates/advanced-circuit/advanced-circuit-240.json?raw';
 import accumulatorSample from '../../../clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.json?raw';
 import utilityMeteredSample from '../../../clock-generator/resources/config-samples/science/utility/utility-320-metered-takers.json?raw';
+import utilityMeteredRecord from '../../../clock-generator/record/config-UTILITY_SCIENCE_320_METERED_TAKERS.json';
 import electricFurnaceSample from '../../../clock-generator/resources/config-samples/intermediates/electric-furnace/electric-furnace-20.json?raw';
 import militarySample from '../../../clock-generator/resources/config-samples/science/military/military-240.json?raw';
 import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
@@ -35,8 +36,9 @@ import { timelineRequestFor } from '../utils/timelineRequest';
 import { templateOf } from '../utils/researchProfiles';
 import { furnaceBuild } from '../test/furnaceBuild';
 import { generate } from '../test/coreGeneration';
+import regionLayerTightenInput from '../test/region-layer-tighten-input.json?raw';
 import { straightTurboPickup } from '../test/straightTurboPickup';
-import { Option } from 'clock-generator/light';
+import { Option, type TightenSelectedInput } from 'clock-generator/light';
 import type { ClockAlternativeRunView, ClockAlternativeView, PlannedResponse, TaskCompletedResponse } from './types';
 
 /** Every response the worker posted in this test, in order */
@@ -310,7 +312,6 @@ async function primaryOf(config: Config, streamLogs = false, request = send) {
 const selectedClockSamples = [
     ['accumulator', () => ConfigSchema.parse(JSON.parse(accumulatorSample)), 'coordinated_sources', true],
     ['Coordinated Sources', () => ConfigSchema.parse(JSON.parse(advancedCircuitSample)), 'coordinated_sources', false],
-    ['Region Layer', () => ConfigSchema.parse(JSON.parse(utilityMeteredSample)), 'coordinated_sources_region', true],
     ['planned whole tick', () => ConfigSchema.parse(JSON.parse(electricFurnaceSample)), 'takt_batches_observed', true],
     ['phase-shifted batch', () => ConfigSchema.parse({
         setpoint: { item: 'iron-gear-wheel', items_per_second: 5, copies: 1 },
@@ -366,6 +367,30 @@ it.each(selectedClockSamples)('rebuilds the CLI selection in a fresh worker for 
     }
     await fresh({ type: 'core-end' });
 }, 240_000);
+
+it('rebuilds the CLI selection in a fresh worker for Region Layer', async () => {
+    // The full sample test verifies this message before tightening. The CLI record supplies the final clock.
+    const config = ConfigSchema.parse(JSON.parse(utilityMeteredSample));
+    const input: TightenSelectedInput = JSON.parse(regionLayerTightenInput);
+    const selected = utilityMeteredRecord.alternatives.find(clock => clock.id === utilityMeteredRecord.selected);
+    if (selected?.wake_ups == null) throw new Error('The CLI selection has no recorded wake-up count');
+    expect(input).toMatchObject({ id: selected.id, maker: 'region-layer' });
+
+    try {
+        const response = await send({ type: 'tighten-selected', runId: 27, config, streamLogs: false, input: structuredClone(input) });
+        expect(response).toMatchObject({ type: 'task-completed', runId: 27, taskId: 'tighten-selected' });
+        const rebuilt = (response as TaskCompletedResponse).run?.alternatives[0];
+        if (rebuilt === undefined) throw new Error('The worker did not rebuild the Region Layer clock');
+        expect(rebuilt).toMatchObject({ id: selected.id, verdict: 'stable', simulationDurationTicks: selected.window_cycle_ticks });
+        const windows = Object.fromEntries(Object.entries(rebuilt.clockWindows).map(([id, ranges]) =>
+            [id, ranges.map(({ start, end }) => `${start}-${end}`).join(',')]));
+        expect(windows).toEqual(utilityMeteredRecord.selected_windows);
+        expect(rebuilt.assessment.wake_ups_per_minute!).toBeCloseTo(selected.wake_ups, 3);
+        expect(rebuilt.assessment.wake_ups_per_minute!).toBeLessThan(input.wake_ups);
+    } finally {
+        await send({ type: 'core-end' });
+    }
+}, 60_000);
 
 const mixedQualityGears = (targetQuality: 'normal' | 'uncommon') => ConfigSchema.parse({
     setpoint: { item: targetQuality === 'normal' ? 'iron-gear-wheel' : 'iron-gear-wheel/uncommon', items_per_second: 1, copies: 1 },
