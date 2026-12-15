@@ -1197,6 +1197,40 @@ async function phoneResultsAt(browser, url, viewport) {
     return errors;
 }
 
+/** Step across both a Tick digit boundary and the change from 1.68s to 1.7s near the toolbar's wrap point. */
+async function timelineTransportAtWrap(page) {
+    // At this viewport the toolbar is 996 px wide, where Group by and Compare wrapped at tick 101 but fit at 102.
+    await page.setViewportSize({ width: 1786, height: 1080 });
+    const toolbar = page.getByRole('toolbar', { name: 'Timeline controls' });
+    await toolbar.getByRole('button', { name: 'Output cycles', exact: true }).click();
+    const tickField = toolbar.getByRole('spinbutton', { name: 'Tick' });
+    const step = toolbar.getByRole('button', { name: 'Step forward one tick' });
+    await tickField.fill('99');
+    await tickField.press('Tab');
+    await page.evaluate(() => document.fonts.ready);
+
+    const states = [];
+    for (let tick = 99; tick <= 102; tick++) {
+        if (tick > 99) await step.click();
+        await settle(page);
+        const actual = await tickField.inputValue();
+        if (actual !== String(tick)) throw new Error(`Expected Tick ${tick}, got ${actual}`);
+        const layout = await toolbar.evaluate(element => {
+            const boxes = Array.from(element.children, child => child.getBoundingClientRect());
+            const rows = boxes.filter((box, index) => index === 0 || box.top >= boxes[index - 1].bottom).length;
+            return {
+                rows,
+                readoutWidth: element.querySelector('.MuiTypography-caption').getBoundingClientRect().width,
+                tickWidth: element.querySelector('[data-tick-input]').getBoundingClientRect().width,
+            };
+        });
+        states.push({ tick, ...layout });
+    }
+    const [first, ...rest] = states;
+    return rest.every(state => state.rows === first.rows && state.readoutWidth === first.readoutWidth && state.tickWidth === first.tickWidth)
+        ? [] : [`Timeline controls change layout as ticks advance: ${JSON.stringify(states)}`];
+}
+
 /**
  * The Results view on desktop sizes in a plain (mouse) context, one generated page resized in turn: two columns at
  * 900 px and wider (three at 1920, where the build docks beside the timeline), the clock list beside the selected clock
@@ -1225,6 +1259,7 @@ async function desktopResultsAt(browser, url) {
             if (width === 900 && (facts.railRight > facts.columnLeft || Math.abs(facts.railTop - facts.columnTop) > 1)) errors.push('D3@900: the clock list does not stand beside the selected clock');
             if (width === 1440 && !(await page.getByText('Shift-click compare').isVisible())) errors.push('D3@1440: "Shift-click compare" does not show for a mouse');
         }
+        errors.push(...await timelineTransportAtWrap(page));
     } catch (error) {
         errors.push(page ? await failure(page, error) : String(error));
     } finally {
@@ -1336,10 +1371,10 @@ try {
                 start = Date.now();
                 const desktopErrors = await desktopResultsAt(browser, server.resolvedUrls.local[0]);
                 if (desktopErrors.length > 0) {
-                    console.error(`The Results view lost its desktop columns${took(start)}:\n${desktopErrors.map((error) => `  ${error}`).join('\n')}`);
+                    console.error(`The Results view failed its desktop layout checks${took(start)}:\n${desktopErrors.map((error) => `  ${error}`).join('\n')}`);
                     failed = true;
                 } else {
-                    console.log(`The Results view keeps its desktop columns at 900 to 1920 px${took(start)}`);
+                    console.log(`The Results view keeps its desktop columns and the Timeline controls stay in place as ticks advance${took(start)}`);
                 }
             }
         } finally {

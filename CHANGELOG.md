@@ -48,6 +48,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: the paste dialog keeps Import off, saying why, for a bad setpoint rate or copies
 
 ### Fixed
+- ui: keep the timeline controls in place during playback
 - ui: belt lane rates accept fractions, and a rate of 0 is refused as in the setpoint instead of clearing the field
 - ui: show quality pips on the nearest lane and beside pasted machine values
 - ui: step numbers consistently and flag fractional values where a whole count is required

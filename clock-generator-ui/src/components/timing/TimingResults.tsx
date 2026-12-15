@@ -254,6 +254,7 @@ export function TimingResults(props: TimingResultsProps) {
     const end = isFlow
         ? Math.max(recA ? recA.end_tick + 1 : WA, B ? (recB ? recB.end_tick + 1 : WB) : 0)
         : B ? Math.max(WA, WB) : WA;
+    const longestTickTime = useMemo(() => secondsText(end - 1, { fixedDecimals: true }), [end]);
     const cycle = A?.cycleTicks && A.cycleTicks < A.simulationDurationTicks ? A.cycleTicks : WA;
     const cycleIndex = view === 'cycles' ? Math.floor(Math.min(tick, end - 1) / cycle) : 0;
     const start = cycleIndex * cycle;
@@ -471,7 +472,11 @@ export function TimingResults(props: TimingResultsProps) {
                     '& input': { py: 0.35, px: 0.75, fontSize: 12.5, fontFamily: MONO, fontWeight: 700 },
                     '& label': { fontSize: 16, fontWeight: 600 }, '& .MuiInputAdornment-root button': { px: 0, minHeight: 0 },
                     '& .MuiInputAdornment-root svg': { fontSize: 11 } }} />
-            <Typography variant="caption" sx={{ fontFamily: MONO, whiteSpace: 'nowrap', color: 'var(--studio-quiet)', fontSize: 11.5 }}>/ {end} · {secondsText(tick)}</Typography>
+            <Typography variant="caption" sx={{ display: 'inline-grid', fontFamily: MONO, fontVariantNumeric: 'tabular-nums',
+                whiteSpace: 'nowrap', color: 'var(--studio-quiet)', fontSize: 11.5, '& > span': { gridArea: '1 / 1' } }}>
+                <span>/ {end} · {secondsText(tick)}</span>
+                <span aria-hidden="true" style={{ visibility: 'hidden' }}>/ {end} · {longestTickTime}</span>
+            </Typography>
         </Box>
 
         <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.55, ml: 'auto', flexWrap: 'wrap' }}>
