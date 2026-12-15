@@ -1925,7 +1925,7 @@ mod tests {
     fn machine_for_acceptance(recipe: &str, fields: Value) -> World {
         let mut machine = fields;
         machine["id"] = json!(1);
-        machine["recipe"] = json!(recipe);
+        machine["recipe"] = json!({"name": recipe, "quality": "normal"});
         let config = config_of_value(json!({
             "setpoint": { "item": ItemRef::normal(recipe), "items_per_second": 1, "copies": 1 },
             "machines": [machine], "inserters": [], "belts": []
