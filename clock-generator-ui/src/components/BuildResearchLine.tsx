@@ -5,7 +5,6 @@ import { DEFAULT_DIRECT_MACHINE_STOP_MARGIN } from 'clock-generator/light';
 import { formDataToConfig } from '../utils/configForm/configMapping';
 import type { ConfigFormData } from '../utils/configForm/formData';
 import type { StorageLike } from '../utils/buildLibrary';
-import { numbersUsedText } from '../utils/blueprintPaste';
 import { editText, outsideText, pageStorage, RESEARCH_LINE, researchChoiceOf, yoursText } from '../utils/researchLine';
 import { openProfileStore } from '../utils/researchProfiles';
 import { askEngine } from '../worker/engineClient';
@@ -73,8 +72,8 @@ interface BuildResearchLineProps {
 }
 
 /**
- * The research a build was made with, under the setpoint: the profile and the numbers it gave, the values changed by hand
- * since and the rows that are not from the blueprint, worked out each time the build changes. Another profile puts its
+ * The research a build was made with, under the setpoint: the profile, values changed by hand
+ * since and rows that are not from the blueprint, worked out each time the build changes. Another profile puts its
  * numbers on the build from the block's base; where a value was changed by hand it asks first. A build with no block
  * says so, with no chooser. Nothing is written into the profiles but the choice of one.
  */
@@ -147,7 +146,6 @@ export function BuildResearchLine({ form, onApply, storage = pageStorage, compac
                 <ResearchProfileSelect entries={entries} value={stored?.id ?? ''} onChange={id => { void choose(id); }} label={RESEARCH_LINE.label} />
             </Box>
             {!stored && <Typography variant="body2">{RESEARCH_LINE.notStored(block.profile)}</Typography>}
-            <Typography variant="body2" color="text.secondary">{RESEARCH_LINE.numbersUsed} {numbersUsedText(block.bonuses)}</Typography>
         </Box>
         {edited.length > 0 && <Typography variant="body2" data-research-edited="">
             {RESEARCH_LINE.edited(edited.length)} {edited.map(edit => editText(edit, edit.actual)).join(', ')}

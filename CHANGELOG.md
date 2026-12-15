@@ -23,6 +23,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting draws machines it cannot clock, with the reason, and counts the parts left out
 
 ### Changed
+- ui: the Setpoint research selector says Research profile without repeating its numbers
 - ui: build files store each item as a name and quality
 - generation: fewer inserter wake-ups on more builds, and clocks with timed outputs generate faster
 - ui: pasting asks fewer checks on spacing, lane sharing, belt edges, side loads and modules
