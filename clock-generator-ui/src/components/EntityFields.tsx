@@ -1,4 +1,5 @@
-import { Box, InputAdornment, TextField, Tooltip, Typography } from '@mui/material';
+import { StackSizeField } from './InserterStackSizeControl';
+import { Box, InputAdornment, Tooltip, Typography } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import type { ChestType } from 'clock-generator/light';
@@ -16,10 +17,10 @@ import { ItemPickerField } from './ItemPickerField';
 import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { NumberField } from './NumberField';
 import { OptionWithNote, SelectField } from './SelectField';
-import { CraftingSpeedHint, MachinePrototypeField, MachineQualityField } from './MachineFields';
+import { CraftingSpeedField, CraftingSpeedHint, MachinePrototypeField, MachineQualityField, ProductivityField } from './MachineFields';
 import { CHEST_TYPES, CHEST_TYPE_LABELS, chestTypeIcon } from '../utils/configForm/formData';
-import { isTakenLane, type FormLaneFacts } from '../utils/laneFacts';
-import { FlowDirectionField, LaneEndField, LaneSharingField, SupplyRateField } from './LaneFactFields';
+import { isTakenLane, LANE_FACT_COPY, type FormLaneFacts } from '../utils/laneFacts';
+import { FlowDirectionField, LaneEndField, LaneRateField, LaneSharingField } from './LaneFactFields';
 
 /** Controlled type fields shared by the list and diagram editors. Draft ownership stays with the caller. */
 export function EntityTypeField<T extends string>({ label, value, options, nameOf, iconOf = value => value, icons = true,
@@ -56,10 +57,10 @@ export function MachineSettingsFields({ machine, onChange, onPatch, dialog = fal
             <MachineQualityField machine={machine} onPatch={onPatch} inputAriaLabel={ownerName(SELECT_NAMES.machineQuality)}
                 sx={{ flex: '1 1 150px', minWidth: 0 }} />
         </Box>
-        <NumberField label="Productivity (%)" value={machine.productivity} onValueChange={value => onChange('productivity', value ?? 0)}
-            min={0} step={1} defaultValue={0} sx={fieldSx} size="small" />
-        <NumberField label="Crafting Speed" value={machine.crafting_speed} onValueChange={value => onChange('crafting_speed', value ?? 1)}
-            min={0.01} step={0.1} defaultValue={1} sx={fieldSx} size="small" />
+        <ProductivityField value={machine.productivity} onValueChange={value => onChange('productivity', value ?? 0)}
+            defaultValue={0} sx={fieldSx} />
+        <CraftingSpeedField value={machine.crafting_speed} onValueChange={value => onChange('crafting_speed', value ?? 1)}
+            defaultValue={1} sx={fieldSx} />
         {!dialog && nutrients && <NumberField label="Energy Consumption (%)" value={machine.energy_consumption_bonus ?? 0}
             onValueChange={value => onChange('energy_consumption_bonus', value ?? 0)} min={-80} step={1} defaultValue={0} sx={fieldSx} size="small" />}
         <CraftingSpeedHint machine={machine} sx={{ gridColumn: '1 / -1', width: dialog ? '100%' : undefined, minWidth: 0 }} />
@@ -118,19 +119,19 @@ export function BeltLaneFields({ belt, itemNames, readOnly, onChange, dialog = f
                 {readOnly ? <Typography variant="body2" sx={{ overflowWrap: 'anywhere', pt: dialog ? 0 : 1, flex: '1 1 100%' }}>{lane.ingredient ? `Ingredient: ${itemLabel(lane.ingredient)}` : 'No item'}. Stack size: {lane.stack_size} (read-only).</Typography> : <>
                     {dialog && <ItemPickerField value={refOfKey(lane.ingredient)} options={itemNames} label="Ingredient" inputAriaLabel={`Ingredient, ${owner}`}
                         onChange={value => updateLane(index, 'ingredient', keyOfRef(value))} sx={{ flex: '1 1 200px', minWidth: 'min(200px, 100%)' }} />}
-                    <NumberField label="Stack size" value={lane.stack_size} min={1} size="small"
-                        onValueChange={value => updateLane(index, 'stack_size', parseInt(value?.toString() || '') || BELT_FORM_DEFAULT_STACK_SIZE)}
+                    <StackSizeField value={lane.stack_size} min={1}
+                        onValueChange={value => updateLane(index, 'stack_size', value ?? BELT_FORM_DEFAULT_STACK_SIZE)}
                         sx={{ width: dialog ? 110 : 100, maxWidth: '100%', flexShrink: 0 }} />
                 </>}
                 {endShown && <LaneEndField value={lane.lane_end?.kind} engineEnd={lane.lane_end === undefined ? engine?.end : undefined} ownerName={owner}
                     onChange={kind => updateLane(index, 'lane_end', kind === undefined ? undefined : { kind })} sx={factSx} />}
-                {supplyShown && <SupplyRateField value={lane.supply_rate} capacity={engine?.capacity} ownerName={owner}
+                {supplyShown && <LaneRateField value={lane.supply_rate} capacity={engine?.capacity} inputAriaLabel={`${LANE_FACT_COPY.supplyRate}, ${owner}`}
                     onChange={rate => updateLane(index, 'supply_rate', rate)} sx={factSx} />}
                 {sharingShown && <LaneSharingField value={lane.sharing} engineSharing={lane.sharing === undefined ? engine?.sharing : undefined} ownerName={owner}
                     onChange={sharing => updateLane(index, 'sharing', sharing)} sx={factSx} />}
                 {belt.strategy === 'export' && <Tooltip title={LANE_CONSUMPTION_TOOLTIP} describeChild><Box sx={{ flexShrink: 0 }}>
-                    <NumberField label="Consumed /s" value={lane.consumption_per_second ?? null} min={0} size="small"
-                        onValueChange={value => updateLane(index, 'consumption_per_second', value && value > 0 ? value : undefined)} sx={{ width: 120 }} />
+                    <LaneRateField label="Consumed /s" value={lane.consumption_per_second}
+                        onChange={value => updateLane(index, 'consumption_per_second', value)} sx={{ width: 120 }} />
                 </Box></Tooltip>}
                 </Box>
             </Box>;
@@ -151,12 +152,12 @@ export function ChestFields({ chest, itemNames, onChange, onSwitchType, dialog =
             <ChestFilterSlotSelector filters={[{ item_name: chest.item_filter, quantity: 1 }]} itemNames={itemNames}
                 onFilterChange={(_, filter) => onChange({ item_filter: filter.item_name })} onRemoveFilter={() => onChange({ item_filter: '' })}
                 maxSlots={1} canAddMore={false} showQuantity={false} />
-            <TextField label="Storage Size" type="number" value={chest.storage_size} size="small" inputProps={{ min: 1 }}
-                onChange={event => onChange({ storage_size: parseInt(event.target.value) || 1 })}
+            <NumberField label="Storage Size" value={chest.storage_size} size="small" min={1} whole
+                onValueChange={value => onChange({ storage_size: value ?? 1 })}
                 sx={dialog ? { width: 130, maxWidth: '100%', flexShrink: 0 } : { minWidth: 0, flex: '1 1 140px' }}
-                slotProps={storageHelp ? { input: { endAdornment: <InputAdornment position="end" sx={{ mr: -1 }}>
+                adornment={storageHelp ? <InputAdornment position="end" sx={{ mr: 0 }}>
                     <HelpButton label="About storage size">{storageHelp}</HelpButton>
-                </InputAdornment> } } : undefined} />
+                </InputAdornment> : undefined} />
         </Box>}
         {isInfinityChest(chest) && <Box sx={dialog ? { display: 'contents' } : { minWidth: 0, flex: '2 1 160px' }}><InfinityChestSettings chest={chest} onChange={enabled => onChange({ remove_unfiltered_items: enabled })}>
             <ChestFilterSlotSelector filters={chest.item_filter.map(filter => ({ item_name: filter.item_name, quantity: filter.request_count }))}

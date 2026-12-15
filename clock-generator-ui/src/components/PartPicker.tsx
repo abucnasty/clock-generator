@@ -1,4 +1,3 @@
-import { useRef } from 'react';
 import { Box, Button, Checkbox, Chip, FormControlLabel, Radio, RadioGroup, Typography } from '@mui/material';
 import type { ImportCutLane, ImportPart, ImportUnit } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
@@ -9,7 +8,7 @@ import { IMPORT_CAUSE_WORDS, PLEASE_CHECK, PRODUCT_UNAVAILABLE } from '../utils/
 import { pictureOf } from '../utils/questionLayoutFeed';
 import type { PastedBlueprint } from '../worker/types';
 import { FactorioIcon } from './FactorioIcon';
-import { NumberField } from './NumberField';
+import { LaneRateField } from './LaneFactFields';
 
 interface PartPickerProps {
     pasted: PastedBlueprint;
@@ -49,8 +48,6 @@ function CutLane({ lane, itemAsked, answer, onAnswer }: {
     const typed = Number(answer);
     const stated = answer !== undefined && Number.isFinite(typed) && typed > 0;
     const shown = stated ? typed : lane.capacity;
-    // a pass through the field writes nothing; an edit, even to the lane's own capacity, is a value the user stated
-    const edited = useRef(false);
     const blankLabel = lane.empty ? 'empty' : itemAsked ? 'its item is asked below' : 'item unknown';
     const item = lane.item === '' ? <Typography variant="body2" color="text.secondary">{blankLabel}</Typography> : <>
         <FactorioIcon name={lane.item} size={20} /><Typography variant="body2" sx={{ minWidth: 120 }}>{itemLabel(lane.item)}</Typography></>;
@@ -58,13 +55,8 @@ function CutLane({ lane, itemAsked, answer, onAnswer }: {
         <Typography variant="body2" sx={{ minWidth: 190 }}>{lane.role === 'takes' ? 'Takes from' : 'Drops on'} {laneText(lane)}</Typography>
         {item}
         {lane.role === 'takes' && lane.supply_key !== undefined && <>
-            <NumberField label="Supply, items a second" size="small" min={0} sx={{ width: 190 }} value={shown} inputAriaLabel={`Supply of ${laneText(lane)}`}
-                onValueChange={() => { edited.current = true; }}
-                onValueCommitted={(value: number | null) => {
-                    const wasEdited = edited.current;
-                    edited.current = false;
-                    if (wasEdited) onAnswer(lane.supply_key!, value === null ? '' : String(value));
-                }} />
+            <LaneRateField label="Supply, items a second" mode="edited" sx={{ width: 190 }} value={shown} inputAriaLabel={`Supply of ${laneText(lane)}`}
+                onChange={value => onAnswer(lane.supply_key!, value === undefined ? '' : String(value))} />
             {!stated && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" />}
             {!stated && <Typography variant="caption" color="text.secondary">the lane's capacity; what feeds it is not in the selection</Typography>}
         </>}

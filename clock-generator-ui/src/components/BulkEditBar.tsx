@@ -4,13 +4,12 @@ import type { InserterFormData } from '../hooks/useConfigForm';
 import { commonValue, selectionLabel } from '../utils/bulkEdit';
 import { effectiveInserterStackSize } from '../utils/inserterMetadata';
 import { removeFilterSlot, setFilterSlot } from '../utils/inserterFilters';
-import { stackSizeFrom } from '../utils/inserterOptions';
 import type { BulkEditKind } from '../utils/undoSnapshot';
 import { themeTokens } from '../theme/runtimeTokens';
 import type { Theme } from '@mui/material/styles';
 import { EnableControlModal } from './EnableControlModal';
 import { FilterSlotSelector } from './FilterSlotSelector';
-import { NumberField } from './NumberField';
+import { StackSizeField } from './InserterStackSizeControl';
 
 interface BulkEditBarProps {
     selected: InserterFormData[];
@@ -41,7 +40,7 @@ export function BulkEditBar({ selected, filtersOnly = false, total, priorityIds,
     const titleId = useId();
     const label = selectionLabel(selected.map(row => row.id));
     const sharedRule = commonValue(selected, row => row.overrides?.enable_control);
-    const validStack = stack === null || (Number.isInteger(stack) && stack >= 1);
+    const validStack = stack === null || (Number.isSafeInteger(stack) && stack >= 1);
 
     useLayoutEffect(() => {
         const bar = barRef.current;
@@ -112,9 +111,9 @@ export function BulkEditBar({ selected, filtersOnly = false, total, priorityIds,
             <Button variant="outlined" color="inherit" size="small" onClick={() => onApply({ filters: undefined }, 'auto-filters')}>Use Automatic for {selected.length}</Button>
         </> : <>
         <Box sx={{ display: 'flex', alignItems: 'start', gap: 1 }}>
-            <NumberField label="Stack size" value={stack} onValueChange={value => setStack(value)} placeholder="Automatic"
-                step={1} size="small" preserveInputOnBlur problem={!validStack ? 'Enter a whole number of at least 1, or clear for Automatic.' : undefined} sx={{ width: 130 }} />
-            <Button variant="outlined" color="inherit" size="small" onClick={() => onApply({ stack_size: stackSizeFrom(stack) }, 'stack')} disabled={!validStack}>Set</Button>
+            <StackSizeField deferValidation value={stack} onValueChange={value => setStack(value)} placeholder="Automatic"
+                preserveInputOnBlur problem={!validStack ? 'Enter a whole number of at least 1, or clear for Automatic.' : undefined} sx={{ width: 130 }} />
+            <Button variant="outlined" color="inherit" size="small" onClick={() => onApply({ stack_size: stack ?? undefined }, 'stack')} disabled={!validStack}>Set</Button>
         </Box>
         <Button variant="outlined" color="inherit" size="small" onClick={event => {
             setFilters(commonValue(selected, row => row.filters) ?? []);

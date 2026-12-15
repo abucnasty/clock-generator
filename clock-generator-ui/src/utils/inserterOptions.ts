@@ -33,8 +33,3 @@ export function entityOptionsOf(machines: MachineFormData[], belts: BeltFormData
 export function findOption(options: EntityOption[], type: EntityOption['type'], id: number): EntityOption | undefined {
     return options.find(o => o.type === type && o.id === id);
 }
-
-/** Clearing is Automatic; the number field validates positive integers without a hidden capacity fallback. */
-export function stackSizeFrom(value: number | null | undefined): number | undefined {
-    return value == null ? undefined : Math.trunc(value);
-}

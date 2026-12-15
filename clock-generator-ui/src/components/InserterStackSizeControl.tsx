@@ -1,11 +1,16 @@
 import { Box, Checkbox, FormControlLabel } from '@mui/material';
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import type { InserterFormData } from '../utils/configForm/formData';
 import { effectiveInserterStackSize } from '../utils/inserterMetadata';
-import { stackSizeFrom } from '../utils/inserterOptions';
 import { NumberField } from './NumberField';
 
 /** Uses the existing omitted stack_size contract when the override is off. */
+export function StackSizeField({ deferValidation = false, ...props }: Omit<ComponentProps<typeof NumberField>, 'label' | 'step' | 'size' | 'whole'> & {
+    deferValidation?: boolean;
+}) {
+    return <NumberField label="Stack size" step={1} size="small" whole={!deferValidation} {...props} />;
+}
+
 export function InserterStackSizeControl({ value, label, id, compact = false, onChange }: {
     value: Pick<InserterFormData, 'prototype' | 'stack_size'>;
     label: string;
@@ -37,7 +42,7 @@ export function InserterStackSizeControl({ value, label, id, compact = false, on
                 if (!checked) onChange(undefined);
                 else if (knownCapacity) onChange(automaticSize);
             }} />} />
-        <NumberField id={id} label="Stack size" disabled={!overriding}
+        <StackSizeField id={id} disabled={!overriding}
             value={overriding ? emptyDraft ? null : value.stack_size ?? null : knownCapacity ? automaticSize : null}
             placeholder={knownCapacity ? undefined : 'Unavailable'}
             helperText={knownCapacity ? undefined
@@ -45,8 +50,8 @@ export function InserterStackSizeControl({ value, label, id, compact = false, on
             onValueChange={n => {
                 // Keep the field blank while replacing text, retaining the last committed override.
                 setEmptyDraft(n === null);
-                if (n !== null) onChange(stackSizeFrom(n));
+                if (n !== null) onChange(n);
             }}
-            min={1} step={1} sx={{ width: compact ? 160 : '100%', maxWidth: '100%', alignSelf: compact && knownCapacity ? 'center' : undefined }} size="small" />
+            min={1} sx={{ width: compact ? 160 : '100%', maxWidth: '100%', alignSelf: compact && knownCapacity ? 'center' : undefined }} />
     </Box>;
 }

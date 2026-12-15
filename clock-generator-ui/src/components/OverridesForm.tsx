@@ -1,3 +1,4 @@
+import { NumberField } from './NumberField';
 import { ExpandMore } from '@mui/icons-material';
 import {
     Accordion,
@@ -6,7 +7,6 @@ import {
     Box,
     FormControlLabel,
     Switch,
-    TextField,
     Typography,
 } from '@mui/material';
 import { catalogRowOf } from 'clock-generator/light';
@@ -27,7 +27,7 @@ const SEARCH_NAMES = {
 /** The one height of a label row: the help button's, so a field without one still starts its box on the same line */
 const LABEL_ROW_HEIGHT = 30;
 
-interface NumberFieldProps {
+interface OverrideCountFieldProps {
     id: string;
     label: string;
     /** The "?" after the label, with what it opens */
@@ -43,7 +43,7 @@ interface NumberFieldProps {
  * and stack alike where they do not: the label, with its help button where there is one, then the box, then its
  * help text. Empty takes the calculated value.
  */
-function NumberField({ id, label, help, value, onChange, description }: NumberFieldProps) {
+function OverrideCountField({ id, label, help, value, onChange, description }: OverrideCountFieldProps) {
     return (
         <Box sx={{ width: 260, maxWidth: '100%' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minHeight: LABEL_ROW_HEIGHT }}>
@@ -54,13 +54,13 @@ function NumberField({ id, label, help, value, onChange, description }: NumberFi
                     </HelpButton>
                 )}
             </Box>
-            <TextField
+            <NumberField
                 id={id}
-                type="number"
-                value={value ?? ''}
-                onChange={e => onChange(parseInt(e.target.value) || undefined)}
-                slotProps={{ htmlInput: { min: 1, 'aria-describedby': `${id}-help` } }}
-                fullWidth
+                value={value ?? null}
+                whole min={0}
+                onValueChange={next => onChange(next || undefined)}
+                describedBy={`${id}-help`}
+                sx={{ width: '100%' }}
                 size="small"
             />
             <Typography id={`${id}-help`} variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>
@@ -143,14 +143,14 @@ export function OverridesForm({
                 </Typography>
                 
                 <Box sx={{ display: 'flex', gap: 1.25, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-                    <NumberField
+                    <OverrideCountField
                         id={lcmId}
                         label="LCM Override"
                         value={lcm}
                         onChange={value => onUpdate('lcm', value)}
                         description="Output cycles per window cycle (overrides the calculated LCM). The swing plan below shows the calculated value."
                     />
-                    <NumberField
+                    <OverrideCountField
                         id={forceId}
                         label={force.label}
                         help={{ label: force.helpLabel, text: force.help.join(' ') }}

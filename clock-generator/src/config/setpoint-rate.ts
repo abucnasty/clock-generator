@@ -17,8 +17,9 @@ export function isPositiveRate(value: unknown): value is SetpointRate {
     return typeof value === "number" ? Number.isFinite(value) && value > 0 : isRatePair(value);
 }
 
-export function rateText(rate: SetpointRate): string {
-    return typeof rate === "number" ? String(rate) : `${rate.numerator}/${rate.denominator}`;
+export function rateText(rate: SetpointRate, { whole = false }: { whole?: boolean } = {}): string {
+    if (typeof rate === "number") return String(rate);
+    return whole && rate.denominator === 1 ? String(rate.numerator) : `${rate.numerator}/${rate.denominator}`;
 }
 
 /** Projection at a boundary that already measures or compares doubles. */

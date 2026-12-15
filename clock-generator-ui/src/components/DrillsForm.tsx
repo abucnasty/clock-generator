@@ -1,4 +1,6 @@
-import { Box, Button, TextField, Typography } from '@mui/material';
+import { DrillSpeedField } from './DrillSpeedField';
+import { ProductivityField } from './MachineFields';
+import { Box, Button, Typography } from '@mui/material';
 import { TargetType } from 'clock-generator/light';
 import { useState, memo, useMemo } from 'react';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
@@ -24,7 +26,7 @@ import { BUTTON_NAMES, SELECT_NAMES } from '../utils/a11yLabels';
 import { useGameNames } from '../hooks/useGameNames';
 import { DRILL_TYPES, entityTypeLabel } from './entityTypes';
 import { EntityTypeField } from './EntityFields';
-import { drillsListed, focusLeaves, speedBonusOfPercent, speedBonusPercent } from '../utils/drillsSection';
+import { drillsListed, focusLeaves, speedBonusPercent } from '../utils/drillsSection';
 import type { OutputTransferSummary } from 'clock-generator/browser';
 import { OutputTransferPanel } from './OutputTransferPanel';
 
@@ -98,10 +100,9 @@ function DrillRow({ drill, index, count, minedItemNames, build, getRecipeInfo, o
                     <EntityTypeField label="Drill Type" value={drill.type} options={DRILL_TYPES}
                         inputAriaLabel={SELECT_NAMES.drillType} nameOf={value => entityTypeLabel(value, itemLabel)}
                         onChange={type => onUpdate(index, { type: type as DrillFormData['type'] })} sx={{ minWidth: 0, flex: '1 1 200px' }} />
-                    <TextField label="Mining speed bonus (%)" type="number" size="small" value={speedBonusPercent(drill.speed_bonus)} inputProps={{ step: 10 }}
-                        onChange={(e) => onUpdate(index, { speed_bonus: speedBonusOfPercent(parseFloat(e.target.value) || 0) })} sx={{ minWidth: 0, flex: '1 1 140px' }} />
-                    <TextField label="Productivity (%)" type="number" size="small" value={drill.productivity} inputProps={{ min: 0, step: 10 }}
-                        onChange={(e) => onUpdate(index, { productivity: Math.max(0, parseFloat(e.target.value) || 0) })} sx={{ minWidth: 0, flex: '1 1 140px' }} />
+                    <DrillSpeedField value={drill.speed_bonus} onChange={speed_bonus => onUpdate(index, { speed_bonus })} sx={{ minWidth: 0, flex: '1 1 140px' }} />
+                    <ProductivityField value={drill.productivity} step={10}
+                        onValueChange={value => onUpdate(index, { productivity: value ?? 0 })} sx={{ minWidth: 0, flex: '1 1 140px' }} />
                 </Box>
                 <PanelSection level={4} title="Enable control override" sx={{ mt: 2 }}><EnableControlFormContent
                     key={ruleRevision + JSON.stringify(drill.overrides?.enable_control)} entityType="drill" entityId={drill.id}

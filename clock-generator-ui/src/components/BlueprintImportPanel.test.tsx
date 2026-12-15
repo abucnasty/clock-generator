@@ -569,3 +569,34 @@ describe('the Paste from Factorio guide', () => {
         expect(onSubmit).toHaveBeenCalledWith('0eNqblueprint');
     });
 });
+
+it('steps crafting speed by one tenth and commits the paste override (12)', async () => {
+    const pasted = settledMadeBuild({ selection: [100, 105, 110] });
+    const onOverride = vi.fn();
+    const { user } = show(<BlueprintMachineValues pasted={pasted} machines={pasted.machines} onOverride={onOverride} />);
+    const speed = screen.getByRole<HTMLInputElement>('textbox', { name: 'Speed, Machine 5' });
+    const initial = Number(speed.value);
+    await user.click(speed);
+    await user.keyboard('{ArrowUp}');
+    expect(onOverride).toHaveBeenLastCalledWith(100, 'crafting_speed', expect.closeTo(initial + 0.1, 8));
+});
+
+it('commits a paste lane rate with Enter (13)', async () => {
+    const question = exportQuestion(14, 1, 1);
+    const onAnswer = vi.fn();
+    const { user, container } = draw(pastedOf({ questions: [question] }), { onAnswer });
+    const input = within(row(container, question.key)!).getByRole('textbox');
+    await user.type(input, '2.5');
+    expect(onAnswer).not.toHaveBeenCalled();
+    await user.keyboard('{Enter}');
+    expect(onAnswer).toHaveBeenLastCalledWith(question.key, '2.5');
+});
+
+it('names the confirmation choices for the lane sharing question (15)', async () => {
+    const question = sharingQuestion(38, 2);
+    const onAnswer = vi.fn();
+    const { user, container } = draw(pastedOf({ questions: [question] }), { onAnswer });
+    const group = within(row(container, question.key)!).getByRole('radiogroup', { name: /share|copies/i });
+    await user.click(within(group).getByRole('radio', { name: /each copy/i }));
+    expect(onAnswer).toHaveBeenLastCalledWith(question.key, 'per_copy');
+});

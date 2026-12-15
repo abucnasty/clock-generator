@@ -1,3 +1,4 @@
+import { rateText } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import {
     TICK_DECIMALS,
@@ -183,4 +184,11 @@ describe('controlled NumberField precision', () => {
             expect(isUneditedPrecisionLoss({ ...blur, ...change })).toBe(false);
         }
     });
+});
+
+it('can show a whole exact rate in a caption while keeping the fraction in the editor (23)', () => {
+    const rate = { numerator: 3, denominator: 1 };
+    expect(rateText(rate)).toBe('3/1');
+    expect(rateText(rate, { whole: true })).toBe('3');
+    expect(itemsPerSecondHelper(rate, 3)).toBe('1 items/s per copy');
 });

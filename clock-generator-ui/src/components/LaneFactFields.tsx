@@ -1,4 +1,5 @@
-import { Box, Typography, type SxProps, type Theme } from '@mui/material';
+import { Box, FormControlLabel, Radio, RadioGroup, Typography, type SxProps, type Theme } from '@mui/material';
+import { useRef } from 'react';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import type { LaneEnd, LaneSharing } from 'clock-generator/light';
 import { FLOW_DIRECTIONS, LANE_FACT_COPY, type FlowDirectionValue } from '../utils/laneFacts';
@@ -68,28 +69,49 @@ export function LaneEndField({ value, engineEnd, ownerName, onChange, sx }: {
 }
 
 /** Whether the copies share the lane: Shared or Per copy, or not stated with the engine's default in grey */
-export function LaneSharingField({ value, engineSharing, ownerName, onChange, sx }: {
+export function LaneSharingField({ value, engineSharing, ownerName, onChange, sx, confirmation }: {
     value: LaneSharing | undefined;
-    engineSharing: LaneSharing | undefined;
+    engineSharing?: LaneSharing;
     ownerName: string;
     onChange: (value: LaneSharing | undefined) => void;
     sx?: SxProps<Theme>;
+    /** Paste confirms a stated answer and leaves the question text outside the controls. */
+    confirmation?: Record<LaneSharing, string>;
 }) {
+    if (confirmation) {
+        return <RadioGroup row aria-label={ownerName} value={value ?? ''}
+            onChange={(_, answer) => onChange(answer as LaneSharing)}>
+            {SHARING_OPTIONS.map(({ value }) => <FormControlLabel key={value} value={value} control={<Radio size="small" />} label={confirmation[value]} />)}
+        </RadioGroup>;
+    }
     return <FactSelect<LaneSharing> label={LANE_FACT_COPY.sharing} inputAriaLabel={`${LANE_FACT_COPY.sharing}, ${ownerName}`} value={value}
         options={SHARING_OPTIONS} defaultText={engineSharing === undefined ? undefined : LANE_FACT_COPY.sharings[engineSharing]} onChange={onChange} sx={sx} />;
 }
 
-/** Items a second onto the lane where it starts: empty shows the lane's capacity in grey and writes nothing */
-export function SupplyRateField({ value, capacity, ownerName, onChange, sx }: {
+/** Supply or consumption in items per second, with the caller's policy for inferred values and clearing. */
+export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRate, inputAriaLabel, onChange, mode = 'live', sx }: {
     value: number | undefined;
-    capacity: number | undefined;
-    ownerName: string;
+    capacity?: number;
+    label?: string;
+    inputAriaLabel?: string;
     onChange: (value: number | undefined) => void;
+    /** A cut lane writes only after edits. A confirmation question requires a positive answer. */
+    mode?: 'live' | 'edited' | 'positive';
     sx?: SxProps<Theme>;
 }) {
-    return <NumberField label={LANE_FACT_COPY.supplyRate} inputAriaLabel={`${LANE_FACT_COPY.supplyRate}, ${ownerName}`} value={value ?? null} min={0}
-        size="small" shrinkLabel placeholder={capacity === undefined ? undefined : formatNumberText(capacity, { maxDecimals: 2 })}
-        onValueChange={rate => onChange(rate !== null && rate > 0 ? rate : undefined)} sx={sx} />;
+    const edited = useRef(false);
+    const positive = (rate: number | null) => rate !== null && rate > 0 ? rate : undefined;
+    return <NumberField label={label} inputAriaLabel={inputAriaLabel} value={value ?? null} min={0} size="small"
+        shrinkLabel={label === LANE_FACT_COPY.supplyRate} placeholder={capacity === undefined ? undefined : formatNumberText(capacity, { maxDecimals: 2 })}
+        onValueChange={rate => {
+            if (mode === 'live') onChange(positive(rate));
+            else edited.current = true;
+        }}
+        onValueCommitted={mode === 'live' ? undefined : rate => {
+            const next = positive(rate);
+            if (mode === 'edited' ? edited.current : next !== undefined) onChange(next);
+            edited.current = false;
+        }} sx={sx} />;
 }
 
 const FLOW_OPTIONS = FLOW_DIRECTIONS.map(direction => ({ value: String(direction.value), label: direction.label }));
