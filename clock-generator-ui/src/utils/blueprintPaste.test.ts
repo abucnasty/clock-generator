@@ -46,7 +46,7 @@ describe('the blueprint paste\'s words', () => {
                 belts: [{ id: 2, lanes: [{ ingredient: '', stack_size: 1 }], flow_direction: direction }],
                 inserters: [], chests: [], copy_offset: null, layout: { lines: [] },
             };
-            expect(noteText({ code: 'unread:flow-direction' }, { pasted, row })).toBe(
+            expect(noteText({ code: 'unread:flow-direction' }, { pasted, row, copies: 1 })).toBe(
                 `items flow ${word}. Check Flow direction in the Layout view.`,
             );
         }
@@ -59,10 +59,24 @@ describe('the blueprint paste\'s words', () => {
             inserters: [], chests: [], copy_offset: null,
             layout: { lines: [{ first: 9, place: 2, belt: 2, lane_lines: [2], pieces: [] }] },
         };
-        const context = { pasted, row, entityNumber: 9 };
-        expect(noteText({ code: 'unread:lane-end', lane: 2 }, context)).toBe('lane 1 end is unknown. Set Lane end in the Layout view.');
+        const context = { pasted, row, entityNumber: 9, copies: 2 };
+        expect(noteText({ code: 'unread:lane-end', lane: 2 }, context)).toBe('the end of lane 1 is unknown. Set Lane end in the Layout view.');
         expect(noteText({ code: 'unread:sharing', lane: 2 }, context)).toBe('each copy has its own lane 1. Check Sharing in the Layout view.');
         expect(noteText({ code: 'unread:sharing', lane: 1 }, context)).toBe('');
+    });
+
+    it.each([
+        ['dead_end', 'lane 1 has a dead end. Check Lane end in the Layout view.'],
+        ['infinite', 'lane 1 has an infinite end. Check Lane end in the Layout view.'],
+    ] as const)('states a known lane end of %s', (kind, words) => {
+        const pasted: BlueprintNoteValues = {
+            belts: [{ id: 2, lanes: [{ ingredient: 'iron-plate', stack_size: 1, lane_end: { kind } }] }],
+            inserters: [], chests: [], copy_offset: null,
+            layout: { lines: [{ first: 9, place: 2, belt: 2, lane_lines: [1], pieces: [] }] },
+        };
+        expect(noteText({ code: 'unread:lane-end', lane: 1 }, {
+            pasted, row: { list: 'belts', id: 2 }, entityNumber: 9, copies: 1,
+        })).toBe(words);
     });
 
     it('states the copy spacing and the chosen inserter ends', () => {
@@ -70,11 +84,21 @@ describe('the blueprint paste\'s words', () => {
             belts: [], chests: [], layout: { lines: [] }, copy_offset: { x: -3, y: 2 },
             inserters: [{ id: 5, source: { type: 'chest', id: 4 }, sink: { type: 'machine', id: 3 } }],
         };
-        expect(noteText({ code: 'unread:copy-offset' }, { pasted })).toBe(
+        expect(noteText({ code: 'unread:copy-offset' }, { pasted, copies: 2 })).toBe(
             'the next copy stands 3 tiles west and 2 tiles south. Check Next copy stands in Configure.',
         );
-        expect(noteText({ code: 'unread:inserter-ends' }, { pasted, row: { list: 'inserters', id: 5 } })).toBe(
+        expect(noteText({ code: 'unread:inserter-ends' }, { pasted, row: { list: 'inserters', id: 5 }, copies: 1 })).toBe(
             'takes from Chest 4 and drops into Machine 3. Check Source and Destination in the Layout view.',
+        );
+    });
+
+    it.each([
+        [{ x: 0, y: -1 }, '1 tile north'],
+        [{ x: 1, y: -2 }, '1 tile east and 2 tiles north'],
+    ] as const)('uses the singular for a one-tile distance', (copy_offset, spacing) => {
+        const pasted: BlueprintNoteValues = { belts: [], chests: [], inserters: [], layout: { lines: [] }, copy_offset };
+        expect(noteText({ code: 'unread:copy-offset' }, { pasted, copies: 2 })).toBe(
+            `the next copy stands ${spacing}. Check Next copy stands in Configure.`,
         );
     });
 

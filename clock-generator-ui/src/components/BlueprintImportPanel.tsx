@@ -297,16 +297,25 @@ const MachineValuesRow = memo(function MachineValuesRow({ id, prototype, speed, 
  * The last part of the confirm dialog of a pasted blueprint: the notes, each beside the entity it is about. A note the
  * dialog already gives as a cause at its top is not said again here.
  */
-export function BlueprintNotes({ pasted, shownAsCauses }: {
+export function BlueprintNotes({ pasted, copies = 1, shownAsCauses }: {
     pasted: BlueprintNoteValues & { entities: readonly ImportEntity[]; notes: readonly ImportNote[] };
+    copies?: number;
     shownAsCauses?: ReadonlySet<ImportNote>;
 }) {
     const entityOf = entitiesByNumber(pasted.entities);
+    const laneEndsShown = new Set<string>();
     const notes = pasted.notes.flatMap(note => {
         const entity = entityOf.get(note.entity_number);
         if (note.code === GROUPED_NOTE || shownAsCauses?.has(note) || (note.code === 'circuit:filters' && entity?.circuit_filters !== undefined)) return [];
-        const text = noteText(note, { pasted, row: entity?.row, entityNumber: note.entity_number });
-        return text === '' ? [] : [{ note, text }];
+        const text = noteText(note, { pasted, copies, row: entity?.row, entityNumber: note.entity_number });
+        if (text === '') return [];
+        if (note.code === 'unread:lane-end') {
+            // Two physical lanes without an editor lane number can give the same note for the belt.
+            const key = `${note.entity_number}|${text}`;
+            if (laneEndsShown.has(key)) return [];
+            laneEndsShown.add(key);
+        }
+        return [{ note, text }];
     });
     if (notes.length === 0) return null;
     // the inserters whose circuit condition was dropped get one line, where the first of their notes stands

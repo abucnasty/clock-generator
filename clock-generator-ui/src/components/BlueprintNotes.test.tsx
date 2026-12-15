@@ -16,7 +16,7 @@ const hidden = [
 
 const pasted = {
     entities: [{ entity_number: 7, name: 'turbo-transport-belt', row: { list: 'belts', id: 2 } }],
-    belts: [{ id: 2, lanes: [{ ingredient: '', stack_size: 1 }], flow_direction: 4 }],
+    belts: [{ id: 2, lanes: [{ ingredient: '', stack_size: 1, sharing: 'shared', lane_end: { kind: 'unknown' } }], flow_direction: 4 }],
     inserters: [], chests: [], copy_offset: null, layout: { lines: [] },
 } satisfies Omit<ComponentProps<typeof BlueprintNotes>['pasted'], 'notes'>;
 
@@ -31,7 +31,7 @@ describe('the import notes list', () => {
         expect(within(rows[0]).getByText('Belt 2: items flow east. Check Flow direction in the Layout view.')).toBeDefined();
         expect(within(rows[0]).getByText('please check')).toBeDefined();
         expect(rows[1].textContent).toBe('Dropped the circuit conditions from 2 inserters upon import. The generated clock controls them.');
-        expect(notes).toHaveLength(8);
+        expect(list.getAllByText('please check')).toHaveLength(1);
     });
 
     it('omits the list when its only notes have no value the user can check', () => {
@@ -40,5 +40,35 @@ describe('the import notes list', () => {
 
         expect(screen.queryByRole('region', { name: 'Notes' })).toBeNull();
         expect(screen.queryByText('please check')).toBeNull();
+    });
+
+    it('shows copy spacing and sharing only when the import uses multiple copies', () => {
+        const result = {
+            ...pasted,
+            copy_offset: { x: 1, y: 0 },
+            layout: { lines: [{ first: 7, place: 2, belt: 2, lane_lines: [1], pieces: [] }] },
+            notes: [note('unread:copy-offset'), { ...note('unread:sharing', 7), lane: 1 }],
+        } satisfies ComponentProps<typeof BlueprintNotes>['pasted'];
+        const { rerender } = render(<BlueprintNotes pasted={result} copies={2} />);
+        expect(screen.getByText(/The next copy stands 1 tile east/)).toBeDefined();
+        expect(screen.getByText(/the copies share lane 1/)).toBeDefined();
+
+        rerender(<BlueprintNotes pasted={result} copies={1} />);
+        expect(screen.queryByRole('region', { name: 'Notes' })).toBeNull();
+        expect(screen.queryByText('please check')).toBeNull();
+    });
+
+    it('shows one unknown-end note when physical lanes do not map to editor lanes', () => {
+        const result = {
+            ...pasted,
+            layout: { lines: [{ first: 7, place: 2, belt: 2, lane_lines: null, pieces: [] }] },
+            notes: [{ ...note('unread:lane-end', 7), lane: 1 }, { ...note('unread:lane-end', 7), lane: 2 }],
+        } satisfies ComponentProps<typeof BlueprintNotes>['pasted'];
+        render(<BlueprintNotes pasted={result} />);
+
+        const list = within(screen.getByRole('region', { name: 'Notes' }));
+        expect(list.getByText('Belt 2: the lane end is unknown. Set Lane end in the Layout view.')).toBeDefined();
+        expect(list.getAllByRole('listitem')).toHaveLength(1);
+        expect(list.getByText('please check')).toBeDefined();
     });
 });

@@ -438,6 +438,7 @@ export function ConfigImportExport({
     const leftOut: Partial<Record<PasteCategory, string | null>> = pendingImport?.blueprint && !pendingImport.reduction
         ? Object.fromEntries(PASTE_CATEGORIES.map(category => [category, leftOutLine(category, pendingImport.blueprint!.pasted)])) : {};
     const displayedSetpoint = candidate?.setpoint ?? pendingImport?.blueprint?.setpoint;
+    const importedCopies = (selectedSelections.target ? selectedIncoming?.fill?.values.copies : undefined) ?? currentTarget.copies;
     const fluidProducts = pendingImport?.blueprint?.pasted.fluid_products ?? [];
     const pasted = pendingImport?.blueprint?.pasted;
     const qualifiedItems = new Set<string>();
@@ -1384,7 +1385,7 @@ export function ConfigImportExport({
                         {requesterNotes.map(note => <Typography key={note.entity_number} variant="body2">
                             Requester chest {note.entity_number} is treated as having its requested items available.
                         </Typography>)}
-                        {pendingImport.blueprint && <BlueprintNotes pasted={pendingImport.blueprint.pasted} shownAsCauses={notesShownAsCauses} />}
+                        {pendingImport.blueprint && <BlueprintNotes pasted={pendingImport.blueprint.pasted} copies={importedCopies} shownAsCauses={notesShownAsCauses} />}
                     </Box>
                 )}
             </AppDialog>

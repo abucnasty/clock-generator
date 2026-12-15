@@ -1,6 +1,6 @@
 import type { ImportBuild, ImportEntity, ImportNote, ImportProblem, ImportQuestion, ImportSpeed, NoteCode, ResearchBonuses } from 'clock-generator/browser';
 import { entityLabel, entityLabelIn } from './entityLabel';
-import { copyOffsetShown } from './copyOffset';
+import { asksCopyOffset, copyOffsetShown } from './copyOffset';
 import { FLOW_DIRECTIONS } from './laneFacts';
 import { formatNumberText } from './numberText';
 import { inserterHand, laneStack } from './researchProfiles';
@@ -447,7 +447,7 @@ export interface BlueprintNoteValues {
     layout: { lines: readonly PastedBlueprint['layout']['lines'][number][] };
 }
 
-type NoteContext = { pasted: BlueprintNoteValues; row?: ImportEntity['row']; entityNumber?: number };
+type NoteContext = { pasted: BlueprintNoteValues; copies: number; row?: ImportEntity['row']; entityNumber?: number };
 type NoteWords = Pick<ImportNote, 'code' | 'lane' | 'value' | 'reason'>;
 
 /** The words of a note, after the name of its entity. An empty string leaves the note out of the import list. */
@@ -468,14 +468,14 @@ export function noteText(note: NoteWords, context?: NoteContext): string {
     return `${NOTE_WORDS[note.code as keyof typeof NOTE_WORDS]}${lane === '' ? '' : ` Lane ${note.lane}.`}`;
 }
 
-function unreadNoteText(note: NoteWords, { pasted, row, entityNumber }: NoteContext): string {
+function unreadNoteText(note: NoteWords, { pasted, copies, row, entityNumber }: NoteContext): string {
     switch (note.code) {
         case 'unread:copy-offset': {
             const offset = pasted.copy_offset;
-            if (offset === null) return '';
+            if (offset === null || !asksCopyOffset({ copies })) return '';
             const shown = copyOffsetShown(offset);
             const spacing = shown === 'diagonal'
-                ? `${Math.abs(offset.x)} tiles ${offset.x < 0 ? 'west' : 'east'} and ${Math.abs(offset.y)} tiles ${offset.y < 0 ? 'north' : 'south'}`
+                ? `${counted(Math.abs(offset.x), ['tile', 'tiles'])} ${offset.x < 0 ? 'west' : 'east'} and ${counted(Math.abs(offset.y), ['tile', 'tiles'])} ${offset.y < 0 ? 'north' : 'south'}`
                 : `${shown.tiles} ${shown.tiles === 1 ? 'tile' : 'tiles'} ${shown.side}`;
             return `the next copy stands ${spacing}. Check Next copy stands in Configure.`;
         }
@@ -497,18 +497,21 @@ function unreadNoteText(note: NoteWords, { pasted, row, entityNumber }: NoteCont
             }
             // Notes use the physical lane number. The editor numbers the lanes kept on the imported belt.
             const line = pasted.layout.lines.find(line => line.first === entityNumber && line.belt === belt.id);
+            if (note.code === 'unread:lane-end' && line?.lane_lines === null && belt.lanes.some(lane => lane.lane_end?.kind === 'unknown')) {
+                return 'the lane end is unknown. Set Lane end in the Layout view.';
+            }
             const index = note.lane === undefined ? -1 : line?.lane_lines?.indexOf(note.lane) ?? -1;
             const lane = belt.lanes[index];
             if (lane === undefined) return '';
             const number = index + 1;
             if (note.code === 'unread:sharing') {
-                if (lane.sharing === undefined) return '';
+                if (!asksCopyOffset({ copies }) || lane.sharing === undefined) return '';
                 const sharing = lane.sharing === 'per_copy' ? `each copy has its own lane ${number}` : `the copies share lane ${number}`;
                 return `${sharing}. Check Sharing in the Layout view.`;
             }
             const end = lane.lane_end?.kind;
             if (end === undefined || ('consumption_per_second' in lane && lane.consumption_per_second !== undefined)) return '';
-            if (end === 'unknown') return `lane ${number} end is unknown. Set Lane end in the Layout view.`;
+            if (end === 'unknown') return `the end of lane ${number} is unknown. Set Lane end in the Layout view.`;
             return `lane ${number} has ${end === 'dead_end' ? 'a dead end' : 'an infinite end'}. Check Lane end in the Layout view.`;
         }
         default:

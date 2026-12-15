@@ -1904,6 +1904,17 @@ describe('a pasted blueprint', () => {
         expect(next.setpoint.item).toBe('iron-plate');
     });
 
+    it('keeps the generic unread wording out of the notes of a pasted build', async () => {
+        const { user } = Render();
+        await pasteText(iron);
+        const dialog = await dialogOpen();
+        await user.click(within(dialog).getByRole('button', { name: /iron.ore/i }));
+        await within(dialog).findByRole('checkbox', { name: /^Drills \(1\)/ });
+        const notes = await within(dialog).findByRole('region', { name: 'Notes' });
+        expect(notes.querySelector('[data-note="flows:drop-lane-outside-pin"]')).not.toBeNull();
+        expect(notes.textContent).not.toMatch(/worked out by a rule/i);
+    });
+
     // the answers the worker is asked for while they are held back, each as the function that gives it
     const heldAnswers: Array<() => void> = [];
     const holdBlueprintAnswers = () => validate.mockImplementation((query: EngineQuery) => query.kind === 'pasted-blueprint'
