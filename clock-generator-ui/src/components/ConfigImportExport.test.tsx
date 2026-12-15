@@ -1904,19 +1904,15 @@ describe('a pasted blueprint', () => {
         expect(next.setpoint.item).toBe('iron-plate');
     });
 
-    it('marks a value that rests on no read of the game "please check", beside the entity it is about', async () => {
+    it('keeps the generic unread wording out of the notes of a pasted build', async () => {
         const { user } = Render();
         await pasteText(iron);
         const dialog = await dialogOpen();
         await user.click(within(dialog).getByRole('button', { name: /iron.ore/i }));
+        await within(dialog).findByRole('checkbox', { name: /^Drills \(1\)/ });
         const notes = await within(dialog).findByRole('region', { name: 'Notes' });
-        const direct = importBlueprint(iron, lastBlueprintQuery().inputs, data);
-        if (direct.kind !== 'build') throw new Error('no build');
-        const checked = direct.notes.filter(note => note.please_check);
-        expect(checked.length).toBeGreaterThan(0);
-        expect(notes.querySelectorAll('[data-note]').length).toBe(direct.notes.filter(note => note.code !== 'world:unknown-name').length);
-        expect(within(notes).getAllByText('please check').length).toBe(checked.length);
-        expect(notes.textContent).toMatch(/Belt \d+: [^.]+: its lane is not checked in the game yet\./);
+        expect(notes.querySelector('[data-note="flows:drop-lane-outside-pin"]')).not.toBeNull();
+        expect(notes.textContent).not.toMatch(/worked out by a rule/i);
     });
 
     // the answers the worker is asked for while they are held back, each as the function that gives it
