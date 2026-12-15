@@ -19,6 +19,7 @@
  * Pure: it reads only its arguments.
  */
 import type { OutputLinesFallback, OutputLinesLine, OutputLinesSideLoad, OutputLinesSplitter } from "../config/output-lines";
+import type { OutputLineFallbackCause } from "../config/output-line-advisories";
 import { OUTPUT_LINE_FALLBACK_RULES } from "../config/output-lines";
 import {
     CURVE_INNER_LINE_LENGTH, CURVE_OUTER_LINE_LENGTH, LOADER_LINE_LENGTH, SPLITTER_INPUT_LINE_LENGTH, SPLITTER_OUTPUT_LINE_LENGTH,
@@ -444,7 +445,8 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
 
     const fallbacks: OutputLinesFallback[] = [];
     const walked: WalkedComponent[] = [];
-    const fallback = (d: Drop, rule: FallbackRule, reason: string) => fallbacks.push({ inserter: d.inserter, copy: 1, entity: d.entity, rule, reason });
+    const fallback = (d: Drop, rule: FallbackRule, reason: string, cause?: OutputLineFallbackCause) =>
+        fallbacks.push({ inserter: d.inserter, copy: 1, entity: d.entity, rule, reason, ...(cause !== undefined && { cause }) });
     const nameOf = nameInSentence(inputs);
     const held = new Set<number>();
 
@@ -452,14 +454,14 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
         for (const d of component.drops) held.add(d.entity);
         const refusal = componentRefusal(inputs, lines, component, drops);
         if (refusal !== null) {
-            for (const d of component.drops) fallback(d, refusal.rule, refusal.reason);
+            for (const d of component.drops) fallback(d, refusal.rule, refusal.reason, refusal.cause);
             continue;
         }
         const placed = component.drops.map((d) => ({ d, place: dropPlaceOf(world, d) }));
         const unplaced = placed.find((p) => "refusal" in p.place);
         if (unplaced !== undefined) {
             const reason = (unplaced.place as { refusal: string }).refusal;
-            for (const d of component.drops) fallback(d, "drop-no-rule", reason);
+            for (const d of component.drops) fallback(d, "drop-no-rule", reason, "drop-placement");
             continue;
         }
         const graph = graphOf(lines, component, inputs, placed.map(({ d, place }) => ({ inserter: d.inserter, copy: 1, ...(place as { line: string; spot: number }) })));
@@ -469,7 +471,7 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
             const [, source] = unmapped;
             const reason = source.belt === null ? "This line ends on no belt of the config, so it is not modelled."
                 : `This line ends on Belt ${source.belt}, which has no lane for it, so it is not modelled.`;
-            for (const d of component.drops) fallback(d, "graph-refused", reason);
+            for (const d of component.drops) fallback(d, "graph-refused", reason, "missing-exit");
             continue;
         }
         walked.push({ walk: graph.walk, terminal_sources: graph.terminal_sources, loaders: graph.loaders, drops: component.drops.map((d) => ({ inserter: d.inserter, entity: d.entity })) });
@@ -481,13 +483,13 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
         if (!isTarget(d)) {
             const item = d.items.length === 0 ? "an item the site cannot read" : d.items.map(nameOf).join(" or ");
             const read = target === "" ? "the paste has no target item, so the site read no output line" : `the site read only the output lines of ${nameOf(target)}`;
-            fallback(d, "drop-no-rule", `It drops ${item} onto a belt that side-loads, and ${read}.`);
+            fallback(d, "drop-no-rule", `It drops ${item} onto a belt that side-loads, and ${read}.`, "other-item");
             continue;
         }
         const shut = shutBy.get(d.entity);
         if (shut !== undefined && shut.next.kind === "side") {
             const receiver = world.piece(shut.next.piece)!;
-            fallback(d, "drop-no-rule", `It drops onto a belt whose lane ${shut.line} side-loads onto lane ${shut.next.lane} of ${withArticle(nameOf(receiver.name))}, which the underground's hood shuts: no item passes.`);
+            fallback(d, "drop-no-rule", `It drops onto a belt whose lane ${shut.line} side-loads onto lane ${shut.next.lane} of ${withArticle(nameOf(receiver.name))}, which the underground's hood shuts: no item passes.`, "shut-lane");
             continue;
         }
         fallback(d, "drop-no-rule", "It drops onto a belt that side-loads, and the site found no lane of it that passes onto another belt.");
@@ -507,7 +509,7 @@ function withArticle(name: string): string {
 }
 
 /** The first fallback rule a component meets, in the order of the rules, or null */
-function componentRefusal(inputs: OutputWalkInputs, lines: ReadonlyMap<string, Line>, component: Component, drops: readonly Drop[]): { rule: FallbackRule; reason: string } | null {
+function componentRefusal(inputs: OutputWalkInputs, lines: ReadonlyMap<string, Line>, component: Component, drops: readonly Drop[]): { rule: FallbackRule; reason: string; cause?: OutputLineFallbackCause } | null {
     const { world, geometry, read, target } = inputs;
     const ids = [...component.lines];
     const pieces = [...new Set(ids.map((id) => lines.get(id)!.piece))].sort((a, b) => a - b);
@@ -542,7 +544,7 @@ function componentRefusal(inputs: OutputWalkInputs, lines: ReadonlyMap<string, L
     }
     const notTurbo = pieces.find((n) => world.piece(n)!.kind !== "loader" && !MODELLED_BELTS.includes(world.piece(n)!.name));
     if (notTurbo !== undefined) return refuse("belt-not-modelled", `Only turbo belts are modelled there; this line uses ${nameOf(world.piece(notTurbo)!.name)}s.`);
-    if (inputs.stack !== MODELLED_STACK) return refuse("belt-not-modelled", `Only belts with stacks of ${MODELLED_STACK} items are modelled there; this line has stacks of ${inputs.stack}.`);
+    if (inputs.stack !== MODELLED_STACK) return { ...refuse("belt-not-modelled", `Only belts with stacks of ${MODELLED_STACK} items are modelled there; this line has stacks of ${inputs.stack}.`), cause: "belt-stack-size" };
     const loader = ids.map((id) => lines.get(id)!.next).find((next) => next.kind === "loader" && !next.voids);
     if (loader !== undefined && loader.kind === "loader") {
         return refuse("loader-end-not-modelled", "Only loader ends that take every item into an infinity chest that removes them are modelled there; this line's loader end does not.");

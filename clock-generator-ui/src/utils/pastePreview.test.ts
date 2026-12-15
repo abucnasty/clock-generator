@@ -194,13 +194,14 @@ it('retains an exact rate unless the suggested numeric setpoint is selected', ()
     expect(applyPaste(form, empty(), { ...none, target: true }, suggested).setpoint).toEqual(suggested);
 });
 
+const bonuses = { mining_drill_productivity_bonus: 100, inserter_stack_size_bonus: 3, bulk_inserter_capacity_bonus: 11, belt_stack_size_bonus: 3, recipes: {} };
+const research = {
+    profile: 'Mine', template: null, bonuses,
+    base: { machines: [{ id: 1, recipe: '', productivity: 0 }, { id: 2, recipe: '', productivity: 0 }], drills: [{ id: 1, productivity: 0 }],
+        silos: [], inserters: [{ id: 1 }, { id: 2, stack_size: 3 }], belts: [{ id: 1 }] },
+};
+
 describe('a pasted blueprint', () => {
-    const bonuses = { mining_drill_productivity_bonus: 100, inserter_stack_size_bonus: 3, bulk_inserter_capacity_bonus: 11, belt_stack_size_bonus: 3, recipes: {} };
-    const research = {
-        profile: 'Mine', template: null, bonuses,
-        base: { machines: [{ id: 1, recipe: '', productivity: 0 }, { id: 2, recipe: '', productivity: 0 }], drills: [{ id: 1, productivity: 0 }],
-            silos: [], inserters: [{ id: 1 }, { id: 2, stack_size: 3 }], belts: [{ id: 1 }] },
-    };
     const pasted = (): PastedEntities => ({ ...empty(), machines: [machine(1), machine(2)], drills: [drill(1)], inserters: [inserter(1, 'machine'), inserter(2, 'machine')],
         belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] }] });
 
@@ -286,12 +287,12 @@ describe('the output lines on Apply', () => {
     it('refuses the incoming graph where its item is not the setpoint item: its drops are fallbacks with the reason', () => {
         const next = applyPaste(formWith(), pasted(), { ...all }, { ...iron, item: 'copper-plate' });
         expect(next.output_lines).toEqual({ fallbacks: [{ inserter: 1, copy: 1, entity: 8, rule: 'graph-refused',
-            reason: 'The output lines are not applied: the output lines carry iron-plate, and the setpoint item is copper-plate (rule graph-refused).' }] });
+            cause: 'item-mismatch', reason: 'The output lines are not applied: the output lines carry iron-plate, and the setpoint item is copper-plate.' }] });
     });
 
     it('refuses the incoming graph at copies other than the import\'s', () => {
         const next = applyPaste(formWith(), pasted(), { ...all }, { ...iron, copies: 3 });
-        expect(next.output_lines).toMatchObject({ fallbacks: [{ inserter: 1, rule: 'graph-refused', reason: expect.stringMatching(/hold 1 copy .*asks for 3/) }] });
+        expect(next.output_lines).toMatchObject({ fallbacks: [{ inserter: 1, rule: 'graph-refused', cause: 'copies-mismatch', reason: expect.stringMatching(/hold 1 copy .*asks for 3/) }] });
     });
 
     it('refuses the incoming graph where Apply keeps the current belts, and attaches none where it keeps the inserters', () => {
@@ -311,7 +312,7 @@ describe('the output lines on Apply', () => {
     it('a target-only Apply to another item removes the saved graph with its reason, and to the same item keeps it', () => {
         const other = applyPaste(formWith(graph()), empty(), { ...none, target: true }, { ...iron, item: 'copper-plate' });
         expect(other.output_lines).toEqual({ fallbacks: [{ inserter: 1, copy: 1, entity: 8, rule: 'graph-refused',
-            reason: 'The output lines are not applied: the output lines carry iron-plate, and the setpoint item is copper-plate (rule graph-refused).' }] });
+            cause: 'item-mismatch', reason: 'The output lines are not applied: the output lines carry iron-plate, and the setpoint item is copper-plate.' }] });
         expect(applyPaste(formWith(graph()), empty(), { ...none, target: true }, { ...iron, items_per_second: 30 }).output_lines).toEqual(graph());
         const fallbacks = { fallbacks: [{ inserter: 1, copy: 1, entity: 8, rule: 'drop-no-rule' as const, reason: 'kept' }] };
         expect(applyPaste(formWith(fallbacks), empty(), { ...none, target: true }, { ...iron, item: 'copper-plate' }).output_lines).toEqual(fallbacks);
@@ -352,15 +353,32 @@ describe('the output lines on Apply', () => {
         });
     });
 
+    it.each(['side-load first', 'output lines first'])('shows the side-load warning for a blueprint with %s', order => {
+        const blueprint = { research, copy_offset: null };
+        const sideLoad = { ...empty(), inserters: [markedDrop(1)], belts: [ironBelt] };
+        const applyBlueprint = (form: ConfigFormData, part: PastedEntities) => applyPaste(form, part, all, iron, blueprint);
+        let form = formWith();
+        if (order === 'output lines first') form = applyBlueprint(form, pasted());
+        form = applyBlueprint(form, sideLoad);
+        expect(form.output_lines).toBeUndefined();
+        expect(dropWarning(form)).toMatchObject(legacyWarning);
+        if (order === 'side-load first') {
+            form = applyBlueprint(form, pasted());
+            expect(form.output_lines).toEqual(graph());
+            expect(dropWarning(form)).toBeUndefined();
+        }
+    });
+
     it.each(['belts', 'target', 'machines'] as const)('writes fallbacks for all final marks when a partial Apply replaces %s', category => {
         const next = applyPaste({ ...formWith(graph()), inserters: [markedRow(1), markedRow(2)] },
             { ...pasted(), machines: [machine(1)] }, { ...none, [category]: true }, { ...iron, item: 'copper-plate' });
-        expect(next.output_lines?.fallbacks).toEqual((category === 'machines' ? [2] : [1, 2]).map(id => expect.objectContaining({ inserter: id, copy: 1, rule: 'graph-refused', reason: expect.any(String) })));
+        expect(next.output_lines?.fallbacks).toEqual((category === 'machines' ? [2] : [1, 2]).map(id => expect.objectContaining({ inserter: id, copy: 1,
+            rule: 'graph-refused', cause: { belts: 'belts-replaced', target: 'item-mismatch', machines: 'unmapped-drop' }[category] })));
     });
 
     it('keeps the replacement graph and states a fallback for a mark the graph does not name', () => {
         const next = applyPaste(formWith(), { ...pasted(), inserters: [...pasted().inserters, markedDrop(2)] }, { ...all });
-        expect(next.output_lines).toMatchObject({ drops: graph().drops, fallbacks: [{ inserter: 2, copy: 1, rule: 'graph-refused', reason: expect.any(String) }] });
+        expect(next.output_lines).toMatchObject({ drops: graph().drops, fallbacks: [{ inserter: 2, copy: 1, rule: 'graph-refused', cause: 'unmapped-drop' }] });
     });
 
     it('never removes or restores a mark on the rows', () => {

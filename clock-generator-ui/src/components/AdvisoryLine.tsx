@@ -3,7 +3,7 @@ import { alpha, Box, Typography, useTheme } from '@mui/material';
 import { useId, type ReactNode } from 'react';
 import type { InserterFormData, MachineFormData } from '../hooks/useConfigForm';
 import { useGameNames } from '../hooks/useGameNames';
-import { ADVISORY_COPY, advisoryInserters, advisoryLine, advisoryMachines, dropsByTiles, idLines, pickupFact, pickupNotTestedWhy, type Advisory } from '../utils/advisory';
+import { ADVISORY_COPY, advisoryInserters, advisoryLine, advisoryMachines, dropsByTiles, idLines, outputDropFact, pickupFact, pickupNotTestedWhy, type Advisory } from '../utils/advisory';
 import { groundInserterLine } from '../utils/blueprintPaste';
 import { FactorioIcon } from './FactorioIcon';
 import { WithQuality } from './QualityBadge';
@@ -86,7 +86,24 @@ function AdvisoryDetail({ advisory, inserters }: { advisory: Advisory; inserters
             </Box>;
         }
         case 'output-line-fallback':
-            return <Typography variant="body2">{advisory.text}</Typography>;
+        case 'output-line-blocked':
+            return <Box sx={{ display: 'grid', gap: 2 }}>
+                {advisory.groups.map(({ kind, drops }) => {
+                    const words = ADVISORY_COPY.outputLineFallback[kind];
+                    return <Box key={kind}>
+                        {advisory.kind === 'output-line-fallback' && <Typography variant="subtitle2">{words.title}</Typography>}
+                        <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
+                            {drops.map(drop => {
+                                const sink = inserters.find(row => row.id === drop.inserter)?.sink;
+                                return <Typography component="li" variant="body2" key={`${drop.inserter}/${drop.copy}`}>
+                                    {outputDropFact(drop, sink?.type === 'belt' ? sink.id : undefined)}
+                                </Typography>;
+                            })}
+                        </Box>
+                        <Facts rows={[[ADVISORY_COPY.labels.why, words.why], [ADVISORY_COPY.labels.fix, words.fix]]} />
+                    </Box>;
+                })}
+            </Box>;
         case 'machine-prototype':
             return <Box sx={{ display: 'grid', gap: 1 }}>
                 {advisory.machines.map(machine => <Typography variant="body2" key={machine.machine_id}>{machine.message}</Typography>)}

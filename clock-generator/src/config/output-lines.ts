@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OUTPUT_LINE_FALLBACK_CAUSES } from "./output-line-advisories";
 import { SIDE_LOAD_POINT } from "../entities/belt/join/join-rules";
 
 /**
@@ -90,6 +91,7 @@ const FallbackSchema = z.strictObject({
     entity: z.number().int().positive().nullable().describe("The entity number of the inserter in the blueprint, or null."),
     rule: z.enum(OUTPUT_LINE_FALLBACK_RULES).describe("Why the drop is not on the output lines."),
     reason: z.string().describe("The words of the note."),
+    cause: z.enum(OUTPUT_LINE_FALLBACK_CAUSES).optional().describe("The specific cause where more than one shares a rule."),
 });
 
 const GraphSchema = z.strictObject({

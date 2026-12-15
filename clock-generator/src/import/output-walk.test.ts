@@ -256,6 +256,7 @@ describe("marked drops that no component holds", () => {
         expect(b.inserters[0].sink).toMatchObject({ drop_capture: { status: "side-loaded" } });
         expect(Object.keys(section(b) ?? {})).toEqual(["fallbacks"]);
         expectFallback(b, "drop-no-rule", [1], HOOD_SHUT);
+        expect(fallbacksOf(b)[0].cause).toBe("shut-lane");
     });
 
     it("writes each beside a triggered component", () => {

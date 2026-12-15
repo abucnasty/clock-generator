@@ -115,12 +115,12 @@ describe('the Build check', () => {
     const sideLoaded: Advisory = { kind: 'side-loaded-drop', drops: [{ inserter_id: 2, tiles: 2 }, { inserter_id: 3, tiles: 2 }] } as Advisory;
 
     it('renders a fallback reason without a side-load drawing', async () => {
-        const reason = 'The underground hood shuts lane 1. No item passes.';
+        const reason = 'The cover of an underground belt blocks the lane where these drops feed onto it from the side.';
         const issues = buildValidationIssues({ fieldProblems: [], coverage: [], chestIssues: [], machines: [], chests: [], inserters: [], coverageText: () => "",
-            outputLineFallbacks: [{ inserter: 2, copy: 1, reason }] });
-        const advice = issues.find(issue => issue.advisory?.kind === 'output-line-fallback')?.advisory;
+            outputLineFallbacks: [{ inserter: 2, copy: 1, kind: 'shut-lane' }] });
+        const advice = issues.find(issue => issue.advisory?.kind === 'output-line-blocked')?.advisory;
         expect(advice).toBeDefined();
-        const { user } = show(<AdvisoryLine advisory={advice!} severity="info" inserters={ROWS} machines={[machine()]} />);
+        const { user } = show(<AdvisoryLine advisory={advice!} severity="warning" inserters={ROWS} machines={[machine()]} />);
         await user.click(screen.getByRole('button', { name: /Details/ }));
         expect(screen.getByText(reason)).toBeDefined();
         expect(screen.queryByRole('img', { name: /side-load/i })).toBeNull();

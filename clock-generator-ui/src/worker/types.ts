@@ -2,7 +2,7 @@ import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import type { CoreTaskCounts } from './coreTally';
 import type { z } from 'zod';
-import type { ConfigFormatProblem, SetpointOutput, TightenSelectedInput } from 'clock-generator/light';
+import type { ConfigFormatProblem, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput } from 'clock-generator/light';
 import type {
     CheckedGroupedPart,
     CoordinatedSourcesInput,
@@ -657,6 +657,7 @@ export interface LiveCoverage {
     laneSharedByCopiesInserters: number[];
     /** The engine's drops marked as side-loading onto another belt, a known limit, which the site words; they do not block */
     sideLoadedDrops: SideLoadedDropFact[];
+    outputLineFallbacks?: OutputLineFallbackFact[];
     /** The engine's note for drops that fill the lanes of a belt exactly, which does not block */
     lanesExactlyFull: string | null;
     /** The inserters whose drops fill those lanes; empty without the note */

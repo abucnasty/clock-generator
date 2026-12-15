@@ -377,12 +377,12 @@ describe('the Build check after an inserter edit', { timeout: 20_000 }, () => {
         await opened(marked);
         await advance(220);
         expect(issue('Drops onto a belt that side-loads')).not.toBeNull();
-        const fallback = { ...marked, output_lines: { fallbacks: [{ inserter: 2, copy: 1, entity: null, rule: 'drop-no-rule', reason: 'The underground hood shuts lane 1.' }] } };
+        const fallback = { ...marked, output_lines: { fallbacks: [{ inserter: 2, copy: 1, entity: null, rule: 'drop-no-rule', cause: 'shut-lane', reason: 'The underground hood shuts lane 1.' }] } };
         const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
         await act(async () => { fireEvent.change(input, { target: { files: [new File([JSON.stringify(fallback)], 'fallback.json')] } }); });
         await advance(220);
         expect(issue('Drops onto a belt that side-loads')).toBeNull();
-        expect(issue('Drop outside the output lines')).not.toBeNull();
+        expect(issue("Items can't pass on an output belt lane")).not.toBeNull();
     });
 
     it('shows and clears the Epic long-handed pickup refusal and blocks Generate while it is present', async () => {

@@ -126,6 +126,9 @@ pub struct Fallback {
     pub entity: Option<u64>,
     pub rule: FallbackRule,
     pub reason: String,
+    /// Optional cause for presentation. The simulator uses the rule and the drop.
+    #[serde(rename = "cause")]
+    pub _cause: Option<String>,
 }
 
 /// The section as the config states it: the full form, or `fallbacks` alone

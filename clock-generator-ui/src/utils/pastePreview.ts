@@ -121,7 +121,7 @@ function outputLinesAfterPaste(current: ConfigFormData, incoming: PastedEntities
         if (incomingLines === null || !replacing('inserters')) return {};
         if (!('drops' in incomingLines)) return section(incomingLines);
         if (!replacing('belts')) {
-            return section(refusedOutputLines(incomingLines, 'The output lines are not applied: Apply kept the current belts, which the ends of the lines do not name (rule graph-refused).'));
+            return section(refusedOutputLines(incomingLines, 'The pasted inserters need the belts from the same blueprint.', 'belts-kept'));
         }
         return section(outputLinesAtSetpoint(incomingLines, incoming.output_lines_item ?? null, setpoint));
     }
@@ -170,7 +170,8 @@ export function applyPaste(current: ConfigFormData, incoming: PastedEntities, se
         : current.inserters;
     const lines = outputLinesAfterPaste(current, incoming, replacing, setpoint, belts);
     const saved = lines.output_lines;
-    const hasOutputLines = saved !== undefined || current.output_lines !== undefined
+    const keptOldLines = (blueprint === undefined || !replacing('inserters')) && current.output_lines !== undefined;
+    const hasOutputLines = saved !== undefined || keptOldLines
         || ((replacing('inserters') || replacing('belts')) && incoming.output_lines !== undefined);
     const replacesWithLegacyDrops = blueprint === undefined && incoming.output_lines === undefined
         && replacing('inserters') && replacing('belts');
@@ -178,15 +179,16 @@ export function applyPaste(current: ConfigFormData, incoming: PastedEntities, se
     if (hasOutputLines && !replacesWithLegacyDrops) {
         const drops = saved !== undefined && 'drops' in saved ? saved.drops : [];
         const named = new Set([...drops, ...(saved?.fallbacks ?? [])].map(row => `${row.inserter}/${row.copy}`));
-        const refusal = saved?.fallbacks.find(row => row.rule === 'graph-refused')?.reason
+        const refusal = saved?.fallbacks.find(row => row.cause === 'item-mismatch'
+            || row.cause === 'copies-mismatch' || row.cause === 'belts-kept')
             ?? (replacing('belts') && !replacing('inserters')
-                ? 'Apply kept the current inserters and replaced the belts. The kept drops have no output lines for the new belts.'
-                : 'The applied output lines do not name this drop.');
+                ? { cause: 'belts-replaced' as const, reason: 'The pasted belts need the inserters from the same blueprint.' }
+                : { cause: 'unmapped-drop' as const, reason: '' });
         const missing = inserters.flatMap(row => {
             if (row.sink.type !== 'belt' || row.sink.drop_capture === undefined) return [];
             return Array.from({ length: Math.max(1, Math.ceil(setpoint.copies)) }, (_, index) => index + 1)
                 .filter(copy => !named.has(`${row.id}/${copy}`))
-                .map(copy => ({ inserter: row.id, copy, entity: null, rule: 'graph-refused' as const, reason: refusal }));
+                .map(copy => ({ inserter: row.id, copy, entity: null, rule: 'graph-refused' as const, cause: refusal.cause, reason: refusal.reason }));
         });
         if (missing.length > 0) outputLines = { ...saved, fallbacks: [...(saved?.fallbacks ?? []), ...missing] };
     }

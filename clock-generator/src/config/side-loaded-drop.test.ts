@@ -98,7 +98,7 @@ describe("advisories when output lines are stated", () => {
         expect(lanesExactlyFullInsights(without)).toHaveLength(1);
     });
 
-    it("uses the imported fallback reason in place of the warning, including in the generation log", () => {
+    it("gives the imported fallback an actionable insight after generation", () => {
         const build = { ...gears(MARK), output_lines: fallbacks };
         const { warned, logger } = warnings();
         const { alternatives } = generateClockAlternatives(build, { logger });
@@ -106,7 +106,10 @@ describe("advisories when output lines are stated", () => {
         expect(alternatives.length).toBeGreaterThan(0);
         for (const alternative of alternatives) {
             expect(alternative.insights.find(it => it.id === "side-loaded-drop")).toBeUndefined();
-            expect(alternative.insights.find(it => it.what.includes(fallbacks.fallbacks[0].reason))).toBeDefined();
+            expect(alternative.insights).toContainEqual(expect.objectContaining({
+                id: "output-line-fallback-other-item", title: "These drops carry a different item",
+                what: expect.stringContaining("Inserter 2."),
+            }));
         }
         expect(warned).not.toContain(sideLoadedDropWarning(gears(MARK)));
     });
@@ -118,7 +121,9 @@ describe("advisories when output lines are stated", () => {
                 join: { kind: "side_load" as const, sender: "buffer", receiver: "main" } }],
             misses: [{ inserter: 4, copy: 1, join: null, tick: 22 }] };
         const insights = outputLinesInsights(config(fallbacks), run, true);
-        expect(insights.map(it => it.what).join(" ")).toContain(reason);
+        expect(insights).toContainEqual(expect.objectContaining({
+            id: "output-line-fallback-runtime-position", scope: "clock", what: expect.stringContaining("Inserter 2."),
+        }));
         expect(insights).toContainEqual(expect.objectContaining({
             title: "Held hand on the output lines", what: expect.stringMatching(/inserter 3.*copy 2.*buffer.*main.*16.*open/i),
         }));
@@ -127,9 +132,26 @@ describe("advisories when output lines are stated", () => {
         }));
     });
 
+    it("groups actionable fallbacks by cause and skips generic saved and newly written fallbacks", () => {
+        const fallback = (inserter: number, copy: number, reason: string, cause?: "copies-mismatch" | "unmapped-drop") =>
+            ({ inserter, copy, entity: null, rule: "graph-refused" as const, reason, cause });
+        const build = config({ fallbacks: [
+            fallback(8, 1, "The applied output lines do not name this drop."),
+            fallback(9, 1, "no public text needed", "unmapped-drop"),
+            fallback(5, 1, "Internal diagnostic", "copies-mismatch"),
+            fallback(2, 2, "The output lines hold 1 copy as the blueprint does, and the setpoint asks for 2 (rule graph-refused)."),
+            ...fallbacks.fallbacks,
+        ] });
+        expect(outputLinesInsights(build, undefined, false)).toEqual([
+            expect.objectContaining({ id: "output-line-fallback-other-item", what: expect.stringMatching(/^Inserter 2\./) }),
+            expect.objectContaining({ id: "output-line-fallback-copies-mismatch", what: expect.stringMatching(/^Inserter 2 \(copy 2\) and Inserter 5\./),
+                explanation: expect.stringContaining("Match the setpoint's copy count") }),
+        ]);
+    });
+
     it("omits wait and reused-run notes for an untried listing and leaves its exactly-full advisory", () => {
         const build = config(fallbacks);
-        expect(outputLinesInsights(build, undefined, false).map(it => it.id)).toEqual(["output-line-fallback-2-1"]);
+        expect(outputLinesInsights(build, undefined, false).map(it => it.id)).toEqual(["output-line-fallback-other-item"]);
         expect(lanesExactlyFullInsights(build)).toHaveLength(1);
     });
 });

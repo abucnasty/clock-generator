@@ -1488,7 +1488,7 @@ export function writeOutputLines(inputs: OutputLinesWriterInputs): OutputLinesWr
     const drops = graph.drops.filter(drop => kept(drop.line)).sort(byInserter)
         .map(drop => ({ inserter: drop.inserter, copy: drop.copy, entity: entityOf(drop.inserter), line: drop.line, spot: drop.spot }));
     const fallbacks: OutputLinesFallback[] = [...graph.fallbacks, ...graph.drops.filter(drop => !kept(drop.line)).map((drop): OutputLinesFallback => ({
-        inserter: drop.inserter, copy: drop.copy, entity: entityOf(drop.inserter), rule: "graph-refused", reason: refused.get(component(drop.line))!,
+        inserter: drop.inserter, copy: drop.copy, entity: entityOf(drop.inserter), rule: "graph-refused", reason: refused.get(component(drop.line))!, cause: "missing-exit",
     }))].sort(byInserter);
     if (lines.length === 0) {
         return { inserters, belts, ...(fallbacks.length > 0 && { output_lines: { fallbacks } }), notes: inputs.notes };
