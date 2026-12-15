@@ -114,22 +114,20 @@ describe("advisories when output lines are stated", () => {
         expect(warned).not.toContain(sideLoadedDropWarning(gears(MARK)));
     });
 
-    it("reports installer refusals, held hands and missed swings from the judged run", () => {
+    it("keeps actionable refusals and missed swings and omits waits alone", () => {
         const reason = "Inserter 2 of copy 1 has a local drop position.";
         const run = { statuses: [{ inserter: 2, copy: 1, status: "fallback" as const, rule: "runtime-refused", reason }], window: [10, 90] as [number, number],
             deliveries: [], waits: [{ inserter: 3, copy: 2, line: "buffer", start: 16, recovery: "open" as const,
                 join: { kind: "side_load" as const, sender: "buffer", receiver: "main" } }],
-            misses: [{ inserter: 4, copy: 1, join: null, tick: 22 }] };
+            misses: [{ inserter: 4, copy: 1, join: null, tick: 22 }, { inserter: 4, copy: 2, join: null, tick: 22 }] };
         const insights = outputLinesInsights(config(fallbacks), run, true);
-        expect(insights).toContainEqual(expect.objectContaining({
-            id: "output-line-fallback-runtime-position", scope: "clock", what: expect.stringContaining("Inserter 2."),
-        }));
-        expect(insights).toContainEqual(expect.objectContaining({
-            title: "Held hand on the output lines", what: expect.stringMatching(/inserter 3.*copy 2.*buffer.*main.*16.*open/i),
-        }));
-        expect(insights).toContainEqual(expect.objectContaining({
-            title: "Missed swings on the output lines", what: "Inserter 4 misses swings. The join is the output lines at tick 22.",
-        }));
+        expect(insights).toEqual([
+            expect.objectContaining({
+                id: "output-line-fallback-runtime-position", scope: "clock", what: expect.stringContaining("Inserter 2."), inserters: [2],
+            }),
+            expect.objectContaining({ title: "Output belts block swings", inserters: [4], explanation: expect.stringContaining("separate output lanes") }),
+        ]);
+        expect(outputLinesInsights(config(fallbacks), { ...run, misses: null }, true)).toEqual(insights.slice(0, 1));
     });
 
     it("groups actionable fallbacks by cause and skips generic saved and newly written fallbacks", () => {

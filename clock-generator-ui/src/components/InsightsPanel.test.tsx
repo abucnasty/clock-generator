@@ -1,11 +1,66 @@
 // @vitest-environment happy-dom
 import { screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import type { ClockInsight } from 'clock-generator/browser';
+import { describe, expect, it, vi } from 'vitest';
+import { ConfigSchema, type ClockInsight } from 'clock-generator/browser';
+import { outputLinesInsights } from '../../../clock-generator/dist/crafting/insights.js';
 import type { ShiftOptionsView } from '../worker/types';
 import { names, show } from '../test/fixtures';
 import { DetailsPanel } from './DetailsPanel';
 import { InsightCard, InsightsPanel } from './InsightsPanel';
+
+it('shows one note when many waits on the output belts cost swings', async () => {
+    const config = ConfigSchema.parse({
+        setpoint: { item: 'iron-plate', items_per_second: 1, copies: 6 },
+        machines: [], inserters: [], belts: [], chests: [],
+        output_lines: { fallbacks: [{ inserter: 1, copy: 1, entity: null, rule: 'graph-refused', reason: 'Unmapped drop' }] },
+    });
+    const waits = Array.from({ length: 24 }, (_, index) => ({
+        inserter: index % 2 + 1, copy: index % 6 + 1, line: 'output',
+        start: index + 1, recovery: 'open' as const, join: null,
+    }));
+    const misses = waits.slice(0, 6).map(({ inserter, copy, start }) => ({ inserter, copy, tick: start, join: null }));
+    const evidence = { statuses: [], window: [0, 60] as [number, number], deliveries: [], waits, misses };
+    const insights = outputLinesInsights(config, evidence, true);
+    const review = vi.fn();
+    const { user, rerender } = show(<InsightsPanel insights={insights} onReviewInserter={review} />);
+    expect(screen.getAllByRole('button', { name: 'Details' })).toHaveLength(1);
+    const note = within(screen.getByRole('group', { name: 'Output belts block swings' }));
+    expect(note.getAllByRole('listitem')).toHaveLength(2);
+    await user.click(note.getByRole('button', { name: 'Review inserter 2' }));
+    expect(review).toHaveBeenCalledExactlyOnceWith(2);
+    await user.click(note.getByRole('button', { name: 'Details' }));
+    expect(within(screen.getByRole('dialog')).getByText(/separate output lanes or belts/)).toBeTruthy();
+    rerender(<InsightsPanel insights={outputLinesInsights(config, { ...evidence, misses: [] }, true)} />);
+    expect(screen.queryByRole('button', { name: 'Details' })).toBeNull();
+});
+
+it('merges inserter notes of any kind by reason, including in the build section', async () => {
+    const note: ClockInsight = { id: 'example-first-reason', scope: 'build', title: 'First reason', what: 'The finding.', why: '', explanation: '' };
+    const { user } = show(<InsightsPanel insights={[
+        { ...note, inserters: [3, 1] },
+        { ...note, inserters: [2, 3] },
+        { ...note, id: 'example-second-reason', title: 'Second reason', inserters: [1] },
+        { ...note, scope: 'clock', inserters: [3] },
+    ]} onReviewInserter={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: /About this build/ }));
+    const build = within(screen.getByRole('region', { name: /About this build/ }));
+    expect(build.getAllByRole('button', { name: 'Details' })).toHaveLength(2);
+    const first = within(build.getByRole('group', { name: 'First reason' }));
+    expect(first.getAllByRole('button', { name: /Review inserter/ }).map(button => button.getAttribute('aria-label')))
+        .toEqual(['Review inserter 1', 'Review inserter 2', 'Review inserter 3']);
+});
+
+it('groups missed swings and hides waits in saved diagnostics from an earlier worker', () => {
+    const note: ClockInsight = { id: 'output-line-wait-1', scope: 'clock', title: 'Held hand on the output lines', what: '', why: '', explanation: '' };
+    show(<InsightsPanel insights={[
+        note,
+        { ...note, id: 'output-line-miss-1', what: 'Inserter 2 misses swings. The join is the output lines at tick 22.' },
+        { ...note, id: 'output-line-miss-2', what: 'Inserter 5 of copy 2 misses swings. The join is the output lines at tick 22.' },
+    ]} />);
+    expect(screen.getAllByRole('button', { name: 'Details' })).toHaveLength(1);
+    const chips = within(screen.getByRole('list', { name: 'Inserters' }));
+    expect(chips.getAllByRole('listitem')).toHaveLength(2);
+});
 
 describe('an insight with no reason', () => {
     // the insight of a clock above the expected output, as the engine gives it; Diagnostics shows it as a card

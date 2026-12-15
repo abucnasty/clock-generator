@@ -12,7 +12,7 @@ import { useId, type ReactNode } from 'react';
 import { useBuildSection } from '../hooks/useBuildViewContext';
 import type { ClockInsight } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
-import { CLOCK_NOTE_COPY } from '../utils/clockNotes';
+import { CLOCK_NOTE_COPY, groupClockInsights } from '../utils/clockNotes';
 import { ClockNoteLine, type NoteInserter } from './ClockNoteLine';
 import { InsightTable } from './InsightTable';
 import { Panel } from './Panel';
@@ -42,6 +42,7 @@ interface InsightsPanelProps {
     nothing?: string;
     /** The saved configuration's inserters, which the lines' chips draw */
     inserters?: readonly NoteInserter[];
+    onReviewInserter?: (id: number) => void;
 }
 
 function Part({ label, children }: { label: string; children: ReactNode }) {
@@ -98,10 +99,12 @@ export function InsightCard({ insight, level = 4 }: { insight: ClockInsight; lev
  * What the simulation found: what is particular to the selected clock, each finding one line whose Details open the rest;
  * then, folded away, what holds for the build whichever clock is picked, each finding with its reasons behind "Why?".
  */
-export function InsightsPanel({ insights, children, nothing = CLOCK_NOTE_COPY.nothing, inserters }: InsightsPanelProps) {
+export function InsightsPanel({ insights, children, nothing = CLOCK_NOTE_COPY.nothing, inserters, onReviewInserter }: InsightsPanelProps) {
     const [buildOpen, setBuildOpen] = useBuildSection('insights-build');
-    const build = insights.filter(insight => insight.scope === 'build');
-    const clock = insights.filter(insight => insight.scope === 'clock');
+    const grouped = groupClockInsights(insights);
+    const build = grouped.filter(insight => insight.scope === 'build');
+    const clock = grouped.filter(insight => insight.scope === 'clock');
+    const noteLine = (insight: ClockInsight) => <ClockNoteLine key={insight.id} insight={insight} inserters={inserters} onReviewInserter={onReviewInserter} />;
     const buildSummaryId = useId();
 
     return (
@@ -110,7 +113,7 @@ export function InsightsPanel({ insights, children, nothing = CLOCK_NOTE_COPY.no
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
                     {INSIGHTS_COPY.clockIntro}
                 </Typography>
-                {clock.map(insight => <ClockNoteLine key={insight.id} insight={insight} inserters={inserters} />)}
+                {clock.map(noteLine)}
                 {children}
                 {clock.length === 0 && !children && (
                     <Typography variant="body2" color="text.secondary">{nothing}</Typography>
@@ -123,7 +126,7 @@ export function InsightsPanel({ insights, children, nothing = CLOCK_NOTE_COPY.no
                         <Typography variant="subtitle1" component="span" sx={{ fontWeight: 600 }}>{INSIGHTS_COPY.buildHeading}</Typography>
                     </AccordionSummary>
                     <AccordionDetails>
-                        {build.map(insight => <InsightCard key={insight.id} insight={insight} />)}
+                        {build.map(insight => insight.inserters === undefined ? <InsightCard key={insight.id} insight={insight} /> : noteLine(insight))}
                     </AccordionDetails>
                 </Accordion>
             )}
