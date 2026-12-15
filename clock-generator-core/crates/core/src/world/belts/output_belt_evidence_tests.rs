@@ -5,7 +5,7 @@ use crate::output_belt_hands::{Blocker, HandRecord};
 
 /// A line with no stacks; its links are set by `belt_of`
 fn line(length: i64, feeds: Option<usize>, end: End) -> JoinLine {
-    JoinLine { length, feeds, end, side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: vec![], cap: 16 }
+    JoinLine { length, feeds, end, side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: vec![], stopped: false, cap: 16 }
 }
 
 /// The model of the lines, with each line's stacks at the positions given (ids from 1 in that order), the ups and senders

@@ -33,6 +33,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - bindings: introduced an opt-in Rust simulator with a native Node add-on and browser WebAssembly binding [#940](https://github.com/abucnasty/clock-generator/pull/940)
 
 ### Changed
+- belts: reuse lane stack storage and skip moving stopped queues while their heads remain blocked
 - contracts: verdict-only runs can omit the output-line hand trace
 
 - contracts: store machine recipes as a name and quality and qualify their item ingredients and products

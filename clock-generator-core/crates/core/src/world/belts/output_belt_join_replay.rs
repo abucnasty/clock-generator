@@ -94,6 +94,7 @@ fn belt_of(f: &Fixture) -> OutputBelt {
             ups: vec![],
             senders: vec![],
             stacks: vec![],
+            stopped: false,
             cap: ((l.length as f64) / 64.0).ceil() as usize + 2,
         })
         .collect();

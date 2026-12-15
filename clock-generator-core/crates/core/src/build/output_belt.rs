@@ -708,7 +708,7 @@ fn model_of(join: &Join, now: i64) -> Res<(OutputBelt, Vec<usize>, Vec<String>)>
         .iter()
         .map(|l| {
             let cap = ((l.length as f64) / 64.0).ceil() as usize + 2;
-            JoinLine { length: l.length, feeds: None, end: l.end.unwrap_or(End::None), side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: vec![], cap }
+            JoinLine { length: l.length, feeds: None, end: l.end.unwrap_or(End::None), side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: vec![], stopped: false, cap }
         })
         .collect();
     for (k, spec) in join.lines.iter().enumerate() {
