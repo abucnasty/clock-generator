@@ -163,7 +163,9 @@ it.each([
         return deciderGroupsOf(input.clock_windows, input.wired_inserters, input.unplanned_inserter_clocks);
     };
     expect(selected.verdict).toBe("stable");
-    expectWakeUps(selected.assessment.wake_ups_per_minute);
+    const wakeUps = selected.assessment.wake_ups_per_minute;
+    expect(wakeUps).not.toBeNull();
+    expectWakeUps(wakeUps!);
     expect(plannedOf(selected)).toHaveLength(planned);
     expect(plannedOf(untightened)).toHaveLength(planned);
     expect(selected.deciders).toBe(untightened.deciders);
