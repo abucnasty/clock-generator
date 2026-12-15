@@ -16,6 +16,7 @@ beforeAll(async () => {
     config = { ...fixture, setpoint: { ...fixture.setpoint, items_per_second: 80 } };
 });
 
+// The full 80/s generation includes the second tightening pass and can take about 17 minutes on a hosted runner.
 it("keeps the holding 80/s clock without attempting a witness", () => {
     const maker = vi.spyOn(witness, "outputWitnessClock");
     try {
@@ -29,7 +30,7 @@ it("keeps the holding 80/s clock without attempting a witness", () => {
     } finally {
         maker.mockRestore();
     }
-});
+}, 1_200_000);
 
 it("keeps the forced one-swing refusal at 80/s without attempting a witness", () => {
     const maker = vi.spyOn(witness, "outputWitnessClock");
