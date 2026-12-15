@@ -3,9 +3,8 @@ import { alpha, Box, Typography, useTheme } from '@mui/material';
 import { useId, type ReactNode } from 'react';
 import type { InserterFormData, MachineFormData } from '../hooks/useConfigForm';
 import { useGameNames } from '../hooks/useGameNames';
-import { ADVISORY_COPY, advisoryInserters, advisoryLine, advisoryMachines, dropsByTiles, idLines, pickupFact, pickupNotTestedWhy, type Advisory, type OutputLineFallbackFact } from '../utils/advisory';
+import { ADVISORY_COPY, advisoryInserters, advisoryLine, advisoryMachines, dropsByTiles, idLines, outputDropFact, pickupFact, pickupNotTestedWhy, type Advisory } from '../utils/advisory';
 import { groundInserterLine } from '../utils/blueprintPaste';
-import { entityLabel } from '../utils/entityLabel';
 import { FactorioIcon } from './FactorioIcon';
 import { WithQuality } from './QualityBadge';
 import { MachineIcon } from './MachineIcon';
@@ -86,26 +85,25 @@ function AdvisoryDetail({ advisory, inserters }: { advisory: Advisory; inserters
                 <Facts rows={[[ADVISORY_COPY.labels.why, pickupNotTestedWhy(advisory.pickups)], [ADVISORY_COPY.labels.cost, words.cost]]} />
             </Box>;
         }
-        case 'output-line-fallback': {
-            const byReason = new Map<string, OutputLineFallbackFact[]>();
-            for (const drop of advisory.drops) {
-                byReason.set(drop.reason, [...(byReason.get(drop.reason) ?? []), drop]);
-            }
+        case 'output-line-fallback':
+        case 'output-line-blocked':
             return <Box sx={{ display: 'grid', gap: 2 }}>
-                {[...byReason].map(([reason, drops]) => <Box key={reason}>
-                    <Typography variant="body2">{reason}</Typography>
-                    <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
-                        {drops.map(({ inserter, copy }) => {
-                            const sink = inserters.find(row => row.id === inserter)?.sink;
-                            const name = entityLabel('inserter', inserter) + (copy > 1 ? ` (copy ${copy})` : '');
-                            const destination = sink?.type === 'belt' ? ` drops onto ${entityLabel('belt', sink.id)}` : '';
-                            return <Typography component="li" variant="body2" key={`${inserter}/${copy}`}>{name}{destination}.</Typography>;
-                        })}
-                    </Box>
-                </Box>)}
-                <Facts rows={[[ADVISORY_COPY.labels.fix, ADVISORY_COPY.outputLineFallback.fix]]} />
+                {advisory.groups.map(({ kind, drops }) => {
+                    const words = ADVISORY_COPY.outputLineFallback[kind];
+                    return <Box key={kind}>
+                        {advisory.kind === 'output-line-fallback' && <Typography variant="subtitle2">{words.title}</Typography>}
+                        <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
+                            {drops.map(drop => {
+                                const sink = inserters.find(row => row.id === drop.inserter)?.sink;
+                                return <Typography component="li" variant="body2" key={`${drop.inserter}/${drop.copy}`}>
+                                    {outputDropFact(drop, sink?.type === 'belt' ? sink.id : undefined)}
+                                </Typography>;
+                            })}
+                        </Box>
+                        <Facts rows={[[ADVISORY_COPY.labels.why, words.why], [ADVISORY_COPY.labels.fix, words.fix]]} />
+                    </Box>;
+                })}
             </Box>;
-        }
         case 'machine-prototype':
             return <Box sx={{ display: 'grid', gap: 1 }}>
                 {advisory.machines.map(machine => <Typography variant="body2" key={machine.machine_id}>{machine.message}</Typography>)}

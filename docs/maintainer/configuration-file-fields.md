@@ -433,12 +433,14 @@ after the engine reads the file: a field with a default is required, but a confi
 | `output_lines{1}.fallbacks[].entity` | integer > 0 or null | yes | The entity number of the inserter in the blueprint, or null. |
 | `output_lines{1}.fallbacks[].rule` | one of `drop-no-rule`, `loader-end-not-modelled`, `splitter-priority-none`, `splitter-several`, `splitter-filtered`, `belt-not-modelled`, `pickup-from-line`, `other-feed`, `cycle-no-end`, `graph-refused`, `runtime-refused` | yes | Why the drop is not on the output lines. |
 | `output_lines{1}.fallbacks[].reason` | string | yes | The words of the note. |
+| `output_lines{1}.fallbacks[].cause` | one of `unmapped-drop`, `item-mismatch`, `copies-mismatch`, `belts-kept`, `belts-replaced`, `shut-lane`, `other-item`, `drop-placement`, `missing-exit`, `belt-stack-size` | no | The specific cause where more than one shares a rule. |
 | `output_lines{2}.fallbacks` | array of objects | yes | The inserters whose drops are not on the lines, each with its rule. |
 | `output_lines{2}.fallbacks[].inserter` | integer > 0 | yes | The id of the inserter in the config. |
 | `output_lines{2}.fallbacks[].copy` | integer > 0 | yes | The copy of the inserter, from 1. |
 | `output_lines{2}.fallbacks[].entity` | integer > 0 or null | yes | The entity number of the inserter in the blueprint, or null. |
 | `output_lines{2}.fallbacks[].rule` | one of `drop-no-rule`, `loader-end-not-modelled`, `splitter-priority-none`, `splitter-several`, `splitter-filtered`, `belt-not-modelled`, `pickup-from-line`, `other-feed`, `cycle-no-end`, `graph-refused`, `runtime-refused` | yes | Why the drop is not on the output lines. |
 | `output_lines{2}.fallbacks[].reason` | string | yes | The words of the note. |
+| `output_lines{2}.fallbacks[].cause` | one of `unmapped-drop`, `item-mismatch`, `copies-mismatch`, `belts-kept`, `belts-replaced`, `shut-lane`, `other-item`, `drop-placement`, `missing-exit`, `belt-stack-size` | no | The specific cause where more than one shares a rule. |
 
 ## fluid_topology
 

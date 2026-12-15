@@ -169,7 +169,7 @@ describe('a config that states the output lines the import read', () => {
             { line: '12/2', belt: 2, lane: 1, physical: 2 },
         ],
         copies: 1,
-        fallbacks: [{ inserter: 5, copy: 2, entity: 30, rule: 'graph-refused', reason: 'The lines are refused.' }],
+        fallbacks: [{ inserter: 5, copy: 2, entity: 30, rule: 'graph-refused', cause: 'copies-mismatch', reason: 'The lines are refused.' }],
     };
     const fallbacks = { fallbacks: [{ inserter: 5, copy: 1, entity: null, rule: 'drop-no-rule', reason: 'No rule places this drop.' }] };
     // the second inserter drops electronic circuits onto belt 2, with the mark the import gives a side-loading drop

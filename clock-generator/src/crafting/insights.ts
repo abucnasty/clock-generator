@@ -26,6 +26,7 @@ import { joinedRegionsOfConfig } from "./graph/regions";
 import { beltNameInText, capitalized, chestNameInText, drillNameInText, entityNameOf, lanesInSentence, listedInText, NO_BUILD, textWords, theName, type BuildToName } from "./entity-name";
 import { carriedItemsOf } from "../entities/traits/build-traits";
 import type { OutputLinesEvidence, OutputLinesJoin } from "./plan/core-result";
+import { OUTPUT_LINE_ADVISORY_COPY, outputDropName, outputLineAdvisoryGroups, outputLineFallbackFact } from "../config/output-line-advisories";
 import { outputLineDropKey } from "../entities/belt/join/output-line";
 
 export { outputSwingLimitInsights } from "./output-swing-pass";
@@ -602,19 +603,24 @@ const joinOnLines = (join: OutputLinesJoin | null) => {
 export function outputLinesInsights(config: Config, evidence: OutputLinesEvidence | undefined, judged: boolean, holds = true): ClockInsight[] {
     if (config.output_lines === undefined) return [];
     const insights: ClockInsight[] = [];
-    const reasons = new Map(config.output_lines.fallbacks.map(row => [outputLineDropKey(row.inserter, row.copy), row] as const));
+    const reasons = new Map(config.output_lines.fallbacks.map(row => [outputLineDropKey(row.inserter, row.copy), outputLineFallbackFact(row)] as const));
     if (judged) {
         for (const row of evidence?.statuses ?? []) {
             if (row.status === "fallback" && row.rule === "runtime-refused" && row.reason !== undefined) {
-                reasons.set(outputLineDropKey(row.inserter, row.copy), { inserter: row.inserter, copy: row.copy, entity: row.entity ?? null,
-                    rule: "runtime-refused", reason: row.reason });
+                reasons.set(outputLineDropKey(row.inserter, row.copy), outputLineFallbackFact({ ...row, rule: "runtime-refused", reason: row.reason }));
             }
         }
     }
-    for (const row of reasons.values()) {
-        const in_run = row.rule === "runtime-refused";
-        insights.push({ id: `output-line-fallback-${row.inserter}-${row.copy}`, scope: in_run ? "clock" : "build",
-            title: "Drop outside the output lines", what: `${inserterOnLines(row.inserter, row.copy)}. ${row.reason}`, why: "", explanation: "" });
+    for (const { kind, drops } of outputLineAdvisoryGroups([...reasons.values()])) {
+        const words = OUTPUT_LINE_ADVISORY_COPY[kind];
+        insights.push({
+            id: `output-line-fallback-${kind}`,
+            scope: kind === "runtime-position" ? "clock" : "build",
+            title: words.title,
+            what: `${listedInText(drops.map(outputDropName))}. ${words.why}`,
+            why: "",
+            explanation: words.fix,
+        });
     }
     if (!judged) return insights;
     if (holds) {

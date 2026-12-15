@@ -212,7 +212,7 @@ describe("the writer of output lines", () => {
             side_loads: [], splitters: [], drops: [],
             terminal_lanes: [{ line: "4/2", belt: 1, lane: 1, physical: 2 }],
             copies: 1,
-            fallbacks: [{ inserter: 1, copy: 1, entity: 8, rule: "graph-refused", reason: "Output line \"4/1\" ends on transport line 1 of belt 1, which has no lane for it." }],
+            fallbacks: [{ inserter: 1, copy: 1, entity: 8, rule: "graph-refused", cause: "missing-exit", reason: "Output line \"4/1\" ends on transport line 1 of belt 1, which has no lane for it." }],
         });
         // the drop is not on the lines, so its side-loaded note stays
         expect(written.notes).toEqual(lists.notes);
@@ -229,8 +229,8 @@ describe("the writer of output lines", () => {
             graph: walkOf({ ...section, drops: section.drops.filter(drop => drop.inserter !== 2) }) });
         const reason = "Output line \"7/1\" ends on no belt of the config.";
         expect(written.output_lines).toStrictEqual({ fallbacks: [
-            { inserter: 1, copy: 1, entity: 12, rule: "graph-refused", reason },
-            { inserter: 3, copy: 1, entity: 16, rule: "graph-refused", reason },
+            { inserter: 1, copy: 1, entity: 12, rule: "graph-refused", reason, cause: "missing-exit" },
+            { inserter: 3, copy: 1, entity: 16, rule: "graph-refused", reason, cause: "missing-exit" },
         ] });
         expect(written.notes).toEqual(j.notes);
     });

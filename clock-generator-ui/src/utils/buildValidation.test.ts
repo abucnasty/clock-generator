@@ -118,9 +118,8 @@ it('lists no advisory where the engine has nothing to say', () => {
 });
 
 it('omits drop notes that only report a missing belt mapping', () => {
-    const reason = 'The applied output lines do not name this drop.';
     expect(buildValidationIssues({ ...none, outputLineFallbacks: [
-        { inserter: 1, copy: 1, reason }, { inserter: 1, copy: 2, reason }, { inserter: 2, copy: 1, reason },
+        { inserter: 1, copy: 1, kind: null }, { inserter: 1, copy: 2, kind: null }, { inserter: 2, copy: 1, kind: null },
     ] })).toEqual([]);
 });
 

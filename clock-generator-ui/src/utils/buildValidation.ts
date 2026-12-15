@@ -1,7 +1,8 @@
 import type { InserterCoverageIssue, MachinePrototypeIssue, UncalibratedBeltPickup } from 'clock-generator/browser';
 import type { SetpointReason } from 'clock-generator/light';
 import { setpointRefusalWords } from './setpointRefusalText';
-import { advisoryLine, UNMAPPED_OUTPUT_DROP, type Advisory, type OutputLineFallbackFact, type SideLoadedDropFact } from './advisory';
+import { outputLineAdvisoryGroups, type OutputLineFallbackFact } from 'clock-generator/light';
+import { advisoryLine, type Advisory, type SideLoadedDropFact } from './advisory';
 import type { ChestFormData, GroundInserterNote, InserterFormData } from './configForm/formData';
 import { entityLabel, entityLabelIn } from './entityLabel';
 import { coverageIssueElementId, focusIdOf, type FocusTarget, type Problem } from './firstProblem';
@@ -227,9 +228,14 @@ export function buildValidationIssues(input: Input): BuildValidationIssue[] {
     if (input.sideLoadedDrops?.length) {
         advise('side-loaded-drop', 'warning', 'drop', { kind: 'side-loaded-drop', drops: [...input.sideLoadedDrops] });
     }
-    const limitedDrops = input.outputLineFallbacks?.filter(drop => drop.reason !== UNMAPPED_OUTPUT_DROP);
-    if (limitedDrops?.length) {
-        advise('output-line-fallback', 'info', 'drop', { kind: 'output-line-fallback', drops: limitedDrops });
+    const outputGroups = outputLineAdvisoryGroups(input.outputLineFallbacks ?? []);
+    const blocked = outputGroups.filter(group => group.kind === 'shut-lane');
+    const limits = outputGroups.filter(group => group.kind !== 'shut-lane');
+    if (blocked.length) {
+        advise('output-line-blocked', 'warning', 'drop', { kind: 'output-line-blocked', groups: blocked });
+    }
+    if (limits.length) {
+        advise('output-line-fallback', 'info', 'drop', { kind: 'output-line-fallback', groups: limits });
     }
     if (input.groundInserters?.length) {
         advise('ground-inserters', 'warning', 'import', { kind: 'ground-inserters', inserters: input.groundInserters });

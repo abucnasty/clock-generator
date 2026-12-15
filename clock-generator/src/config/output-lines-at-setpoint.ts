@@ -2,6 +2,7 @@
  * The output lines a config takes at its setpoint (config/output-lines.ts holds the section): with no zod, so the site's
  * main thread can read it (light.ts).
  */
+import type { OutputLineFallbackCause } from "./output-line-advisories";
 import type { OutputLines, OutputLinesFallback } from "./output-lines";
 
 /**
@@ -9,9 +10,9 @@ import type { OutputLines, OutputLinesFallback } from "./output-lines";
  * `{ fallbacks }`: the lines are not run, the marks stay on the rows and judge as before, and the refusal shows as the
  * fallbacks' note. Null where the section has no drop and no fallback.
  */
-export function refusedOutputLines(section: OutputLines, reason: string): OutputLines | null {
+export function refusedOutputLines(section: OutputLines, reason: string, cause: OutputLineFallbackCause): OutputLines | null {
     const drops: OutputLinesFallback[] = "drops" in section
-        ? section.drops.map(drop => ({ inserter: drop.inserter, copy: drop.copy, entity: drop.entity, rule: "graph-refused" as const, reason }))
+        ? section.drops.map(drop => ({ inserter: drop.inserter, copy: drop.copy, entity: drop.entity, rule: "graph-refused" as const, reason, cause }))
         : [];
     const fallbacks = [...section.fallbacks, ...drops].sort((a, b) => a.inserter - b.inserter || a.copy - b.copy);
     return fallbacks.length === 0 ? null : { fallbacks };
@@ -30,5 +31,6 @@ export function outputLinesAtSetpoint(section: OutputLines, walkedItem: string |
         : section.copies !== setpoint.copies
             ? `the output lines hold ${section.copies} ${section.copies === 1 ? "copy" : "copies"} as the blueprint does, and the setpoint asks for ${setpoint.copies}; the lines are not repeated by copies`
             : null;
-    return refusal === null ? section : refusedOutputLines(section, `The output lines are not applied: ${refusal} (rule graph-refused).`);
+    return refusal === null ? section : refusedOutputLines(section, `The output lines are not applied: ${refusal}.`,
+        item !== setpoint.item ? "item-mismatch" : "copies-mismatch");
 }

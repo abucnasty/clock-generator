@@ -1262,9 +1262,9 @@ describe('live advice on a gear assembler, which does not block', () => {
     });
 
     it.each([
-        ['another item', 'It drops copper plate onto a belt that side-loads, and the site read only the output lines of iron plate.'],
-        ["a shut lane", "The underground's hood shuts lane 1. No item passes."],
-    ])('reports the %s fallback as information in Build check', async (_case, reason) => {
+        ['another item', 'It drops copper plate onto a belt that side-loads, and the site read only the output lines of iron plate.', 'output-line-fallback', 'info', 'other-item'],
+        ['a shut lane', "The underground's hood shuts lane 1. No item passes.", 'output-line-blocked', 'warning', 'shut-lane'],
+    ])('reports the %s fallback in Build check for a saved config', async (_case, reason, issueKind, severity, reasonKind) => {
         const fed = gears();
         const marked = { ...fed, inserters: [fed.inserters[0], { ...fed.inserters[1], sink: { type: 'belt', id: 2, drop_capture: { status: 'side-loaded', tiles: 3 } } }],
             belts: [...fed.belts, { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 4 }, { ingredient: 'iron-gear-wheel', stack_size: 4 }] }],
@@ -1273,8 +1273,8 @@ describe('live advice on a gear assembler, which does not block', () => {
         expect(live.sideLoadedDrops).toEqual([]);
         const advisories = listed(live, marked.machines);
         expect(advisories.find(issue => issue.advisory?.kind === 'side-loaded-drop')).toBeUndefined();
-        expect(advisories.find(issue => issue.advisory?.kind === 'output-line-fallback')).toMatchObject({ severity: 'info', blocksGeneration: false,
-            advisory: { drops: [{ inserter: 2, copy: 1, reason }] } });
+        expect(advisories.find(issue => issue.advisory?.kind === issueKind)).toMatchObject({ severity, blocksGeneration: false,
+            advisory: { groups: [{ kind: reasonKind, drops: [{ inserter: 2, copy: 1 }] }] } });
     });
 
     it('logs the untested belt pickup in generation, as it warns of it live, and makes the clock with it as an insight', async () => {

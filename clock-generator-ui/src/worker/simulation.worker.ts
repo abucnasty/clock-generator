@@ -1,4 +1,4 @@
-import { canonicalRate, Option } from 'clock-generator/light';
+import { canonicalRate, Option, outputLineFallbackFact } from 'clock-generator/light';
 import { missingDataSections, type InternalError } from '../utils/internalError';
 /**
  * Web Worker for running clock-generator simulation.
@@ -621,12 +621,10 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             const laneSharedByCopies = clockGenerator.laneSharedByCopiesWarning(query.config);
             const laneSharedByCopiesInserters = laneSharedByCopies === null ? [] : insertersOf(() => clockGenerator.lanesSharedByCopies(query.config));
             const sideLoadedDrops = clockGenerator.sideLoadedDrops(query.config);
-            const fallbacks = new Map(query.config.output_lines?.fallbacks.map(row => [`${row.inserter}/${row.copy}`, {
-                inserter: row.inserter, copy: row.copy, reason: screenText(row.reason),
-            }] as const));
+            const fallbacks = new Map(query.config.output_lines?.fallbacks.map(row => [`${row.inserter}/${row.copy}`, outputLineFallbackFact(row)] as const));
             for (const row of clockGenerator.outputLinesEligibilityOf(query.config) ?? []) {
                 if (row.eligible === 'fallback' && row.rule === 'runtime-refused' && row.reason !== undefined) {
-                    fallbacks.set(`${row.inserter}/${row.copy}`, { inserter: row.inserter, copy: row.copy, reason: screenText(row.reason) });
+                    fallbacks.set(`${row.inserter}/${row.copy}`, outputLineFallbackFact({ ...row, rule: 'runtime-refused', reason: row.reason }));
                 }
             }
             const lanesExactlyFull = clockGenerator.lanesExactlyFullWarning(query.config);

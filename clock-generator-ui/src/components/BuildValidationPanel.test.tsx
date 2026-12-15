@@ -146,30 +146,33 @@ describe('an advisory as one line with a detail window', () => {
         return { ...view, onReview, onReviewInserter, panel: screen.getByRole('region', { name: 'Build check' }) };
     }
 
-    it('lists output belt limits together and shows where each inserter drops', async () => {
-        const reason = 'The underground hood shuts lane 1. No item passes.';
+    it('warns about blocked output lanes and groups other belt limits with actions for each reason', async () => {
         const { user, panel, onReviewInserter } = advisories({
             inserters: [inserter(2, { sink: { type: 'belt', id: 4 } }), inserter(5, { sink: { type: 'belt', id: 6 } })],
             outputLineFallbacks: [
-                { inserter: 1, copy: 1, reason: 'The applied output lines do not name this drop.' },
-                { inserter: 5, copy: 1, reason }, { inserter: 2, copy: 1, reason }, { inserter: 2, copy: 2, reason },
+                { inserter: 1, copy: 1, kind: null }, { inserter: 3, copy: 1, kind: 'copies-mismatch' },
+                { inserter: 5, copy: 1, kind: 'shut-lane' }, { inserter: 2, copy: 2, kind: 'shut-lane' }, { inserter: 2, copy: 1, kind: 'shut-lane' },
             ],
         });
-        const title = 'Output belts simulated with less detail';
+        const title = "Items can't pass on an output belt lane";
         const lines = within(panel).getAllByRole('group');
-        expect(lines).toHaveLength(1);
-        const [line] = lines;
-        expect(line.getAttribute('aria-label')).toBe(title);
+        expect(lines.map(line => line.getAttribute('aria-label'))).toEqual([title, 'Output belts simulated with less detail']);
+        const [line, limits] = lines;
+        expect(within(line).getByRole('img', { name: 'Advisory, does not block generation' })).toBeDefined();
         expect(within(line).getAllByRole('button', { name: /Review inserter/ }).map(button => button.getAttribute('aria-label')))
             .toEqual(['Review inserter 2', 'Review inserter 5']);
         await user.click(within(line).getByRole('button', { name: 'Review inserter 2' }));
         expect(onReviewInserter).toHaveBeenCalledExactlyOnceWith(2);
         await user.click(within(line).getByRole('button', { name: 'Details' }));
         const dialog = within(screen.getByRole('dialog', { name: title }));
-        expect(dialog.getByText(reason)).toBeDefined();
-        expect(dialog.getByText('Inserter 2 (copy 2) drops onto Belt 4.')).toBeDefined();
-        expect(dialog.getByText('Inserter 5 drops onto Belt 6.')).toBeDefined();
-        expect(dialog.getByText(/If items back up/)).toBeDefined();
+        expect(dialog.getAllByRole('listitem').map(row => row.textContent)).toEqual([
+            'Inserter 2 drops onto Belt 4.', 'Inserter 2 (copy 2) drops onto Belt 4.', 'Inserter 5 drops onto Belt 6.',
+        ]);
+        expect(dialog.getByText(/Feed the output belt from an open side/)).toBeDefined();
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        await user.click(within(limits).getByRole('button', { name: 'Details' }));
+        expect(screen.getByText(/Match the setpoint's copy count to the blueprint/)).toBeDefined();
     });
 
     it('shows ground inserters with clickable machines and explains them in Details', async () => {
