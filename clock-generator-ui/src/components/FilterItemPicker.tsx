@@ -112,8 +112,8 @@ export function FilterItemPicker({ anchor, label, initialItem, initialQuantity =
     useEffect(() => {
         selectedRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }, [shownItems]);
-    // the saved item is chosen only while the list offers it
-    const chosen: ItemRef | null = item === null || !groups.offered.has(item) ? null : { name: item, quality: qualityOf(item) };
+    // a saved item is chosen only while the list offers it; a recipe or machine tile, a search-only one included, always is
+    const chosen: ItemRef | null = item === null || (items && !groups.offered.has(item)) ? null : { name: item, quality: qualityOf(item) };
     const validQuantity = Number.isSafeInteger(Number(quantity)) && Number(quantity) >= minQuantity;
     const apply = () => { if (chosen && (!quantityLabel || validQuantity)) onApply(chosen, Number(quantity)); };
     const slotStyles = (open: boolean, width: number | string = 36) => {

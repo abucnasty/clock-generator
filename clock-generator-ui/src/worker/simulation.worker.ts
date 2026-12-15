@@ -572,7 +572,7 @@ function configFile(config: unknown): EngineAnswers['config-file'] {
  * A setpoint as the site's item picker holds it: one that names a recipe (as the recipe picker saved it) opens as the
  * output its machines make. Any other name that is neither an item nor a fluid (a recipe no machine makes, a name typed
  * once, an unknown item at a quality) opens with no item, for the field to ask for one. Drafts, files and share links all
- * open through here.
+ * open through here. A fluid counted as destroyed opens empty too.
  */
 function withSetpointItemOf<T>(config: T): T {
     const read = clockGenerator.readRecipeSetpointAsItem(config) as T;
@@ -580,7 +580,9 @@ function withSetpointItemOf<T>(config: T): T {
     const name = setpoint?.item;
     if (typeof name !== 'string' || name === '') return read;
     const base = refOfKey(name)?.name ?? name;
-    if (FLUIDS.has(base) || clockGenerator.FactorioDataService.getAllItemNames().includes(base)) return read;
+    // an item destroyed is never a fluid, as switching Counts says
+    const destroyed = (setpoint as { counts?: unknown }).counts === 'destroyed';
+    if ((FLUIDS.has(base) && !destroyed) || clockGenerator.FactorioDataService.getAllItemNames().includes(base)) return read;
     return { ...read, setpoint: { ...setpoint, item: '' } };
 }
 

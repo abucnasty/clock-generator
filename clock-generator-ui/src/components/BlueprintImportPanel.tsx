@@ -233,15 +233,27 @@ function PasteRateField({ setpoint, fluid, onSetpointChange, onBad }: { setpoint
     const id = useId();
     const held = rateText(setpoint.items_per_second);
     // the rate typed over the held one; it lapses when the held rate changes
-    const [typed, setTyped] = useState<{ over: string; rate: SetpointRate } | null>(null);
+    // `refused`: a rate entered past the exact precision at the copies of the time, waiting for Copies to make it exact
+    const [typed, setTyped] = useState<{ over: string; rate: SetpointRate; refused?: boolean } | null>(null);
     const shown = typed?.over === held ? typed.rate : setpoint.items_per_second;
     // a rate the field cannot read is 0, and one past the exact precision at these copies is refused: either stays in sight and is not passed on
     const bad = shown === 0 || ratePrecisionProblem(shown, setpoint.copies) !== null;
     useEffect(() => onBad(bad), [bad, onBad]);
+    // a refused rate that the copies now make exact is passed on once, so that Import never takes the rate held before it
+    const passedOn = useRef<typeof typed>(null);
+    useEffect(() => {
+        if (!typed?.refused || typed.over !== held || passedOn.current === typed || ratePrecisionProblem(typed.rate, setpoint.copies) !== null) return;
+        passedOn.current = typed;
+        onSetpointChange({ ...setpoint, items_per_second: typed.rate });
+    }, [typed, held, setpoint, onSetpointChange]);
     return <Box sx={{ width: 150 }}>
         <SetpointRateField id={`paste-rate-${id}`} value={shown} copies={setpoint.copies} capacity_problem={null} fluid={fluid}
             onChange={rate => setTyped({ over: held, rate })}
-            onCommit={rate => { if (rate !== 0 && ratePrecisionProblem(rate, setpoint.copies) === null && rateText(rate) !== held) onSetpointChange({ ...setpoint, items_per_second: rate }); }} />
+            onCommit={rate => {
+                if (rate === 0 || rateText(rate) === held) return;
+                if (ratePrecisionProblem(rate, setpoint.copies) === null) onSetpointChange({ ...setpoint, items_per_second: rate });
+                else setTyped({ over: held, rate, refused: true });
+            }} />
     </Box>;
 }
 
