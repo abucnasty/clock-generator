@@ -1,9 +1,8 @@
 import { Alert, Box, Paper, Typography, useTheme } from '@mui/material';
-import { useMemo } from 'react';
+import { ItemMap } from 'clock-generator/light';
 import { JudgedStartContext } from '../hooks/useJudgedStart';
 import { judgedStartOf } from '../utils/judgedStart';
 import type {
-    Config,
     FoundOrbit,
     LogMessage,
     SwingBackoffReport,
@@ -153,7 +152,7 @@ export function ResultsWorkspace(props: ResultsWorkspaceProps) {
             {listShown && !selected && <Box sx={{ flex: 1, minHeight: 0, maxWidth: 312 }}>
                 <ClockRail search={search} pending={props.pending} ranked={{ stable: [], unstable: [] }}
                     selectedIndex={-1} compareIndex={null} recommendedIndex={null} onSelect={selectClock}
-                    onCompare={() => {}} config={saved} styles={new Map()} itemLabel={itemLabel} />
+                    onCompare={() => {}} config={saved} styles={new ItemMap()} itemLabel={itemLabel} />
             </Box>}
 
             {selected && <InstallClockDialog open={props.installOpen} onClose={props.onInstallClose}

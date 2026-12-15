@@ -42,7 +42,7 @@ export function modeledDetails(clock: ClockAlternativeView, itemLabel: (item: It
     if (!facts) return [];
     const { judged_start: _start, ...explicit } = facts.overrides ?? {};
     void _start;
-    const machine = (id: number | string) => sentenceStart(machineInSentence(id, facts.machines, { itemLabel, recipeLabel }));
+    const machine = (id: number | string) => sentenceStart(machineInSentence(id, facts.machines, { itemLabel: name => itemLabel({ name, quality: 'normal' }), recipeLabel }));
     return [
         ...facts.kickStarts.map(seed =>
             `${machine(seed.machineId)} gets a kick start of ${seed.items} ${nameInSentence(itemLabel(seed.item))}. Losing those items is a separate recovery question.`),

@@ -117,7 +117,7 @@ function WiringEntryText({ entry, region }: { entry: WiringRow['entries'][number
         const items = (
             <Box component="span" sx={{ display: 'inline-flex', gap: 0.5 }}>
                 {entry.items.map((item, index) => (
-                    <Fragment key={item}>
+                    <Fragment key={index}>
                         {index > 0 && <Box component="span" sx={VISUALLY_HIDDEN}>, </Box>}
                         <FactorioIcon name={item} size={20} titled fallback={<GameName id={item} />} />
                     </Fragment>

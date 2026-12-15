@@ -1,3 +1,4 @@
+import { itemLabel as defaultItemLabel, type ItemRef } from 'clock-generator/light';
 import type { ImportBuild, RepeatedUnitConversionPlan } from 'clock-generator/browser';
 import type { PastedBlueprint } from '../worker/types';
 import { BLUEPRINT_FAILED_PROMPT, entitiesByNumber, IMPORT_CAUSE_WORDS } from './blueprintPaste';
@@ -24,7 +25,7 @@ export interface PasteState {
         pasteCauses?: ImportBuild['paste_causes'];
         choosingProduct?: 'section' | 'blueprint';
     } | null;
-    itemLabel?: (item: string) => string;
+    itemLabel?: (item: string | ItemRef) => string;
     /** The crossings of this preview are acknowledged */
     acknowledged: boolean;
     /** The setpoint row's field that holds an entry it does not pass on: a bad rate or count, kept in sight with its problem */
@@ -37,7 +38,7 @@ export interface PasteState {
  * Why a paste cannot be imported yet, in the order the dialog lists them; none where Import can apply it. The dialog's
  * button, its handler and what it draws all read this one list.
  */
-export function pasteBlockers({ preview, writesSetpoint, blueprint, acknowledged, itemLabel = item => item, setpointDraft = null, setpointPrecision = null }: PasteState): ImportCause[] {
+export function pasteBlockers({ preview, writesSetpoint, blueprint, acknowledged, itemLabel = item => typeof item === 'string' ? item : defaultItemLabel(item), setpointDraft = null, setpointPrecision = null }: PasteState): ImportCause[] {
     const causes: ImportCause[] = [];
     if (blueprint?.failed) causes.push({ code: 'failed', text: BLUEPRINT_FAILED_PROMPT.text, progress: false });
     for (const number of blueprint?.missingCircuitRecipes ?? []) {

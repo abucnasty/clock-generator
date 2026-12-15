@@ -1,4 +1,4 @@
-import { isItemRef, sameItem, type ItemRef } from 'clock-generator/light';
+import { sameItem, type ItemRef } from 'clock-generator/light';
 import { canonicalRate, configFormatProblem, isRatePair, withConfigFormat, type ConfigFormatProblem } from 'clock-generator/light';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { ChestType } from 'clock-generator/light';
@@ -78,7 +78,7 @@ function chestRows(chests: unknown[]): ChestFormData[] {
             id: c.id,
             _uuid: uuid,
             storage_size: c.storage_size ?? 1,
-            item_filter: isItemRef(c.item_filter) ? c.item_filter : null,
+            item_filter: (c as { item_filter?: ItemRef | null }).item_filter ?? null,
             ...(c.prototype !== undefined && { prototype: c.prototype }),
             ...(c.position !== undefined && { position: c.position }),
         };
@@ -87,13 +87,7 @@ function chestRows(chests: unknown[]): ChestFormData[] {
 
 /** The config in an imported file, not yet checked against the config schema */
 export function readConfigFile(content: string): unknown {
-    // a file is read by the shape it has, before any check
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const parsed = JSON.parse(content) as any;
-    if (Array.isArray(parsed?.chests)) {
-        parsed.chests = chestRows(parsed.chests);
-    }
-    return parsed;
+    return JSON.parse(content);
 }
 
 /**

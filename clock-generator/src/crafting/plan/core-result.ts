@@ -779,7 +779,7 @@ const WireJoin = z.discriminatedUnion("kind", [
 const WireLineHand = z.object({
     inserter: z.coerce.number(), copy: z.coerce.number(), line: z.string(), arrival: z.coerce.number(),
     stacks: z.array(z.object({ put: z.coerce.number(), merged: WireNumber.nullish(),
-        terminal: z.object({ line: z.string(), belt: WireNumber, lane: WireNumber }).nullish() })).default([]),
+        terminal: z.object({ line: z.string(), belt: WireNumber.optional(), lane: WireNumber.optional() }).nullish() })).default([]),
     last: WireNumber.nullish(), queued: WireNumber.nullish(), held: WireNumber.nullish(), crossed: WireNumber.nullish(),
     join: WireJoin.nullish(),
 });

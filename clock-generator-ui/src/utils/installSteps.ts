@@ -5,6 +5,7 @@ import { entityLabel, entityListLabel } from './entityLabel';
  * on the install and wiring steps).
  */
 
+import type { ItemRef } from 'clock-generator/light';
 import type { CombinatorLetter } from 'clock-generator/browser';
 import { richTextParts } from './richText';
 
@@ -151,7 +152,7 @@ export interface WiringEnd {
  * name the ends
  */
 export interface WiringMoves {
-    items: string[];
+    items: ItemRef[];
     route: string;
     from?: WiringEnd;
     to?: WiringEnd;

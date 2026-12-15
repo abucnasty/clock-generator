@@ -97,7 +97,7 @@ import { developerToolsInitial, readDeveloperTools, writeDeveloperTools } from '
 import { createAppTheme } from './theme/theme';
 import { useResolvedColorScheme } from './hooks/useResolvedColorScheme';
 import { nextStepOf } from './utils/nextStep';
-import { itemName, nameIdsInText, recipeName, type GameNames } from './utils/gameNames';
+import { itemName, nameIdsInText, type GameNames } from './utils/gameNames';
 import { GameNamesContext, SearchOnlyRecipesContext } from './hooks/useGameNames';
 import { CraftingMachinesContext } from './hooks/useCraftingMachines';
 import type { CraftingMachineData, LiveCoverage } from './worker/types';
@@ -418,7 +418,6 @@ function App() {
     const resultsAreStale = isStale(generatedFor, configKey);
     const staleFor = resultsAreStale ? generatedFor : null;
     // what changed since the clocks on screen were made, for the stale banner and the Copy-old dialog
-    const recipeLabel = useCallback((id: string) => recipeName(gameNames, id), [gameNames]);
     const itemLabel = useCallback((id: string | ItemRef) => itemName(gameNames, id), [gameNames]);
     const staleChanges = useMemo(
         () => (staleFor?.config ? buildChangesText(staleFor.config, engineConfig, 3, (item) => itemName(gameNames, item)) : []),

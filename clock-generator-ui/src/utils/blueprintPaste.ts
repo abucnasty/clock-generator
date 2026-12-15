@@ -1,4 +1,4 @@
-import { itemLabel as defaultItemLabel, type ItemRef } from "clock-generator/light";
+import { isItemQuality, itemLabel as defaultItemLabel, type ItemRef } from "clock-generator/light";
 import type { ImportBuild, ImportEntity, ImportNote, ImportProblem, ImportQuestion, ImportSpeed, NoteCode, ResearchBonuses } from 'clock-generator/browser';
 import { beltLaneLabel, entityLabel, entityLabelIn, nameInSentence } from './entityLabel';
 import { asksCopyOffset, copyOffsetShown } from './copyOffset';
@@ -406,7 +406,7 @@ export const IMPORT_CAUSE_WORDS = {
             case 'filter-quality':
                 return `The filter on ${entityLabel('inserter', cause.entity_number)} names an unknown quality for ${itemLabel(cause.item)}. Choose an exact quality filter.`;
             case 'filter-comparator': {
-                const item = { name: cause.item, quality: cause.quality };
+                const item = isItemQuality(cause.quality) ? { name: cause.item, quality: cause.quality } : cause.item;
                 return `The filter on ${entityLabel('inserter', cause.entity_number)} uses ${cause.comparator} for ${itemLabel(item)}. Choose an exact quality filter.`;
             }
         }
