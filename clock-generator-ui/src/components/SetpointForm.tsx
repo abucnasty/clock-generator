@@ -1,4 +1,5 @@
 import { SetpointRateField } from './SetpointRateField';
+import { CopiesField } from './CopiesField';
 import type { SetpointRate } from 'clock-generator/light';
 import { Box, ButtonBase, MenuItem, Paper, TextField, Typography } from '@mui/material';
 import { ExpandLess, ExpandMore, InfoOutlined, WarningAmber } from '@mui/icons-material';
@@ -9,7 +10,6 @@ import { setpointRefusalWords } from '../utils/setpointRefusalText';
 import { nameQualifiedItemsInText } from '../utils/gameNames';
 import { COPY_OFFSET_MIN_TILES, copyOffsetOf, copyOffsetShown, SIDES, type CopyOffset, type Side } from '../utils/copyOffset';
 import { HelpButton } from './HelpButton';
-import { copiesProblem } from '../utils/copiesProblem';
 import { ItemPickerField } from './ItemPickerField';
 import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { NumberField } from './NumberField';
@@ -131,20 +131,7 @@ export function SetpointForm({
                         <Typography variant="body2">{COUNTS_TEXT.helpDestroyed}</Typography>
                     </HelpButton>
                 </Box>
-                <NumberField
-                    id={ELEMENT_IDS.targetCopies}
-                    label="Copies"
-                    value={copies}
-                    onValueChange={(val) => onCopiesChange(val ?? 0)}
-                    min={0}
-                    step={0.5}
-                    sx={{ minWidth: 0 }}
-                    size="small"
-                    required
-                    error={Boolean(copiesProblem(copies))}
-                    problem={copiesProblem(copies)}
-                    preserveInputOnBlur={Boolean(copiesProblem(copies))}
-                />
+                <CopiesField id={ELEMENT_IDS.targetCopies} value={copies} onChange={onCopiesChange} />
             </Box>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 1, rowGap: 0.5, mt: 0.5 }}>
                 {showCopyOffset && onCopyOffsetChange && (

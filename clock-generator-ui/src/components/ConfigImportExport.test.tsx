@@ -1513,9 +1513,9 @@ describe('a pasted blueprint', () => {
         await typeInto(user, copies(), '0.5');
         await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toMatchObject({ copies: 0.5 }));
         expect(row().queryByText(/^Use a whole number or a short decimal|^Set Copies/)).toBeNull();
-        await typeInto(user, copies(), '0.333');
+        await typeInto(user, copies(), '0.1234');
         expect(row().getByText('Use a whole number or a short decimal for Copies, such as 0.5 or 2.25.')).toBeDefined();
-        expect(copies().value).toBe('0.333');
+        expect(copies().value).toBe('0.1234');
         await typeInto(user, copies(), '2.25');
         await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toMatchObject({ copies: 2.25 }));
         await vi.waitFor(() => expect(apply().disabled).toBe(false));

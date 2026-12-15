@@ -26,6 +26,8 @@ import { entityAtPicture, outlineToWhole, pictureKeyOf, toWholeRow } from '../ut
 import { LayoutView } from './LayoutView';
 import { NumberField } from './NumberField';
 import { SetpointRateField } from './SetpointRateField';
+import { CopiesField } from './CopiesField';
+import { copiesProblem } from '../utils/copiesProblem';
 import { ResearchProfileSelect } from './ResearchProfileSelect';
 
 /** A value of a machine the user typed over in the dialog, by the machine's entity number in the blueprint */
@@ -234,6 +236,17 @@ function PasteRateField({ setpoint, fluid, onSetpointChange }: { setpoint: Targe
     </Box>;
 }
 
+/** The setpoint's copies in the paste dialog: the Setpoint panel's field. A count is held here until it is committed, and only a valid one is passed on */
+function PasteCopiesField({ setpoint, disabled = false, onSetpointChange }: { setpoint: TargetValues; disabled?: boolean; onSetpointChange: (setpoint: TargetValues) => void }) {
+    const id = useId();
+    // the count typed over the held one; it lapses when the held count changes
+    const [typed, setTyped] = useState<{ over: number; copies: number } | null>(null);
+    const shown = typed?.over === setpoint.copies ? typed.copies : setpoint.copies;
+    return <CopiesField id={`paste-copies-${id}`} value={shown} sx={{ width: 110 }} disabled={disabled}
+        onChange={copies => setTyped({ over: setpoint.copies, copies })}
+        onCommit={copies => { if (copiesProblem(copies) === null && copies !== setpoint.copies) onSetpointChange({ ...setpoint, copies }); }} />;
+}
+
 export function BlueprintSetpointRow({ setpoint, onSetpointChange, itemNames, checked, fluid = false, locked = false, copiesLocked = false, fixedItem = false, onToggle, describedBy }: BlueprintSetpointRowProps) {
     return <Box role="group" aria-label="Setpoint" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
         <FormControlLabel control={<Checkbox checked={checked && setpoint.item !== ''} onChange={onToggle} disabled={setpoint.item === '' || locked}
@@ -241,8 +254,7 @@ export function BlueprintSetpointRow({ setpoint, onSetpointChange, itemNames, ch
         {!fixedItem && <ItemPickerField label="Setpoint item" inputAriaLabel="Setpoint item" value={refOfKey(setpoint.item)} options={itemNames} allowFluids
             onChange={item => onSetpointChange({ ...setpoint, item: keyOfRef(item) })} sx={{ width: 240, minWidth: 200 }} />}
         <PasteRateField setpoint={setpoint} fluid={fluid} onSetpointChange={onSetpointChange} />
-        <NumberField label="Copies" size="small" min={1} step={1} sx={{ width: 96 }} value={setpoint.copies} disabled={copiesLocked}
-            onValueCommitted={(value: number | null) => { if (value !== null && Number.isInteger(value) && value >= 1) onSetpointChange({ ...setpoint, copies: value }); }} />
+        <PasteCopiesField setpoint={setpoint} disabled={copiesLocked} onSetpointChange={onSetpointChange} />
     </Box>;
 }
 
