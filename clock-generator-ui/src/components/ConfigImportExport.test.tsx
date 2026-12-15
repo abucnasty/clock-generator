@@ -2449,6 +2449,65 @@ describe('a pasted blueprint', () => {
             expect(next.setpoint).toMatchObject({ items_per_second: { numerator: 1, denominator: 150000000000000 }, copies: 1 });
         });
 
+        it("checks a paste rate at the Copies of a refused copy section's fallback, never at the split Check ruled out", async () => {
+            validate.mockImplementation(async (query: EngineQuery) => {
+                if (query.kind === 'pasted-blueprint') return blueprintAnswer(query);
+                if (query.kind === 'repeated-unit-conversion') {
+                    return { kind: 'unavailable', stage: 'check', repeatedGroups: 2,
+                        reason: { code: 'candidate-check-failed', message: 'The checked split cannot hold the setpoint.' } };
+                }
+                return incoming;
+            });
+            props.target = { ...props.target, copies: 2 };
+            props.currentForm.setpoint.copies = 2;
+            const { user } = Render();
+            await pasteText(copySection());
+            const dialog = await dialogOpen();
+            await user.click(radio(dialog, COPY_SECTION));
+            const panel = within(dialog);
+            await panel.findByText('The copies split did not pass Check. This section will import with all its machines.');
+            // exact at the fallback's 2 copies, past the precision at the 4 of the split Check ruled out
+            await typeInto(user, panel.getByRole('textbox', { name: 'Items per Second' }), '1/75000000000000');
+            await panel.findByText('The copies split did not pass Check. This section will import with all its machines.');
+            await vi.waitFor(() => expect(apply().disabled).toBe(false));
+            expect(panel.queryByText(/supported precision/)).toBeNull();
+            await user.click(apply());
+            const [next] = vi.mocked(props.onApplyPaste).mock.calls[0];
+            expect(next.setpoint).toMatchObject({ items_per_second: { numerator: 1, denominator: 75000000000000 }, copies: 2 });
+            expect(next.machines.map(machine => machine.recipe)).toEqual(['copper-cable', 'copper-cable']);
+        });
+
+        it("checks a paste rate at the Copies of the build Import would make once the split's proof refuses the edited source", async () => {
+            answerWithSplits([2]);
+            props.target = { ...props.target, copies: 0.5 };
+            props.currentForm.setpoint.copies = 0.5;
+            const { user } = Render();
+            await pasteText(copySection());
+            const dialog = await dialogOpen();
+            await user.click(radio(dialog, COPY_SECTION));
+            const panel = within(dialog);
+            // the section imports as 1 group × 1 copy: twice the paste's 0.5
+            await vi.waitFor(() => expect(radio(dialog, /^1 group × 1 cop/).checked).toBe(true));
+            // within the precision at the split's 1 copy, past it at the paste's 0.5, where the proof reads the source
+            await typeInto(user, panel.getByRole('textbox', { name: 'Items per Second' }), '6000000000000000/6000000000000001');
+            await panel.findByText(/^The copies split did not pass Check\./);
+            await act(async () => { await new Promise(resolve => setTimeout(resolve, 200)); });
+            // Import would make the whole section at 0.5 copies: it stays off, and says why, of that build
+            expect(apply().disabled).toBe(true);
+            expect(document.getElementById('paste-import-line')?.textContent).toBe('This rate exceeds the supported precision. Change the rate or Copies.');
+            // the field reads the rate; it checks no Copies of a build
+            expect(within(panel.getByRole('group', { name: 'Setpoint' })).queryByText(/supported precision/)).toBeNull();
+            tryApply();
+            expect(props.onApplyPaste).not.toHaveBeenCalled();
+            // an exact rate: the split passes Check again and imports its own Copies
+            await typeInto(user, panel.getByRole('textbox', { name: 'Items per Second' }), '2');
+            await vi.waitFor(() => expect(radio(dialog, /^1 group × 1 cop/).checked).toBe(true));
+            await vi.waitFor(() => expect(apply().disabled).toBe(false));
+            await user.click(apply());
+            const [next] = vi.mocked(props.onApplyPaste).mock.calls[0];
+            expect(next.setpoint).toMatchObject({ items_per_second: 2, copies: 1 });
+        });
+
         it('defaults an exact copy section to the checked split and imports its Copies count', async () => {
             answerWithSplits([2]);
             const check = validate.getMockImplementation()!;
