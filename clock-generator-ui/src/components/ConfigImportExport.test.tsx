@@ -1501,6 +1501,30 @@ describe('a pasted blueprint', () => {
         expect(parseConfigFromJson(JSON.stringify(config)).setpoint.items_per_second).toEqual({ numerator: 16, denominator: 7 });
     });
 
+    it("takes partial copies such as 0.5 and 2.25 in the paste dialog, explains a bad count and keeps it, and imports the count", async () => {
+        await answerWithRealWorker();
+        seedProfiles('lava-melting', [{ id: 'lava-melting', name: lava.research.profile, template: null, bonuses: lava.research.bonuses }]);
+        const user = userEvent.setup();
+        render(<GameNamesContext.Provider value={data.names!}><ConfigImportExport {...props} /></GameNamesContext.Provider>);
+        await pasteText(encodeBlueprintFileBrowser({ blueprint: lava.blueprint } as never));
+        const dialog = await dialogOpen();
+        const row = () => within(within(dialog).getByRole('group', { name: 'Setpoint' }));
+        const copies = () => row().getByRole<HTMLInputElement>('textbox', { name: /^Copies/ });
+        await typeInto(user, copies(), '0.5');
+        await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toMatchObject({ copies: 0.5 }));
+        expect(row().queryByText(/^Use a whole number or a short decimal|^Set Copies/)).toBeNull();
+        await typeInto(user, copies(), '0.333');
+        expect(row().getByText('Use a whole number or a short decimal for Copies, such as 0.5 or 2.25.')).toBeDefined();
+        expect(copies().value).toBe('0.333');
+        await typeInto(user, copies(), '2.25');
+        await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toMatchObject({ copies: 2.25 }));
+        await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        await user.click(apply());
+        const config = formDataToConfig(vi.mocked(props.onApplyPaste).mock.calls[0]![0]);
+        expect(config.setpoint.copies).toBe(2.25);
+        expect(parseConfigFromJson(JSON.stringify(config)).setpoint.copies).toBe(2.25);
+    });
+
     function requesterBlueprint(quality?: string) {
         return encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities: [
             { entity_number: 1, name: 'requester-chest', position: { x: 0.5, y: -0.5 },
