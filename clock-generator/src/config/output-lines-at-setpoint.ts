@@ -26,11 +26,12 @@ export function refusedOutputLines(section: OutputLines, reason: string, cause: 
  */
 export function outputLinesAtSetpoint(section: OutputLines, walkedItem: ItemRef | null, setpoint: { item: ItemRef | null; copies: number }): OutputLines | null {
     if (!("lines" in section)) return section;
-    const refusal = !sameItem(walkedItem, setpoint.item)
+    const itemMismatch = !sameItem(walkedItem, setpoint.item);
+    const refusal = itemMismatch
         ? `the output lines carry ${walkedItem === null ? "no item" : itemLabel(walkedItem)}, and the setpoint item is ${setpoint.item === null ? "not set" : itemLabel(setpoint.item)}`
         : section.copies !== setpoint.copies
             ? `the output lines hold ${section.copies} ${section.copies === 1 ? "copy" : "copies"} as the blueprint does, and the setpoint asks for ${setpoint.copies}; the lines are not repeated by copies`
             : null;
     return refusal === null ? section : refusedOutputLines(section, `The output lines are not applied: ${refusal}.`,
-        item !== setpoint.item ? "item-mismatch" : "copies-mismatch");
+        itemMismatch ? "item-mismatch" : "copies-mismatch");
 }

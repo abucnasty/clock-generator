@@ -1624,7 +1624,7 @@ describe('the item in a format-2 setpoint', () => {
     });
 
     it('restores a saved fluid counted as destroyed with an empty Item field, as switching Counts does', async () => {
-        const destroyed = { ...jellynut('jelly'), setpoint: { item: fixtureItem('molten-iron'), items_per_second: 1, copies: 1, counts: 'destroyed' } };
+        const destroyed = { format: 2, ...jellynut('jelly'), setpoint: { item: fixtureItem('molten-iron'), items_per_second: 1, copies: 1, counts: 'destroyed' } };
         const saved = await ask({ kind: 'saved-config', config: destroyed });
         expect(saved.problem).toBeNull();
         expect((saved.form as Config).setpoint).toMatchObject({ item: null, counts: 'destroyed' });
