@@ -220,7 +220,7 @@ interface BlueprintSetpointRowProps {
     onToggle: () => void;
     /** The ids of the lines under the row that say where the setpoint comes from */
     describedBy?: string;
-    /** The copies of the setpoint an edit is written to: the whole paste's, also while a split is shown */
+    /** The Copies an edit of the setpoint imports with: the whole paste's, also while a chosen split is shown, or a copy section's split */
     writesCopies?: number;
     /** Which field holds an entry it does not pass on (a bad rate or count), so that Import says so; null when none */
     onDraftProblem?: (field: 'rate' | 'copies' | null) => void;
@@ -231,8 +231,8 @@ interface BlueprintSetpointRowProps {
  * The setpoint's rate in the paste dialog: the Setpoint panel's field (2, 2.5 or 16/7, the fraction kept exactly). What is
  * typed stays here until it is committed, so the paste is read again once per rate, not for each key.
  *
- * One rule: a draft is checked and committed only against the setpoint it is written to, the whole paste's (`writesCopies`),
- * whatever split is shown; and while a refused draft differs from the rate committed, Import stays off.
+ * One rule: a draft is checked and committed only against the Copies it will import with (`writesCopies`): the whole
+ * paste's, or a copy section's default split, whatever split is shown; and while a refused draft differs from the rate committed, Import stays off.
  */
 function PasteRateField({ setpoint, writesCopies, fluid, onSetpointChange, onBad }: { setpoint: TargetValues; writesCopies: number; fluid: boolean; onSetpointChange: (setpoint: TargetValues) => void; onBad: (bad: boolean) => void }) {
     const id = useId();

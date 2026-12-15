@@ -1,4 +1,4 @@
-import { canonicalRate, configFormatProblem, modeledFluidProducts, rateText, withConfigFormat } from 'clock-generator/light';
+import { canonicalRate, configFormatProblem, modeledFluidProducts, multipliedCopies, rateText, withConfigFormat } from 'clock-generator/light';
 import { FLUIDS } from '../utils/fluids';
 import { refOfKey } from '../utils/itemBridge';
 import { Check, Download, Upload, ContentPaste, MoreVert, RestartAlt, Science, MenuBook, Link, DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined, Tune } from '@mui/icons-material';
@@ -379,6 +379,10 @@ export function ConfigImportExport({
         && choice.plan.sourceConfigKey === sourceKey && (manualPlan ? choice.plan === manualPlan.plan
             : defaultCopyPlan && choice.split === sectionCopies)) : undefined;
     const selectedPlan = chosenSplit?.kind === 'available' ? chosenSplit.plan : null;
+    // the Copies an edit of the setpoint imports with: a copy section's default split keeps its split after an edit, at the
+    // section's copies times the split; any other edit goes to the whole paste, at its own copies
+    const wholeCopies = pastedBlueprint?.setpoint.copies ?? 1;
+    const editedCopies = defaultCopyPlan ? multipliedCopies(wholeCopies, sectionCopies!) ?? wholeCopies : wholeCopies;
     const copyFallbackReason = simplificationConfig ? 'The copies split did not pass Check.'
         : pendingImport?.fill ? 'Select the Setpoint box to check the copies split.' : 'Set a setpoint to check the copies split.';
     // a unit plan lists its kept machines, numbered as imported: each keeps a pasted machine, whose row in the paste it reads
@@ -1318,7 +1322,7 @@ export function ConfigImportExport({
                                     }} itemNames={pasteSetpointItems} fluid={fluidSelected}
                                         checked={selectedSelections.target} locked={candidate !== undefined || productMode}
                                         copiesLocked={sectionCopies !== undefined && candidate !== undefined} fixedItem={productMode} onToggle={toggleBlueprintTarget}
-                                        onDraftProblem={setSetpointDraft} writesCopies={pendingImport.blueprint.setpoint.copies}
+                                        onDraftProblem={setSetpointDraft} writesCopies={editedCopies}
                                         describedBy={pendingImport.fill ? (!candidate && maximumTargetNote(pendingImport.fill.source) ? `${TARGET_CAPTION_ID} ${TARGET_MAXIMUM_ID}` : TARGET_CAPTION_ID) : undefined} />
                                     : pendingImport.fill && <FormControlLabel
                                         control={
