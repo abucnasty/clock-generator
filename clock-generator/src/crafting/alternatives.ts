@@ -22,6 +22,7 @@ import { warnSideLoadedDrops } from "../config/side-loaded-drop";
 import { warnMachinePrototypes } from "../config/machine-prototype";
 import { Entity, EntityId } from "../entities";
 import { FactorioBlueprint } from "../blueprints/blueprint";
+import { decodeBlueprintFileBrowser } from "../blueprints/serde-browser";
 import { withNetwork, type InserterCounters } from "./inserter-counters";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { decimalOf } from "../entities/traits/ratio";
@@ -2420,21 +2421,18 @@ export function tightenSelectedInputOf(alternative: ClockAlternative, output_swi
         disturbance_trial: assessment.disturbance_trial, shared_lane_losses: assessment.shared_lane_losses,
         beside_sources: alternative.beside_sources,
         ...(output_swing_wait === undefined ? {} : { output_swing_wait }),
-        exported_combinators: (result.modulo_blueprint ?? result.blueprint)?.entities.length,
         wired_inserters: result.schedule.inserter_combinators.flatMap(decider => decider.inserter_ids) };
 }
 
 /**
  * A tightened clock is taken only when it is no worse than the clock it was tightened from on any count, and keeps that clock's
  * window deciders: inserters that shared one still share one, with no more deciders and no more signals a minute from them.
- * The first exported blueprint also keeps its total combinator count, including modulo arithmetic.
+ * When the clock uses a Slice 3 edit, its first exported blueprint also fits the untightened clock's combinator count.
  * `counted_before` are the counters of the clock it was tightened from, on the same kind of run as the clock's own.
  */
 export function acceptsTightenedClock(selected: TightenSelectedInput, clock: ClockAlternative, needs_sampled_starts: boolean,
-    counted_before: InserterCounters | undefined): boolean {
+    counted_before: InserterCounters | undefined, export_baseline?: { combinators: number | undefined }): boolean {
     const { assessment } = clock;
-    const { blueprint, modulo_blueprint } = clock.result;
-    const combinators = (modulo_blueprint ?? blueprint)?.entities.length;
     const loss = assessment.disturbance_trial;
     const baseline = selected.disturbance_trial;
     const copies = loss?.on_copies;
@@ -2451,9 +2449,12 @@ export function acceptsTightenedClock(selected: TightenSelectedInput, clock: Clo
         && (copies?.not_tried === undefined || copies.not_tried === baseline_copies?.not_tried)
         && recoversAsBefore(baseline_copies?.recovered_after_window_cycles, copies?.recovered_after_window_cycles)
         && (assessment.shared_lane_losses?.length ?? 0) <= (selected.shared_lane_losses?.length ?? 0)
-        && (selected.exported_combinators === undefined ? modulo_blueprint === undefined
-            : combinators !== undefined && combinators <= selected.exported_combinators)
-        && keepsDecidersOf(selected, clock, counted_before);
+        && keepsDecidersOf(selected, clock, counted_before)
+        && (export_baseline === undefined || keepsExportCount(clock.result, export_baseline.combinators));
+}
+
+function keepsExportCount({ blueprint, modulo_blueprint }: BlueprintGenerationResult, limit: number | undefined): boolean {
+    return limit === undefined ? modulo_blueprint === undefined : (modulo_blueprint ?? blueprint).entities.length <= limit;
 }
 
 function keepsDecidersOf(selected: TightenSelectedInput, clock: ClockAlternative, counted_before: InserterCounters | undefined): boolean {
@@ -2469,21 +2470,31 @@ function keepsDecidersOf(selected: TightenSelectedInput, clock: ClockAlternative
     return inserterSignalsOf(after, counted_after) <= signals + 1e-9 * Math.max(1, signals);
 }
 
-function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, options: GenerateClockOptions): ClockAlternativeRun | null {
+function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, options: GenerateClockOptions,
+    export_count?: number): ClockAlternativeRun | null {
     return timedMaker(TIGHTEN_SELECTED_MAKER, () => {
         const logger = options.logger ?? defaultLogger;
         const needs_sampled_starts = hasStockTheClockDoesNotSet(createEntityRegistryFromConfig(config));
         const takt_step = taktStepOf(selected.clock_windows);
+        const export_baseline = { combinators: export_count };
+        let baseline_blueprint = selected.baseline_blueprint;
         try {
             // each pass is held to the clock it started from, so the second is no worse than the first on any count
-            return tightenInPasses({ config, selected, options, logger }, (result, from, counted_before) => {
+            const legacy_export = export_count === undefined && baseline_blueprint === undefined ? export_baseline : undefined;
+            return tightenInPasses({ config, selected, options, logger, legacy_export }, (result, from, counted_before, uses_slice_three) => {
                 const run = runAlternativeOf({
                     id: selected.maker, label: selected.label, description: selected.description,
                     strategy: selected.strategy.id ?? "coordinated_sources", beside_sources: selected.beside_sources,
                     tightened_listing: selected, run: () => result,
                 }, config, logger, options.on_progress_detail, undefined, undefined, undefined, false);
                 const clock = run?.alternatives[0];
-                if (clock === undefined || !acceptsTightenedClock(from, clock, needs_sampled_starts, counted_before)) return null;
+                if (uses_slice_three && baseline_blueprint !== undefined) {
+                    const { blueprint, blueprint_book } = decodeBlueprintFileBrowser(baseline_blueprint);
+                    export_baseline.combinators = (blueprint_book?.blueprints[0]?.blueprint ?? blueprint)?.entities.length;
+                    baseline_blueprint = undefined;
+                }
+                if (clock === undefined || !acceptsTightenedClock(from, clock, needs_sampled_starts, counted_before,
+                    uses_slice_three ? export_baseline : undefined)) return null;
                 if (takt_step !== undefined) noteTaktStep(clock.result.clock_windows, takt_step);
                 return run;
             }, run => tightenSelectedInputOf(run.alternatives[0], selected.output_swing_wait));
@@ -2850,7 +2861,9 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
         const selected = combined.alternatives[combined.selected_index];
         const task = selected === undefined ? null : tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(selected, pass?.wait) });
         if (task !== null) {
-            const tightened = tightenSelectedOnBuild(config, task.input, { ...options, on_progress_detail: undefined });
+            const original = selected.result;
+            const count = (original.modulo_blueprint ?? original.blueprint).entities.length;
+            const tightened = tightenSelectedOnBuild(config, task.input, { ...options, on_progress_detail: undefined }, count);
             if (tightened !== null) {
                 const replaced = replaceAlternativeInRuns(runs, tightened, selected);
                 if (replaced !== runs) reportClockArrival(tightened, on_arrival);

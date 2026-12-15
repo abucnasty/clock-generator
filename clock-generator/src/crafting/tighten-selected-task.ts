@@ -18,8 +18,8 @@ export interface TightenSelectedInput extends Pick<ClockAlternative, "id" | "mak
     as_built_holds: boolean;
     beside_sources?: StrategyRef;
     wired_inserters: number[];
-    /** Combinators in the blueprint offered first, including its shared modulo combinators. */
-    exported_combinators?: number;
+    /** The listed clock's export, sent back with the worker task for the combinator check. */
+    baseline_blueprint?: string;
 }
 
 /** Protocols with their own clock controls keep the windows their maker checked. */
@@ -33,9 +33,12 @@ export function canTightenSelected({ result, assessment, rounded }: Pick<ClockAl
 }
 
 /** The worker view carries this only for clocks that can be tightened. */
-export function tightenSelectedTaskOf(clock: { tightenInput?: TightenSelectedInput } | undefined) {
+export function tightenSelectedTaskOf(clock: { tightenInput?: TightenSelectedInput; blueprintString?: string } | undefined) {
     const input = clock?.tightenInput;
-    return input === undefined || !input.as_built_holds || !(input.wake_ups > 0) || !Number.isInteger(input.period) ? null : { id: TIGHTEN_SELECTED_MAKER, label: LABEL, only_when_needed: false as const, input };
+    if (input === undefined || !input.as_built_holds || !(input.wake_ups > 0) || !Number.isInteger(input.period)) return null;
+    const blueprint = clock?.blueprintString;
+    return { id: TIGHTEN_SELECTED_MAKER, label: LABEL, only_when_needed: false as const,
+        input: blueprint === undefined ? input : { ...input, baseline_blueprint: blueprint } };
 }
 
 /** Replace the listed winner in its original run, including when it was listed by a child run. */

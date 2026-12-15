@@ -40,7 +40,7 @@ import { Chest } from "../../entities/chest/chest";
 import { TargetProductionRate } from "../target-production-rate";
 import { InserterHandContents } from "../../state";
 import Fraction, { fraction } from "../../data-types/fraction";
-import { ClockSchedule, createSignalPerInserterBlueprint, mergedClockTicks, namesWindowInserters, SignalPerInserterBlueprint, SubtickClock } from "../blueprint";
+import { ClockSchedule, createSignalPerInserterBlueprint, mergedClockTicks, namesWindowInserters, SignalPerInserterBlueprint, splitClockWindows, SubtickClock } from "../blueprint";
 import { FactorioBlueprint } from "../../blueprints/blueprint";
 import { EntityTransferCountMap, SerializableTransferPlan } from "../sequence/cycle/swing-counts";
 import { returnedTargetRefusal, TargetItem, targetInsertersOf, targetMachinesOf } from "../sequence/cycle/target-ends";
@@ -1329,6 +1329,11 @@ interface ClockExportExtras {
     left_open?: ReadonlyMap<string, AlwaysOnReason>;
     /** A maker's check on the final counter windows and own clocks, before creating the blueprint. */
     validate_windows?: (windows: Map<string, OpenRange[]>, inserter_clocks: ReadonlyMap<string, InserterClock>) => void;
+    /** Older tightening tasks send windows without a blueprint. Count their export using the confirmed wiring and fuel clocks. */
+    count_baseline?: {
+        windows: () => Map<string, OpenRange[]>;
+        receive: (count: () => number) => void;
+    };
 }
 
 export function clockWindowsForExport(plan: UnclockedRun, windows: Map<string, OpenRange[]>,
@@ -1391,39 +1396,41 @@ export function exportClock(
 
     const turns = clock.turns;
     const allow_modulo = options.modulo_blueprint !== false;
-    const blueprintForWindows = (all_windows: Map<string, OpenRange[]>, subtick_clock?: SubtickClock, use_modulo = false): SignalPerInserterBlueprint => {
+    const historyForWindows = (all_windows: Map<string, OpenRange[]>): InventoryTransferHistory => {
         const clocked = withInserterClocks(all_windows, inserter_clocks, duration.ticks);
         // An unwired arm keeps its windows for the router, but cannot share an exported decider.
         const scheduled = new Map(Array.from(clocked).filter(([key]) => {
             const id = entity_ids.get(key)!;
             return EntityId.isDrill(id) || namesWindowInserters(id, output_cycle_plan, inserter_clocks, entity_registry);
         }));
-        return createSignalPerInserterBlueprint(
+        return windowTransferHistory(scheduled, entity_ids, inserter_clocks, item_names);
+    };
+    const blueprintForHistory = (history: InventoryTransferHistory, subtick_clock?: SubtickClock, use_modulo = false): SignalPerInserterBlueprint =>
+        createSignalPerInserterBlueprint(
             target_production_rate.machine_production_rate.item,
             output_cycle_plan,
             duration,
             recipe_lcm,
-            windowTransferHistory(scheduled, entity_ids, inserter_clocks, item_names),
+            history,
             entity_registry,
             subtick_clock,
             use_modulo,
             inserter_clocks,
             turns,
         );
-    };
-    const moduloBlueprintFor = (all_windows: Map<string, OpenRange[]>) => {
+    const moduloBlueprintFor = (history: InventoryTransferHistory) => {
         if (!allow_modulo) {
             return undefined;
         }
-        const exported = blueprintForWindows(all_windows, undefined, true);
+        const exported = blueprintForHistory(history, undefined, true);
         // only worth offering when a window repeats within the window cycle: a fuel clock alone is a modulo of the clock too
         return exported.modulo ? exported : undefined;
     };
-    const subtickClockFor = (all_windows: Map<string, OpenRange[]>) => {
+    const subtickClockFor = (history: InventoryTransferHistory) => {
         if (!subtick_clock) {
             return undefined;
         }
-        const { blueprint, schedule } = blueprintForWindows(all_windows, subtick_clock);
+        const { blueprint, schedule } = blueprintForHistory(history, subtick_clock);
         return { clock: subtick_clock, blueprint, schedule };
     };
 
@@ -1434,20 +1441,41 @@ export function exportClock(
         const cause = "The supply windows could not be exported with the clock.";
         throw new CodedError(cause, reasonOf("takt_witness_unproved", { cause }));
     }
-    const { blueprint, schedule } = compact ?? blueprintForWindows(windows);
-    const modulo = compact === null ? moduloBlueprintFor(windows) : undefined;
+    const history = compact === null ? historyForWindows(windows) : undefined;
+    const { blueprint, schedule } = compact ?? blueprintForHistory(history!);
+    const modulo = history === undefined ? undefined : moduloBlueprintFor(history);
     if (compact === null && schedule.inserter_combinators.length > 1
         && Number.isInteger(duration.ticks) && (duration.exact_ticks?.denominator ?? 1) === 1
         && fuel_plan === undefined && chest_drill_clock.drills.length === 0 && clock.random_margins === undefined) {
         const validate = extras.validate_windows;
         windowExporters.set(blueprint, edited => {
             validate?.(edited, inserter_clocks);
-            const { blueprint, schedule } = blueprintForWindows(edited);
-            const modulo = moduloBlueprintFor(edited);
+            const history = historyForWindows(edited);
+            const { blueprint, schedule } = blueprintForHistory(history);
+            const modulo = moduloBlueprintFor(history);
             return { blueprint, schedule, modulo_blueprint: modulo?.blueprint, modulo_schedule: modulo?.schedule };
         });
     }
     const splitter_route_note = splitterRouteNoteOf(plan.config);
+    const baseline = extras.count_baseline;
+    if (baseline !== undefined && history !== undefined) {
+        baseline.receive(() => {
+            const transfers = historyForWindows(baseline.windows()).getAllTransfers();
+            // The plain export supplies the shared clock, filter, lock and fuel circuitry. The window deciders are counted from the baseline.
+            const plain_count = blueprint.entities.length - history.getAllTransfers().size + transfers.size;
+             if (!allow_modulo) return plain_count;
+            const moduli = new Set(blueprint.entities.flatMap(entity => {
+                const arithmetic = entity.control_behavior?.arithmetic_conditions;
+                return arithmetic?.operation === "%" && arithmetic.second_constant !== undefined ? [arithmetic.second_constant] : [];
+            }));
+            const fixed_moduli = moduli.size;
+            for (const windows of transfers.values()) {
+                const split = splitClockWindows(windows.map(transfer => transfer.tick_range), duration.ticks);
+                if (split !== null) moduli.add(split.modulus);
+            }
+            return plain_count + moduli.size - fixed_moduli;
+        });
+    }
     const histories: Pick<TrialRun, "simulation_duration" | "transfer_history" | "serializable_transfer_history" | "serializable_state_transition_history" | "machine_facts"> =
         extras.histories ?? {
             simulation_duration: duration,
@@ -1464,7 +1492,7 @@ export function exportClock(
         ...(compact === null && {
             modulo_blueprint: modulo?.blueprint,
             modulo_schedule: modulo?.schedule,
-            subtick: subtickClockFor(windows),
+            subtick: subtickClockFor(history!),
         }),
         clock_windows: serializeClockWindows(clock_windows),
         fuel_hand_room_ticks: extras.fuel_hand_room_ticks ?? Object.fromEntries(clock.fuel_hand_room),

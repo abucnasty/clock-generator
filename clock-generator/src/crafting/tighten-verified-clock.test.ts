@@ -319,7 +319,7 @@ describe("stock-guided proposals", () => {
         lifted?: boolean; cycles?: number; drill?: boolean; wrapped?: boolean; sleep_at_close?: boolean;
         window_count?: number; mixed_closes?: boolean; metered?: boolean; ranges?: typeof windows;
         staggered?: boolean; metered_input?: boolean; metered_output?: boolean;
-    } = {}) => {
+    } = {}, slice_three?: WeakSet<{ start: number; end: number }>) => {
         const base = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
         const chest_id = 1;
         const config = opts.drill ? { ...base,
@@ -357,7 +357,7 @@ describe("stock-guided proposals", () => {
             } as unknown as TightenSelectedInput, check: {
                 holds: true, actual_output_items: 16, start_phases_checked: 1, first_judged_tick: span,
                 long_run_cycle_window_cycles: opts.cycles,
-            } });
+            } }, slice_three);
         } finally {
             ledger.mockRestore();
         }
@@ -384,20 +384,29 @@ describe("stock-guided proposals", () => {
     });
 
     it.each(["lifted", "metered", "staggered", "metered_input", "metered_output"] as const)(
-        "keeps the per-window edits of a one-cycle %s group uniform across service intervals", async flag => {
-            const [group] = await proposals({ [flag]: true });
+        "keeps Slice 3 opening delays of a one-cycle %s group uniform across service intervals", async flag => {
+            const slice_three = new WeakSet<{ start: number; end: number }>();
+            const [group] = await proposals({ [flag]: true }, slice_three);
             const fallback = group.fallback?.filter(proposal => proposal.replace !== undefined) ?? [];
-            expect(fallback.map(proposal => proposal.replace)).toEqual([windows]);
-            const candidates = flag === "lifted" ? fallback[0].cands : [...group.cands, ...fallback[0].cands];
-            for (const candidate of candidates) {
+            const ordinary = fallback.filter(proposal => !proposal.after_usual);
+            expect(ordinary.map(proposal => proposal.replace)).toEqual([[windows[0]], [windows[1]]]);
+            expect(ordinary.every(proposal => proposal.cands.flat().every(range => !slice_three.has(range)))).toBe(true);
+            const repeats = fallback.filter(proposal => proposal.after_usual);
+            expect(repeats.map(proposal => proposal.replace)).toEqual([windows]);
+            for (const candidate of repeats[0].cands) {
                 expect(candidate).toHaveLength(2);
                 expect([candidate[1].start - candidate[0].start, candidate[1].end - candidate[0].end]).toEqual([16, 16]);
+                expect(candidate.every(range => slice_three.has(range))).toBe(true);
             }
         });
 
-    it("skips per-window edits where a staggered group lacks its recorded repeat", async () => {
-        const groups = await proposals({ staggered: true, ranges: [{ start: 1, end: 13 }, { start: 17, end: 28 }] });
-        expect(groups.find(group => group.ids.includes(ids[0]))?.fallback?.some(it => it.replace !== undefined) ?? false).toBe(false);
+    it("keeps ordinary cuts and skips Slice 3 delays where a staggered group lacks its recorded repeat", async () => {
+        const slice_three = new WeakSet<{ start: number; end: number }>();
+        const ranges = [{ start: 1, end: 13 }, { start: 17, end: 28 }];
+        const [group] = await proposals({ staggered: true, ranges }, slice_three);
+        const fallback = group.fallback?.filter(proposal => proposal.replace !== undefined) ?? [];
+        expect(fallback.map(it => it.replace)).toEqual(ranges.map(window => [window]));
+        expect(fallback.every(proposal => proposal.cands.flat().every(range => !slice_three.has(range)))).toBe(true);
     });
 
     it.each([24, 25])("limits per-window fallback for a group with %s windows", async window_count => {
@@ -526,7 +535,8 @@ describe("late openings and carry backoff", () => {
         }
         return series;
     };
-    const propose = async (id: string, span: number, ranges: Ranges, hands: (held: number[], open: number, off: number) => void) => {
+    const propose = async (id: string, span: number, ranges: Ranges, hands: (held: number[], open: number, off: number) => void,
+        slice_three?: WeakSet<Ranges[number]>) => {
         // inserter 6 of the accumulator build takes from a machine into a machine, inserter 1 puts onto a belt
         const config = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
         const stock = { ticks: span * 3, machines: [], inserters: [stockOf(id, span, ranges, hands)] };
@@ -540,7 +550,7 @@ describe("late openings and carry backoff", () => {
                 period: span, clock_windows: { [id]: ranges }, fuel_hand_room_ticks: {},
             } as unknown as TightenSelectedInput, check: {
                 holds: true, actual_output_items: 16, start_phases_checked: 1, first_judged_tick: span,
-            } });
+            } }, slice_three);
         } finally {
             ledger.mockRestore();
         }
@@ -550,11 +560,13 @@ describe("late openings and carry backoff", () => {
     const early_hand = (held: number[], open: number) => held.fill(1, open + 6, open + 8);
 
     it("proposes late openings, shortest first, for a one-window group from a machine into a machine", async () => {
-        const [group] = await propose("inserter:6", 16, one_window, early_hand);
+        const slice_three = new WeakSet<Ranges[number]>();
+        const [group] = await propose("inserter:6", 16, one_window, early_hand, slice_three);
         expect(group.late_open_cands).toEqual([
             [{ start: 13, end: 13 }], [{ start: 7, end: 7 }], [{ start: 12, end: 13 }], [{ start: 11, end: 13 }],
             [{ start: 10, end: 13 }], [{ start: 8, end: 13 }], [{ start: 7, end: 13 }],
         ]);
+        expect(group.late_open_cands?.flat().filter(range => slice_three.has(range)).map(range => range.start)).toEqual([13, 12, 11, 10, 8]);
     });
 
     it("proposes no late openings for an inserter that puts onto a belt or for a group of more windows", async () => {
@@ -630,9 +642,13 @@ describe("late openings and carry backoff", () => {
     };
 
     it("backs a long carried closing cut off in steps of 64, 48, 32 and 16 ticks", async () => {
-        const [{ cands }] = await propose("inserter:6", 200, carry_windows, carried);
+        const slice_three = new WeakSet<Ranges[number]>();
+        const [{ cands }] = await propose("inserter:6", 200, carry_windows, carried, slice_three);
         for (const step of [64, 48, 32, 16]) {
-            expect(cands).toContainEqual(carry_windows.map(({ start, end }) => ({ start, end: end - step })));
+            const cut = carry_windows.map(({ start, end }) => ({ start, end: end - step }));
+            const candidate = cands.find(ranges => JSON.stringify(ranges) === JSON.stringify(cut));
+            expect(candidate).toEqual(cut);
+            expect(candidate!.every(range => slice_three.has(range))).toBe(true);
         }
     });
 
@@ -1134,7 +1150,7 @@ describe("decider grouping", () => {
         expect(accepts([[a, b, c]], { [id(a)]: 100, [id(b)]: 100, [id(c)]: 100 })).toBe(true);
     });
 
-    it("rejects an extra modulo combinator with the same planned deciders and switch-ons", () => {
+    it("rejects an extra modulo combinator from Slice 3 while allowing base-only edits", () => {
         const before = { [id(a)]: [{ start: 8, end: 13 }, { start: 26, end: 29 }] };
         const edited = { [id(a)]: [{ start: 10, end: 13 }, { start: 26, end: 29 }] };
         const repeating = { [id(c)]: [2, 10, 18, 26].map(tick => ({ start: tick, end: tick })) };
@@ -1163,7 +1179,9 @@ describe("decider grouping", () => {
         expect(tightened.result.modulo_blueprint?.entities).toHaveLength(7);
         const selected = tightenSelectedInputOf(original)!;
         expect(acceptsTightenedClock(selected, original, false, counters)).toBe(true);
-        expect(acceptsTightenedClock(selected, tightened, false, counters)).toBe(false);
+        expect(acceptsTightenedClock(selected, tightened, false, counters)).toBe(true);
+        expect(acceptsTightenedClock(selected, tightened, false, counters,
+            { combinators: original.result.modulo_blueprint!.entities.length })).toBe(false);
     });
 
     it.each([
