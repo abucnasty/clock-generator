@@ -369,7 +369,7 @@ function skeletonsOf(view: BuildView, takes: ReadonlyMap<string, ItemMap<Fractio
         .map(edge => edge.entity);
     const per_belt = new Map<string, ItemMap<Fraction>>();
     for (const node of facts.nodes) {
-        if (node.kind !== "lane" || node.lane.item === null || node.lane.item === null || !(node.lane.export_per_second !== null && node.lane.export_per_second > 0)) continue;
+        if (node.kind !== "lane" || node.lane.item === null || !(node.lane.export_per_second !== null && node.lane.export_per_second > 0)) continue;
         const items = per_belt.get(node.entity) ?? new ItemMap<Fraction>();
         items.set(node.lane.item, (items.get(node.lane.item) ?? ZERO).add(fraction(node.lane.export_per_second)));
         per_belt.set(node.entity, items);

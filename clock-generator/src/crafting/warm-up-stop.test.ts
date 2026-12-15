@@ -59,8 +59,8 @@ function fromItsStart(stock: StockRecording | undefined): StockRecording | undef
 
 function stockByItem(stock: StockRecording | undefined): StockRecording | undefined {
     return stock && { ...stock, machines: stock.machines.map(machine => ({ ...machine,
-        inputs: machine.inputs.toSorted((a, b) => compareItems(a.item, b.item)),
-        outputs: machine.outputs.toSorted((a, b) => compareItems(a.item, b.item)),
+        inputs: [...machine.inputs].sort((a, b) => compareItems(a.item, b.item)),
+        outputs: [...machine.outputs].sort((a, b) => compareItems(a.item, b.item)),
     })) };
 }
 

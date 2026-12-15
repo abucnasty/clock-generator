@@ -5,6 +5,7 @@ import { wholeBounds } from "../common/subtick-window-cycle";
 import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigSchema, type Config } from "../config/schema";
+import { itemRef } from "../data/item-ref";
 import { Duration, OpenRange } from "../data-types";
 import Fraction, { fraction } from "../data-types/fraction";
 import { Entity, EntityId, type EntityRegistry } from "../entities";
@@ -38,7 +39,7 @@ beforeAll(async () => {
 });
 
 function transfers(windows: readonly Window[], item_name: string) {
-    return windows.map(([start, end]) => ({ item_name, amount: 1, tick_range: OpenRange.from(start, end) }));
+    return windows.map(([start, end]) => ({ item_name: itemRef(item_name), amount: 1, tick_range: OpenRange.from(start, end) }));
 }
 
 function exportHistory(

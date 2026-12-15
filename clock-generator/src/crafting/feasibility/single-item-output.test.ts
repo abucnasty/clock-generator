@@ -1,5 +1,7 @@
+import { itemRef } from "../../data/item-ref";
 import { describe, expect, it } from "vitest";
 import { ConfigPaths } from "../../config/config-paths";
+import { itemRef } from "../../data/item-ref";
 import { describeFeasibilityIssue } from "../../config/errors";
 import { loadConfigFromFile } from "../../config/loader";
 import { Config } from "../../config/schema";

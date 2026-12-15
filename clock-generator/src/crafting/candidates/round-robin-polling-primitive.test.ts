@@ -138,7 +138,7 @@ describe("pure primitive grouped construction", () => {
     it("keeps both mixed items on one arm and budgets their combined occupancy with the actual stacked-belt slack", () => {
         const artifact = constructPrimitiveRoundRobinPolling(config);
         const mixed = artifact.transfer_plan.entities.find(entity => entity.entity_number === 11)!;
-        expect(mixed.item_transfers.toSorted((a, b) => compareItems(a.item_name, b.item_name)).map(item => [item.item_name, item.numerator, item.denominator])).toEqual([
+        expect([...mixed.item_transfers].sort((a, b) => compareItems(a.item_name, b.item_name)).map(item => [item.item_name, item.numerator, item.denominator])).toEqual([
             [itemRef("holmium-plate"), 64, 121], [itemRef("superconductor"), 64, 121],
         ]);
         for (const attempt of artifact.attempts) if (attempt.result.kind === "constructed") {

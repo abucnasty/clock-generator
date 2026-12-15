@@ -256,7 +256,7 @@ export function carriedItemsOf(config: Config, view: InserterEndView = endsOf(co
 const roles_by_fields = new Map<string, LaneRolesOfBuild>();
 function laneRolesOfConfig(config: Config): LaneRolesOfBuild {
     const key = JSON.stringify([
-        config.belts.map(belt => [belt.id, (belt.lanes as readonly { ingredient: ItemRef | null }[]).map(lane => lane.ingredient)]),
+        config.belts.map(belt => [belt.id, belt.lanes.map(lane => lane.ingredient)]),
         config.machines, config.chests ?? null, config.drills ?? null,
         config.inserters.map(inserter => [inserter.source.type, inserter.source.id, inserter.sink.type, inserter.sink.id, inserter.filters ?? null, inserter.filter_mode ?? null]),
     ]);

@@ -300,7 +300,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
         const machineFed = (prototype: string, quality: string, items: [string, string] = ["iron-plate", "copper-plate"], fields: object = {}): Config => ConfigSchema.parse({
             setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
-            belts: [{ id: 1, type: "turbo-transport-belt", lanes: items.map(ingredient => ({ ingredient, stack_size: 4, lane_end: { kind: "infinite" } })) }],
+            belts: [{ id: 1, type: "turbo-transport-belt", lanes: items.map(name => ({ ingredient: itemRef(name), stack_size: 4, lane_end: { kind: "infinite" } })) }],
             inserters: [
                 { id: 1, source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" }, sink: { type: "machine", id: 1 }, prototype, quality, ...fields },
                 { id: 9, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 9 } },

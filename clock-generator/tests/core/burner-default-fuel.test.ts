@@ -23,7 +23,7 @@ const chestFed = (stock: readonly string[], fuel?: string): Config => ConfigSche
     machines: [{ id: 1, recipe: "iron-plate", crafting_speed: 1, productivity: 0, prototype: "stone-furnace", ...(fuel && { fuel: itemRef(fuel) }) }],
     belts: [],
     chests: [
-        { type: "infinity-chest", id: 1, item_filter: stock.map(name => ({ item_name: itemRef(name), request_count: item_name === "iron-ore" ? 100 : 50 })) },
+        { type: "infinity-chest", id: 1, item_filter: stock.map(name => ({ item_name: itemRef(name), request_count: name === "iron-ore" ? 100 : 50 })) },
         { type: "infinity-chest", id: 2, item_filter: [], remove_unfiltered_items: true },
     ],
     inserters: [

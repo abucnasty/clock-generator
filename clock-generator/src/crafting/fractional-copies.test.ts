@@ -1,3 +1,4 @@
+import { itemRef } from "../data/item-ref";
 import { beforeAll, describe, expect, it } from "vitest";
 import { TargetProductionRateConfigSchema, type Config } from "../config/schema";
 import { FactorioDataService } from "../data";
@@ -61,7 +62,7 @@ describe("the rate of one copy", () => {
 
 describe("the copies validator with a fractional number of copies", () => {
     const gear = (id: number) => ({ id, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1 });
-    const lane = (ingredient: string) => ({ type: "transport-belt", lanes: [{ ingredient, stack_size: 1 }, { ingredient, stack_size: 1 }] });
+    const lane = (name: string) => ({ type: "transport-belt", lanes: [{ ingredient: itemRef(name), stack_size: 1 }, { ingredient: itemRef(name), stack_size: 1 }] });
     /** Two identical machines, each fed from belt 1 and dropping on belt 2 */
     const twoUnits = (copies: number): Config => ({
         setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies },
