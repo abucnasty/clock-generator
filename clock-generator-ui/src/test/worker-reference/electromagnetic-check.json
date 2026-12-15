@@ -7,7 +7,10 @@
         "entity_number": 2,
         "item_transfers": [
           {
-            "item_name": "electromagnetic-science-pack",
+            "item_name": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "numerator": 5,
             "denominator": 2
           }
@@ -20,7 +23,10 @@
         "entity_number": 3,
         "item_transfers": [
           {
-            "item_name": "electromagnetic-science-pack",
+            "item_name": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "numerator": 5,
             "denominator": 2
           }
@@ -33,12 +39,18 @@
         "entity_number": 1,
         "item_transfers": [
           {
-            "item_name": "supercapacitor",
+            "item_name": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "numerator": 20,
             "denominator": 11
           },
           {
-            "item_name": "accumulator",
+            "item_name": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "numerator": 20,
             "denominator": 11
           }
