@@ -3,7 +3,7 @@
   "job": "config-AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER",
   "group": "config",
   "name": "AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER",
-  "config_sha256": "c487107904098144e6a43dc60d27c024f1a7e7335b007ea4fd6a0bd18f6138b1",
+  "config_sha256": "4a07b61ae8b9cc27306d0e9d518831d11a0a1ed5c497d28cbf3c510b9565b6e3",
   "job_results_sha256": "8596daf0314de3a968ae98724d8b2345f73a4e3cc12535b9f291defa8219e0c3",
   "selected": "takt_batches_observed",
   "selected_windows": {
@@ -13,9 +13,9 @@
     "inserter:3": "27-35,72-80"
   },
   "alternatives": [
-    {"id": "takt_batches_observed", "verdict": "stable", "holds": true, "rate": 120, "supply": "backed_up", "window_cycle_ticks": 144, "wake_ups": 0, "descriptions_cut": 0, "clock_sha256": "782c742702cdf841d67621527b01eeeeed5e5d0739db98afa50c6b5bc9fe058e", "windows_sha256": "b6858c59eb219f8980804b23d8d69463d24c176942e7c1af80984a3d74bfb86b", "results_sha256": "380a63b22bff0effe230e3ddf7981cfe670098b71e4fc7a20c726719e596623d"},
-    {"id": "takt_batches_observed_swings_3", "verdict": "unstable", "holds": false, "rate": 80, "supply": "backed_up", "window_cycle_ticks": 432, "wake_ups": null, "descriptions_cut": 0, "clock_sha256": "df167521854321a5311113b44ffb56a4e7cc7bdc8a43efbde991f74f1722f8d0", "windows_sha256": "e39cbe9341527ef15129bedfc134cbd4f0a181bc0a41e4aa6173777b581e6540", "results_sha256": "995bfd3724fb169c51afbc15c3792f39342dfd01b6139f621d84a6d9090d12c4"},
-    {"id": "takt_batches_observed_swings_4", "verdict": "unstable", "holds": false, "rate": 60, "supply": "backed_up", "window_cycle_ticks": 288, "wake_ups": null, "descriptions_cut": 0, "clock_sha256": "1386f093a0698185fa3c15af7bff570fef3547a19d635cf9400890974a536534", "windows_sha256": "82fcf00a4379d762fdec2dac4af8ae39cee707396b1d47a878a4ea27e828fbfe", "results_sha256": "955d63c03981e7574e51229d41fafad83060fc5ab8cf916201c877bd6467fc87"},
-    {"id": "takt_batches_observed_swings_1", "verdict": "stable", "holds": true, "rate": 120, "supply": "backed_up", "window_cycle_ticks": 144, "wake_ups": 100, "descriptions_cut": 0, "clock_sha256": "697db893e1f1bcc87680b172d57315d36e82a4734f18a4989c25d749bc95c27a", "windows_sha256": "dad08889b3a65bcf599dcd156c153b4e26074232d81915740220f48a36e30558", "results_sha256": "81eb21b6f4434390778d7c0c12c17d4dd51cbab4ad461cdbf342b3ea5c2b7083"}
+    {"id": "takt_batches_observed", "verdict": "stable", "holds": true, "rate": 120, "supply": "backed_up", "window_cycle_ticks": 144, "wake_ups": 0, "descriptions_cut": 0, "clock_sha256": "782c742702cdf841d67621527b01eeeeed5e5d0739db98afa50c6b5bc9fe058e", "windows_sha256": "b6858c59eb219f8980804b23d8d69463d24c176942e7c1af80984a3d74bfb86b", "results_sha256": "2bf069796da390ef5730515aa592ddd2f65fa0063961add32b12e3fae52ae1fc"},
+    {"id": "takt_batches_observed_swings_3", "verdict": "unstable", "holds": false, "rate": 80, "supply": "backed_up", "window_cycle_ticks": 432, "wake_ups": null, "descriptions_cut": 0, "clock_sha256": "df167521854321a5311113b44ffb56a4e7cc7bdc8a43efbde991f74f1722f8d0", "windows_sha256": "e39cbe9341527ef15129bedfc134cbd4f0a181bc0a41e4aa6173777b581e6540", "results_sha256": "cc4f6838a1d172ec9acdb4f186fbcc130a42d9a7f872937ace4a4d321a9c9fdf"},
+    {"id": "takt_batches_observed_swings_4", "verdict": "unstable", "holds": false, "rate": 60, "supply": "backed_up", "window_cycle_ticks": 288, "wake_ups": null, "descriptions_cut": 0, "clock_sha256": "1386f093a0698185fa3c15af7bff570fef3547a19d635cf9400890974a536534", "windows_sha256": "82fcf00a4379d762fdec2dac4af8ae39cee707396b1d47a878a4ea27e828fbfe", "results_sha256": "6ea30928fc3e681dbb51dbe4caae7e44c0d54efdcfb6bb8062c18eb34520a0f4"},
+    {"id": "takt_batches_observed_swings_1", "verdict": "stable", "holds": true, "rate": 120, "supply": "backed_up", "window_cycle_ticks": 144, "wake_ups": 100, "descriptions_cut": 0, "clock_sha256": "697db893e1f1bcc87680b172d57315d36e82a4734f18a4989c25d749bc95c27a", "windows_sha256": "dad08889b3a65bcf599dcd156c153b4e26074232d81915740220f48a36e30558", "results_sha256": "7303277e8ceefe943657d740fbfc52fe6d4458b0dddceadab8586c7627635584"}
   ]
 }

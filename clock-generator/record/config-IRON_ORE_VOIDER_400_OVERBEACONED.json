@@ -3,7 +3,7 @@
   "job": "config-IRON_ORE_VOIDER_400_OVERBEACONED",
   "group": "config",
   "name": "IRON_ORE_VOIDER_400_OVERBEACONED",
-  "config_sha256": "5dc5bed17378a1d6d564c029a910e8c320a58fe2f08e5c35cce390f1caff6b28",
+  "config_sha256": "274426ec8f0a91f8c2fb92c208185561d81f232b383c734d21c8a996b5c3c4e5",
   "job_results_sha256": "76d72185568213e0007bbe632293414f02850cf646e8ff69db81cda07428b032",
   "selected": "takt_batches_observed",
   "selected_windows": {
@@ -15,7 +15,7 @@
     "inserter:1": "1-47,56-99,105-135"
   },
   "alternatives": [
-    {"id": "takt_batches_observed", "verdict": "stable", "holds": true, "rate": 400, "supply": null, "window_cycle_ticks": 144, "wake_ups": 0, "descriptions_cut": 0, "clock_sha256": "d540d9e19d7e0a96c8109a0922d9a9d1dac1ff4c51cc0ea42b07a2bd6a52c49f", "windows_sha256": "fa65d5183d0a64f9a1f8a9b6b3a712bc31115ebbffc6640b8040ad717610b7b1", "results_sha256": "4e60ac3b31c5827f05f8cacbbc66b633e1f9ccd38fefe3fa7e17b4d8ddc5c607"},
-    {"id": "time_division_windows", "verdict": "stable", "holds": true, "rate": 400, "supply": null, "window_cycle_ticks": 144, "wake_ups": 0, "descriptions_cut": 0, "clock_sha256": "719cfc482830f08461177b8cd086e39d44271fdf480c4767780adfc0a7d90d61", "windows_sha256": "697ceea34661a16ef20eaa11b3ae4aa41730c0ee363ba5c8dbfe5af1bb73a944", "results_sha256": "307577ebd2b60d667077b1b861ca744c3ab4bcec1e0dd22a995c31a223adcd55"}
+    {"id": "takt_batches_observed", "verdict": "stable", "holds": true, "rate": 400, "supply": null, "window_cycle_ticks": 144, "wake_ups": 0, "descriptions_cut": 0, "clock_sha256": "d540d9e19d7e0a96c8109a0922d9a9d1dac1ff4c51cc0ea42b07a2bd6a52c49f", "windows_sha256": "fa65d5183d0a64f9a1f8a9b6b3a712bc31115ebbffc6640b8040ad717610b7b1", "results_sha256": "08367c63d62e22bbc6c6eb96b180a9068f34a7ef4957491dcb37de1b5d4abd83"},
+    {"id": "time_division_windows", "verdict": "stable", "holds": true, "rate": 400, "supply": null, "window_cycle_ticks": 144, "wake_ups": 0, "descriptions_cut": 0, "clock_sha256": "719cfc482830f08461177b8cd086e39d44271fdf480c4767780adfc0a7d90d61", "windows_sha256": "697ceea34661a16ef20eaa11b3ae4aa41730c0ee363ba5c8dbfe5af1bb73a944", "results_sha256": "ec47ef6d79a789d9808925ca23bc977e29f7caec7f7f448b79d1d196559b8b81"}
   ]
 }
