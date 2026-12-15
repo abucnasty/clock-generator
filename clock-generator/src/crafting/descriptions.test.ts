@@ -89,6 +89,55 @@ describe("the description of an enabling combinator", () => {
         expect(wasCut(description)).toBe(false);
     });
 
+    it("keeps all 15 IDs and the three routes master showed for Utility science 320 metered takers group A", () => {
+        const assembler = { entity_id: EntityId.forMachine(1), metadata: { recipe: { name: "utility-science-pack" }, prototype: "assembling-machine-3" } };
+        const cryogenic = { entity_id: EntityId.forMachine(4), metadata: { recipe: { name: "plastic-bar" }, prototype: "cryogenic-plant" } };
+        const chemical = { entity_id: EntityId.forMachine(3), metadata: { recipe: { name: "flying-robot-frame" }, prototype: "assembling-machine-3" } };
+        const turbo = { entity_id: EntityId.forBelt(4), prototype: "turbo-transport-belt" };
+        const express = { entity_id: EntityId.forBelt(1), prototype: "express-transport-belt" };
+        const carrying = (ids: number[], source: EntityId, sink: EntityId, ...items: string[]) =>
+            ids.map(id => ({ ...inserter(id, source, sink), filtered_items: new Set(items) }));
+        const group = [
+            ...carrying([1, 4, 11, 13, 18, 19], assembler.entity_id, turbo.entity_id, "utility-science-pack"),
+            ...carrying([2, 3, 10, 12, 20, 21], turbo.entity_id, assembler.entity_id, "flying-robot-frame", "processing-unit"),
+            ...carrying([7], express.entity_id, cryogenic.entity_id, "coal"),
+            ...carrying([8, 15], cryogenic.entity_id, chemical.entity_id, "plastic-bar"),
+        ];
+        const parts = [assembler, cryogenic, chemical, turbo, express, ...group];
+        const build = { getEntityById: (id: EntityId) => parts.find(entity => entity.entity_id.id === id.id) ?? null } as unknown as ReadableEntityRegistry;
+        const ids = group.map(entity => entity.entity_id);
+        const lines = plannedDescriptionLines(ids, build, ["utility-science-pack", "flying-robot-frame", "processing-unit", "coal", "plastic-bar"],
+            ids.map(entity_id => ({ entity_id, swings: entity_id.number === 7 ? fraction(45, 16) : fraction(12) })),
+            deciderWindows([OpenRange.from(0, 323)], values), "324", undefined, "A");
+        const description = fitPlayerDescription(lines);
+        expect(description).toBe(lines.join("\n"));
+        expect(lines[0]).toMatch(/^15 inserters.* \(A\)$/);
+        expect(description).toContain("Green wire");
+        expect(lines).toContain("1, 4, 11, 13, 18, 19: [entity=assembling-machine-3] → [item=utility-science-pack] → [entity=turbo-transport-belt]");
+        expect(lines).toContain("2, 3, 10, 12, 20, 21: [entity=turbo-transport-belt] → [item=flying-robot-frame] [item=processing-unit] → [entity=assembling-machine-3] [recipe=utility-science-pack]");
+        expect(lines).toContain("7: [entity=express-transport-belt] → [item=coal] → [entity=cryogenic-plant] [recipe=plastic-bar]");
+        expect(description).toMatch(/\b8, 15\b/);
+        expect(lines.at(-1)).toBe("See the wiring reference for the full inserter list.");
+    });
+
+    it("keeps the individual swing counts in a wiring reference notice when they fit", () => {
+        const ids = [1, 2, 3, 4, 5, 6, 7, 8].map(id => EntityId.forInserter(id));
+        const long_items = ["flying-robot-frame", "processing-unit", "quantum-processor", "promethium-science-pack",
+            "electromagnetic-science-pack", "superconducting-magnet", "low-density-structure", "carbon-fiber", "holmium-plate",
+            "tungsten-carbide", "fusion-power-cell", "advanced-circuit", "engine-unit", "utility-science-pack"];
+        const group = ids.map(id => id.number === 8
+            ? { ...inserter(id.number, wagon, belt), filtered_items: new Set(long_items) }
+            : inserter(id.number, belt, EntityId.forMachine(1)));
+        const build = { getEntityById: (id: EntityId) => group.find(entity => entity.entity_id.id === id.id) ?? registry.getEntityById(id) } as unknown as ReadableEntityRegistry;
+        const lines = plannedDescriptionLines(ids, build, ["jelly"],
+            ids.map(entity_id => ({ entity_id, swings: fraction(entity_id.number < 5 ? 2 : 3) })),
+            two_windows, "144");
+        const description = fitPlayerDescription(lines);
+        expect(description).toBe(lines.join("\n"));
+        expect(lines.at(-1)).toBe("See the wiring reference for the full inserter list.");
+        expect(lines).toContain("Swings: 1, 2, 3, 4: 2; 5, 6, 7, 8: 3");
+    });
+
     it.each(["planned", "drills", "fuel", "by-product"] as const)("keeps the purpose of a large %s group with long rich text", mode => {
         const ids = Array.from({ length: 48 }, (_, index) => mode === "drills" ? EntityId.forDrill(10000 + index) : EntityId.forInserter(10000 + index));
         const silo = EntityId.forChest(98765);
@@ -117,11 +166,11 @@ describe("the description of an enabling combinator", () => {
         const prefix = mode === "fuel" ? "Fuel: " : mode === "by-product" ? "By-product: " : "";
         const noun = mode === "drills" ? "drills" : "inserters";
         expect(description.split("\n")[0]).toMatch(new RegExp(`^${prefix}48 ${noun} · .+ \\(YZ\\)$`));
-        expect(description).toMatch(new RegExp(`Wire this output to these ${noun} with green wire\\.|Green wire to its ${noun}\\.`));
+        expect(description).toMatch(new RegExp(`Wire this output to these ${noun} with green wire\\.|Green wire to ${noun}\\.`));
         expect(description).toContain(turn);
         if (mode === "planned" || mode === "drills") {
             expect(description).toContain("enable windows in 1/16 ticks");
-            expect(description).toContain("Repeat: [virtual-signal=signal-Z] = clock mod 99999");
+            expect(description).toContain("Repeat every 99999 ticks: [virtual-signal=signal-Z]=clock mod 99999");
         }
     });
 

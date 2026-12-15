@@ -1,6 +1,6 @@
 import type { BlueprintGenerationResult } from 'clock-generator/browser';
 import { combinatorLetters, type CombinatorLetter } from 'clock-generator/light';
-import { firstLineOf, itemsInWiringLine, wiringRowKey } from '../utils/installSteps';
+import { firstLineOf, itemsInWiringLine, wiringItemKey, wiringRowKey } from '../utils/installSteps';
 
 type BlueprintEntity = BlueprintGenerationResult['blueprint']['entities'][number];
 
@@ -84,8 +84,7 @@ export function installFactsOf(
             const line = firstLineOf(description);
             lines[key] = line;
             const outputs = entity?.control_behavior?.decider_conditions?.outputs ?? [];
-            const items = [...new Set(outputs.flatMap(({ signal }) => signal.type === 'item'
-                ? [signal.quality === undefined || signal.quality === 'normal' ? signal.name : `${signal.name}/${signal.quality}`] : []))];
+            const items = [...new Set(outputs.flatMap(({ signal }) => signal.type === 'item' ? [wiringItemKey(signal)] : []))];
             const namedItems = itemsInWiringLine(line);
             if (items.some(item => !namedItems.includes(item))) outputItemsByGroup[key] = items;
         }

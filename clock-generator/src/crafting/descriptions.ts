@@ -8,14 +8,14 @@ import { exactRateUnits, rateText, type SetpointRate } from "../config/setpoint-
 import Fraction from "../data-types/fraction";
 import { OpenRange } from "../data-types";
 import { MAX_PLAYER_DESCRIPTION_BYTES, SignalId } from "../blueprints/components";
-import { WIRING_REFERENCE_NOTICE } from "../blueprints/components/player-description";
+import { fitPlayerDescription, WIRING_REFERENCE_NOTICE } from "../blueprints/components/player-description";
 import { GENERATOR, GENERATOR_SITE_TEXT } from "../generator";
 import { ChestType } from "../common/entity-types";
 import { entityLabel } from "../common/entity-label";
 import { Chest, Entity, EntityId, EntityType, ReadableEntityRegistry } from "../entities";
 import { DRILL_ITEMS_PER_SWING } from "./planner/balance";
 import { InserterClock } from "./sequence/unplanned-inserter-clock";
-import { WIRING_DETAILS_OPEN_LIMIT, wiringGroupSummary } from "./wiring-summary";
+import { WIRING_DETAILS_OPEN_LIMIT, wiringGroupCount, wiringGroupSummary } from "./wiring-summary";
 
 /** The first words of every combinator that is part of the clock itself */
 export const PART_OF_THE_CLOCK = "Part of the clock: do not wire or change.";
@@ -189,14 +189,15 @@ const COMPACTIONS: Compaction[] = [
  * The lines in full, one line for each route of each item; when they do not fit in the bytes Factorio keeps of a description,
  * with as little given up as makes them fit (`Compaction`), so that no line is cut. The last step is used when none fits.
  */
-function fitted(lines_of: (compaction: Compaction) => string[]): string[] {
+function fitted(lines_of: (compaction: Compaction) => string[]): { lines: string[]; compaction: Compaction } {
+    const last = COMPACTIONS[COMPACTIONS.length - 1];
     for (const compaction of COMPACTIONS.slice(0, -1)) {
         const lines = lines_of(compaction);
         if (descriptionBytes(lines) <= MAX_PLAYER_DESCRIPTION_BYTES) {
-            return lines;
+            return { lines, compaction };
         }
     }
-    return lines_of(COMPACTIONS[COMPACTIONS.length - 1]);
+    return { lines: lines_of(last), compaction: last };
 }
 
 /** Before optional numbered details, give a large group the same summary the wiring reference shows. */
@@ -204,16 +205,19 @@ function enablingDescription(
     ids: EntityId[],
     registry: ReadableEntityRegistry,
     items: string,
-    { timing, detailedTiming = timing, extra = [], counts, turn, letter, prefix = "", byProduct = false }: {
-        timing: string; detailedTiming?: string; extra?: string[]; counts?: string; turn?: string; letter?: string; prefix?: string; byProduct?: boolean;
+    { timing, detailedTiming = timing, repeat, extra = [], counts, turn, letter, prefix = "", byProduct = false }: {
+        timing: string; detailedTiming?: string; repeat?: DeciderWindows["repeat"]; extra?: string[]; counts?: string;
+        turn?: string; letter?: string; prefix?: string; byProduct?: boolean;
     },
 ): string[] {
-    const purpose = [timing, ...(turn === undefined ? [] : [turn]), ...extra];
-    const legacy = () => fitted(compaction => {
+    const turnDetails = turn === undefined ? [] : [turn];
+    const originalDetails = [...turnDetails, ...unusualWindowLines(repeat, false), ...extra];
+    const otherDetails = [...turnDetails, ...unusualWindowLines(repeat, true), ...extra];
+    const { lines: complete, compaction: original } = fitted(compaction => {
         const { header, routes } = identityLines(ids, registry, items, compaction, prefix, byProduct, letter);
-        return [header, ...routes, detailedTiming, ...purpose.slice(1)];
+        return [header, ...routes, detailedTiming, ...originalDetails];
     });
-    if (ids.length <= WIRING_DETAILS_OPEN_LIMIT) return legacy();
+    if (ids.length <= WIRING_DETAILS_OPEN_LIMIT) return complete;
 
     const kind = EntityId.isDrill(ids[0]) ? "drill" : "inserter";
     const label = (id: EntityId) => {
@@ -229,28 +233,96 @@ function enablingDescription(
     const summary = prefix + wiringGroupSummary(kind, ids.length, moves);
     const suffix = letter === undefined ? "" : ` (${letter})`;
     const wire = `Wire this output to these ${kind}s with green wire.`;
-    const short_wire = `Green wire to its ${kind}s.`;
-    const header = (withItems: boolean) => `${summary}${withItems && items !== "" ? ` ${items}` : ""}${suffix}`;
-    const compact = fitted(({ merged, bare, headerWithoutItems }) => [
-        header(!headerWithoutItems),
-        bare ? short_wire : wire,
-        ...purpose,
-        ...routesOf(ids, registry, items, byProduct, merged).map(route => numberedRoute(route, kind, bare)),
-        ...(counts === undefined ? [] : [counts]),
-    ]);
-    if (descriptionBytes(compact) <= MAX_PLAYER_DESCRIPTION_BYTES) return compact;
+    const short_wire = `Green wire to ${kind}s.`;
+    const header = (icons: string, text = summary) => `${text}${icons !== "" ? ` ${icons}` : ""}${suffix}`;
+    const routes = routesOf(ids, registry, items, byProduct, original.merged);
+    const unlisted = (shown: Route[]) => {
+        const routed = new Set(shown.flatMap(route => route.ids));
+        const numbers = ids.map(id => id.number).filter(id => !routed.has(id));
+        return OpenRange.reduceRanges(numbers.map(id => OpenRange.from(id, id))).map(rangeText).join(", ");
+    };
+    const idsLine = (missing: string) => missing === "" ? [] : [`IDs: ${missing}`];
+    const fits = (lines: string[]) => descriptionBytes(lines) <= MAX_PLAYER_DESCRIPTION_BYTES;
+    const missingIds = idsLine(unlisted(routes));
+    const neededIcons = original.headerWithoutItems ? "" : items.split(" ")
+        .filter(icon => !routes.some(route => route.text.includes(icon))).join(" ");
+    // Keep the original route grouping, so combining two routes cannot erase who moves each item.
+    for (const { bare, headerWithoutItems } of COMPACTIONS.slice(1)) {
+        const compact = [
+            header(headerWithoutItems ? neededIcons : items),
+            bare ? short_wire : wire, timing, ...otherDetails,
+            ...routes.map(route => numberedRoute(route, kind, bare)),
+            ...(counts === undefined ? [] : [counts]),
+            ...missingIds,
+        ];
+        if (fits(compact)) return compact;
+    }
     // Keep a complete description when its old form fits closer to the byte limit.
-    const complete = legacy();
-    if (descriptionBytes(complete) <= MAX_PLAYER_DESCRIPTION_BYTES) return complete;
+    if (fits(complete)) return complete;
 
     const reference = WIRING_REFERENCE_NOTICE[kind];
-    const wiring = descriptionBytes([header(false), wire, ...purpose, reference]) <= MAX_PLAYER_DESCRIPTION_BYTES ? wire : short_wire;
-    const withItems = descriptionBytes([header(true), wiring, ...purpose, reference]) <= MAX_PLAYER_DESCRIPTION_BYTES;
-    const lines = [header(withItems), wiring, timing];
-    for (const detail of [...purpose.slice(1), ...routesOf(ids, registry, items, byProduct, true).map(route => numberedRoute(route, kind, false))]) {
-        if (descriptionBytes([...lines, detail, reference]) <= MAX_PLAYER_DESCRIPTION_BYTES) lines.push(detail);
+    // When the original description was cut, it used bare routes and an item-free header.
+    // Reserve those visible routes and the IDs in the header before adding the wiring summary.
+    const visible = fitPlayerDescription(complete).split("\n").slice(1, -1);
+    const required = routes.filter(route => visible.includes(numberedRoute(route, kind, true)));
+    const requiredDetails = visible.slice(required.length);
+    const requiredTiming = requiredDetails.includes(detailedTiming) ? detailedTiming : timing;
+    const requiredExtras = otherDetails.filter((_, index) => requiredDetails.includes(originalDetails[index]));
+    let best: { lines: string[]; details: number } | undefined;
+    const withoutEndpointIds = (label: string) => label.replace(/ \d+$/, "");
+    const short_summary = prefix + wiringGroupSummary(kind, ids.length, moves.map(({ from, to }) =>
+        ({ from: from === undefined ? undefined : withoutEndpointIds(from), to: withoutEndpointIds(to) })));
+    const last = COMPACTIONS[COMPACTIONS.length - 1];
+    const formats = [
+        ...COMPACTIONS.slice(1).map(compaction => ({ ...compaction, summary })),
+        { ...last, summary: short_summary },
+    ];
+    for (const { bare, headerWithoutItems, summary } of formats) {
+        const chosen = new Set(required);
+        const extras = [...requiredExtras];
+        let shownTiming = requiredTiming;
+        let shownCounts: string | undefined;
+        const lines = () => {
+            const shownRoutes = routes.filter(route => chosen.has(route));
+            const missing = shownCounts !== undefined || shownTiming !== timing ? "" : unlisted(shownRoutes);
+            return [
+                header(headerWithoutItems ? "" : items, summary), bare ? short_wire : wire, shownTiming,
+                ...otherDetails.filter(line => extras.includes(line)),
+                ...shownRoutes.map(route => numberedRoute(route, kind, bare)),
+                ...(shownCounts === undefined ? [] : [shownCounts]),
+                ...idsLine(missing), reference,
+            ];
+        };
+        for (const detail of otherDetails) {
+            if (extras.includes(detail)) continue;
+            extras.push(detail);
+            if (!fits(lines())) extras.pop();
+        }
+        if (shownTiming === timing && counts !== undefined) {
+            shownCounts = counts;
+            if (!fits(lines())) {
+                shownCounts = undefined;
+                shownTiming = detailedTiming;
+                if (!fits(lines())) shownTiming = timing;
+            }
+        }
+        for (const route of routes) {
+            if (chosen.has(route)) continue;
+            chosen.add(route);
+            if (!fits(lines())) chosen.delete(route);
+        }
+        const candidate = lines();
+        const keptDetails = extras.length + chosen.size + Number(shownCounts !== undefined || shownTiming !== timing);
+        if (fits(candidate) && (best === undefined || keptDetails > best.details)) best = { lines: candidate, details: keptDetails };
     }
-    return [...lines, reference];
+    if (best !== undefined) return best.lines;
+
+    // The routes can take the whole space of the summary. List just the IDs those routes did not name.
+    const missing = unlisted(required);
+    const count = prefix + wiringGroupCount(kind, ids.length);
+    const short_header = `${count}${missing === "" ? "" : ` (also ${missing})`}${suffix}`;
+    const withReference = [short_header, short_wire, ...visible, reference];
+    return fits(withReference) ? withReference : complete;
 }
 
 /** The item icons of a combinator's line, one after the other: "[item=iron-gear-wheel] [item=copper-plate]" */
@@ -333,7 +405,7 @@ export function plannedDescriptionLines(
         timing: `${what} in ${when}`,
         detailedTiming: counts_detail === undefined ? undefined : `${what} (${counts_detail.named}) in ${when}`,
         counts: counts_detail === undefined ? undefined : `${drill ? "Items mined" : "Swings"}: ${counts_detail.numbered}`,
-        extra: unusualWindowLines(windows, entity_ids.length > WIRING_DETAILS_OPEN_LIMIT), turn: turn_line, letter,
+        repeat: windows.repeat, turn: turn_line, letter,
     });
 }
 
@@ -351,11 +423,13 @@ function windowsText(windows: DeciderWindows, window_cycle_text: string): string
 }
 
 /** What a decider's windows say beyond when they open: a repeat on a modulo of the clock */
-function unusualWindowLines(windows: DeciderWindows, compact: boolean): string[] {
-    if (windows.repeat === undefined) return [];
-    const { modulus, signal } = windows.repeat;
-    const prefix = compact ? "Repeat" : `Enable windows repeat every ${modulus} ticks`;
-    return [`${prefix}: ${SignalId.toDescriptionString(signal)} = clock mod ${modulus}`];
+function unusualWindowLines(repeat: DeciderWindows["repeat"], compact: boolean): string[] {
+    if (repeat === undefined) return [];
+    const { modulus, signal } = repeat;
+    const icon = SignalId.toDescriptionString(signal);
+    return [compact
+        ? `Repeat every ${modulus} ticks: ${icon}=clock mod ${modulus}`
+        : `Enable windows repeat every ${modulus} ticks: ${icon} = clock mod ${modulus}`];
 }
 
 /** The chest the drills drop into, as the lines about it name it: "the [entity=car]", "chest 2"; null when they drop into several */
@@ -389,10 +463,9 @@ export function chestDrillDescriptionLines(
     const sink = sinkOfDrills(drill_ids, registry);
     return enablingDescription(drill_ids, registry, itemIcons(item_names), {
         timing: `Tops ${sink ?? "each drill's container"} up just in time, ${windowsText(windows, window_cycle_text)}`,
-        extra: [
-            ...unusualWindowLines(windows, drill_ids.length > WIRING_DETAILS_OPEN_LIMIT),
-            `Not counted as swings: opens just before the inserters take from ${sink ?? "it"}`,
-        ], turn: turn_line, letter,
+        repeat: windows.repeat,
+        extra: [`Not counted as swings: opens just before the inserters take from ${sink ?? "it"}`],
+        turn: turn_line, letter,
     });
 }
 

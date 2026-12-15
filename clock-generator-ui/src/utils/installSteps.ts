@@ -183,10 +183,12 @@ export const wiringRowKey = (kind: 'inserter' | 'drill', ids: readonly number[])
 /** The first line of a description: what the game shows of a combinator on the map, and the line the clock's players match */
 export const firstLineOf = (description: string) => description.split('\n', 1)[0];
 
+export const wiringItemKey = ({ name, quality }: { name: string; quality?: string }): string =>
+    quality === undefined || quality === 'normal' ? name : `${name}/${quality}`;
+
 export function itemsInWiringLine(line: string | undefined): string[] {
     return [...new Set(richTextParts(line ?? '').flatMap(part =>
-        part.kind === 'icon' && part.icon === 'item'
-            ? [part.quality === undefined || part.quality === 'normal' ? part.name : `${part.name}/${part.quality}`] : []))];
+        part.kind === 'icon' && part.icon === 'item' ? [wiringItemKey(part)] : []))];
 }
 
 /** "Inserters 1, 5" or "Drill 2", as the engine's description header names a combinator's entities */
