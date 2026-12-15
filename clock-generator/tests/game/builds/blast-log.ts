@@ -1,8 +1,27 @@
 // The maker log of a blast job, written beside the blast's output (scripts/blast/MAKER-LOG.md): one JSON line an event, one file
 // a job, `<out>/maker-log/<job>.jsonl`. Off unless BLAST_LOG=1 (`blast.sh run --log`); its repeat check off unless BLAST_REPEAT_CHECK=1 too. Used by scripts/blast/blast.blastrun.ts, which
-// finds this file beside the builds' tests, and by the tests of the log. The record never holds it: nothing here reaches a job file.
+// finds this file beside the builds' tests, and by the tests of the log. The record does not compare the job's loop ledger.
 import fs from 'fs'; import path from 'path';
 import { MAKER_LOG_EVENTS, type MakerLogEvent, type MakerLogSink } from '../../../src/crafting/maker-log';
+import { withTickLedger, type CutReasons, type TickLedgerRow } from '../../../src/crafting/tick-ledger';
+
+export interface JobLoopLedger {
+    stepped: number;
+    left_out: number;
+    cut_left_out: number;
+    cut_reasons: CutReasons;
+}
+
+function jobWork(rows: readonly TickLedgerRow[], cut_reasons: CutReasons): JobLoopLedger {
+    const work: JobLoopLedger = { stepped: 0, left_out: 0, cut_left_out: 0, cut_reasons };
+    for (const row of rows) {
+        if (row.purpose === 'repeat_check') continue;
+        work.stepped += row.ticks;
+        work.left_out += row.left_out ?? 0;
+        if (row.loop === 'loss_trials') work.cut_left_out += row.left_out ?? 0;
+    }
+    return work;
+}
 
 /** Whether the blast writes the maker log: the switch of `blast.sh run --log` */
 export function makerLogSwitchedOn(env: Record<string, string | undefined>): boolean {
@@ -25,10 +44,16 @@ export function makerLogFolder(out: string): string {
  * the generation is asked for the repeat check (`repeatCheckSwitchedOn`).
  */
 export function generatedWithMakerLog<T>(env: Record<string, string | undefined>, out: string, job: { key: string; group: string; name: string },
-    generate: (sink: MakerLogSink | undefined, repeat_check: boolean) => T): T {
-    if (!makerLogSwitchedOn(env)) return generate(undefined, false);
+    generate: (sink: MakerLogSink | undefined, repeat_check: boolean) => T, on_work?: (work: JobLoopLedger) => void): T {
+    if (!makerLogSwitchedOn(env)) {
+        return withTickLedger(on_work === undefined ? undefined : count => on_work(jobWork(count.rows, count.cut_reasons)),
+            () => generate(undefined, false), { read_shadows: false });
+    }
     const events: MakerLogEvent[] = [];
-    const generated = generate(event => { events.push(event); }, repeatCheckSwitchedOn(env));
+    const generated = generate(event => {
+        events.push(event);
+        if (event.event === 'ticks') on_work?.(jobWork(event.rows as TickLedgerRow[], event.cut_reasons as CutReasons));
+    }, repeatCheckSwitchedOn(env));
     writeMakerLog(out, job, events);
     return generated;
 }

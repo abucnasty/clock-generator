@@ -121,9 +121,67 @@ impl Loops {
     }
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq)]
+pub(crate) struct LoopWork {
+    pub stepped: u64,
+    pub left_out: u64,
+    pub proved: bool,
+    /// Previously stepped ticks still included in the run's legacy credit.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub credited: u64,
+}
+
+fn is_zero(n: &u64) -> bool { *n == 0 }
+
+impl LoopWork {
+    pub fn stepped(stepped: u64) -> Self {
+        Self { stepped, ..Self::default() }
+    }
+
+    pub fn preparation(ticks: u64, executed: bool) -> Self {
+        if executed {
+            Self::stepped(ticks)
+        } else {
+            Self { credited: ticks, ..Self::default() }
+        }
+    }
+
+    fn reuse(&mut self, credit_left_out: bool) {
+        self.credited += self.stepped + if credit_left_out { self.left_out } else { 0 };
+        self.stepped = 0;
+        self.left_out = 0;
+        self.proved = false;
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq)]
+pub(crate) struct LoopLedger {
+    pub prepare: Option<LoopWork>,
+    pub backpressure_prepare: Option<LoopWork>,
+    pub fill: Option<LoopWork>,
+    pub warm_up: LoopWork,
+    pub span: LoopWork,
+    pub extra_span: Option<LoopWork>,
+    pub loss: Option<LoopWork>,
+    pub cut_reasons: super::repeat::CutReasons,
+}
+
+impl LoopLedger {
+    pub(crate) fn reuse(&mut self) {
+        for entry in [&mut self.prepare, &mut self.backpressure_prepare, &mut self.fill, &mut self.extra_span].into_iter().flatten() {
+            entry.reuse(false);
+        }
+        self.warm_up.reuse(false);
+        self.span.reuse(false);
+        if let Some(loss) = &mut self.loss { loss.reuse(true); }
+        self.cut_reasons = super::repeat::CutReasons::default();
+    }
+}
+
 pub struct RunOutcome {
     pub fields: Fields,
     pub loops: Loops,
+    pub(crate) loop_ledger: LoopLedger,
     /// What `disturbanceTrialOf` gave the loss trials, where the run asked for them
     pub loss_args: Option<crate::loss::Args>,
     /// The fill's report, in a run that asked for the fill

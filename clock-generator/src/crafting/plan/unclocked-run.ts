@@ -543,6 +543,8 @@ export function setFractionalStart(output_cycle_plan: OutputCyclePlan, start: Fr
 export interface RunOptions {
     /** Opt in to whole-bin judging and an orbit-sized loss hold in the simulator. */
     orbit_judging?: boolean;
+    /** Step the full wait during loss trials when false. */
+    cut_wait_jump?: boolean;
     record_timetable?: boolean;
     /** Record only the judged span, using the compact timetable member. */
     timetable_span_only?: boolean;

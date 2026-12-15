@@ -50,12 +50,13 @@ import * as configPaths from '../../../../src/config/config-paths';
 import { pickupClockConfig, pickupClockSpeedCases } from '../pickup-clock-speed-coverage';
 import { overHoodClockCases, overHoodClockConfig } from '../over-hood-clock-fixtures';
 import { digestAlternative, digestJob, type ExpandHistory } from './blast.digest';
+import type { JobLoopLedger } from '../blast-log';
 import type { MakerLogSink } from '../../../../src/crafting/maker-log';
 
 /** The job file format; blast.sh puts it in the cache key, so a change here never hits an older cache entry. 2: clock_sha256
  * is the hash of the clock's identity, without its text (1 hashed the text too). 3: results_sha256 and results, the digest
  * of what the clock hash leaves out, for each alternative and for the job */
-const FORMAT = 't1-blast-3';
+const FORMAT = 't1-blast-4';
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 const OUT = process.env.BLAST_OUT;
 const CLAIMS = process.env.BLAST_CLAIMS || (OUT && path.join(OUT, '.claims'));
@@ -359,6 +360,7 @@ test.skipIf(!OUT)('blast', async () => {
         await recorder?.take();
         const started = Date.now();
         let body: any;
+        let loop_ledger: JobLoopLedger | undefined;
         const close = openCore();
         try {
             const config = withExtraOverrides(await job.config());
@@ -366,12 +368,15 @@ test.skipIf(!OUT)('blast', async () => {
             // the maker log, only where BLAST_LOG asks for it: a generation with no sink builds no event and times nothing. It is written
             // before the job's result, as the footprint is: a result without its log is not made, and a log without a result is overwritten
             const generate = (sink?: MakerLogSink, repeat_check = false) => clocksOf(config, job.options, expand, key, properties, jobChecks, sink, repeat_check);
-            body = { group: job.group, name: job.name, ...(makerLog ? makerLog.generatedWithMakerLog(process.env, OUT!, { key, group: job.group, name: job.name }, generate) : generate()) };
+            const clocks = makerLog ? makerLog.generatedWithMakerLog(process.env, OUT!, { key, group: job.group, name: job.name },
+                generate, work => { loop_ledger = work; }) : generate();
+            body = { group: job.group, name: job.name, ...clocks };
         } catch (error: any) {
             body = { group: job.group, name: job.name, error: `${error?.name}: ${error?.message}` };
         } finally {
             close();
         }
+        if (loop_ledger) body.loop_ledger = loop_ledger;
         body.seconds = (Date.now() - started) / 1000;
         if (recorder) {
             // before the job's result: a result without its record cannot be carried forward, a record without a result is overwritten

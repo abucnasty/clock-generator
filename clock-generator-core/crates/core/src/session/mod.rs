@@ -118,6 +118,7 @@ pub struct Admitted {
     config_text: String,
     options: RunOptions,
     key: String,
+    prepared_here: bool,
     members: Members,
     copies: Option<crate::copies::Copies>,
 }
@@ -222,9 +223,9 @@ impl Session {
             #[cfg(feature = "wakecheck")]
             {
                 let again = self.run_unkept(config_text, options_text, copies_text, members);
-                assert!(again.as_deref().is_ok_and(|again| response::same_answer(again, &text)), "a kept answer differs from its run made again");
+                assert!(again.as_deref().is_ok_and(|again| response::same_answer(&response::reused_outcome_text(again), &response::reused_outcome_text(&text))), "a kept answer differs from its run made again");
             }
-            return Ok(text);
+            return Ok(response::reused_outcome_text(&text));
         }
         let text = self.run_unkept(config_text, options_text, copies_text, members)?;
         self.answers.keep(key, &text);
@@ -271,15 +272,17 @@ impl Session {
         if run::tracks_prepare_states(&opts, &members) {
             key.push_str("|prepare_game_states");
         }
+        let mut prepared_here = false;
         if !prepared.contains_key(&key) {
             let input = RunInput { config: cfg, options: &opts, data: &*data, radius: &*radius, prepared: None, loss_series: false, members, copies: copies.as_ref() };
             // what the config and the options refuse, before the preparation ticks
             run::refused_before_the_run(&input, None)?;
             if let Ok(p) = run::prepared(&input) {
                 prepared.insert(key.clone(), p);
+                prepared_here = true;
             }
         }
-        Ok(Admitted { config_text: config_text.to_string(), options: opts, key, members, copies })
+        Ok(Admitted { config_text: config_text.to_string(), options: opts, key, prepared_here, members, copies })
     }
 
     /// The second half of `run`: the run's ticks and its answer, reading the session only (so several admitted runs can
@@ -291,7 +294,14 @@ impl Session {
         let input = RunInput { config: cfg, options: &admitted.options, data: &self.data, radius: &self.radius,
             prepared: self.prepared.get(&admitted.key), loss_series: false, members: admitted.members, copies: admitted.copies.as_ref() };
         Ok(match run::clock_run(&input, None)? {
-            run::ClockResult::Run(outcome) => response::outcome_text(&outcome, admitted.members),
+            run::ClockResult::Run(mut outcome) => {
+                if admitted.prepared_here && input.prepared.is_some() {
+                    for work in [&mut outcome.loop_ledger.prepare, &mut outcome.loop_ledger.backpressure_prepare].into_iter().flatten() {
+                        *work = crate::execution::outcome::LoopWork::stepped(work.credited);
+                    }
+                }
+                response::outcome_text(&outcome, admitted.members)
+            }
             run::ClockResult::PhaseCrossings(rows) => response::phase_crossings_text(rows),
         })
 

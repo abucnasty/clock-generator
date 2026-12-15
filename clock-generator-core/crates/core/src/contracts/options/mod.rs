@@ -61,6 +61,8 @@ pub struct RunOptions {
     pub detect_repeat: Option<bool>,
     /// Judge whole repeats, stop warm-up on the matching boundary, and size loss holds by the undisturbed orbit.
     pub orbit_judging: Option<bool>,
+    /// Skip whole, exact repeats in an unobserved loss cut (default true).
+    pub cut_wait_jump: Option<bool>,
     /// A clock of a p/q-tick window cycle runs through the steps of the run too (`runThroughTicks`)
     pub counter_runs_through: Option<bool>,
     /// The lanes' start phases by inserter id (`MovingPickupPhases`), the codec's `{"~map": [[id, [phase, ...]], ...]}`,

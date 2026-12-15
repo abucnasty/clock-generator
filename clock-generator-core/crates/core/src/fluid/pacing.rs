@@ -840,6 +840,30 @@ mod casting_stock_tests {
     use super::*;
 
     #[test]
+    fn cut_keys_use_raw_available_and_paid_fluid() {
+        let mut world = crate::world::tests::belt_machine("iron-gear-wheel", 16);
+        world.casting = Some(CastingStock {
+            ports: vec![None], pools: vec![CastingPool { available: 0.5, paid: 0.5, boundary_flow: 0.0,
+                downstream: 0.0, allowance: 0.0 }],
+            phase_fixed: vec![false], dry: vec![false], denied_pickups: 0,
+        });
+        let key = |world: &mut World| {
+            let (mut rounded, mut raw) = (crate::keys::StateKey::default(), Vec::new());
+            crate::world::repeat_key::cut_key_into(world, &mut rounded, &mut raw).unwrap();
+            (rounded, raw)
+        };
+        let (rounded, raw) = key(&mut world);
+        let changes: [fn(&mut CastingPool); 2] = [|pool| pool.available += 1e-14, |pool| pool.paid += 1e-14];
+        for change in changes {
+            let mut later = world.clone();
+            change(&mut later.casting.as_mut().unwrap().pools[0]);
+            let (next_rounded, next_raw) = key(&mut later);
+            assert_eq!(next_rounded, rounded);
+            assert_ne!(next_raw, raw);
+        }
+    }
+
+    #[test]
     fn a_pending_payout_counts_at_pickup_and_a_dry_spell_removes_one_draw_of_allowance() {
         let mut stock = CastingStock {
             ports: vec![Some(CastingPort::Producer { pool: 0, limit: 1000.0 }),

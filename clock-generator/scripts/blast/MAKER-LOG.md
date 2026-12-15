@@ -10,7 +10,7 @@ bash scripts/blast/blast.sh run .. <out> --repeat-check   # the log, with the re
 
 - The switch is `BLAST_LOG=1`, which `--log` sets. It turns selection off, so every job is generated and has a log.
 - A log has one JSON line for each event. The first key of a line is `job`, the blast's job key.
-- The log is not in the record. It changes no job file, and the key of the run does not hold it. `record check` gives the same result with it on.
+- The record compares the clocks and results with or without the log. The job file reports the generation's loop work in both modes.
 - A file is written whole when its job ends. A job that failed to generate has no log.
 - A generation is given a log by `maker_log` in `GenerateClockOptions`. With none, no event is built and nothing is timed.
 - The log reads what the generation computed. It asks for no check the generation did not run.
@@ -22,8 +22,10 @@ Words: a **maker** is one of the generator's slots that makes a clock (`ClockAlt
 A **part** is a clock, or a way of the grouped hands rule, that Coordinated Sources can take windows from. A **composition** is a clock
 Coordinated Sources makes by taking each source's windows from one part. A **reason** is a code with numbers, never a sentence.
 
-## Format `maker-log-8`
+## Format `maker-log-9`
 
+
+`maker-log-9` adds omitted ticks and cut reasons to `ticks` and listed clock completion times to `seconds`.
 
 `maker-log-8` added the events `takt_step` and `takt_listed`. The events of `maker-log-7` are as they were.
 `maker-log-7` keeps the one-copy timetable, lane loads, fills and claimed stacks. The detailed hand-condition observations were retired.
@@ -46,7 +48,7 @@ Only `seconds` changes from one run to the next: without that line, two logs of 
 The job and its copies. `shared_lanes`: the lanes the check of the shared lanes runs with the takers of the copies together. `unknown_end_lanes`: lanes of unknown end that the check runs as one copy alone.
 
 ```json
-{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-8","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
+{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-9","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
 ```
 
 ### `job_lanes`: one a job whose copies share a lane
@@ -303,6 +305,10 @@ The ticks of all the rows add up to every tick the generation simulated. The row
 | `loop` | the tick loop that made them: `prepare_step`, `warmup_step`, `simulate_step`, `loss_trials` or `phase_proof`. The `stage` follows from the `loop`. `judged` also holds `loss_trials` and `phase_proof`. For the ticks of the recorded run alone, take `simulate_step` |
 | `runs`, `ticks` | the loops that were run, and their ticks. A warm-up that stops at its repeat counts the ticks it made, not the ticks asked for |
 
+`left_out` counts ticks skipped at a proved repeat. The job file's `loop_ledger` adds up work even
+without the maker log. `cut_reasons` counts unkeyed cuts, cuts without a usable repeat, inexact
+matches, repeats with a quiet stretch and jumps.
+
 `memo_hits`: one row for each `maker` and `purpose`, with `hits`: runs the generation used again. Such a run makes no tick.
 
 ```json
@@ -336,6 +342,10 @@ The runs of the rows of one `maker` and `purpose` add up to the `runs` of its `w
 The example is shortened: four rows.
 
 ### `seconds`: the seconds of the job
+
+`clocks` lists the final clocks in listing order, with their ID, whether each holds and the seconds
+from the start of generation to the end of the run that made it. A holding clock has a holding
+assessment and a verdict other than unstable. Discarded swing passes contribute no clock timing.
 
 `makers`: the seconds each maker took (the key is `maker`). `primary-planning`: the planning of the primary clock and its checks, which is made before every maker. It is no clock's `maker`. The key of the primary clock holds its own run, as before. `region-layer`: the clocks of one repeated group of machines, the generation of that group alone included; the makers of that generation have no key of their own. The other fields are the seconds of the checks: with the copies (`shared_lane_check_seconds`, `copies_trial_seconds`) and the loss trials on one copy (`loss_trials_one_copy_seconds`). The seconds of a check a maker asked for are also in the maker's seconds.
 `timetable_seconds`: the reading of the timetable and the ledger of each run of one copy, after the run. The record of a run is made while it runs. Its seconds are in the seconds of the check that runs it. `repeat_check_seconds`: the repeat checks, 0 without the switch.

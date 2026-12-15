@@ -7,7 +7,7 @@ import type { BuildRun, RunOptions } from "./unclocked-run";
 import type { LossOutcome } from "../disturbance-trial";
 import { encodeCorpus } from "./run-corpus";
 import { activeOutputSwingPass, internalTerminalSwingCount, NoAllowedOutputSwingCount } from "../output-swing-pass";
-import { tickLedgerOn } from "../tick-ledger";
+import { tickLedgerOn, tickLedgerReadsShadows } from "../tick-ledger";
 import { aloneReadOf, answerRefusalOf, budgetInputsOf, builtRunOf, copiesTakesOf, feedTheFills, feedTheLoops, feedTheShadow, lossOutcomeOf,
     madeAtEndsOf, membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, outputBeltOf, type BudgetInputs, type RunDerivations } from "./core-result";
 import { makerLogOn } from "../maker-log";
@@ -93,7 +93,7 @@ export function withMembersUnread<T>(work: () => T): T {
 
 /** Whether a run made now asks for no final history and no transitions */
 function unreadNow(inside: boolean): boolean {
-    return inside && !makerLogOn() && !tickLedgerOn();
+    return inside && !makerLogOn() && !tickLedgerReadsShadows();
 }
 
 export function installRunBackend(next: RunBackend | undefined): void {
@@ -127,8 +127,11 @@ export function requestOf(config: Config, options: RunOptions, members?: Record<
         without_output_lines: _without_output_lines, ...entered } = options;
     const config_made = encodeCorpus(configForSimulator(config));
     const output_swings = options.cold_start || options.fractional_swings === true ? undefined : activeOutputSwingPass(config);
-    const options_made = encodeCorpus(output_swings === undefined ? entered : { ...entered,
-        output_swing_wait: output_swings.wait, internal_terminal_swing_count: internalTerminalSwingCount(config.overrides) });
+    const cut_wait_jump_off = entered.disturbance_trial !== undefined && typeof process !== "undefined"
+        && process.env?.CLOCK_CUT_WAIT_JUMP === "0";
+    const options_made = encodeCorpus({ ...entered, ...(cut_wait_jump_off && { cut_wait_jump: false }),
+        ...(output_swings !== undefined && { output_swing_wait: output_swings.wait,
+            internal_terminal_swing_count: internalTerminalSwingCount(config.overrides) }) });
     return {
         text: JSON.stringify({ config: config_made.text, options: options_made.text, ...(members !== undefined && { members }) }),
         config_text: config_made.text,
@@ -152,6 +155,7 @@ function ask(to: RunBackend, counted: RunCounts, request: string): any {
     }
     if (typeof answer?.ok !== "boolean") throw new SimulatorExecutionError("Malformed simulator response: expected an ok flag.");
     if (answer.panic === true) counted.panics++;
+    if (answer.ok) recordWork(answer);
     return answer;
 }
 
@@ -191,10 +195,7 @@ export function beginPrefetchedRuns(inputs: () => readonly (readonly [Config, Ru
         if (!tickLedgerOn()) return;
         for (const text of table.values()) {
             const answer = JSON.parse(text);
-            if (answer.ok) {
-                feedTheLoops(answer.loops ?? {});
-                feedTheShadow(answer.shadow);
-            }
+            if (answer.ok) recordWork(answer);
         }
     } };
 }
@@ -222,9 +223,8 @@ function readAnswer<T>(read: () => T): T {
 }
 
 function recordWork(answer: any): void {
-    feedTheLoops(answer.loops ?? {});
+    feedTheLoops(answer.loops ?? {}, answer.loop_ledger);
     feedTheShadow(answer.shadow);
-    feedTheFills(answer.fills);
 }
 
 /**
@@ -305,7 +305,7 @@ export function backendRun(config: Config, options: RunOptions, derive: RunDeriv
     if (options.orbit_judging === true && answer.fills?.some((report: { fill?: { end?: string } }) => report.fill?.end === "cap")) {
         result.orbit_fill_failed = true;
     }
-    recordWork(answer);
+    feedTheFills(answer.fills);
     counted.answered.seam++;
     return result;
 }
@@ -337,7 +337,7 @@ function hookRun<T>(kind: "copies" | "alone" | "span" | "takes", input: CopiesSe
     const answer = ask(to, counted, request.text);
     requireAnswer(answer, () => budgetInputsOf(input.config, input.options));
     const made = readAnswer(() => read(answer));
-    recordWork(answer);
+    feedTheFills(answer.fills);
     counted.answered[kind]++;
     return made;
 }
@@ -450,7 +450,7 @@ export function ladderLaneRun<S, F>(parts: LadderParts<S, F>, judge: (span: S, c
         requireAnswer(made.last, () => budgetInputsOf(input.config, input.options));
         throw new SimulatorExecutionError(made.refused.reason);
     }
-    recordWork(made.last);
+    feedTheFills(made.last.fills);
     counted.answered.ladder++;
     return made.result;
 }

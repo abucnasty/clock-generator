@@ -4,6 +4,7 @@ import { ConfigPaths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { generateClockAlternatives, type GenerateClockOptions } from "./generate-blueprint";
 import { quiet } from "./generate-blueprint-test-helpers";
+import { openNativeSession } from "../core-node";
 import { watchNativeTicks } from "../../tests/core/core-backend";
 import { TICK_LOOPS, withTickLedger, type TickLedgerCount } from "./tick-ledger";
 
@@ -16,6 +17,7 @@ const total = (count: TickLedgerCount) => count.rows.reduce((sum, row) => sum + 
 async function generatedCounted(options: Partial<GenerateClockOptions> = {}, overrides: Config["overrides"] = {}): Promise<{ count: TickLedgerCount; calls: number }> {
     const loaded = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
     const config = { ...loaded, overrides: { ...loaded.overrides, ...overrides } };
+    const close = openNativeSession();
     const watch = watchNativeTicks();
     try {
         let count: TickLedgerCount | undefined;
@@ -23,18 +25,21 @@ async function generatedCounted(options: Partial<GenerateClockOptions> = {}, ove
         return { count: count!, calls: watch.ticks() };
     } finally {
         watch.close();
+        close();
     }
 }
 
 /** The ticks simulated with no ledger asked for are the ticks simulated with one: the ledger asks for no run and changes none */
 async function callsWithNoLedger(): Promise<number> {
     const config = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
+    const close = openNativeSession();
     const watch = watchNativeTicks();
     try {
         withTickLedger(undefined, () => generateClockAlternatives(config, { logger: quiet }));
         return watch.ticks();
     } finally {
         watch.close();
+        close();
     }
 }
 
