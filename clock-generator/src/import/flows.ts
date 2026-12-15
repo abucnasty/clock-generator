@@ -172,6 +172,8 @@ export type BuildFlows = {
     no_product: number[];
     /** Each inserter that drops onto a belt piece, by entity number, with the items its hand can hold there: one item where its source, filters and sink give one */
     drop_hands: DropHand[];
+    /** Drop lanes that change numbers between the landing piece and the belt line's outlet. */
+    drop_lane_at_outlet?: ReadonlyMap<number, 1 | 2>;
 };
 
 /**
@@ -350,10 +352,35 @@ export function nextLanes(world: BuildWorld, piece: BeltPiece, lane: number): [B
     });
 }
 
+/** At a merge fed from both sides, the outlet's lanes give both branches a common order. */
+function mergedOutlet(world: BuildWorld, line: BuildGeometry["lines"][number]): number | undefined {
+    if (line.pickups.length > 0) return undefined;
+    const members = new Set(line.pieces);
+    let outlet: number | undefined;
+    const sidesAt = new Map<number, Set<1 | 2>>();
+    for (const number of line.pieces) {
+        const piece = world.piece(number)!;
+        const next = world.lineAfter(piece).filter(other => members.has(other.entity_number));
+        if (next.length > 1) return undefined;
+        if (next.length === 0) {
+            if (outlet !== undefined) return undefined;
+            outlet = number;
+            continue;
+        }
+        const side = piece.side_loads.find(load => load.receiver === next[0].entity_number);
+        if (side === undefined) continue;
+        if (side.passing.length !== PHYSICAL_LANES.length) return undefined;
+        const sides = sidesAt.get(side.receiver) ?? new Set<1 | 2>();
+        sides.add(side.lane);
+        sidesAt.set(side.receiver, sides);
+    }
+    return [...sidesAt.values()].some(sides => sides.size === 2) ? outlet : undefined;
+}
+
 /** Visits each downstream lane once, in the order of the belt graph. */
 function walkBeltLane(
     world: BuildWorld, start: BeltPiece, lane: number, seen: Set<string>,
-    visit: (key: string, piece: BeltPiece) => void | false,
+    visit: (key: string, piece: BeltPiece, lane: number) => void | false,
 ): void {
     const pending: [BeltPiece, number][] = [[start, lane]];
     while (pending.length > 0) {
@@ -361,7 +388,7 @@ function walkBeltLane(
         const key = laneKey(piece.entity_number, l);
         if (seen.has(key)) continue;
         seen.add(key);
-        if (visit(key, piece) === false) continue;
+        if (visit(key, piece, l) === false) continue;
         pending.push(...nextLanes(world, piece, l).reverse());
     }
 }
@@ -779,6 +806,19 @@ export function flowsOf(
         }
     }
     const readLines = geometry.lines.filter((l) => touched.has(l.first));
+    const outletOf = new Map(readLines.map(line => [line.first, mergedOutlet(world, line)]));
+    const dropLaneAtOutlet = new Map<number, 1 | 2>();
+    for (const drop of geometry.drops) {
+        const line = lineOfPiece.get(drop.piece);
+        const outlet = outletOf.get(line ?? -1);
+        if (outlet === undefined || drop.line.value === null) continue;
+        walkBeltLane(world, world.piece(drop.piece)!, drop.line.value, new Set(), (_, piece, lane) => {
+            if (lineOfPiece.get(piece.entity_number) !== line) return false;
+            if (piece.entity_number !== outlet) return;
+            if ((lane === 1 || lane === 2) && lane !== drop.line.value) dropLaneAtOutlet.set(drop.inserter, lane);
+            return false;
+        });
+    }
     const lineTakers = new Map<number, Inserter[]>();
     const fuelTakers = new Map<number, { piece: number; fuels: ItemRef[] }[]>();
     for (const ins of inserters) {
@@ -1287,6 +1327,7 @@ export function flowsOf(
         // lane of its line is answered or filled, or a known drop feeds the line, and no unread feed, wired drop or drill
         // not yet answered reaches it
         const unreadFed = new Set<string>();
+        const possibleDrops = new Map<string, ItemSet>();
         const beltKnown = (piece: number): boolean => {
             const line = lineOfAt.get(piece);
             if (line === undefined || waitsForDrill(line)) return false;
@@ -1313,7 +1354,15 @@ export function flowsOf(
                 counted.add(ins.n);
                 grew = true;
                 const landing = world.laneOfDrop(ins.drop, piece, ins.mirror);
-                for (const l of landing ? [landing.line] : PHYSICAL_LANES) walkLane(piece, l, unreadFed, () => {});
+                for (const l of landing ? [landing.line] : PHYSICAL_LANES) {
+                    walkLane(piece, l, unreadFed, () => {});
+                    if (!hand?.size) continue;
+                    walkLane(piece, l, new Set(), key => {
+                        const items = possibleDrops.get(key) ?? new ItemSet();
+                        for (const item of hand) items.add(item);
+                        possibleDrops.set(key, items);
+                    });
+                }
             }
         }
         for (const piece of world.pieces) {
@@ -1376,6 +1425,8 @@ export function flowsOf(
         const mixedLanes: MixedLaneCause[] = [];
         for (const line of readLines) {
             const pickupPieces = line.pickups.map((p) => p.piece);
+            const outlet = outletOf.get(line.first);
+            const dropPieces = outlet === undefined ? line.pieces : [outlet];
             const waiting = waitsForDrill(line);
             const pickupArms = lineTakers.get(line.first) ?? [];
             const takers = new ItemSet();
@@ -1436,8 +1487,10 @@ export function flowsOf(
                 const conflict = rejected.get(key);
                 const atPickDropped = droppedAt(pickupPieces);
                 const hasPickupDrop = atPickDropped.size > 0;
-                const readDropAt = hasPickupDrop ? pickupPieces : line.pieces;
+                const readDropAt = hasPickupDrop ? pickupPieces : dropPieces;
                 const found = hasPickupDrop ? atPickDropped : droppedAt(readDropAt);
+                const possible = new ItemSet((pickupPieces.length > 0 ? pickupPieces : readDropAt)
+                    .flatMap(piece => [...(possibleDrops.get(laneKey(piece, l)) ?? [])]));
                 const unresolvedFeed = readDropAt.some((p) => {
                     const pieceLane = laneKey(p, l);
                     return unreadFed.has(pieceLane) || drillReach.has(pieceLane);
@@ -1517,7 +1570,7 @@ export function flowsOf(
                 const needsSiloLane = filteredSilo && !fed && !applied.has(`lane-item:${line.first}:${3 - l}`);
                 const askItem = unreadDrop ? askWired : items.size !== 1 || needsSiloLane;
                 if (source !== "answered" && source !== "other-lane" && !wait && (fuelQuestion || askItem)) {
-                    questions.push({ type: "lane-item", key, subject: { entity_number: line.first, lane: l }, candidates: sortedOf(items),
+                    questions.push({ type: "lane-item", key, subject: { entity_number: line.first, lane: l }, candidates: sortedOf(new ItemSet([...items, ...possible])),
                         ...(fuelQuestion ? { reason: "fuel" } : outsideFeed ? { reason: "outside-feed" } : {}),
                         ...(suggestion !== null && { suggested_fuel: suggestion }),
                         ...(conflict !== undefined && { feed_conflict: conflict }) });
@@ -1614,6 +1667,7 @@ export function flowsOf(
             questions,
             no_product: noProduct.sort((a, b) => a - b),
             drop_hands,
+            ...(dropLaneAtOutlet.size > 0 && { drop_lane_at_outlet: dropLaneAtOutlet }),
         };
         const siloFilterMismatch = siloTakers.find(ins => {
             const filter = filters.get(ins.n);

@@ -78,6 +78,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - blueprint: subtick clocks open only on scheduled ticks, and fluid clocks drop unused combinators
 - ui: layout icons and numbers stay aligned with their boxes on Safari and mobile browsers
 - ui: the paste dialog's setpoint, splits and belt lane items follow the pasted blueprint
+- ui: pasted belts read the items that reach each lane after a side load
 
 ### Removed
 - ui: config files, saved builds and share links with one-lane belts no longer load

@@ -1285,7 +1285,7 @@ function assemble(
             if (landing === undefined || landing.line.value === null) continue;
             const first = lineOfPiece.get(landing.piece);
             if (first === undefined) continue;
-            const key = `${first}/${landing.line.value}`;
+            const key = `${first}/${flows.drop_lane_at_outlet?.get(landing.inserter) ?? landing.line.value}`;
             const ends = reaches.get(outputLineDropKey(drop.inserter, drop.copy)) ?? [];
             const atCut = terminalsAtCut.get(key) ?? new Map();
             for (const terminal of line.terminal_lanes) {

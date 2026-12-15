@@ -1,0 +1,89 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { deflateSync } from "node:zlib";
+import { expect, it } from "vitest";
+import { importBlueprint, type ImportInputs } from "./index";
+import type { FactorioData } from "../data/factorio-data-types";
+import { itemRef } from "../data/item-ref";
+import { ConfigSchema } from "../config/schema";
+import { validateConfig } from "../crafting/generate-blueprint";
+import { quiet } from "../crafting/generate-blueprint-test-helpers";
+
+const data: FactorioData = JSON.parse(readFileSync(resolve(__dirname, "../../resources/data-filtered.json"), "utf8"));
+const research: ImportInputs["research"] = JSON.parse(readFileSync(resolve(__dirname, "./fixtures/parts/all-research.json"), "utf8"));
+const at = (name: string, x: number, y: number, direction = 0, extra = {}) => ({ name, position: { x, y }, direction, ...extra });
+const belt = (x: number, y: number, direction: number) => at("turbo-transport-belt", x, y, direction);
+const arm = (x: number, y: number, direction: number) => at("stack-inserter", x, y, direction, { quality: "legendary" });
+const foundry = (x: number, y: number, recipe: string) => at("foundry", x, y, 0, { recipe });
+
+function paste(withPipe = false, prototypes = data) {
+    // The two foundries drop onto opposite incoming lanes. Each branch side-loads onto a separate lane of belt 9.
+    const entities = [
+        foundry(0.5, -1.5, "casting-iron-gear-wheel"), arm(0.5, 0.5, 0),
+        belt(0.5, 1.5, 4), belt(1.5, 1.5, 8),
+        foundry(0.5, 6.5, "casting-steel"), arm(0.5, 4.5, 8),
+        belt(0.5, 3.5, 4), belt(1.5, 3.5, 0),
+        belt(1.5, 2.5, 4), at("turbo-splitter", 2.5, 3, 4),
+        belt(3.5, 2.5, 4), belt(4.5, 2.5, 4),
+        arm(4.5, 1.5, 8), at("assembling-machine-3", 4.5, -0.5, 0, { recipe: "engine-unit" }),
+        arm(4.5, -2.5, 8), at("infinity-chest", 4.5, -3.5, 0, { infinity_settings: { remove_unfiltered_items: true } }),
+        arm(6.5, -0.5, 4), at("infinity-chest", 7.5, -0.5, 0, {
+            infinity_settings: { filters: [{ index: 1, name: "pipe", count: 100, mode: "at-least" }] },
+        }),
+        ...(withPipe ? [foundry(-3.5, -1.5, "casting-pipe"), arm(-3.5, 0.5, 0),
+            ...[-3.5, -2.5, -1.5, -0.5].map(x => belt(x, 1.5, 4))] : []),
+    ].map((entity, index) => ({ ...entity, entity_number: index + 1 }));
+    const text = "0" + deflateSync(JSON.stringify({ blueprint: { entities } })).toString("base64");
+    const build = importBlueprint(text, { research, answers: {} }, prototypes);
+    if (build.kind !== "build") throw new Error(build.problem);
+    return build;
+}
+
+it("reads each merged lane at the outlet and keeps both foundry feeds through the splitter", () => {
+    const build = paste();
+    expect(build.questions).toEqual([]);
+    const beltIds = [3, 11].map(first => build.layout.lines.find(line => line.first === first)?.belt);
+    for (const id of beltIds) {
+        expect(build.belts.find(b => b.id === id)?.lanes.map(lane => lane.ingredient)).toEqual([itemRef("iron-gear-wheel"), itemRef("steel-plate")]);
+    }
+    const pickup = build.inserters.find(inserter => inserter.source.type === "belt" && inserter.source.id === beltIds[1]);
+    expect(pickup?.source).toMatchObject({
+        splitter_feeds: [
+            expect.objectContaining({ belt: beltIds[0], lane: 1, item: itemRef("iron-gear-wheel") }),
+            expect.objectContaining({ belt: beltIds[0], lane: 2, item: itemRef("steel-plate") }),
+        ],
+    });
+    const config = ConfigSchema.parse({
+        setpoint: { item: itemRef("engine-unit"), items_per_second: 0.125, copies: 1 },
+        machines: build.machines, inserters: build.inserters, belts: build.belts, chests: build.chests,
+    });
+    const plan = validateConfig(config, { logger: quiet }).transfer_plan;
+    for (const item of ["iron-gear-wheel", "steel-plate"]) {
+        expect(plan.entities).toContainEqual(expect.objectContaining({
+            item_transfers: [expect.objectContaining({ item_name: itemRef(item), numerator: 1, denominator: 1 })],
+        }));
+    }
+});
+
+it("offers possible machine drops that the taker's recipe does not name", () => {
+    const first = data.recipe["casting-iron-gear-wheel"];
+    const second = data.recipe["casting-steel"];
+    const build = paste(false, { ...data, recipe: { ...data.recipe,
+        "casting-iron-gear-wheel": { ...first, results: [...first.results, { type: "item", name: "copper-cable", amount: 1 }] },
+        "casting-steel": { ...second, results: [...second.results, { type: "item", name: "iron-plate", amount: 1 }] },
+    } });
+    expect(build.questions).toContainEqual(expect.objectContaining({
+        key: "lane-item:11:1", candidates: expect.arrayContaining([itemRef("copper-cable"), itemRef("iron-gear-wheel")]),
+    }));
+    expect(build.questions).toContainEqual(expect.objectContaining({
+        key: "lane-item:11:2", candidates: expect.arrayContaining([itemRef("iron-plate"), itemRef("steel-plate")]),
+    }));
+});
+
+it("offers both products that reach the ambiguous lane and settles the other lane", () => {
+    const build = paste(true);
+    expect(build.questions.map(question => [question.key, question.candidates])).toEqual([
+        ["lane-item:3:1", [itemRef("iron-gear-wheel"), itemRef("pipe")]],
+        ["lane-item:11:1", [itemRef("iron-gear-wheel"), itemRef("pipe")]],
+    ]);
+});

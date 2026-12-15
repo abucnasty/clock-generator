@@ -371,7 +371,9 @@ function cutLanesOf(
         row[role] = true;
         roles.set(key, row);
     };
-    for (const drop of geometry.drops) if (selectedInserters.has(drop.inserter)) mark(lineOf.get(drop.piece), drop.line.value, "drops");
+    for (const drop of geometry.drops) if (selectedInserters.has(drop.inserter)) {
+        mark(lineOf.get(drop.piece), flows.drop_lane_at_outlet?.get(drop.inserter) ?? drop.line.value, "drops");
+    }
     for (const pickup of geometry.pickups) {
         if (!selectedInserters.has(pickup.inserter)) continue;
         const line = lineOf.get(pickup.piece);
