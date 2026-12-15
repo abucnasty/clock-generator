@@ -28,8 +28,8 @@ it.each(['iron', 'copper'] as const)('reads the scheduled arms in both %s record
             expect(facts, result.blueprint.label).toMatchObject({ book: true, wiring: [[1], [2]], drills: [] });
             expect(Object.keys(facts.lines)).toEqual(['inserter:1', 'inserter:2']);
             expect(layoutCombinatorsOf(facts)).toEqual([
-                { key: 'inserter:1', kind: 'inserter', ids: [1], letter: expect.objectContaining({ letter: 'A' }), items: [`${metal}-ore`] },
-                { key: 'inserter:2', kind: 'inserter', ids: [2], letter: expect.objectContaining({ letter: 'B' }), items: ['calcite'] },
+                { key: 'inserter:1', kind: 'inserter', ids: [1], letter: expect.objectContaining({ letter: 'A' }), items: [{ name: `${metal}-ore`, quality: 'normal' }] },
+                { key: 'inserter:2', kind: 'inserter', ids: [2], letter: expect.objectContaining({ letter: 'B' }), items: [{ name: 'calcite', quality: 'normal' }] },
             ]);
         }
     } finally {
