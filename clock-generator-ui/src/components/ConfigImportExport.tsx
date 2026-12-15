@@ -347,24 +347,23 @@ export function ConfigImportExport({
                     ...(pendingImport.output_lines != null && { output_lines: pendingImport.output_lines }) };
                 if (writesTarget && pendingImport.fill) {
                     // A split has its own output lines. The whole paste's graph spans the original rows.
-                    simplificationConfig = { ...rows, ...settings, setpoint: pendingImport.fill.values };
+                    simplificationConfig = { ...rows, ...settings, setpoint: prospectiveTarget };
                 }
             }
         } else if (pendingImport.fill && prospectiveTarget.item !== '') {
             simplificationConfig = { ...formDataToConfig(currentForm), ...rows, setpoint: prospectiveTarget };
         }
         if (sectionCopies !== undefined && simplificationConfig) {
-            // The section already contains every copy. Prove the split of those rows with their own output lines.
+            // Prove the split with the section's own output lines and the Copies count of the setpoint it will use.
             simplificationConfig = { ...simplificationConfig, output_lines: pendingImport.output_lines ?? undefined,
-                fluid_topology: pendingImport.fluid_topology,
-                setpoint: { ...simplificationConfig.setpoint, copies: 1 } };
+                fluid_topology: pendingImport.fluid_topology };
         }
     }
 
     const structure = usePlanStructure(structureSource);
     const { answer: planAs, pending: checkingPlan } = usePlanAs(pastedBlueprint ? simplificationConfig : null, noSuggestion ? pastedBlueprint : undefined);
     const planPreview = !simplificationConfig && structureSource && pastedBlueprint
-        ? { ...structureSource, setpoint: pastedBlueprint.setpoint } : simplificationConfig;
+        ? { ...structureSource, setpoint: prospectiveTarget } : simplificationConfig;
     const setpointPrompt = !noSuggestion ? undefined : pendingImport?.fill == null ? 'Set a setpoint to check these splits.'
         : !writesTarget ? 'Select the Setpoint box to check these splits.' : undefined;
     const manualPlan = planned?.source === pendingImport ? planned : null;
@@ -372,8 +371,10 @@ export function ConfigImportExport({
     const sourceKey = simplificationConfig ? JSON.stringify(canonicalRate(simplificationConfig)) : null;
     const chosenSplit = planAs?.kind === 'available' ? planAs.splits.find(choice => choice.kind === 'available'
         && choice.plan.sourceConfigKey === sourceKey && (manualPlan ? choice.plan === manualPlan.plan
-            : defaultCopyPlan && choice.split === sectionCopies && choice.plan.copies === sectionCopies)) : undefined;
+            : defaultCopyPlan && choice.split === sectionCopies)) : undefined;
     const selectedPlan = chosenSplit?.kind === 'available' ? chosenSplit.plan : null;
+    const copyFallbackReason = simplificationConfig ? 'The copies split did not pass Check.'
+        : pendingImport?.fill ? 'Select the Setpoint box to check the copies split.' : 'Set a setpoint to check the copies split.';
     // a unit plan lists its kept machines, numbered as imported: each keeps a pasted machine, whose row in the paste it reads
     const keptOf = selectedPlan && pendingImport ? new Map(selectedPlan.retained.machines.flatMap(it => {
         const source = it.sourceId ?? pendingImport.machines[it.sourceIndex]?.id;
@@ -1247,8 +1248,8 @@ export function ConfigImportExport({
                         }
                         setPlanned(plan ? { source: pendingImport, plan, overrides: {} } : null);
                     }} />}
-                {defaultCopyPlan && !checkingPlan && !selectedPlan && simplificationConfig && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                    This section will import with all its machines.
+                {defaultCopyPlan && completePreview && !checkingPlan && !selectedPlan && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                    {copyFallbackReason} This section will import with all its machines.
                 </Typography>}
                 {pendingImport && !pendingImport.blueprint && <ImportSimplification config={simplificationConfig} applied={pendingImport.reduction}
                     onRepeated={sourceKey => {

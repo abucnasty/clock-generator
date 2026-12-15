@@ -4,7 +4,8 @@ import { findRepeatedUnits } from './copies-validator';
 import { unitCapacity, unitsMakeTheirShare } from './speed-as-capacity';
 import { outsideSupplyOf } from './outside-supply';
 import { chestAsModelled } from './modelled-chest';
-import { fraction, gcdNumberSigned } from '../data-types/fraction';
+import { gcdNumberSigned } from '../data-types/fraction';
+import { multipliedCopies } from './copies-value';
 import { orderByMachineDependencies } from '../common/order-by-machine-dependencies';
 
 export type ConversionEntityKind = 'machines' | 'inserters' | 'belts' | 'chests' | 'drills';
@@ -355,23 +356,6 @@ function copyOffsetOf(groups: Iterable<{ places: Place[] }[]>, multiplicity: num
     return offset !== undefined && (offset.x !== 0 || offset.y !== 0) ? offset : undefined;
 }
 
-function multipliedCopies(copies: number, multiplicity: number): number {
-    const source = fraction(copies), exact = source.multiply(multiplicity);
-    const safe = (value: typeof source): boolean => Number.isSafeInteger(value.getNumerator) && Number.isSafeInteger(value.getDenominator);
-    if (!safe(source) || !safe(exact)
-        || BigInt(exact.getNumerator) * BigInt(source.getDenominator)
-            !== BigInt(source.getNumerator) * BigInt(multiplicity) * BigInt(exact.getDenominator)) {
-        refuse('copies-not-representable', 'The multiplied Copies value cannot be represented exactly.');
-    }
-    const value = exact.toDecimal(), roundtrip = fraction(value);
-    if (!Number.isFinite(value) || value <= 0 || !safe(roundtrip)
-        || BigInt(roundtrip.getNumerator) * BigInt(exact.getDenominator)
-            !== BigInt(exact.getNumerator) * BigInt(roundtrip.getDenominator)) {
-        refuse('copies-not-representable', 'The multiplied Copies value cannot be represented exactly.');
-    }
-    return value;
-}
-
 type WitnessedUnit = { component: Component; witness: unknown; places: Place[] };
 
 /** A witness without the speed of its machines and drills */
@@ -601,6 +585,7 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
         };
         const endpoint = <T extends End>(end: T): T => ({ ...end, id: mapped(end.type === 'machine' ? 'machines' : end.type === 'belt' ? 'belts' : 'chests', end.id) });
         const copies = multipliedCopies(config.setpoint.copies, split);
+        if (copies === undefined) refuse('copies-not-representable', 'The multiplied Copies value cannot be represented exactly.');
         const candidate = clone(config);
         candidate.machines = retained.machines.map(it => ({ ...candidate.machines[it.sourceIndex], id: it.resultId }));
         candidate.inserters = retained.inserters.map(it => {

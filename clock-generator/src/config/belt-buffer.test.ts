@@ -59,6 +59,12 @@ const gears = (more: { machines?: object[]; inserters?: object[]; chests?: objec
 const furnace = (id: number, recipe = "iron-plate", prototype = "electric-furnace") => ({ id, recipe, prototype, crafting_speed: 2, productivity: 0 });
 
 describe("an empty infinity chest a belt pickup fills is read as a chest of the belt's item", () => {
+    it("requires the infinity chest prototype when explicit game data is supplied", () => {
+        const config = beltBuffered(gears());
+        expect(() => chestAsModelled(config, config.chests![0], { chest: {} }))
+            .toThrow("the game data has no infinity-chest");
+    });
+
     it("supplies the machine it feeds", () => {
         expect(validateInserterCoverage(beltBuffered(gears()))).toEqual([]);
     });

@@ -363,6 +363,27 @@ describe("parts and canonical unit selections", () => {
         expect(run(slower).parts).toEqual([{ key: 10, units: [10, 20] }, { key: 30, units: [30] }]);
     });
 
+    it("keeps groups when only one has an inserter to an output chest", () => {
+        const made = run(entitiesBlueprint([
+            assembler(10, 1.5, 1.5, "iron-gear-wheel"), assembler(20, 6.5, 1.5, "iron-gear-wheel"),
+            assembler(30, 11.5, 1.5, "copper-cable"), arm(40, 1.5, 3.5), entity(41, "steel-chest", 1.5, 4.5),
+        ]));
+        expect(made.units[0]).toMatchObject({ machines: [10], chests: [41], inserters: [40] });
+        expect(numbers(made, "inserters")).toContain(40);
+        expect(made.parts).toEqual([{ key: 10, units: [10, 20] }, { key: 30, units: [30] }]);
+    });
+
+    it("keeps groups when the machines of a physical group have no exact modeled match", () => {
+        const made = run(entitiesBlueprint([
+            assembler(10, 1.5, 1.5, "iron-gear-wheel"), assembler(20, 6.5, 1.5, "iron-gear-wheel"),
+            assembler(30, 11.5, 1.5, "copper-cable"), arm(40, 1.5, 3.5), arm(50, 6.5, 3.5),
+            entity(41, "assembling-machine-2", 1.5, 5.5), entity(51, "assembling-machine-2", 6.5, 5.5),
+        ]));
+        expect(made.units.slice(0, 2).map(unit => unit.machines)).toEqual([[10, 41], [20, 51]]);
+        expect(numbers(made, "machines")).toEqual([10, 20, 30]);
+        expect(made.parts).toEqual([{ key: 10, units: [10, 20] }, { key: 30, units: [30] }]);
+    });
+
     it("pins the made build's original machine keys before answers and after answers", () => {
         for (const b of [run(), settle()]) {
             expect(b.units.map(u => u.key)).toEqual(keysets.flat());

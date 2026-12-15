@@ -2214,6 +2214,15 @@ describe('a pasted blueprint', () => {
         };
         const answersOfPart2 = answersOf([100, 105, 110]), answersOfPart1 = answersOf([63, 68, 73, 78]);
         const selectionsAsked = () => asked('pasted-blueprint').map(query => (query as Extract<EngineQuery, { kind: 'pasted-blueprint' }>).inputs.selection);
+        const copySection = () => {
+            const entities = [
+                { entity_number: 10, name: 'assembling-machine-2', position: { x: 1.5, y: 1.5 }, recipe: 'copper-cable' },
+                { entity_number: 20, name: 'assembling-machine-2', position: { x: 6.5, y: 1.5 }, recipe: 'copper-cable' },
+                { entity_number: 30, name: 'assembling-machine-2', position: { x: 11.5, y: 1.5 }, recipe: 'electronic-circuit' },
+            ];
+            return encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities } } as never);
+        };
+        const COPY_SECTION = /^Section 1: 2 copies, 2 machines/;
         beforeEach(() => {
             // the profile of the made build's own numbers, so its cut asks what its own research gives
             window.localStorage.clear();
@@ -2230,30 +2239,58 @@ describe('a pasted blueprint', () => {
                 if (query.kind === 'repeated-unit-conversion' && query.config.machines.length === 2) await held;
                 return check(query);
             });
-            props.target = { ...props.target, copies: 4 };
-            props.currentForm.setpoint.copies = 4;
-            const entities = [
-                { entity_number: 10, name: 'assembling-machine-2', position: { x: 1.5, y: 1.5 }, recipe: 'copper-cable' },
-                { entity_number: 20, name: 'assembling-machine-2', position: { x: 6.5, y: 1.5 }, recipe: 'copper-cable' },
-                { entity_number: 30, name: 'assembling-machine-2', position: { x: 11.5, y: 1.5 }, recipe: 'electronic-circuit' },
-            ];
             const { user } = Render();
-            await pasteText(encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities } } as never));
+            await pasteText(copySection());
             const dialog = await dialogOpen();
-            await user.click(radio(dialog, /^Section 1: 2 copies, 2 machines/));
+            await user.click(radio(dialog, COPY_SECTION));
             await within(dialog).findByText('Checking this section for import as copies…');
+            await typeInto(user, within(dialog).getByRole('textbox', { name: 'Copies' }), '2');
+            await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint?.copies).toBe(2));
             expect(apply().disabled).toBe(true);
             tryApply();
             expect(props.onApplyPaste).not.toHaveBeenCalled();
             await act(async () => { release(); await held; });
             await vi.waitFor(() => {
-                expect(within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Copies' }).value).toBe('2');
+                expect(within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Copies' }).value).toBe('4');
                 expect(apply().disabled).toBe(false);
             });
+            expect(radio(dialog, /^1 group × 4 copies/).checked).toBe(true);
+            expect(within(dialog).getByText(/^Copies 2 → 4\. Machines 2 → 1\./)).toBeDefined();
+            await user.click(apply());
+            const [next] = vi.mocked(props.onApplyPaste).mock.calls[0];
+            expect(next.setpoint.copies).toBe(4);
+            expect(next.machines.map(machine => machine.recipe)).toEqual(['copper-cable']);
+        });
+
+        it.each([true, false])('imports a refused copy section as drawn with Setpoint checked %s', async (withSetpoint) => {
+            validate.mockImplementation(async (query: EngineQuery) => {
+                if (query.kind === 'pasted-blueprint') return blueprintAnswer(query);
+                if (query.kind === 'repeated-unit-conversion') {
+                    return { kind: 'unavailable', stage: 'check', repeatedGroups: 2,
+                        reason: { code: 'candidate-check-failed', message: 'The checked split cannot hold the setpoint.' } };
+                }
+                return incoming;
+            });
+            props.target = { ...props.target, copies: 2 };
+            props.currentForm.setpoint.copies = 2;
+            const { user } = Render();
+            await pasteText(copySection());
+            const dialog = await dialogOpen();
+            await user.click(radio(dialog, COPY_SECTION));
+            const panel = within(dialog);
+            await panel.findByText('The copies split did not pass Check. This section will import with all its machines.');
+            expect(panel.getByText(/^Copies 2 → 2\. Machines 2 → 2\./)).toBeDefined();
+            if (!withSetpoint) {
+                await user.click(panel.getByRole('checkbox', { name: 'Setpoint' }));
+                await panel.findByText('Select the Setpoint box to check the copies split. This section will import with all its machines.');
+            }
+            expect(panel.getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(withSetpoint);
+            expect(panel.getByRole<HTMLInputElement>('textbox', { name: 'Copies' }).value).toBe('2');
+            expect(apply().disabled).toBe(false);
             await user.click(apply());
             const [next] = vi.mocked(props.onApplyPaste).mock.calls[0];
             expect(next.setpoint.copies).toBe(2);
-            expect(next.machines.map(machine => machine.recipe)).toEqual(['copper-cable']);
+            expect(next.machines.map(machine => machine.recipe)).toEqual(['copper-cable', 'copper-cable']);
         });
 
         it('starts with no selection, asks the import again with the unit keys of a picked part, and shows only the engine\'s selection', async () => {
