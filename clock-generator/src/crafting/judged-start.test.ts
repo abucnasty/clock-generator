@@ -43,7 +43,7 @@ describe("a clock-only run from the backpressure start", () => {
         const only_output = windowsOf("inserter:1");
         const cold = firstWindowCycle(configOf("cold"), only_output);
         const filled = firstWindowCycle(configOf("backpressure"), only_output);
-        const ingredients = (stock: typeof cold.stock) => Object.values(stock.machines[0].inputs).map(series => series[0]);
+        const ingredients = (stock: typeof cold.stock) => stock.machines[0].inputs.map(({ series }) => series[0]);
         expect(ingredients(cold.stock).every(count => count === 0)).toBe(true);
         expect(ingredients(filled.stock).every(count => count > 0)).toBe(true);
         expect(filled.reports).toHaveLength(1);
@@ -64,7 +64,7 @@ describe("a clock-only run from the backpressure start", () => {
         const only_output = windowsOf("inserter:1");
         const cold = firstWindowCycle(configOf("cold"), only_output);
         expect(cold.reports).toEqual([]);
-        expect(Object.values(cold.stock.machines[0].inputs).every(series => series[0] === 0)).toBe(true);
+        expect(cold.stock.machines[0].inputs.every(({ series }) => series[0] === 0)).toBe(true);
     });
 
     it("starts exactly as from the cold start where every inserter is clocked", () => {

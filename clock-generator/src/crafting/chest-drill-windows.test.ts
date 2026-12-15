@@ -150,7 +150,7 @@ describe('the drill into a chest that the windows are replayed with (the recordi
     /** A legendary steel chest's 6,000 ore, as a buffer chest of 120 stacks, full, after a take; the drill holding `hold` */
     function refill(productivity: number, take: number, hold: number): number {
         const config = build({ speed_bonus: 5, productivity, chest: { id: 1, type: 'buffer-chest', storage_size: 120, item_filter: { name: "iron-ore", quality: "normal" } } });
-        const container = 'chest:1', drill = 'drill:1', item = 'iron-ore';
+        const container = 'chest:1', drill = 'drill:1', item = { name: 'iron-ore', quality: 'normal' as const };
         const steps: PartStep[] = [{container_set: {container, item, quantity: 6000 - take}}, {drill_hold: {drill, quantity: hold}}];
         for (let tick = 1; tick <= 10; tick++) steps.push({drill_tick: {drill, tick, enabled: true}}, {container: {container, item}});
         const counts = askCorePart(config, steps).answers.slice(2).filter((_, i) => i % 2 === 1);

@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { itemRef } from "../data/item-ref";
 import { withoutOutsideSupply } from "../config/outside-supply";
 import {
     disturbanceTrialsOf, LATE_AFTER_WINDOW_CYCLES, lossId, lossLabel, lossLimitOf, LossOutcome, LossTrial, MAX_RECOVERY_WINDOW_CYCLES,
@@ -119,7 +120,7 @@ describe("the trials of a loss that breaks a clock, as numbers", () => {
 
     // the first run stops at plan trial 5; run again without it, trial 10 does not recover; run without both, every other one does
     it("are run to the end of the plan: again from the same start with each trial that did not recover left out, until none fails", () => {
-        const copper = { kind: "supply", item: "copper-plate" } as const;
+        const copper = { kind: "supply", item: itemRef("copper-plate") } as const;
         const planOf = (skipped: readonly number[], fails: number | null) => Array.from({ length: 16 }, (_, index) => index)
             .filter(index => !skipped.includes(index))
             .map(index => trial(index * 9, index < 4 ? 1900 : 466, index < 4, index !== fails, index))
@@ -157,7 +158,7 @@ describe("the trials of a loss that breaks a clock, as numbers", () => {
         expect(trialCountOf({ ...outcome({ kind: "output", item: { name: "automation-science-pack", quality: "normal" } }, [trial(0, 216, true, false)]), every_trial: { run: 16, recovered: 4 } })).toEqual({
             loss: { kind: "output", items: [{ name: "automation-science-pack", quality: "normal" }] }, planned: 16, run: 16, recovered: 4,
             first_not_recovered: { cut_at: 0, loss_ticks: 216, until_stopped: true } });
-        const excess = { kind: "excess", at: [{ machine_id: "machine:1", item: "iron-ore", count: 67 }, { machine_id: "machine:2", item: "iron-ore", count: 3 }] } as const;
+        const excess = { kind: "excess", at: [{ machine_id: "machine:1", item: itemRef("iron-ore"), count: 67 }, { machine_id: "machine:2", item: itemRef("iron-ore"), count: 3 }] } as const;
         expect(trialCountOf(outcome(excess, [trial(0, 0, false, true), trial(18, 0, false, false)], 4))?.loss).toEqual({ kind: "excess", items: [{ name: "iron-ore", quality: "normal" }] });
     });
 
@@ -184,7 +185,7 @@ describe("the trials of a loss that breaks a clock, as numbers", () => {
         const copper = { ...outcome({ kind: "supply", item: { name: "copper-plate", quality: "normal" } }, [trial(36, 1900, true, false)]), every_trial: { run: 16, recovered: 0 } };
         const verdict = verdictOf(reportOf(72, 10, none, [coal, outcome({ kind: "supply", item: { name: "iron-plate", quality: "normal" } }, stopped), copper]));
         expect(verdict.broken_by).toEqual(["coal stops arriving", "copper plate stops arriving"]);
-        expect(verdict.trial_counts?.map(it => [it.loss.items[0], it.planned, it.run, it.recovered])).toEqual([["coal", 16, 16, 13], ["copper-plate", 16, 16, 0]]);
+        expect(verdict.trial_counts?.map(it => [it.loss.items[0], it.planned, it.run, it.recovered])).toEqual([[itemRef("coal"), 16, 16, 13], [itemRef("copper-plate"), 16, 16, 0]]);
         expect(verdictOf(reportOf(72, 10, none, [outcome({ kind: "supply", item: { name: "iron-plate", quality: "normal" } }, stopped)]))).not.toHaveProperty("trial_counts");
     });
 });
@@ -209,10 +210,10 @@ describe("the losses a build can have", () => {
         expect(lossLabel({ kind: "output", item: { name: "military-science-pack", quality: "normal" } })).toBe("military science pack is not taken away");
         expect(lossLabel({ kind: "none" })).toBe("nothing is cut");
         expect(lossId({ kind: "output", item: { name: "military-science-pack", quality: "normal" } })).toBe("output:military-science-pack");
-        const excess = { kind: "excess", at: [{ machine_id: "machine:1", item: "iron-ore", count: 67 }] } as const;
+        const excess = { kind: "excess", at: [{ machine_id: "machine:1", item: itemRef("iron-ore"), count: 67 }] } as const;
         expect(lossLabel(excess)).toBe("iron ore comes over its mean");
         expect(lossId(excess)).toBe("excess:iron-ore");
-        const two = { kind: "excess", at: [{ machine_id: "machine:1", item: "iron-ore", count: 3 }, { machine_id: "machine:1", item: "stone", count: 2 }] } as const;
+        const two = { kind: "excess", at: [{ machine_id: "machine:1", item: itemRef("iron-ore"), count: 3 }, { machine_id: "machine:1", item: itemRef("stone"), count: 2 }] } as const;
         expect(lossLabel(two)).toBe("iron ore and stone come over their mean");
     });
 });

@@ -4,6 +4,7 @@ import { ConfigPaths } from "../../config/config-paths";
 import { parseConfig } from "../../config/loader";
 import { Config, ConfigSchema } from "../../config/schema";
 import { buildTraits, DrillTraits, InserterTraits, LaneTraits, MachineTraits } from "./build-traits";
+import { itemRef, sameItem } from "../../data/item-ref";
 import { energyValue } from "./energy";
 
 type Parts = Partial<Pick<Config, "machines" | "inserters" | "belts" | "chests" | "drills">>;
@@ -11,7 +12,7 @@ type Parts = Partial<Pick<Config, "machines" | "inserters" | "belts" | "chests" 
 /** The traits of a build of these entities, with a target that nothing here reads */
 function traitsOf(parts: Parts) {
     return buildTraits(ConfigSchema.parse({
-        setpoint: { item: parts.machines?.[0]?.recipe ?? "iron-gear-wheel", items_per_second: 1, copies: 1 },
+        setpoint: { item: itemRef("iron-gear-wheel"), items_per_second: 1, copies: 1 },
         machines: [], belts: [], inserters: [], ...parts,
     }) as Config);
 }
@@ -70,7 +71,7 @@ describe("the hand and the timing of an inserter (docs/rules-of-the-game.md, An 
 describe("the timing floors of an inserter at a belt (mechanics/belts.md B8, B10, B23)", () => {
     const gears = { id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 };
     const inserterOf = (parts: Parts) => traitsOf(parts)["inserter:1"] as InserterTraits;
-    const fromBelt = (lanes: { ingredient: string; stack_size: number; lane_end?: { kind: "infinite" } }[], prototype?: { prototype: string; quality: string }) => inserterOf({
+    const fromBelt = (lanes: Config["belts"][number]["lanes"], prototype?: { prototype: string; quality: string }) => inserterOf({
         machines: [gears],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes }],
         inserters: [{ id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, ...prototype }],
@@ -139,12 +140,12 @@ describe("the automated insertion limits (rule 2, mechanics/machines.md section 
     it("are 15 on the logistic science assembler", async () => {
         const assembler = (await sampleTraits(ConfigPaths.LOGISTIC_SCIENCE_240))["machine:1"] as MachineTraits;
         expect(assembler.input_limits.overload_multiplier).toBe(15);
-        expect(assembler.input_limits.limits.map(limit => [limit.item, limit.limit])).toEqual([["inserter", 15], ["transport-belt", 15]]);
+        expect(assembler.input_limits.limits.map(limit => [limit.item, limit.limit])).toEqual([[itemRef("inserter"), 15], [itemRef("transport-belt"), 15]]);
     });
 
     it("are 32 for the iron of the accumulator plant", async () => {
         const plant = (await sampleTraits(ConfigPaths.ACCUMULATOR_320))["machine:1"] as MachineTraits;
-        expect(plant.input_limits.limits.find(limit => limit.item === "iron-plate")?.limit).toBe(32);
+        expect(plant.input_limits.limits.find(limit => sameItem(limit.item, itemRef("iron-plate")))?.limit).toBe(32);
     });
 });
 
@@ -242,7 +243,7 @@ describe("the placement of a drill into a machine (rule 3)", () => {
             machines: [{ id: 1, recipe: recipe as string, crafting_speed: 0.5, productivity: 0 }],
             drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: { name: "stone", quality: "normal" }, speed_bonus: 5, productivity: 440, target: { type: "machine", id: 1 } }] },
         } as Parts);
-        expect((traits["machine:1"] as MachineTraits).input_limits.limits.find(it => it.item === "stone")?.limit).toBe(limit);
+        expect((traits["machine:1"] as MachineTraits).input_limits.limits.find(it => sameItem(it.item, itemRef("stone")))?.limit).toBe(limit);
         expect((traits["drill:1"] as DrillTraits).placement).toMatchObject({
             mechanism: "mining-drop", target: "machine:1", phase: "before-mining",
             per_result: [{ item: { name: "stone", quality: "normal" }, lands_in: "ingredients", into_machine_stop: stop }],

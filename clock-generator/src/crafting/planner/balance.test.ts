@@ -6,6 +6,7 @@ import type { Config } from "../../config/schema";
 import { corePrepare } from "../plan/core-check";
 import { Duration } from "../../data-types/duration";
 import Fraction, { fraction } from "../../data-types/fraction";
+import { itemRef, sameItem } from "../../data/item-ref";
 import type { MachineNode, PlannerFacts } from "../../data-types/planner-facts";
 import { Entity } from "../../entities";
 import { plannerGraphOf } from "../graph/build-graph";
@@ -21,7 +22,7 @@ async function balanceAt(file: string, swings: number) {
     const config = await loadConfigFromFile(file) as Config;
     const registry = createEntityRegistryFromConfig(config);
     const target = TargetProductionRate.fromConfig(config.setpoint);
-    const machines = registry.getAll().filter(Entity.isMachine).filter(it => it.output.item_name === target.machine_production_rate.item);
+    const machines = registry.getAll().filter(Entity.isMachine).filter(it => sameItem(it.output.item_name, target.machine_production_rate.item));
     const ticks = fraction(16).divide(target.machine_production_rate.amount_per_tick.divide(machines.length)).multiply(swings);
     return { config, machines, ticks, balance: madeTargetBalance(machines, registry, config, fraction(swings), 16, ticks.toDecimal()) };
 }
@@ -64,9 +65,9 @@ describe("a loop of machines that uses up everything it makes", () => {
                 ? { ...node, yield: { ...node.yield, results: node.yield.results.map(result => ({ ...result, expected_per_craft: 1, per_craft: { numerator: 1, denominator: 1 } })) } } as MachineNode
                 : node),
         };
-        const science = registry.getAll().filter(Entity.isMachine).find(it => it.output.item_name === "agricultural-science-pack")!;
+        const science = registry.getAll().filter(Entity.isMachine).find(it => sameItem(it.output.item_name, itemRef("agricultural-science-pack")))!;
         const takers = outputPathOf(science, registry).feeders.map(it => ({ entity: it.entity_id.id, hand: 16 }));
-        const seed = { counts: "made", item: "agricultural-science-pack", outputs: [{ machine: science.entity_id.id, takers, feeders: [] }],
+        const seed = { counts: "made", item: itemRef("agricultural-science-pack"), outputs: [{ machine: science.entity_id.id, takers, feeders: [] }],
             swings: fraction(1), hand: 16, idle_fillers: new Map() } as const;
         expect(() => balanceOf(facts, plannerGraphOf(facts), seed)).not.toThrow();
         expect(() => balanceOf(eggs, plannerGraphOf(eggs), seed)).toThrow(LOOP_USES_ALL("machine:4"));
@@ -108,7 +109,7 @@ describe("the balance with inserters that carry nothing", () => {
                 lcm: validation.used_lcm,
                 window_cycle_ticks: validation.window_cycle_ticks,
                 transfers: validation.transfer_plan.entities.map(entity =>
-                    `${entity.entity_id} ${entity.item_transfers.map(it => `${it.item_name} ${it.numerator}/${it.denominator}`).join(", ")}`),
+                    `${entity.entity_id} ${entity.item_transfers.map(it => `${it.item_name.name} ${it.numerator}/${it.denominator}`).join(", ")}`),
             };
         } catch (error) {
             return { refused: (error as Error).message };
@@ -160,7 +161,7 @@ describe("the balance's machine rows, solved loop by loop", () => {
         const config = await parseConfig(JSON.stringify(raw)) as Config;
         const registry = createEntityRegistryFromConfig(config);
         const target = TargetProductionRate.fromConfig(config.setpoint);
-        const machines = registry.getAll().filter(Entity.isMachine).filter(it => it.output.item_name === target.machine_production_rate.item);
+        const machines = registry.getAll().filter(Entity.isMachine).filter(it => sameItem(it.output.item_name, target.machine_production_rate.item));
         const ticks = fraction(16).divide(target.machine_production_rate.amount_per_tick.divide(machines.length)).multiply(swings);
         const balance = madeTargetBalance(machines, registry, config, swings, 16, Duration.ofTicks(ticks.toDecimal()).ticks);
         return new Map(balance.transfers.map(it => [it.entity, it.total]));

@@ -37,12 +37,12 @@ describe("the groups of a build", () => {
     it("two branches that share no node are two groups, each with its edges; the lanes nothing drops on are in neither", () => {
         const { unbounded_sources, groups } = groupsOfConfig(twoBranches);
         expect(groups.map(group => [group.key, group.members, group.edges])).toEqual([
-            ["group:1", ["machine:1"], ["inserter:1/iron-plate", "inserter:2/iron-gear-wheel"]],
-            ["group:2", ["machine:2"], ["inserter:3/iron-plate", "inserter:4/iron-gear-wheel"]],
+            ["group:1", ["machine:1"], ["inserter:1/1", "inserter:2/1"]],
+            ["group:2", ["machine:2"], ["inserter:3/1", "inserter:4/1"]],
         ]);
         expect(unbounded_sources).toEqual([
-            { vertex: "belt:1/lane:1#iron-plate", kind: "nothing-drops-on" },
-            { vertex: "belt:2/lane:1#iron-plate", kind: "nothing-drops-on" },
+            { vertex: "belt:1/lane:1#1", kind: "nothing-drops-on" },
+            { vertex: "belt:2/lane:1#1", kind: "nothing-drops-on" },
         ]);
     });
 
@@ -50,20 +50,20 @@ describe("the groups of a build", () => {
         const one_lane: Config = { ...twoBranches, belts: [twoBranches.belts[0]],
             inserters: twoBranches.inserters.map(it => it.id === 3 ? { ...it, source: { type: "belt", id: 1 } } : it) } as Config;
         expect(membersOf(one_lane)).toEqual([["machine:1"], ["machine:2"]]);
-        expect(groupsOfConfig(one_lane).unbounded_sources).toEqual([{ vertex: "belt:1/lane:1#iron-plate", kind: "nothing-drops-on" }]);
+        expect(groupsOfConfig(one_lane).unbounded_sources).toEqual([{ vertex: "belt:1/lane:1#1", kind: "nothing-drops-on" }]);
     });
 
     it("fed from one infinity chest that gives the plates, they stay two groups", () => {
         const one_chest: Config = { ...twoBranches, belts: [], chests: [...twoBranches.chests!, infinityChest(5, ["iron-plate"])],
             inserters: twoBranches.inserters.map(it => it.id === 1 || it.id === 3 ? { ...it, source: { type: "chest", id: 5 } } : it) } as Config;
         expect(membersOf(one_chest)).toEqual([["machine:1"], ["machine:2"]]);
-        expect(groupsOfConfig(one_chest).unbounded_sources).toEqual([{ vertex: "chest:5#iron-plate", kind: "infinity-supply" }]);
+        expect(groupsOfConfig(one_chest).unbounded_sources).toEqual([{ vertex: "chest:5#1", kind: "infinity-supply" }]);
     });
 
     it("putting their gears into one buffer chest joins them into one group through its port", () => {
         const one_output: Config = { ...twoBranches, chests: [{ id: 3, type: "buffer-chest", storage_size: 48, item_filter: { name: "iron-gear-wheel", quality: "normal" } }],
             inserters: twoBranches.inserters.map(it => it.id === 4 ? { ...it, sink: { type: "chest", id: 3 } } : it) } as Config;
-        expect(membersOf(one_output)).toEqual([["machine:1", "machine:2", "chest:3#iron-gear-wheel"]]);
+        expect(membersOf(one_output)).toEqual([["machine:1", "machine:2", "chest:3#1"]]);
     });
 
     it("a loop is one member, by its key, with its vertices in the group (agricultural science's two egg machines)", async () => {
@@ -76,7 +76,7 @@ describe("the groups of a build", () => {
     it("the ore voider's infinity chest in no loop is taken out; the loop through the car stays whole", async () => {
         const config = await loadConfigFromFile(ConfigPaths.IRON_ORE_VOIDER_400_EXACT_SPEED) as Config;
         const { unbounded_sources, groups } = groupsOfConfig(config);
-        expect(unbounded_sources).toEqual([{ vertex: "chest:2#iron-ore", kind: "infinity-supply" }]);
-        expect(groups.map(group => [group.members, group.vertices])).toEqual([[["loop:1"], ["machine:1", "chest:1#iron-ore"]]]);
+        expect(unbounded_sources).toEqual([{ vertex: "chest:2#1", kind: "infinity-supply" }]);
+        expect(groups.map(group => [group.members, group.vertices])).toEqual([[["loop:1"], ["machine:1", "chest:1#1"]]]);
     });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { itemRef } from "../data/item-ref";
 import { ConfigSchema } from "../config";
 import { generateClockForConfig } from "./generate-blueprint";
 import { quiet } from "./generate-blueprint-test-helpers";
@@ -6,7 +7,7 @@ import { quiet } from "./generate-blueprint-test-helpers";
 /** A steel furnace on iron plates: ore from one belt, coal from another, the plates out on a third; `fuel` its fuel member */
 const furnaceBuild = (prototype: string, fuel: string | undefined, copies = 1) => ConfigSchema.parse({
     setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 0.3 * copies, copies },
-    machines: [{ id: 1, recipe: "iron-plate", productivity: 0, crafting_speed: 2, prototype, ...(fuel && { fuel }) }],
+    machines: [{ id: 1, recipe: "iron-plate", productivity: 0, crafting_speed: 2, prototype, ...(fuel && { fuel: itemRef(fuel) }) }],
     inserters: [
         { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 1 },
         { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 2 }, stack_size: 1 },
@@ -22,7 +23,7 @@ const furnaceBuild = (prototype: string, fuel: string | undefined, copies = 1) =
 /** A stone furnace fed iron ore and coal from one infinity chest by an unfiltered inserter; `fuel` its fuel member */
 const chestFedFurnace = (fuel?: string) => ConfigSchema.parse({
     setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 0.1, copies: 1 },
-    machines: [{ id: 1, recipe: "iron-plate", crafting_speed: 1, productivity: 0, prototype: "stone-furnace", ...(fuel && { fuel }) }],
+    machines: [{ id: 1, recipe: "iron-plate", crafting_speed: 1, productivity: 0, prototype: "stone-furnace", ...(fuel && { fuel: itemRef(fuel) }) }],
     belts: [],
     chests: [
         { type: "infinity-chest", id: 1, item_filter: [{ item_name: { name: "iron-ore", quality: "normal" }, request_count: 100 }, { item_name: { name: "coal", quality: "normal" }, request_count: 50 }] },

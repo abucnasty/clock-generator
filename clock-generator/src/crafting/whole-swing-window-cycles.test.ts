@@ -10,6 +10,7 @@ import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { OutputCyclePlan, plannedTerminalSwingCount } from './sequence/cycle/output-cycle';
 import { EntityTransferCountMap } from './sequence/cycle/swing-counts';
 import { TargetProductionRate } from './target-production-rate';
+import { itemRef, sameItem } from '../data/item-ref';
 import { fraction } from '../data-types/fraction';
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };
@@ -231,7 +232,7 @@ describe('strict period limits and existing arithmetic policies', () => {
         const at = (count: number) => OutputCyclePlan.create(target, registry, config, fraction(count));
         const seven = at(7), six = at(6);
         const fuelAt = (plan: typeof seven) => [...plan.entity_transfer_map.values()].find(row => row.entity.entity_id.number === 11)!
-            .item_transfers.find(item => item.item_name === 'nutrients')!.transfer_count;
+            .item_transfers.find(item => sameItem(item.item_name, itemRef("nutrients")))!.transfer_count;
         // Existing fuel rounding: seven swings carry 3/5 hands, not six swings' fuel scaled by 7/6.
         expect(fuelAt(seven).toString()).toBe('3/5');
         expect(fuelAt(six).multiply(fraction(7, 6)).toString()).not.toBe('3/5');

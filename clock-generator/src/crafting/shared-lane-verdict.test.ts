@@ -1,5 +1,6 @@
 import path from "path";
 import fs from "fs";
+import { itemRef, sameItem } from "../data/item-ref";
 import { describe, expect, it } from "vitest";
 import { Config } from "../config/schema";
 import { ConfigPaths } from "../config/config-paths";
@@ -107,7 +108,7 @@ describe("the clocks recorded on the inserter build whose copies share flowing o
     it("fails takt_batches_swings_6 on copy 3 alone, its ore inserters short", () => {
         const { losses } = judged("takt_batches_swings_6");
         expect(new Set(losses.map(loss => loss.copy))).toEqual(new Set([3]));
-        expect(losses.some(loss => loss.belt_id === 1 && loss.item === "iron-ore")).toBe(true);
+        expect(losses.some(loss => loss.belt_id === 1 && sameItem(loss.item, itemRef("iron-ore")))).toBe(true);
     });
 
     // Inserter 1 takes iron ore from both lanes of belt 1: a hand of it cannot be told by the lane it came from, so the loss
@@ -115,7 +116,7 @@ describe("the clocks recorded on the inserter build whose copies share flowing o
     // its items move, so the copies are run twice, once each way, and each run gives its loss.
     it("gives one loss for an inserter that takes one item from both lanes of its belt, in the inserter's swings", () => {
         const { losses } = judged("takt_batches_swings_6");
-        const ore = losses.filter(loss => loss.inserter_id === 1 && loss.item === "iron-ore");
+        const ore = losses.filter(loss => loss.inserter_id === 1 && sameItem(loss.item, itemRef("iron-ore")));
         expect(ore).toHaveLength(2);
         for (const loss of ore) {
             expect([loss.belt_id, loss.lane, loss.other_lanes?.map(it => it.lane), loss.swings, loss.alone_swings, loss.short_swings])
@@ -532,7 +533,7 @@ describe("the facts of the lanes the check keeps for the maker log", async () =>
     it("gives the lanes of each pickup of a taker that takes one item from both lanes of its belt", () => {
         const clock = inserter_clocks.takt_batches_swings_6;
         const { losses } = judgeSharedLanes(inserters, clock.windows, clock.window_cycle_ticks, quiet, { for_log: true });
-        const ore = losses.filter(it => it.inserter_id === 1 && it.item === "iron-ore");
+        const ore = losses.filter(it => it.inserter_id === 1 && sameItem(it.item, itemRef("iron-ore")));
         expect(ore.length).toBeGreaterThan(0);
         for (const missed of ore) {
             expect([missed.lane, ...(missed.other_lanes ?? []).map(it => it.lane)]).toEqual([1, 2]);
@@ -543,7 +544,7 @@ describe("the facts of the lanes the check keeps for the maker log", async () =>
 // measured (simulator, the engine of a59adb73): copy 2's inserter 1 misses 16 swings over the span; the rows class 8 of them as
 // neither. In each window cycle that misses one, its hand waits for room at the machine longer than in its window cycles with
 // none: it holds items the machine takes no more of
-const MISSED_SWINGS_SWINGS_2 = ["copper-plate", "iron-gear-wheel"].map(item => ({ item, missed: 16, neither: 8 }));
+const MISSED_SWINGS_SWINGS_2 = ["copper-plate", "iron-gear-wheel"].map(name => ({ item: itemRef(name), missed: 16, neither: 8 }));
 
 // AUTOMATION_SCIENCE_240's clock takt_batches_observed_swings_2 (windows from the record's job at a59adb73): copy 2 misses swings
 // of inserter 1 on both lanes of belt 1. The result's rows class many of them as `neither` (no empty reach, no full

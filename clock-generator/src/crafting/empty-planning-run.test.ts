@@ -74,7 +74,7 @@ function meetsThePredicate(result: BlueprintGenerationResult): boolean {
         && check.actual_output_items === 0 && check.expected_output_items > 0 && (check.as_built === undefined || check.as_built.actual_output_items > 0);
 }
 
-const lane = (ingredient: string, infinite: boolean) => ({ ingredient, stack_size: 4, ...(infinite ? { lane_end: { kind: "infinite" } } : {}) });
+const lane = (name: string, infinite: boolean) => ({ ingredient: name ? { name, quality: "normal" } : null, stack_size: 4, ...(infinite ? { lane_end: { kind: "infinite" } } : {}) });
 const ALWAYS = { overrides: { enable_control: { mode: "ALWAYS" } } };
 
 /** The machine makes 1 gear per second with both inserters always enabled, matching the setpoint. */

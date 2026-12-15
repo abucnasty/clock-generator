@@ -215,7 +215,7 @@ describe("a row that is kept", () => {
     it("keeps every other key of the build", () => {
         const source = { ...build({ machines: [machine(1, "iron-gear-wheel")] }), setpoint: { item: { name: "iron-gear-wheel", quality: "normal" } }, overrides: { copies: 2 } };
         const result = applyResearch(source, baseOf({ machines: [{ id: 1, recipe: "iron-gear-wheel", productivity: 0 }] }), choice, DATA);
-        expect(result.build.setpoint).toEqual({ item: "iron-gear-wheel" });
+        expect(result.build.setpoint).toEqual({ item: { name: "iron-gear-wheel", quality: "normal" } });
         expect(result.build.overrides).toEqual({ copies: 2 });
         expect("drills" in result.build).toBe(false);
         expect("chests" in result.build).toBe(false);

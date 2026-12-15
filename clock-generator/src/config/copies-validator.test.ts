@@ -43,7 +43,7 @@ const pair = (first: number, second: number) => [
 
 describe('validateCopies', () => {
     it('distinguishes filters of opposite modes and keeps equivalent lists together', () => {
-        const first = { ...intoMachine(1, 1), filters: ['iron-plate'] };
+        const first = { ...intoMachine(1, 1), filters: [{ name: "iron-plate", quality: "normal" as const }] };
         const second = { ...intoMachine(1, 2), filters: [{ name: "iron-plate", quality: "normal" }], filter_mode: 'blacklist' as const };
         const build = config({
             machines: [machine(1, 'iron-gear-wheel'), machine(2, 'iron-gear-wheel')],

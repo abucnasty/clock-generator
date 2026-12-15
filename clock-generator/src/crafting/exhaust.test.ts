@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigSchema, type Config } from "../config/schema";
+import { ItemSet, itemRef } from "../data/item-ref";
 import { ConfigPaths } from "../config/config-paths";
 import { fraction } from "../data-types/fraction";
 import { Entity } from "../entities";
@@ -38,7 +39,7 @@ describe("the simulator budgets", () => {
 });
 
 describe("an inserter taking several of a placed machine's results", () => {
-    const shared = ["processing-unit", "low-density-structure"];
+    const shared = new ItemSet([itemRef("processing-unit"), itemRef("low-density-structure")]);
     const scrapResults = RecipeMetadata.fromRecipeName("scrap-recycling").outputs.map(output => output.name);
     const says = (where: string) => `Inserter 7 takes processing unit and low density structure out of ${where}. `
         + "An inserter that holds part of a hand of one of them takes only more of that one, so the others pile up in "
@@ -49,7 +50,7 @@ describe("an inserter taking several of a placed machine's results", () => {
         const supply = { type: "infinity-chest", id: 11, item_filter: [{ item_name: { name: "scrap", quality: "normal" }, request_count: 100 }] };
         const target = { type, id: 14, ...(type === "rocket-silo" && { recipe_quality: "uncommon" }) };
         const sink = { type: "infinity-chest", id: 15, item_filter: [], remove_unfiltered_items: true };
-        const separate = (combined ? scrapResults.filter(item => !shared.includes(item)) : scrapResults)
+        const separate = (combined ? scrapResults.filter(item => !shared.has(item)) : scrapResults)
             .map((item, index) => ({ id: 20 + index, source: { type: "chest", id: 14 }, sink: { type: "chest", id: 15 }, filters: [item] }));
         return ConfigSchema.parse({
             setpoint: { item: { name: "scrap", quality: "normal" }, items_per_second: 2, copies: 1, counts: "destroyed" },
@@ -60,7 +61,7 @@ describe("an inserter taking several of a placed machine's results", () => {
             inserters: [
                 { id: 2, source: { type: "chest", id: 11 }, sink: { type: "machine", id: 1 }, filters: [{ name: "scrap", quality: "normal" }] },
                 ...separate,
-                ...(combined ? [{ id: 7, source: { type: "chest", id: 14 }, sink: { type: "chest", id: 15 }, filters: shared }] : []),
+                ...(combined ? [{ id: 7, source: { type: "chest", id: 14 }, sink: { type: "chest", id: 15 }, filters: [...shared] }] : []),
             ],
         });
     }

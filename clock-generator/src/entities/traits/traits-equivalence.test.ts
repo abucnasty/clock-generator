@@ -4,6 +4,7 @@ import fs from "fs";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../../config/loader";
 import { Config } from "../../config/schema";
+import { sameItem } from "../../data/item-ref";
 import { lossLimitOf } from "../../crafting/disturbance-trial";
 import { configForSimulator } from "../../crafting/plan/core-config";
 import { laneItemsPerSecond, laneStackFor } from "../belt/belt-speed";
@@ -132,7 +133,7 @@ function checkMachines(registry: ReadableEntityRegistry, traits: ConfigTraits): 
             const target = machine.result_target === undefined ? null : registry.getEntityById(machine.result_target);
             if (target !== null && Entity.isMachine(target)) {
                 for (const output of machine.outputs) {
-                    const placed = t.placement.per_result.find(result => result.item === output.item_name)!;
+                    const placed = t.placement.per_result.find(result => sameItem(result.item, output.item_name))!;
                     const takes = target.inputs.has(output.item_name);
                     same(placed.lands_in, takes ? "ingredients" : null, `${id} ${output.item_name} lands in`);
                     if (takes) same(placed.into_machine_stop, directMachineInsertionLimit(output.ingredient.item, target), `${id} ${output.item_name} stop`);
@@ -140,7 +141,7 @@ function checkMachines(registry: ReadableEntityRegistry, traits: ConfigTraits): 
             }
             if (target !== null && Entity.isChest(target)) {
                 for (const output of machine.outputs) {
-                    checkLandsInChest(t.placement.per_result.find(result => result.item === output.item_name)!, target, `${id} ${output.item_name}`);
+                    checkLandsInChest(t.placement.per_result.find(result => sameItem(result.item, output.item_name))!, target, `${id} ${output.item_name}`);
                 }
             }
         }
@@ -250,7 +251,7 @@ function checkChests(registry: ReadableEntityRegistry, traits: ConfigTraits): vo
         for (const { item, capacity } of t.storage.capacity_by_item) {
             const expected = chest.getCapacity(item);
             same(capacity, Number.isFinite(expected) ? expected : null, `${id} capacity of ${item}`);
-            same(t.storage.accepts === "any" || t.storage.accepts.includes(item), chest.acceptsItem(item), `${id} accepts ${item}`);
+            same(t.storage.accepts === "any" || t.storage.accepts.some(accepted => sameItem(accepted, item)), chest.acceptsItem(item), `${id} accepts ${item}`);
         }
     }
 }

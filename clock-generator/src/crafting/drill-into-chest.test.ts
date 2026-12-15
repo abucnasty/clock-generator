@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { itemRef, sameItem } from "../data/item-ref";
 import { Config, ConfigSchema } from '../config/schema';
 import { askCorePart, type PartDrill, type PartHand, type PartStep } from '../../tests/core/core-part';
 import { RocketSiloChest } from '../entities';
@@ -39,7 +40,7 @@ describe('a drill that drops into a chest', () => {
     it('fills a car slot by slot to its 80 stacks of ore, then holds what it mined and stops', () => {
         const car = run(build([{ id: 1, type: 'car' }]), 20);
         expect(car.stock).toBe(4000);
-        expect(car.slots.every(([item, count]) => item === 'iron-ore' && count === 50)).toBe(true);
+        expect(car.slots.every(([item, count]) => sameItem(item, itemRef('iron-ore')) && count === 50)).toBe(true);
         expect(car.drill.held).toBeGreaterThan(0);
         expect(car.drill.held).toBeLessThan(618);
     });
@@ -78,7 +79,7 @@ describe('a drill that drops into a chest', () => {
 
     it('is refused into a buffer chest of another item', () => {
         expect(() => run(build([{ id: 1, type: 'buffer-chest', storage_size: 4, item_filter: { name: "copper-ore", quality: "normal" } }]), 1))
-            .toThrow(/mines iron-ore into buffer chest chest:1, which holds copper-ore/);
+            .toThrow('mines Item "Iron ore" (normal quality) into buffer chest chest:1, which holds Item "Copper ore" (normal quality)');
     });
 });
 

@@ -4,6 +4,7 @@ import { SlotContainer } from "./slot-container";
 import { askPartsOfConfig } from "../../../tests/core/core-part";
 import { ConfigSchema } from "../../config";
 import { chestAcceptsItem } from "../../config/inserter-coverage-validator";
+import { itemRef } from "../../data/item-ref";
 import { itemsPutInto } from "./items-put-into";
 
 
@@ -18,9 +19,9 @@ describe("a car, a tank or a cargo wagon from its config", () => {
             setpoint: {item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1},
             machines: [{id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0}],
             belts: [], inserters: [], chests: [{type, id: 1, slot_filters}, {type: 'infinity-chest', id: 2,
-                item_filter: ['iron-plate','copper-plate'].map(item_name => ({item_name, request_count: 100}))}],
+                item_filter: ['iron-plate','copper-plate'].map(name => ({item_name: itemRef(name), request_count: 100}))}],
         });
-        const container = 'chest:1', item = 'iron-plate';
+        const container = 'chest:1', item = itemRef('iron-plate');
         const fill = {container_add: {container, item, quantity: 100}};
         const {answers: [empty, , full, slots, cloned]} = askPartsOfConfig(config, [
             {container_room: {container, item}}, fill, {container_room: {container, item}},
@@ -28,7 +29,7 @@ describe("a car, a tank or a cargo wagon from its config", () => {
         ]);
         expect(empty).toEqual({room: 100, full: false});
         expect(full).toEqual({room: 0, full: true});
-        expect(slots).toEqual([['iron-plate', 100, null], ...slot_filters.map(() => [null, 0, {blocked: true}])]);
+        expect(slots).toEqual([[item, 100, null], ...slot_filters.map(() => [null, 0, {blocked: true}])]);
         expect(cloned).toEqual(slots);
         expect(() => askPartsOfConfig(config, [fill, {container_add: {container, item: { name: "copper-plate", quality: "normal" }, quantity: 1}}])).toThrow('no room');
     });
@@ -44,7 +45,7 @@ describe("a car, a tank or a cargo wagon from its config", () => {
         expect(chestAcceptsItem(config, { name: "iron-plate", quality: "normal" })).toBe(false);
         expect(chestAcceptsItem({ ...config, slot_filters: config.slot_filters.slice(1) }, { name: "iron-plate", quality: "normal" })).toBe(true);
         expect(() => SlotContainer.fromConfig({ type: 'car', id: 1, slot_filters: [{ slot: 1, blocked: true }], contents: [{ slot: 1, item: { name: "iron-plate", quality: "normal" }, count: 1 }] }))
-            .toThrow('slot 1 is blocked and cannot hold iron-plate');
+            .toThrow('slot 1 is blocked and cannot hold Item "Iron plate" (normal quality)');
         expect(() => SlotContainer.fromConfig({ type: 'car', id: 1, slot_filters: [{ slot: 1, blocked: true }, { slot: 1, item: { name: "iron-plate", quality: "normal" } }] }))
             .toThrow('slot 1 is filtered twice');
     });
@@ -82,9 +83,9 @@ describe("a car, a tank or a cargo wagon from its config", () => {
         expect(() => SlotContainer.fromConfig({ type: "cargo-wagon", id: 3, slot_filters: [{ slot: 41, item: { name: "coal", quality: "normal" } }] }))
             .toThrow("Cargo wagon 3: slot filter 41 is past its 40 slots");
         expect(() => SlotContainer.fromConfig({ type: "car", id: 3, contents: [{ slot: 1, item: { name: "coal", quality: "normal" }, count: 51 }] }))
-            .toThrow("Car 3: 51 coal in slot 1, more than a stack of 50");
+            .toThrow('Car 3: 51 Item "Coal" (normal quality) in slot 1, more than a stack of 50');
         expect(() => SlotContainer.fromConfig({ type: "car", id: 3, slot_filters: [{ slot: 2, item: { name: "coal", quality: "normal" } }],
-            contents: [{ slot: 2, item: { name: "wood", quality: "normal" }, count: 1 }] })).toThrow("Car 3: slot 2 is filtered to coal and cannot hold wood");
+            contents: [{ slot: 2, item: { name: "wood", quality: "normal" }, count: 1 }] })).toThrow('Car 3: slot 2 is filtered to Item "Coal" (normal quality) and cannot hold Item "Wood" (normal quality)');
         expect(() => SlotContainer.fromConfig({ type: "car", id: 3, slot_filters: [{ slot: 2, item: { name: "coal", quality: "normal" } }, { slot: 2, item: { name: "wood", quality: "normal" } }] }))
             .toThrow("Car 3: slot 2 is filtered twice");
     });

@@ -1,5 +1,6 @@
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { rateDecimal } from "../config/setpoint-rate";
+import { ItemSet, itemRef, sameItem } from "../data/item-ref";
 import { describe, it, expect, beforeAll } from "vitest";
 import { generateClockForConfig, generateClockAlternatives, validateConfig, type BlueprintGenerationResult, type ClockAlternative } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
@@ -182,7 +183,7 @@ describe("generateClockForConfig", () => {
             const keys = Array.from(result.output_cycle_plan.entity_transfer_map.keys());
             const inserterTransfers = result.transfer_history.getOrThrow(keys.find(k => k.id === EntityId.forInserter(1).id)!);
             expect(inserterTransfers.length).toBeGreaterThan(0);
-            const transferredItems = new Set(inserterTransfers.map(t => t.item_name));
+            const transferredItems = new ItemSet(inserterTransfers.map(t => t.item_name));
             expect(transferredItems.has({ name: "electronic-circuit", quality: "normal" })).toBe(true);
             expect(transferredItems.has({ name: "advanced-circuit", quality: "normal" })).toBe(true);
         });
@@ -257,11 +258,11 @@ describe("generateClockForConfig", () => {
             const config = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60);
             const validation = validateConfig(config);
             const seed_inserters = validation.transfer_plan.entities
-                .filter(entity => entity.item_transfers.some(transfer => transfer.item_name === "jellynut-seed"));
+                .filter(entity => entity.item_transfers.some(transfer => sameItem(transfer.item_name, itemRef("jellynut-seed"))));
             expect(seed_inserters).toEqual([]);
             // the nutrients its biochambers burn are not part of the plan, so they leave the LCM alone
             const fuel_inserters = validation.transfer_plan.entities
-                .filter(entity => entity.item_transfers.some(transfer => transfer.item_name === "nutrients"));
+                .filter(entity => entity.item_transfers.some(transfer => sameItem(transfer.item_name, itemRef("nutrients"))));
             expect(fuel_inserters).toEqual([]);
             expect(validation.used_lcm).toBe(4);
         });
@@ -344,7 +345,7 @@ describe("generateClockForConfig", () => {
             // inserter:2 = machine→belt (automation-science-pack)
             expect(result.transfer_history.getOrThrow(keys.find(k => k.id === EntityId.forInserter(2).id)!).length).toBeGreaterThan(0);
             expect(input_transfers.length).toBeGreaterThan(0);
-            const transferred_items = new Set(input_transfers.map(t => t.item_name));
+            const transferred_items = new ItemSet(input_transfers.map(t => t.item_name));
             expect(transferred_items.has({ name: "copper-plate", quality: "normal" })).toBe(true);
             expect(transferred_items.has({ name: "iron-gear-wheel", quality: "normal" })).toBe(true);
         });

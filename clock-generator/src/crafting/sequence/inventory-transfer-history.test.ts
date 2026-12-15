@@ -1,5 +1,6 @@
 import { createEntityRegistryFromConfig } from "./config-registry";
 import { beforeAll, describe, expect, it } from "vitest";
+import { ItemMap, itemRef } from "../../data/item-ref";
 import { fraction } from "../../data-types/fraction";
 import { ConfigPaths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
@@ -91,7 +92,7 @@ describe("mergeOverlappingRanges groups the transfers of each item into windows"
     const filteringMerge = (original: ReadonlyMap<EntityId, InventoryTransfer[]>, overlap_threshold = 1) => {
         const result = new Map<EntityId, InventoryTransfer[]>();
         original.forEach((ranges, entity_id) => {
-            const by_item = new Map<string, InventoryTransfer[]>();
+            const by_item = new ItemMap<InventoryTransfer[]>();
             ranges.forEach(it => by_item.set(it.item_name, (by_item.get(it.item_name) ?? []).concat(it)));
             by_item.forEach((item_ranges, item_name) => {
                 const windows = OpenRange.reduceRanges(item_ranges.map(it => it.tick_range), overlap_threshold).map(window => {
@@ -113,10 +114,10 @@ describe("mergeOverlappingRanges groups the transfers of each item into windows"
     const first = EntityId.forInserter(1);
     const second = EntityId.forInserter(2);
     const transfer = (item_name: string, start: number, end: number, amount: number, pickup_tick_before_run?: number): InventoryTransfer =>
-        ({ item_name, tick_range: OpenRange.from(start, end), amount, ...(pickup_tick_before_run === undefined ? {} : { pickup_tick_before_run }) });
+        ({ item_name: itemRef(item_name), tick_range: OpenRange.from(start, end), amount, ...(pickup_tick_before_run === undefined ? {} : { pickup_tick_before_run }) });
     const merge = (transfers: InventoryTransfer[], overlap_threshold?: number) =>
         InventoryTransferHistory.mergeOverlappingRanges(new InventoryTransferHistory(new Map([[first, transfers]])), overlap_threshold).get(first);
-    const windows = (transfers: InventoryTransfer[] | undefined) => transfers?.map(it => [it.item_name, it.tick_range.start_inclusive, it.tick_range.end_inclusive, it.amount]);
+    const windows = (transfers: InventoryTransfer[] | undefined) => transfers?.map(it => [it.item_name.name, it.tick_range.start_inclusive, it.tick_range.end_inclusive, it.amount]);
 
     it("leaves an empty history, an entity with no transfers and a single transfer as they are", () => {
         expect(InventoryTransferHistory.mergeOverlappingRanges(new InventoryTransferHistory()).size).toBe(0);

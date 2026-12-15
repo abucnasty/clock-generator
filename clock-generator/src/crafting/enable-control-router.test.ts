@@ -24,7 +24,7 @@ describe("chestDrillReasons", () => {
             drill({ drill_id: 3, enabled_ticks: 4, window_count: 1 }),
         ])).toEqual({
             "drill:1": { kind: "override" },
-            "drill:2": { kind: "chest-drill", why: { kind: "no-taker", item: "iron-ore" } },
+            "drill:2": { kind: "chest-drill", why: { kind: "no-taker", item: { name: "iron-ore", quality: "normal" } } },
         });
     });
 });
@@ -63,7 +63,7 @@ describe("phase 1: the route of each inserter and drill", () => {
 
     it("a drill into a chest that nothing can time: Left chest-drill, with its why", () => {
         const routes = classify(["drill:1"], { chest_drills: [drill({ always_enabled_because: { kind: "no-taker", item: { name: "iron-ore", quality: "normal" } } })] });
-        expect(routes.get("drill:1")).toEqual(E.left({ kind: "chest-drill", why: { kind: "no-taker", item: "iron-ore" } }));
+        expect(routes.get("drill:1")).toEqual(E.left({ kind: "chest-drill", why: { kind: "no-taker", item: { name: "iron-ore", quality: "normal" } } }));
     });
 
     it("a drill into a chest with just-in-time windows: Right chest_drill, an empty list of windows too", () => {

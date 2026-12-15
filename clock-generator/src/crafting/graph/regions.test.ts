@@ -1,5 +1,6 @@
 import path from "path";
 import { beforeAll, describe, expect, it } from "vitest";
+import { itemRef, sameItem } from "../../data/item-ref";
 import { ConfigPaths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { withoutOutsideSupply } from "../../config/outside-supply";
@@ -53,7 +54,7 @@ describe("the copied regions of a build", () => {
 
     it("maps belt pickups by the side of the item's lane, not its index", () => {
         const { facts } = find(config);
-        const laneOf = (id: number, item: string) => facts.edges.find(edge => edge.key === `inserter:${id}/${item}`)!.from;
+        const laneOf = (id: number, item: string) => facts.edges.find(edge => edge.entity === `inserter:${id}` && sameItem(edge.item, itemRef(item)))!.from;
         // flying robot frames: lane 1 of belt 5, lane 2 of belt 2; each region's arms take them from their near lane
         expect([laneOf(2, "flying-robot-frame"), laneOf(12, "flying-robot-frame")]).toEqual(["belt:5/lane:1", "belt:2/lane:2"]);
         expect([nearLanesOf(config).get("inserter:2"), nearLanesOf(config).get("inserter:12")]).toEqual([1, 2]);

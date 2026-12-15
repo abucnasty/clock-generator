@@ -8,6 +8,7 @@ import fs from "fs";
 import pako from "pako";
 import path from "path";
 import { describe, expect, it } from "vitest";
+import { itemRef, type ItemRef } from "../data/item-ref";
 import type { FactorioData } from "../data/factorio-data-types";
 import { geometryDataOf, worldDataOf } from "./assemble";
 import { decodeBlueprint } from "./decode";
@@ -28,22 +29,27 @@ type Tier1Build = {
     read_kind: "export" | "config" | "capture";
     frame: { transform: "identity"; translation: Point };
     research: ImportInputs["research"];
-    setpoint: { item: string; copies: number };
+    setpoint: { item: ItemRef; copies: number };
 };
 const TIER1 = (JSON.parse(read(path.join(FIXTURES, "tier1.json"))) as { builds: Tier1Build[] }).builds;
 
 type Raw = Record<string, unknown>;
 type End = { type: string; id: number };
-type ReadLane = { ingredient?: string; sharing?: string };
+type ReadLane = { ingredient?: ItemRef | string | null; sharing?: string };
 type ReadBelt = { id: number; lanes?: ReadLane[] };
 type ReadFile = {
-    drills?: { configs?: (Raw & { position?: Point; mined_item_name?: string })[] };
+    drills?: { configs?: (Raw & { position?: Point; mined_item_name?: ItemRef | string })[] };
     inserters?: (Raw & { position?: Point; source: End; sink: End })[];
     belts?: ReadBelt[];
 };
 
+type Answer = ImportInputs["answers"][string];
+type Answers = Record<string, Answer>;
+const readItem = (value: ItemRef | string | null | undefined) =>
+    typeof value === "string" ? (value ? itemRef(value) : null) : value;
+
 const COPIES = 2;
-const inputsOf = (build: Tier1Build, answers: Record<string, string>): ImportInputs => ({
+const inputsOf = (build: Tier1Build, answers: Answers): ImportInputs => ({
     research: build.research,
     answers,
     setpoint: { ...build.setpoint, copies: COPIES },
@@ -61,8 +67,8 @@ const samePoint = (a: Point | undefined, b: Point | undefined, translation: Poin
 type Asked = { build: { name: string }; text: string; rounds: ImportBuild[]; settled: ImportBuild; unanswered: string[] };
 
 /** Asks a text again with the answers so far, until no question is left that the rule can answer */
-function settleText(build: { name: string }, text: string, inputsOf: (answers: Record<string, string>) => ImportInputs, answerOf: (q: ImportBuild["questions"][number]) => string | undefined): Asked {
-    const answers: Record<string, string> = {};
+function settleText(build: { name: string }, text: string, inputsOf: (answers: Answers) => ImportInputs, answerOf: (q: ImportBuild["questions"][number]) => Answers[string] | undefined): Asked {
+    const answers: Answers = {};
     const unanswered = new Set<string>();
     let outcome = buildOf(importBlueprint(text, inputsOf({}), DATA), build.name);
     const rounds = [outcome];
@@ -103,13 +109,13 @@ function askedOf(build: Tier1Build): Asked {
         }
         return undefined;
     };
-    const answerOf = (q: ImportBuild["questions"][number]): string | undefined => {
-        if (q.kind === "drill-ore") return (source.drills?.configs ?? []).find((d) => samePoint(d.position, at(q.subject.entity_number), t))?.mined_item_name;
+    const answerOf = (q: ImportBuild["questions"][number]): Answers[string] | undefined => {
+        if (q.kind === "drill-ore") return readItem((source.drills?.configs ?? []).find((d) => samePoint(d.position, at(q.subject.entity_number), t))?.mined_item_name);
         const belt = beltAtLine(q.subject.entity_number);
         if (q.kind === "lane-item") {
             const lanes = belt?.lanes ?? [];
-            if (lanes.length === 2) return lanes[(q.subject.lane as number) - 1].ingredient;
-            return lanes.length === 1 && q.subject.lane === 2 ? lanes[0].ingredient : undefined;
+            if (lanes.length === 2) return readItem(lanes[(q.subject.lane as number) - 1].ingredient);
+            return lanes.length === 1 && q.subject.lane === 2 ? readItem(lanes[0].ingredient) : undefined;
         }
         return (belt?.lanes ?? []).find((l) => l.sharing !== undefined)?.sharing ?? "shared";
     };
@@ -136,8 +142,8 @@ function twoLanesAsked(): string {
     ];
     return pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } });
 }
-const HAND_LANES: Record<string, string> = { "lane-item:1:1": { name: "inserter", quality: "normal" }, "lane-item:1:2": { name: "transport-belt", quality: "normal" } };
-const byHand = (answers: Record<string, string>): ImportInputs => ({ research: TIER1[0].research, answers, setpoint: { copies: COPIES } });
+const HAND_LANES: Answers = { "lane-item:1:1": { name: "inserter", quality: "normal" }, "lane-item:1:2": { name: "transport-belt", quality: "normal" } };
+const byHand = (answers: Answers): ImportInputs => ({ research: TIER1[0].research, answers, setpoint: { copies: COPIES } });
 
 const ASKED = [
     ...TIER1.map(askedOf),

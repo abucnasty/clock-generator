@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { machineGroups, matchCopies, partConfigOf } from "./entity-copies";
 import { parseRecording } from "./recording";
 import { Config } from "../config";
+import { itemRef } from "../data/item-ref";
 
 type End = { type: "machine" | "belt" | "chest"; id: number };
 const samples = { held_count: [], held_item: [], status: [] };
@@ -35,7 +36,7 @@ const chest = (id: number): End => ({ type: "chest", id });
 const copy = (a: number, b: number): [End, End][] => [[belt(1), machine(a)], [machine(a), machine(b)], [machine(b), belt(2)]];
 
 const config = {
-    setpoint: { item: "product", items_per_second: 1, copies: 2 },
+    setpoint: { item: itemRef("product"), items_per_second: 1, copies: 2 },
     machines: [
         { id: 1, recipe: "gear", productivity: 0, crafting_speed: 1 },
         { id: 2, recipe: "product", productivity: 0, crafting_speed: 1 },
@@ -46,8 +47,8 @@ const config = {
         { id: 3, source: { type: "machine", id: 2 }, sink: { type: "belt", id: 2 } },
     ],
     belts: [
-        { id: 1, type: "transport-belt", lanes: [{ ingredient: "ore" }, { ingredient: "ore" }] },
-        { id: 2, type: "transport-belt", lanes: [{ ingredient: "gear" }] },
+        { id: 1, type: "transport-belt", lanes: [{ ingredient: itemRef("ore") }, { ingredient: itemRef("ore") }] },
+        { id: 2, type: "transport-belt", lanes: [{ ingredient: itemRef("gear") }] },
     ],
     chests: [],
 } as unknown as Config;
