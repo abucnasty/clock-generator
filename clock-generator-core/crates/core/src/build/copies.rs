@@ -117,7 +117,18 @@ pub fn config_with_copies(config: &OrderedJsonValue, later: &[Holds]) -> Res<Ord
             let n = if a.field("id").is_null() { k as u64 + 1 } else { number(a.field("id"), "inserter")? };
             if holds.has(&format!("inserter:{n}")) {
                 let mut e = with_id(a, n);
-                e.insert("source", end(a.field("source"), "a source")?);
+                let from = a.field("source");
+                let mut source = with_id(from, number(from.field("id"), "a source")?);
+                if let Some(feeds) = from.get("splitter_feeds").and_then(OrderedJsonValue::array) {
+                    let feeds = feeds.iter().map(|feed| {
+                        let mut route = feed.object().cloned().ok_or("a splitter feed that is not an object")?;
+                        route.insert("inserter", moved(number(feed.field("inserter"), "a splitter feeder")?));
+                        route.insert("belt", moved(number(feed.field("belt"), "a splitter feed belt")?));
+                        Ok(OrderedJsonValue::Object(route))
+                    }).collect::<Res<Vec<_>>>()?;
+                    source.insert("splitter_feeds", OrderedJsonValue::Array(feeds));
+                }
+                e.insert("source", OrderedJsonValue::Object(source));
                 e.insert("sink", end(a.field("sink"), "a sink")?);
                 all_inserters.push(OrderedJsonValue::Object(e));
             }

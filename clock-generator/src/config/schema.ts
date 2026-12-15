@@ -469,6 +469,14 @@ const BeltPathPositionSchema = z.object({
 
 const pathPositionOnPickupOnly = z.never({ error: "Path position belongs on a belt pickup." }).optional();
 
+const SplitterFeedSchema = z.object({
+    inserter: z.number().int().positive(),
+    belt: z.number().int().positive(),
+    lane: z.union([z.literal(1), z.literal(2)]),
+    item: z.string().min(1),
+});
+export type SplitterFeed = z.infer<typeof SplitterFeedSchema>;
+
 const InserterBeltSourceConfigSchema = z.object({
     type: z.literal(TargetType.BELT).describe("The inserter takes items from a belt."),
     id: z.number().int().positive().describe("The id of the belt."),
@@ -489,6 +497,8 @@ const InserterBeltSourceConfigSchema = z.object({
     path_position: BeltPathPositionSchema.optional().describe("Pickup midpoints in tiles along the belt path, by configured lane."),
     pickup_lane_lines: z.array(z.union([z.literal(1), z.literal(2)])).optional()
         .describe("The physical lines of the bend, in the configured lanes’ order."),
+    splitter_feeds: z.array(SplitterFeedSchema).optional()
+        .describe("Inserters whose drops on an upstream belt can reach this pickup lane through splitters."),
     front_end_supply: FrontEndSupplySchema.optional().describe("Supply at a straight front pickup: both lanes are full and standing at opening and stay fed (kept_fed), are under-fed and moving (moving), or drain (drained)."),
     /** Refused: side-loaded pickups, by one stream or two merging, are out of scope */
     pickup_supply: sideLoadedPickupField("pickup_supply").describe("Not supported: the generator refuses a side-loaded pickup."),

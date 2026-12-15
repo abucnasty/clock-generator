@@ -109,7 +109,8 @@ function landsIn(sink: InserterConfig["sink"], item: string, traits: ConfigTrait
  * sink lane). For a proven single-item cadence, the floor and ceiling use the fastest legal hand. The other floors
  * use the traits, with an explicit drop spot's own stack size where it differs from the hand lane.
  */
-function inserterEdges(config: InserterConfig, id: number, t: InserterTraits, traits: ConfigTraits, outputOf: ReturnType<typeof beltOutputOf>): InserterEdge[] {
+function inserterEdges(config: InserterConfig, id: number, t: InserterTraits, traits: ConfigTraits,
+    outputOf: ReturnType<typeof beltOutputOf>, beltsOfFillers: ReadonlyMap<number, number>): InserterEdge[] {
     const { source, sink } = config;
     return t.hand.by_item.map(({ item, hand }, index) => {
         const timing = t.timing.by_item[index];
@@ -120,6 +121,10 @@ function inserterEdges(config: InserterConfig, id: number, t: InserterTraits, tr
         const to = sink.type !== EntityType.BELT ? endKey(sink)
             : sink.drop !== undefined ? laneKey(sink.id, dropSpotLaneOf(sink.drop))
                 : timing.sink_lane ?? laneKey(sink.id, 1);
+        const splitter_feeders = source.type === EntityType.BELT ? (source.splitter_feeds ?? []).flatMap(feed =>
+            feed.item === item && feed.belt !== source.id && beltsOfFillers.get(feed.inserter) === feed.belt
+                && timing.source_lanes.includes(laneKey(source.id, feed.lane))
+                ? [EntityId.forInserter(feed.inserter).id] : []) : [];
         // a drop spot on another lane than the one the trait times the drop on
         const moved = sink.type === EntityType.BELT && to !== timing.sink_lane;
         const pickup = standing(timing.floor.pickup, FLOOR_STANDING.pickup);
@@ -143,6 +148,7 @@ function inserterEdges(config: InserterConfig, id: number, t: InserterTraits, tr
             from,
             to,
             from_lanes: [...timing.source_lanes],
+            ...(splitter_feeders.length > 0 && { splitter_feeders }),
             lands_in: landsIn(sink, item, traits),
             hand: { prototype, quality, by_item: hand, nominal, research, items, full_hand, wait_for_full_hand, grab_less_to_match_belt_stack, max_belt_stack_size },
             rotation_ticks: t.timing.rotation_ticks,
@@ -195,9 +201,11 @@ export function toPlannerFacts(config: Config): PlannerFacts {
     const has_single_item_drops = config.inserters.some((inserter, index) => inserter.sink.type === EntityType.BELT
         && (traits[EntityId.forInserter(inserter.id ?? index + 1).id] as InserterTraits).hand.max_belt_stack_size === 1);
     const outputOf = config.output_lines !== undefined || has_single_item_drops ? beltOutputOf(config) : () => null;
+    const beltsOfFillers = new Map(config.inserters.flatMap((arm, index) => arm.sink.type === EntityType.BELT
+        ? [[arm.id ?? index + 1, arm.sink.id] as const] : []));
     const inserter_edges = config.inserters.map((inserter, index) => {
         const id = inserter.id ?? index + 1;
-        return inserterEdges(inserter, id, traits[EntityId.forInserter(id).id] as InserterTraits, traits, outputOf);
+        return inserterEdges(inserter, id, traits[EntityId.forInserter(id).id] as InserterTraits, traits, outputOf, beltsOfFillers);
     });
     const edges: PlannerEdge[] = [
         ...inserter_edges.flat(),

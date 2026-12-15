@@ -10,7 +10,7 @@ mod world;
 pub use world::{seed_moving_phases, world_of, world_of_in, Labels, Single, TakerOrder};
 pub(crate) use world::world_on_period;
 
-use crate::contracts::config::{BeltConfig, ChestConfig, Config, DrillConfig, DropSpot, EnableControl, End, InserterConfig, LaneConfig, MachineConfig};
+use crate::contracts::config::{BeltConfig, ChestConfig, Config, DrillConfig, DropSpot, EnableControl, End, InserterConfig, LaneConfig, MachineConfig, SplitterFeed};
 use crate::fraction::Fraction;
 use crate::game_data::{mined_item, recipe_items, recipe_of, FactorioGameData, Recipe};
 use crate::serialization::OrderedJsonValue;
@@ -588,6 +588,7 @@ struct Inserter {
     listed: usize,
     source: (String, u64),
     sink: (String, u64),
+    splitter_feeds: Vec<SplitterFeed>,
     /// The items it carries, in order (`filtered_items`)
     items: Vec<String>,
     /// Its hand by item (`hand_sizes`); the configured hand for any other
@@ -620,7 +621,8 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
         return Err(format!("{id}: Source and sink cannot both be a belt"));
     }
     let belt_members = |e: &End| e.near_lane.is_some() || e.pickup_layout.is_some() || e.pickup_length.is_some()
-        || e.pickup_capture.is_some() || e.front_end_supply.is_some() || e.pickup_lane_lines.is_some() || e.path_position.is_some();
+        || e.pickup_capture.is_some() || e.front_end_supply.is_some() || e.pickup_lane_lines.is_some()
+        || e.path_position.is_some() || !e.splitter_feeds.is_empty();
     if c.source.kind != "belt" && belt_members(&c.source) || c.sink.kind != "belt" && (belt_members(&c.sink) || c.sink.drop.is_some()) {
         return Err(format!("{id}: belt members on an end that is no belt"));
     }
@@ -864,6 +866,7 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
         listed: index,
         source: (c.source.kind.clone(), c.source.id),
         sink: (c.sink.kind.clone(), c.sink.id),
+        splitter_feeds: c.source.splitter_feeds.clone(),
         items,
         hands,
         stack_size,
@@ -1510,6 +1513,14 @@ impl Build {
                     key: a.id.clone(),
                     source: key(&a.source),
                     sink: key(&a.sink),
+                    splitter_feeds: a.splitter_feeds.iter().filter_map(|feed| {
+                        let (_, belt) = self.belts.iter().find(|(id, _)| *id == a.source.1)?;
+                        let lane = belt.lanes.get(feed.lane.checked_sub(1)?)?;
+                        if lane.item != feed.item || feed.belt == a.source.1 { return None; }
+                        let feeder = self.inserters.iter().find(|arm| arm.number == feed.inserter
+                            && arm.sink.0 == "belt" && arm.sink.1 == feed.belt)?;
+                        Some((feeder.id.clone(), feed.item.clone()))
+                    }).collect(),
                     items: a.items.clone(),
                     hands: a.hands.clone(),
                     stack_size: a.stack_size,

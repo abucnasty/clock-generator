@@ -75,6 +75,7 @@ export { COPIES_DECIMAL_ERROR, isShortDecimalCopies, multipliedCopies } from "./
 export { CONFIG_FORMAT, configFormatProblem, withConfigFormat } from "./config/format";
 export type { ConfigFormatProblem } from "./config/format";
 export { fraction } from "./data-types/fraction";
+export { remapSplitterFeeds } from "./config/splitter-feeds";
 export { fluidSetpointProductOf, modeledFluidProducts, reasonString, refusalOfPickIn } from "./config/setpoint-refusal";
 export type { SetpointReason } from "./config/setpoint-refusal";
 export type { SetpointOutput } from "./data/setpoint-output";

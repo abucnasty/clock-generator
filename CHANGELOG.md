@@ -53,6 +53,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: show consistent rate units and entity names, and open swing details with the keyboard
 - ui: swing counts show their span and explain enable-window spacing
 - ui: Build check and Generate group output belt notes and flag blocked lanes
+- generation: clocks plan inserters that feed ingredients through turbo splitters
 - ui: import notes show values you can check or change
 - ui: clock previews open on mouse hover and stay closed when browsing with arrow keys
 - ui: the paste picker labels groups and defaults matching sections to a checked copies split

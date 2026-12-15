@@ -61,6 +61,8 @@ pub struct PlanInserter {
     /// "machine:N", "chest:N" or "belt:N"
     pub source: String,
     pub sink: String,
+    /// An upstream filler and item that can reach this pickup through splitters.
+    pub splitter_feeds: Vec<(String, String)>,
     pub items: Vec<String>,
     pub hands: Vec<f64>,
     pub stack_size: f64,
@@ -717,7 +719,7 @@ impl View<'_> {
         Ok(())
     }
 
-    /// beltFillersOf: item by item, an even share among the inserters that drop the item onto the belt
+    /// beltFillersOf: item by item, an even share among the inserters that can feed the pickup
     fn belt_fillers_of(&self, belt: &str, downstream: &str, taken: &[(String, Fraction)], listing: &mut Listing, asked: &mut Asked) -> Res<()> {
         for edge in self.into(belt).filter(|edge| edge.via == Via::Placement && self.build.is_drill(&edge.entity)) {
             let Some((item, hands)) = taken.iter().find(|(item, _)| *item == edge.item) else { continue };
@@ -725,15 +727,25 @@ impl View<'_> {
             listing.add(Transfer { entity: edge.entity.clone(), items: vec![(item.clone(), hands)],
                 total: hands, needed: None, stack: DRILL_ITEMS_PER_SWING })?;
         }
-        let fillers = self.fillers(belt);
+        let direct = self.fillers(belt);
+        let through_splitters = self.build.inserters.iter().find(|a| a.key == downstream)
+            .map_or(&[][..], |a| a.splitter_feeds.as_slice());
+        let mut fillers = direct.clone();
+        for (filler, _) in through_splitters {
+            if !fillers.contains(filler) {
+                fillers.push(filler.clone());
+            }
+        }
+        let feeds = |filler: &String, item: &str| self.carries(filler, item)
+            && (direct.contains(filler) || through_splitters.iter().any(|(from, carried)| from == filler && carried == item));
         for filler in &fillers {
             let mut items: Vec<(String, Fraction)> = Vec::new();
             let mut total = parse(0.0)?;
             for (item, hands) in taken {
-                if !self.carries(filler, item) {
+                if !feeds(filler, item) {
                     continue;
                 }
-                let sharing = fillers.iter().filter(|f| self.carries(f, item)).count() as f64;
+                let sharing = fillers.iter().filter(|f| feeds(f, item)).count() as f64;
                 let hands = hands.div(&parse(sharing)?)?.mul(&parse(self.hand_of(downstream, item)?)?)?.div(&parse(self.hand_of(filler, item)?)?)?;
                 items.push((item.clone(), hands));
                 total = total.add(&hands)?;

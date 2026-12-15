@@ -71,6 +71,7 @@ export interface InserterFormData {
         pickup_layout?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['pickup_layout'];
         path_position?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['path_position'];
         pickup_lane_lines?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['pickup_lane_lines'];
+        splitter_feeds?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['splitter_feeds'];
         front_end_supply?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['front_end_supply'];
         drop?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['drop'] };
     sink: { type: 'machine' | 'belt' | 'chest'; id: number;

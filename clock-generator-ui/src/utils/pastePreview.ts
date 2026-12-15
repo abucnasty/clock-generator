@@ -1,6 +1,6 @@
 import { entityLabel } from './entityLabel';
 import type { ResearchBlock } from 'clock-generator/browser';
-import { outputLinesAtSetpoint, refusedOutputLines } from 'clock-generator/light';
+import { outputLinesAtSetpoint, refusedOutputLines, remapSplitterFeeds } from 'clock-generator/light';
 import { sanitizePickupPathPositions, type ConfigFormData } from './configForm/formData';
 import type { TargetValues } from './pasteTarget';
 import type { PastedEntities } from '../worker/types';
@@ -166,9 +166,15 @@ export function applyPaste(current: ConfigFormData, incoming: PastedEntities, se
     delete rest.output_belt;
     delete rest.output_lines;
     const belts = replacing('belts') ? incoming.belts : current.belts;
-    const inserters = replacing('inserters')
+    const selectedInserters = replacing('inserters')
         ? incoming.inserters.map((row, index) => withUuid({ ...row, id: row.id ?? index + 1 }))
         : current.inserters;
+    const staleSplitterFeeds = replacing('inserters') !== replacing('belts')
+        && selectedInserters.some(row => 'splitter_feeds' in row.source && row.source.splitter_feeds !== undefined);
+    const inserters = staleSplitterFeeds ? selectedInserters.map(row => {
+        const source = remapSplitterFeeds(row.source, () => undefined);
+        return source === row.source ? row : { ...row, source };
+    }) : selectedInserters;
     const lines = outputLinesAfterPaste(current, incoming, replacing, setpoint, belts);
     const saved = lines.output_lines;
     const keptOldLines = (blueprint === undefined || !replacing('inserters')) && current.output_lines !== undefined;

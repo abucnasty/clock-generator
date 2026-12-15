@@ -1,5 +1,6 @@
 import { canonicalRate } from "./setpoint-rate";
 import { Config, ConfigSchema } from './schema';
+import { remapSplitterFeeds } from './splitter-feeds';
 import { findRepeatedUnits } from './copies-validator';
 import { unitCapacity, unitsMakeTheirShare } from './speed-as-capacity';
 import { outsideSupplyOf } from './outside-supply';
@@ -590,7 +591,8 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
         candidate.machines = retained.machines.map(it => ({ ...candidate.machines[it.sourceIndex], id: it.resultId }));
         candidate.inserters = retained.inserters.map(it => {
             const row = candidate.inserters[it.sourceIndex];
-            return { ...row, id: it.resultId, source: endpoint(copies > 1 ? withoutPathPosition(row.source) : row.source), sink: endpoint(row.sink) };
+            const source = endpoint(copies > 1 ? withoutPathPosition(row.source) : row.source);
+            return { ...row, id: it.resultId, source: remapSplitterFeeds(source, (kind, id) => maps[kind].get(id)), sink: endpoint(row.sink) };
         });
         candidate.belts = retained.belts.map(it => ({ ...candidate.belts[it.sourceIndex], id: it.resultId }));
         if (candidate.chests) candidate.chests = retained.chests.map(it => ({ ...candidate.chests![it.sourceIndex], id: it.resultId }));
