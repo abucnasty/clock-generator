@@ -165,7 +165,7 @@ function mark(ancestors, operands) {
         owner.parameters.forEach((parameter, index) => {
             if (!types.has(parameter) || owner.compared.has(index)) return;
             const constraint = checker.getBaseConstraintOfType(parameter);
-            if (constraint && held(constraint).every(part => (part.flags & ts.TypeFlags.StringLike) !== 0)) return;
+            if (constraint && held(constraint).every(part => (part.flags & (ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike)) !== 0)) return;
             owner.compared.add(index);
             changed = true;
         });

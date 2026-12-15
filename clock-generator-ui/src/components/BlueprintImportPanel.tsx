@@ -428,9 +428,10 @@ function QuestionRow({ question, entity, answer, onAnswer, itemNames, marked, op
     const link = { 'data-question': question.key, 'data-marked': marked ? '' : undefined, 'data-answered': answered && !conflict ? '' : undefined, onFocus: onSelect, onPointerEnter: onSelect };
     const markSx = { p: 0.5, borderRadius: 1, border: '2px solid', borderColor: marked ? 'secondary.main' : 'transparent' } as const;
     if (question.kind === 'lane-sharing') {
+        const sharing = isItemRef(answer) ? undefined : answer;
         return <FormControl {...link} sx={markSx}>
             <FormLabel sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>{icon}{text}</FormLabel>
-            <LaneSharingField value={answer === 'shared' || answer === 'per_copy' ? answer : undefined} ownerName={text}
+            <LaneSharingField value={sharing === 'shared' || sharing === 'per_copy' ? sharing : undefined} ownerName={text}
                 confirmation={SHARING_ANSWER_TEXT} onChange={value => { if (value !== undefined) onAnswer(value); }} />
         </FormControl>;
     }
