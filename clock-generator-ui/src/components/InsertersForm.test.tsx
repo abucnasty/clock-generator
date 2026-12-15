@@ -72,7 +72,7 @@ it('says an imported drop that names no lane may land on either lane', () => {
 
 it('keeps advanced stack settings out of the default workbench view, in Entity details', async () => {
     const { user } = showForm({ source: { type: 'belt', id: 1 } });
-    const advanced = () => [screen.queryByRole('textbox', { name: 'Stack size' }), screen.queryByRole('combobox', { name: 'Picks up from, Inserter 2' }),
+    const advanced = () => [screen.queryByRole('spinbutton', { name: 'Stack size' }), screen.queryByRole('combobox', { name: 'Picks up from, Inserter 2' }),
         screen.queryByRole('combobox', { name: 'Nearest lane of the belt, Inserter 2' })];
     expect(advanced()).toEqual([null, null, null]);
     await user.click(screen.getByRole('button', { name: 'Entity details for Inserter 2' }));
@@ -133,7 +133,7 @@ describe("Editor layouts", () => {
         expect(screen.getByRole('button', { name: 'Route actions' })).toBeDefined();
         for (const [role, name] of ROUTE) expect(screen.getByRole(role, { name })).toBeDefined();
         const general = within(screen.getByRole('region', { name: 'General settings' }));
-        expect(general.getByRole('textbox', { name: 'Stack size' })).toBeDefined();
+        expect(general.getByRole('spinbutton', { name: 'Stack size' })).toBeDefined();
         for (const [role, name] of ROUTE) expect(general.queryByRole(role, { name })).toBeNull();
     });
 
@@ -142,7 +142,7 @@ describe("Editor layouts", () => {
         expect(screen.queryByRole('region', { name: 'General settings' })).toBeNull();
         for (const [role, name] of ROUTE) expect(screen.getByRole(role, { name })).toBeDefined();
         expect(screen.getByText('Explicit · Set by hand')).toBeDefined();
-        expect(screen.getByRole('textbox', { name: 'Stack size' })).toBeDefined();
+        expect(screen.getByRole('spinbutton', { name: 'Stack size' })).toBeDefined();
     });
 });
 
@@ -231,7 +231,7 @@ describe("Inserter type and quality", () => {
             const general = within(screen.getByRole('tabpanel', { name: 'General' }));
             expect(general.getByRole('combobox', { name: 'Type, Inserter 2' })).toBeDefined();
             expect(general.getByRole('combobox', { name: 'Quality, Inserter 2' })).toBeDefined();
-            expect(general.getByRole('textbox', { name: 'Stack size' })).toBeDefined();
+            expect(general.getByRole('spinbutton', { name: 'Stack size' })).toBeDefined();
             await pick(user, type(), 'Fast inserter');
             expect(onUpdate.mock.calls).toEqual([[1, { prototype: 'fast-inserter' }]]);
         });
@@ -298,7 +298,7 @@ describe("Stack size overrides", () => {
         return { ...view, onChange, user: userEvent.setup(), rerender: (next: Value) => view.rerender(control(next, onChange)) };
     }
     const checkbox = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Override stack size, Inserter 3' });
-    const number = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Stack size' });
+    const number = () => screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Stack size' });
     const shows = (checked: boolean, value: string, disabled: boolean) =>
         expect({ checked: checkbox().checked, value: number().value, disabled: number().disabled }).toEqual({ checked, value, disabled });
 

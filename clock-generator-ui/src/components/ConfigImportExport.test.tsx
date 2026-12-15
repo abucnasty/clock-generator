@@ -772,7 +772,7 @@ describe('a pasted blueprint', () => {
             assertBlocked();
             await user.click(choice(dialog, /^Pipe$/i));
             await status(dialog, 'pipe');
-            const copies = within(dialog).getByRole('textbox', { name: 'Copies' });
+            const copies = within(dialog).getByRole('spinbutton', { name: 'Copies' });
             await user.clear(copies);
             await user.type(copies, '2');
             await user.tab();
@@ -887,7 +887,7 @@ describe('a pasted blueprint', () => {
             await status(dialog, 'iron.stick');
             const row = dialog.querySelector<HTMLElement>('[data-question^="lane-export:"]');
             expect(row).not.toBeNull();
-            const input = within(row!).getByRole('textbox');
+            const input = within(row!).getByRole('spinbutton');
             await user.clear(input);
             await user.type(input, '0.1');
             await user.tab();
@@ -1043,7 +1043,7 @@ describe('a pasted blueprint', () => {
                 const dialog = await dialogOpen();
                 if (scenario !== 'owner') {
                     // Restore matching speeds so the repeat proof chooses the first copy by order.
-                    await typeInto(user, within(dialog).getByRole('textbox', { name: 'Speed, Machine 3' }), '0.75');
+                    await typeInto(user, within(dialog).getByRole('spinbutton', { name: 'Speed, Machine 3' }), '0.75');
                 }
                 const split = await within(dialog).findByRole('radio', { name: '1 group × 2 copies: 2 machines' });
                 expect(kept).toHaveBeenCalledWith([1, 2]);
@@ -1229,7 +1229,7 @@ describe('a pasted blueprint', () => {
             const whole = () => within(dialog).getByRole<HTMLInputElement>('radio', { name: /^Whole build/ });
             await vi.waitFor(() => expect(split()?.disabled).toBe(false));
             const rate = () => setpoint.getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' });
-            await typeInto(user, setpoint.getByRole('textbox', { name: /^Copies/ }), '0.5');
+            await typeInto(user, setpoint.getByRole('spinbutton', { name: /^Copies/ }), '0.5');
             await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toMatchObject({ copies: 0.5 }));
             // past the exact precision at 0.5 copies, within it at 1
             await typeInto(user, rate(), '6000000000000000/6000000000000001');
@@ -1526,7 +1526,7 @@ describe('a pasted blueprint', () => {
         await vi.waitFor(() => expect(fluidRate().value).toBe('93.75'));
         expect(dialog.textContent).toContain('The clock assumes fluid can always leave the machine.');
         await typeInto(user, fluidRate(), '75');
-        await typeInto(user, within(dialog).getByRole('textbox', { name: 'Copies' }), '2');
+        await typeInto(user, within(dialog).getByRole('spinbutton', { name: 'Copies' }), '2');
         await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toEqual({ item: 'molten-iron', copies: 2 }));
         await vi.waitFor(() => expect(apply().disabled).toBe(false));
         expect(item.value).toBe('Molten iron');
@@ -1591,7 +1591,7 @@ describe('a pasted blueprint', () => {
         const dialog = await dialogOpen();
         const row = () => within(within(dialog).getByRole('group', { name: 'Setpoint' }));
         const rate = () => row().getByRole<HTMLInputElement>('textbox', { name: /^Items per second$/i });
-        const copies = () => row().getByRole<HTMLInputElement>('textbox', { name: /^Copies/ });
+        const copies = () => row().getByRole<HTMLInputElement>('spinbutton', { name: /^Copies/ });
         const precision = 'This rate exceeds the supported precision. Change the rate or Copies.';
         await typeInto(user, copies(), '1');
         await vi.waitFor(() => expect(apply().disabled).toBe(false));
@@ -1627,7 +1627,7 @@ describe('a pasted blueprint', () => {
         const dialog = await dialogOpen();
         const row = () => within(within(dialog).getByRole('group', { name: 'Setpoint' }));
         const rate = () => row().getByRole<HTMLInputElement>('textbox', { name: /^Items per second$/i });
-        const copies = () => row().getByRole<HTMLInputElement>('textbox', { name: /^Copies/ });
+        const copies = () => row().getByRole<HTMLInputElement>('spinbutton', { name: /^Copies/ });
         const precision = 'This rate exceeds the supported precision. Change the rate or Copies.';
         await typeInto(user, copies(), '2');
         await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toMatchObject({ copies: 2 }));
@@ -1651,7 +1651,7 @@ describe('a pasted blueprint', () => {
         await pasteText(encodeBlueprintFileBrowser({ blueprint: lava.blueprint } as never));
         const dialog = await dialogOpen();
         const row = () => within(within(dialog).getByRole('group', { name: 'Setpoint' }));
-        const copies = () => row().getByRole<HTMLInputElement>('textbox', { name: /^Copies/ });
+        const copies = () => row().getByRole<HTMLInputElement>('spinbutton', { name: /^Copies/ });
         await typeInto(user, copies(), '0.5');
         await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toMatchObject({ copies: 0.5 }));
         expect(row().queryByText(/^Use a whole number or a short decimal|^Set Copies/)).toBeNull();
@@ -1746,7 +1746,7 @@ describe('a pasted blueprint', () => {
         expect.soft(dialog.querySelector('#paste-machines-counts')?.textContent).toContain('1 after import.');
         expect.soft(dialog.querySelector('#paste-inserters-counts')?.textContent).toContain('3 after import.');
         expect.soft(dialog.querySelector('#paste-chests-counts')?.textContent).toContain('0 after import.');
-        expect.soft(within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Copies' }).value).toBe('2');
+        expect.soft(within(dialog).getByRole<HTMLInputElement>('spinbutton', { name: 'Copies' }).value).toBe('2');
         expect.soft(within(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(true);
         await user.click(apply());
         const accepted = vi.mocked(props.onApplyPaste).mock.calls[0][0];
@@ -1794,13 +1794,13 @@ describe('a pasted blueprint', () => {
         await user.click(await within(dialog).findByRole('radio', { name: '1 group × 2 copies: 1 machines' }));
         const targetBox = within(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' });
         expect([targetBox.checked, targetBox.disabled]).toEqual([true, true]);
-        expect(within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Copies' }).value).toBe('2');
+        expect(within(dialog).getByRole<HTMLInputElement>('spinbutton', { name: 'Copies' }).value).toBe('2');
         expect.soft(dialog.querySelector('#paste-target-caption')?.textContent).toContain('0.1/s');
         expect.soft(dialog.querySelector('#paste-target-caption')?.textContent).not.toContain('The target needs');
         const rate = within(dialog).getByRole('textbox', { name: 'Items per Second' });
         fireEvent.change(rate, { target: { value: '0.12' } }); fireEvent.blur(rate);
         expect((await within(dialog).findByRole<HTMLInputElement>('radio', { name: 'Whole build: 2 machines' })).checked).toBe(true);
-        expect(within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Copies' }).value).toBe('1');
+        expect(within(dialog).getByRole<HTMLInputElement>('spinbutton', { name: 'Copies' }).value).toBe('1');
         await user.click(apply());
         const accepted = vi.mocked(props.onApplyPaste).mock.calls[0][0];
         expect(accepted.machines).toHaveLength(2);
@@ -1813,7 +1813,7 @@ describe('a pasted blueprint', () => {
             await user.click(await screen.findByRole('option', { name: /^All research/ }));
         }],
         ['copies', async (dialog: HTMLElement) => {
-            const copies = within(dialog).getByRole('textbox', { name: 'Copies' });
+            const copies = within(dialog).getByRole('spinbutton', { name: 'Copies' });
             fireEvent.change(copies, { target: { value: '3' } }); fireEvent.blur(copies);
         }],
     ] as const)('discards a selected split when the %s changes, gates the pending answer and plans from its new result', async (_name, change) => {
@@ -2169,7 +2169,7 @@ describe('a pasted blueprint', () => {
                 await pickItem(user, within(within(dialog).getByRole('group', { name: 'Setpoint' })).getByRole('button', { name: 'Setpoint item' }), 'stone', /^stone$/i);
             }],
             ['the copies', async (dialog: HTMLElement, user: ReturnType<typeof userEvent.setup>) => {
-                const copies = within(within(dialog).getByRole('group', { name: 'Setpoint' })).getByRole('textbox', { name: 'Copies' });
+                const copies = within(within(dialog).getByRole('group', { name: 'Setpoint' })).getByRole('spinbutton', { name: 'Copies' });
                 await user.clear(copies);
                 await user.type(copies, '3');
                 await user.tab();
@@ -2232,7 +2232,7 @@ describe('a pasted blueprint', () => {
         const { user } = Render();
         const dialog = await reachSettledBuild(user);
         await changeProfileAndHold(dialog, user);
-        const speeds = within(within(dialog).getByRole('group', { name: 'Machine values' })).getAllByRole('textbox', { name: /^Speed, / });
+        const speeds = within(within(dialog).getByRole('group', { name: 'Machine values' })).getAllByRole('spinbutton', { name: /^Speed, / });
         await typeInto(user, speeds[0], '7.5');
         const rate = within(within(dialog).getByRole('group', { name: 'Setpoint' })).getByRole('textbox', { name: 'Items per Second' });
         await typeInto(user, rate, '37.5');
@@ -2382,7 +2382,7 @@ describe('a pasted blueprint', () => {
         expect(row()).not.toBeNull();
         expect(apply().disabled).toBe(true);
 
-        const field = within(row()!).getByRole('textbox', { name: /a second leave Belt 1, lane 2\?$/ });
+        const field = within(row()!).getByRole('spinbutton', { name: /a second leave Belt 1, lane 2\?$/ });
         await user.type(field, '40');
         await user.tab();
         await vi.waitFor(() => expect(lastBlueprintQuery().inputs.answers).toEqual({ 'lane-export:1:2': '40' }));
@@ -2439,7 +2439,7 @@ describe('a pasted blueprint', () => {
             const split = () => within(dialog).queryByRole<HTMLInputElement>('radio', { name: /^1 group × 2 copies/ });
             // the section imports as 1 group × 2 copies: Copies is the split's, and fixed
             await vi.waitFor(() => expect(split()?.checked).toBe(true));
-            expect(row().getByRole<HTMLInputElement>('textbox', { name: 'Copies' }).value).toBe('2');
+            expect(row().getByRole<HTMLInputElement>('spinbutton', { name: 'Copies' }).value).toBe('2');
             // exact at the section's 1 copy, past the precision at the split's 2: the proof refuses the split, so
             // Import makes the section as drawn, at 1 copy, where the rate is exact
             await typeInto(user, row().getByRole('textbox', { name: 'Items per Second' }), '1/150000000000000');
@@ -2526,14 +2526,14 @@ describe('a pasted blueprint', () => {
             const dialog = await dialogOpen();
             await user.click(radio(dialog, COPY_SECTION));
             await within(dialog).findByText('Checking this section for import as copies…');
-            await typeInto(user, within(dialog).getByRole('textbox', { name: 'Copies' }), '2');
+            await typeInto(user, within(dialog).getByRole('spinbutton', { name: 'Copies' }), '2');
             await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint?.copies).toBe(2));
             expect(apply().disabled).toBe(true);
             tryApply();
             expect(props.onApplyPaste).not.toHaveBeenCalled();
             await act(async () => { release(); await held; });
             await vi.waitFor(() => {
-                expect(within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Copies' }).value).toBe('4');
+                expect(within(dialog).getByRole<HTMLInputElement>('spinbutton', { name: 'Copies' }).value).toBe('4');
                 expect(apply().disabled).toBe(false);
             });
             expect(radio(dialog, /^1 group × 4 copies/).checked).toBe(true);
@@ -2567,7 +2567,7 @@ describe('a pasted blueprint', () => {
                 await panel.findByText('Select the Setpoint box to check the copies split. This section will import with all its machines.');
             }
             expect(panel.getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(withSetpoint);
-            expect(panel.getByRole<HTMLInputElement>('textbox', { name: 'Copies' }).value).toBe('2');
+            expect(panel.getByRole<HTMLInputElement>('spinbutton', { name: 'Copies' }).value).toBe('2');
             expect(apply().disabled).toBe(false);
             await user.click(apply());
             const [next] = vi.mocked(props.onApplyPaste).mock.calls[0];
@@ -2643,7 +2643,7 @@ describe('a pasted blueprint', () => {
             expect(radio(dialog, 'The whole paste (7 machines)').checked).toBe(true);
             expect(dialog.querySelector('[data-part-status]')!.textContent).toBe('The whole paste: 7 machines');
             // a later ask (the copies) asks for the whole paste, not for the units that were requested
-            const copies = within(dialog).getByRole('textbox', { name: 'Copies' });
+            const copies = within(dialog).getByRole('spinbutton', { name: 'Copies' });
             await user.clear(copies);
             await user.type(copies, '2');
             await user.tab();
@@ -2738,7 +2738,7 @@ describe('a pasted blueprint', () => {
                 await within(dialog).findByRole('radiogroup', { name: 'Section to clock' });
                 await vi.waitFor(() => expect(apply().disabled).toBe(false));
                 const wholeItem = itemOf(dialog);
-                fill(within(within(dialog).getByRole('group', { name: 'Machine values' })).getByRole('textbox', { name: 'Speed, Machine 5' }), '7.5');
+                fill(within(within(dialog).getByRole('group', { name: 'Machine values' })).getByRole('spinbutton', { name: 'Speed, Machine 5' }), '7.5');
                 fill(setpointOf(dialog).getByRole('textbox', { name: 'Items per Second' }), '3');
                 pickPart(dialog, PART_1);
                 await within(dialog).findByText('Section 1 picked: 4 machines');
@@ -2748,7 +2748,7 @@ describe('a pasted blueprint', () => {
                 expect(itemOf(dialog)).toBe(wholeItem);
                 expect(setpointOf(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' }).value).toBe('3');
                 // entity 100 is machine 5 of the whole paste; its typed speed is still on it
-                expect(within(within(dialog).getByRole('group', { name: 'Machine values' })).getByRole<HTMLInputElement>('textbox', { name: 'Speed, Machine 5' }).value).toBe('7.5');
+                expect(within(within(dialog).getByRole('group', { name: 'Machine values' })).getByRole<HTMLInputElement>('spinbutton', { name: 'Speed, Machine 5' }).value).toBe('7.5');
                 await vi.waitFor(() => expect(apply().disabled).toBe(false));
                 fireEvent.click(apply());
                 const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
@@ -2886,7 +2886,7 @@ describe('a pasted blueprint', () => {
     });
 
     describe('the machine rows', () => {
-        const speedFields = (dialog: HTMLElement) => within(within(dialog).getByRole('group', { name: 'Machine values' })).getAllByRole<HTMLInputElement>('textbox', { name: /^Speed, / });
+        const speedFields = (dialog: HTMLElement) => within(within(dialog).getByRole('group', { name: 'Machine values' })).getAllByRole<HTMLInputElement>('spinbutton', { name: /^Speed, / });
         /** The machine name a row's fields carry after "Speed, " or "Productivity, " */
         const rowOf = (field: string) => field.replace(/^(Speed|Productivity), /, '');
         const UNIT_VALUES_NOTE = 'Machine values after import. A change applies to that machine in every copy.';
@@ -2934,12 +2934,12 @@ describe('a pasted blueprint', () => {
                 await within(dialog).findByRole('radio', { name: 'Whole build: 4 machines' });
                 await user.click(within(dialog).getByRole('radio', { name: unitPlan }));
                 const values = within(dialog).getByRole('group', { name: 'Machine values' });
-                const before = within(values).getAllByRole<HTMLInputElement>('textbox', { name: /^Speed, / }).map(field => Number(field.value));
-                await typeInto(user, within(values).getByRole('textbox', { name: 'Speed, Machine 2' }), '2.5');
+                const before = within(values).getAllByRole<HTMLInputElement>('spinbutton', { name: /^Speed, / }).map(field => Number(field.value));
+                await typeInto(user, within(values).getByRole('spinbutton', { name: 'Speed, Machine 2' }), '2.5');
                 // the plan stays chosen and the list stays the unit's, with the value typed
                 expect(within(dialog).getByRole<HTMLInputElement>('radio', { name: unitPlan }).checked).toBe(true);
                 expect(speedFields(dialog)).toHaveLength(2);
-                expect(within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Speed, Machine 2' }).value).toBe('2.5');
+                expect(within(dialog).getByRole<HTMLInputElement>('spinbutton', { name: 'Speed, Machine 2' }).value).toBe('2.5');
                 await user.click(apply());
                 const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
                 expect(next.setpoint.copies).toBe(2);
@@ -2953,7 +2953,7 @@ describe('a pasted blueprint', () => {
                 await within(dialog).findByRole('radio', { name: 'Whole build: 4 machines' });
                 const whole = speedFields(dialog).map(field => Number(field.value));
                 await user.click(within(dialog).getByRole('radio', { name: unitPlan }));
-                await typeInto(user, within(dialog).getByRole('textbox', { name: 'Speed, Machine 2' }), '2.5');
+                await typeInto(user, within(dialog).getByRole('spinbutton', { name: 'Speed, Machine 2' }), '2.5');
                 return { dialog, whole };
             }
 
@@ -3073,7 +3073,7 @@ describe('a pasted blueprint', () => {
         }
         /** Types copies into the setpoint row, which asks the import again */
         const typeCopies = (dialog: HTMLElement, copies: string) => {
-            const field = within(dialog).getByRole('textbox', { name: 'Copies' });
+            const field = within(dialog).getByRole('spinbutton', { name: 'Copies' });
             fireEvent.change(field, { target: { value: copies } }); fireEvent.blur(field);
         };
         const untick = async (user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, name: RegExp) => {

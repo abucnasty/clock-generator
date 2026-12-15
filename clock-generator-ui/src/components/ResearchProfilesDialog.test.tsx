@@ -56,7 +56,7 @@ function editNumber(field: HTMLElement, value: string) {
     fireEvent.blur(field);
 }
 
-const field = (name: string) => screen.getByRole<HTMLInputElement>('textbox', { name });
+const field = (name: string) => screen.getByRole<HTMLInputElement>('spinbutton', { name });
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name });
 const profileBox = () => screen.getByRole('combobox', { name: 'Profile' });
 
@@ -253,7 +253,7 @@ describe('the dialog', () => {
         expect(within(again).queryByRole('button', { name: 'Plastic bar' })).toBeNull();
         await user.click(within(again).getByRole('button', { name: 'Cancel recipe selection' }));
         await user.click(button('Remove Plastic bar'));
-        expect(screen.queryByRole('textbox', { name: 'Plastic bar' })).toBeNull();
+        expect(screen.queryByRole('spinbutton', { name: 'Plastic bar' })).toBeNull();
         expect(JSON.parse(memory.items.get(PROFILES_KEY)!).profiles[0].bonuses.recipes).toEqual({});
     });
 

@@ -79,7 +79,7 @@ async function editSpeedFrom(view: 'Layout view' | 'Diagram view', choose: (pane
     fireEvent.click(toggle);
     choose(panel);
     const dialog = editDialog()!;
-    const speed = within(dialog).getByRole('textbox', { name: 'Crafting Speed' });
+    const speed = within(dialog).getByRole('spinbutton', { name: 'Crafting Speed' });
     fireEvent.change(speed, { target: { value: '2' } });
     fireEvent.blur(speed);
     fireEvent.click(within(dialog).getByText('Save', { selector: 'button' }));
@@ -115,7 +115,7 @@ describe('the page\'s Layout view opens the edit dialog with the page\'s changes
         const fromLayout = savedMachines();
         // the build itself changed: opened again from the Layout view, the dialog shows the new speed
         fireEvent.click(layoutMachine(panel));
-        expect(within(editDialog()!).getByRole('textbox', { name: 'Crafting Speed' })).toHaveProperty('value', '2');
+        expect(within(editDialog()!).getByRole('spinbutton', { name: 'Crafting Speed' })).toHaveProperty('value', '2');
         page.unmount();
 
         localStorage.clear();

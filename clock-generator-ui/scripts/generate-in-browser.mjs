@@ -303,12 +303,14 @@ async function numberFieldsAlignAt(browser, url) {
             await page.goto(url);
             await pickExample(page, EXAMPLE);
             await ensureToggle(page, page.getByRole('button', { name: /^Advanced/ }), 'aria-expanded', 'true');
-            const lcm = page.getByRole('spinbutton', { name: 'LCM Override' });
-            const force = page.getByRole('spinbutton', { name: 'Force Output Swings' });
+            const advanced = page.locator('[data-build-anchor="advanced"]');
+            const lcm = advanced.getByRole('spinbutton', { name: 'LCM Override', exact: true });
+            const force = advanced.getByRole('spinbutton', { name: 'Force Output Swings', exact: true });
             await force.waitFor();
-            // the accordion opens with a transition: wait until the boxes stop moving
+            // Wait for the editable field to settle as the accordion opens.
             await page.waitForFunction(() => {
-                const box = document.querySelector('[data-build-anchor="advanced"] input[type="number"]')?.getBoundingClientRect();
+                const box = document.querySelector('[data-build-anchor="advanced"] input[role="spinbutton"]')
+                    ?.closest('.MuiInputBase-root')?.getBoundingClientRect();
                 window.__lastTop = [window.__lastTop?.[1], box?.top];
                 return box && window.__lastTop[0] === window.__lastTop[1];
             }, undefined, { polling: 200 });
@@ -316,8 +318,10 @@ async function numberFieldsAlignAt(browser, url) {
                 const top = (el) => el.getBoundingClientRect().top;
                 const bottom = (el) => el.getBoundingClientRect().bottom;
                 const box = element.closest('.MuiInputBase-root');
-                const label = element.labels[0];
-                const help = document.getElementById(element.getAttribute('aria-describedby') ?? '');
+                const label = element.labels?.[0];
+                const [helpId] = (element.getAttribute('aria-describedby') ?? '').trim().split(/\s+/);
+                const help = document.getElementById(helpId);
+                if (!label || !box || !help) throw new Error(`Expected a label, input box and linked help text for ${element.id}`);
                 return { label: { top: top(label), bottom: bottom(label) }, box: { top: top(box), bottom: bottom(box) }, help: { top: top(help) } };
             });
             const [a, b] = [await parts(lcm), await parts(force)];
@@ -333,7 +337,7 @@ async function numberFieldsAlignAt(browser, url) {
                     errors.push(`at ${width} px the two fields space their label, box and help text differently`);
                 }
             }
-            if (shots) await page.locator('[data-build-anchor="advanced"]').screenshot({ path: `${shots}/number-fields-${width}.png` });
+            if (shots) await advanced.screenshot({ path: `${shots}/number-fields-${width}.png` });
         } catch (error) {
             errors.push(await failure(page, error));
         } finally {
@@ -406,7 +410,7 @@ async function repairOutputFocusAt(browser, url) {
             await sourceNode.click();
 
             const editor = page.getByRole('dialog', { name: 'Machine 1' });
-            await editor.getByRole('textbox', { name: 'Crafting Speed', exact: true }).fill('2');
+            await editor.getByRole('spinbutton', { name: 'Crafting Speed', exact: true }).fill('2');
             await editor.getByRole('button', { name: 'Fix output route' }).click();
             await page.getByRole('dialog', { name: "Discard changes to Machine 1?" }).getByRole('button', { name: 'Discard', exact: true }).click();
 

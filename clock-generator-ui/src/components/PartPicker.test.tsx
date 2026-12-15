@@ -124,7 +124,7 @@ describe('the part picker', () => {
         const row = container.querySelector<HTMLElement>(`[data-cut-lane="${lane.supply_key}"]`)!;
         expect(row.textContent).toContain(`Takes from Belt ${lane.place}, lane 2`);
         expect(within(row).getByText('Advanced circuit')).toBeDefined();
-        const field = within(row).getByRole<HTMLInputElement>('textbox', { name: `Supply of Belt ${lane.place}, lane 2` });
+        const field = within(row).getByRole<HTMLInputElement>('spinbutton', { name: `Supply of Belt ${lane.place}, lane 2` });
         expect(field.value).toBe('120');
         expect(within(row).getByText('please check')).toBeDefined();
         await user.clear(field);
@@ -150,8 +150,8 @@ describe('the part picker', () => {
         const typed = draw(unit, { [lane.supply_key!]: '500' });
         const row = typed.container.querySelector<HTMLElement>(`[data-cut-lane="${lane.supply_key}"]`)!;
         expect(within(row).queryByText('please check')).toBeNull();
-        expect(within(row).getByRole<HTMLInputElement>('textbox', { name: `Supply of Belt ${lane.place}, lane 2` }).value).toBe('500');
-        await typed.user.clear(within(row).getByRole('textbox', { name: `Supply of Belt ${lane.place}, lane 2` }));
+        expect(within(row).getByRole<HTMLInputElement>('spinbutton', { name: `Supply of Belt ${lane.place}, lane 2` }).value).toBe('500');
+        await typed.user.clear(within(row).getByRole('spinbutton', { name: `Supply of Belt ${lane.place}, lane 2` }));
         await typed.user.tab();
         expect(typed.onAnswer).toHaveBeenLastCalledWith(lane.supply_key, '');
     });
@@ -160,7 +160,7 @@ describe('the part picker', () => {
         const unit = madeBuild({ selection: [100] });
         const lane = unit.selection!.lanes.find(row => row.role === 'takes' && row.line === 24 && row.lane === 2)!;
         const { container, user, onAnswer } = draw(unit);
-        const field = within(container.querySelector<HTMLElement>(`[data-cut-lane="${lane.supply_key}"]`)!).getByRole<HTMLInputElement>('textbox', { name: `Supply of Belt ${lane.place}, lane 2` });
+        const field = within(container.querySelector<HTMLElement>(`[data-cut-lane="${lane.supply_key}"]`)!).getByRole<HTMLInputElement>('spinbutton', { name: `Supply of Belt ${lane.place}, lane 2` });
         await user.click(field);
         await user.tab();
         expect(onAnswer).not.toHaveBeenCalled();
@@ -210,7 +210,7 @@ describe('the cut lanes in section and product pickers', () => {
                 const row = within(container.querySelector<HTMLElement>('[data-cut-lane="drops:24:2"]')!);
                 expect(row.getByText('Takes from Belt 1, lane 2')).toBeDefined();
                 expect.soft(row.queryByText(label)).not.toBeNull();
-                expect(row.queryByRole('textbox', { name: 'Supply of Belt 1, lane 2' })).toBeNull();
+                expect(row.queryByRole('spinbutton', { name: 'Supply of Belt 1, lane 2' })).toBeNull();
             }
             cleanup();
         }

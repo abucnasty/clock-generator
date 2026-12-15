@@ -183,6 +183,10 @@ export function NumberField({
                         maxDecimals: displayDecimals,
                         locale: other.locale,
                     });
+                    const current = state.value;
+                    const valueNow = shown.trim() && !inputProblem && current !== null && Number.isFinite(current)
+                        && (min === undefined || current >= min) && (max === undefined || current <= max)
+                        ? current : undefined;
                     return (
                         <OutlinedInput
                             label={label}
@@ -240,6 +244,12 @@ export function NumberField({
                                     // the input slot's props are spread over the value above, so it is set again here
                                     value: shown,
                                     title: shown !== state.inputValue ? state.inputValue : undefined,
+                                    // Keep the editable text and expose the range semantics of the number control.
+                                    role: 'spinbutton',
+                                    'aria-roledescription': undefined,
+                                    'aria-valuemin': min,
+                                    'aria-valuemax': max,
+                                    'aria-valuenow': valueNow,
                                     'aria-label': inputAriaLabel,
                                     'aria-describedby': describedBy,
                                     // the input slot's props come from the number field, which does not say it is invalid

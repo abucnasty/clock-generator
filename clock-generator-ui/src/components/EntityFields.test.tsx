@@ -8,13 +8,13 @@ import { SELECT_NAMES } from '../utils/a11yLabels';
 import { BeltLaneFields, BeltStrategyField, ChestFields, MachineSettingsFields } from './EntityFields';
 
 const belt = beltRow(3, { strategy: 'export', lanes: [{ ingredient: 'iron-plate', stack_size: 8, consumption_per_second: 2 }, { ingredient: 'iron-plate', stack_size: 8 }] });
-const field = (name: string) => screen.getByRole('textbox', { name });
+const field = (name: string) => screen.getByRole('spinbutton', { name });
 
 it('keeps dialog machine edits within the draft whitelist and preserves numeric clear defaults', async () => {
     const machine = machineRow(1, { recipe: 'iron-plate', productivity: 25, crafting_speed: 3, prototype: 'biochamber' });
     const onChange = vi.fn();
     const { user, unmount } = show(<MachineSettingsFields machine={machine} dialog onChange={onChange} onPatch={vi.fn()} />);
-    expect(screen.queryByRole('textbox', { name: 'Energy Consumption (%)' })).toBeNull();
+    expect(screen.queryByRole('spinbutton', { name: 'Energy Consumption (%)' })).toBeNull();
     for (const name of ['Productivity (%)', 'Crafting Speed']) {
         await user.clear(field(name));
         await user.tab();
@@ -49,9 +49,10 @@ it('switches normal belts by removing external consumption without mutating the 
 it.each([false, true])('keeps imported lane geometry read-only while external consumption stays editable (dialog: %s)', async dialog => {
     const onChange = vi.fn();
     const { user } = show(<BeltLaneFields belt={belt} itemNames={[]} readOnly dialog={dialog} onChange={onChange} />);
-    const consumed = screen.getAllByRole('textbox', { name: 'Consumed /s' });
+    const consumed = screen.getAllByRole('spinbutton', { name: 'Consumed /s' });
     expect(consumed).toHaveLength(2);
-    expect(screen.getAllByRole('textbox')).toEqual(consumed);
+    expect(screen.getAllByRole('spinbutton')).toEqual(consumed);
+    expect(screen.queryAllByRole('textbox')).toHaveLength(0);
     expect(screen.queryByRole('button', { name: /lane/i })).toBeNull();
     await user.clear(consumed[0]);
     await user.tab();

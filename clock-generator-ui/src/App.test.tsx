@@ -414,7 +414,7 @@ describe('the Build check after an inserter edit', { timeout: 20_000 }, () => {
         await pick(fields, type, 'Bulk inserter');
         await pick(fields, quality, 'Normal');
         fireEvent.click(within(fields).getByRole('checkbox', { name: override }));
-        const hand = within(fields).getByRole('textbox', { name: 'Stack size' });
+        const hand = within(fields).getByRole('spinbutton', { name: 'Stack size' });
         fireEvent.change(hand, { target: { value: '11' } });
         fireEvent.blur(hand);
         await commit();

@@ -152,7 +152,7 @@ describe("Machine fields", () => {
     ])('hints the Crafting Speed field with the machine at its quality ($where)', ({ speed, ui }) => {
         show(ui, { craftingMachines });
         expect(screen.getByText('cryogenic-plant (Legendary): 5× before modules and beacons, which change it. The clock uses the speed in this field.')).toBeDefined();
-        expect(screen.queryByRole<HTMLInputElement>('textbox', { name: 'Crafting Speed' })?.value).toBe(speed);
+        expect(screen.queryByRole<HTMLInputElement>('spinbutton', { name: 'Crafting Speed' })?.value).toBe(speed);
     });
 
     it.each([

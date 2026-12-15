@@ -625,7 +625,7 @@ for (const direction of [0, 4, 8, 12]) {
                 { id: 1, side: 'left', item: 'iron-plate', candidates: null, rate: 40 }, { id: 2, side: 'right', item: 'iron-plate', candidates: null },
             ] };
             const { container, user } = draw({ ...editor(new Map([[1, rated]])), onRate }, { selection: { kind: 'belt', id: 1 } });
-            const field = within(container).getByRole('textbox', { name: 'Items a second for lane 1' }) as HTMLInputElement;
+            const field = within(container).getByRole('spinbutton', { name: 'Items a second for lane 1' }) as HTMLInputElement;
             expect(field.value).toContain('40');
             await user.clear(field);
             await user.type(field, '25');

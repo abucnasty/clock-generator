@@ -235,7 +235,7 @@ describe('the layout view of the import dialog', () => {
 
 describe('the rate of a lane', () => {
     const RATE = /a second leave Belt 1, lane 1\?$/;
-    const field = (container: HTMLElement, key: string) => within(row(container, key)!).getByRole('textbox', { name: RATE }) as HTMLInputElement;
+    const field = (container: HTMLElement, key: string) => within(row(container, key)!).getByRole('spinbutton', { name: RATE }) as HTMLInputElement;
 
     it('asks how many items a second leave the lane, in a number field, and sends the typed value as the answer when it is left', async () => {
         const onAnswer = vi.fn();
@@ -261,7 +261,7 @@ describe('the rate of a lane', () => {
         const { container, user } = draw(pastedOf({ questions: [laneQuestion(14, 1, 1), exportQuestion(14, 1, 1)] }), { onAnswer });
         await user.click(within(container).getByRole('button', { name: 'Belt 1' }));
         const editor = container.querySelector<HTMLElement>('[data-lane-editor="1"]')!;
-        const input = within(editor).getByRole('textbox', { name: 'Items a second for lane 1' });
+        const input = within(editor).getByRole('spinbutton', { name: 'Items a second for lane 1' });
         await user.type(input, '25');
         await user.tab();
         expect(onAnswer).toHaveBeenLastCalledWith('lane-export:14:1', '25');
@@ -303,7 +303,7 @@ describe('a paste cut into parts', () => {
         const labels = [...pictured].map(box => box.getAttribute('aria-label')!);
         for (const row of rows) expect(labels).toContain(row.querySelector('p')!.textContent);
         expect(rows.map(row => row.querySelector('p')!.textContent)).toEqual(['Machine 5', 'Machine 6', 'Machine 7']);
-        const speed = within(container).getByRole('textbox', { name: 'Speed, Machine 5' });
+        const speed = within(container).getByRole('spinbutton', { name: 'Speed, Machine 5' });
         await user.clear(speed);
         await user.type(speed, '9');
         await user.tab();
@@ -574,7 +574,7 @@ it('steps crafting speed by one tenth and commits the paste override (12)', asyn
     const pasted = settledMadeBuild({ selection: [100, 105, 110] });
     const onOverride = vi.fn();
     const { user } = show(<BlueprintMachineValues pasted={pasted} machines={pasted.machines} onOverride={onOverride} />);
-    const speed = screen.getByRole<HTMLInputElement>('textbox', { name: 'Speed, Machine 5' });
+    const speed = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Speed, Machine 5' });
     const initial = Number(speed.value);
     await user.click(speed);
     await user.keyboard('{ArrowUp}');
@@ -585,7 +585,7 @@ it('commits a paste lane rate with Enter (13)', async () => {
     const question = exportQuestion(14, 1, 1);
     const onAnswer = vi.fn();
     const { user, container } = draw(pastedOf({ questions: [question] }), { onAnswer });
-    const input = within(row(container, question.key)!).getByRole('textbox');
+    const input = within(row(container, question.key)!).getByRole('spinbutton');
     await user.type(input, '2.5');
     expect(onAnswer).not.toHaveBeenCalled();
     await user.keyboard('{Enter}');

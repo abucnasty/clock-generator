@@ -141,7 +141,7 @@ it('keeps slash entry editable and commits its reduced total independently of Co
     await user.type(input, '32 / 14');
     await user.tab();
     expect(input.value).toBe('16/7');
-    const copies = screen.getByRole<HTMLInputElement>('textbox', { name: 'Copies' });
+    const copies = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Copies' });
     await user.clear(copies);
     await user.type(copies, '2.25{Tab}');
     expect(input.value).toBe('16/7');
