@@ -7,7 +7,7 @@ import { FilterItemPicker } from './FilterItemPicker';
 import { ItemPickerField } from './ItemPickerField';
 
 const gameNames = names({ 'iron-ore': 'Iron ore', 'copper-cable': 'Copper cable', 'molten-iron': 'Molten iron', 'no-item': 'No item',
-    'iron-plate': 'Iron plate' });
+    'iron-plate': 'Iron plate', 'automation-science-pack': 'Automation science pack' });
 const options = ['iron-ore', 'iron-plate', 'copper-cable', 'molten-iron'];
 const uncommonOre: ItemRef = { name: 'iron-ore', quality: 'uncommon' };
 
@@ -25,9 +25,22 @@ const quality = (dialog: HTMLElement) => within(within(dialog).getByRole('radiog
 const tabs = (dialog: HTMLElement) => within(dialog).getAllByRole('tab').map(tab => tab.getAttribute('aria-label'));
 
 describe('the item+quality picker', () => {
-    it('shows the item with its quality in the field', () => {
-        field(uncommonOre);
-        expect(screen.getByRole<HTMLInputElement>('button', { name: 'Ingredient, Belt 1, lane 1' }).value).toBe('Uncommon iron ore');
+    it('shows the item name alone after its icon with the quality pip, and says the quality in its tooltip and description', () => {
+        show(<ItemPickerField label="Item" inputAriaLabel="Item, Setpoint" value={{ name: 'automation-science-pack', quality: 'uncommon' }}
+            options={['automation-science-pack']} onChange={vi.fn()} />, { names: gameNames });
+        const item = screen.getByRole<HTMLInputElement>('button', { name: 'Item, Setpoint' });
+        expect(item.value).toBe('Automation science pack');
+        expect(item.closest('.MuiInputBase-root')!.querySelector('img[src$="badge-uncommon.png"]')).not.toBeNull();
+        expect(item.closest('[title]')?.getAttribute('title')).toBe('Uncommon automation science pack');
+        const described = (item.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent ?? '');
+        expect(described).toContain('Uncommon automation science pack');
+    });
+
+    it('shows a normal item by its name, with no pip', () => {
+        field({ name: 'iron-ore', quality: 'normal' });
+        const item = screen.getByRole<HTMLInputElement>('button', { name: 'Ingredient, Belt 1, lane 1' });
+        expect(item.value).toBe('Iron ore');
+        expect(item.closest('.MuiInputBase-root')!.querySelector('img[src*="badge-"]')).toBeNull();
     });
 
     it('opens on uncommon iron ore in Intermediate products, not Other, with the tile and Uncommon chosen', async () => {
