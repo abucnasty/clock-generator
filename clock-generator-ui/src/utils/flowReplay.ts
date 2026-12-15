@@ -20,9 +20,13 @@ export interface FlowReplaySnapshot {
 export function flowReplaySnapshot(index: FlowReplayIndex, entityId: string, tick: number): FlowReplaySnapshot {
     const entry = index.entities.get(entityId);
     const value = (id: string) => { const signal = entry?.signals.get(id); return signal ? timelineValueAt(signal, tick) : undefined; };
-    const numeric = (id: string) => typeof value(id) === 'number' ? Number(value(id)) : undefined;
+    const numeric = (id: string) => {
+        const reading = value(id);
+        return !isItemRef(reading) && typeof reading === 'number' ? reading : undefined;
+    };
     const handItem = value('hand-item');
-    return { state: value('state') as string | undefined, enabled: value('enabled') === undefined ? undefined : Boolean(value('enabled')),
+    const state = value('state');
+    return { state: !isItemRef(state) && typeof state === 'string' ? state : undefined, enabled: value('enabled') === undefined ? undefined : Boolean(value('enabled')),
         craft: numeric('craft'), hand: numeric('hand'), handItem: isItemRef(handItem) ? handItem : null, produced: numeric('produced'),
         inventory: (entry?.entity.signals ?? []).filter(signal => ['inventory', 'fuel'].includes(signal.group)).map(signal => ({ label: signal.label, item: signal.item, value: timelineValueAt(signal, tick)!, unit: signal.unit })),
     };

@@ -115,7 +115,7 @@ export function questionLanes(pasted: FeedSource & Pick<PastedBlueprint, 'questi
             rateKeys.set(`${line.place}:${lane}`, { first: line.first, key: rateKey });
             const rated = shown.has(rateKey) && (asked.has(rateKey) || answers[rateKey] !== undefined);
             const rateAnswer = answers[rateKey];
-            const typed = typeof rateAnswer === "string" ? Number(rateAnswer) : NaN;
+            const typed = rateAnswer == null || isItemRef(rateAnswer) ? NaN : Number(rateAnswer);
             const rate = rated ? (Number.isFinite(typed) && typed > 0 ? typed : null) : undefined;
             return { id: lane, side: lane === 1 ? 'left' : 'right', item, candidates: edited ? question.candidates.filter(isItemRef) : null, ...(rate !== undefined && { rate }) };
         });

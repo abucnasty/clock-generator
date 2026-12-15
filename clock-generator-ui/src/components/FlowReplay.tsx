@@ -1,3 +1,4 @@
+import { isItemRef } from 'clock-generator/light';
 import { Box, Button, Checkbox, FormControlLabel, LinearProgress, Typography } from '@mui/material';
 import { Pause, PlayArrow, SkipNext, SkipPrevious } from '@mui/icons-material';
 import { useTheme } from '@mui/material/styles';
@@ -92,10 +93,10 @@ function ReplayNode({ data }: NodeProps<Node<ReplayData>>) {
             }}>
                 {ins ? <>{snapshot.handItem && <FactorioIcon name={snapshot.handItem} size={20} alt="" />}<Typography variant="caption" title={snapshot.hand ? `Holding ${number(snapshot.hand)} ${snapshot.handItem ? nameInSentence(itemLabel(snapshot.handItem)) : 'items'}` : undefined}>{snapshot.hand ? `Holding ${number(snapshot.hand)} ${snapshot.handItem ? nameInSentence(itemLabel(snapshot.handItem)) : 'items'}` : 'Empty hand'}</Typography></>
                     : snapshot.produced !== undefined ? <Typography variant="caption">{number(snapshot.produced)} made since tick 0</Typography>
-                    : <Typography variant="caption">{snapshot.inventory.slice(0, 2).map(stock => `${stock.value} ${stock.item ? itemLabel(stock.item) : stock.unit}`).join(' · ')}</Typography>}
+                    : <Typography variant="caption">{snapshot.inventory.slice(0, 2).map(stock => `${isItemRef(stock.value) ? itemLabel(stock.value) : stock.value} ${stock.item ? itemLabel(stock.item) : stock.unit}`).join(' · ')}</Typography>}
             </Box>
             <Typography variant="caption" component="div" title={data.effects.map(effect => `${effect.kind}: ${number(effect.amount)} ${effect.item ? nameInSentence(itemLabel(effect.item)) : 'items'}`).join('; ')} sx={{ fontWeight: 700, lineHeight: 1.2, height: 18, display: 'flex', alignItems: 'start', overflow: 'hidden' }}>
-                {data.effects.length ? data.effects.slice(0, 2).map(effect => <Box component="span" key={`${effect.kind}:${effect.item}`} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, mr: 0.5 }}>{effect.item && <FactorioIcon name={effect.item} size={14} alt={itemLabel(effect.item)} />}{`${effect.kind === 'produce' ? '+' : effect.kind === 'pickup' ? '↑' : '↓'}${number(effect.amount)}`}</Box>) : ' '}
+                {data.effects.length ? data.effects.slice(0, 2).map((effect, index) => <Box component="span" key={index} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, mr: 0.5 }}>{effect.item && <FactorioIcon name={effect.item} size={14} alt={itemLabel(effect.item)} />}{`${effect.kind === 'produce' ? '+' : effect.kind === 'pickup' ? '↑' : '↓'}${number(effect.amount)}`}</Box>) : ' '}
             </Typography>
         </Box>
         <FlowNodeHandles data={data} />
@@ -230,7 +231,7 @@ function ReplayContent({ config, recording, tick, inspection, cycleTicks, onTick
         return { ...edge, type: 'transfer', label: undefined, ariaLabel: description, data: { amounts, description, flowRoute: routes.get(edge.id) },
             markerEnd: { ...(edge.markerEnd as EdgeMarker), color: style.stroke }, style };
     }), [graph, effects, frame.recentTransfers, frame.recentStart, tick, routeFocus, tokens, nodeKeys, itemLabel, routes]);
-    const states = useMemo(() => [...new Set(recording.entities.flatMap(entity => entity.signals.filter(signal => signal.id === 'state').flatMap(signal => signal.values.map(String))))], [recording]);
+    const states = useMemo(() => [...new Set(recording.entities.flatMap(entity => entity.signals.filter(signal => signal.id === 'state').flatMap(signal => signal.values.filter((value): value is string => !isItemRef(value) && typeof value === 'string'))))], [recording]);
     const previous = adjacentTransfer({ transferTicks }, tick, -1, firstTick, lastTick), next = adjacentTransfer({ transferTicks }, tick, 1, firstTick, lastTick);
     const showAllRoutes = () => onChange({ replayFocus: false, replayTransferScope: 'all' });
     const legend = <>
@@ -306,7 +307,7 @@ function ReplayContent({ config, recording, tick, inspection, cycleTicks, onTick
                 detail.craft !== undefined && `Craft ${number(detail.craft)}%`,
                 detail.produced !== undefined && `${number(detail.produced)} made`,
                 detailId.startsWith('belt:') && 'Belt contents not recorded',
-                ...detail.inventory.slice(0, 2).map(stock => `${stock.value} ${stock.item ? itemLabel(stock.item) : stock.unit}`),
+                ...detail.inventory.slice(0, 2).map(stock => `${isItemRef(stock.value) ? itemLabel(stock.value) : stock.value} ${stock.item ? itemLabel(stock.item) : stock.unit}`),
             ].filter(Boolean).join(' · ') : 'Select an entity to inspect this tick · Zoom for full labels'}
         </Box>
         {sharedTransport && legendOpen && <AppDialog title="Flow legend" closeButton onClose={() => setLegendOpen(false)}>

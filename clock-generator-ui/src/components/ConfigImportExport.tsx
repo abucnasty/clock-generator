@@ -827,7 +827,7 @@ export function ConfigImportExport({
         const asks = change.answers !== undefined || change.inserterFilters !== undefined || change.profileId !== undefined || change.selection !== undefined
             || change.product !== undefined
             || (change.setpoint !== undefined && change.setpoint.copies !== current.setpoint.copies)
-            || heldItem(next, ticked) !== heldItem(current, importSelections.target);
+            || !sameItem(heldItem(next, ticked), heldItem(current, importSelections.target));
         setPendingImport(pendingOf(next));
         if (asks) askAgain(next, ticked);
     }, [pendingImport, pendingOf, askAgain, heldItem, emptyRow, importSelections.target]);
@@ -995,7 +995,7 @@ export function ConfigImportExport({
         handleSelectionChange('target');
         const current = pendingImport?.blueprint;
         const ticked = !importSelections.target;
-        if (current && heldItem(current, ticked) !== heldItem(current, importSelections.target)) askAgain(current, ticked);
+        if (current && !sameItem(heldItem(current, ticked), heldItem(current, importSelections.target))) askAgain(current, ticked);
     }, [handleSelectionChange, pendingImport, importSelections.target, heldItem, askAgain]);
 
     const handleMenuOpen = useCallback((event: React.MouseEvent<HTMLElement>) => {

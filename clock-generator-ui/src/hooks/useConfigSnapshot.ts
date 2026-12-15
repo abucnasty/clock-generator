@@ -4,6 +4,14 @@ import { configKeyOf } from '../utils/resultsStaleness';
 
 interface ConfigSnapshot { key: string; config: Config }
 
+/** Retains the current value while its serialized key is the same. */
+export function useKeyedSnapshot<T>(key: string, value: T): T {
+    const [snapshot, setSnapshot] = useState({ key, value });
+    if (snapshot.key === key) return snapshot.value;
+    setSnapshot({ key, value });
+    return value;
+}
+
 /** A worker request can retain the config used to calculate its key. */
 export function useConfigSnapshot(config: Config): ConfigSnapshot;
 export function useConfigSnapshot(config: Config | null): ConfigSnapshot | null;

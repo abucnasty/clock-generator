@@ -1,7 +1,7 @@
 import type { BeltFormData } from './configForm/formData';
 
 export type SelectorEntityType = 'machine' | 'inserter' | 'drill' | 'belt' | 'chest';
-import type { ItemRef } from "clock-generator/light";
+import { isItemRef, type ItemRef } from "clock-generator/light";
 
 export interface EntitySelectorOption {
     type: SelectorEntityType;
@@ -24,6 +24,6 @@ const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036
 export function searchEntityOptions<T extends EntitySelectorOption>(options: readonly T[], query: string, itemLabel: (id: string | ItemRef) => string): T[] {
     const search = normalize(query.trim());
     return options.filter(option => normalize([
-        option.label, option.sublabel, option.icon, ...(option.ingredientIcons ?? []), ...(option.ingredientIcons ?? []).map(itemLabel),
+        option.label, option.sublabel, option.icon, ...(option.ingredientIcons ?? []).map(item => isItemRef(item) ? item.name : item), ...(option.ingredientIcons ?? []).map(itemLabel),
     ].filter(Boolean).join(' ')).includes(search)).sort((a, b) => ENTITY_TYPE_ORDER.indexOf(a.type) - ENTITY_TYPE_ORDER.indexOf(b.type) || a.id - b.id);
 }

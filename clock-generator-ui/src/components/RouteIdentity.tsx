@@ -21,7 +21,7 @@ export function ContentIcons({ option, size = 18, maxIcons = 2 }: { option: Enti
     const icons = option.ingredientIcons ?? [];
     if (!icons.length) return null;
     return <Box component="span" aria-hidden sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, flexShrink: 0 }}>
-        {icons.slice(0, maxIcons).map((item, i) => <FactorioIcon key={`${item}-${i}`} name={item} recipe={option.type === 'machine'} size={size} alt="" />)}
+        {icons.slice(0, maxIcons).map((item, i) => <FactorioIcon key={i} name={item} recipe={option.type === 'machine'} size={size} alt="" />)}
         {icons.length > maxIcons && <Typography component="span" variant="caption">+{icons.length - maxIcons}</Typography>}
     </Box>;
 }

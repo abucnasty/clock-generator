@@ -108,6 +108,8 @@ export type DrillNodeData = {
 };
 
 /** The entity of the config a node of the flow graph stands for */
+export type FlowEdge = Edge<{ outputItems?: FlowOutputItem[]; [key: string]: unknown }>;
+
 export type FlowNodeEntity = { type: 'machine' | 'belt' | 'chest' | 'inserter' | 'drill'; id: number };
 
 type EntityEnd = Pick<InserterFormData['source'], 'type' | 'id'>;
@@ -209,7 +211,7 @@ export function buildFlowGraph(
     nodeHeight = 0,
     outputTransfers?: readonly OutputTransferSummary[] | null,
     measurements: FlowMeasurements = {},
-): { nodes: Node[], edges: Edge[] } {
+): { nodes: Node[], edges: FlowEdge[] } {
     // an item in the spoken sentences of a node, as a sentence writes its game name
     const inSentence = (item: ItemRef) => nameInSentence(itemLabel(item));
     const g = new dagre.graphlib.Graph();
@@ -218,7 +220,7 @@ export function buildFlowGraph(
     const layoutOptions = { rankdir: 'LR', nodesep: 40, ranksep: 112, ranker: 'longest-path' };
 
     const nodes: Node[] = [];
-    const edges: Edge[] = [];
+    const edges: FlowEdge[] = [];
     /** The size each node is drawn at, which places it at the centre dagre gives it */
     const drawn = new Map<string, { w: number; h: number }>();
     const loop_ids = loopInserterIds(inserters);
@@ -512,7 +514,7 @@ export function buildFlowGraph(
     for (const edge of g.edges()) {
         const source = blockOf.get(edge.v) ?? edge.v, target = blockOf.get(edge.w) ?? edge.w;
         if (source !== target) {
-            const outputItems = edges.find(candidate => candidate.source === edge.v && candidate.target === edge.w)?.data?.outputItems as FlowOutputItem[] | undefined;
+            const outputItems = edges.find(candidate => candidate.source === edge.v && candidate.target === edge.w)?.data?.outputItems;
             const card = outputItems?.length ? outputLabelLayout(outputItems) : null;
             // Only a named result card needs this extra corridor; ordinary gaps stay unchanged.
             layout.setEdge(source, target, card ? { width: card.width + 24, height: card.height + 24, labelpos: 'c' } : {});

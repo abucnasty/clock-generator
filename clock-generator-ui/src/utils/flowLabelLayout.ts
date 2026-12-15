@@ -17,7 +17,7 @@ function flowTextLines(text: string, width: number): number {
 }
 
 /** One grouped physical route, with every accepted item name visible without scrolling. */
-export function outputLabelLayout(items: readonly FlowOutputItem[]) {
+export function outputLabelLayout(items: readonly Pick<FlowOutputItem, 'label'>[]) {
     const columns = items.length > 3 ? 2 : 1;
     const width = columns === 2 ? 360 : 184;
     const padding = 8, gap = 8;

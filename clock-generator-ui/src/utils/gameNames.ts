@@ -1,4 +1,4 @@
-import { itemLabel, type ItemRef } from 'clock-generator/light';
+import { isItemRef, itemLabel, type ItemRef } from 'clock-generator/light';
 
 /**
  * The in-game English names of items and recipes, and the search over them. The names come from the `names` key of
@@ -22,7 +22,7 @@ function own(table: Record<string, string>, id: string): string | undefined {
 /** The name of an item at its quality. Prototype names are used for entity labels. */
 export function itemName(names: GameNames, item: ItemRef | string): string {
     const prototypeName = (name: string) => own(names.item, name) ?? name;
-    return typeof item === 'string' ? prototypeName(item) : itemLabel(item, prototypeName);
+    return isItemRef(item) ? itemLabel(item, prototypeName) : prototypeName(item);
 }
 
 /** The name of a recipe id, else of the item of that id, else the id itself */

@@ -163,11 +163,19 @@ function toConfig<T extends { _uuid: string }>({ _uuid: _, ...rest }: T) { void 
  * are left out
  */
 function containerConfig(chest: ContainerChestFormData): ContainerChestFormData {
-    const named = <T extends { item: ItemRef | null }>(rows: T[] | undefined) => rows?.filter(row => row.item !== null);
-    const slot_filters = 'slot_filters' in chest ? chest.slot_filters?.flatMap((row): SlotFilterFormData[] => row.blocked
-        ? [{ slot: row.slot, blocked: true }] : row.item !== null ? [row] : []) : undefined;
-    const rows = { ...('slot_filters' in chest && { slot_filters }), contents: named<{ item: ItemRef | null }>(chest.contents) };
-    return Object.fromEntries(Object.entries({ ...chest, ...rows }).filter(([, value]) => value !== undefined)) as unknown as ContainerChestFormData;
+    const config = { ...chest };
+    if (config.contents === undefined) {
+        delete config.contents;
+    } else if (config.type === ChestType.ROCKET_SILO) {
+        config.contents = config.contents.filter(row => row.item !== null);
+    } else {
+        config.contents = config.contents.filter(row => row.item !== null);
+    }
+    if ('slot_filters' in config && config.slot_filters !== undefined) {
+        config.slot_filters = config.slot_filters.flatMap((row): SlotFilterFormData[] => row.blocked
+            ? [{ slot: row.slot, blocked: true }] : row.item !== null ? [row] : []);
+    }
+    return config;
 }
 
 /** The config of the form state, for export, validation and generation */

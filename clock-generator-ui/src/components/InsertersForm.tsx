@@ -1,3 +1,4 @@
+import { useKeyedSnapshot } from '../hooks/useConfigSnapshot';
 import { sameItem } from 'clock-generator/light';
 import { ArrowDownward, ArrowUpward } from '@mui/icons-material';
 import {
@@ -214,9 +215,11 @@ function InsertersFormComponent({
     };
     const add = () => addRow(onAdd);
     // Appending a route must not replace every row's action props or copy-from options.
-    const ruleCopyKey = JSON.stringify(inserters.filter(row => row.overrides?.enable_control && row.overrides.enable_control.mode !== 'AUTO')
-        .map(row => ({ uuid: row._uuid, label: entityLabel('inserter', row.id), override: row.overrides!.enable_control! })));
-    const ruleCopySources = useMemo(() => JSON.parse(ruleCopyKey) as RuleCopySource[], [ruleCopyKey]);
+    const copyable: RuleCopySource[] = inserters.flatMap(row => {
+        const override = row.overrides?.enable_control;
+        return override && override.mode !== 'AUTO' ? [{ uuid: row._uuid, label: entityLabel('inserter', row.id), override }] : [];
+    });
+    const ruleCopySources = useKeyedSnapshot(JSON.stringify(copyable), copyable);
 
     return (
         <PanelSection

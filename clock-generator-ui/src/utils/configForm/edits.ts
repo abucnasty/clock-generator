@@ -168,9 +168,9 @@ export function patchMachine(prev: ConfigFormData, index: number, patch: Partial
         ...prev,
         machines: prev.machines.map((m, i) => {
             if (i !== index) return m;
-            const next: Record<string, unknown> = { ...m, ...patch };
-            for (const [key, value] of Object.entries(patch)) if (value === undefined) delete next[key];
-            return next as unknown as MachineFormData;
+            const next = { ...m, ...patch };
+            for (const key of Object.keys(patch) as (keyof MachineFormData)[]) if (patch[key] === undefined) delete next[key];
+            return next;
         }),
     };
 }

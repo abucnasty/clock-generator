@@ -1,7 +1,7 @@
 import { Box, Button, Checkbox, Chip, FormControlLabel, Radio, RadioGroup, Typography } from '@mui/material';
 import { formatNumberText } from '../utils/numberText';
 import type { ImportCutLane, ImportInputs, ImportPart, ImportUnit } from 'clock-generator/browser';
-import { sameItem, type ItemRef } from 'clock-generator/light';
+import { isItemRef, sameItem, type ItemRef } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
 import { beltLaneLabel, entityListLabel } from '../utils/entityLabel';
 import { regionColour } from '../utils/layoutColours';
@@ -46,7 +46,7 @@ function CutLane({ lane, itemAsked, answer, onAnswer }: {
     onAnswer: (key: string, value: string) => void;
 }) {
     const { itemLabel } = useGameNames();
-    const typed = typeof answer === "string" ? Number(answer) : NaN;
+    const typed = answer == null || isItemRef(answer) ? NaN : Number(answer);
     const stated = answer !== undefined && Number.isFinite(typed) && typed > 0;
     const shown = stated ? typed : lane.capacity;
     const blankLabel = lane.empty ? 'empty' : itemAsked ? 'its item is asked below' : 'item unknown';

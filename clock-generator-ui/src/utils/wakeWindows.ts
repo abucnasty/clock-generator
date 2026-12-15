@@ -35,7 +35,7 @@ export interface OwnClock {
     windowTicks: number;
     everyTicks: number;
     perMinute: number;
-    item: string;
+    item: ItemRef;
 }
 
 /** One end of a route as the wiring reference names it: "Belt 1", "Machine 2" and the id of the recipe a machine makes */

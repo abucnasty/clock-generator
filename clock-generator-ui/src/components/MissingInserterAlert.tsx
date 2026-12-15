@@ -41,8 +41,8 @@ function repairKey(fix: InserterFixOption): string {
         case 'existing_connection': return `connect:${fix.endpoint_type}:${fix.endpoint_id}`;
         case 'machine_to_machine': return `connect:machine:${fix.source_machine_id}`;
         case 'review_filters': return `review:${fix.inserter_id}`;
-        case 'fill_empty_lane': return `lane:${fix.belt_id}:${fix.item_name}`;
-        default: return `${fix.type}:${fix.item_name}`;
+        case 'fill_empty_lane': return `lane:${fix.belt_id}:${fix.item_name.name}:${fix.item_name.quality}`;
+        default: return `${fix.type}:${fix.item_name.name}:${fix.item_name.quality}`;
     }
 }
 

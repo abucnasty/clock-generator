@@ -1,4 +1,4 @@
-import type { ItemRef } from 'clock-generator/light';
+import { isItemRef, type ItemRef } from 'clock-generator/light';
 import { Box } from '@mui/material';
 import { Block } from '@mui/icons-material';
 import { useState } from 'react';
@@ -25,11 +25,11 @@ interface FactorioIconProps {
  */
 export function FactorioIcon({ name, size = 24, alt, titled = false, recipe = false, fallback = null }: FactorioIconProps) {
     const { iconLabel, itemLabel } = useGameNames();
-    const label = typeof name === 'string' ? iconLabel(name) : itemLabel(name);
+    const label = isItemRef(name) ? itemLabel(name) : iconLabel(name);
     // the path of the picture that failed to load
     const [failedPath, setFailedPath] = useState<string | null>(null);
     // Normalize the name to match icon file naming convention
-    const prototype = typeof name === 'string' ? name : name.name;
+    const prototype = isItemRef(name) ? name.name : name;
     const iconName = prototype.toLowerCase().replace(/_/g, '-');
     // No item is a blocking marker. Render it inline so every picker can show it without a game sprite.
     if (iconName === 'no-item') {

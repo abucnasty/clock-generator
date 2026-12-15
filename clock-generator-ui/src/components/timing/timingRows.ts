@@ -252,8 +252,8 @@ function activityRow(row: TimingRow, recording: TimelineRecording | null, W: num
     const bars: Bar[] = [];
     for (let i = 0; i < state.ticks.length; i++) {
         const start = state.ticks[i], stop = Math.min(state.ticks[i + 1] ?? end, end);
-        const value = String(state.values[i]);
-        if (stop <= start) continue;
+        const value = state.values[i];
+        if (stop <= start || isItemRef(value) || typeof value !== 'string') continue;
         bars.push({ start, end: stop, styles: [timelineStateStyle(value)], text: timelineStateLabel(value), state: value.toLowerCase() });
     }
     return { ...row, bars, repeats: false, recordedEnd: end };

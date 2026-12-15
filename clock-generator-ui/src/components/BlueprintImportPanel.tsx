@@ -96,7 +96,7 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
     // the rows belong to the selection they were asked under and come back with it: the rows of each selection are kept apart
     const sectionUnits = productScope ?? pasted.selection?.units ?? [];
     const scopeKey = sectionUnits.join(',');
-    const selectionKey = `${scopeKey}/${pasted.selection?.product ?? ''}`;
+    const selectionKey = JSON.stringify([scopeKey, pasted.selection?.product]);
     const [seenBy, setSeenBy] = useState<ReadonlyMap<string, ReadonlyMap<string, ImportQuestion>>>(new Map());
     const seen = seenBy.get(selectionKey) ?? NO_ROWS;
     const shown = pasted.questions.every(question => seen.get(question.key) === question) ? seen : new Map([...seen, ...pasted.questions.map(question => [question.key, question] as const)]);
@@ -147,7 +147,7 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
         },
     } : undefined;
     const countedUnits = preview ?? (boxed !== null && boxed === scopeKey ? sectionUnits : null);
-    const shownUnits = choosingProduct && pasted.selection?.product !== requestedProduct ? productScope : pasted.selection?.units;
+    const shownUnits = choosingProduct && !sameItem(pasted.selection?.product, requestedProduct) ? productScope : pasted.selection?.units;
     const takenUnits = preview ?? shownUnits ?? [];
     const taken = (picking || choosingProduct) && takenUnits.length > 0 ? new Map(pasted.units.filter(unit => takenUnits.includes(unit.key)).flatMap(unit =>
         [...unit.machines, ...unit.chests, ...unit.drills, ...unit.inserters].flatMap(number => { const key = pictureKeyOf(picture, number); return key === null ? [] : [[key, unit.key] as const]; }))) : null;
@@ -435,7 +435,7 @@ function QuestionRow({ question, entity, answer, onAnswer, itemNames, marked, op
         </FormControl>;
     }
     if (question.kind === 'lane-export') {
-        const typed = typeof answer === "string" ? Number(answer) : NaN;
+        const typed = answer == null || isItemRef(answer) ? NaN : Number(answer);
         return <Box {...link} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', ...markSx }}>
             {icon}
             <Typography variant="body2" sx={{ minWidth: 160 }}>{text}</Typography>

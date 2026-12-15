@@ -4,7 +4,7 @@ import { Cancel, CheckCircle, Close, ExpandLess, ExpandMore, Pause, PlayArrow, R
 import { HANDS_TEXT } from '../../utils/targetCounts';
 import { useHeldOrder } from '../../hooks/useHeldOrder';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ItemRef } from 'clock-generator/light';
+import { isItemRef, type ItemRef } from 'clock-generator/light';
 import type { Config, SharedLaneCause } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '../../worker/types';
 import { useGameNames } from '../../hooks/useGameNames';
@@ -373,7 +373,7 @@ export function TimingResults(props: TimingResultsProps) {
         display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.25,
     }} data-legend="">
         {view === 'activity'
-            ? [...new Set([...(recA?.entities ?? []), ...(recB?.entities ?? [])].filter(entity => entity.type === 'inserter' || entity.type === 'machine' || entity.type === 'drill').flatMap(entity => entity.signals.find(signal => signal.id === 'state')?.values.filter((value): value is string => typeof value === 'string') ?? []))].map(state =>
+            ? [...new Set([...(recA?.entities ?? []), ...(recB?.entities ?? [])].filter(entity => entity.type === 'inserter' || entity.type === 'machine' || entity.type === 'drill').flatMap(entity => entity.signals.find(signal => signal.id === 'state')?.values.filter((value): value is string => !isItemRef(value) && typeof value === 'string') ?? []))].map(state =>
                 item(state, timelineStateStyle(state), timelineStateLabel(state)))
             : <>
                 {shownItems.map(([ref, style], index) => item(`item-${index}`, style, itemLabel(ref), ref))}
