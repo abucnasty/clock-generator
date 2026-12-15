@@ -1,4 +1,4 @@
-import { exactRateUnits, rateText } from 'clock-generator/light';
+import { exactRateUnits, fraction, rateText } from 'clock-generator/light';
 import type { SetpointRate } from 'clock-generator/light';
 import { copiesProblem } from './copiesProblem';
 
@@ -31,7 +31,7 @@ export function formatNumberInput(value: number, locale?: Intl.LocalesArgument):
     return new Intl.NumberFormat(locale, NUMBER_FIELD_INPUT_FORMAT).format(value);
 }
 
-export function normalizeLocaleDigits(text: string, locale?: Intl.LocalesArgument): string {
+function normalizeLocaleDigits(text: string, locale?: Intl.LocalesArgument): string {
     const format = new Intl.NumberFormat(locale, NUMBER_FIELD_INPUT_FORMAT);
     const digits = new Map(Array.from({ length: 10 }, (_, index) => [format.format(index), String(index)]));
     return [...text].map(digit => digits.get(digit) ?? digit).join('');
@@ -52,6 +52,35 @@ export function decimalInputToken(text: string, locale?: Intl.LocalesArgument): 
     // Arabic and fullwidth separators need complete groups of three digits.
     return /^[+-]?\d{1,3}([٬，])\d{3}(?:\1\d{3})*(?:\.\d*)?$/.test(token)
         ? token.replace(/[٬，]/g, '') : token;
+}
+
+type ReadRate = { value: SetpointRate } | { error: string };
+
+function operand(text: string, name: string): number | string {
+    const trimmed = text.trim().replace(/^0+(?=\d)/, '');
+    if (!trimmed) return `Enter a ${name.toLowerCase()}.`;
+    if (!/^\d+$/.test(trimmed)) return `${name} must be a whole number.`;
+    if (trimmed === '0') return `${name} must be more than 0.`;
+    if (trimmed.length > 16 || !Number.isSafeInteger(Number(trimmed))) return `${name} is too large.`;
+    return Number(trimmed);
+}
+
+/** The rate grammar shared by setpoint and lane inputs. */
+export function readRate(text: string): ReadRate {
+    const parts = text.trim().split('/');
+    if (parts.length > 2) return { error: 'Use one slash, as in 16/7.' };
+    if (parts.length === 2) {
+        const n = operand(normalizeLocaleDigits(parts[0]), 'Numerator'), d = operand(normalizeLocaleDigits(parts[1]), 'Denominator');
+        if (typeof n === 'string') return { error: n };
+        if (typeof d === 'string') return { error: d };
+        const reduced = fraction(n, d);
+        return { value: { numerator: reduced.getNumerator, denominator: reduced.getDenominator } };
+    }
+    const token = decimalInputToken(parts[0]);
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(token)) return { error: 'Enter a whole number, decimal or fraction.' };
+    const value = Number(token);
+    if (!Number.isFinite(value)) return { error: 'Enter a finite rate.' };
+    return value > 0 ? { value } : { error: 'Rate must be more than 0.' };
 }
 
 /** Do not commit Base UI's blur-only precision rounding when the user has not edited a controlled value. */

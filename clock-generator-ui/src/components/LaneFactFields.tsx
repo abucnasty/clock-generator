@@ -1,9 +1,9 @@
 import { Box, FormControlLabel, Radio, RadioGroup, Typography, type SxProps, type Theme } from '@mui/material';
-import { useRef } from 'react';
+import { useState } from 'react';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
-import type { LaneEnd, LaneSharing } from 'clock-generator/light';
+import { rateDecimal, type LaneEnd, type LaneSharing } from 'clock-generator/light';
 import { FLOW_DIRECTIONS, LANE_FACT_COPY, type FlowDirectionValue } from '../utils/laneFacts';
-import { formatNumberText } from '../utils/numberText';
+import { formatNumberText, readRate } from '../utils/numberText';
 import { NumberField } from './NumberField';
 import { SelectField } from './SelectField';
 
@@ -88,30 +88,42 @@ export function LaneSharingField({ value, engineSharing, ownerName, onChange, sx
         options={SHARING_OPTIONS} defaultText={engineSharing === undefined ? undefined : LANE_FACT_COPY.sharings[engineSharing]} onChange={onChange} sx={sx} />;
 }
 
-/** Supply or consumption in items per second, with the caller's policy for inferred values and clearing. */
-export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRate, inputAriaLabel, onChange, mode = 'live', sx }: {
+/** Supply or consumption in items per second. Save the decimal on Enter or when leaving the field. */
+export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRate, inputAriaLabel, onChange, mode = 'optional', sx }: {
     value: number | undefined;
     capacity?: number;
     label?: string;
     inputAriaLabel?: string;
     onChange: (value: number | undefined) => void;
-    /** A cut lane writes only after edits. A confirmation question requires a positive answer. */
-    mode?: 'live' | 'edited' | 'positive';
+    /** A confirmation question requires a positive answer. Optional rates can be cleared. */
+    mode?: 'optional' | 'positive';
     sx?: SxProps<Theme>;
 }) {
-    const edited = useRef(false);
-    const positive = (rate: number | null) => rate !== null && rate > 0 ? rate : undefined;
+    const [draft, setDraft] = useState<{ text: string; previous: number | undefined; committed: boolean } | null>(null);
+    const current = draft?.previous === value ? draft : null;
+    const parsed = current && (current.text.trim() || mode === 'positive') ? readRate(current.text) : null;
+    const problem = parsed && 'error' in parsed ? parsed.error : null;
+    const rate = parsed && 'value' in parsed ? rateDecimal(parsed.value) : null;
+    const save = (next: number | null) => {
+        setDraft(null);
+        if (next !== null && next > 0) onChange(next);
+        else if (mode === 'optional') onChange(undefined);
+    };
     return <NumberField label={label} inputAriaLabel={inputAriaLabel} value={value ?? null} min={0} size="small"
         shrinkLabel={label === LANE_FACT_COPY.supplyRate} placeholder={capacity === undefined ? undefined : formatNumberText(capacity, { maxDecimals: 2 })}
-        onValueChange={rate => {
-            if (mode === 'live') onChange(positive(rate));
-            else edited.current = true;
+        problem={current?.committed ? problem : null} inputMode="text"
+        draft={{
+            // Keep the numerator in the draft while the user is still entering the fraction.
+            text: current?.text,
+            value: current ? rate : undefined,
+            onChange: text => setDraft({ text, previous: value, committed: false }),
+            onBlur: () => {
+                if (!current) return;
+                if (problem) setDraft({ ...current, committed: true });
+                else save(rate);
+            },
         }}
-        onValueCommitted={mode === 'live' ? undefined : rate => {
-            const next = positive(rate);
-            if (mode === 'edited' ? edited.current : next !== undefined) onChange(next);
-            edited.current = false;
-        }} sx={sx} />;
+        onValueCommitted={save} sx={sx} />;
 }
 
 const FLOW_OPTIONS = FLOW_DIRECTIONS.map(direction => ({ value: String(direction.value), label: direction.label }));

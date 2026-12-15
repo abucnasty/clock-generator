@@ -41,7 +41,13 @@ interface NumberFieldProps extends BaseNumberField.Root.Props {
     /** The label always above the field, so that the placeholder shows while the field is empty and not focused */
     shrinkLabel?: boolean;
     /** A form that owns its text and validates it alongside other fields. */
-    draft?: { text: string; onChange: (text: string) => void };
+    draft?: {
+        text?: string;
+        /** The parsed value for a draft that uses its own grammar. */
+        value?: number | null;
+        onChange: (text: string) => void;
+        onBlur?: () => void;
+    };
     /** Keep fractional quantities visible and report them without writing them to the model. */
     whole?: boolean;
     /** Extra control beside the stepper, such as field help. */
@@ -89,8 +95,13 @@ export function NumberField({
     }
 
     const effectiveFormat = format ?? NUMBER_FIELD_INPUT_FORMAT;
-    const draftNumber = draft ? Number(decimalInputToken(draft.text, other.locale)) : NaN;
-    const value = draft ? (draft.text.trim() && Number.isFinite(draftNumber) ? draftNumber : null) : other.value;
+    let value = other.value;
+    if (draft?.value !== undefined) {
+        value = draft.value;
+    } else if (draft?.text !== undefined) {
+        const number = Number(decimalInputToken(draft.text, other.locale));
+        value = draft.text.trim() && Number.isFinite(number) ? number : null;
+    }
     const editedSinceFocus = React.useRef(false);
 
     const [validationError, setValidationError] = React.useState<string | null>(null);
@@ -195,7 +206,8 @@ export function NumberField({
                             value={shown}
                             onBlur={(e) => {
                                 // the base handler reads the full text, so it runs before the shown text is rounded again
-                                if (!draft && rejectedText === undefined) props.onBlur?.(e);
+                                if (draft) draft.onBlur?.();
+                                else if (rejectedText === undefined) props.onBlur?.(e);
                                 setFocused(false);
                             }}
                             onChange={(e) => {

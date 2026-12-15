@@ -55,7 +55,7 @@ function CutLane({ lane, itemAsked, answer, onAnswer }: {
         <Typography variant="body2" sx={{ minWidth: 190 }}>{lane.role === 'takes' ? 'Takes from' : 'Drops on'} {laneText(lane)}</Typography>
         {item}
         {lane.role === 'takes' && lane.supply_key !== undefined && <>
-            <LaneRateField label="Supply, items a second" mode="edited" sx={{ width: 190 }} value={shown} inputAriaLabel={`Supply of ${laneText(lane)}`}
+            <LaneRateField label="Supply, items a second" sx={{ width: 190 }} value={shown} inputAriaLabel={`Supply of ${laneText(lane)}`}
                 onChange={value => onAnswer(lane.supply_key!, value === undefined ? '' : String(value))} />
             {!stated && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" />}
             {!stated && <Typography variant="caption" color="text.secondary">the lane's capacity; what feeds it is not in the selection</Typography>}

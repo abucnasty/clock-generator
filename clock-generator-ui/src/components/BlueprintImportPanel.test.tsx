@@ -242,9 +242,9 @@ describe('the rate of a lane', () => {
         const { container, user } = draw(pastedOf({ questions: [exportQuestion(14, 1, 1)] }), { onAnswer });
         const input = field(container, 'lane-export:14:1');
         expect(row(container, 'lane-export:14:1')!.textContent).toContain('How many');
-        await user.type(input, '40');
+        await user.type(input, '16/7');
         await user.tab();
-        expect(onAnswer).toHaveBeenLastCalledWith('lane-export:14:1', '40');
+        expect(onAnswer).toHaveBeenCalledExactlyOnceWith('lane-export:14:1', String(16 / 7));
     });
 
     it('keeps an answered row, marked answered with its value, after the import is asked again and has dropped its question', () => {
@@ -262,10 +262,25 @@ describe('the rate of a lane', () => {
         await user.click(within(container).getByRole('button', { name: 'Belt 1' }));
         const editor = container.querySelector<HTMLElement>('[data-lane-editor="1"]')!;
         const input = within(editor).getByRole('spinbutton', { name: 'Items a second for lane 1' });
-        await user.type(input, '25');
+        await user.type(input, '16/7');
         await user.tab();
-        expect(onAnswer).toHaveBeenLastCalledWith('lane-export:14:1', '25');
-        expect(onAnswer).not.toHaveBeenCalledWith('lane-item:14:1', expect.anything());
+        expect(onAnswer).toHaveBeenCalledExactlyOnceWith('lane-export:14:1', String(16 / 7));
+    });
+
+    it('refuses an invalid rate with the setpoint message and keeps it available to edit', async () => {
+        const onAnswer = vi.fn();
+        const { container, user } = draw(pastedOf({ questions: [exportQuestion(14, 1, 1)] }), { onAnswer });
+        const input = field(container, 'lane-export:14:1');
+        await user.type(input, '1/0');
+        await user.keyboard('{Enter}');
+        const message = within(row(container, 'lane-export:14:1')!).getByText('Denominator must be more than 0.');
+        expect(input.getAttribute('aria-describedby')).toBe(message.id);
+        expect(input.value).toBe('1/0');
+        expect(onAnswer).not.toHaveBeenCalled();
+        await user.clear(input);
+        await user.paste('1/9007199254740991');
+        await user.tab();
+        expect(onAnswer).toHaveBeenCalledExactlyOnceWith('lane-export:14:1', String(1 / Number.MAX_SAFE_INTEGER));
     });
 });
 

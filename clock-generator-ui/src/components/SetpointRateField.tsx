@@ -1,38 +1,10 @@
 import { TextField, Typography } from '@mui/material';
 import { useState } from 'react';
-import { fraction, rateText, type SetpointRate } from 'clock-generator/light';
+import { rateText, type SetpointRate } from 'clock-generator/light';
 import { ratePrecisionProblem } from '../utils/ratePrecision';
 import { ELEMENT_IDS } from '../utils/firstProblem';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
-import { decimalInputToken, formatNumberInput, normalizeLocaleDigits } from '../utils/numberText';
-
-type ReadRate = { value: SetpointRate } | { error: string };
-
-function operand(text: string, name: string): number | string {
-    const trimmed = text.trim().replace(/^0+(?=\d)/, '');
-    if (!trimmed) return `Enter a ${name.toLowerCase()}.`;
-    if (!/^\d+$/.test(trimmed)) return `${name} must be a whole number.`;
-    if (trimmed === '0') return `${name} must be more than 0.`;
-    if (trimmed.length > 16 || !Number.isSafeInteger(Number(trimmed))) return `${name} is too large.`;
-    return Number(trimmed);
-}
-
-function readRate(text: string): ReadRate {
-    const parts = text.trim().split('/');
-    if (parts.length > 2) return { error: 'Use one slash, as in 16/7.' };
-    if (parts.length === 2) {
-        const n = operand(normalizeLocaleDigits(parts[0]), 'Numerator'), d = operand(normalizeLocaleDigits(parts[1]), 'Denominator');
-        if (typeof n === 'string') return { error: n };
-        if (typeof d === 'string') return { error: d };
-        const reduced = fraction(n, d);
-        return { value: { numerator: reduced.getNumerator, denominator: reduced.getDenominator } };
-    }
-    const token = decimalInputToken(parts[0]);
-    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(token)) return { error: 'Enter a whole number, decimal or fraction.' };
-    const value = Number(token);
-    if (!Number.isFinite(value)) return { error: 'Enter a finite rate.' };
-    return value > 0 ? { value } : { error: 'Rate must be more than 0.' };
-}
+import { formatNumberInput, readRate } from '../utils/numberText';
 
 /** The draft stays in the field. The form holds its parsed value or its existing incomplete value, zero. */
 export function SetpointRateField({ value, copies, onChange, onCommit, capacity_problem, fluid = false, id = ELEMENT_IDS.targetRate }: {

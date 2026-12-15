@@ -60,6 +60,16 @@ it.each([false, true])('keeps imported lane geometry read-only while external co
     expect(belt.lanes[0].consumption_per_second).toBe(2);
 });
 
+it('stores a fraction as a numeric consumption rate', async () => {
+    const onChange = vi.fn();
+    const { user } = show(<BeltLaneFields belt={belt} itemNames={[]} readOnly onChange={onChange} />);
+    const [consumed] = screen.getAllByRole('spinbutton', { name: 'Consumed /s' });
+    await user.clear(consumed);
+    await user.type(consumed, '16/7');
+    await user.tab();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ lanes: [{ ...belt.lanes[0], consumption_per_second: 16 / 7 }, belt.lanes[1]] });
+});
+
 it.each([false, true])('names a read-only lane with no item as having no item (dialog: %s)', dialog => {
     const lanes = [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }];
     show(<BeltLaneFields belt={beltRow(5, { lanes: lanes as never })} itemNames={[]} readOnly dialog={dialog} onChange={vi.fn()} />);
