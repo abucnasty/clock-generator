@@ -8,7 +8,7 @@ import { itemRef } from '../data/item-ref';
  */
 const gears = (output: unknown[], drops: (Record<string, number> | undefined)[] = [undefined, undefined]) => ({
     setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 10, copies: 1 },
-    machines: [1, 2].map(id => ({ id, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed: 1000 })),
+    machines: [1, 2].map(id => ({ id, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, productivity: 0, crafting_speed: 1000 })),
     belts: [
         { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size: 4 }] },
         { id: 2, type: 'turbo-transport-belt', lanes: output },

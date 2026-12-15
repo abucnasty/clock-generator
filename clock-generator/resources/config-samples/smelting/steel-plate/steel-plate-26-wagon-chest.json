@@ -8,14 +8,14 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "steel-plate",
+      "recipe": { "name": "steel-plate", "quality": "normal" },
       "productivity": 300,
       "crafting_speed": 105.875,
       "prototype": "electric-furnace"
     },
     {
       "id": 2,
-      "recipe": "iron-plate",
+      "recipe": { "name": "iron-plate", "quality": "normal" },
       "productivity": 50,
       "crafting_speed": 80.0375,
       "prototype": "electric-furnace"

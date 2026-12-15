@@ -1,10 +1,9 @@
-import { compareItems, isItemRef, ItemMap, ItemSet, itemRef, sameItem, type ItemRef } from "../data/item-ref";
+import { compareItems, isItemQuality, isItemRef, ItemMap, ItemSet, itemRef, sameItem, sameRecipe, type ItemRef } from "../data/item-ref";
 /** Units and belt-cut parts of a paste. Entity numbers are the keys; config row ids stay local to each import. */
 import type { FactorioData, Ingredient } from "../data/factorio-data-types";
 import type { MachineConfiguration } from "../config/schema";
 import { refusalOfSetpoint } from "../config/setpoint-check";
 import { pastedMachineFacts } from "../config/suggested-target";
-import { recipeItemQuality } from "../data/item-ref";
 import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
 import { setpointOutputOfRecipe } from "../data/setpoint-output";
 import type { BlueprintEntityRead } from "./blueprint-entities";
@@ -175,9 +174,9 @@ export function terminalProductsOf(
     const closed = closedRecyclers(producers);
     const products = new ItemMap<TerminalProduct>();
     for (const { entity_number: number, machine, facts } of producers) {
-        const recipe = data.recipe[machine.recipe];
+        const recipe = data.recipe[machine.recipe.name];
         if (recipe === undefined) continue;
-        const supported = setpointOutputOfRecipe(recipeWithItemQuality(recipe, recipeItemQuality(machine)));
+        const supported = setpointOutputOfRecipe(recipeWithItemQuality(recipe, machine.recipe.quality));
         // A fluid setpoint uses the paste's fluid selector and has no item route to cut.
         if (supported.kind === "output" && supported.product_kind === "fluid") continue;
         for (const output of facts.outputs ?? []) {
@@ -185,7 +184,7 @@ export function terminalProductsOf(
             if (!Number.isFinite(rate) || rate <= 0 || sameItem(closed.get(number)?.item, item)) continue;
             const coproduct = !sameItem(item, facts.output_item);
             if (coproduct && (supported.kind !== "output" || !supported.choices.some(entry => sameItem(entry, item)))) continue;
-            const consumers = producers.filter(other => other.machine.recipe !== machine.recipe
+            const consumers = producers.filter(other => !sameRecipe(other.machine.recipe, machine.recipe)
                 && other.facts.inputs.some(input => sameItem(input.item_name, item)));
             if (consumers.some(consumer => !sameItem(closed.get(consumer.entity_number)?.item, item))) continue;
             const { targets, terminal } = routes(number, item, coproduct);
@@ -210,7 +209,7 @@ export function terminalProductsOf(
         }
     }
     const machines = rows.map(row => row.machine);
-    const recipes = machines.map(machine => machine.recipe);
+    const recipes = machines.map(machine => machine.recipe.name);
     // Generation counts the primary output of a machine. A routed co-product can add rate where the build also counts that item.
     const counted = new ItemSet(producers.map(({ facts }) => facts.output_item));
     return [...products.values()].filter(({ item }) => {
@@ -229,7 +228,7 @@ export function partsOf(build: ImportBuild, world: BuildWorld, geometry: BuildGe
     const add = (key: string, kind: Node["kind"], number: number | undefined, recipe?: string) => {
         if (number !== undefined) nodes.set(key, { number, kind, recipe });
     };
-    for (const m of build.machines) add(`machine:${m.id}`, "machines", numberOf.get(`machines:${m.id}`), m.recipe);
+    for (const m of build.machines) add(`machine:${m.id}`, "machines", numberOf.get(`machines:${m.id}`), m.recipe.name);
     // an infinity chest is a supply or a sink outside the units, unless it keeps what a belt pickup gives it (config/belt-buffer.ts)
     for (const c of build.chests) if (c.type !== "infinity-chest" || isBeltBuffer(build, c)) add(`chest:${c.id}`, "chests", numberOf.get(`chests:${c.id}`));
     for (const d of build.drills) add(`drill:${d.id}`, "drills", numberOf.get(`drills:${d.id}`));
@@ -287,7 +286,7 @@ export function partsOf(build: ImportBuild, world: BuildWorld, geometry: BuildGe
     const lineOf = new Map(geometry.lines.flatMap(l => l.pieces.map(p => [p, l.first] as const)));
     for (const unit of units) {
         const drops = geometry.drops.filter(i => unit.inserters.includes(i.inserter)).flatMap(i => lineOf.has(i.piece) ? [lineOf.get(i.piece)!] : []);
-        const recipes = [...new Set(build.machines.filter(m => unit.machines.includes(numberOf.get(`machines:${m.id}`)!)).map(m => m.recipe))].sort();
+        const recipes = [...new Set(build.machines.filter(m => unit.machines.includes(numberOf.get(`machines:${m.id}`)!)).map(m => m.recipe.name))].sort();
         const keys = drops.length > 0 ? sorted(drops).map(n => `belt:${n}`) : [`recipes:${JSON.stringify(recipes)}`];
         for (const key of keys) {
             const previous = first.get(key);
@@ -391,7 +390,7 @@ function cutLanesOf(
         let listed: Ingredient<string | ItemRef>[] | undefined = source?.ingredients;
         if (source !== undefined && quality !== undefined && quality !== "normal") {
             try {
-                listed = recipeWithItemQuality(source, recipeItemQuality({ use_recipe_quality: true, recipe_quality: quality })).ingredients;
+                listed = isItemQuality(quality) ? recipeWithItemQuality(source, quality).ingredients : undefined;
             } catch {
                 listed = undefined;
             }

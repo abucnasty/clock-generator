@@ -22,8 +22,9 @@ export function drillItemsInto(chestId: number, drills: readonly DrillFormData[]
  */
 export function machineItemsInto(chestId: number, machines: readonly MachineFormData[], getRecipeInfo?: RecipeLookup): ItemRef[] {
     if (!getRecipeInfo) return [];
-    return [...new ItemSet(machines.filter(machine => machine.result_target?.type === 'chest' && machine.result_target.id === chestId && machine.recipe)
-        .flatMap(machine => getRecipeInfo(machine.recipe, machine)?.results ?? []))];
+    return [...new ItemSet(machines.flatMap(machine =>
+        machine.result_target?.type === 'chest' && machine.result_target.id === chestId && machine.recipe
+            ? getRecipeInfo(machine.recipe)?.results ?? [] : []))];
 }
 
 export function sourceItemsOf(
@@ -38,7 +39,7 @@ export function sourceItemsOf(
 ): ItemRef[] {
     if (source.type === 'machine') {
         const m = machines.find(m => m.id === source.id);
-        if (m?.recipe && getRecipeInfo) return getRecipeInfo(m.recipe, m)?.results ?? [];
+        if (m?.recipe && getRecipeInfo) return getRecipeInfo(m.recipe)?.results ?? [];
     } else if (source.type === 'belt') {
         const b = belts.find(b => b.id === source.id);
         if (b) return b.lanes.map(l => l.ingredient).filter(isItemRef);
@@ -73,7 +74,7 @@ export function sourceItemsOf(
                 }
                 if (!isRocketSilo(c)) return [...items];
                 const recipe_quality = c.recipe_quality ?? 'normal';
-                const inputs = getRecipeInfo?.('rocket-part', { recipe_quality, use_recipe_quality: recipe_quality !== 'normal' })?.ingredients
+                const inputs = getRecipeInfo?.({ name: 'rocket-part', quality: recipe_quality })?.ingredients
                     .filter(item => item.quality === recipe_quality) ?? [];
                 return [...items].filter(item => !inputs.some(input => sameItem(input, item)));
             }
@@ -92,12 +93,12 @@ function getSinkNeeds(
 ): ItemRef[] | undefined {
     if (sink.type === 'machine') {
         const m = machines.find(m => m.id === sink.id);
-        if (m?.recipe && (getRecipeInfo || m.use_recipe_quality)) {
-            const ingredients = getRecipeInfo?.(m.recipe, m)?.ingredients ?? [];
+        if (m?.recipe && (getRecipeInfo || m.recipe.quality !== 'normal')) {
+            const ingredients = getRecipeInfo?.(m.recipe)?.ingredients ?? [];
             // Fuel is accepted separately from recipe inputs, including recipes that produce their own nutrients.
             const fuel = m.fuel ?? (burnsNutrients(m, craftingMachines) ? itemRef('nutrients') : undefined);
             const items = [...new ItemSet([...ingredients, ...(fuel ? [fuel] : [])])];
-            return items.length > 0 || m.use_recipe_quality ? items : undefined;
+            return items.length > 0 || m.recipe.quality !== 'normal' ? items : undefined;
         }
     } else if (sink.type === 'belt') {
         return sourceItems;
@@ -149,7 +150,7 @@ export function itemsAround(inserter: InserterFormData, machines: MachineFormDat
         sourceItemsOf(ref, machines, belts, chests, getRecipeInfo, inserters, drills).forEach(item => items.add(item));
         if (ref.type === 'machine') {
             const machine = machines.find(m => m.id === ref.id);
-            if (machine?.recipe) getRecipeInfo?.(machine.recipe, machine)?.ingredients.forEach(item => items.add(item));
+            if (machine?.recipe) getRecipeInfo?.(machine.recipe)?.ingredients.forEach(item => items.add(item));
             const fuel = machine?.fuel ?? (machine && burnsNutrients(machine, craftingMachines) ? itemRef('nutrients') : undefined);
             if (fuel) items.add(fuel);
         }

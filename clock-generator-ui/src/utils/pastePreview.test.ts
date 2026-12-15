@@ -16,7 +16,7 @@ const all: ImportSelections = { target: true, machines: true, drills: true, inse
 const empty = (): PastedEntities => ({ machines: [], drills: [], inserters: [], belts: [], chests: [], guidance: Option.none, suggested_target: Option.none });
 const current = (): ConfigFormData => ({ ...createDefaultConfig(), machines: [], inserters: [], chests: [], belts: [] });
 // pasted rows, which have no `_uuid` yet
-const machine = (id: number) => ({ id, recipe: '', productivity: 0, crafting_speed: 1 });
+const machine = (id: number) => ({ id, recipe: null, productivity: 0, crafting_speed: 1 });
 const inserter = (id: number, type: 'machine' | 'belt' | 'chest', source = 1, sink = 1) => ({ id, source: { type, id: source }, sink: { type, id: sink } });
 const drill = (id: number, target = 1) => ({ id, type: 'electric-mining-drill' as const, mined_item_name: fixtureItem("iron-ore"), speed_bonus: 0, productivity: 0, target: { type: 'machine' as const, id: target } });
 

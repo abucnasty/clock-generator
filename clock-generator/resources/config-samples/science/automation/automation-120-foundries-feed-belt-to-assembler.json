@@ -8,21 +8,21 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "casting-iron-gear-wheel",
+      "recipe": { "name": "casting-iron-gear-wheel", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 92.388,
       "prototype": "foundry"
     },
     {
       "id": 2,
-      "recipe": "casting-copper",
+      "recipe": { "name": "casting-copper", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 92.388,
       "prototype": "foundry"
     },
     {
       "id": 3,
-      "recipe": "automation-science-pack",
+      "recipe": { "name": "automation-science-pack", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 40.3125,
       "prototype": "assembling-machine-3"

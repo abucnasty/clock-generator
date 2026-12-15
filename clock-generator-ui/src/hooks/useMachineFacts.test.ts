@@ -8,7 +8,7 @@ import type { SerializableMachineFacts } from 'clock-generator/browser';
 const askEngine = vi.hoisted(() => vi.fn());
 vi.mock('../worker/engineClient', () => ({ askEngine }));
 
-const params = { recipe: 'iron-plate', crafting_speed: 1, productivity: 0 };
+const params = { recipe: { name: 'iron-plate', quality: 'normal' }, crafting_speed: 1, productivity: 0 };
 const facts: SerializableMachineFacts = {
     ...params, type: 'furnace', output_item: { name: "iron-plate", quality: "normal" }, output_per_craft: 1,
     output_rate_per_second: 2, output_block_size: 1, overload_multiplier: 1,

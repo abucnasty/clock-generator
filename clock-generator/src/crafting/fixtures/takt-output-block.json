@@ -8,12 +8,11 @@
  "machines": [
   {
    "id": 1,
-   "recipe": "supercapacitor",
+   "recipe": { "name": "supercapacitor", "quality": "normal" },
    "productivity": 150,
    "crafting_speed": 30.0,
    "prototype": "electromagnetic-plant",
    "quality": "legendary",
-   "recipe_quality": "normal",
    "position": {
     "x": 0,
     "y": 0
@@ -21,12 +20,11 @@
   },
   {
    "id": 2,
-   "recipe": "supercapacitor",
+   "recipe": { "name": "supercapacitor", "quality": "normal" },
    "productivity": 150,
    "crafting_speed": 30.0,
    "prototype": "electromagnetic-plant",
    "quality": "legendary",
-   "recipe_quality": "normal",
    "position": {
     "x": 12,
     "y": 0
@@ -34,12 +32,11 @@
   },
   {
    "id": 3,
-   "recipe": "superconductor",
+   "recipe": { "name": "superconductor", "quality": "normal" },
    "productivity": 150,
    "crafting_speed": 40.0,
    "prototype": "electromagnetic-plant",
    "quality": "legendary",
-   "recipe_quality": "normal",
    "position": {
     "x": 6,
     "y": 10
@@ -47,12 +44,11 @@
   },
   {
    "id": 4,
-   "recipe": "holmium-plate",
+   "recipe": { "name": "holmium-plate", "quality": "normal" },
    "productivity": 150,
    "crafting_speed": 40.0,
    "prototype": "foundry",
    "quality": "legendary",
-   "recipe_quality": "normal",
    "position": {
     "x": 6,
     "y": 20

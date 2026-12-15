@@ -1,13 +1,13 @@
 import { setpointOutputOf, setpointOutputOfRecipe, SetpointOutput } from "../data/setpoint-output";
 import { fluidSetpointProductOf, modeledFluidProducts, refusalOfPickIn, SetpointReason } from "./setpoint-refusal";
 import { FactorioDataService } from "../data/factorio-data-service";
-import { ItemSet, itemRef, recipeItemQuality, sameItem, type ItemRef } from "../data/item-ref";
+import { ItemSet, itemRef, sameItem, type ItemRef } from "../data/item-ref";
 import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
 import type { Config, MachineConfiguration, TargetCounts } from "./schema";
 import type { FluidTopology } from "./fluid-topology";
 import type { Recipe } from "../data/factorio-data-types";
 
-type MachineRecipe = Pick<MachineConfiguration, "recipe" | "recipe_quality" | "use_recipe_quality">;
+type MachineRecipe = Pick<MachineConfiguration, "recipe">;
 
 /** A fluid-only conversion the engine cannot run. Name the fluid only when it is the setpoint. */
 export function unsupportedFluidRefusalOf(recipe: Recipe | null | undefined, item: ItemRef | null): SetpointReason | undefined {
@@ -47,8 +47,8 @@ export function refusalOfSetpoint(item: ItemRef, machines: readonly (string | Ma
     const outputOf = memoOutputOf();
     const outputOfMachine = (machine: string | MachineRecipe): SetpointOutput | null => {
         if (typeof machine === "string") return outputOf(machine);
-        const quality = recipeItemQuality(machine);
-        if (quality === undefined) return outputOf(machine.recipe);
+        const quality = machine.recipe.quality;
+        if (quality === "normal") return outputOf(machine.recipe.name);
         const recipe = FactorioDataService.findRecipe(machine.recipe);
         return recipe === null ? null : setpointOutputOfRecipe(recipeWithItemQuality(recipe, quality));
     };
@@ -91,7 +91,7 @@ export function refusalOfFluidSetpoint(item: ItemRef, counts: TargetCounts | und
 export function isFluidSetpoint(config: Pick<Config, "machines" | "setpoint">): boolean {
     const { setpoint, machines } = config;
     if (setpoint === undefined || setpoint.counts === "destroyed") return false;
-    return machines?.some(machine => sameItem(fluidSetpointProductOf(setpointOutputOf(machine.recipe)), setpoint.item)) ?? false;
+    return machines?.some(machine => sameItem(fluidSetpointProductOf(setpointOutputOf(machine.recipe.name)), setpoint.item)) ?? false;
 }
 
 /** The terminal fluid products available for a pasted selection, regardless of its initial suggestion. */

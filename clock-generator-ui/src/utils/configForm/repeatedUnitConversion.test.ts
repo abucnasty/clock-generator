@@ -5,7 +5,7 @@ import { configToFormData, formDataToConfig } from './configMapping';
 import { applyRepeatedUnitConversion } from './repeatedUnitConversion';
 
 it('remaps ground inserter notes from the retained copy and removes notes from collapsed copies', () => {
-    const machines = [4, 5].map(id => ({ id, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }));
+    const machines = [4, 5].map(id => ({ id, recipe: { name: 'iron-gear-wheel', quality: 'normal' }, crafting_speed: 1, productivity: 0 }));
     const lane = (name: string) => ({ ingredient: fixtureItem(name), stack_size: 1 });
     const config: Config = {
         setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 4, copies: 1 },

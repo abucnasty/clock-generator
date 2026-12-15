@@ -1,5 +1,5 @@
 import { itemLabel } from "../../data/item-ref";
-import { ItemMap, sameItem } from "../../data/item-ref";
+import { ItemMap, sameItem, sameRecipe, type RecipeRef } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { composedPeriod, exactCycleLcm } from "../../config/setpoint-rate";
 import type { Config } from "../../config";
@@ -145,16 +145,16 @@ function sharedWindows(windows: Map<string, OpenRange[]>, takers: Taker[], windo
 function chainTurns(entity_registry: ReadableEntityRegistry, windows: Map<string, OpenRange[]>, takers: readonly Taker[], window_cycle_ticks: number,
     hands_out: readonly Inserter[] = [], log?: (line: string) => void): TurnedTakers[] {
     const turned: TurnedTakers[] = [];
-    type Competing = { machine: Machine; item: ItemRef; recipe: string; takers: Taker[] };
+    type Competing = { machine: Machine; item: ItemRef; recipe: RecipeRef; takers: Taker[] };
     const contested = new Map<string, ItemMap<Competing>>();
     const competitors: Competing[] = [];
     for (const taker of takers) {
         if (taker.drain === true || !EntityId.isMachine(taker.source) || !EntityId.isMachine(taker.sink) || !windows.has(taker.inserter.entity_id.id)) continue;
         const machine = entity_registry.getEntityByIdOrThrow(taker.source) as Machine;
-        const recipe = (entity_registry.getEntityByIdOrThrow(taker.sink) as Machine).metadata.recipe.name;
+        const recipe = (entity_registry.getEntityByIdOrThrow(taker.sink) as Machine).metadata.recipe.ref;
         for (const item of taker.inserter.filtered_items) {
             if (!machine.outputs.some(output => sameItem(output.item_name, item))) continue;
-            const key = `${taker.source.id}|${recipe}`;
+            const key = `${taker.source.id}|${recipe.name}|${recipe.quality}`;
             const products = contested.get(key) ?? new ItemMap<Competing>();
             const known = products.get(item);
             if (known === undefined) {
@@ -184,7 +184,7 @@ function chainTurns(entity_registry: ReadableEntityRegistry, windows: Map<string
         const ordered = [...group].sort((a, b) => byNumber(a.sink, b.sink) || byNumber(a.inserter.entity_id, b.inserter.entity_id));
         const other_draw = log === undefined ? undefined : {
             per_tick: takers.filter(it => it.drain !== true && it.source.id === machine.entity_id.id && EntityId.isMachine(it.sink)
-                && (entity_registry.getEntityByIdOrThrow(it.sink) as Machine).metadata.recipe.name !== recipe)
+                && !sameRecipe((entity_registry.getEntityByIdOrThrow(it.sink) as Machine).metadata.recipe.ref, recipe))
                 .reduce((sum, it) => sum + (it.items_of.get(item) ?? 0), 0) / window_cycle_ticks,
             log,
         };

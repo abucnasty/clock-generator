@@ -38,7 +38,7 @@ export interface SharedItemInserter {
 export function sharedItemDeadlockRisks(entity_registry: Pick<ReadableEntityRegistry, "getAll">): SharedItemDeadlockRisk[] {
     const feeders = entity_registry.getAll().filter(Entity.isInserter).filter(inserter => EntityId.isMachine(inserter.sink.entity_id));
     const machines = entity_registry.getAll().filter(Entity.isMachine)
-        .map(machine => ({ id: machine.entity_id.number, prototype: machine.metadata.prototype, recipe: machine.metadata.recipe.name }));
+        .map(machine => ({ id: machine.entity_id.number, prototype: machine.metadata.prototype, recipe: machine.metadata.recipe.ref }));
     const risks: SharedItemDeadlockRisk[] = [];
     feeders.forEach((first, index) => {
         for (const second of feeders.slice(index + 1)) {

@@ -12,12 +12,11 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "electromagnetic-science-pack",
+      "recipe": { "name": "electromagnetic-science-pack", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 109.475,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -496,
         "y": -982
@@ -27,12 +26,11 @@
     },
     {
       "id": 2,
-      "recipe": "electromagnetic-science-pack",
+      "recipe": { "name": "electromagnetic-science-pack", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 109.475,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -496,
         "y": -971
@@ -42,12 +40,11 @@
     },
     {
       "id": 3,
-      "recipe": "electromagnetic-science-pack",
+      "recipe": { "name": "electromagnetic-science-pack", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 109.475,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -487,
         "y": -982
@@ -57,12 +54,11 @@
     },
     {
       "id": 4,
-      "recipe": "electromagnetic-science-pack",
+      "recipe": { "name": "electromagnetic-science-pack", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 109.475,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -487,
         "y": -971
@@ -72,12 +68,11 @@
     },
     {
       "id": 5,
-      "recipe": "electromagnetic-science-pack",
+      "recipe": { "name": "electromagnetic-science-pack", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 109.475,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -478,
         "y": -982
@@ -87,12 +82,11 @@
     },
     {
       "id": 6,
-      "recipe": "electromagnetic-science-pack",
+      "recipe": { "name": "electromagnetic-science-pack", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 109.475,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -478,
         "y": -971
@@ -102,12 +96,11 @@
     },
     {
       "id": 7,
-      "recipe": "electromagnetic-science-pack",
+      "recipe": { "name": "electromagnetic-science-pack", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 109.475,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -469,
         "y": -982
@@ -117,12 +110,11 @@
     },
     {
       "id": 8,
-      "recipe": "electromagnetic-science-pack",
+      "recipe": { "name": "electromagnetic-science-pack", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 109.475,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -469,
         "y": -971
@@ -132,12 +124,11 @@
     },
     {
       "id": 9,
-      "recipe": "electromagnetic-science-pack",
+      "recipe": { "name": "electromagnetic-science-pack", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 109.475,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -460,
         "y": -982
@@ -147,12 +138,11 @@
     },
     {
       "id": 10,
-      "recipe": "electromagnetic-science-pack",
+      "recipe": { "name": "electromagnetic-science-pack", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 109.475,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -460,
         "y": -971
@@ -162,12 +152,11 @@
     },
     {
       "id": 11,
-      "recipe": "electromagnetic-science-pack",
+      "recipe": { "name": "electromagnetic-science-pack", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 109.475,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -451,
         "y": -982
@@ -177,12 +166,11 @@
     },
     {
       "id": 12,
-      "recipe": "electromagnetic-science-pack",
+      "recipe": { "name": "electromagnetic-science-pack", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 109.475,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -451,
         "y": -971
@@ -192,12 +180,11 @@
     },
     {
       "id": 13,
-      "recipe": "electromagnetic-science-pack",
+      "recipe": { "name": "electromagnetic-science-pack", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 109.475,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -442,
         "y": -982
@@ -207,12 +194,11 @@
     },
     {
       "id": 14,
-      "recipe": "electromagnetic-science-pack",
+      "recipe": { "name": "electromagnetic-science-pack", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 109.475,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -442,
         "y": -971
@@ -222,12 +208,11 @@
     },
     {
       "id": 15,
-      "recipe": "electromagnetic-science-pack",
+      "recipe": { "name": "electromagnetic-science-pack", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 109.475,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -433,
         "y": -982
@@ -237,12 +222,11 @@
     },
     {
       "id": 16,
-      "recipe": "electromagnetic-science-pack",
+      "recipe": { "name": "electromagnetic-science-pack", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 109.475,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -433,
         "y": -971

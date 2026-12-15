@@ -76,8 +76,8 @@ describe("machines that get no row", () => {
     it("writes the same lists and asks the same questions", () => {
         // the complete machine rows, as the import wrote them before machines with no row were drawn (80dd57ba)
         expect(build.machines).toEqual([{
-            id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 0.75, prototype: "assembling-machine-2",
-            quality: "normal", recipe_quality: "normal", position: { x: 1.5, y: 1.5 },
+            id: 1, recipe: { name: "iron-gear-wheel", quality: "normal" }, productivity: 0, crafting_speed: 0.75, prototype: "assembling-machine-2",
+            quality: "normal",  position: { x: 1.5, y: 1.5 },
         }]);
         expect(build.inserters).toEqual([]);
         expect(build.belts).toEqual([]);

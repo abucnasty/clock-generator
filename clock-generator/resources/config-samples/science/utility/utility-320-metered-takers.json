@@ -8,12 +8,11 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "utility-science-pack",
+      "recipe": { "name": "utility-science-pack", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 63.00781250000001,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": 77.5,
         "y": -75.5
@@ -21,12 +20,11 @@
     },
     {
       "id": 2,
-      "recipe": "utility-science-pack",
+      "recipe": { "name": "utility-science-pack", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 63.00781250000001,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": 83.5,
         "y": -75.5
@@ -34,12 +32,11 @@
     },
     {
       "id": 3,
-      "recipe": "casting-low-density-structure",
+      "recipe": { "name": "casting-low-density-structure", "quality": "normal" },
       "productivity": 300,
       "crafting_speed": 199.75,
       "prototype": "foundry",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": 80.5,
         "y": -70.5
@@ -47,12 +44,11 @@
     },
     {
       "id": 4,
-      "recipe": "plastic-bar",
+      "recipe": { "name": "plastic-bar", "quality": "normal" },
       "productivity": 300,
       "crafting_speed": 143.375,
       "prototype": "cryogenic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": 76.5,
         "y": -64.5
@@ -60,12 +56,11 @@
     },
     {
       "id": 5,
-      "recipe": "utility-science-pack",
+      "recipe": { "name": "utility-science-pack", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 63.00781250000001,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": 83.5,
         "y": -65.5
@@ -73,12 +68,11 @@
     },
     {
       "id": 6,
-      "recipe": "utility-science-pack",
+      "recipe": { "name": "utility-science-pack", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 63.00781250000001,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": 69.5,
         "y": -63.5
@@ -86,12 +80,11 @@
     },
     {
       "id": 7,
-      "recipe": "casting-low-density-structure",
+      "recipe": { "name": "casting-low-density-structure", "quality": "normal" },
       "productivity": 300,
       "crafting_speed": 199.75,
       "prototype": "foundry",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": 72.5,
         "y": -58.5
@@ -99,12 +92,11 @@
     },
     {
       "id": 8,
-      "recipe": "utility-science-pack",
+      "recipe": { "name": "utility-science-pack", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 63.00781250000001,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": 69.5,
         "y": -53.5
@@ -112,12 +104,11 @@
     },
     {
       "id": 9,
-      "recipe": "utility-science-pack",
+      "recipe": { "name": "utility-science-pack", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 63.00781250000001,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": 75.5,
         "y": -53.5

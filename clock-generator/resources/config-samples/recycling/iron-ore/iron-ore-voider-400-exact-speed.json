@@ -9,7 +9,7 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "iron-ore-recycling",
+      "recipe": { "name": "iron-ore-recycling", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 16.875,
       "prototype": "recycler",

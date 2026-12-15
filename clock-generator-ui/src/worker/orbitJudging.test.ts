@@ -28,7 +28,7 @@ it.skipIf(!process.getBuiltinModule('node:fs').existsSync(native.ADDON_FILE))(
         const repeat_config = { ...loaded, overrides: { ...loaded.overrides, lcm: 2, terminal_swing_count: 1 } };
         const wagon_config = await parseConfig(JSON.stringify({
             setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 5, copies: 1 },
-            machines: [{ id: 1, prototype: 'assembling-machine-3', recipe: 'iron-gear-wheel', crafting_speed: 3.125, productivity: 0 }],
+            machines: [{ id: 1, prototype: 'assembling-machine-3', recipe: { name: 'iron-gear-wheel', quality: 'normal' }, crafting_speed: 3.125, productivity: 0 }],
             belts: [],
             chests: [
                 { id: 1, type: 'cargo-wagon', quality: 'legendary' },

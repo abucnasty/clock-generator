@@ -13,7 +13,7 @@ const inserter = (id: number, source: object, sink: object, extra: object = {}) 
  */
 const build = (seed_inserter_extra: object = {}) => JSON.stringify({
     setpoint: { item: { name: "jelly", quality: "normal" }, items_per_second: 1, copies: 1 },
-    machines: [{ id: 1, recipe: "jellynut-processing", prototype: "biochamber", crafting_speed: 2, productivity: 0 }],
+    machines: [{ id: 1, recipe: { name: "jellynut-processing", quality: 'normal' as const }, prototype: "biochamber", crafting_speed: 2, productivity: 0 }],
     belts: [
         { id: 1, type: "turbo-transport-belt", lanes: [lane("jellynut", true), lane("jellynut", true)] },
         { id: 2, type: "turbo-transport-belt", lanes: [lane("nutrients", true), lane("nutrients", true)] },

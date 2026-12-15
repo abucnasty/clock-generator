@@ -23,7 +23,7 @@ test("compact normal entrance naturally crafts and transfers circuits onto its c
         const config = await loadConfigFromFile(path.join(fixture, "config.json"));
         configAtSpeed(config, speed);
         config.setpoint.item = { name: "electronic-circuit", quality: "normal" };
-        config.machines[0] = {...config.machines[0], recipe: "electronic-circuit", productivity: 0, crafting_speed: 1.25};
+        config.machines[0] = {...config.machines[0], recipe: { name: "electronic-circuit", quality: 'normal' as const }, productivity: 0, crafting_speed: 1.25};
         config.belts.find(belt => belt.id === 1)!.lanes[0].ingredient = { name: "electronic-circuit", quality: "normal" };
         for (const lane of config.belts.find(belt => belt.id === 2)!.lanes)
             lane.ingredient = lane.ingredient?.name === "accumulator" ? { name: "iron-plate", quality: "normal" } : { name: "copper-cable", quality: "normal" };

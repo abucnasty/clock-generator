@@ -1,6 +1,6 @@
 //! Factorio recipe, item and prototype lookups.
 use crate::serialization::OrderedJsonValue;
-use crate::{ItemRef, Quality};
+use crate::{ItemRef, Quality, RecipeRef};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -122,13 +122,14 @@ fn recipe_part(name: &str, part: &Value, quality: Option<Quality>) -> Res<ItemRe
     Ok(ItemRef { name: item.to_owned(), quality: quality.unwrap_or_default() })
 }
 
-pub(crate) fn recipe_of(data: &FactorioGameData, name: &str, quality: Option<Quality>) -> Res<Recipe> {
-    let r = data.entry("recipe", name).ok_or(format!("recipe {name} was not found"))?;
-    if let Some(quality) = quality {
-        if quality != Quality::Normal && r["allow_quality"] == false {
-            return Err(format!("recipe {name}: quality is disabled"));
-        }
+pub(crate) fn recipe_of(data: &FactorioGameData, recipe: &RecipeRef) -> Res<Recipe> {
+    let name = recipe.name.as_str();
+    let r = data.entry("recipe", name)
+        .ok_or_else(|| format!("{} is not in the game data", crate::export::recipe_label_in_error(data, recipe)))?;
+    if recipe.quality != Quality::Normal && r["allow_quality"] == false {
+        return Err(format!("recipe {name}: quality is disabled"));
     }
+    let quality = Some(recipe.quality);
     let list = |key: &str| r.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
     let all_ingredients = list("ingredients");
     let items = |l: &[Value]| -> Vec<Value> { l.iter().filter(|x| x["type"] != "fluid").cloned().collect() };
@@ -187,9 +188,10 @@ pub(crate) fn recipe_of(data: &FactorioGameData, name: &str, quality: Option<Qua
 }
 
 /// A recipe's item results by name; none for a recipe the data does not hold
-pub(crate) fn recipe_items(data: &FactorioGameData, recipe: &str, quality: Option<Quality>) -> Vec<ItemRef> {
-    let results = data.entry("recipe", recipe).and_then(|r| r.get("results")).and_then(Value::as_array);
-    results.into_iter().flatten().filter(|r| r["type"] != "fluid").filter_map(|r| recipe_part(recipe, r, quality).ok()).collect()
+pub(crate) fn recipe_items(data: &FactorioGameData, recipe: &RecipeRef) -> Vec<ItemRef> {
+    let results = data.entry("recipe", &recipe.name).and_then(|r| r.get("results")).and_then(Value::as_array);
+    results.into_iter().flatten().filter(|r| r["type"] != "fluid")
+        .filter_map(|r| recipe_part(&recipe.name, r, Some(recipe.quality)).ok()).collect()
 }
 
 /// What a drill mines (its resource's `minable.result`); none for a resource the data does not hold

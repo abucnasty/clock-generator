@@ -54,7 +54,7 @@ describe("an inserter taking several of a placed machine's results", () => {
             .map((item, index) => ({ id: 20 + index, source: { type: "chest", id: 14 }, sink: { type: "chest", id: 15 }, filters: [item] }));
         return ConfigSchema.parse({
             setpoint: { item: { name: "scrap", quality: "normal" }, items_per_second: 2, copies: 1, counts: "destroyed" },
-            machines: [{ id: 1, recipe: "scrap-recycling", productivity: 0, crafting_speed: 0.5, prototype: "recycler",
+            machines: [{ id: 1, recipe: { name: "scrap-recycling", quality: 'normal' as const }, productivity: 0, crafting_speed: 0.5, prototype: "recycler",
                 result_target: { type: "chest", id: 14 } }],
             belts: [],
             chests: [supply, target, sink, ...(peer ? [{ ...target, id: 16 }] : [])],

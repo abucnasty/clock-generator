@@ -873,7 +873,7 @@ describe("a build that holds the config a fraction of times: whole copies and on
             const machine_id = (config_id: number) => 100 * b + config_id;
             for (const id of block.machines) {
                 const configured = config.machines.find(machine => machine.id === id)!;
-                machines.push({ id: machine_id(id), unit_number: 1000 + machine_id(id), name: configured.recipe === "casting-pipe" ? "foundry" : "assembling-machine-3", recipe: configured.recipe });
+                machines.push({ id: machine_id(id), unit_number: 1000 + machine_id(id), name: configured.recipe === "casting-pipe" ? "foundry" : "assembling-machine-3", recipe: configured.recipe.name });
             }
             for (const id of block.inserters) {
                 const configured = config.inserters[id - 1];

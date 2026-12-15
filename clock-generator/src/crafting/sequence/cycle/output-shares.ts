@@ -1,4 +1,4 @@
-import { itemLabel } from "../../../data/item-ref";
+import { itemLabel, RecipeMap } from "../../../data/item-ref";
 import { composedPeriod, periodAtLimit } from "../../../config/setpoint-rate";
 import type { Config, ConfigOverrides } from "../../../config";
 import Fraction, { fraction, gcdNumberSigned } from "../../../data-types/fraction";
@@ -26,9 +26,9 @@ interface RecipeShare {
 
 /** Keep each recipe's part of the target and the legacy split for equal-rate machines. */
 export function recipeSharesOf(config: Config, machines: readonly Machine[], registry: ReadableEntityRegistry, hand: number): RecipeShare[] {
-    const by_recipe = new Map<string, Machine[]>();
+    const by_recipe = new RecipeMap<Machine[]>();
     for (const machine of machines) {
-        const recipe = machine.metadata.recipe.name;
+        const recipe = machine.metadata.recipe.ref;
         const group = by_recipe.get(recipe) ?? [];
         group.push(machine);
         by_recipe.set(recipe, group);

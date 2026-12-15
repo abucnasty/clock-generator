@@ -7,7 +7,7 @@ fn proven_orbit_exports_count_transfers_at_the_end_of_each_bin() {
     // The gear machine's 24-tick craft repeats across two bins. The separate export arm completes one hand per bin.
     let config = config::config_of_value(serde_json::json!({
         "setpoint": {"item": {"name": "iron-gear-wheel", "quality": "normal"}, "items_per_second": 2.5, "copies": 1},
-        "machines": [{"id": 1, "recipe": "iron-gear-wheel", "productivity": 0, "crafting_speed": 1.25}],
+        "machines": [{"id": 1, "recipe": {"name": "iron-gear-wheel", "quality": "normal"}, "productivity": 0, "crafting_speed": 1.25}],
         "belts": [{"id": 1, "type": "turbo-transport-belt", "strategy": "export", "lanes": [
             {"ingredient": {"name": "copper-plate", "quality": "normal"}, "stack_size": 4, "consumption_per_second": 4},
             {"ingredient": {"name": "copper-plate", "quality": "normal"}, "stack_size": 4}

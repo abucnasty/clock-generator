@@ -51,7 +51,7 @@ describe("TRAIT_BASIS", () => {
             const traits = buildTraits(await parseConfig(fs.readFileSync(file, "utf8")) as Config);
             Object.values(traits).forEach(collect);
         }
-        collect(machineTraitsOf({ id: 1, prototype: "foundry", recipe: "iron-ore-melting", crafting_speed: 4, productivity: 50 }));
+        collect(machineTraitsOf({ id: 1, prototype: "foundry", recipe: { name: "iron-ore-melting", quality: 'normal' as const }, crafting_speed: 4, productivity: 50 }));
         expect([...paths].filter(path => !(path in TRAIT_BASIS)), "figures without a row").toEqual([]);
         expect(Object.keys(TRAIT_BASIS).filter(path => !paths.has(path)), "rows no sample holds").toEqual([]);
     });

@@ -13,8 +13,8 @@ export function steelHub(items_per_second = 26): Config {
     return ConfigSchema.parse({
         setpoint: { item: itemRef('steel-plate'), items_per_second, copies: 1 },
         machines: [
-            { id: 1, recipe: 'steel-plate', crafting_speed: 105.875, productivity: 300, prototype: 'electric-furnace' },
-            { id: 2, recipe: 'iron-plate', crafting_speed: 80.0375, productivity: 50, prototype: 'electric-furnace' },
+            { id: 1, recipe: { name: 'steel-plate', quality: 'normal' as const }, crafting_speed: 105.875, productivity: 300, prototype: 'electric-furnace' },
+            { id: 2, recipe: { name: 'iron-plate', quality: 'normal' as const }, crafting_speed: 80.0375, productivity: 50, prototype: 'electric-furnace' },
         ],
         drills: { configs: [
             { id: 1, type: 'big-mining-drill', mined_item_name: itemRef('iron-ore'), speed_bonus: 15.8244, productivity: 79990, target: { type: 'chest', id: 2 } }] },

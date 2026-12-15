@@ -154,7 +154,7 @@ describe('parseFormConfig, for a setpoint the engine does not count yet', () => 
     // the refusal reads the game data, which the worker loads
     beforeAll(() => { FactorioDataService.initialize(JSON.parse(factorioData)); });
     const jellyForm = (item: string) => ({ ...formDataToConfig(createDefaultConfig()), setpoint: { item: fixtureItem(item), items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: item === 'sulfuric-acid' ? item : 'jellynut-processing', productivity: 0, crafting_speed: 1 }] });
+        machines: [{ id: 1, recipe: { name: item === 'sulfuric-acid' ? item : 'jellynut-processing', quality: 'normal' }, productivity: 0, crafting_speed: 1 }] });
 
     it('accepts the refusal of the setpoint\'s item, which the form shows and Check refuses, and keeps what it holds', () => {
         for (const item of ['jellynut-seed', 'sulfuric-acid']) {

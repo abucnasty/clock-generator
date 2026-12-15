@@ -33,7 +33,7 @@ function configOf(scenario: LimitScenarioInfo, capacity: number) {
     const burner = scenario.entity === "stone-furnace" || scenario.entity === "steel-furnace";
     return {
         setpoint: { item: itemRef(recipe), items_per_second: 0.1, copies: 1 },
-        machines: [{ id: 1, recipe, crafting_speed: scenario.crafting_speed, productivity: 0, prototype: scenario.entity, ...(burner && { fuel: itemRef("coal") }) }],
+        machines: [{ id: 1, recipe: { name: recipe, quality: 'normal' as const }, crafting_speed: scenario.crafting_speed, productivity: 0, prototype: scenario.entity, ...(burner && { fuel: itemRef("coal") }) }],
         belts: [],
         chests: [{ type: "infinity-chest", id: 1, item_filter: [{ item_name: itemRef(scenario.ingredient), request_count: 100 }, ...(burner ? [{ item_name: { name: "coal", quality: "normal" }, request_count: 50 }] : [])] }],
         inserters: [{ id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: scenario.inserter,

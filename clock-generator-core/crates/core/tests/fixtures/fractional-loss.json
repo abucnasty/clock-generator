@@ -11,7 +11,7 @@
     "machines": [
       {
         "id": 1,
-        "recipe": "iron-gear-wheel",
+        "recipe": { "name": "iron-gear-wheel", "quality": "normal" },
         "productivity": 0,
         "crafting_speed": 4,
         "prototype": "assembling-machine-3"

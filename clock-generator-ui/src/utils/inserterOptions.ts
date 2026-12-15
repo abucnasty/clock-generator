@@ -4,7 +4,7 @@ import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, Mach
 import { beltBufferItemOf, containerItems, isBufferChest, isContainerChest, isInfinityChest, machineIconName } from './configForm/formData';
 import { chestLabel, entityLabel } from './entityLabel';
 import type { EntitySelectorOption } from './entitySelector';
-import type { RecipeInfo } from '../hooks/useSimulationWorker';
+import type { RecipeLookup } from '../hooks/useSimulationWorker';
 import { drillItemsInto, sourceItemsOf } from './inferInserterItems';
 
 export interface EntityOption extends EntitySelectorOption {
@@ -16,8 +16,8 @@ export interface EntityOption extends EntitySelectorOption {
  * what it holds and what the drills that drop into it mine, and with `inserters` and `getRecipeInfo` what its incoming
  * inserters bring too. With `inserters`, an empty infinity chest that a belt pickup fills lists the belt's one item.
  */
-export function entityOptionsOf(machines: MachineFormData[], belts: BeltFormData[], chests: ChestFormData[], recipeLabel: (id: string) => string,
-    context?: { inserters?: InserterFormData[]; getRecipeInfo?: (name: string) => RecipeInfo | null; drills?: readonly DrillFormData[] }): EntityOption[] {
+export function entityOptionsOf(machines: MachineFormData[], belts: BeltFormData[], chests: ChestFormData[], recipeLabel: (recipe: NonNullable<MachineFormData['recipe']>) => string,
+    context?: { inserters?: InserterFormData[]; getRecipeInfo?: RecipeLookup; drills?: readonly DrillFormData[] }): EntityOption[] {
     return [
         ...machines.map(m => ({ type: TargetType.MACHINE, id: m.id, label: entityLabel('machine', m.id), icon: machineIconName(m), sublabel: m.recipe ? recipeLabel(m.recipe) : 'No recipe', ingredientIcons: m.recipe ? [m.recipe] : undefined })),
         ...belts.map(b => ({ type: TargetType.BELT, id: b.id, label: entityLabel('belt', b.id), icon: b.type, ingredientIcons: b.lanes.map(l => l.ingredient).filter(isItemRef), belt: b })),

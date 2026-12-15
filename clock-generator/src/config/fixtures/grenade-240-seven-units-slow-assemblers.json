@@ -8,12 +8,11 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -752.5,
         "y": -669.5
@@ -21,12 +20,11 @@
     },
     {
       "id": 2,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -749.5,
         "y": -669.5
@@ -34,12 +32,11 @@
     },
     {
       "id": 3,
-      "recipe": "casting-iron",
+      "recipe": { "name": "casting-iron", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 143.75,
       "prototype": "foundry",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -749.5,
         "y": -664.5
@@ -47,12 +44,11 @@
     },
     {
       "id": 4,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -752.5,
         "y": -659.5
@@ -60,12 +56,11 @@
     },
     {
       "id": 5,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -749.5,
         "y": -659.5
@@ -73,12 +68,11 @@
     },
     {
       "id": 6,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -740.5,
         "y": -669.5
@@ -86,12 +80,11 @@
     },
     {
       "id": 7,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -737.5,
         "y": -669.5
@@ -99,12 +92,11 @@
     },
     {
       "id": 8,
-      "recipe": "casting-iron",
+      "recipe": { "name": "casting-iron", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 143.75,
       "prototype": "foundry",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -737.5,
         "y": -664.5
@@ -112,12 +104,11 @@
     },
     {
       "id": 9,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -740.5,
         "y": -659.5
@@ -125,12 +116,11 @@
     },
     {
       "id": 10,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -737.5,
         "y": -659.5
@@ -138,12 +128,11 @@
     },
     {
       "id": 11,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 63.0,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -728.5,
         "y": -669.5
@@ -151,12 +140,11 @@
     },
     {
       "id": 12,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 63.0,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -725.5,
         "y": -669.5
@@ -164,12 +152,11 @@
     },
     {
       "id": 13,
-      "recipe": "casting-iron",
+      "recipe": { "name": "casting-iron", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 143.75,
       "prototype": "foundry",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -725.5,
         "y": -664.5
@@ -177,12 +164,11 @@
     },
     {
       "id": 14,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 63.0,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -728.5,
         "y": -659.5
@@ -190,12 +176,11 @@
     },
     {
       "id": 15,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 63.0,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -725.5,
         "y": -659.5
@@ -203,12 +188,11 @@
     },
     {
       "id": 16,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -716.5,
         "y": -669.5
@@ -216,12 +200,11 @@
     },
     {
       "id": 17,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -713.5,
         "y": -669.5
@@ -229,12 +212,11 @@
     },
     {
       "id": 18,
-      "recipe": "casting-iron",
+      "recipe": { "name": "casting-iron", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 143.75,
       "prototype": "foundry",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -713.5,
         "y": -664.5
@@ -242,12 +224,11 @@
     },
     {
       "id": 19,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -716.5,
         "y": -659.5
@@ -255,12 +236,11 @@
     },
     {
       "id": 20,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -713.5,
         "y": -659.5
@@ -268,12 +248,11 @@
     },
     {
       "id": 21,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -704.5,
         "y": -669.5
@@ -281,12 +260,11 @@
     },
     {
       "id": 22,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -701.5,
         "y": -669.5
@@ -294,12 +272,11 @@
     },
     {
       "id": 23,
-      "recipe": "casting-iron",
+      "recipe": { "name": "casting-iron", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 143.75,
       "prototype": "foundry",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -701.5,
         "y": -664.5
@@ -307,12 +284,11 @@
     },
     {
       "id": 24,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -704.5,
         "y": -659.5
@@ -320,12 +296,11 @@
     },
     {
       "id": 25,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -701.5,
         "y": -659.5
@@ -333,12 +308,11 @@
     },
     {
       "id": 26,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -692.5,
         "y": -669.5
@@ -346,12 +320,11 @@
     },
     {
       "id": 27,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -689.5,
         "y": -669.5
@@ -359,12 +332,11 @@
     },
     {
       "id": 28,
-      "recipe": "casting-iron",
+      "recipe": { "name": "casting-iron", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 143.75,
       "prototype": "foundry",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -689.5,
         "y": -664.5
@@ -372,12 +344,11 @@
     },
     {
       "id": 29,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -692.5,
         "y": -659.5
@@ -385,12 +356,11 @@
     },
     {
       "id": 30,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -689.5,
         "y": -659.5
@@ -398,12 +368,11 @@
     },
     {
       "id": 31,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -680.5,
         "y": -669.5
@@ -411,12 +380,11 @@
     },
     {
       "id": 32,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -677.5,
         "y": -669.5
@@ -424,12 +392,11 @@
     },
     {
       "id": 33,
-      "recipe": "casting-iron",
+      "recipe": { "name": "casting-iron", "quality": "normal" },
       "productivity": 150,
       "crafting_speed": 143.75,
       "prototype": "foundry",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -677.5,
         "y": -664.5
@@ -437,12 +404,11 @@
     },
     {
       "id": 34,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -680.5,
         "y": -659.5
@@ -450,12 +416,11 @@
     },
     {
       "id": 35,
-      "recipe": "grenade",
+      "recipe": { "name": "grenade", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 70.4159375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -677.5,
         "y": -659.5

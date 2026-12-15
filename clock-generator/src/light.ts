@@ -11,8 +11,8 @@
 
 export { ChestType, chestName } from "./common/entity-types";
 export { entityLabel, type LabelKind } from "./common/entity-label";
-export { ITEM_QUALITIES, ItemMap, ItemSet, compareItems, isItemQuality, isItemRef, itemLabel, itemLabelInError, itemRef, itemRefOf, itemRefOrNullOf, recipeItemQuality, sameItem } from "./data/item-ref";
-export type { ItemRef, ItemQuality } from "./data/item-ref";
+export { ITEM_QUALITIES, ItemMap, ItemSet, compareItems, isItemQuality, isItemRef, itemLabel, itemLabelInError, itemRef, itemRefOf, itemRefOrNullOf, sameItem, compareRecipes, isRecipeRef, recipeLabel, recipeLabelInError, recipeRef, recipeRefOf, RecipeMap, RecipeSet, sameRecipe } from "./data/item-ref";
+export type { ItemRef, ItemQuality, RecipeRef } from "./data/item-ref";
 export { DEFAULT_DIRECT_MACHINE_STOP_MARGIN, drillStopMarginForResearch } from "./common/rule-constants";
 
 export { combinatorLetters } from "./crafting/combinator-letters";

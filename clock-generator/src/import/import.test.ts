@@ -184,9 +184,12 @@ function compare(run: Run): Compared {
     const SPEEDS = new Set(["crafting_speed", "speed_bonus"]);
     const fields = (what: string, where: Parameters<typeof allowed>[0], readRow: Raw, importRow: Raw) => {
         for (const [key, value] of Object.entries(readRow)) {
-            if (SKIP.has(key)) continue;
+            if (SKIP.has(key) || (where.kind === "machine" && key === "recipe_quality")) continue;
             // an empty list in the read is the same as none
             let expected = Array.isArray(value) && value.length === 0 ? undefined : value;
+            if (where.kind === "machine" && key === "recipe" && typeof expected === "string") {
+                expected = { name: expected, quality: readRow.recipe_quality ?? "normal" };
+            }
             if (typeof expected === "string" && ["fuel", "item_filter", "mined_item_name"].includes(key)) expected = readItem(expected);
             if (Array.isArray(expected)) {
                 if (key === "filters") expected = expected.map(readItem);

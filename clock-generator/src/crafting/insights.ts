@@ -1,3 +1,4 @@
+import { recipeRef } from "../data/item-ref";
 import { ItemSet, sameItem } from "../data/item-ref";
 import { type ItemRef } from "../data/item-ref";
 import { assumedCopySpacings, droppedOntoSharedLanes } from "./shared-lane-verdict";
@@ -222,7 +223,7 @@ function loopingRecipeInsight(result: BlueprintGenerationResult, entities: Compa
     const rows = result.machine_facts.flatMap(({ entity_id, facts }) => {
         // Older facts without an outputs vector came from normal item recipes.
         const outputs = new ItemSet(facts.outputs?.map(output => output.item_name)
-            ?? recipeForItemTransfers(facts).results.map(output => output.name));
+            ?? recipeForItemTransfers(recipeRef(facts.recipe)).results.map(output => output.name));
         return facts.inputs.filter(input => outputs.has(input.item_name)).map(input => ({
             machine: nameOf({ entity_id, label: entities.find(it => it.entity_id === entity_id)?.label ?? entity_id }),
             recipe: facts.recipe,

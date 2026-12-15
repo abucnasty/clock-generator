@@ -5,7 +5,7 @@ import type { Ratio } from "../../src/entities/traits/ratio";
 export function gearSetpoint(rate: Ratio = { numerator: 16, denominator: 7 }, hand = 1, speed = 4): Config {
     return ConfigSchema.parse(JSON.parse(JSON.stringify({
         setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: rate, copies: 1 },
-        machines: [{ id: 1, recipe: "iron-gear-wheel", prototype: "assembling-machine-3", productivity: 0, crafting_speed: speed }],
+        machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, prototype: "assembling-machine-3", productivity: 0, crafting_speed: speed }],
         inserters: [
             { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 2 },
             { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, stack_size: hand },

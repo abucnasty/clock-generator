@@ -292,7 +292,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
     // The world indexes fuel by its item among the build's entities, including in part replays.
     for (id, m) in machines {
         if let Some(b) = m.burner.as_ref().filter(|b| !names.contains(&b.item)) {
-            return Err(format!("Machine {id} ({}): missing input inserter for {}", m.recipe_name, crate::export::item_label_in_error(data, &b.item)));
+            return Err(format!("Machine {id} ({}): missing input inserter for {}", m.recipe_ref.name, crate::export::item_label_in_error(data, &b.item)));
         }
     }
     let items: Vec<&crate::ItemRef> = names.into_iter().collect();
@@ -956,7 +956,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
     let labels = Labels {
         containers: chests.iter().map(|(_, c)| (c.id.clone(), c.gives().iter().map(|i| item(i)).collect())).collect(),
         machines: machines.iter().map(|(_, m)| m.id.clone()).collect(),
-        recipes: machines.iter().map(|(_, m)| m.recipe_name.clone()).collect(),
+        recipes: machines.iter().map(|(_, m)| m.recipe_ref.name.clone()).collect(),
         belts: belts.iter().map(|(_, b)| b.id.clone()).collect(),
         inserters: inserters.iter().map(|a| (a.id.clone(), a.number)).collect(),
         channels,

@@ -7,7 +7,7 @@ import {Recording} from "../../../src/verification/recording";
 /** Audit retained native setup separately from throughput; numeric belt ids are local to each export. */
 export function assertPickupClockHardware(recording: Recording, config: Config, blueprint: string): void {
     const expectedMachine = config.machines[0];
-    const machines = z.array(z.object({id: z.number(), recipe: z.string(), crafting_speed: z.number(), productivity: z.number()}))
+    const machines = z.array(z.object({id: z.number(), recipe: { name: z.string(), quality: 'normal' as const }, crafting_speed: z.number(), productivity: z.number()}))
         .parse(recording.config.machines);
     expect(machines).toHaveLength(1);
     const machine = machines[0];

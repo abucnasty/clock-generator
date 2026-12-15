@@ -237,7 +237,7 @@ export async function capturePickupClockScenario(scenario: PickupClockScenario) 
         const recipes = [...recipesMaking(config, config.setpoint.item)];
         // the copies of the config the build holds: those the clock is wired to, or the config's copies times the build's share of them
         const buildCopies = scenario.copies ?? Math.round((config.setpoint.copies ?? 1) * share);
-        const finals = config.machines.filter(machine => recipes.includes(machine.recipe)).length * buildCopies;
+        const finals = config.machines.filter(machine => recipes.includes(machine.recipe.name)).length * buildCopies;
         const recorded = replayDirectory ? undefined
             : await recordInFactorio({factorio: process.env.FACTORIO_PATH!, save: process.env.FACTORIO_HARNESS_SAVE!, config, clock, blueprint, built_clock: scenario.built_clock, copies: scenario.copies,
                 out: path.join(capture.directory, "recording.json"), work_dir: path.join(capture.directory, "game"),

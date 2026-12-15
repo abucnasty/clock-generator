@@ -19,8 +19,8 @@ function cell(recipe = 'supercapacitor'): Config {
     return ConfigSchema.parse({
         setpoint: { item: { name: "supercapacitor", quality: "normal" }, items_per_second: 0.1, copies: 1 },
         machines: [
-            { id: 1, recipe: 'processing-unit-recycling', prototype: 'recycler', crafting_speed: 1, productivity: 0, result_target: { type: 'machine', id: 2 } },
-            { id: 2, recipe, prototype: 'electromagnetic-plant', crafting_speed: 1, productivity: 50 },
+            { id: 1, recipe: { name: 'processing-unit-recycling', quality: 'normal' as const }, prototype: 'recycler', crafting_speed: 1, productivity: 0, result_target: { type: 'machine', id: 2 } },
+            { id: 2, recipe: { name: recipe, quality: 'normal' as const }, prototype: 'electromagnetic-plant', crafting_speed: 1, productivity: 50 },
         ],
         belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: { name: "advanced-circuit", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "advanced-circuit", quality: "normal" }, stack_size: 1 }] }],
         chests: [{ id: 1, type: 'infinity-chest', remove_unfiltered_items: true }],
@@ -66,7 +66,7 @@ describe('derived output transfers', () => {
     });
     it('keeps ordinary-source legacy coverage while reporting its actual rejecting sink', () => {
         const config = cell();
-        config.machines[0] = { ...config.machines[0], recipe: 'advanced-circuit', prototype: 'assembling-machine-3', result_target: undefined };
+        config.machines[0] = { ...config.machines[0], recipe: { name: 'advanced-circuit', quality: 'normal' as const }, prototype: 'assembling-machine-3', result_target: undefined };
         config.inserters[0].sink = { type: 'machine', id: 2 };
         expect(sourceOf(config).results[0]).toMatchObject({ item_name: { name: "advanced-circuit", quality: "normal" }, coverage: 'missing' });
         expect(missingResults(config)).toEqual([]);
@@ -86,12 +86,12 @@ describe('derived output transfers', () => {
     });
     it('reports unavailable source/target facts without claiming acceptance or throwing', () => {
         const config = cell();
-        config.machines[1].recipe = 'missing-recipe';
+        config.machines[1].recipe = { name: 'missing-recipe', quality: 'normal' };
         expect(sourceOf(config)).toMatchObject({ status: 'unavailable', results: [
             { item_name: { name: "electronic-circuit", quality: "normal" }, direct: 'unknown', coverage: 'unknown' },
             { item_name: { name: "advanced-circuit", quality: "normal" }, direct: 'unknown', coverage: 'covered' },
         ] });
-        config.machines[0].recipe = 'missing-recipe';
+        config.machines[0].recipe = { name: 'missing-recipe', quality: 'normal' };
         expect(sourceOf(config)).toMatchObject({ status: 'unavailable', results: [] });
     });
     it('does not require loaded data to preserve the selected target', () => {
@@ -171,7 +171,7 @@ describe('machine result facts', () => {
         expect(facts.outputs![1].rate_per_second / facts.outputs![0].rate_per_second).toBeCloseTo(0.1);
     });
     it('marks shared-probability yields as expected without claiming independent rolls', () => {
-        const facts = computeMachineFacts({ ...cell().machines[0], recipe: 'scrap-recycling' });
+        const facts = computeMachineFacts({ ...cell().machines[0], recipe: { name: 'scrap-recycling', quality: 'normal' as const } });
         expect(facts.outputs).toHaveLength(12);
         expect(facts.outputs!.every(output => output.stochastic)).toBe(true);
     });

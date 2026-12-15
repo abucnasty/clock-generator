@@ -98,7 +98,7 @@ for (const speed of BELT_SPEEDS) for (const {name, swapped, mirrored, label} of 
         };
         expect(report.initial).toMatchObject({splitter_name: `${speed.prefix}splitter`, splitter_direction: 4,
             drain_present: !blockedDrain, output_priority: outputPriority, input_priority: "none", inserter_direction: 12, mirrored, use_filters: false,
-            recipe: "electronic-circuit", crafting_speed: 5, machine_active: true});
+            recipe: { name: "electronic-circuit", quality: 'normal' as const }, crafting_speed: 5, machine_active: true});
         expect(report.initial).not.toHaveProperty("filter");
         if (speed.name !== "turbo") {
             expect(report.samples).toHaveLength(60);

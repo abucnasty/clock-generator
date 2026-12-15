@@ -283,7 +283,7 @@ describe('agreement with the engine', () => {
     function build(copies: number, items_per_second: number, crafting_speed: number, sharing: 'per_copy' | 'shared' = 'per_copy') {
         return ConfigSchema.parse({
             setpoint: { item: fixtureItem("iron-gear-wheel"), copies, items_per_second },
-            machines: [{ id: 1, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed }],
+            machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' }, productivity: 0, crafting_speed }],
             inserters: [
                 { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 4, filters: [fixtureItem("iron-plate")] },
                 { source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 2 }, stack_size: 4, filters: [fixtureItem("iron-gear-wheel")] },

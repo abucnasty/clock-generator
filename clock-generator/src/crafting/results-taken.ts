@@ -51,7 +51,7 @@ export function resultsTakenOf(
         machine.result_target?.type === "chest" && machine.metadata.places_results === true);
     const inserters = registry.getAll().filter(Entity.isInserter);
     const all_machines = registry.getAll().filter(Entity.isMachine)
-        .map(machine => ({ id: machine.entity_id.number, prototype: machine.metadata.prototype, recipe: machine.metadata.recipe.name }));
+        .map(machine => ({ id: machine.entity_id.number, prototype: machine.metadata.prototype, recipe: machine.metadata.recipe.ref }));
     const held = new Map(stock.inserters.map(series => [series.inserter_id, series.held]));
     const dropped = (inserter_id: string) => {
         const series = held.get(inserter_id) ?? [];

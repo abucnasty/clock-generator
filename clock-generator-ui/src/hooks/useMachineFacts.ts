@@ -1,4 +1,4 @@
-import type { ItemRef } from "clock-generator/light";
+import type { ItemRef, RecipeRef } from "clock-generator/light";
 import { useEffect, useMemo, useState } from 'react';
 import type { ComputeMachineFactsParams, SerializableMachineFacts } from 'clock-generator/browser';
 import { useKeyedSnapshot } from './useConfigSnapshot';
@@ -16,10 +16,12 @@ interface UseMachineFactsResult {
 const requests = new Map<string, Promise<SerializableMachineFacts | null>>();
 const known = new Map<string, SerializableMachineFacts | null>();
 
+type DraftMachineFactsParams = Omit<ComputeMachineFactsParams, 'recipe'> & { recipe: RecipeRef | null };
+
 function keyOf({
-    recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel, recipe_quality, use_recipe_quality,
-}: ComputeMachineFactsParams): string {
-    return JSON.stringify({ recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel, recipe_quality, use_recipe_quality });
+    recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel,
+}: DraftMachineFactsParams): string {
+    return JSON.stringify({ recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel });
 }
 
 function requestFacts(key: string, params: ComputeMachineFactsParams): Promise<SerializableMachineFacts | null> {
@@ -48,7 +50,7 @@ function requestFacts(key: string, params: ComputeMachineFactsParams): Promise<S
  *
  * The engine's worker computes them. Previously computed facts for these settings are at hand at once.
  */
-export function useMachineFacts(params: ComputeMachineFactsParams, enabled = true): UseMachineFactsResult {
+export function useMachineFacts(params: DraftMachineFactsParams, enabled = true): UseMachineFactsResult {
     const { recipe } = params;
     const key = keyOf(params);
     const settings = useKeyedSnapshot(key, params);
@@ -59,7 +61,7 @@ export function useMachineFacts(params: ComputeMachineFactsParams, enabled = tru
             return;
         }
         let current = true;
-        requestFacts(key, settings).then(
+        requestFacts(key, { ...settings, recipe }).then(
             (facts) => {
                 if (current) setShown({ key, facts, error: null });
             },
@@ -82,7 +84,7 @@ export function useMachineFacts(params: ComputeMachineFactsParams, enabled = tru
             : { facts: null, error: null, updating: true };
 }
 
-interface MachineSettings extends ComputeMachineFactsParams {
+interface MachineSettings extends DraftMachineFactsParams {
     id: number;
     /** What the machine puts into its result target is taken back into it (see `resultComesBack`) */
     comesBack?: boolean;
@@ -94,7 +96,7 @@ interface MachineSettings extends ComputeMachineFactsParams {
  * makes it, and while the facts of a machine are still being worked out.
  */
 export function useMachinesMax(item: ItemRef | null, machines: MachineSettings[], counts: TargetCounts = 'made'): MachinesMax | null {
-    const withRecipe = item !== null ? machines.filter((machine) => machine.recipe !== '') : [];
+    const withRecipe = item !== null ? machines.flatMap(machine => machine.recipe === null ? [] : [{ ...machine, recipe: machine.recipe }]) : [];
     const keys = withRecipe.map(keyOf);
     const wanted = withRecipe.flatMap((machine, index) => known.has(keys[index]) ? [] : [{ key: keys[index], machine }]);
     const pending = useKeyedSnapshot(JSON.stringify(wanted.map(request => request.key)), wanted);

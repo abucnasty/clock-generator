@@ -267,7 +267,7 @@ function export.to_table(result, options)
     for i, machine in ipairs(result.machines) do
         table.insert(output.machines, {
             id = i,
-            recipe = machine.recipe,
+            recipe = { name = machine.recipe, quality = machine.recipe_quality or "normal" },
             crafting_speed = machine.crafting_speed,
             productivity = machine.productivity,
             energy_consumption_bonus = machine.energy_consumption_bonus,
@@ -275,7 +275,6 @@ function export.to_table(result, options)
             -- what the machine is: the generator works out how to simulate it from the prototype, and shows its icon
             prototype = machine.name,
             quality = machine.quality,
-            recipe_quality = machine.recipe_quality,
             -- the exported container a recycler puts its results into; nil when it puts them into none the export has
             result_target = export.result_target(machine, result)
         })

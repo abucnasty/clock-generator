@@ -65,7 +65,7 @@ impl Layout {
         if !config
             .machines
             .iter()
-            .any(|machine| capacity::recipe_role(&machine.recipe, fluid) == Some("output"))
+            .any(|machine| capacity::recipe_role(&machine.recipe.name, fluid) == Some("output"))
         {
             return Ok(None);
         }
@@ -81,10 +81,10 @@ impl Layout {
                 .iter()
                 .find(|machine| machine.id == member.machine_id)
                 .ok_or(Issue::StaleTopology)?;
-            if config.recipe != member.recipe {
+            if config.recipe.name != member.recipe {
                 return Err(Issue::StaleTopology);
             }
-            let recipe = recipe_fluids(data, &config.recipe)?;
+            let recipe = recipe_fluids(data, &config.recipe.name)?;
             let [local] = member.boxes.as_slice() else {
                 return Err(Issue::UnsupportedRecipe);
             };
@@ -158,7 +158,7 @@ impl Layout {
             });
         let mut has_consumer = false;
         for machine in &config.machines {
-            let recipe = recipe_fluids(data, &machine.recipe)?;
+            let recipe = recipe_fluids(data, &machine.recipe.name)?;
             let consumes = recipe.inputs.iter().any(|input| input.fluid == fluid);
             has_consumer |= consumes;
             if consumes || recipe.outputs.iter().any(|output| output.fluid == fluid) {

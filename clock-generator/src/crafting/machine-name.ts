@@ -9,14 +9,14 @@
  * It imports only entity-name.ts, which has no imports: the light entry carries both, so the site names a machine in its
  * own texts the same way.
  */
-import { isItemRef } from "../data/item-ref";
+import { isItemRef, recipeLabel, sameRecipe, type RecipeRef } from "../data/item-ref";
 import { textWords } from "./entity-name";
 
 /** A machine of the configuration, as a text names it: its number, its prototype where it has one, and its recipe */
 export interface MachineToName {
     id: number;
     prototype?: string;
-    recipe: string;
+    recipe: RecipeRef;
 }
 
 /** How a text writes a machine's kind (a prototype id) and its recipe (a recipe id) where the game data is not loaded */
@@ -30,8 +30,8 @@ export interface MachineWords {
  * the words `textWords` decides: the game's names where the game data is loaded, else `words`, else the ids
  */
 export function machineNameInText(machine: MachineToName, machines: readonly MachineToName[], words?: MachineWords): string {
-    const alike = machines.filter(it => it.prototype === machine.prototype && it.recipe === machine.recipe).length > 1;
-    const text = textWords({ item: words === undefined ? undefined : value => words.kind(isItemRef(value) ? value.name : value), recipe: words?.recipe });
+    const alike = machines.filter(it => it.prototype === machine.prototype && sameRecipe(it.recipe, machine.recipe)).length > 1;
+    const text = textWords({ item: words === undefined ? undefined : value => words.kind(isItemRef(value) ? value.name : value), recipe: words === undefined ? undefined : value => isItemRef(value) ? recipeLabel(value, words.recipe) : words.recipe(value) });
     const recipe = text.recipe(machine.recipe);
     if (machine.prototype === undefined) {
         return `${alike ? `machine ${machine.id}` : "machine"} that makes ${recipe}`;

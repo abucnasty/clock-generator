@@ -732,14 +732,14 @@ describe.sequential("the selected clock holds the target rate in Factorio", () =
             // a subtick clock's repeat and a rate per copy can leave a float a hair off the whole number of items
             const copies = build.copies ?? 1;
             const recipes = [...recipesMaking(config, config.setpoint.item)];
-            const finals_per_copy = config.machines.filter(machine => recipes.includes(machine.recipe)).length;
+            const finals_per_copy = config.machines.filter(machine => recipes.includes(machine.recipe.name)).length;
             // a count with a fraction is whole copies and one part copy, held to its share of a copy's output (partCopiesOf, the
             // generator's part copy); the build's output and its final machines are the whole copies' and the part copy's
             const whole_copies = Math.floor(copies + 1e-9);
             const part = copies - whole_copies > 1e-9 ? partCopiesOf(config)[0] : undefined;
             expect(part !== undefined || copies === whole_copies, `the config has a part copy for the ${copies - whole_copies} of a copy the build holds`).toBe(true);
             const counted_copies = whole_copies + (part?.share ?? 0);
-            const part_finals = part ? config.machines.filter(machine => recipes.includes(machine.recipe) && part.ids.has(`machine:${machine.id}`)).length : 0;
+            const part_finals = part ? config.machines.filter(machine => recipes.includes(machine.recipe.name) && part.ids.has(`machine:${machine.id}`)).length : 0;
             const expected_per_copy = Math.round(rateDecimal(config.setpoint.items_per_second) / config.setpoint.copies * window_cycle_ticks / 60 * 1e6) / 1e6;
             const expected = Math.round(expected_per_copy * counted_copies * 1e6) / 1e6;
             // what the machines that make the target item have to finish over the trailing minute for steady state

@@ -8,7 +8,7 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "electronic-circuit",
+      "recipe": { "name": "electronic-circuit", "quality": "normal" },
       "prototype": "assembling-machine-3",
       "crafting_speed": 1.25,
       "productivity": 0

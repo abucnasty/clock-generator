@@ -41,7 +41,7 @@ it('gives a mixed car the item of its last slot first, across stacks, and waits 
     // disposal chest took iron (16 from slot 9 at a time, then 4 of it and 12 from slot 1), then the gears of slot 5
     const config = ConfigSchema.parse({
         setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }],
+        machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
         inserters: [
             { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'chest', id: 2 } },
             { id: 2, source: { type: 'chest', id: 3 }, sink: { type: 'machine', id: 1 } },

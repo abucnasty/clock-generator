@@ -5,7 +5,7 @@ import { askCorePart, type PartDrill, type PartStep } from "../core-part";
 function carRows(productivity: number, speed_bonus: number, filtered: number, ticks: number, take: (tick: number) => number = () => 0) {
     const config = {
         setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }], belts: [], inserters: [],
+        machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }], belts: [], inserters: [],
         drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus, productivity, target: { type: "chest", id: 1 } }] },
         chests: [{ type: "car", id: 1, slot_filters: Array.from({ length: filtered }, (_, index) => ({ slot: index + 1, item: { name: "copper-plate", quality: "normal" } })) }],
     };

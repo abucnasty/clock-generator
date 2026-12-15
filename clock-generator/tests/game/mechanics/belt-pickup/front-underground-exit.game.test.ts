@@ -74,7 +74,7 @@ for (const speed of BELT_SPEEDS) for (const { label, swapped, sameItem, mirrored
             const report = JSON.parse(fs.readFileSync(path.join(scratch, "game/script-output/front-pickup.json"), "utf8")) as Report;
             expect(report.initial).toMatchObject({
                 inputs: {}, output: {}, machine_active: true, crafting_speed: 109.475,
-                recipe: "electromagnetic-science-pack", belt_direction: 0, endpoint: "output",
+                recipe: { name: "electromagnetic-science-pack", quality: 'normal' as const }, belt_direction: 0, endpoint: "output",
                 mirrored, inserter_direction: 8, use_filters: false,
             });
             expect(report.initial.input_position.x).toBe(report.initial.belt_position.x);

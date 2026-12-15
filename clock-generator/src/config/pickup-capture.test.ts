@@ -4,7 +4,7 @@ import {createEntityRegistryFromConfig} from "../crafting/sequence/config-regist
 
 const base = () => ({
     setpoint: {item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1},
-    machines: [{id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0}],
+    machines: [{id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, crafting_speed: 1, productivity: 0}],
     inserters: [
         {id: 1, source: {type: "belt", id: 1}, sink: {type: "machine", id: 1}, stack_size: 16},
         {id: 2, source: {type: "machine", id: 1}, sink: {type: "chest", id: 1}, stack_size: 16},

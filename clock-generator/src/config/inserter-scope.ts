@@ -1,3 +1,4 @@
+import type { RecipeRef } from "../data/item-ref";
 import { itemLabel } from "../data/item-ref";
 import { isItemRef, ItemSet, itemRef, sameItem } from "../data/item-ref";
 import { type ItemRef } from "../data/item-ref";
@@ -8,7 +9,7 @@ import {
     type BeltPickupKey, type BeltPickupSupply,
 } from "../entities/inserter/metadata/inserter-spec";
 import { DEFAULT_INSERTER_QUALITY, InserterType } from "../entities/inserter/metadata/inserter-type";
-import { BeltPickupSinkError, BeltPickupSinkInserter, itemsFixKeepsFilters, OUT_OF_SCOPE } from "./errors";
+import { BeltPickupSinkError, BeltPickupSinkInserter, itemsFixKeepsFilters } from "./errors";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { chestAcceptsItem, filtersExclude, recipeForItemTransfers } from "./output-transfer";
 import { beltPickupItemsOf, filterRowsOf, infinityBeltVerdict, isBeltBuffer, isBeltChestOfNoItem, namedRows } from "./belt-buffer";
@@ -32,7 +33,7 @@ interface ScopedInserter {
 /** What the lookup of a belt pickup reads of the build: the belt with its lanes, and the sinks that say which items the inserter carries */
 export interface BeltPickupCellConfig {
     belts?: readonly (Pick<BeltConfig, "id" | "lanes"> & { type?: string })[];
-    machines?: readonly { id: number; recipe?: string; prototype?: string; fuel?: unknown; recipe_quality?: string; use_recipe_quality?: boolean }[];
+    machines?: readonly { id: number; recipe?: RecipeRef; prototype?: string; fuel?: unknown }[];
     chests?: readonly ChestConfig[];
 }
 
@@ -196,7 +197,7 @@ function sinkMayTake(config: BeltPickupCellConfig, inserter: ScopedInserter, ite
         if (inserter.sink.type === "machine") {
             const machine = config.machines?.find(it => it.id === inserter.sink.id);
             if (machine === undefined || machine.recipe === undefined) return true;
-            return recipeForItemTransfers({ ...machine, recipe: machine.recipe }).ingredients.some(it => sameItem(it.name, item))
+            return recipeForItemTransfers(machine.recipe).ingredients.some(it => sameItem(it.name, item))
                 || sameItem(machineFuelOf(machine as Parameters<typeof machineFuelOf>[0], config as Parameters<typeof machineFuelOf>[1]), item);
         }
         if (inserter.sink.type === "chest") {
@@ -249,15 +250,12 @@ function beltPickupKindProblem(config: BeltPickupCellConfig, inserter: ScopedIns
 }
 
 /**
- * A nonempty blacklist needs a belt source. Qualified exclusions require a build that uses recipe quality.
+ * A nonempty blacklist needs a belt source.
  */
-function filterModeProblem(inserter: ScopedInserter, config: BeltPickupCellConfig | undefined): string | null {
+function filterModeProblem(inserter: ScopedInserter): string | null {
     if (inserter.filter_mode !== "blacklist" || !inserter.filters?.length) return null;
-    const qualified = config !== undefined && !config.machines?.some(machine => machine.use_recipe_quality === true)
-        && inserter.filters.some(item => item.quality !== "normal");
-    if (!qualified && inserter.source.type === "belt") return null;
-    const reason = qualified ? OUT_OF_SCOPE.blacklist_filters : "this inserter does not pick up from a belt";
-    return `\`filter_mode\` "blacklist" is refused: ${reason}. Set its filters to a whitelist of `
+    if (inserter.source.type === "belt") return null;
+    return `\`filter_mode\` "blacklist" is refused: this inserter does not pick up from a belt. Set its filters to a whitelist of `
         + "the items it moves, in the game and paste the blueprint again, or in the configuration";
 }
 
@@ -265,7 +263,7 @@ function filterModeProblem(inserter: ScopedInserter, config: BeltPickupCellConfi
  * Checks the pickup cell when the build is available and refuses filter modes the source cannot use.
  */
 export function assertInserterInScope(id: number, inserter: ScopedInserter, config?: BeltPickupCellConfig): void {
-    const problem = (config?.belts === undefined ? null : beltPickupKindProblem(config, inserter)) ?? filterModeProblem(inserter, config);
+    const problem = (config?.belts === undefined ? null : beltPickupKindProblem(config, inserter)) ?? filterModeProblem(inserter);
     if (problem) throw new Error(`Inserter ${id}: ${problem}`);
 }
 
@@ -370,7 +368,7 @@ function hasChestFeed(config: BeltPickupSinkConfig, chest: number, item: ItemRef
     const drills = config.drills && ("configs" in config.drills ? config.drills.configs : config.drills);
     const machineGives = (machine: NonNullable<BeltPickupSinkConfig["machines"]>[number] | undefined) => {
         try {
-            return machine?.recipe !== undefined && recipeForItemTransfers({ ...machine, recipe: machine.recipe })
+            return machine?.recipe !== undefined && recipeForItemTransfers(machine.recipe)
                 .results.some(result => result.type !== "fluid" && sameItem(result.name, item));
         } catch {
             // An unfinished recipe has no known outputs.
@@ -437,7 +435,7 @@ function consumerItemOf(config: BeltPickupSinkConfig, chest: ChestConfig, items:
         const machine = config.machines?.find(machine => machine.id === taker.sink.id);
         try {
             if (machine?.recipe !== undefined) {
-                recipeForItemTransfers({ ...machine, recipe: machine.recipe }).ingredients.forEach(ingredient => needs.add(ingredient.name));
+                recipeForItemTransfers(machine.recipe).ingredients.forEach(ingredient => needs.add(ingredient.name));
             }
         } catch {
             // no game data: no item is known
@@ -597,7 +595,7 @@ export function insertersScopeProblem(config: BeltPickupSinkConfig): string | nu
             const source = inserter.source;
             const problem = pickupOutOfScopeProblem(source)
                 ?? (source.pickup_layout === "front-straight-end" ? frontEndPickupProblem(inserter, config.belts?.find(belt => belt.id === source.id)) : null)
-                ?? beltPickupKindProblem(config, inserter) ?? filterModeProblem(inserter, config);
+                ?? beltPickupKindProblem(config, inserter) ?? filterModeProblem(inserter);
             if (problem) return pickupProblemOf(id, source, problem);
         } catch (error) {
             return `Inserter ${id}: ${error instanceof Error ? error.message : String(error)}`;

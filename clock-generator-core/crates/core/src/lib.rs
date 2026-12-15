@@ -11,7 +11,7 @@ pub mod belts {
 pub mod build;
 pub mod codec;
 mod contracts;
-pub use contracts::{ItemRef, Quality};
+pub use contracts::{ItemRef, Quality, RecipeRef};
 mod execution;
 mod recording;
 mod serialization;
@@ -41,7 +41,7 @@ pub use recording::drops as drops_record;
 /// See `clock-generator-core/crates/core/src/execution/exports.rs` for both judgments and
 /// `clock-generator/src/crafting/export-delivery.ts` for the TypeScript description of belt demand.
 pub mod export {
-    pub(crate) use crate::execution::exports::item_label_in_error;
+    pub(crate) use crate::execution::exports::{item_label_in_error, recipe_label_in_error};
     pub use crate::execution::exports::{
         Exported, Shortfall, Watched, exported_items, item_label, shortfall_of_bins,
         shortfalls_of_window_cycle, watched,

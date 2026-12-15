@@ -51,7 +51,7 @@ const run = (recipes: Record<number, string> = {}): ImportBuild => {
 };
 const recipeOf = (build: ImportBuild, n: number): string | null => {
     const row = build.entities.find(e => e.entity_number === n)?.row;
-    return row?.list === "machines" ? build.machines.find(m => m.id === row.id)?.recipe ?? null : null;
+    return row?.list === "machines" ? build.machines.find(m => m.id === row.id)?.recipe.name ?? null : null;
 };
 
 describe("a furnace with no recipe and no item reaching it", () => {

@@ -1,5 +1,5 @@
+import type { RecipeRef } from "../../data/item-ref";
 import { sameItem, type ItemRef } from "../../data/item-ref";
-import type { MachineConfiguration } from "../../config/schema";
 import { SerializableMachineFacts } from "../../data-types/machine-facts";
 import type { Machine } from "../machine/machine";
 import { MachineType } from "../machine/machine-type";
@@ -56,8 +56,8 @@ export function machineFactsOf(t: Pick<MachineTraits, "production" | "yield" | "
 }
 
 /** What a machine's facts follow from: its configuration but the id and the fields that are labels */
-export interface ComputeMachineFactsParams extends Pick<MachineConfiguration, "recipe_quality" | "use_recipe_quality"> {
-    recipe: string;
+export interface ComputeMachineFactsParams {
+    recipe: RecipeRef;
     productivity: number;
     crafting_speed: number;
     /** The machine's prototype, whose game data gives its rule; without it the crafting rule */
@@ -72,9 +72,9 @@ export interface ComputeMachineFactsParams extends Pick<MachineConfiguration, "r
  * does not burn).
  */
 export function computeMachineFacts(params: ComputeMachineFactsParams, target?: ItemRef): SerializableMachineFacts {
-    const { recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel, recipe_quality, use_recipe_quality } = params;
+    const { recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel } = params;
     return machineFactsOf(machineTraitsOf({
-        id: 1, recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel, recipe_quality, use_recipe_quality,
+        id: 1, recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel,
     }, target));
 }
 
@@ -84,11 +84,7 @@ export function computeMachineFacts(params: ComputeMachineFactsParams, target?: 
  */
 export function machineFactsOfEntity(machine: Machine): SerializableMachineFacts {
     const { recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel } = machine.metadata;
-    const qualified_part = recipe.outputs.find(part => part.name.quality !== "normal")
-        ?? recipe.raw.ingredients.find(part => part.name.quality !== "normal");
-    const recipe_quality = qualified_part?.name.quality;
     return machineFactsOf(machineTraitsOf({
-        id: machine.entity_id.number, recipe: recipe.name, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel,
-        ...(recipe_quality !== undefined && { recipe_quality, use_recipe_quality: true }),
+        id: machine.entity_id.number, recipe: recipe.ref, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel,
     }, recipe.output.name));
 }

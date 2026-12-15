@@ -145,7 +145,7 @@ describe("Machine fields", () => {
         machines: Object.values(factorioData.crafting_machine),
         recipeCategories: Object.fromEntries(Object.values(factorioData.recipe).map(recipe => [recipe.name, recipe.categories])),
     };
-    const machine = (fields: Partial<MachineFormData>) => machineRow(2, { recipe: 'lithium', crafting_speed: 40, ...fields });
+    const machine = (fields: Partial<MachineFormData>) => machineRow(2, { recipe: { name: 'lithium', quality: 'normal' }, crafting_speed: 40, ...fields });
     const cryogenic = machine({ prototype: 'cryogenic-plant', quality: 'legendary' });
 
     it.each([
@@ -182,7 +182,7 @@ it('applies a search-only recipe, such as a recycling recipe, picked from its ti
     vi.mocked(askEngine).mockImplementation(() => new Promise(() => {}));
     const onPatch = vi.fn();
     const form = configToFormData(ConfigSchema.parse({ setpoint: { item: { name: 'iron-plate', quality: 'normal' }, items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: 'iron-plate', productivity: 0, crafting_speed: 1 }], inserters: [], belts: [], chests: [] }));
+        machines: [{ id: 1, recipe: { name: 'iron-plate', quality: 'normal' }, productivity: 0, crafting_speed: 1 }], inserters: [], belts: [], chests: [] }));
     const game = JSON.parse(data) as { names: Parameters<typeof show>[1] extends infer O ? O extends { names?: infer N } ? N : never : never };
     const { user } = show(<SearchOnlyRecipesContext.Provider value={['processing-unit-recycling']}>{rowsOf(form, onPatch)}</SearchOnlyRecipesContext.Provider>,
         { names: game.names });
@@ -199,7 +199,7 @@ it('applies a search-only recipe, such as a recycling recipe, picked from its ti
 it('selects and previews an uncommon machine recipe', async () => {
     vi.mocked(askEngine).mockImplementation(() => new Promise(() => {}));
     const form = configToFormData(ConfigSchema.parse({ setpoint: { item: { name: 'iron-plate', quality: 'normal' }, items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: 'iron-plate', productivity: 0, crafting_speed: 1 }], inserters: [], belts: [], chests: [] }));
+        machines: [{ id: 1, recipe: { name: 'iron-plate', quality: 'normal' }, productivity: 0, crafting_speed: 1 }], inserters: [], belts: [], chests: [] }));
     const patch = vi.fn();
     const { user } = show(rowsOf(form, patch), { names: { item: {}, recipe: { 'iron-plate': 'Iron plate' } } });
     await user.click(screen.getByRole('button', { name: 'Recipe, Machine 1' }));

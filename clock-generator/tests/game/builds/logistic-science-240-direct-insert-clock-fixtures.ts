@@ -52,7 +52,7 @@ export function assertLogisticDirectInsertHardware(recording: Recording, config:
         }
         return counts;
     };
-    expect(machines(recording.config.machines as {recipe: string; crafting_speed: number; productivity: number}[])).toEqual(machines(config.machines));
+    expect(machines(recording.config.machines as {recipe: string; crafting_speed: number; productivity: number}[])).toEqual(machines(config.machines.map(machine => ({ ...machine, recipe: machine.recipe.name }))));
     expect(recording.inserters).toHaveLength(config.inserters.length + SCAFFOLD_INSERTERS);
 }
 

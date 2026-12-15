@@ -12,33 +12,33 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "electric-furnace",
+      "recipe": { "name": "electric-furnace", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 57.8125
     },
     {
       "id": 2,
-      "recipe": "casting-steel",
+      "recipe": { "name": "casting-steel", "quality": "normal" },
       "productivity": 300,
       "crafting_speed": 185
     },
     {
       "id": 3,
-      "recipe": "stone-brick",
+      "recipe": { "name": "stone-brick", "quality": "normal" },
       "productivity": 50,
       "crafting_speed": 80.0375,
       "prototype": "electric-furnace"
     },
     {
       "id": 4,
-      "recipe": "stone-brick",
+      "recipe": { "name": "stone-brick", "quality": "normal" },
       "productivity": 50,
       "crafting_speed": 80.0375,
       "prototype": "electric-furnace"
     },
     {
       "id": 5,
-      "recipe": "stone-brick",
+      "recipe": { "name": "stone-brick", "quality": "normal" },
       "productivity": 50,
       "crafting_speed": 80.0375,
       "prototype": "electric-furnace"

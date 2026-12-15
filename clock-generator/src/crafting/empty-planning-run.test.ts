@@ -80,7 +80,7 @@ const ALWAYS = { overrides: { enable_control: { mode: "ALWAYS" } } };
 /** The machine makes 1 gear per second with both inserters always enabled, matching the setpoint. */
 const gears = () => parseConfig(JSON.stringify({
     setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-    machines: [{ id: 1, recipe: "iron-gear-wheel", prototype: "assembling-machine-3", crafting_speed: 0.5, productivity: 0 }],
+    machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, prototype: "assembling-machine-3", crafting_speed: 0.5, productivity: 0 }],
     belts: [
         { id: 1, type: "transport-belt", lanes: [lane("iron-plate", true), lane("iron-plate", true)] },
         { id: 2, type: "transport-belt", lanes: [lane("iron-gear-wheel", false), lane("iron-gear-wheel", false)] },
@@ -198,7 +198,7 @@ describe("a chest drill fallback whose planning run moved nothing", () => {
     /** A big mining drill on iron ore into a car, and two furnaces fed from it by inserters on AUTO; the furnaces' output inserters always enabled */
     const drillIntoChest = () => parseConfig(JSON.stringify({
         setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 80, copies: 1 },
-        machines: [1, 2].map(id => ({ id, recipe: "iron-plate", crafting_speed: 86.18, productivity: 50, prototype: "electric-furnace" })),
+        machines: [1, 2].map(id => ({ id, recipe: { name: "iron-plate", quality: 'normal' as const }, crafting_speed: 86.18, productivity: 50, prototype: "electric-furnace" })),
         drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 17.5, productivity: 80000, target: { type: "chest", id: 1 } }] },
         inserters: [stack({ type: "chest", id: 1 }, { type: "machine", id: 1 }), stack({ type: "chest", id: 1 }, { type: "machine", id: 2 }),
             stack({ type: "machine", id: 1 }, { type: "belt", id: 1 }, ALWAYS), stack({ type: "machine", id: 2 }, { type: "belt", id: 1 }, ALWAYS)],

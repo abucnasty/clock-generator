@@ -1,6 +1,7 @@
 //! Whole-hand output allocation, mirrored by sequence/cycle/output-shares.ts.
 use super::{Fraction, MadeBalance, PlanBuild, PlanMachine, PlanOverrides, Res, Transfer, exact_period, gcd, lcm_of, parse, per_craft, safe_positive};
 use crate::execution::{repeat::subtick_period, run::SIMULATION_BUDGET_TICKS};
+use crate::RecipeRef;
 use std::collections::HashMap;
 
 struct OutputArm<'a> {
@@ -26,9 +27,9 @@ fn main_product_rate(machine: &PlanMachine) -> Res<Fraction> {
 }
 
 pub(super) fn recipe_shares_of<'a>(build: &'a PlanBuild, machines: &[&'a PlanMachine], hand: f64) -> Res<Vec<RecipeShare<'a>>> {
-    let mut by_recipe = Vec::<(&str, Vec<&PlanMachine>)>::new();
+    let mut by_recipe = Vec::<(&RecipeRef, Vec<&PlanMachine>)>::new();
     for machine in machines {
-        if let Some((_, group)) = by_recipe.iter_mut().find(|(recipe, _)| *recipe == machine.recipe) {
+        if let Some((_, group)) = by_recipe.iter_mut().find(|(recipe, _)| *recipe == &machine.recipe) {
             group.push(machine);
         } else {
             by_recipe.push((&machine.recipe, vec![machine]));

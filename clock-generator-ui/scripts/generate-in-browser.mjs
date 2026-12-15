@@ -448,8 +448,8 @@ async function repairOutputFocusAt(browser, url) {
         format: 2,
         setpoint: { item: { name: 'supercapacitor', quality: 'normal' }, items_per_second: 0.1, copies: 1 },
         machines: [
-            { id: 1, recipe: 'processing-unit-recycling', crafting_speed: 1, productivity: 0, prototype: 'recycler', result_target: { type: 'machine', id: 2 } },
-            { id: 2, recipe: 'supercapacitor', crafting_speed: 1, productivity: 50, prototype: 'electromagnetic-plant' },
+            { id: 1, recipe: { name: 'processing-unit-recycling', quality: 'normal' }, crafting_speed: 1, productivity: 0, prototype: 'recycler', result_target: { type: 'machine', id: 2 } },
+            { id: 2, recipe: { name: 'supercapacitor', quality: 'normal' }, crafting_speed: 1, productivity: 50, prototype: 'electromagnetic-plant' },
         ],
         chests: [{ id: 1, type: 'infinity-chest', remove_unfiltered_items: false }],
         inserters: [{ id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, filters: [{ name: 'advanced-circuit', quality: 'normal' }], stack_size: 1 }],
@@ -459,7 +459,7 @@ async function repairOutputFocusAt(browser, url) {
     const scrapConfig = {
         format: 2,
         setpoint: { item: { name: 'scrap', quality: 'normal' }, items_per_second: 0.5, copies: 1, counts: 'destroyed' },
-        machines: [{ id: 1, recipe: 'scrap-recycling', crafting_speed: 0.5, productivity: 300, prototype: 'recycler', result_target: { type: 'chest', id: 1 } }],
+        machines: [{ id: 1, recipe: { name: 'scrap-recycling', quality: 'normal' }, crafting_speed: 0.5, productivity: 300, prototype: 'recycler', result_target: { type: 'chest', id: 1 } }],
         chests: [{ id: 1, type: 'infinity-chest', remove_unfiltered_items: true }],
         inserters: [],
         belts: [],
@@ -720,7 +720,7 @@ async function checkFurnace(browser, url) {
     page.setDefaultTimeout(TIMEOUT_MS);
     const config = {
         format: 2, setpoint: {item: { name: 'iron-plate', quality: 'normal' }, items_per_second: 0.3, copies: 1},
-        machines: [{id: 1, recipe: 'iron-plate', productivity: 0, crafting_speed: 2, prototype: 'steel-furnace'}],
+        machines: [{id: 1, recipe: { name: 'iron-plate', quality: 'normal' }, productivity: 0, crafting_speed: 2, prototype: 'steel-furnace'}],
         inserters: [
             {id: 1, source: {type: 'belt', id: 1}, sink: {type: 'machine', id: 1}, stack_size: 1},
             {id: 2, source: {type: 'machine', id: 1}, sink: {type: 'belt', id: 2}, stack_size: 1},

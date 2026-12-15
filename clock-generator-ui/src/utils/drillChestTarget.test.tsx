@@ -18,7 +18,7 @@ import { DrillsForm } from '../components/DrillsForm';
 // a big mining drill dropping into a car, which two inserters empty into a furnace
 const config: Config = {
     setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 },
-    machines: [{ id: 1, recipe: 'iron-plate', crafting_speed: 5, productivity: 0, prototype: 'electric-furnace' }],
+    machines: [{ id: 1, recipe: { name: 'iron-plate', quality: 'normal' }, crafting_speed: 5, productivity: 0, prototype: 'electric-furnace' }],
     drills: { configs: [
         { id: 1, type: 'big-mining-drill', mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 17.5, productivity: 80000, target: { type: 'chest', id: 1 } }] },
     belts: [],
@@ -62,7 +62,7 @@ function pastedStoneBuild(): ConfigFormData {
     if (pasted.kind !== 'build') throw new Error('Expected the stone blueprint to import');
     return configToFormData(ConfigSchema.parse({
         setpoint: { item: { name: "rail", quality: "normal" }, items_per_second: 1, copies: 1 },
-        machines: [...pasted.machines, { id: 2, recipe: 'rail', prototype: 'assembling-machine-1', crafting_speed: 0.5, productivity: 0 }],
+        machines: [...pasted.machines, { id: 2, recipe: { name: 'rail', quality: 'normal' }, prototype: 'assembling-machine-1', crafting_speed: 0.5, productivity: 0 }],
         drills: { configs: pasted.drills },
         belts: pasted.belts, inserters: pasted.inserters, chests: pasted.chests, research: pasted.research,
     }));

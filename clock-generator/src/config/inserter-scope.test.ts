@@ -22,7 +22,7 @@ import { beltPickupNotTestedNote, uncalibratedBeltPickups } from "./pickup-calib
 
 const base = () => ({
     setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-    machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
+    machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
     inserters: [
         { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16 },
         { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16 },
@@ -84,11 +84,11 @@ describe("belt pickups with item quality", () => {
 
     const toGears = (qualified: boolean, feeder: object, stack = 4) => ConfigSchema.parse({
         ...fed(feeder, [lane("iron-plate"), lane("iron-plate", stack, "infinite", qualified ? "uncommon" : "normal")]),
-        machines: [{ ...base().machines[0], recipe_quality: "uncommon", ...(qualified && { use_recipe_quality: true }) }],
+        machines: [{ ...base().machines[0], recipe: { name: "iron-gear-wheel", quality: qualified ? "uncommon" : "normal" } }],
         setpoint: { ...base().setpoint, item: itemRef("iron-gear-wheel", qualified ? "uncommon" : "normal") },
     });
 
-    it("admits the qualified lane that an opted-in recipe takes without a filter", () => {
+    it("admits the qualified lane that an uncommon recipe takes without a filter", () => {
         const config = toGears(true, { prototype: "long-handed-inserter", quality: "normal" });
         expect(cellOf(config, config.inserters[0])).toMatchObject({ outcome: "admitted", keys: [{ lanes: "far" }] });
     });
@@ -274,7 +274,7 @@ describe("filters that are a blacklist", () => {
     it("matches a belt blacklist and a quality-aware recipe by full item key", () => {
         const config = fed({ prototype: "fast-inserter", quality: "normal", filters: [{ name: "iron-plate", quality: "normal" }], filter_mode: "blacklist" },
             [lane("iron-plate", 4, "infinite", "uncommon"), lane("iron-plate")]);
-        Object.assign(config.machines[0], { use_recipe_quality: true, recipe_quality: "uncommon" });
+        config.machines[0].recipe = { name: "iron-gear-wheel", quality: "uncommon" };
         config.setpoint.item = { name: "iron-gear-wheel", quality: "uncommon" };
         expect(cellOf(config, config.inserters[0])).toMatchObject({ outcome: "admitted", keys: [{ lanes: "near" }] });
         const registry = createEntityRegistryFromConfig(config);
@@ -495,7 +495,7 @@ describe("a belt pickup into a chest", () => {
     /** A machine fed from a belt through chest 1, which is `chest`, as written (not parsed) */
     const rawThroughChest = (chest: object, extra: Extra = {}) => ({
         setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 2, copies: 1 },
-        machines: [{ id: 1, recipe: "electronic-circuit", prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }],
+        machines: [{ id: 1, recipe: { name: "electronic-circuit", quality: 'normal' as const }, prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: extra.lanes ?? [lane, lane] }, ...(extra.belts ?? [])],
         inserters: [
             { id: 1, source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" },
@@ -846,7 +846,7 @@ describe("a belt pickup into a chest", () => {
                 const ore = ConfigSchema.parse({
                     ...config,
                     setpoint: { ...config.setpoint, item: { name: "iron-plate", quality: "normal" } },
-                    machines: [{ id: 1, recipe: "iron-plate", prototype: "electric-furnace", crafting_speed: 2, productivity: 0 }],
+                    machines: [{ id: 1, recipe: { name: "iron-plate", quality: 'normal' as const }, prototype: "electric-furnace", crafting_speed: 2, productivity: 0 }],
                     belts: [{ ...config.belts[0], lanes: [{ ...lane, ingredient: itemRef("iron-ore") }, { ...lane, ingredient: itemRef("iron-ore") }] }],
                     chests: [{ id: 1, ...steel48, item_filter: itemRef("iron-ore") }, config.chests![2]],
                     inserters: [{ ...config.inserters[0], filters: [itemRef("iron-ore")] }, config.inserters[1], { ...config.inserters[3], filters: [itemRef("iron-plate")] }],
@@ -860,7 +860,7 @@ describe("a belt pickup into a chest", () => {
                 const config = blocked();
                 const recycler = ConfigSchema.parse({
                     ...config,
-                    machines: [...config.machines, { id: 2, recipe: "iron-gear-wheel-recycling", prototype: "recycler", crafting_speed: 1,
+                    machines: [...config.machines, { id: 2, recipe: { name: "iron-gear-wheel-recycling", quality: 'normal' as const }, prototype: "recycler", crafting_speed: 1,
                         productivity: 0, result_target: { type: "chest", id: 1 } }],
                 });
                 expect(() => assertInsertersInScope(recycler)).not.toThrow();
@@ -1409,7 +1409,7 @@ describe("a belt pickup into a chest", () => {
                 /** Chest 1 fed unfiltered from a belt of iron and copper plate, feeding iron plate to a gear assembler */
                 const gears = (chest: object): Config => ConfigSchema.parse({
                     setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-                    machines: [{ id: 1, recipe: "iron-gear-wheel", prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }],
+                    machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }],
                     belts: [{ id: 1, type: "turbo-transport-belt", lanes: [gearLane("iron-plate"), gearLane("copper-plate")] }],
                     chests: [{ id: 1, type: "infinity-chest", ...chest }, { id: 2, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
                     inserters: [armInto(1, 1, 1),
@@ -1653,7 +1653,7 @@ describe("inserters loading a rocket silo from a machine or chest", () => {
         return ConfigSchema.parse({
             setpoint: { item, items_per_second: 0.05, copies: 1 },
             belts: [],
-            machines: [{ ...base().machines[0], ...(qualified && { recipe_quality: "uncommon", use_recipe_quality: true }) }],
+            machines: [{ ...base().machines[0], recipe: { name: "iron-gear-wheel", quality: qualified ? "uncommon" : "normal" } }],
             chests: [
                 { id: 1, type: "infinity-chest", item_filter: [{ item_name: plate, request_count: 100 }] },
                 { id: 2, type: "rocket-silo" },
@@ -1707,8 +1707,8 @@ describe("the schema for a recycler placing results into a silo", () => {
     const recycler = (silo_quality: "normal" | "uncommon") => ConfigSchema.safeParse({
         setpoint: { item: { name: "scrap", quality: "uncommon" }, items_per_second: 0.1, copies: 1, counts: "destroyed" },
         belts: [],
-        machines: [{ id: 1, recipe: "scrap-recycling", prototype: "recycler", crafting_speed: 1, productivity: 0,
-            recipe_quality: "uncommon", use_recipe_quality: true, result_target: { type: "chest", id: 2 } }],
+        machines: [{ id: 1, recipe: { name: "scrap-recycling", quality: "uncommon" }, prototype: "recycler", crafting_speed: 1, productivity: 0,
+              result_target: { type: "chest", id: 2 } }],
         chests: [
             { id: 1, type: "infinity-chest", item_filter: [{ item_name: { name: "scrap", quality: "uncommon" }, request_count: 100 }] },
             { id: 2, type: "rocket-silo", recipe_quality: silo_quality },

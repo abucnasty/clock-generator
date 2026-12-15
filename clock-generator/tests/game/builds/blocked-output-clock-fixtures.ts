@@ -46,7 +46,7 @@ export function blockedOutputClockConfig(variant: BlockedOutputClockCase): Confi
     const product = "iron-gear-wheel";
     return ConfigSchema.parse({
         setpoint: {item: itemRef(product), items_per_second: BLOCKED_OUTPUT_TARGET, copies: 1},
-        machines: [{id: 1, prototype: "assembling-machine-3", recipe: product, crafting_speed: BLOCKED_OUTPUT_CRAFTING_SPEED, productivity: 0}],
+        machines: [{id: 1, prototype: "assembling-machine-3", recipe: { name: product, quality: 'normal' as const }, crafting_speed: BLOCKED_OUTPUT_CRAFTING_SPEED, productivity: 0}],
         inserters: [
             {id: 1, source: {type: "machine", id: 1}, sink: {type: "belt", id: 1}, stack_size: 16},
             {id: 2, source: {type: "chest", id: 1}, sink: {type: "machine", id: 1}, stack_size: 16},
@@ -82,7 +82,7 @@ export function blockedOutputClockScaffold(variant: BlockedOutputClockCase): str
 /** The native build is the config's: one machine at its speed, a chest-fed input, an output that drops stacks of the case's size */
 export function assertBlockedOutputHardware(recording: Recording, config: Config, variant: BlockedOutputClockCase): void {
     expect(recording.machines).toHaveLength(1);
-    expect(recording.config.machines).toMatchObject([{recipe: config.machines[0].recipe,
+    expect(recording.config.machines).toMatchObject([{recipe: { name: config.machines[0].recipe, quality: 'normal' as const },
         crafting_speed: BLOCKED_OUTPUT_CRAFTING_SPEED, productivity: 0}]);
     const input = recording.inserters.filter(inserter => inserter.source.type === "chest" && inserter.sink.type === "machine");
     const output = recording.inserters.filter(inserter => inserter.source.type === "machine");

@@ -27,8 +27,8 @@ describe("the transfers of a cycle", () => {
     const config = {
         setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 10, copies: 1 },
         machines: [
-            { id: 1, recipe: "copper-cable", productivity: 0, crafting_speed: 1, prototype: "electromagnetic-plant" },
-            { id: 2, recipe: "electronic-circuit", productivity: 0, crafting_speed: 1, prototype: "electromagnetic-plant" },
+            { id: 1, recipe: { name: "copper-cable", quality: 'normal' as const }, productivity: 0, crafting_speed: 1, prototype: "electromagnetic-plant" },
+            { id: 2, recipe: { name: "electronic-circuit", quality: 'normal' as const }, productivity: 0, crafting_speed: 1, prototype: "electromagnetic-plant" },
         ],
         belts: [
             { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }] },
@@ -60,8 +60,8 @@ describe("the transfers of a cycle through belts", () => {
     const configWithCableBelt = (cable_belt: object) => ({
         setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 10, copies: 1 },
         machines: [
-            { id: 1, recipe: "copper-cable", productivity: 0, crafting_speed: 1, prototype: "electromagnetic-plant" },
-            { id: 2, recipe: "electronic-circuit", productivity: 0, crafting_speed: 1, prototype: "electromagnetic-plant" },
+            { id: 1, recipe: { name: "copper-cable", quality: 'normal' as const }, productivity: 0, crafting_speed: 1, prototype: "electromagnetic-plant" },
+            { id: 2, recipe: { name: "electronic-circuit", quality: 'normal' as const }, productivity: 0, crafting_speed: 1, prototype: "electromagnetic-plant" },
         ],
         belts: [
             { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }] },
@@ -188,7 +188,7 @@ describe("EntityTransferCountMap.divide", () => {
     it("divides the hands a machine needs along with the hands planned", () => {
         const config = {
             setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 10, copies: 1 },
-            machines: [{ id: 1, recipe: "electronic-circuit", productivity: 0, crafting_speed: 1, prototype: "electromagnetic-plant" }],
+            machines: [{ id: 1, recipe: { name: "electronic-circuit", quality: 'normal' as const }, productivity: 0, crafting_speed: 1, prototype: "electromagnetic-plant" }],
             belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "copper-cable", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }] }],
             inserters: [{ id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16 }],
         };

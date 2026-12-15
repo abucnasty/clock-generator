@@ -13,7 +13,7 @@ const recipeLabel = (id: string) => `[${id}]`;
 // a furnace, a belt and one container of each kind; drill 1 drops into the car
 const config: Config = {
     setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 },
-    machines: [{ id: 1, recipe: 'iron-plate', crafting_speed: 5, productivity: 0, prototype: 'electric-furnace' }],
+    machines: [{ id: 1, recipe: { name: 'iron-plate', quality: 'normal' }, crafting_speed: 5, productivity: 0, prototype: 'electric-furnace' }],
     drills: { configs: [
         { id: 1, type: 'big-mining-drill', mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 0, productivity: 0, target: { type: 'chest', id: 2 } }] },
     belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }] }],

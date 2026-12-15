@@ -11,7 +11,7 @@ import { machineFuelOf, withBurnedFuels } from "./supplied-fuel";
 function furnaceBuild(stock: readonly string[], options: { fuel?: string; filters?: string[] } = {}): Config {
     return ConfigSchema.parse({
         setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 0.1, copies: 1 },
-        machines: [{ id: 1, recipe: "iron-plate", crafting_speed: 1, productivity: 0, prototype: "stone-furnace", ...(options.fuel && { fuel: fixtureItem(options.fuel) }) }],
+        machines: [{ id: 1, recipe: { name: "iron-plate", quality: 'normal' as const }, crafting_speed: 1, productivity: 0, prototype: "stone-furnace", ...(options.fuel && { fuel: fixtureItem(options.fuel) }) }],
         belts: [],
         chests: [
             { type: "infinity-chest", id: 1, item_filter: stock.map(name => ({ item_name: fixtureItem(name), request_count: 50 })) },
@@ -111,8 +111,8 @@ describe("the fuel a burner machine burns", () => {
 
     it("keeps direct recipe ingredients separate from the fuel slot when the same item can fill both", () => {
         const config = furnaceBuild(["coal"]);
-        config.machines[0].recipe = "wooden-chest";
-        config.machines.push({ id: 2, prototype: "recycler", recipe: "wooden-chest-recycling", crafting_speed: 1, productivity: 0,
+        config.machines[0].recipe = { name: "wooden-chest", quality: 'normal' };
+        config.machines.push({ id: 2, prototype: "recycler", recipe: { name: "wooden-chest-recycling", quality: 'normal' as const }, crafting_speed: 1, productivity: 0,
             result_target: { type: "machine", id: 1 } });
         const missing = () => validateInserterCoverage(config).filter(issue => issue.machine_id === 1 && issue.kind === "missing_input_inserter");
         expect(fuelOf(config)).toEqual({ name: "coal", quality: "normal" });
@@ -141,9 +141,8 @@ describe("the fuel a burner machine burns", () => {
             setpoint: { item: { name: "bioflux", quality: "normal" }, items_per_second: 0.1, copies: 1 },
             belts: [],
             machines: [
-                { id: 1, recipe: "nutrients-from-spoilage", crafting_speed: 1, productivity: 0,
-                    ...(qualified && { recipe_quality: "uncommon", use_recipe_quality: true }) },
-                { id: 2, recipe: "bioflux", crafting_speed: 1, productivity: 0, prototype: "biochamber" },
+                { id: 1, recipe: { name: "nutrients-from-spoilage", quality: qualified ? "uncommon" : "normal" }, crafting_speed: 1, productivity: 0 },
+                { id: 2, recipe: { name: "bioflux", quality: 'normal' as const }, crafting_speed: 1, productivity: 0, prototype: "biochamber" },
             ],
             chests: [
                 { id: 1, type: "infinity-chest", item_filter: [{ item_name: fixtureItem('spoilage', qualified ? 'uncommon' : 'normal'), request_count: 100 }] },

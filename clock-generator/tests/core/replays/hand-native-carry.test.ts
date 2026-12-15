@@ -22,7 +22,7 @@ test("Mechanics: the core's real pickup stays carried across full-destination cl
     };
     const config = {
         setpoint: { item: { name: "copper-cable", quality: "normal" }, items_per_second: 1, copies: 1 }, belts: [],
-        machines: [{ id: 1, recipe: "copper-cable", crafting_speed: 1.25, productivity: 0 }],
+        machines: [{ id: 1, recipe: { name: "copper-cable", quality: 'normal' as const }, crafting_speed: 1.25, productivity: 0 }],
         chests: [{ type: "car", id: 2, slot_filters: [{ slot: 1, item: { name: "iron-plate", quality: "normal" } }, ...Array.from({ length: 32 }, (_, k) => ({ slot: 49 + k, blocked: true }))] }],
         inserters: [{ id: 3, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, stack_size: 16, filters: [{ name: "copper-cable", quality: "normal" }] }],
     };

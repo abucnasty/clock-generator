@@ -8,12 +8,11 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "iron-plate",
+      "recipe": { "name": "iron-plate", "quality": "normal" },
       "productivity": 50,
       "crafting_speed": 86.16550000000001,
       "prototype": "electric-furnace",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": 396.5,
         "y": -0.5
@@ -21,12 +20,11 @@
     },
     {
       "id": 2,
-      "recipe": "iron-plate",
+      "recipe": { "name": "iron-plate", "quality": "normal" },
       "productivity": 50,
       "crafting_speed": 86.16550000000001,
       "prototype": "electric-furnace",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": 396.5,
         "y": 2.5

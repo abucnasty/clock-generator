@@ -1,4 +1,4 @@
-import { isItemRef, type ItemRef } from "clock-generator/light";
+import { isItemRef, type ItemRef, type RecipeRef } from "clock-generator/light";
 import { Box } from '@mui/material';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { useGameNames } from '../hooks/useGameNames';
@@ -7,7 +7,7 @@ import { nameWithId } from '../utils/gameNames';
 import { ItemIcon } from './ItemIcon';
 
 interface GameNameProps {
-    id: string | ItemRef;
+    id: string | ItemRef | RecipeRef;
     /** Whether the id is an item (fluids and entities too) or a recipe */
     kind?: 'item' | 'recipe' | 'icon';
     /** The adjacent icon shows quality. Keep the full name on hover and for screen readers. */
@@ -22,7 +22,7 @@ interface GameNameProps {
 export function GameName({ id, kind = 'item', withQualityPip = false, inSentence = false, iconSize }: GameNameProps) {
     const { itemLabel, plainItemLabel, recipeLabel, iconLabel } = useGameNames();
     const name = isItemRef(id) ? id.name : id;
-    const label = kind === 'item' ? itemLabel(id) : kind === 'recipe' ? recipeLabel(name) : iconLabel(name);
+    const label = kind === 'item' ? itemLabel(id) : kind === 'recipe' ? recipeLabel(id) : iconLabel(name);
     const showIcon = iconSize !== undefined && kind === 'item' && isItemRef(id);
     const plain = (withQualityPip || showIcon) && kind === 'item' ? plainItemLabel(id) : label;
     const text = inSentence ? nameInSentence : (value: string) => value;

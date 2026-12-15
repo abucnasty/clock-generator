@@ -161,7 +161,7 @@ describe("the cost of the finder", () => {
     const REGIONS = 4;
     const MACHINES = 6;
     function build(): Config {
-        const machines: Config["machines"] = [{ id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 10 }];
+        const machines: Config["machines"] = [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, productivity: 0, crafting_speed: 10 }];
         const belts: Config["belts"] = [belt(1, [lane("iron-plate", { lane_end: { kind: "infinite" } }), lane("")])];
         const inserters: Config["inserters"] = [inserter(1, { type: "belt", id: 1 }, { type: "machine", id: 1 })];
         let next_inserter = 2;
@@ -170,7 +170,7 @@ describe("the cost of the finder", () => {
             belts.push(belt(output, [lane("transport-belt"), lane("transport-belt")]));
             for (let m = 0; m < MACHINES; m++) {
                 const id = 2 + r * MACHINES + m;
-                machines.push({ id, recipe: "transport-belt", productivity: 0, crafting_speed: 1 });
+                machines.push({ id, recipe: { name: "transport-belt", quality: 'normal' as const }, productivity: 0, crafting_speed: 1 });
                 inserters.push(inserter(next_inserter++, { type: "machine", id: 1 }, { type: "machine", id }));
                 inserters.push(inserter(next_inserter++, { type: "belt", id: 1 }, { type: "machine", id }));
                 inserters.push(inserter(next_inserter++, { type: "machine", id }, { type: "belt", id: output }));

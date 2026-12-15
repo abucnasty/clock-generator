@@ -138,7 +138,7 @@ export function addMachine(prev: ConfigFormData): ConfigFormData {
             {
                 id: nextId(prev, 'machines'),
                 _uuid: crypto.randomUUID(),
-                recipe: '',
+                recipe: null,
                 productivity: 0,
                 crafting_speed: 1,
                 // every entity in the game has a quality, Normal unless built otherwise

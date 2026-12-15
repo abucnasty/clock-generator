@@ -214,7 +214,7 @@ fn allows_a_late_draw_from_each_caster_sharing_the_pool() {
     let config = config_of_value(serde_json::json!({
         "setpoint": {"item": {"name": "molten-iron", "quality": "normal"}, "items_per_second": 25, "copies": 1},
         "machines": [
-            {"id": 1, "recipe": "iron-ore-melting", "prototype": "foundry", "crafting_speed": 4, "productivity": 50},
+            {"id": 1, "recipe": {"name": "iron-ore-melting", "quality": "normal"}, "prototype": "foundry", "crafting_speed": 4, "productivity": 50},
         ],
         "inserters": [],
         "belts": [],

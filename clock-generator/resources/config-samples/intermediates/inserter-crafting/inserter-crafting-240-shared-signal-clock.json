@@ -12,42 +12,42 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "inserter",
+      "recipe": { "name": "inserter", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 73.984375,
       "prototype": "assembling-machine-3"
     },
     {
       "id": 2,
-      "recipe": "iron-plate",
+      "recipe": { "name": "iron-plate", "quality": "normal" },
       "productivity": 50,
       "crafting_speed": 86.1655,
       "prototype": "electric-furnace"
     },
     {
       "id": 3,
-      "recipe": "iron-plate",
+      "recipe": { "name": "iron-plate", "quality": "normal" },
       "productivity": 50,
       "crafting_speed": 86.1655,
       "prototype": "electric-furnace"
     },
     {
       "id": 4,
-      "recipe": "iron-gear-wheel",
+      "recipe": { "name": "iron-gear-wheel", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 44.921875,
       "prototype": "assembling-machine-3"
     },
     {
       "id": 5,
-      "recipe": "iron-plate",
+      "recipe": { "name": "iron-plate", "quality": "normal" },
       "productivity": 50,
       "crafting_speed": 91.875,
       "prototype": "electric-furnace"
     },
     {
       "id": 6,
-      "recipe": "iron-plate",
+      "recipe": { "name": "iron-plate", "quality": "normal" },
       "productivity": 50,
       "crafting_speed": 91.875,
       "prototype": "electric-furnace"

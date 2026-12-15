@@ -8,35 +8,35 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "casting-low-density-structure",
+      "recipe": { "name": "casting-low-density-structure", "quality": "normal" },
       "productivity": 300,
       "crafting_speed": 257.625,
       "prototype": "foundry"
     },
     {
       "id": 2,
-      "recipe": "casting-low-density-structure",
+      "recipe": { "name": "casting-low-density-structure", "quality": "normal" },
       "productivity": 300,
       "crafting_speed": 257.625,
       "prototype": "foundry"
     },
     {
       "id": 3,
-      "recipe": "plastic-bar",
+      "recipe": { "name": "plastic-bar", "quality": "normal" },
       "productivity": 300,
       "crafting_speed": 117.5,
       "prototype": "cryogenic-plant"
     },
     {
       "id": 4,
-      "recipe": "casting-low-density-structure",
+      "recipe": { "name": "casting-low-density-structure", "quality": "normal" },
       "productivity": 300,
       "crafting_speed": 257.625,
       "prototype": "foundry"
     },
     {
       "id": 5,
-      "recipe": "casting-low-density-structure",
+      "recipe": { "name": "casting-low-density-structure", "quality": "normal" },
       "productivity": 300,
       "crafting_speed": 257.625,
       "prototype": "foundry"

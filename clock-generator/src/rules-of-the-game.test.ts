@@ -39,7 +39,7 @@ describe("the rules of the game", () => {
         // A drill adds its configured margin, or the default 64, to the larger of the stack and the insertion limit.
         const drillBuild = (recipe: string, stop_margin?: number, productivity = 440) => ConfigSchema.parse({
             setpoint: { item: itemRef(recipe), items_per_second: 0.1, copies: 1 }, belts: [], inserters: [],
-            machines: [{ id: 1, recipe, crafting_speed: 0.5, productivity: 0 }],
+            machines: [{ id: 1, recipe: { name: recipe, quality: 'normal' as const }, crafting_speed: 0.5, productivity: 0 }],
             drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: { name: "stone", quality: "normal" }, speed_bonus: 5, productivity,
                 target: { type: "machine", id: 1, ...(stop_margin !== undefined && { stop_margin }) } }] } });
 
@@ -107,7 +107,7 @@ describe("the rules of the game", () => {
         const roomOf = (lanes: { iron_stack: number; iron_end?: LaneEnd; cable_stack?: number; cable_end?: LaneEnd },
             hand = 16, backed = false) => laneHandRoomTicks(createEntityRegistryFromConfig(withUnstatedLaneEnds(ConfigSchema.parse({
             setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 1, copies: 1 },
-            machines: [{ id: 1, recipe: "electronic-circuit", crafting_speed: 1, productivity: 0 }],
+            machines: [{ id: 1, recipe: { name: "electronic-circuit", quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
             inserters: [
                 { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: hand },
                 { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16 },
@@ -165,7 +165,7 @@ describe("the rules of the game", () => {
             const roomOfLanes = (lanes: [string, string], pickup: { pickup_layout?: "front-exit"; pickup_length?: 0.5 } = {},
                 lane_end?: LaneEnd) => laneHandRoomTicks(createEntityRegistryFromConfig(ConfigSchema.parse({
                 setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-                machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
+                machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
                 inserters: [
                     { id: 1, source: { type: "belt", id: 1, ...pickup }, sink: { type: "machine", id: 1 }, stack_size: 16 },
                     { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16 },

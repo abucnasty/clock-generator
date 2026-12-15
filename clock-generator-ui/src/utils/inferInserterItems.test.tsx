@@ -45,8 +45,8 @@ function build(type: 'car' | 'tank' | 'cargo-wagon' | 'rocket-silo' = 'rocket-si
     return configToFormData({
         setpoint: { item: fixtureItem("lithium-plate"), items_per_second: 1, copies: 1 },
         machines: [
-            { id: 1, recipe: 'lithium', crafting_speed: 1, productivity: 0 },
-            { id: 2, recipe: 'lithium-plate', crafting_speed: 1, productivity: 0 },
+            { id: 1, recipe: { name: 'lithium', quality: 'normal' }, crafting_speed: 1, productivity: 0 },
+            { id: 2, recipe: { name: 'lithium-plate', quality: 'normal' }, crafting_speed: 1, productivity: 0 },
         ],
         belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: fixtureItem("copper-plate"), stack_size: 1 }, { ingredient: null, stack_size: 1 }] }],
         chests: [{ id: 1, type }],
@@ -179,7 +179,7 @@ describe('a container filled by drills', () => {
     // the car build: a big mining drill drops iron ore into a car, two inserters take it to two furnaces
     const car = () => configToFormData({
         setpoint: { item: fixtureItem("iron-plate"), items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: 'iron-plate', crafting_speed: 5, productivity: 0 }, { id: 2, recipe: 'iron-plate', crafting_speed: 5, productivity: 0 }],
+        machines: [{ id: 1, recipe: { name: 'iron-plate', quality: 'normal' }, crafting_speed: 5, productivity: 0 }, { id: 2, recipe: { name: 'iron-plate', quality: 'normal' }, crafting_speed: 5, productivity: 0 }],
         drills: { configs: [{ id: 1, type: 'big-mining-drill', mined_item_name: fixtureItem("iron-ore"), speed_bonus: 0, productivity: 0, target: { type: 'chest', id: 1 } }] },
         belts: [],
         inserters: [

@@ -1,3 +1,4 @@
+import { recipeLabel, type RecipeRef } from "../data/item-ref";
 import { itemLabel } from "../data/item-ref";
 import { sameItem, type ItemRef } from "../data/item-ref";
 import { rateText, type SetpointRate } from "./setpoint-rate";
@@ -46,8 +47,6 @@ export const OUT_OF_SCOPE = {
         + "as splitters are: the generator models a belt that runs straight onto the pickup tile, an underground endpoint "
         + "and an over-the-hood pickup",
     splitter_pickup: "picking up from a splitter is out of scope",
-    blacklist_filters: "filters that are a blacklist, naming the items an inserter leaves, are out of scope: the generator "
-        + "reads `filters` as the items an inserter moves, a whitelist",
 } as const;
 
 /** The refusal of a field that only a side-loaded pickup has */
@@ -218,7 +217,7 @@ export type InserterFixOption =
 export interface InserterCoverageIssue {
     kind: InserterCoverageIssueKind;
     machine_id: number;
-    recipe: string;
+    recipe: RecipeRef;
     item_name: ItemRef;
     is_fuel?: boolean;
     fix_options: InserterFixOption[];
@@ -241,7 +240,7 @@ export class InserterCoverageError extends Error {
         for (const issue of issues) {
             const dir = issue.kind === 'missing_input_inserter' ? 'input' : 'output';
             lines.push(
-                `  - Machine ${issue.machine_id} (${issue.recipe}): missing ${dir} inserter for '${itemLabel(issue.item_name)}'`
+                `  - Machine ${issue.machine_id} (${recipeLabel(issue.recipe)}): missing ${dir} inserter for '${itemLabel(issue.item_name)}'`
             );
         }
         return lines.join('\n');

@@ -222,7 +222,7 @@ describe('the blank build introduction', () => {
 /** A gear assembler fed from a chest by inserter 1 and emptied into a chest by inserter 2; neither inserter states its kind or quality */
 const FILE = {
     format: 2, setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-    machines: [{ id: 1, recipe: 'iron-gear-wheel', prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 }],
+    machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' }, prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 }],
     belts: [],
     inserters: [
         { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 } },
@@ -502,7 +502,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
             ? queryWorker(query) : new Promise(() => {});
         const { container } = render(<MessageProvider><App /></MessageProvider>);
         await act(async () => {});
-        const base = { recipe, prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 };
+        const base = { recipe: { name: recipe, quality: 'normal' }, prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 };
         const config = {
             format: 2, setpoint: { item: uncommon, items_per_second: 1, copies: 1 },
             machines: [
@@ -550,7 +550,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
         await act(async () => {});
         const config = {
             format: 2, setpoint: { item: normal, items_per_second: 1, copies: 1 },
-            machines: [{ id: 1, recipe, prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 }],
+            machines: [{ id: 1, recipe: { name: recipe, quality: 'normal' }, prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 }],
             belts: [], inserters: [], chests: [],
         };
         await act(async () => {
@@ -589,7 +589,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
     });
 
     it('returns on-demand worker facts for the opted-in recipe without qualifying a legacy label', async () => {
-        const params = { recipe, crafting_speed: 1, productivity: 0, recipe_quality: 'uncommon' as const };
+        const params = { recipe: { name: recipe, quality: 'uncommon' as const }, crafting_speed: 1, productivity: 0 };
         const qualified = await queryWorker({ kind: 'machine-facts', params: { ...params, use_recipe_quality: true } });
         const legacy = await queryWorker({ kind: 'machine-facts', params });
         expect(qualified).toMatchObject({ recipe, output_item: uncommon, inputs: [{ item_name: { name: "iron-ore", quality: "uncommon" } }] });
@@ -608,7 +608,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
     it('keeps the edited draft current with or without a configured lookup', async () => {
         for (const variantAvailable of [true, false]) {
             const configured = { recipe_quality: 'uncommon' as const, use_recipe_quality: true };
-            const row = machine(1, { recipe, ...configured, prototype: 'electric-furnace', crafting_speed: variantAvailable ? 4 : 6 });
+            const row = machine(1, { recipe: { name: recipe, quality: 'normal' }, ...configured, prototype: 'electric-furnace', crafting_speed: variantAvailable ? 4 : 6 });
             const editedPrototype = 'steel-furnace';
             const facts: SerializableMachineFacts = {
                 recipe, crafting_speed: row.crafting_speed, productivity: 0, type: 'furnace', output_item: normal,
@@ -686,7 +686,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
         await act(async () => {});
         const config = {
             format: 2, setpoint: { item: coProduct, items_per_second: 1, copies: 1 },
-            machines: [{ id: 1, recipe, prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 }],
+            machines: [{ id: 1, recipe: { name: recipe, quality: 'normal' }, prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 }],
             belts: [], inserters: [{ id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } }],
             chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
         };

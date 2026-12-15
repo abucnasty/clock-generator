@@ -283,7 +283,7 @@ export function fluidTopologyOf({ world, entities, machines, version, tiles = []
             }
         };
         if (config !== undefined) {
-            const recipe = own(data.recipe, config.recipe);
+            const recipe = own(data.recipe, config.recipe.name);
             const active = [
                 ...boxesForRole(Array.isArray(recipe?.ingredients) ? recipe.ingredients : [], rows, "input"),
                 ...boxesForRole(Array.isArray(recipe?.results) ? recipe.results : [], rows, "output"),
@@ -299,7 +299,7 @@ export function fluidTopologyOf({ world, entities, machines, version, tiles = []
                     prototype_volumes: boxes.map(({ box }) => box.volume ?? null) } };
             });
             placedMachines.push({ boxes, profile: { entity_number: number, machine_id: config.id, prototype: entity.name,
-                recipe: config.recipe, quality: source.quality, recipe_quality: source.recipe_quality ?? "normal",
+                recipe: config.recipe.name, quality: source.quality, recipe_quality: config.recipe.quality,
                 crafting_speed: config.crafting_speed, productivity: config.productivity, position: entity.position,
                 direction: entity.direction, mirror: entity.mirror } });
         } else if (["pipe", "pipe-to-ground", "storage-tank", "pump", "infinity-pipe"].includes(entity.prototype ?? "")

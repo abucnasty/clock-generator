@@ -97,7 +97,7 @@ describe('rows of each kind', () => {
     it('appends each entity with its own ID, UUID and defaults', () => {
         const cases: { what: string; before: ConfigFormData; add: Edit; rows: Rows; added: object }[] = [
             { what: 'a machine of Normal quality', before: form(), add: edits.addMachine, rows: (c) => c.machines,
-                added: { id: 4, recipe: '', productivity: 0, crafting_speed: 1, quality: 'normal' } },
+                added: { id: 4, recipe: null, productivity: 0, crafting_speed: 1, quality: 'normal' } },
             { what: 'an inserter from machine 1 to belt 1', before: form(), add: edits.addInserter, rows: (c) => c.inserters,
                 added: { id: 4, source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1 } } },
             { what: 'a turbo belt with one empty lane', before: form(), add: edits.addBelt, rows: (c) => c.belts,

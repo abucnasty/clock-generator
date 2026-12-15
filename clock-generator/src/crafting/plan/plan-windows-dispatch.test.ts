@@ -21,7 +21,7 @@ const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
  */
 const ELECTROMAGNETIC_TURBO_BACKED: Config = {
     setpoint: { item: { name: "electromagnetic-science-pack", quality: "normal" }, items_per_second: 30, copies: 1 },
-    machines: [{ id: 1, recipe: "electromagnetic-science-pack", productivity: 175, crafting_speed: 109.475, prototype: "electromagnetic-plant" }],
+    machines: [{ id: 1, recipe: { name: "electromagnetic-science-pack", quality: 'normal' as const }, productivity: 175, crafting_speed: 109.475, prototype: "electromagnetic-plant" }],
     inserters: [
         { id: 1, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, stack_size: 16 },
         { id: 2, source: { type: "belt", id: 2, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" }, sink: { type: "machine", id: 1 }, stack_size: 16 },

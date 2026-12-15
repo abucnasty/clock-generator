@@ -45,7 +45,7 @@ FactorioDataService.initialize(JSON.parse(factorioData));
 function build(container: Record<string, unknown>): Config {
     return {
         setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 5, copies: 1 },
-        machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 3.125, productivity: 0 }],
+        machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' }, crafting_speed: 3.125, productivity: 0 }],
         inserters: [
             { id: 1, source: { type: 'chest', id: 10 }, sink: { type: 'chest', id: 1 }, stack_size: 16, filters: [fixtureItem("iron-plate")] },
             { id: 2, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 16 },
@@ -384,7 +384,7 @@ describe('the count of an inventory', () => {
 describe('infinity chests', () => {
     const config: Config = {
         setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }],
+        machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' }, crafting_speed: 1, productivity: 0 }],
         belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: fixtureItem("iron-gear-wheel"), stack_size: 1 }, { ingredient: null, stack_size: 1 }] }],
         inserters: [{ id: 1, source: { type: 'belt', id: 1, pickup_length: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 4 }],
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],

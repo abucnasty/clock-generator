@@ -94,7 +94,7 @@ function resetBuildEntry() {
     refusals.answer = () => [];
     const currentForm = createDefaultConfig();
     currentForm.inserters = [{ id: 1, _uuid: 'existing-inserter', source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 0 } }];
-    incoming = { machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0, prototype: 'assembling-machine-1' }],
+    incoming = { machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' }, crafting_speed: 1, productivity: 0, prototype: 'assembling-machine-1' }],
         drills: [], inserters: [], belts: [], chests: [], guidance: Option.none, suggested_target: Option.none };
     validate.mockResolvedValue(incoming);
     props = { ref: entry, config: null, currentForm, target: currentForm.setpoint, onImport: vi.fn(), onApplyPaste: vi.fn(), onReset: vi.fn(), onBuildReplaced: vi.fn(), onUndoable: vi.fn(), onShowIntro: vi.fn(),
@@ -2099,7 +2099,7 @@ describe('a pasted blueprint', () => {
             machines: [expect.objectContaining({ recipe: 'iron-gear-wheel', recipe_quality: 'uncommon', use_recipe_quality: true })],
         } } });
         const config = formDataToConfig(applied);
-        const legacy = { id: 99, recipe: 'iron-gear-wheel', recipe_quality: 'rare' as const, crafting_speed: 1, productivity: 0 };
+        const legacy = { id: 99, recipe: { name: 'iron-gear-wheel', quality: 'rare' as const },  crafting_speed: 1, productivity: 0 };
         const file = await send({ type: 'query', requestId: 2, query: { kind: 'config-file', config: withConfigFormat({
             ...config, machines: [...config.machines, legacy],
         }) } });

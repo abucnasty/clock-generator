@@ -5,7 +5,7 @@
 
 use crate::serialization::json_numbers::{serialize_number, serialize_numbers};
 use crate::plan::PlanBuild;
-use crate::{ItemRef, Quality};
+use crate::{ItemRef, Quality, RecipeRef};
 use serde_json::Value;
 
 /// `LCM_STABILITY_TOLERANCE` and `PROVEN_CYCLE_TOLERANCE` (export-delivery.ts 111): an item
@@ -99,6 +99,16 @@ pub fn item_label(data: &Value, item: &ItemRef) -> String {
 pub(crate) fn item_label_in_error(data: &Value, item: &ItemRef) -> String {
     let name = data["names"]["item"].get(&item.name).and_then(Value::as_str).unwrap_or(&item.name);
     format!("Item \"{name}\" ({} quality)", item.quality.as_str())
+}
+
+pub(crate) fn recipe_label_in_error(data: &Value, recipe: &RecipeRef) -> String {
+    if recipe.name.is_empty() {
+        return "A recipe with no name".to_owned();
+    }
+    let names = &data["names"];
+    let name = names["recipe"].get(&recipe.name).and_then(Value::as_str)
+        .or_else(|| names["item"].get(&recipe.name).and_then(Value::as_str)).unwrap_or(&recipe.name);
+    format!("Recipe \"{name}\" ({} quality)", recipe.quality.as_str())
 }
 
 /// An export the loss trials watch (`WatchedExport`): its item's label made once, and its fillers' places in the World's

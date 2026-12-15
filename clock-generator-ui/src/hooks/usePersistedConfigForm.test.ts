@@ -54,7 +54,7 @@ describe('readSavedConfig', () => {
     it('reads the saved form state, each row with its UUID', () => {
         const saved = JSON.stringify({
             setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-            machines: [{ id: 1, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed: 1 }],
+            machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' }, productivity: 0, crafting_speed: 1 }],
             inserters: [{ id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 16 }],
             chests: [{ type: ChestType.BUFFER_CHEST, id: 1, storage_size: 2, item_filter: { name: "iron-gear-wheel", quality: "normal" } }],
         });
@@ -67,7 +67,7 @@ describe('readSavedConfig', () => {
     it('loads a form saved with next ids, dropping them and keeping its ids as saved', () => {
         const saved = JSON.stringify({
             setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-            machines: [1, 3].map((id) => ({ id, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed: 1 })),
+            machines: [1, 3].map((id) => ({ id, recipe: { name: 'iron-gear-wheel', quality: 'normal' }, productivity: 0, crafting_speed: 1 })),
             inserters: [1, 4].map((id) => ({ id, source: { type: 'machine', id: 1 }, sink: { type: 'machine', id: 3 }, stack_size: 16 })),
             belts: [],
             chests: [],
@@ -86,7 +86,7 @@ describe('readSavedConfig', () => {
         const slot_filters = ['iron-plate', 'deconstruction-planner', 'no-item'].map((name, index) => ({ slot: index + 1, item: { name, quality: 'normal' } }));
         const build = {
             setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-            machines: [{ id: 1, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed: 1 }],
+            machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' }, productivity: 0, crafting_speed: 1 }],
             inserters: [],
             belts: [],
             chests: [{ type: ChestType.CAR, id: 1, slot_filters }],
@@ -99,7 +99,7 @@ describe('readSavedConfig', () => {
         const lane = { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 };
         const saved = JSON.stringify({
             setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-            machines: [{ id: 1, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed: 1.25, prototype: 'assembling-machine-3' }],
+            machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' }, productivity: 0, crafting_speed: 1.25, prototype: 'assembling-machine-3' }],
             belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [lane, lane] }],
             inserters: [
                 { id: 1, source: { type: 'belt', id: 1, near_lane: 1, pickup_length: 1, pickup_layout: 'side-straight' }, sink: { type: 'chest', id: 1 },

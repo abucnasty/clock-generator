@@ -29,7 +29,7 @@ const CRAFTING_SPEED = 18.75;
 export function gearRow(options: GearRowOptions): Config {
     const at = (index: number) => 7.5 + index * options.pitch;
     const machines = Array.from({ length: options.machines }, (_, index) => ({
-        id: index + 1, recipe: 'iron-gear-wheel', productivity: 0, prototype: 'assembling-machine-3', quality: 'legendary',
+        id: index + 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, productivity: 0, prototype: 'assembling-machine-3', quality: 'legendary',
         crafting_speed: CRAFTING_SPEED, position: { x: at(index), y: 1.5 },
     }));
     const feeders = [0, 1, 2, 3].map(index => ({

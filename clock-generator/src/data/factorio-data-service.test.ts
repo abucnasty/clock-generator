@@ -22,7 +22,7 @@ describe("the game data of Factorio 2.1.24", () => {
             expect(recipe.ingredients.map(it => it.name)).toEqual([itemRef(`${fluid.replace("molten-", "")}-ore`), itemRef("calcite")]);
             expect(recipe.categories).toEqual(["metallurgy"]);
         }
-        expect(() => FactorioDataService.findRecipeOrThrow("molten-iron")).toThrow("Recipe molten-iron was not found");
+        expect(() => FactorioDataService.findRecipeOrThrow("molten-iron")).toThrow("Recipe \"molten-iron\" (normal quality) is not in the game data");
     });
 
     it("gives every recipe a list of crafting categories, several where 2.1 reworked them", () => {

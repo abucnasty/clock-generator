@@ -1,4 +1,4 @@
-import { compareItems, isItemRef, ItemSet, sameItem, type ItemRef } from "../data/item-ref";
+import { compareItems, isItemRef, ItemSet, recipeRef, sameItem, type ItemRef, type ItemQuality } from "../data/item-ref";
 /**
  * The last step of the import: it runs the steps in their order (decode, world, geometry, flows, speeds, ids), builds
  * each step's slice of the game data from `FactorioData`, and writes the five lists of the configuration from what the
@@ -647,20 +647,18 @@ function assemble(
         const crafting_speed = row?.crafting_speed?.toDecimal() ?? own(data.crafting_machine, e.name)?.crafting_speed ?? 1;
         return {
             id: m.id,
-            recipe: recipeOfMachine(m.entity_number),
+            recipe: recipeRef(recipeOfMachine(m.entity_number), recipeQuality as ItemQuality),
             productivity: percent(row?.productivity),
             crafting_speed,
             ...(row?.energy_consumption_bonus !== undefined && { energy_consumption_bonus: row.energy_consumption_bonus.toDecimal() }),
             prototype: e.name,
             quality: e.quality as MachineConfiguration["quality"],
-            recipe_quality: recipeQuality as MachineConfiguration["recipe_quality"],
-            ...(recipeQuality !== "normal" && { use_recipe_quality: true }),
             position: position(e),
             ...(m.result_target !== null && { result_target: m.result_target }),
         } as MachineConfiguration;
     });
 
-    const machineBase = machines.map(m => ({ id: m.id, recipe: m.recipe, productivity: m.productivity }));
+    const machineBase = machines.map(m => ({ id: m.id, recipe: m.recipe.name, productivity: m.productivity }));
     // A cut needs the item before it can ask which rates leave its belts. Caps only lower the rate of that same item.
     let cutTarget = inputs.setpoint?.item;
     if (cut !== undefined && !cut.discoveringProducts && cutTarget === undefined) {
@@ -1085,7 +1083,7 @@ function assemble(
     });
     const modeledFluids = modeledFluidProducts(fluidTopology);
     const fluid_products = [...new ItemSet([
-        ...terminalFluidProducts(listed.machines.map(machine => machine.recipe)),
+        ...terminalFluidProducts(listed.machines.map(machine => machine.recipe.name)),
         ...modeledFluids,
     ])];
     const picked = inputs.setpoint?.item;

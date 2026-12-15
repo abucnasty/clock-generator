@@ -21,7 +21,7 @@ function configOf(parts: Parts): Config {
     }) as Config;
 }
 
-const machine = (id: number, recipe: string) => ({ id, recipe, crafting_speed: 1, productivity: 0 });
+const machine = (id: number, recipe: string) => ({ id, recipe: { name: recipe, quality: 'normal' as const }, crafting_speed: 1, productivity: 0 });
 const lane = (name: string) => ({ ingredient: name === "" ? null : itemRef(name), stack_size: 4 });
 const belt = (id: number, first: string, second: string) => ({ id, type: "turbo-transport-belt" as const, lanes: [lane(first), lane(second)] });
 const take = (id: number, belt_id: number, machine_id: number, filters?: string[]) =>

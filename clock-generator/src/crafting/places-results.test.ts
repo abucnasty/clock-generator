@@ -67,7 +67,7 @@ describe('a machine that places its results itself', () => {
 describe('a result target in the config', () => {
     const config = (machine: Record<string, unknown>, chests: unknown[] = [{ id: 1, type: 'car' }]) => JSON.stringify({
         setpoint: { item: ORE, items_per_second: 400, copies: 1, counts: 'destroyed' },
-        machines: [{ id: 1, recipe: 'iron-ore-recycling', productivity: 0, crafting_speed: 16.875, ...machine }],
+        machines: [{ id: 1, recipe: { name: 'iron-ore-recycling', quality: 'normal' as const }, productivity: 0, crafting_speed: 16.875, ...machine }],
         inserters: [], belts: [], chests,
     });
 
@@ -95,7 +95,7 @@ describe('a result target in the config', () => {
 function recyclerWithTakers(recipe: string, ingredient: string, takers: { prototype: string; item: string }[]): Config {
     return ConfigSchema.parse({
         setpoint: { item: itemRef(takers[0].item), items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe, productivity: 0, crafting_speed: 0.5, prototype: 'recycler' }],
+        machines: [{ id: 1, recipe: { name: recipe, quality: 'normal' as const }, productivity: 0, crafting_speed: 0.5, prototype: 'recycler' }],
         inserters: [
             { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, filters: [itemRef(ingredient)] },
             ...takers.map((taker, index) => ({ id: index + 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: index + 2 },
@@ -172,7 +172,7 @@ async function scrapIntoSilo(recipe_quality?: string, productivity = 0): Promise
     const results = RecipeMetadata.fromRecipeName('scrap-recycling').outputs.map(it => it.name);
     return JSON.stringify({
         setpoint: { item: { name: "scrap", quality: "normal" }, items_per_second: 2, copies: 1, counts: 'destroyed' },
-        machines: [{ id: 1, recipe: 'scrap-recycling', productivity, crafting_speed: 0.5, prototype: 'recycler', result_target: { type: 'chest', id: 2 } }],
+        machines: [{ id: 1, recipe: { name: 'scrap-recycling', quality: 'normal' as const }, productivity, crafting_speed: 0.5, prototype: 'recycler', result_target: { type: 'chest', id: 2 } }],
         inserters: [
             { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, filters: [{ name: "scrap", quality: "normal" }] },
             ...results.map((item, index) => ({ id: index + 2, source: { type: 'chest', id: 2 }, sink: { type: 'chest', id: index + 3 }, filters: [item] })),

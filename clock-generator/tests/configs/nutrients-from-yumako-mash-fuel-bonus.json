@@ -8,7 +8,7 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "nutrients-from-yumako-mash",
+      "recipe": { "name": "nutrients-from-yumako-mash", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 2,
       "prototype": "biochamber",

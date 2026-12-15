@@ -20,7 +20,7 @@ FactorioDataService.findRecipeOrThrow("copper-cable");
 function pickups(chestItems: string[], recipe: string, carried: string[], count: number) {
     const config = ConfigSchema.parse({
         setpoint: {item: itemRef(recipe), items_per_second: 1, copies: 1},
-        machines: [{id: 2, recipe, crafting_speed: 1.25, productivity: 0}],
+        machines: [{id: 2, recipe: { name: recipe, quality: 'normal' as const }, crafting_speed: 1.25, productivity: 0}],
         chests: [{type: "infinity-chest", id: 1, item_filter: chestItems.map(name => ({item_name: itemRef(name), request_count: 100}))}],
         belts: [], inserters: [{id: 1, source: {type: "chest", id: 1}, sink: {type: "machine", id: 2},
             stack_size: 16, filters: carried.map(name => itemRef(name))}],
@@ -38,7 +38,7 @@ function pickups(chestItems: string[], recipe: string, carried: string[], count:
 it("keeps a partly filled mixed hand on copper while ten iron plates remain in the source car", () => {
     const items = [itemRef("iron-plate"), itemRef("copper-plate")];
     const config = ConfigSchema.parse({setpoint: {item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1},
-        machines: [{id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0}], belts: [],
+        machines: [{id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, crafting_speed: 1, productivity: 0}], belts: [],
         chests: [{id: 3, type: "car", contents: items.map((item, i) => ({slot: i + 1, item, count: 10}))},
             {id: 4, type: "car"}],
         inserters: [{id: 1, source: {type: "chest", id: 3}, sink: {type: "chest", id: 4}, filters: items, stack_size: 16}]});
@@ -63,8 +63,8 @@ it("takes advanced circuits before electronic circuits for the processing-unit m
 const chain = () => ConfigSchema.parse({
     setpoint: { item: { name: "transport-belt", quality: "normal" }, items_per_second: 1, copies: 1 },
     machines: [
-        { id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1 },
-        { id: 2, recipe: "transport-belt", productivity: 0, crafting_speed: 1 },
+        { id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, productivity: 0, crafting_speed: 1 },
+        { id: 2, recipe: { name: "transport-belt", quality: 'normal' as const }, productivity: 0, crafting_speed: 1 },
     ],
     inserters: [
         // belt to machine
@@ -126,7 +126,7 @@ describe("the items an inserter carries when its config names no filters", () =>
     it("leave out a lane of the belt that the machine does not take", () => {
         const config = ConfigSchema.parse({
             setpoint: { item: { name: "copper-cable", quality: "normal" }, items_per_second: 1, copies: 1 },
-            machines: [{ id: 1, recipe: "copper-cable", productivity: 0, crafting_speed: 1 }],
+            machines: [{ id: 1, recipe: { name: "copper-cable", quality: 'normal' as const }, productivity: 0, crafting_speed: 1 }],
             inserters: [{ id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 4 }],
             belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }] }],
             chests: [],
@@ -140,7 +140,7 @@ describe("the items an inserter carries when its config names no filters", () =>
     it("are the product of a machine on a belt that has a lane for it, and the belt receives it", () => {
         const config = ConfigSchema.parse({
             setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-            machines: [{ id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1 }],
+            machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, productivity: 0, crafting_speed: 1 }],
             inserters: [
                 { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 4 },
                 { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, stack_size: 4 },
@@ -159,7 +159,7 @@ describe("the items an inserter carries when its config names no filters", () =>
     it("are nothing for a chest that accepts none of what the machine makes, and nothing moves", () => {
         const config = ConfigSchema.parse({
             setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-            machines: [{ id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1 }],
+            machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, productivity: 0, crafting_speed: 1 }],
             inserters: [
                 { id: 1, source: { type: "chest", id: 2 }, sink: { type: "machine", id: 1 }, stack_size: 4 },
                 { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 4 },
@@ -191,7 +191,7 @@ it.each([
 ])("carries only whitelisted items on a belt of %s", (ingredient, recipe, filters, carried) => {
     const config = ConfigSchema.parse({
         setpoint: { item: itemRef(recipe), items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe, productivity: 0, crafting_speed: 1 }],
+        machines: [{ id: 1, recipe: { name: recipe, quality: 'normal' as const }, productivity: 0, crafting_speed: 1 }],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: itemRef(ingredient), stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
         inserters: [{ id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 4, filters: filters.map(name => itemRef(name)) }],
     });

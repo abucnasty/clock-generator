@@ -1,4 +1,5 @@
-import { sameItem, type ItemRef } from "clock-generator/light";
+import { ItemIcon } from './ItemIcon';
+import { sameItem, sameRecipe, type ItemRef } from "clock-generator/light";
 import { Close, DeleteOutline } from '@mui/icons-material';
 import {
     Alert,
@@ -183,7 +184,7 @@ export function EntityEditDialog({
                 const idx = machines.findIndex(m => m.id === entityId);
                 if (idx === -1) return { entity: null, entityIndex: -1, title: '', iconName: '' };
                 const m = machines[idx];
-                return { entity: m, entityIndex: idx, title: entityLabel('machine', m.id), iconName: m.recipe || 'assembling-machine-3' };
+                return { entity: m, entityIndex: idx, title: entityLabel('machine', m.id), iconName: m.recipe?.name ?? 'assembling-machine-3' };
             }
             case 'belt': {
                 const idx = belts.findIndex(b => b.id === entityId);
@@ -348,10 +349,10 @@ export function EntityEditDialog({
 
     const machineEntity = draft && entityType === 'machine' ? draft as MachineFormData : null;
     const { facts: machineFacts, error: machineFactsError, updating: machineFactsUpdating } = useMachineFacts(
-        machineEntity ?? { recipe: '', productivity: 0, crafting_speed: 1 }, open);
+        machineEntity ?? { recipe: null, productivity: 0, crafting_speed: 1 }, open);
     const savedMachine = entityType === 'machine' ? entity as MachineFormData | null : null;
-    const routesMatchDraft = machineEntity && savedMachine && Object.keys(changedFields(machineEntity, savedMachine,
-        ['recipe', 'recipe_quality', 'use_recipe_quality', 'prototype', 'result_target'])).length === 0;
+    const routesMatchDraft = machineEntity && savedMachine && sameRecipe(machineEntity.recipe, savedMachine.recipe)
+        && Object.keys(changedFields(machineEntity, savedMachine, ['prototype', 'result_target'])).length === 0;
 
     return (
         <>
@@ -382,7 +383,8 @@ export function EntityEditDialog({
             >            <DialogTitle id="entity-edit-bar" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pr: 1, pb: 1 }}>
                     {entityType === 'inserter' && entity
                         ? <InserterIcon value={inserterDraft?._uuid === (entity as InserterFormData)._uuid ? inserterDraft : entity as InserterFormData} size={28} />
-                        : iconName && <FactorioIcon name={iconName} recipe={entityType === 'machine'} size={28} alt="" />}
+                        : machineEntity?.recipe ? <ItemIcon item={machineEntity.recipe} recipe size={28} alt="" />
+                            : iconName && <FactorioIcon name={iconName} size={28} alt="" />}
                     <Typography id="entity-edit-title" variant="h6" component="span" sx={{ flex: 1 }}>
                         {title}
                     </Typography>
@@ -402,15 +404,15 @@ export function EntityEditDialog({
                     {machineEntity && (
                         <Box sx={{ p: 2 }}>
                             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                                <ItemPickerField kind="recipe" options={machineRecipes.options} searchOnlyIds={machineRecipes.searchOnly} value={machineEntity.recipe || null}
-                                    onChange={value => updateDraft(entityIndex, recipePatch(machineEntity, value || '', craftingMachines))}
+                                <ItemPickerField kind="recipe" options={machineRecipes.options} searchOnlyIds={machineRecipes.searchOnly} value={machineEntity.recipe}
+                                    onChange={value => updateDraft(entityIndex, recipePatch(machineEntity, value, craftingMachines))}
                                     label="Recipe" inputAriaLabel="Recipe" allowCustom />
                                 <RecipeNotMadeNote machine={machineEntity} sx={{ mt: -1 }} />
                                 <OutputTransferPanel
                                     summary={routesMatchDraft
                                         ? outputTransfers?.find(transfer => transfer.source.type === 'machine' && transfer.source.id === entityId) ?? null : null}
                                     chests={chests} inserters={inserters} belts={belts} facts={machineFactsUpdating ? null : machineFacts}
-                                    fallbackItems={getRecipeInfo(machineEntity.recipe, machineEntity)?.results ?? []} loading={Boolean(routesMatchDraft && outputTransfersLoading)}
+                                    fallbackItems={machineEntity.recipe ? getRecipeInfo(machineEntity.recipe)?.results ?? [] : []} loading={Boolean(routesMatchDraft && outputTransfersLoading)}
                                     generationIssues={routesMatchDraft ? outputGenerationIssues.filter(issue => issue.machine_id === entityId) : []}
                                     onFix={onFixOutput ? item => requestRouteAction(() => onFixOutput(entityId ?? 0, item)) : undefined}
                                     onEditInserter={onEditInserter ? id => requestRouteAction(() => onEditInserter(id)) : undefined}

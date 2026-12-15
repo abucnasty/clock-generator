@@ -10,7 +10,7 @@ const checker = program.getTypeChecker();
 const sourceFiles = program.getSourceFiles();
 const isItemFile = file => /(?:^|[\\/])item-ref(?:\.d)?\.ts$/.test(file.fileName);
 const itemSymbols = new Set(sourceFiles.filter(isItemFile).flatMap(file => file.statements
-    .filter(node => ts.isInterfaceDeclaration(node) && node.name.text === "ItemRef")
+    .filter(node => ts.isInterfaceDeclaration(node) && (node.name.text === "ItemRef" || node.name.text === "RecipeRef"))
     .map(node => checker.getSymbolAtLocation(node.name))));
 if (itemSymbols.size === 0) {
     process.stderr.write("item-ref guard: no ItemRef declaration\n");

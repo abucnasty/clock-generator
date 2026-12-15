@@ -10,7 +10,7 @@ import { itemRef } from '../data/item-ref';
 type Machine = Config['machines'][number];
 type Inserter = Config['inserters'][number];
 
-const machine = (id: number, recipe: string): Machine => ({ id, recipe, productivity: 0, crafting_speed: 1 });
+const machine = (id: number, recipe: string): Machine => ({ id, recipe: { name: recipe, quality: 'normal' as const }, productivity: 0, crafting_speed: 1 });
 
 // an input belt carries its item on lane 1 only; an output belt with no drop spots takes drops on both lanes
 const INPUTS = new Set(['iron-plate', 'copper-plate', 'coal']);

@@ -12,12 +12,11 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "electromagnetic-science-pack",
+      "recipe": { "name": "electromagnetic-science-pack", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 89.625,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": 399,
         "y": 1
@@ -25,12 +24,11 @@
     },
     {
       "id": 2,
-      "recipe": "electromagnetic-science-pack",
+      "recipe": { "name": "electromagnetic-science-pack", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 89.625,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": 403,
         "y": 1
@@ -38,12 +36,11 @@
     },
     {
       "id": 3,
-      "recipe": "supercapacitor",
+      "recipe": { "name": "supercapacitor", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 63.75,
       "prototype": "electromagnetic-plant",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": 401,
         "y": 6
@@ -51,12 +48,11 @@
     },
     {
       "id": 4,
-      "recipe": "processing-unit-recycling",
+      "recipe": { "name": "processing-unit-recycling", "quality": "normal" },
       "productivity": 0,
       "crafting_speed": 14.7805,
       "prototype": "recycler",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": 399,
         "y": 10

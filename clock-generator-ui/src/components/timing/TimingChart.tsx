@@ -86,7 +86,7 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
 
 function EndIcon({ end }: { end: End }) {
     const name = end.type === 'belt' ? 'turbo-transport-belt' : end.type === 'chest' ? 'steel-chest' : end.type === 'drill' ? 'electric-mining-drill' : end.recipe ?? 'assembling-machine-3';
-    return <FactorioIcon name={name} recipe={end.recipe !== undefined} size={15} alt="" />;
+    return <FactorioIcon name={name} recipe={end.recipe !== undefined} withQuality size={15} alt="" />;
 }
 
 export interface LaneChip { belt: number; lane: number; label: string; tone: 'holds' | 'loss' | 'caution' | 'quiet' }
@@ -336,7 +336,7 @@ function Reason({ text, color, tag, columns, stacked }: { text: string; color: s
 }
 
 function RowLabel({ row, indent, inserters }: { row: TimingRow; indent?: boolean; inserters?: Config['inserters'] }) {
-    const icon = row.kind === 'machine' ? row.recipe ?? 'assembling-machine-3' : 'electric-mining-drill';
+    const icon = row.kind === 'machine' ? row.recipe?.name ?? 'assembling-machine-3' : 'electric-mining-drill';
     return <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, pl: indent ? 2.25 : 0.5 }}>
         {row.kind === 'inserter' ? <InserterChipIcon size={15} value={inserterNumbered(inserters, row.number)} />
             : <FactorioIcon name={icon} recipe={row.kind === 'machine' && row.recipe !== undefined} size={15} alt="" />}

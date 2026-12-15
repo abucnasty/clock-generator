@@ -68,7 +68,7 @@ describe("pure primitive grouped construction", () => {
     it("moves the drain of each science plant with its plant's turn at the supercapacitor plant, so both plants are emptied at the same point of their turns", () => {
         const artifact = constructPrimitiveRoundRobinPolling(config);
         const takers = config.inserters.filter(inserter => inserter.source.type === "machine" && inserter.sink.type === "machine"
-            && config.machines.find(machine => machine.id === inserter.source.id)?.recipe === "supercapacitor");
+            && config.machines.find(machine => machine.id === inserter.source.id)?.recipe.name === "supercapacitor");
         expect(takers).toHaveLength(2);
         const drainOf = (machine: number) => config.inserters.find(inserter => inserter.source.type === "machine" && inserter.source.id === machine && inserter.sink.type === "chest")!;
         let checked = 0;
@@ -92,7 +92,7 @@ describe("pure primitive grouped construction", () => {
         const artifact = constructPrimitiveRoundRobinPolling(config);
         const registry = createEntityRegistryFromConfig(config);
         const takers = config.inserters.filter(inserter => inserter.source.type === "machine" && inserter.sink.type === "machine"
-            && config.machines.find(machine => machine.id === inserter.source.id)?.recipe === "supercapacitor");
+            && config.machines.find(machine => machine.id === inserter.source.id)?.recipe.name === "supercapacitor");
         const drainOf = (machine: number) => config.inserters.find(inserter => inserter.source.type === "machine" && inserter.source.id === machine && inserter.sink.type === "chest")!;
         let checked = 0;
         for (const attempt of artifact.attempts) {
@@ -160,7 +160,7 @@ describe("pure primitive grouped construction", () => {
     });
 
     it.each(["iron-plate", "processing-unit"])("preserves zero/multiple accepted-result refusal for target recipe %s", recipe => {
-        const unsupported = { ...config, machines: config.machines.map(machine => machine.id === 3 ? { ...machine, recipe } : machine) };
+        const unsupported = { ...config, machines: config.machines.map(machine => machine.id === 3 ? { ...machine, recipe: { name: recipe, quality: "normal" as const } } : machine) };
         expect(() => constructPrimitiveRoundRobinPolling(unsupported)).toThrow(/takes none|several results/);
     });
 

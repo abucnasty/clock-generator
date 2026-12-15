@@ -93,7 +93,7 @@ export function steelWagonScaffold(order: SteelWagonCase["order"]): string {
 
 /** The native build is the config's: 2 furnaces at their speeds, the drill into the wagon, 2 inserters into it and 3 from it */
 export function assertSteelWagonHardware(recording: Recording, config: Config): void {
-    expect(recording.config.machines).toMatchObject(config.machines.map(({recipe, crafting_speed, productivity}) => ({recipe, crafting_speed, productivity})));
+    expect(recording.config.machines).toMatchObject(config.machines.map(({recipe, crafting_speed, productivity}) => ({recipe: { name: recipe, quality: 'normal' as const }, crafting_speed, productivity})));
     const wagons = ((recording.config.chests ?? []) as {type: string}[]).filter(chest => chest.type === "cargo-wagon");
     expect(wagons).toHaveLength(1);
     expect(recording.inserters.filter(inserter => inserter.source.type === "machine" && inserter.sink.type === "chest")).toHaveLength(2);

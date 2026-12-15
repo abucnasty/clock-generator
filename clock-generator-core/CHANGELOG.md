@@ -35,6 +35,8 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 ### Changed
 - contracts: verdict-only runs can omit the output-line hand trace
 
+- contracts: store machine recipes as a name and quality and qualify their item ingredients and products
+
 - contracts: item names and qualities travel together in config, stock, run options and timeline responses
 
 - contracts: a belt has exactly two lanes; `sink.drop.lane` may be left out, for a drop on either lane

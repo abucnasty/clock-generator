@@ -61,7 +61,7 @@ function recordingOf(filters: string[] | undefined) {
 
 const config = {
     setpoint: { item: itemRef("automation-science-pack"), items_per_second: 240, copies: 9 },
-    machines: [{ id: 1, recipe: "automation-science-pack", productivity: 0, crafting_speed: 1, type: "machine" }],
+    machines: [{ id: 1, recipe: { name: "automation-science-pack", quality: 'normal' as const }, productivity: 0, crafting_speed: 1, type: "machine" }],
     inserters: [
         { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, filters: [itemRef("copper-plate"), itemRef("iron-gear-wheel")] },
         { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 2 }, stack_size: 16, filters: [itemRef("automation-science-pack")] },
@@ -206,7 +206,7 @@ describe("matching an inserter whose belt holds more or fewer items than the con
 describe("matching a large group of identical recipes", () => {
     const recipe = "electromagnetic-science-pack";
     const machines = Array.from({ length: 16 }, (_, index) => ({
-        ...config.machines[0], id: index + 1, recipe,
+        ...config.machines[0], id: index + 1, recipe: { name: recipe, quality: "normal" as const },
         position: { x: 9 * Math.floor(index / 2), y: 11 * (index % 2) },
     }));
     const shift = { x: 410, y: -300 };

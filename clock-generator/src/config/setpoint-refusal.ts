@@ -80,7 +80,7 @@ export function reasonString(reason: SetpointReason, itemLabel = itemLabelInErro
  * preselected output, where no recipe of the list makes it as its own output; the recipe is the first of the list with the
  * item so, and `choice` is its preselected output.
  */
-export function refusalOfPickIn(item: ItemRef, recipes: readonly string[], outputOf: (recipe: string) => SetpointOutput | null): SetpointReason | null {
+export function refusalOfPickIn<T>(item: ItemRef, recipes: readonly T[], outputOf: (recipe: T) => SetpointOutput | null): SetpointReason | null {
     let choice: ItemRef | null = null;
     for (const recipe of recipes) {
         const output = outputOf(recipe);

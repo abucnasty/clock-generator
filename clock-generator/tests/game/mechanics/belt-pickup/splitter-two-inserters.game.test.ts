@@ -143,7 +143,7 @@ for (const speed of BELT_SPEEDS) for (const {name, swapped, leftMirrored, rightM
         const report = JSON.parse(fs.readFileSync(path.join(scratch, "game/script-output/splitter-two-pickups.json"), "utf8")) as {
             initial: {targets: unknown[]; state: Sample}; samples: Sample[];
         };
-        expect(report.initial).toMatchObject({recipe: "electronic-circuit", crafting_speed: 5, machine_active: true});
+        expect(report.initial).toMatchObject({recipe: { name: "electronic-circuit", quality: 'normal' as const }, crafting_speed: 5, machine_active: true});
         expect(report.initial.targets).toMatchObject([
             {inserter_direction: 12, mirrored: leftMirrored, output_priority: outputPriorities[0], input_priority: "none"},
             {inserter_direction: 4, mirrored: rightMirrored, output_priority: outputPriorities[1], input_priority: "none"},

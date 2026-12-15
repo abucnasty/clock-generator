@@ -13,8 +13,8 @@ import { belt, feasibilityOfConfig, infinityChest, inserter, lane, withTarget } 
 const science: Config = {
     setpoint: { item: { name: "automation-science-pack", quality: "normal" }, items_per_second: 240, copies: 1 },
     machines: [
-        { id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1000 },
-        { id: 2, recipe: "automation-science-pack", productivity: 0, crafting_speed: 10000 },
+        { id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, productivity: 0, crafting_speed: 1000 },
+        { id: 2, recipe: { name: "automation-science-pack", quality: 'normal' as const }, productivity: 0, crafting_speed: 10000 },
     ],
     belts: [belt(2, [lane("iron-gear-wheel", { lane_end: { kind: "infinite" } }), lane("iron-gear-wheel", { lane_end: { kind: "infinite" } })])],
     chests: [infinityChest(1, ["iron-plate", "copper-plate"]), infinityChest(2, ["iron-gear-wheel"]), infinityChest(3, ["automation-science-pack"])],

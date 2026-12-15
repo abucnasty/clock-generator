@@ -12,12 +12,11 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "logistic-science-pack",
+      "recipe": { "name": "logistic-science-pack", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 68.890625,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -445.5,
         "y": -876.5

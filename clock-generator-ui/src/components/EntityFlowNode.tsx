@@ -1,3 +1,4 @@
+import { ItemIcon } from './ItemIcon';
 import { useTheme } from '@mui/material/styles';
 import { Box, Chip, Typography } from '@mui/material';
 import { productKindOf } from '../utils/fluids';
@@ -92,7 +93,8 @@ export function EntityFlowNode({ data }: NodeProps<EntityFlowNodeType>) {
                 }}
             >
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <FactorioIcon name={data.iconName} recipe={data.entityType === 'machine'} size={32} titled />
+                    {data.machineParams?.recipe ? <ItemIcon item={data.machineParams.recipe} recipe size={32} />
+                        : <FactorioIcon name={data.iconName} size={32} titled />}
                     <Box sx={{ minWidth: 0, flex: 1 }}>
                         <Typography
                             variant="caption"

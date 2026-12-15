@@ -12,7 +12,7 @@ import { fraction } from "../data-types/fraction";
 import { terminalFluidProducts } from "./setpoint-check";
 import { setpointOutputOf } from "../data/setpoint-output";
 import { fluidSetpointProductOf } from "./setpoint-refusal";
-import { compareItems, recipeItemQuality, type ItemRef } from "../data/item-ref";
+import { compareItems, compareRecipes, RecipeMap, sameRecipe, type ItemRef, type RecipeRef } from "../data/item-ref";
 import { BeltConfig, ChestConfig, Config, ConfigSchema, InserterConfig, MachineConfiguration, MiningDrillConfig, TargetProductionRateConfig, TargetProductionRateConfigSchema } from "./schema";
 
 /**
@@ -70,7 +70,7 @@ export function parseSuggestedTarget(raw: unknown): O.Option<NumericTarget> {
 
 /** One recipe of the selection: its main product, what its machines make of it per second and what it consumes */
 interface RecipeGroup {
-    readonly recipe: string;
+    readonly recipe: RecipeRef;
     readonly product: ItemRef;
     readonly ingredients: ItemSet;
     readonly items_per_second: number;
@@ -86,8 +86,6 @@ export function pastedMachineFacts(machine: MachineConfiguration, target?: ItemR
             prototype: machine.prototype,
             energy_consumption_bonus: machine.energy_consumption_bonus,
             fuel: machine.fuel,
-            recipe_quality: machine.recipe_quality,
-            use_recipe_quality: machine.use_recipe_quality,
         }, target);
     } catch {
         return null;
@@ -99,7 +97,7 @@ function recipeGroupOf(machines: readonly MachineConfiguration[], target?: ItemR
     const machine = machines[0];
     let metadata: RecipeMetadata;
     try {
-        metadata = RecipeMetadata.fromRecipeName(machine.recipe, target, recipeItemQuality(machine));
+        metadata = RecipeMetadata.fromRecipeName(machine.recipe, target);
     } catch {
         // an unknown recipe, or one with no countable product
         return null;
@@ -136,11 +134,11 @@ function recipeGroupOf(machines: readonly MachineConfiguration[], target?: ItemR
  */
 export function inferSuggestedTarget(
     machines: readonly MachineConfiguration[], internalItems?: ItemSet, picked?: ItemRef,
-    fluids = terminalFluidProducts(machines.map(machine => machine.recipe)),
+    fluids = terminalFluidProducts(machines.map(machine => machine.recipe.name)),
 ): O.Option<NumericTarget> {
-    const by_recipe = new Map<string, MachineConfiguration[]>();
+    const by_recipe = new RecipeMap<MachineConfiguration[]>();
     for (const machine of machines) {
-        const group = JSON.stringify([machine.recipe, machine.use_recipe_quality ? machine.recipe_quality ?? "normal" : "normal"]);
+        const group = machine.recipe;
         by_recipe.set(group, [...(by_recipe.get(group) ?? []), machine]);
     }
     const target = picked !== undefined && fluids.some(entry => sameItem(entry, picked)) ? picked : undefined;
@@ -161,7 +159,7 @@ export function inferSuggestedTarget(
         }
         const order = compareItems(group.product, best.product);
         if (order !== 0) return order < 0 ? group : best;
-        return group.recipe < best.recipe ? group : best;
+        return compareRecipes(group.recipe, best.recipe) < 0 ? group : best;
     });
     const rate = best.fluid ? final.filter(group => sameItem(group.product, best.product)).reduce((sum, group) => sum + group.items_per_second, 0) : best.items_per_second;
     return O.some({ item: best.product, items_per_second: rate, copies: 1 });
@@ -169,7 +167,7 @@ export function inferSuggestedTarget(
 
 function eligibleRecipeGroups(groups: readonly RecipeGroup[], internalItems: ItemSet | undefined, fluids: readonly ItemRef[]): RecipeGroup[] {
     return groups.filter(group => group.fluid ? fluids.some(fluid => sameItem(fluid, group.product)) :
-        !internalItems?.has(group.product) && !groups.some(other => other.recipe !== group.recipe && other.ingredients.has(group.product)));
+        !internalItems?.has(group.product) && !groups.some(other => !sameRecipe(other.recipe, group.recipe) && other.ingredients.has(group.product)));
 }
 
 /**
@@ -331,7 +329,7 @@ export function suggestedTargetOf(
             terminal === undefined ? inferSuggestedTarget(machines, internalItems, picked, fluids) : O.some(terminal),
             O.map((target): SuggestedTarget => ({
                 target, source: "inferred",
-                ...(machines.some(machine => sameItem(fluidSetpointProductOf(setpointOutputOf(machine.recipe)), target.item))
+                ...(machines.some(machine => sameItem(fluidSetpointProductOf(setpointOutputOf(machine.recipe.name)), target.item))
                     && { product_kind: "fluid" }),
             })),
         )),

@@ -1,4 +1,4 @@
-import { canonicalRate, isItemRef } from 'clock-generator/light';
+import { canonicalRate, isItemRef, isRecipeRef } from 'clock-generator/light';
 import { COPIES_DECIMAL_ERROR } from 'clock-generator/light';
 import type { z } from 'zod';
 
@@ -6,21 +6,26 @@ const DRAFT_ITEM_FIELDS = new Set<PropertyKey>(['item', 'mined_item_name', 'item
 const ITEM_FIELDS = new Set([...DRAFT_ITEM_FIELDS, 'ingredient', 'fuel', 'filters', 'ignored_lcm_ingredients']);
 
 /** Applies the config schema's quality default to item references in editable drafts. */
-export function withFormItemQualities(value: unknown, atItem = false): unknown {
-    if (Array.isArray(value)) return value.map(entry => withFormItemQualities(entry, atItem));
+export function withFormItemQualities(value: unknown, atItem = false, path: readonly PropertyKey[] = []): unknown {
+    if (Array.isArray(value)) return value.map((entry, index) => withFormItemQualities(entry, atItem, [...path, index]));
     if (typeof value !== 'object' || value === null) return value;
     if (atItem && 'name' in value && typeof value.name === 'string' && !('quality' in value)) {
         return { ...value, quality: 'normal' };
     }
-    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, withFormItemQualities(entry, ITEM_FIELDS.has(key))]));
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, withFormItemQualities(entry, ITEM_FIELDS.has(key) || isMachineRecipePath([...path, key]), [...path, key])]));
 }
 
 /** Checks the saved form's item fields before it reaches an item reader. */
-export function hasFormItemRefs(value: unknown, atItem = false): boolean {
-    if (Array.isArray(value)) return value.every(member => hasFormItemRefs(member, atItem));
+export function hasFormItemRefs(value: unknown, atItem = false, path: readonly PropertyKey[] = []): boolean {
+    if (isMachineRecipePath(path)) return value === null || isRecipeRef(value);
+    if (Array.isArray(value)) return value.every((member, index) => hasFormItemRefs(member, atItem, [...path, index]));
     if (value === null || value === undefined || typeof value !== 'object') return !atItem || value == null;
     if (atItem && !('item_name' in value)) return isItemRef(value);
-    return Object.entries(value).every(([key, member]) => hasFormItemRefs(member, ITEM_FIELDS.has(key)));
+    return Object.entries(value).every(([key, member]) => hasFormItemRefs(member, ITEM_FIELDS.has(key), [...path, key]));
+}
+
+function isMachineRecipePath(path: readonly PropertyKey[]): boolean {
+    return path.length === 3 && path[0] === 'machines' && typeof path[1] === 'number' && path[2] === 'recipe';
 }
 
 function valueAt(config: unknown, path: readonly PropertyKey[]): unknown {
@@ -42,11 +47,11 @@ function valueAt(config: unknown, path: readonly PropertyKey[]): unknown {
 export function parseFormConfig<T>(schema: z.ZodType<T>, config: unknown): z.ZodSafeParseResult<T> {
     const result = schema.safeParse(config);
     if (result.success) return { success: true, data: canonicalRate(result.data) };
-    if (result.error.issues.some(issue => issue.path.at(-1) === 'name' && issue.path.some(key => ITEM_FIELDS.has(key)))) return result;
+    if (result.error.issues.some(issue => issue.path.at(-1) === 'name' && (issue.path.some(key => ITEM_FIELDS.has(key)) || isMachineRecipePath(issue.path.slice(0, -1))))) return result;
     if (result.error.issues.some(issue => issue.path[0] === 'setpoint' && issue.path[1] === 'items_per_second'
         && (issue.path.length > 2 || (issue.code === 'custom' && issue.params?.rate_precision !== true)))) return result;
     if (!result.error.issues.every((issue) => issue.code === 'too_small' || issue.code === 'too_big'
-        || (issue.code === 'invalid_type' && DRAFT_ITEM_FIELDS.has(issue.path[issue.path.length - 1]) && valueAt(config, issue.path) === null)
+        || (issue.code === 'invalid_type' && (DRAFT_ITEM_FIELDS.has(issue.path[issue.path.length - 1]) || isMachineRecipePath(issue.path)) && valueAt(config, issue.path) === null)
         || (issue.code === 'custom' && issue.params?.rate_precision === true && issue.path.join('.') === 'setpoint.items_per_second')
         || (issue.code === 'custom' && issue.path.length === 2 && issue.path[0] === 'setpoint'
             && issue.path[1] === 'copies' && issue.message === COPIES_DECIMAL_ERROR)

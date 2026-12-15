@@ -50,7 +50,7 @@ const STREAM_UNTIL = 200;
 function beltConfig(prototype: string, quality: string | undefined, hand: number | undefined, belt_stack: number) {
     return {
         setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
+        machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: belt_stack }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: belt_stack }] }],
         inserters: [{ id: 1, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, prototype, quality, stack_size: hand, filters: [{ name: "iron-gear-wheel", quality: "normal" }] }],
     };

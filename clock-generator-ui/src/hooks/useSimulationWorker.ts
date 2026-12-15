@@ -48,6 +48,7 @@ interface UseSimulationWorkerResult {
     /** Progress lives outside React state so its frequent updates only re-render what reads it */
     progressStore: GenerationProgressStore;
     recipeNames: string[];
+    noQualityRecipes: string[];
     /** Recipes the open list leaves out and a typed search finds */
     searchOnlyRecipes: string[];
     itemNames: string[];
@@ -301,12 +302,13 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
     const [isRunning, setIsRunning] = useState(false);
     const [progressStore] = useState(createProgressStore);
     const [recipeNames, setRecipeNames] = useState<string[]>([]);
+    const [noQualityRecipes, setNoQualityRecipes] = useState<string[]>([]);
     const [searchOnlyRecipes, setSearchOnlyRecipes] = useState<string[]>([]);
     const [itemNames, setItemNames] = useState<string[]>([]);
     const [resourceNames, setResourceNames] = useState<string[]>([]);
     const [gameNames, setGameNames] = useState<GameNames>(NO_NAMES);
     const [craftingMachines, setCraftingMachines] = useState<CraftingMachineData>(NO_CRAFTING_MACHINES);
-    const [recipeLookups, setRecipeLookups] = useState<Pick<FactorioLookups, 'recipes' | 'recipeVariants'> | null>(null);
+    const [recipeVariants, setRecipeVariants] = useState<FactorioLookups['recipeVariants'] | null>(null);
     const [logs, setLogs] = useState<LogMessage[]>([]);
     const [resultsView, setResultsView] = useState(emptyResults);
     // Worker messages and selection clicks can arrive before React renders the last publication.
@@ -882,7 +884,8 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             setResourceNames(pickerIds(lookups.resourceNames));
             setGameNames(lookups.names);
             setCraftingMachines(lookups.craftingMachines);
-            setRecipeLookups({ recipes: lookups.recipes, recipeVariants: lookups.recipeVariants });
+            setRecipeVariants(lookups.recipeVariants);
+            setNoQualityRecipes(lookups.noQualityRecipes);
             await workersReady;
 
             setIsInitialized(true);
@@ -1058,11 +1061,8 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         setLogs([]);
     }, []);
 
-    const getRecipeInfo = useCallback<RecipeLookup>((recipeName, settings) => (
-        settings?.use_recipe_quality === true
-            ? recipeLookups?.recipeVariants?.get(recipeName)?.get(settings.recipe_quality ?? 'normal') ?? null
-            : recipeLookups?.recipes.get(recipeName) ?? null
-    ), [recipeLookups]);
+    const getRecipeInfo = useCallback<RecipeLookup>(recipe =>
+        recipeVariants?.get(recipe.name)?.get(recipe.quality) ?? null, [recipeVariants]);
 
     const selected: ClockAlternativeView | undefined = alternatives[selectedAlternativeIndex];
 
@@ -1072,6 +1072,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         isRunning,
         progressStore,
         recipeNames,
+        noQualityRecipes,
         searchOnlyRecipes,
         resourceNames,
         itemNames,

@@ -67,7 +67,7 @@ describe("parseConfig", () => {
             expect(config.machines).toHaveLength(1);
             expect(config.machines[0]).toEqual({
                 id: 1,
-                recipe: "iron-gear-wheel",
+                recipe: { name: "iron-gear-wheel", quality: 'normal' as const },
                 productivity: 0.5,
                 crafting_speed: 1.25,
                 prototype: "assembling-machine-3"

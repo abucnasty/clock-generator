@@ -75,7 +75,7 @@ for (const speed of BELT_SPEEDS) for (const variant of [
         expect(report.initial).toMatchObject({splitter_name: `${speed.prefix}splitter`, splitter_direction: 4,
             output_priority: variant.priority, input_priority: "none", mirrored: variant.mirrored,
             inserter_direction: 12, use_filters: false, drain_present: true,
-            recipe: "electronic-circuit", crafting_speed: 5, machine_active: true});
+            recipe: { name: "electronic-circuit", quality: 'normal' as const }, crafting_speed: 5, machine_active: true});
         if (variant.filter) expect(report.initial.filter).toEqual({name: variant.filter, quality: "normal", comparator: "="});
         else expect(report.initial.filter).toBeUndefined();
         if (speed.name !== "turbo") {

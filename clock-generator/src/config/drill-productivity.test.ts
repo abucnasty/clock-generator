@@ -4,7 +4,7 @@ import { ConfigSchema } from "./schema";
 const drill = (extra: object = {}) => ({ id: 1, type: "big-mining-drill", mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 5,
     target: { type: "chest", id: 1 }, ...extra });
 const config = (drills: unknown) => ({ setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-    machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }], belts: [], inserters: [],
+    machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }], belts: [], inserters: [],
     chests: [{ type: "car", id: 1 }], drills });
 
 describe("a drill's productivity", () => {

@@ -8,7 +8,7 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "stone-brick",
+      "recipe": { "name": "stone-brick", "quality": "normal" },
       "prototype": "electric-furnace",
       "quality": "normal",
       "crafting_speed": 2,

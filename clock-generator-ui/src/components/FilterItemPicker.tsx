@@ -32,11 +32,11 @@ interface FilterItemPickerProps {
     /** A first tab of entries to pick from, each an item with its own quality */
     priority?: { label: string; items: readonly ItemRef[] };
     onClose: () => void;
-    /** The entry applied; a recipe or a machine has normal quality */
+    /** The entry applied; name-only pickers give normal quality */
     onApply: (item: ItemRef, quantity: number) => void;
     onClear?: () => void;
     clearLabel?: string;
-    kind?: 'item' | 'recipe' | 'machine';
+    kind?: 'item' | 'recipe' | 'recipe-name' | 'machine';
     searchOnlyIds?: readonly string[];
     allowCustom?: boolean;
     /** A line under the chosen entry's name (a machine's crafting speed) */
@@ -64,9 +64,12 @@ const WORDS = {
 export function FilterItemPicker({ anchor, label, initialItem, initialQuantity = 1, quantityLabel, minQuantity = 1, itemNames, priority, onClose: close, onApply, onClear, clearLabel = 'Clear slot', kind = 'item', searchOnlyIds = [], allowCustom = false, detailOf, allowFluids = false, lockedNames = [], noQuality }: FilterItemPickerProps) {
     const { itemLabel, plainItemLabel, recipeLabel } = useGameNames();
     const items = kind === 'item';
-    const nameOf = kind === 'recipe' ? recipeLabel : itemLabel;
-    const groupData: PickerGroup[] = kind === 'recipe' ? recipePickerGroups : kind === 'machine' ? MACHINE_GROUPS : itemPickerGroups;
-    const words = WORDS[kind];
+    const recipe = kind === 'recipe' || kind === 'recipe-name';
+    const withQuality = items || kind === 'recipe';
+    const nameOf = recipe ? recipeLabel : itemLabel;
+    const labelOf = (entry: ItemRef) => withQuality ? (recipe ? recipeLabel(entry) : itemLabel(entry)) : nameOf(entry.name);
+    const groupData: PickerGroup[] = recipe ? recipePickerGroups : kind === 'machine' ? MACHINE_GROUPS : itemPickerGroups;
+    const words = WORDS[recipe ? 'recipe' : kind === 'machine' ? 'machine' : 'item'];
     const searchRef = useRef<HTMLInputElement>(null);
     const selectedRef = useRef<HTMLButtonElement>(null);
     const initialName = initialItem?.name ?? null;
@@ -76,9 +79,10 @@ export function FilterItemPicker({ anchor, label, initialItem, initialQuantity =
     const [query, setQuery] = useState('');
     // a fluid, a block marker and an entry of a list with no quality are normal, whatever the row says
     // a list with no quality is locked before anything is chosen too
-    const lockOf = (name: string | null): string | null => !items ? null : noQuality ?? (name === null ? null
-        : FLUIDS.has(name) ? 'Fluids have no quality' : lockedNames.includes(name) ? 'Block markers have no quality' : null);
-    const qualityOf = (name: string | null): ItemQuality => lockOf(name) === null ? quality : 'normal';
+    const lockOf = (name: string | null): string | null => noQuality ?? (name === null ? null
+        : items && FLUIDS.has(name) ? 'Fluids have no quality'
+            : lockedNames.includes(name) ? recipe ? 'This recipe has no quality' : 'Block markers have no quality' : null);
+    const qualityOf = (name: string | null): ItemQuality => withQuality && lockOf(name) === null ? quality : 'normal';
     const groups = useMemo(() => {
         const saved = !items && initialName ? [initialName] : [];
         const named = [...new Set([...saved, ...itemNames, ...(items && allowFluids ? FLUIDS : [])])];
@@ -125,9 +129,9 @@ export function FilterItemPicker({ anchor, label, initialItem, initialQuantity =
     };
     const tile = (key: string, entry: ItemRef, name: string, pressed: boolean, pick: () => void) => <Tooltip key={key} title={name}>
         <ButtonBase ref={pressed ? selectedRef : undefined} aria-label={name} aria-pressed={pressed} onClick={pick} sx={slotStyles(pressed, '100%')}>
-            {items
-                ? <ItemIcon item={entry} size={28} alt="" fallback={<Typography variant="caption">{plainItemLabel(entry).slice(0, 2)}</Typography>} />
-                : <FactorioIcon name={entry.name} recipe={kind === 'recipe'} size={28} alt="" fallback={<Typography variant="caption">{name.slice(0, 2)}</Typography>} />}
+            {withQuality
+                ? <ItemIcon item={entry} recipe={recipe} size={28} alt="" fallback={<Typography variant="caption">{(items ? plainItemLabel(entry) : name).slice(0, 2)}</Typography>} />
+                : <FactorioIcon name={entry.name} recipe={recipe} size={28} alt="" fallback={<Typography variant="caption">{name.slice(0, 2)}</Typography>} />}
         </ButtonBase>
     </Tooltip>;
     const lock = lockOf(chosen?.name ?? null);
@@ -147,14 +151,16 @@ export function FilterItemPicker({ anchor, label, initialItem, initialQuantity =
                     onKeyDown={event => {
                         if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
                         if (items) { if (chosen) { event.preventDefault(); apply(); } return; }
-                        if (query.trim() && shownItems[0]) { event.preventDefault(); onApply({ name: shownItems[0], quality: 'normal' }, 1); }
+                        const name = query.trim() && (shownItems[0] ?? (recipe && allowCustom ? query.trim() : ''));
+                        if (name) { event.preventDefault(); onApply({ name, quality: qualityOf(name) }, 1); }
+                        else if (withQuality) { event.preventDefault(); apply(); }
                     }}
                     slotProps={{ input: { startAdornment: <InputAdornment position="start"><Search fontSize="small" /></InputAdornment> } }} />
                 <Tabs value={query.trim() ? false : openGroup?.id ?? false}
                     onChange={(_, value: string) => { setCategory(value); setQuery(''); }} aria-label={words.categories}
                     variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile sx={{ mt: 1, minHeight: 44, borderBottom: 1, borderColor: 'divider' }}>
                     {groups.all.map(group => <Tab key={group.id} value={group.id} aria-label={group.label}
-                        label={<Tooltip title={group.label}><Box component="span" sx={{ display: 'flex' }}><FactorioIcon name={group.icon} recipe={kind === 'recipe'} size={28} alt="" /></Box></Tooltip>}
+                        label={<Tooltip title={group.label}><Box component="span" sx={{ display: 'flex' }}><FactorioIcon name={group.icon} recipe={recipe} size={28} alt="" /></Box></Tooltip>}
                         sx={{ minWidth: 46, p: 0.75, minHeight: 44 }} />)}
                 </Tabs>
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
@@ -170,8 +176,8 @@ export function FilterItemPicker({ anchor, label, initialItem, initialQuantity =
                         </Fragment>)}
                     {shownItems.length === 0 && <Typography variant="body2" sx={{ gridColumn: '1 / -1', p: 1 }}>{words.none}</Typography>}
                 </Box>
-                {kind === 'recipe' && allowCustom && query.trim() && shownItems.length === 0 && <Button size="small" onClick={() => onApply({ name: query.trim(), quality: 'normal' }, 1)}>Use recipe ID “{query.trim()}”</Button>}
-                {items && <Box sx={{ mt: 1.25 }}>
+                {recipe && allowCustom && query.trim() && shownItems.length === 0 && <Button size="small" onClick={() => onApply({ name: query.trim(), quality: qualityOf(query.trim()) }, 1)}>Use recipe ID “{query.trim()}”</Button>}
+                {withQuality && <Box sx={{ mt: 1.25 }}>
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>Quality</Typography>
                     <Box role="radiogroup" aria-label="Quality" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
                         {MACHINE_QUALITIES.map(option => {
@@ -185,9 +191,9 @@ export function FilterItemPicker({ anchor, label, initialItem, initialQuantity =
                     {lock !== null && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{lock}</Typography>}
                 </Box>}
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, my: 1.5, minWidth: 0 }}>
-                    {chosen && (items ? <ItemIcon item={chosen} size={28} alt="" /> : <FactorioIcon name={chosen.name} recipe={kind === 'recipe'} size={28} alt="" />)}
+                    {chosen && (withQuality ? <ItemIcon item={chosen} recipe={recipe} size={28} alt="" /> : <FactorioIcon name={chosen.name} recipe={recipe} size={28} alt="" />)}
                     <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{chosen ? items ? <GameName id={chosen} withQualityPip /> : nameOf(chosen.name) : words.above}</Typography>
+                        <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{chosen ? items ? <GameName id={chosen} withQualityPip /> : labelOf(chosen) : words.above}</Typography>
                         {item && detailOf?.(item) && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{detailOf(item)}</Typography>}
                     </Box>
                     {quantityLabel && <NumberField label={quantityLabel} size="small" draft={{ text: quantity, onChange: setQuantity }}

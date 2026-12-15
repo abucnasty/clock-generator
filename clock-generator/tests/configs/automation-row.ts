@@ -80,7 +80,7 @@ const CRAFTING_SPEED = 68.890625;
 export function automationRow(options: AutomationRowOptions): Config {
     const at = (index: number) => 10 + index * options.pitch + 0.5;
     const machines = Array.from({ length: options.machines }, (_, index) => ({
-        id: index + 1, recipe: 'automation-science-pack', productivity: 100, prototype: 'assembling-machine-3',
+        id: index + 1, recipe: { name: 'automation-science-pack', quality: 'normal' as const }, productivity: 100, prototype: 'assembling-machine-3',
         crafting_speed: options.distinct === true ? CRAFTING_SPEED + index / 64 : CRAFTING_SPEED,
         position: { x: at(index), y: 0.5 },
     }));

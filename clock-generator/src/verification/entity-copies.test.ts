@@ -38,8 +38,8 @@ const copy = (a: number, b: number): [End, End][] => [[belt(1), machine(a)], [ma
 const config = {
     setpoint: { item: itemRef("product"), items_per_second: 1, copies: 2 },
     machines: [
-        { id: 1, recipe: "gear", productivity: 0, crafting_speed: 1 },
-        { id: 2, recipe: "product", productivity: 0, crafting_speed: 1 },
+        { id: 1, recipe: { name: "gear", quality: 'normal' as const }, productivity: 0, crafting_speed: 1 },
+        { id: 2, recipe: { name: "product", quality: 'normal' as const }, productivity: 0, crafting_speed: 1 },
     ],
     inserters: [
         { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 } },

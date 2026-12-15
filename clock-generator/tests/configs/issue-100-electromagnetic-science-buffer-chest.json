@@ -8,21 +8,21 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "electromagnetic-science-pack",
+      "recipe": { "name": "electromagnetic-science-pack", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 89.625,
       "prototype": "electromagnetic-plant"
     },
     {
       "id": 2,
-      "recipe": "electromagnetic-science-pack",
+      "recipe": { "name": "electromagnetic-science-pack", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 89.625,
       "prototype": "electromagnetic-plant"
     },
     {
       "id": 3,
-      "recipe": "supercapacitor",
+      "recipe": { "name": "supercapacitor", "quality": "normal" },
       "productivity": 175,
       "crafting_speed": 63.75,
       "prototype": "electromagnetic-plant"

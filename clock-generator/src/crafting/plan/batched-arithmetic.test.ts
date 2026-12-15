@@ -74,7 +74,7 @@ describe("batched swings by arithmetic", () => {
 function gears({ window = 64, speed = 1, feed = fraction(2), output = fraction(1), takesOutput = true } = {}) {
     const config = ConfigSchema.parse({
         setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
-        machines: [{ id: 3, recipe: "iron-gear-wheel", prototype: "assembling-machine-3", crafting_speed: speed, productivity: 0 }],
+        machines: [{ id: 3, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, prototype: "assembling-machine-3", crafting_speed: speed, productivity: 0 }],
         belts: [],
         chests: [
             { id: 1, type: "infinity-chest", item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] },

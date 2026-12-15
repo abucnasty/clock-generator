@@ -85,7 +85,7 @@ export function matchRecordingToConfig(recording: Recording, config: Config): En
     const recipes = Array.from(new Set(recording.machines.map(m => m.recipe)));
     const groups = recipes.map(recipe => {
         const recorded = recording.machines.filter(m => m.recipe === recipe).map(m => m.id);
-        const configured = config.machines.filter(m => m.recipe === recipe).map(m => m.id);
+        const configured = config.machines.filter(m => m.recipe.name === recipe).map(m => m.id);
         return { recorded, configured, size: Math.min(recorded.length, configured.length) };
     });
 

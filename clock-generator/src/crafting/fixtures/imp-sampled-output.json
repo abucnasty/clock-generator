@@ -15,70 +15,70 @@
     "machines": [
       {
         "id": 1,
-        "recipe": "casting-steel",
+        "recipe": { "name": "casting-steel", "quality": "normal" },
         "productivity": 300,
         "crafting_speed": 225.331,
         "prototype": "foundry"
       },
       {
         "id": 2,
-        "recipe": "casting-iron-gear-wheel",
+        "recipe": { "name": "casting-iron-gear-wheel", "quality": "normal" },
         "productivity": 150,
         "crafting_speed": 129,
         "prototype": "foundry"
       },
       {
         "id": 3,
-        "recipe": "engine-unit",
+        "recipe": { "name": "engine-unit", "quality": "normal" },
         "productivity": 100,
         "crafting_speed": 35.07625,
         "prototype": "assembling-machine-3"
       },
       {
         "id": 4,
-        "recipe": "chemical-science-pack",
+        "recipe": { "name": "chemical-science-pack", "quality": "normal" },
         "productivity": 100,
         "crafting_speed": 63.007813,
         "prototype": "assembling-machine-3"
       },
       {
         "id": 5,
-        "recipe": "casting-pipe",
+        "recipe": { "name": "casting-pipe", "quality": "normal" },
         "productivity": 50,
         "crafting_speed": 213.075,
         "prototype": "foundry"
       },
       {
         "id": 6,
-        "recipe": "advanced-circuit",
+        "recipe": { "name": "advanced-circuit", "quality": "normal" },
         "productivity": 175,
         "crafting_speed": 55.372,
         "prototype": "electromagnetic-plant"
       },
       {
         "id": 7,
-        "recipe": "electronic-circuit",
+        "recipe": { "name": "electronic-circuit", "quality": "normal" },
         "productivity": 175,
         "crafting_speed": 45.444,
         "prototype": "electromagnetic-plant"
       },
       {
         "id": 8,
-        "recipe": "plastic-bar",
+        "recipe": { "name": "plastic-bar", "quality": "normal" },
         "productivity": 300,
         "crafting_speed": 99.194,
         "prototype": "cryogenic-plant"
       },
       {
         "id": 9,
-        "recipe": "casting-copper-cable",
+        "recipe": { "name": "casting-copper-cable", "quality": "normal" },
         "productivity": 150,
         "crafting_speed": 129,
         "prototype": "foundry"
       },
       {
         "id": 10,
-        "recipe": "casting-iron",
+        "recipe": { "name": "casting-iron", "quality": "normal" },
         "productivity": 150,
         "crafting_speed": 112.244,
         "prototype": "foundry"

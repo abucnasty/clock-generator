@@ -57,6 +57,33 @@ impl<'de> Deserialize<'de> for ItemRef {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+pub struct RecipeRef {
+    pub name: String,
+    pub quality: Quality,
+}
+
+impl<'de> Deserialize<'de> for RecipeRef {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct WireRecipe {
+            name: String,
+            #[serde(default)]
+            quality: Quality,
+        }
+
+        let WireRecipe { name, quality } = WireRecipe::deserialize(deserializer)?;
+        if name.is_empty() {
+            return Err(de::Error::custom("Recipe name must not be empty."));
+        }
+        if name.contains('/') {
+            return Err(de::Error::custom("Recipe name must not contain '/'."));
+        }
+        Ok(Self { name, quality })
+    }
+}
+
 #[cfg(test)]
 mod recipe_ref_tests {
     use crate::contracts::config::MachineConfig;

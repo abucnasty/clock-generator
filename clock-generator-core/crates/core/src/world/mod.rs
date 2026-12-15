@@ -113,7 +113,7 @@ pub(crate) mod tests {
         use crate::config::{build_of, config_of_value, world_of, RadiusTable};
         let config = config_of_value(serde_json::json!({
             "setpoint": {"item": {"name": "molten-iron", "quality": "normal"},"items_per_second":75,"copies":1},
-            "machines": [{"id":1,"recipe":"iron-ore-melting","prototype":"foundry","crafting_speed":4,"productivity":50}],
+            "machines": [{"id":1,"recipe":{"name": "iron-ore-melting", "quality": "normal"},"prototype":"foundry","crafting_speed":4,"productivity":50}],
             "inserters": [],
             "belts": []
         })).unwrap();
@@ -152,7 +152,7 @@ pub(crate) mod tests {
         use serde_json::json;
         let config = json!({
             "setpoint": {"item": {"name": "molten-iron", "quality": "normal"},"items_per_second":37.5,"copies":1},
-            "machines": [{"id":1,"recipe":"molten-iron-from-lava","prototype":"foundry","crafting_speed":4,"productivity":50}],
+            "machines": [{"id":1,"recipe":{"name": "molten-iron-from-lava", "quality": "normal"},"prototype":"foundry","crafting_speed":4,"productivity":50}],
             "chests": [
                 {"id":1,"type":"infinity-chest","item_filter":[{"item_name": {"name": "calcite", "quality": "normal"},"request_count":10}]},
                 {"id":2,"type":"infinity-chest","item_filter":[],"remove_unfiltered_items":true}
@@ -198,7 +198,7 @@ pub(crate) mod tests {
     pub(crate) fn belt_machine(recipe: &str, stack_size: u8) -> World {
         fixture_world(serde_json::json!({
             "setpoint":{"item":crate::ItemRef::normal(recipe),"items_per_second":1,"copies":1},
-            "machines":[{"id":1,"recipe":recipe,"crafting_speed":1,"productivity":0}],
+            "machines":[{"id":1,"recipe":{"name": recipe, "quality": "normal"},"crafting_speed":1,"productivity":0}],
             "belts":[{"id":1,"type":"turbo-transport-belt","flow_direction":4,
                       "lanes":[{"ingredient": {"name": "iron-plate", "quality": "normal"},"stack_size":4,"lane_end":{"kind":"dead_end"}},{"ingredient": null,"stack_size":4}]},
                      {"id":2,"type":"turbo-transport-belt","flow_direction":4,
@@ -256,8 +256,8 @@ pub(crate) mod tests {
         use serde_json::json;
         let config = config_of_value(json!({
             "setpoint": {"item": {"name": "transport-belt", "quality": "normal"},"items_per_second":1,"copies":1},
-            "machines":[{"id":1,"recipe":"iron-gear-wheel","crafting_speed":1,"productivity":0},
-                        {"id":2,"recipe":"transport-belt","crafting_speed":1,"productivity":0}],
+            "machines":[{"id":1,"recipe":{"name": "iron-gear-wheel", "quality": "normal"},"crafting_speed":1,"productivity":0},
+                        {"id":2,"recipe":{"name": "transport-belt", "quality": "normal"},"crafting_speed":1,"productivity":0}],
             "belts":[{"id":1,"type":"turbo-transport-belt","flow_direction":4,
                 "lanes":[{"ingredient": {"name": "iron-gear-wheel", "quality": "normal"},"stack_size":4,"lane_end":{"kind":"dead_end"}},{"ingredient": null,"stack_size":4}]}],
             "inserters":[{"id":1,"source":{"type": if from_belt {"belt"} else {"machine"},"id":1},

@@ -12,12 +12,11 @@
   "machines": [
     {
       "id": 1,
-      "recipe": "chemical-science-pack",
+      "recipe": { "name": "chemical-science-pack", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 66.0253125,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -719.5,
         "y": -225.5
@@ -25,12 +24,11 @@
     },
     {
       "id": 2,
-      "recipe": "chemical-science-pack",
+      "recipe": { "name": "chemical-science-pack", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 66.0253125,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -709.5,
         "y": -225.5
@@ -38,12 +36,11 @@
     },
     {
       "id": 3,
-      "recipe": "engine-unit",
+      "recipe": { "name": "engine-unit", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 49.0859375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -717.5,
         "y": -221.5
@@ -51,12 +48,11 @@
     },
     {
       "id": 4,
-      "recipe": "engine-unit",
+      "recipe": { "name": "engine-unit", "quality": "normal" },
       "productivity": 100,
       "crafting_speed": 49.0859375,
       "prototype": "assembling-machine-3",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -711.5,
         "y": -221.5
@@ -64,12 +60,11 @@
     },
     {
       "id": 5,
-      "recipe": "casting-pipe",
+      "recipe": { "name": "casting-pipe", "quality": "normal" },
       "productivity": 50,
       "crafting_speed": 236.75,
       "prototype": "foundry",
       "quality": "legendary",
-      "recipe_quality": "normal",
       "position": {
         "x": -714.5,
         "y": -216.5

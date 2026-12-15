@@ -12,7 +12,7 @@ const groupsOfConfig = (config: Config) => {
     return groupsOf(facts, plannerGraphOf(facts));
 };
 
-const gears = { recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1 };
+const gears = { recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, productivity: 0, crafting_speed: 1 };
 
 /**
  * Two gear assemblers, each fed iron plates by its own inserter and each putting its gears into an infinity chest of its
