@@ -1,3 +1,4 @@
+import type { ItemRef } from "clock-generator/light";
 import { useEffect, useMemo, useState } from 'react';
 import type { ComputeMachineFactsParams, SerializableMachineFacts } from 'clock-generator/browser';
 import { askEngine } from '../worker/engineClient';
@@ -90,8 +91,8 @@ interface MachineSettings extends ComputeMachineFactsParams {
  * counts the item destroyed, the most they destroy), from their Machine Facts (see `machinesMaxOf`). Null when none
  * makes it, and while the facts of a machine are still being worked out.
  */
-export function useMachinesMax(recipe: string, machines: MachineSettings[], counts: TargetCounts = 'made'): MachinesMax | null {
-    const withRecipe = recipe ? machines.filter((machine) => machine.recipe !== '') : [];
+export function useMachinesMax(item: ItemRef | null, machines: MachineSettings[], counts: TargetCounts = 'made'): MachinesMax | null {
+    const withRecipe = item !== null ? machines.filter((machine) => machine.recipe !== '') : [];
     const keys = withRecipe.map(keyOf);
     const wanted = JSON.stringify(keys.filter((key) => !known.has(key)));
     // counts the facts that have come in, so that the page is drawn again with them
@@ -113,7 +114,7 @@ export function useMachinesMax(recipe: string, machines: MachineSettings[], coun
         };
     }, [wanted]);
 
-    const max = machinesMaxOf(recipe, withRecipe.map((machine, index) => ({ id: machine.id, facts: known.get(keys[index]), comesBack: machine.comesBack })), counts);
+    const max = item === null ? null : machinesMaxOf(item, withRecipe.map((machine, index) => ({ id: machine.id, facts: known.get(keys[index]), comesBack: machine.comesBack })), counts);
     // the same object while the machines and their sum are the same, for what is worked out from it
     const ids = max?.machineIds.join(',') ?? null;
     const perCopy = max?.perCopy ?? null;

@@ -1,3 +1,4 @@
+import { sameItem } from "clock-generator/light";
 import type { InserterCoverageIssue, MachinePrototypeIssue, UncalibratedBeltPickup } from 'clock-generator/browser';
 import type { SetpointReason } from 'clock-generator/light';
 import { setpointRefusalWords } from './setpointRefusalText';
@@ -62,7 +63,7 @@ export function chestValidationIssue(chest: OutputChestIssue): BuildValidationIs
 export function outputRouteRepairTarget(issue: Pick<InserterCoverageIssue, 'kind' | 'machine_id' | 'item_name'>, visibleIssues: BuildValidationIssue[], chestIssues: OutputChestIssue[], inserters: InserterFormData[]): FocusTarget | null {
     if (issue.kind !== 'missing_output_inserter') return null;
     const visibleCoverage = visibleIssues.find(candidate => candidate.coverage?.kind === issue.kind
-        && candidate.coverage.machine_id === issue.machine_id && candidate.coverage.item_name === issue.item_name);
+        && candidate.coverage.machine_id === issue.machine_id && sameItem(candidate.coverage.item_name, issue.item_name));
     if (visibleCoverage) return { kind: 'validation-issue', id: visibleCoverage.id };
 
     const cause = chestIssues.find(chest => coverageHandledByChestIssue(issue, [chest], inserters));

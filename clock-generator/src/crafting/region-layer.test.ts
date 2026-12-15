@@ -133,7 +133,7 @@ describe("the cut of a group whose shared belt is also filled from outside the g
     it("keeps whole an export of the anchor on the shared belt, and shares out the export the groups alone fill", () => {
         // lane 2 of belt 2 exports 5 iron plates a second, which the anchor drops (inserter 25)
         const mixed = withArm({ ...build, belts: build.belts.map(belt => belt.id !== 2 ? belt
-            : { ...belt, lanes: [belt.lanes[0], { ...belt.lanes[1], ingredient: "iron-plate", consumption_per_second: 5 }] as typeof belt.lanes }) }, 25, 1);
+            : { ...belt, lanes: [belt.lanes[0], { ...belt.lanes[1], ingredient: { name: "iron-plate", quality: "normal" }, consumption_per_second: 5 }] as typeof belt.lanes }) }, 25, 1);
         const orbit = firstOrbitOf(buildRegionsOf(mixed));
         expect(orbit?.anchor.slice(0, 2)).toEqual(["machine:1", "belt:2/lane:2"]);
         expect(orbit?.shared_lanes).toEqual(["belt:2/lane:1"]);

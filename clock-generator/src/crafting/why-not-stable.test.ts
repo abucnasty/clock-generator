@@ -256,7 +256,7 @@ describe("why no clock is stable, where a clock with no enable windows is listed
     });
 });
 
-const chest1: FullOutputChest = { chest_id: 1, chest_type: ChestType.BUFFER_CHEST, name: "Chest 1", item: "electromagnetic-science-pack",
+const chest1: FullOutputChest = { chest_id: 1, chest_type: ChestType.BUFFER_CHEST, name: "Chest 1", item: { name: "electromagnetic-science-pack", quality: "normal" },
     item_label: "electromagnetic science pack", held: 9600, capacity: 9600, inserter_ids: [1, 2] };
 
 describe("an output chest that fills up", () => {
@@ -294,7 +294,7 @@ describe("an output chest that fills up", () => {
     });
 
     it("names each chest, a car by its type, and an inserter alone in the singular", () => {
-        const car: FullOutputChest = { ...chest1, chest_id: 2, chest_type: ChestType.CAR, name: "Car 2", item: "iron-plate", item_label: "iron plate",
+        const car: FullOutputChest = { ...chest1, chest_id: 2, chest_type: ChestType.CAR, name: "Car 2", item: { name: "iron-plate", quality: "normal" }, item_label: "iron plate",
             held: 79999, capacity: 80000, inserter_ids: [3] };
         const message = whyNotStable([full([chest1, car])], 0, { ...build, not_made: [] })!.message;
         expect(message).toContain("Chest 1 fills up. Nothing takes any electromagnetic science pack out of it, so it holds 9,600 of 9,600 and "
@@ -325,7 +325,7 @@ describe("an output chest that fills up", () => {
     });
 });
 
-const circuits: ExportShortfall = { belt_id: 2, item: "electronic-circuit", item_label: "electronic circuit", expected_per_second: 80, delivered_per_second: 73.4,
+const circuits: ExportShortfall = { belt_id: 2, item: { name: "electronic-circuit", quality: "normal" }, item_label: "electronic circuit", expected_per_second: 80, delivered_per_second: 73.4,
     inserter_ids: [16, 17] };
 
 describe("an export belt that gets less than it is taken off at", () => {
@@ -405,8 +405,8 @@ describe("results that are not all taken out of the container a machine places t
     const taken = (overrides: Partial<WhyNotStableClock> = {}) => clock({ label: "Exhaust: 12 hands brought in each output cycle", verdict: "unstable",
         meets_target_rate: false, assessment: { holds: false, items_per_second: 2, disturbance_trial: null },
         results_taken: [{ machine_id: "machine:1", machine_name: "recycler that makes scrap recycling", waiting_ticks: 240, takers: [
-            { items: ["iron-gear-wheel"], inserter_ids: ["inserter:1"], expected_items: 2150.4, taken_items: 2144, short: false },
-            { items: ["processing-unit", "holmium-ore"], item_labels: ["processing unit", "holmium ore"], inserter_ids: ["inserter:10"], expected_items: 107.5,
+            { items: [{ name: "iron-gear-wheel", quality: "normal" }], inserter_ids: ["inserter:1"], expected_items: 2150.4, taken_items: 2144, short: false },
+            { items: [{ name: "processing-unit", quality: "normal" }, { name: "holmium-ore", quality: "normal" }], item_labels: ["processing unit", "holmium ore"], inserter_ids: ["inserter:10"], expected_items: 107.5,
                 taken_items: 52, short: true },
         ] }], ...overrides });
 

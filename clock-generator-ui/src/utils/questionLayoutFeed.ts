@@ -1,5 +1,6 @@
 import * as O from 'fp-ts/Option';
-import type { ImportQuestion } from 'clock-generator/browser';
+import { isItemRef } from "clock-generator/light";
+import type { ImportInputs, ImportQuestion } from 'clock-generator/browser';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
 import type { PastedBlueprint, PastedWhole } from '../worker/types';
 import { createDefaultConfig } from './configForm/formData';
@@ -90,7 +91,7 @@ const tilesOf = (x: number, y: number): [number, number][] => {
  * question is asked now or has an answer; the answer is its item then, else the item the import gives it. A lane that
  * has an item and no such question is fixed (the import filled it), and a lane with neither has no item and no control.
  */
-export function questionLanes(pasted: FeedSource & Pick<PastedBlueprint, 'questions'>, shown: ReadonlyMap<string, FeedQuestion>, answers: Readonly<Record<string, string>>): QuestionLanes {
+export function questionLanes(pasted: FeedSource & Pick<PastedBlueprint, 'questions'>, shown: ReadonlyMap<string, FeedQuestion>, answers: ImportInputs["answers"]): QuestionLanes {
     const { lines, held_back } = pasted.layout;
     const asked = new Set(pasted.questions.map(question => question.key));
     const rowOf = (line: (typeof lines)[number]) => line.belt === null ? held_back.belts.find(belt => belt.id === line.place) : pasted.belts.find(belt => belt.id === line.belt);
@@ -107,15 +108,16 @@ export function questionLanes(pasted: FeedSource & Pick<PastedBlueprint, 'questi
             const answer = answers[key];
             const edited = question !== undefined && (asked.has(key) || answer !== undefined);
             const at = line.lane_lines?.indexOf(lane) ?? -1;
-            const given = at < 0 ? '' : (row?.lanes[at]?.ingredient ?? '');
-            const item = edited && answer !== undefined ? answer : given;
+            const given = at < 0 ? null : row?.lanes[at]?.ingredient ?? null;
+            const item = edited && (answer === null || isItemRef(answer)) ? answer : given;
             // a lane is given a rate where its rate question was shown and is asked now or has an answer
             const rateKey = `lane-export:${line.first}:${lane}`;
             rateKeys.set(`${line.place}:${lane}`, { first: line.first, key: rateKey });
             const rated = shown.has(rateKey) && (asked.has(rateKey) || answers[rateKey] !== undefined);
-            const typed = Number(answers[rateKey]);
+            const rateAnswer = answers[rateKey];
+            const typed = typeof rateAnswer === "string" ? Number(rateAnswer) : NaN;
             const rate = rated ? (Number.isFinite(typed) && typed > 0 ? typed : null) : undefined;
-            return { id: lane, side: lane === 1 ? 'left' : 'right', item: item === '' ? null : item, candidates: edited ? question.candidates : null, ...(rate !== undefined && { rate }) };
+            return { id: lane, side: lane === 1 ? 'left' : 'right', item, candidates: edited ? question.candidates.filter(isItemRef) : null, ...(rate !== undefined && { rate }) };
         });
         const directions = new Map(line.pieces.flatMap(piece => tilesOf(piece.x, piece.y).map(([x, y]) => [tileKey(x, y), piece.direction] as const)));
         belts.set(line.place, { lanes, directions });

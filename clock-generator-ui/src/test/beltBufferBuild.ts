@@ -8,7 +8,7 @@ import { belt, bufferChest, build, infinityChest, inserter, machine } from './fi
  */
 export const beltBufferForm = (fields: Partial<ConfigFormData> = {}): ConfigFormData => build({
     machines: [machine(1)],
-    belts: [belt(1, { lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] as ConfigFormData['belts'][number]['lanes'] })],
+    belts: [belt(1, { lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] as ConfigFormData['belts'][number]['lanes'] })],
     inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 1 } }), inserter(2, { source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 } })],
     chests: [infinityChest(1, { remove_unfiltered_items: false })],
     ...fields,
@@ -16,11 +16,11 @@ export const beltBufferForm = (fields: Partial<ConfigFormData> = {}): ConfigForm
 
 /** The same build with a belt of iron plate and copper plate: two items reach chest 1 */
 export const mixedBeltForm = () => beltBufferForm({
-    belts: [belt(1, { lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: 'copper-plate', stack_size: 4 }] as ConfigFormData['belts'][number]['lanes'] })],
+    belts: [belt(1, { lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4 }] as ConfigFormData['belts'][number]['lanes'] })],
 });
 
 /** The same build with chest 1 a buffer chest of iron plate */
-export const plainBufferForm = () => beltBufferForm({ chests: [bufferChest(1, { item_filter: 'iron-plate' })] });
+export const plainBufferForm = () => beltBufferForm({ chests: [bufferChest(1, { item_filter: { name: "iron-plate", quality: "normal" } })] });
 
 /** The belt-fed build as a config */
 export const beltBufferConfig = (): Config => ({

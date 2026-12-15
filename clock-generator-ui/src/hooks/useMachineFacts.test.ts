@@ -9,7 +9,7 @@ vi.mock('../worker/engineClient', () => ({ askEngine }));
 
 const params = { recipe: 'iron-plate', crafting_speed: 1, productivity: 0 };
 const facts: SerializableMachineFacts = {
-    ...params, type: 'furnace', output_item: 'iron-plate', output_per_craft: 1,
+    ...params, type: 'furnace', output_item: { name: "iron-plate", quality: "normal" }, output_per_craft: 1,
     output_rate_per_second: 2, output_block_size: 1, overload_multiplier: 1,
     ticks_per_craft: 30, ticks_per_bonus_craft: 0, insertion_duration_ticks: 1, inputs: [],
 };
@@ -26,7 +26,7 @@ function deferred() {
 }
 
 const renderFacts = () => renderHook(() => hooks.useMachineFacts(params));
-const renderMax = () => renderHook(() => hooks.useMachinesMax('iron-plate', [{ ...params, id: 1 }, { ...params, id: 2 }])).result.current;
+const renderMax = () => renderHook(() => hooks.useMachinesMax({ name: "iron-plate", quality: "normal" }, [{ ...params, id: 1 }, { ...params, id: 2 }])).result.current;
 const settle = () => act(() => new Promise(resolve => setTimeout(resolve)));
 
 beforeEach(async () => {
@@ -45,7 +45,7 @@ describe('shared machine facts cache', () => {
         const normalResult = renderFacts();
         const uncommonResult = renderHook(() => hooks.useMachineFacts(qualified));
         const legacyResult = renderHook(() => hooks.useMachineFacts(legacy));
-        const capacity = renderHook(() => hooks.useMachinesMax('iron-plate/uncommon', [{ ...qualified, id: 1 }, { ...legacy, id: 2 }]));
+        const capacity = renderHook(() => hooks.useMachinesMax({ name: "iron-plate", quality: "uncommon" }, [{ ...qualified, id: 1 }, { ...legacy, id: 2 }]));
         await settle();
 
         expect(askEngine.mock.calls).toEqual([params, qualified, legacy].map(params => [{ kind: 'machine-facts', params }]));
@@ -111,7 +111,7 @@ describe('shared machine facts cache', () => {
         askEngine.mockReturnValue(pending.promise);
         renderFacts();
         const max = renderHook(() => {
-            const value = hooks.useMachinesMax('iron-plate', [{ ...params, id: 1 }]);
+            const value = hooks.useMachinesMax({ name: "iron-plate", quality: "normal" }, [{ ...params, id: 1 }]);
             // layout effects run before the consumer's own effect
             useLayoutEffect(() => pending.resolve(answer), []);
             return value;

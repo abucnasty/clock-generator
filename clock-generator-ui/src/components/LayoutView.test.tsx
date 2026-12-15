@@ -308,7 +308,7 @@ describe('the pictures of a drill and a chest', () => {
             machines: [machine(1, { position: { x: 10.5, y: 10.5 }, prototype: 'assembling-machine-3' })],
             chests: [bufferChest(1, { position: { x: 20.5, y: 10.5 } }), containerChest(2, 'car', { position: { x: 30, y: 10 } })],
             inserters: [],
-            drills: { configs: [drill(1, { position: { x: 4.5, y: 10.5 }, mined_item_name: 'iron-ore', type: 'electric-mining-drill' })] },
+            drills: { configs: [drill(1, { position: { x: 4.5, y: 10.5 }, mined_item_name: { name: "iron-ore", quality: "normal" }, type: 'electric-mining-drill' })] },
         });
         const { container } = draw(form);
         const sources = (name: string) => [...within(container).getByRole('button', { name }).querySelectorAll('image')].map(it => it.getAttribute('href'));
@@ -533,7 +533,7 @@ describe("Layout lane editing", () => {
     });
 
     const lanesOf = (directions: ReadonlyMap<string, number>, candidates: readonly string[] | null = ['iron-plate', 'copper-plate']): LaneEditorBelt => ({
-        lanes: [{ id: 1, side: 'left', item: null, candidates }, { id: 2, side: 'right', item: 'iron-plate', candidates: null }],
+        lanes: [{ id: 1, side: 'left', item: null, candidates }, { id: 2, side: 'right', item: { name: "iron-plate", quality: "normal" }, candidates: null }],
         directions,
     });
     const editor = (belts: ReadonlyMap<number, LaneEditorBelt>, onEdit: LaneEditor['onEdit'] = () => {}, markedLane: number | null = null): LaneEditor =>
@@ -622,7 +622,7 @@ for (const direction of [0, 4, 8, 12]) {
         it('calls back with the belt id, the lane and the rate typed, when the field is left', async () => {
             const onRate = vi.fn();
             const rated: LaneEditorBelt = { directions: new Map([[tileKey(0.5, 0.5), 4]]), lanes: [
-                { id: 1, side: 'left', item: 'iron-plate', candidates: null, rate: 40 }, { id: 2, side: 'right', item: 'iron-plate', candidates: null },
+                { id: 1, side: 'left', item: { name: "iron-plate", quality: "normal" }, candidates: null, rate: 40 }, { id: 2, side: 'right', item: { name: "iron-plate", quality: "normal" }, candidates: null },
             ] };
             const { container, user } = draw({ ...editor(new Map([[1, rated]])), onRate }, { selection: { kind: 'belt', id: 1 } });
             const field = within(container).getByRole('spinbutton', { name: 'Items a second for lane 1' }) as HTMLInputElement;

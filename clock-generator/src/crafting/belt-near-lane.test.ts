@@ -24,7 +24,7 @@ describe("an inserter that picks up from a belt with two items", () => {
     const build = async (belt_2_lanes: [string, string], near_lane?: 1 | 2): Promise<Config> => {
         const config: Config = structuredClone(await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_120));
         config.belts[1].lanes = belt_2_lanes.map(ingredient => ({ ingredient, stack_size: 4, lane_end: { kind: "infinite" } })) as typeof config.belts[1]["lanes"];
-        config.inserters[1].filters = ["processing-unit", "low-density-structure"];
+        config.inserters[1].filters = [{ name: "processing-unit", quality: "normal" }, { name: "low-density-structure", quality: "normal" }];
         config.inserters[1].source = { type: "belt", id: 2, ...(near_lane === undefined ? {} : { near_lane }) };
         return config;
     };

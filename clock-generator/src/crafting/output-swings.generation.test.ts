@@ -146,8 +146,8 @@ describe("generateClockForConfig", () => {
             }
         }
         const output_lanes = config.belts[0]!.lanes;
-        output_lanes[0]!.ingredient = "processing-unit";
-        output_lanes[1]!.ingredient = "flying-robot-frame";
+        output_lanes[0]!.ingredient = { name: "processing-unit", quality: "normal" };
+        output_lanes[1]!.ingredient = { name: "flying-robot-frame", quality: "normal" };
 
         // the clock alternatives of the config, generated once for the describes below, which only read them: with
         // the searches, which batched swings being stable would leave out

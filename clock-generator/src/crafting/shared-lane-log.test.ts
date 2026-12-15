@@ -38,7 +38,7 @@ describe("the lane load of a clock, from the run of one copy alone", () => {
 
     it("averages the items one copy took over the whole window cycles of the span, against what the supply brings in one", () => {
         // a window cycle of 60 ticks; one copy takes 8 items in each of window cycles 2 and 3 (ticks 120 to 239); 3 copies; 30 a second bring 30 a window cycle
-        const load = clockLaneLoadOf({ belt_id: 1, item: "advanced-circuit", lanes: [1], copies: 3, supply_per_second: fraction(30),
+        const load = clockLaneLoadOf({ belt_id: 1, item: { name: "advanced-circuit", quality: "normal" }, lanes: [1], copies: 3, supply_per_second: fraction(30),
             taker_pickups: [pickups([100, 125, 130, 185, 190, 245])], window_cycle_ticks: 60, first_cycle: 2, end_cycle: 4 })!;
         expect([load.items_per_window_cycle, load.supply_per_window_cycle, load.window_cycles]).toEqual([8, 30, 2]);
         expect(load.load).toBeCloseTo(0.8, 9);
@@ -46,20 +46,20 @@ describe("the lane load of a clock, from the run of one copy alone", () => {
     });
 
     it("says exactly 1 where the copies take all the supply brings", () => {
-        const load = clockLaneLoadOf({ belt_id: 1, item: "advanced-circuit", lanes: [1], copies: 3, supply_per_second: fraction(24),
+        const load = clockLaneLoadOf({ belt_id: 1, item: { name: "advanced-circuit", quality: "normal" }, lanes: [1], copies: 3, supply_per_second: fraction(24),
             taker_pickups: [pickups([125, 130, 185, 190])], window_cycle_ticks: 60, first_cycle: 2, end_cycle: 4 })!;
         expect([load.load, load.against_one]).toEqual([1, "exactly"]);
     });
 
     it("gives nothing for an empty span", () => {
-        expect(clockLaneLoadOf({ belt_id: 1, item: "advanced-circuit", lanes: [1], copies: 3, supply_per_second: fraction(24),
+        expect(clockLaneLoadOf({ belt_id: 1, item: { name: "advanced-circuit", quality: "normal" }, lanes: [1], copies: 3, supply_per_second: fraction(24),
             taker_pickups: [], window_cycle_ticks: 60, first_cycle: 2, end_cycle: 2 })).toBeNull();
     });
 });
 
 describe("the fill of a lane after each opening of its takers' windows", () => {
     it("gives, for each window, the longest fill and the openings not filled before the next window opens", () => {
-        const fill = laneFillOf(1, "advanced-circuit", [1], [
+        const fill = laneFillOf(1, { name: "advanced-circuit", quality: "normal" }, [1], [
             { window: 0, opens: 10, gap_ticks: 40, fill_ticks: 30, in_time: true },
             { window: 1, opens: 50, gap_ticks: 20, fill_ticks: 25.5, in_time: false },
             { window: 0, opens: 10, gap_ticks: 40, fill_ticks: 40, in_time: true },
@@ -78,7 +78,7 @@ describe("the stacks the copies claim on a lane they share", () => {
         step_tiles: step, step_stated: true,
         takers: Array.from({ length: copies }, (_, copy) => ({ copy, inserter_id: "inserter:1", edge_tiles: 2 + copy * step, length_tiles: 1 })) });
     // a belt that moves an eighth of a tile a tick: a stack (a quarter of a tile) passes a point in 2 ticks
-    const claimed = (copies: number, step: number, phases: number[], window_cycle_ticks = 100) => claimedStacksOf({ row: row(copies, step), item: "advanced-circuit",
+    const claimed = (copies: number, step: number, phases: number[], window_cycle_ticks = 100) => claimedStacksOf({ row: row(copies, step), item: { name: "advanced-circuit", quality: "normal" },
         spacing: "copy_offset", tiles_per_tick: 0.125, window_cycle_ticks, phases: new Map([["inserter:1", phases]]), takers_without_windows: [] });
 
     it("finds no claim where the travel to the next copy moves the pickups away from each other on the window cycle", () => {

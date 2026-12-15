@@ -471,13 +471,13 @@ it('reopens a mixed-quality build with its qualified row and legacy recipe label
 
 it('answers output-transfer queries from the engine for both recycler products and their actual separate routes', async () => {
     const config: Config = {
-        setpoint: { item: 'supercapacitor', items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "supercapacitor", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [
             { id: 1, recipe: 'processing-unit-recycling', crafting_speed: 1, productivity: 0, prototype: 'recycler', result_target: { type: 'machine', id: 2 } },
             { id: 2, recipe: 'supercapacitor', crafting_speed: 1, productivity: 0, prototype: 'electromagnetic-plant' },
         ],
-        inserters: [{ id: 7, source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 3 }, filters: ['advanced-circuit'], stack_size: 1 }],
-        belts: [{ id: 3, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: 'iron-plate', stack_size: 4 }] }],
+        inserters: [{ id: 7, source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 3 }, filters: [{ name: "advanced-circuit", quality: "normal" }], stack_size: 1 }],
+        belts: [{ id: 3, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }] }],
         chests: [],
     } as Config;
     const answer = await send({ type: 'query', requestId: 701, query: { kind: 'output-transfers', config } });
@@ -510,15 +510,15 @@ describe('repeated units: Check clocks them as given and offers the recomputed c
      * plates a second from the plate lane they share, of the 7.5 it gets
      */
     const source: Config = {
-        setpoint: { item: 'iron-gear-wheel', items_per_second: 3.5, copies: 0.5 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 3.5, copies: 0.5 },
         machines: Array.from({ length: 8 }, (_, i) => ({ id: i + 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 })),
         inserters: Array.from({ length: 8 }, (_, i) => [
             { id: 2 * i + 1, source: { type: 'belt' as const, id: 1 }, sink: { type: 'machine' as const, id: i + 1 }, stack_size: 1, filters: ['iron-plate'] },
             { id: 2 * i + 2, source: { type: 'machine' as const, id: i + 1 }, sink: { type: 'belt' as const, id: 2 }, stack_size: 1, filters: ['iron-gear-wheel'] },
         ]).flat(),
         belts: [
-            { id: 1, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1, lane_end: { kind: 'infinite' } }, { ingredient: '', stack_size: 1 }] },
-            { id: 2, type: 'transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 1 }, { ingredient: 'iron-gear-wheel', stack_size: 1 }] },
+            { id: 1, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size: 1 }] },
+            { id: 2, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }] },
         ], chests: [],
     } as Config;
     const excessive: Config = { ...source, setpoint: { ...source.setpoint, items_per_second: 100 } };
@@ -615,8 +615,8 @@ describe('repeated units: Check clocks them as given and offers the recomputed c
                 reason: { code: 'near-lane-differs', units: [{ number: 3, machines: [3] }] } },
         });
         const fed = structuredClone(source);
-        fed.belts.push({ id: 3, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1 }, { ingredient: 'iron-plate', stack_size: 1 }] });
-        fed.chests = [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: 'iron-plate', request_count: 100 }] }];
+        fed.belts.push({ id: 3, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }] });
+        fed.chests = [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] }];
         fed.inserters.push({ id: 17, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 3 } });
         expect(await send({ type: 'query', requestId: 64, query: { kind: 'repeated-unit-conversion', config: fed } })).toMatchObject({
             type: 'answer', answer: { kind: 'unavailable', stage: 'proof', reason: { code: 'unassigned-entities', belts: [3] } },
@@ -638,13 +638,13 @@ describe('repeated units: Check clocks them as given and offers the recomputed c
 
 it('replays detailed activity through the real worker query without changing the saved config', async () => {
     const config = {
-        setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }],
         inserters: [
             { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 1 },
             { source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 1 },
-        ], belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1, lane_end: { kind: 'infinite' } }, { ingredient: '', stack_size: 1 }] }],
-        chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: 'iron-gear-wheel', request_count: 1 }] }],
+        ], belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size: 1 }] }],
+        chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: { name: "iron-gear-wheel", quality: "normal" }, request_count: 1 }] }],
     } as Config;
     const before = JSON.stringify(config);
     expect(await send({ type: 'query', requestId: 40, query: { kind: 'timeline-recording', request: { config, mode: 'plan', window_cycle_ticks: 240, terminal_swing_count: 1, windows: {} } } }))
@@ -1195,7 +1195,7 @@ describe('the shared hand of a recycler that places its results in a cargo wagon
     it('keeps the plain planner refusal when the inserter takes without waiting for a full hand', async () => {
         const build: Config = {
             ...config,
-            setpoint: { ...config.setpoint, item: 'processing-unit', counts: 'destroyed' },
+            setpoint: { ...config.setpoint, item: { name: "processing-unit", quality: "normal" }, counts: 'destroyed' },
             inserters: config.inserters.map(inserter => inserter.id === 7 ? { ...inserter, prototype: 'bulk-inserter' } : inserter),
         };
         const checked = await send({ type: 'validate', requestId: 67, config: build }) as ValidationFailedResponse;
@@ -1223,18 +1223,18 @@ describe('the shared hand of a recycler that places its results in a cargo wagon
 describe('live advice on a gear assembler, which does not block', () => {
     /** A gear assembler fed by a legendary stack inserter with its full hand, from a belt of the given stack size */
     const gears = ({ stack_size = 4, ...target }: { stack_size?: number } & Partial<Config['setpoint']> = {}) => ({
-        setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1, ...target },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1, ...target },
         machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }],
         inserters: [
             { id: 1, source: { type: 'belt', id: 1, pickup_length: 1 }, sink: { type: 'machine', id: 1 } },
             { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } },
         ],
-        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size, lane_end: { kind: 'infinite' } }, { ingredient: '', stack_size }] }],
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size }] }],
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
     } as Config);
     it('keeps a qualified pickup in check evidence and names it in the generated clock', async () => {
         const config = ConfigSchema.parse({
-            ...gears({ stack_size: 2, item: 'iron-gear-wheel/uncommon' }),
+            ...gears({ stack_size: 2, item: { name: "iron-gear-wheel", quality: "uncommon" } }),
             machines: [{ id: 1, recipe: 'iron-gear-wheel', recipe_quality: 'uncommon', use_recipe_quality: true, crafting_speed: 1, productivity: 0 }],
             belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate/uncommon', stack_size: 2, lane_end: { kind: 'infinite' } }, { ingredient: '', stack_size: 2 }] }],
         });
@@ -1279,7 +1279,7 @@ describe('live advice on a gear assembler, which does not block', () => {
         // the live answer carries the engine's data, which the site words; it blocks nothing
         const fed = gears();
         const marked = { ...fed, inserters: [fed.inserters[0], { ...fed.inserters[1], sink: { type: 'belt', id: 2, drop_capture: { status: 'side-loaded', tiles: 3 } } }],
-            belts: [...fed.belts, { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 4 }, { ingredient: 'iron-gear-wheel', stack_size: 4 }] }] } as Config;
+            belts: [...fed.belts, { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }] }] } as Config;
         const live = await coverageOf(marked);
         expect(live.sideLoadedDrops).toEqual([{ inserter_id: 2, tiles: 3 }]);
         expect(listed(live, marked.machines).map(({ text, blocksGeneration }) => ({ text, blocksGeneration })))
@@ -1292,7 +1292,7 @@ describe('live advice on a gear assembler, which does not block', () => {
     ])('reports the %s fallback in Build check for a saved config', async (_case, reason, issueKind, severity, reasonKind) => {
         const fed = gears();
         const marked = { ...fed, inserters: [fed.inserters[0], { ...fed.inserters[1], sink: { type: 'belt', id: 2, drop_capture: { status: 'side-loaded', tiles: 3 } } }],
-            belts: [...fed.belts, { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 4 }, { ingredient: 'iron-gear-wheel', stack_size: 4 }] }],
+            belts: [...fed.belts, { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }] }],
             output_lines: { fallbacks: [{ inserter: 2, copy: 1, entity: null, rule: 'drop-no-rule', reason }] } } as Config;
         const live = await coverageOf(marked);
         expect(live.sideLoadedDrops).toEqual([]);
@@ -1396,7 +1396,7 @@ describe('a build that states no lane end', () => {
 describe("a clock's replay", () => {
     // one input lane states an infinite end, another input lane and the output lane state nothing
     const mixed = {
-        setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }, { id: 2, recipe: 'copper-cable', crafting_speed: 1, productivity: 0 }],
         inserters: [
             { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } },
@@ -1404,9 +1404,9 @@ describe("a clock's replay", () => {
             { source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 3 } },
         ],
         belts: [
-            { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4, lane_end: { kind: 'infinite' } }, { ingredient: '', stack_size: 4 }] },
-            { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: 'copper-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] },
-            { id: 3, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 4 }, { ingredient: 'iron-gear-wheel', stack_size: 4 }] },
+            { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size: 4 }] },
+            { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] },
+            { id: 3, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }] },
         ],
     } as Config;
     const clock = { simulationDurationTicks: 100, terminalSwingCount: 2, clockWindows: {}, fuelView: null } as unknown as ClockAlternativeView;
@@ -1655,7 +1655,7 @@ describe('a setpoint named by a recipe, as the picker stores it', () => {
     });
 
     it('Check refuses a recipe with no item result, with the code of it', async () => {
-        const config = { ...jellynut('jelly'), setpoint: { item: 'sulfuric-acid', items_per_second: 1, copies: 1 } } as Config;
+        const config = { ...jellynut('jelly'), setpoint: { item: { name: "sulfuric-acid", quality: "normal" }, items_per_second: 1, copies: 1 } } as Config;
         const response = await send({ type: 'validate', requestId: 43, config }) as ValidationFailedResponse;
         expect(response.diagnostics).toEqual([{ kind: 'field', path: ['setpoint', 'item'], message: 'no-countable-output: recipe=sulfuric-acid',
             reason: { code: 'no-countable-output', recipe: 'sulfuric-acid' } }]);
@@ -1692,14 +1692,14 @@ it('keeps a pair on saved and file reads, then refuses both strict actions until
 
 it('checks and plans the exact entered rate after a structured-clone handoff', async () => {
     const config = structuredClone({
-        setpoint: { item: 'iron-gear-wheel', items_per_second: { denominator: 7, numerator: 16 }, copies: 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: { denominator: 7, numerator: 16 }, copies: 1 },
         machines: [{ id: 1, recipe: 'iron-gear-wheel', prototype: 'assembling-machine-3', productivity: 0, crafting_speed: 4 }],
         inserters: [
             { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 2 },
             { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 }, stack_size: 1 },
         ], belts: [],
-        chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: 'iron-plate', request_count: 100 }] },
-            { id: 2, type: 'buffer-chest', prototype: 'steel-chest', item_filter: 'iron-gear-wheel', storage_size: 4800 }],
+        chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] },
+            { id: 2, type: 'buffer-chest', prototype: 'steel-chest', item_filter: { name: "iron-gear-wheel", quality: "normal" }, storage_size: 4800 }],
         overrides: { terminal_swing_count: 1, lcm: 1 },
     } satisfies Config);
     expect(await send({ type: 'validate', requestId: 323, config })).toMatchObject({ type: 'validated' });
@@ -1820,7 +1820,7 @@ describe('a pasted blueprint', () => {
 
         const mixed = pack({ blueprint: { item: 'blueprint', entities: [...unit(0, 1), ...unit(10, 14, 'copper-cable', 'copper-plate')], version: 562949954076673 } });
         const unpicked = await ask({ kind: 'pasted-blueprint', text: mixed, inputs: { research, answers: {} } });
-        const copper = await ask({ kind: 'pasted-blueprint', text: mixed, inputs: { research, answers: {}, product: 'copper-cable' } });
+        const copper = await ask({ kind: 'pasted-blueprint', text: mixed, inputs: { research, answers: {}, product: { name: "copper-cable", quality: "normal" } } });
         expect(unpicked).toMatchObject({ products: [{ item: 'copper-cable', units: [23] }, { item: 'iron-gear-wheel', units: [10] }],
             selection: null, suggested_target: Option.none });
         expect(copper).toMatchObject({ selection: { product: 'copper-cable', units: [23] }, output_lines_item: 'copper-cable',

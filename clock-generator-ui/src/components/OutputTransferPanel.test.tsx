@@ -11,11 +11,11 @@ import { ResultTargetField } from './ResultTargetField';
 type Result = OutputTransferSummary['results'][number];
 /** A recycler of 3 electronic circuits and an expected 1.5 advanced circuits a craft */
 const facts: SerializableMachineFacts = {
-    recipe: 'processing-unit-recycling', crafting_speed: 1, productivity: 0, type: 'recycler', output_item: 'electronic-circuit',
+    recipe: 'processing-unit-recycling', crafting_speed: 1, productivity: 0, type: 'recycler', output_item: { name: "electronic-circuit", quality: "normal" },
     output_per_craft: 3, output_rate_per_second: 0.5, output_block_size: 10, overload_multiplier: 1,
     ticks_per_craft: 60, ticks_per_bonus_craft: 60, insertion_duration_ticks: 1, inputs: [], outputs: [
-        { item_name: 'electronic-circuit', amount_per_craft: 3, rate_per_second: 0.5, rate_ratio: { numerator: 1, denominator: 2 }, output_block_size: 10, stochastic: false },
-        { item_name: 'advanced-circuit', amount_per_craft: 1.5, rate_per_second: 0.25, rate_ratio: { numerator: 1, denominator: 4 }, output_block_size: 10, stochastic: true },
+        { item_name: { name: "electronic-circuit", quality: "normal" }, amount_per_craft: 3, rate_per_second: 0.5, rate_ratio: { numerator: 1, denominator: 2 }, output_block_size: 10, stochastic: false },
+        { item_name: { name: "advanced-circuit", quality: "normal" }, amount_per_craft: 1.5, rate_per_second: 0.25, rate_ratio: { numerator: 1, denominator: 4 }, output_block_size: 10, stochastic: true },
     ],
 };
 /** What the engine says came of machine 7's results at the target it places them into */
@@ -27,7 +27,7 @@ const MACHINE_8 = { type: 'machine', id: 8 } as const, CHEST_3 = { type: 'chest'
 /** Advanced circuits the target takes none of, with nothing else to take them away */
 const REJECTED = result('advanced-circuit', 'rejected', 'missing');
 /** Chest 3, which takes its iron plates and keeps everything else out */
-const keeping = infinityChest(3, { item_filter: [{ item_name: 'iron-plate', request_count: 200 }], remove_unfiltered_items: false });
+const keeping = infinityChest(3, { item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 200 }], remove_unfiltered_items: false });
 
 type Props = Partial<ComponentProps<typeof OutputTransferPanel>>;
 const panel = (props: Props = {}) => <OutputTransferPanel summary={null} chests={[]} facts={facts} {...props} />;

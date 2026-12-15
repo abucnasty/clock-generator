@@ -27,8 +27,8 @@ describe("loop windows", () => {
         it("leaves every inserter out of the loop into a machine alone when any of them can carry its fuel", () => {
             const eggs = inserter(1, "machine:3", "machine:5", ["pentapod-egg"]);
             const nutrients = inserter(2, "machine:3", "machine:5", ["nutrients", "pentapod-egg"]);
-            expect(anyFeederCarriesFuel([eggs], "nutrients")).toBe(false);
-            expect(anyFeederCarriesFuel([eggs, nutrients], "nutrients")).toBe(true);
+            expect(anyFeederCarriesFuel([eggs], { name: "nutrients", quality: "normal" })).toBe(false);
+            expect(anyFeederCarriesFuel([eggs, nutrients], { name: "nutrients", quality: "normal" })).toBe(true);
             expect(anyFeederCarriesFuel([nutrients], undefined)).toBe(false);
         });
 

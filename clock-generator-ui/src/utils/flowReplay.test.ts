@@ -4,18 +4,18 @@ import { adjacentTransfer, flowEventSummary, flowReplayCycles, flowReplayEvents,
 import { validInspection } from './timelineInspection';
 import { outputCycles, outputCycleAt, outputCycleIndex, outputCycleRange } from './outputCycles';
 
-const recording = { entities: [{ id: 'inserter:1', type: 'inserter', source: 'belt:1', sink: 'machine:1', items: ['iron-plate'], signals: [
+const recording = { entities: [{ id: 'inserter:1', type: 'inserter', source: 'belt:1', sink: 'machine:1', items: [{ name: "iron-plate", quality: "normal" }], signals: [
     { id: 'hand', ticks: [0, 3, 5, 8], values: [0, 16, 10, 0], group: 'hand', unit: 'items' },
     { id: 'hand-item', ticks: [0, 3, 8], values: ['', 'iron-plate', ''], group: 'hand', unit: 'state' },
     { id: 'enabled', ticks: [0, 7], values: [1, 0], group: 'state', unit: 'enabled' },
 ] }, { id: 'machine:1', type: 'machine', signals: [
-    { id: 'input:iron-plate', label: 'Ingredient', item: 'iron-plate', ticks: [0, 5, 8], values: [2, 8, 18], group: 'inventory', unit: 'items' },
+    { id: 'input:iron-plate', label: 'Ingredient', item: { name: "iron-plate", quality: "normal" }, ticks: [0, 5, 8], values: [2, 8, 18], group: 'inventory', unit: 'items' },
     { id: 'burning', label: 'Burning fuel remaining', ticks: [0, 5], values: [3.2, 2.8], group: 'fuel', unit: 'MJ' },
 ] }], events: [
-    { tick: 8, kind: 'drop', entity_id: 'inserter:1', amount: 10, item: 'iron-plate' },
-    { tick: 5, kind: 'drop', entity_id: 'inserter:1', amount: 6, item: 'iron-plate' },
-    { tick: 3, kind: 'pickup', entity_id: 'inserter:1', amount: 16, item: 'iron-plate' },
-    { tick: 5, kind: 'produce', entity_id: 'machine:1', amount: 2, item: 'gear' },
+    { tick: 8, kind: 'drop', entity_id: 'inserter:1', amount: 10, item: { name: "iron-plate", quality: "normal" } },
+    { tick: 5, kind: 'drop', entity_id: 'inserter:1', amount: 6, item: { name: "iron-plate", quality: "normal" } },
+    { tick: 3, kind: 'pickup', entity_id: 'inserter:1', amount: 16, item: { name: "iron-plate", quality: "normal" } },
+    { tick: 5, kind: 'produce', entity_id: 'machine:1', amount: 2, item: { name: "gear", quality: "normal" } },
     { tick: 5, kind: 'craft-complete', entity_id: 'machine:1', amount: 1 },
 ] } as TimelineRecording;
 const index = flowReplayIndex(recording);
@@ -118,9 +118,9 @@ describe('exact-tick quantities', () => {
     });
     it('keeps each item separate when several transfers share an edge and tick', () => {
         const events = [
-            { tick: 5, kind: 'drop', entity_id: 'inserter:1', item: 'iron-plate', amount: 6 },
-            { tick: 5, kind: 'drop', entity_id: 'inserter:1', item: 'copper-plate', amount: 3 },
-            { tick: 5, kind: 'drop', entity_id: 'inserter:1', item: 'iron-plate', amount: 2 },
+            { tick: 5, kind: 'drop', entity_id: 'inserter:1', item: { name: "iron-plate", quality: "normal" }, amount: 6 },
+            { tick: 5, kind: 'drop', entity_id: 'inserter:1', item: { name: "copper-plate", quality: "normal" }, amount: 3 },
+            { tick: 5, kind: 'drop', entity_id: 'inserter:1', item: { name: "iron-plate", quality: "normal" }, amount: 2 },
         ] as TimelineRecording['events'];
         expect(flowTransferAmounts(events)).toEqual([
             { item: 'iron-plate', amount: 8 }, { item: 'copper-plate', amount: 3 },

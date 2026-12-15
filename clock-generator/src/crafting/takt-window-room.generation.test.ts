@@ -585,7 +585,7 @@ describe("the window room step where a window cycle's exports cannot be measured
 
     it("refuses the export amounts of the first window cycle of a build with an inserter always enabled", () => {
         const plan = { run: { duration: { ticks: 60 }, always_enabled_by_config: new Set(["inserter:9"]), entity_registry: { getAll: () => [] } } } as unknown as UnclockedRun;
-        const exported = [{ belt_id: "belt:1", belt_number: 1, item: "iron-plate", items_per_second: 1, filler_ids: ["inserter:1"], filler_numbers: [1], hand: 1 }] as ExportedItem[];
+        const exported = [{ belt_id: "belt:1", belt_number: 1, item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, filler_ids: ["inserter:1"], filler_numbers: [1], hand: 1 }] as ExportedItem[];
         const through = { final_history: { entries: () => new Map().entries() } } as unknown as BuildRun;
         expect(cycleExportShortfalls(plan, exported, 0, through, () => true)).toEqual({ shortfalls: [],
             refused: "the build exports and has an inserter always enabled, whose windows the core takes from the plan" });

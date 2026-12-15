@@ -1,4 +1,5 @@
 import { Box, Typography } from '@mui/material';
+import type { ItemRef } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
 import { usesAutomaticFilters } from '../utils/inserterFilters';
 import { FilterItemPicker } from './FilterItemPicker';
@@ -11,15 +12,15 @@ interface FilterSlotSelectorProps {
     label?: string;
     /** Use smaller slots in compact rows. */
     compact?: boolean;
-    priority?: { label: string; ids: string[] };
+    priority?: { label: string; ids: ItemRef[] };
     /** Explicit filters set by the user */
-    filters?: string[];
+    filters?: ItemRef[];
     /** Inferred/auto-populated filters from source/sink analysis */
-    inferredFilters?: string[];
+    inferredFilters?: ItemRef[];
     /** Available item names for selection */
     itemNames: string[];
     /** Callback when a filter is updated */
-    onFilterChange: (slotIndex: number, item: string) => void;
+    onFilterChange: (slotIndex: number, item: ItemRef) => void;
     /** Callback when a filter is removed */
     onRemoveFilter: (slotIndex: number) => void;
     /** The most filters an inserter takes */

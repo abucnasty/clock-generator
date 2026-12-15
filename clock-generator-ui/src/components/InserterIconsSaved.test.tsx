@@ -22,10 +22,10 @@ const fastRare = assetOf('fast-inserter', 'rare');
 // The second row has no ID in the saved build, so it is inserter 2.
 const route = { source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 } } as const;
 const config: Config = {
-    setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+    setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
     machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }],
     belts: [],
-    chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: 'iron-plate', request_count: 100 }] }],
+    chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] }],
     inserters: [{ ...route, id: 9, quality: 'epic' }, { ...route, prototype: 'fast-inserter', quality: 'rare' }],
 };
 
@@ -37,10 +37,10 @@ const recording: TimelineRecording = {
 const fuel: FuelViewData = {
     plan: {
         window_cycle_ticks: 120, merged_clock_ticks: 600,
-        machines: [{ machine_id: 'machine:1', machine_number: 1, recipe: 'iron-gear-wheel', output_item: 'iron-gear-wheel',
-            fuel_item: 'nutrients', burn_rate_per_second: 1, crafting_share: 0.4, effective_burn_rate_per_second: 0.4,
+        machines: [{ machine_id: 'machine:1', machine_number: 1, recipe: 'iron-gear-wheel', output_item: { name: "iron-gear-wheel", quality: "normal" },
+            fuel_item: { name: "nutrients", quality: "normal" }, burn_rate_per_second: 1, crafting_share: 0.4, effective_burn_rate_per_second: 0.4,
             burned_per_window_cycle: 0.8, insertion_limit: 4, insertion_limit_lasts_ticks: 600, energy_consumption_bonus: 0 }],
-        inserters: [{ inserter_id: 'inserter:2', inserter_number: 2, machine_id: 'machine:1', machine_number: 1, fuel_item: 'nutrients',
+        inserters: [{ inserter_id: 'inserter:2', inserter_number: 2, machine_id: 'machine:1', machine_number: 1, fuel_item: { name: "nutrients", quality: "normal" },
             hand_size: 4, hand_lasts_ticks: 600, modulus: 600, window: { start: 0, end: 1 },
             enables_per_minute: 6, expected_swings_per_minute: 6, swing_share: 1 }],
     },
@@ -82,7 +82,7 @@ describe("a run's saved inserters", () => {
         }) };
         const { container } = showTimeline(saved, { transferHistory: { total_duration_ticks: 120, entities: [{
             entity_id: 'inserter:2', entity_type: 'inserter', label: 'Recorded transfers',
-            transfers: [{ item_name: 'iron-plate', start_tick: 0, end_tick: 10, amount: 4 }],
+            transfers: [{ item_name: { name: "iron-plate", quality: "normal" }, start_tick: 0, end_tick: 10, amount: 4 }],
         }] } });
         const row = container.querySelector('[data-row="inserter:2"]')!;
         expect(pictures(row)).toContain('/icons/iron-plate.png');

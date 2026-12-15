@@ -44,7 +44,7 @@ describe('outside supply', () => {
         it('a buffer chest an inserter fills', () => {
             const config: Config = {
                 ...bare,
-                chests: [{ type: 'buffer-chest', id: 1, storage_size: 48, item_filter: 'automation-science-pack' } as NonNullable<Config['chests']>[number]],
+                chests: [{ type: 'buffer-chest', id: 1, storage_size: 48, item_filter: { name: "automation-science-pack", quality: "normal" } } as NonNullable<Config['chests']>[number]],
                 inserters: [
                     bare.inserters[0],
                     { ...bare.inserters[1], sink: { type: 'chest', id: 1 } },

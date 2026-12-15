@@ -51,7 +51,7 @@ const withCopies = (form: ConfigFormData, copies: number) => ({ ...form, setpoin
 function savedBuilds() {
     const initial = mount(), snapshot = initial.captureBuildMutation(), meta = initial.library.currentMeta;
     const first = run(() => initial.library.addBuild(saved, 'First'));
-    const second = run(() => initial.library.addBuild({ ...createDefaultConfig(), setpoint: { item: 'copper-cable', items_per_second: 2, copies: 1 } }, 'Second'));
+    const second = run(() => initial.library.addBuild({ ...createDefaultConfig(), setpoint: { item: { name: "copper-cable", quality: "normal" }, items_per_second: 2, copies: 1 } }, 'Second'));
     run(() => initial.library.restore({ meta, form: snapshot.form }));
     return { hook: latest(), first: first.id, second: second.id };
 }

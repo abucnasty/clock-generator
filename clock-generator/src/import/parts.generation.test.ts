@@ -39,7 +39,7 @@ it("generates identical chemical-science cut clocks at capacity and one tenth ca
         let clock: ClockSummary | null = null;
         let refusal: string | null = null;
         try {
-            const config = await parseConfig(JSON.stringify(pasteConfigOf(build, { item: "chemical-science-pack", copies: 1, items_per_second: 0.5 })));
+            const config = await parseConfig(JSON.stringify(pasteConfigOf(build, { item: { name: "chemical-science-pack", quality: "normal" }, copies: 1, items_per_second: 0.5 })));
             clock = summaryOf(generateClockAlternatives(config, { logger: quiet }));
         } catch (error) {
             refusal = error instanceof Error ? `${error.name}: ${error.message}` : String(error);

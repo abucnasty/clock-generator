@@ -75,7 +75,7 @@ const combo = (name: string) => screen.queryByRole('combobox', { name });
 
 describe('the Belts section', () => {
     it('shows No item in the empty lane of a read-only belt row', () => {
-        const belt = beltRow(2, { lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] });
+        const belt = beltRow(2, { lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] });
         show(<BeltsForm belts={[belt]} geometryBeltIds={[2]} itemNames={[]} onAdd={vi.fn()} onUpdate={vi.fn()}
             onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} />);
         expect(screen.getByRole('textbox', { name: 'Ingredient, Belt 2, lane 2' }).getAttribute('placeholder')).toBe('No item');

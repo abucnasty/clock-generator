@@ -28,7 +28,7 @@ beforeAll(async () => {
     const arms = registry.getAll().filter(Entity.isInserter);
     ids = arms.map(arm => arm.entity_id.id);
     arms[0].filtered_items.clear();
-    arms[0].filtered_items.add("iron-plate/legendary");
+    arms[0].filtered_items.add({ name: "iron-plate", quality: "legendary" });
     cycle = { production_rate: TargetProductionRate.fromConfig(config.setpoint),
         total_duration: Duration.ofTicks(12), total_duration_ticks: fraction(12),
         entity_transfer_map: EntityTransferCountMap.fromEntries([]), fractional_swings_enabled: false, terminal_swing_count_overridden: false };

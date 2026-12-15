@@ -72,7 +72,7 @@ describe("front family: the core's first hand at each tier against the recorded 
         });
         test(`exit ${speed.name} ${side}, the same item on both lanes: the other lane fills the fourth grab`, async () => {
             const config = await frontClockConfig(exit(true));
-            for (const lane of config.belts.find(belt => belt.id === 2)!.lanes) lane.ingredient = "accumulator";
+            for (const lane of config.belts.find(belt => belt.id === 2)!.lanes) lane.ingredient = { name: "accumulator", quality: "normal" };
             expect(sorted(firstHandPatterns(config))).toEqual(["0,1,2,3"]);
         });
         test(`exit ${speed.name} ${side}, a moving config: the moving entrance's lane phases`, async () => {

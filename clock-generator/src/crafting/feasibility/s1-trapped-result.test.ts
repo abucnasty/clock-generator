@@ -9,13 +9,13 @@ describe("S1: a result with no way out stops its machine for good", () => {
      */
     it("a trapped result of a machine the target does not need: it passes", () => {
         const config = {
-            setpoint: { item: "iron-gear-wheel", items_per_second: 10, copies: 1 },
+            setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 10, copies: 1 },
             machines: [
                 { id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1000 },
                 { id: 2, recipe: "iron-stick", productivity: 0, crafting_speed: 1000 },
             ],
             belts: [belt(1, [lane("iron-plate", { lane_end: { kind: "infinite" } }), lane("")])],
-            chests: [infinityChest(2, ["iron-gear-wheel"]), { id: 3, type: "buffer-chest", storage_size: 1, item_filter: "iron-stick" }],
+            chests: [infinityChest(2, ["iron-gear-wheel"]), { id: 3, type: "buffer-chest", storage_size: 1, item_filter: { name: "iron-stick", quality: "normal" } }],
             inserters: [
                 inserter(1, { type: "belt", id: 1 }, { type: "machine", id: 1 }),
                 inserter(2, { type: "machine", id: 1 }, { type: "chest", id: 2 }),
@@ -33,7 +33,7 @@ describe("S1: a result with no way out stops its machine for good", () => {
      * of the 3 a second that 3 gears a second need.
      */
     const chained = (more: Config["inserters"] = []): Config => ({
-        setpoint: { item: "iron-gear-wheel", items_per_second: 3, copies: 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 3, copies: 1 },
         machines: [
             { id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1 },
             { id: 2, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1 },
@@ -41,8 +41,8 @@ describe("S1: a result with no way out stops its machine for good", () => {
         belts: [belt(1, [lane("iron-plate", { lane_end: { kind: "infinite" } }), lane("")])],
         chests: [
             infinityChest(2, ["iron-gear-wheel"]),
-            { id: 3, type: "buffer-chest", storage_size: 1, item_filter: "iron-gear-wheel" },
-            { id: 4, type: "buffer-chest", storage_size: 1, item_filter: "iron-gear-wheel" },
+            { id: 3, type: "buffer-chest", storage_size: 1, item_filter: { name: "iron-gear-wheel", quality: "normal" } },
+            { id: 4, type: "buffer-chest", storage_size: 1, item_filter: { name: "iron-gear-wheel", quality: "normal" } },
         ],
         inserters: [
             inserter(1, { type: "belt", id: 1 }, { type: "machine", id: 1 }),

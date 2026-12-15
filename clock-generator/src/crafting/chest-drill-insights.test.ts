@@ -18,7 +18,7 @@ describe("the note on the drills into containers", () => {
     it("names the container the drill drops into by what it is", () => {
         const [insight] = chestDrillInsights({
             simulation_duration: Duration.ofTicks(72),
-            chest_drills: [{ drill_id: 1, chest_id: 1, chest_type: ChestType.CAR, item: "iron-ore", planned: true, enabled_ticks: 1, window_count: 1 }],
+            chest_drills: [{ drill_id: 1, chest_id: 1, chest_type: ChestType.CAR, item: { name: "iron-ore", quality: "normal" }, planned: true, enabled_ticks: 1, window_count: 1 }],
         });
         expect(insight.title).toBe("The drills into containers are enabled just in time");
         expect(insight.what).toBe("Drill 1 drops iron ore into Car 1 and is enabled 1 tick of the 72-tick window cycle, in 1 enable window.");

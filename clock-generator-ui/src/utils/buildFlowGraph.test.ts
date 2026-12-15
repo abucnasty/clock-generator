@@ -30,9 +30,9 @@ const ids = (count = 0) => Array.from({ length: count }, (_, i) => i + 1);
 function form(counts: { machines: number; belts?: number; chests?: number; drills?: DrillFormData['target'][] }, inserters: InserterFormData[]): ConfigFormData {
     return build({
         machines: ids(counts.machines).map(id => machineRow(id, { recipe: '' })),
-        belts: ids(counts.belts).map(id => beltRow(id, { lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: 'copper-plate', stack_size: 4 }] })),
+        belts: ids(counts.belts).map(id => beltRow(id, { lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4 }] })),
         chests: ids(counts.chests).map(id => infinityChest(id, { remove_unfiltered_items: false })),
-        drills: { configs: (counts.drills ?? []).map((target, i) => drillRow(i + 1, { mined_item_name: '', target })) },
+        drills: { configs: (counts.drills ?? []).map((target, i) => drillRow(i + 1, { mined_item_name: null, target })) },
         inserters,
     });
 }
@@ -118,7 +118,7 @@ describe('buildFlowGraph', () => {
 
     it('shows the carried item and names it in the label for a belt pickup with a blacklist', () => {
         const config = form({ machines: 1, belts: 1 }, [{
-            ...inserter(1, { ...belt(1), near_lane: 2 }, machine(1)), filters: ['copper-plate'], filter_mode: 'blacklist',
+            ...inserter(1, { ...belt(1), near_lane: 2 }, machine(1)), filters: [{ name: "copper-plate", quality: "normal" }], filter_mode: 'blacklist',
         }]);
         config.machines[0] = machineRow(1, { recipe: 'iron-gear-wheel' });
         const { nodes } = graph(config);
@@ -376,8 +376,8 @@ const summary = (status: OutputTransferSummary['status'], results: OutputTransfe
 describe('decorateFlowEdge', () => {
     it('keeps accepted result labels and descriptions when selected or neutral', () => {
         const original = getEdge(summary('known', [
-            { item_name: 'iron-gear-wheel', direct: 'accepted', inserters: [], coverage: 'covered' },
-            { item_name: 'copper-cable', direct: 'accepted', inserters: [], coverage: 'covered' },
+            { item_name: { name: "iron-gear-wheel", quality: "normal" }, direct: 'accepted', inserters: [], coverage: 'covered' },
+            { item_name: { name: "copper-cable", quality: "normal" }, direct: 'accepted', inserters: [], coverage: 'covered' },
         ]));
         for (const selected of [true, false]) {
             const decorated = decorateFlowEdge(original, tokensFor('dark'), false, selected);
@@ -396,8 +396,8 @@ describe('decorateFlowEdge', () => {
 
     it('keeps selected references dashed and marker-free', () => {
         const cases = [
-            ['known zero transfer', summary('known', [{ item_name: 'iron-gear-wheel', direct: 'rejected', inserters: [], coverage: 'missing' }]), 'No direct transfer'],
-            ['unknown transfer', summary('unavailable', [{ item_name: 'iron-gear-wheel', direct: 'unknown', inserters: [], coverage: 'unknown' }]), 'Output routes unavailable'],
+            ['known zero transfer', summary('known', [{ item_name: { name: "iron-gear-wheel", quality: "normal" }, direct: 'rejected', inserters: [], coverage: 'missing' }]), 'No direct transfer'],
+            ['unknown transfer', summary('unavailable', [{ item_name: { name: "iron-gear-wheel", quality: "normal" }, direct: 'unknown', inserters: [], coverage: 'unknown' }]), 'Output routes unavailable'],
         ] as const;
         for (const [, dto, labelText] of cases) {
             const original = getEdge(dto);

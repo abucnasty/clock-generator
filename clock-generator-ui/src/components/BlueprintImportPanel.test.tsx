@@ -28,7 +28,7 @@ const laneQuestion = (first: number, place: number, lane: 1 | 2): ImportQuestion
 const sharingQuestion = (first: number, place: number): ImportQuestion =>
     ({ key: `lane-sharing:${first}`, kind: 'lane-sharing', subject: { label: `Belt ${place}`, entity_number: first }, candidates: ['shared', 'per_copy'] });
 const exportQuestion = (first: number, place: number, lane: 1 | 2): ImportQuestion =>
-    ({ key: `lane-export:${first}:${lane}`, kind: 'lane-export', subject: { label: `Belt ${place}`, entity_number: first, lane, item: 'iron-plate' }, candidates: [] });
+    ({ key: `lane-export:${first}:${lane}`, kind: 'lane-export', subject: { label: `Belt ${place}`, entity_number: first, lane, item: { name: "iron-plate", quality: "normal" } }, candidates: [] });
 const drillQuestion = (): ImportQuestion =>
     ({ key: 'drill-ore:300', kind: 'drill-ore', subject: { label: 'Drill 2', entity_number: 300 }, candidates: ['iron-ore', 'copper-ore'] });
 

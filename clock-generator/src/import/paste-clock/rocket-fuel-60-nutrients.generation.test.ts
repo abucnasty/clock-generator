@@ -60,7 +60,7 @@ describe("a pasted rocket fuel build whose nutrients row only the seeds drop ont
     beforeAll(async () => {
         build = settled();
         try {
-            const config = await parseConfig(JSON.stringify(pasteConfigOf(build, { item: "rocket-fuel", copies: 1, items_per_second: 60 })));
+            const config = await parseConfig(JSON.stringify(pasteConfigOf(build, { item: { name: "rocket-fuel", quality: "normal" }, copies: 1, items_per_second: 60 })));
             const generated = generateClockAlternatives(config, { logger: quiet });
             clock = summaryOf(generated);
             const selected = generated.alternatives[generated.selected_index] as { assessment: { shared_lane_losses?: { kind: string; reason?: string }[] } } | undefined;

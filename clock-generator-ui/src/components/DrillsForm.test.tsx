@@ -75,7 +75,7 @@ describe('the drills offer the solid resources only', () => {
     }
 
     it('in the Drills list, where a saved fluid resource stays in sight and cannot be picked again', async () => {
-        const form = build({ drills: { configs: [drill(1, { mined_item_name: 'fluorine-vent' })] } });
+        const form = build({ drills: { configs: [drill(1, { mined_item_name: { name: "fluorine-vent", quality: "normal" } })] } });
         const onUpdate = vi.fn();
         const { user } = show(<DrillsForm drills={form.drills!.configs} minedItemNames={minedItemNames} machines={form.machines} belts={[]} chests={[]}
             inserters={[]} onAdd={vi.fn()} onUpdate={onUpdate} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} />, { names: game.names });
@@ -85,7 +85,7 @@ describe('the drills offer the solid resources only', () => {
     it('in the drill edit dialog, where a saved fluid resource stays in sight and cannot be picked again', async () => {
         const onUpdate = vi.fn();
         const { user } = show(<EntityEditDialog open onClose={vi.fn()} entityType="drill" entityId={1} machines={[machine()]} inserters={[]} belts={[]}
-            chests={[]} drills={[drill(1, { mined_item_name: 'fluorine-vent' })]} recipeNames={[]} itemNames={[]} minedItemNames={minedItemNames} getRecipeInfo={() => null}
+            chests={[]} drills={[drill(1, { mined_item_name: { name: "fluorine-vent", quality: "normal" } })]} recipeNames={[]} itemNames={[]} minedItemNames={minedItemNames} getRecipeInfo={() => null}
             onPatchMachine={vi.fn()} onUpdateInserter={vi.fn()} onUpdateBelt={vi.fn()} onUpdateChest={vi.fn()} onSwitchChestType={vi.fn()}
             onUpdateDrill={onUpdate} />, { names: game.names });
         await savedVent(user, onUpdate);

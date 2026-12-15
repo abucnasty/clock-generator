@@ -1,4 +1,4 @@
-import { canonicalRate, Option, outputLineFallbackFact } from 'clock-generator/light';
+import { canonicalRate, ItemSet, Option, outputLineFallbackFact } from 'clock-generator/light';
 import { missingDataSections, type InternalError } from '../utils/internalError';
 /**
  * Web Worker for running clock-generator simulation.
@@ -184,7 +184,7 @@ function toRunView(run: ClockAlternativeRun | null, config: Config): ClockAltern
                 machineOfInserter: Object.fromEntries(config.inserters.flatMap((inserter, index) =>
                     inserter.sink.type === 'machine' ? [[inserter.id ?? index + 1, inserter.sink.id]] : [])),
                 kickStarts: result.machine_facts.flatMap(({ entity_id, facts }) => {
-                    const outputs = new Set(facts.outputs?.map(output => output.item_name)
+                    const outputs = new ItemSet(facts.outputs?.map(output => output.item_name)
                         ?? clockGenerator.FactorioDataService.findRecipeOrThrow(facts.recipe).results.map(output => output.name));
                     return facts.inputs.filter(input => outputs.has(input.item_name))
                         .map(input => ({ machineId: entity_id, item: input.item_name,
@@ -449,7 +449,7 @@ function lookups(): FactorioLookups {
             const raw = data.findRecipe(name);
             if (raw === null) continue;
             const variants = new Map<typeof clockGenerator.ITEM_QUALITIES[number], RecipeInfo>();
-            const itemNames = (parts: typeof raw.ingredients) => Array.isArray(parts)
+            const itemNames = (parts: ReturnType<ClockGenerator["recipeWithItemQuality"]>["ingredients"]) => Array.isArray(parts)
                 ? parts.filter(part => part.type !== 'fluid').map(part => part.name) : [];
             for (const quality of clockGenerator.ITEM_QUALITIES) {
                 try {

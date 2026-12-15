@@ -99,7 +99,7 @@ describe("the backlog of what comes back that the container takes up", () => {
     });
 
     it("makes the excess trial of a clock: each machine's backlog, placed at once", () => {
-        expect(excessLossOf([{ machine_id: 1, backlog: [{ item: "iron-ore", items: 67 }] }, { machine_id: 2, backlog: [] }]))
+        expect(excessLossOf([{ machine_id: 1, backlog: [{ item: { name: "iron-ore", quality: "normal" }, items: 67 }] }, { machine_id: 2, backlog: [] }]))
             .toEqual({ kind: "excess", at: [{ machine_id: "machine:1", item: "iron-ore", count: 67 }] });
         expect(excessLossOf([{ machine_id: 1, backlog: [] }])).toBeNull();
     });

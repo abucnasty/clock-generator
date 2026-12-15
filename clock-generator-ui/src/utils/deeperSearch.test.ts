@@ -17,7 +17,7 @@ import {
 
 /** A form that can be turned into a config: a recipe, a rate and one machine */
 const form = (): ConfigFormData => build({
-    setpoint: { item: 'electronic-circuit', items_per_second: 240, copies: 1 },
+    setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 240, copies: 1 },
     machines: [machine(1, { recipe: 'electronic-circuit' })],
 });
 
@@ -29,7 +29,7 @@ describe('withDeeperSearch', () => {
         expect(withDeeperSearch(plain).overrides).toEqual({ search_for_fewer_wake_ups: true });
         expect(plain.overrides).toBeUndefined();
 
-        const withOthers = formDataToConfig({ ...form(), overrides: { lcm: 12, ignored_lcm_ingredients: ['copper-cable'] } });
+        const withOthers = formDataToConfig({ ...form(), overrides: { lcm: 12, ignored_lcm_ingredients: [{ name: "copper-cable", quality: "normal" }] } });
         expect(withDeeperSearch(withOthers).overrides).toEqual({
             lcm: 12,
             ignored_lcm_ingredients: ['copper-cable'],

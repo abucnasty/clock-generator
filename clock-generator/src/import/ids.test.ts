@@ -237,7 +237,7 @@ describe("result targets", () => {
             { entity_number: 3, recipe: "iron-plate-recycling", how: "input" },
             { entity_number: 4, recipe: "iron-plate", how: "input" },
         ],
-        chests: [{ entity_number: 5, items: ["iron-plate"] }],
+        chests: [{ entity_number: 5, items: [{ name: "iron-plate", quality: "normal" }] }],
         recyclers: [
             { entity_number: 1, mirrored: false, target: { kind: "machine", entity_number: 4 }, reason: null },
             { entity_number: 2, mirrored: false, target: { kind: "chest", entity_number: 5 }, reason: null },
@@ -374,7 +374,7 @@ describe("belts", () => {
         const w = withWorld([...rowOf(1, 0), ...rowOf(11, 2), spot(50, "steel-chest", 20.5, 20.5), spot(40, "stack-inserter", 20.5, 22.5), spot(41, "stack-inserter", 20.5, 24.5)]);
         const geometry = geometryWith([ends(w, 40, 50, 1), ends(w, 41, 50, 11)], [line(1, [1, 2, 3]), line(11, [11, 12, 13])]);
         const openFlows = flowsWith({
-            chests: [{ entity_number: 50, items: ["iron-plate"] }],
+            chests: [{ entity_number: 50, items: [{ name: "iron-plate", quality: "normal" }] }],
             lanes: [laneOf(1, 1, ["a-item", "b-item"]), laneOf(1, 2, ["b-item"]), laneOf(11, 1, ["copper-plate"]), laneOf(11, 2, ["copper-plate"])],
             pieces: [onPiece(11, 1, ["copper-plate"]), onPiece(11, 2, ["copper-plate"])],
             questions: [question(1, 1, ["a-item", "b-item"])],
@@ -389,7 +389,7 @@ describe("belts", () => {
             [],
             geometry,
             flowsWith({
-                chests: [{ entity_number: 50, items: ["iron-plate"] }],
+                chests: [{ entity_number: 50, items: [{ name: "iron-plate", quality: "normal" }] }],
                 lanes: [laneOf(1, 1, ["a-item"], "answered"), laneOf(1, 2, ["b-item"]), laneOf(11, 1, ["copper-plate"]), laneOf(11, 2, ["copper-plate"])],
                 pieces: [onPiece(1, 1, ["a-item"]), onPiece(1, 2, ["b-item"]), onPiece(11, 1, ["copper-plate"]), onPiece(11, 2, ["copper-plate"])],
             }),
@@ -427,10 +427,10 @@ describe("chests", () => {
     ]);
     const flows = flowsWith({
         chests: [
-            { entity_number: 7, items: ["iron-plate"] },
-            { entity_number: 8, items: ["iron-plate"] },
-            { entity_number: 9, items: ["copper-plate"] },
-            { entity_number: 10, items: ["copper-plate", "iron-plate"] },
+            { entity_number: 7, items: [{ name: "iron-plate", quality: "normal" }] },
+            { entity_number: 8, items: [{ name: "iron-plate", quality: "normal" }] },
+            { entity_number: 9, items: [{ name: "copper-plate", quality: "normal" }] },
+            { entity_number: 10, items: [{ name: "copper-plate", quality: "normal" }, { name: "iron-plate", quality: "normal" }] },
         ],
     });
     const ids = idsOf(world, [], geometryWith([]), flows, IDS_DATA);
@@ -484,8 +484,8 @@ describe("drills", () => {
         ore: ore === null ? null : { item: ore, steps: ["setpoint" as const] },
     });
     const flows = flowsWith({
-        machines: [{ entity_number: 10, recipe: "iron-plate", how: "ore", via: "iron-ore" }],
-        chests: [{ entity_number: 13, items: ["iron-ore"] }],
+        machines: [{ entity_number: 10, recipe: "iron-plate", how: "ore", via: { name: "iron-ore", quality: "normal" } }],
+        chests: [{ entity_number: 13, items: [{ name: "iron-ore", quality: "normal" }] }],
         drills: [drill(5, 13, "chest", "iron-ore"), drill(4, 12, "chest", "iron-ore"), drill(3, 11, "machine", "iron-ore"), drill(2, 10, "machine", null), drill(1, 10, "machine", "iron-ore")],
     });
     const ids = idsOf(world, [], geometryWith([]), flows, IDS_DATA);
@@ -522,7 +522,7 @@ describe("inserters", () => {
         { n: 2, name: "assembling-machine-2", recipe: "copper-cable" },
     ]);
     const flows = flowsWith({
-        chests: [{ entity_number: 7, items: ["iron-plate"] }],
+        chests: [{ entity_number: 7, items: [{ name: "iron-plate", quality: "normal" }] }],
         lanes: [laneOf(6, 1, ["iron-plate"]), laneOf(6, 2, ["iron-plate"])],
         pieces: [onPiece(6, 1, ["iron-plate"]), onPiece(6, 2, ["iron-plate"])],
     });
@@ -620,10 +620,10 @@ describe("purity and malformed input", () => {
     const geometry = geometryWith([ends(world, 7, 1, 2), ends(world, 8, 2, 4)], [line(4, [4, 5]), line(6, [6])]);
     const flows = flowsWith({
         machines: [{ entity_number: 2, recipe: "iron-plate", how: "input" }],
-        chests: [{ entity_number: 3, items: ["iron-plate"] }],
+        chests: [{ entity_number: 3, items: [{ name: "iron-plate", quality: "normal" }] }],
         lanes: [laneOf(4, 1, ["iron-plate"]), laneOf(4, 2, ["iron-plate"]), laneOf(6, 1, ["iron-plate"]), laneOf(6, 2, ["iron-plate"])],
         pieces: [onPiece(4, 1, ["iron-plate"]), onPiece(4, 2, ["iron-plate"]), onPiece(6, 1, ["iron-plate"]), onPiece(6, 2, ["iron-plate"])],
-        drills: [{ entity_number: 9, name: "big-mining-drill", target: { kind: "chest", entity_number: 3 }, candidates: [], ore: { item: "iron-ore", steps: ["answered"] } }],
+        drills: [{ entity_number: 9, name: "big-mining-drill", target: { kind: "chest", entity_number: 3 }, candidates: [], ore: { item: { name: "iron-ore", quality: "normal" }, steps: ["answered"] } }],
     });
     const reference = idsOf(world, entities, geometry, flows, IDS_DATA);
 

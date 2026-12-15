@@ -1,3 +1,4 @@
+import { ItemMap, ItemSet, sameItem, type ItemRef } from "clock-generator/light";
 import { ArrowForward } from '@mui/icons-material';
 import { Box, Button, Typography } from '@mui/material';
 import type { OutputTransferSummary } from 'clock-generator/browser';
@@ -13,29 +14,29 @@ interface InputRoutesPanelProps {
     build: ResultTargetBuild;
     getRecipeInfo?: (name: string) => RecipeInfo | null;
     /** Recipe ingredients plus fuel, when known. */
-    inputs: readonly string[];
+    inputs: readonly ItemRef[];
     /** Null means route evidence has not been provided; an unavailable summary stays unavailable. */
     transfers: readonly OutputTransferSummary[] | null;
     loading?: boolean;
     onEditInserter?: (id: number) => void;
 }
 
-type Route = { item: string; label: string; detail: string; inserterId?: number; inferred?: boolean };
+type Route = { item: ItemRef | null; label: string; detail: string; inserterId?: number; inferred?: boolean };
 
 export function InputRoutesPanel({ machineId, build, getRecipeInfo, inputs, transfers, loading = false, onEditInserter }: InputRoutesPanelProps) {
     const { itemLabel } = useGameNames();
     const labelTarget = (target: { type: 'machine' | 'belt' | 'chest'; id: number }) => entityLabelIn(build.chests, target.type, target.id);
-    const knownItems = new Set(inputs);
+    const knownItems = new ItemSet(inputs);
     const incomingInserters = build.inserters.filter(row => row.sink.type === 'machine' && row.sink.id === machineId);
     const missingMachineSourceSummary = incomingInserters.some(inserter => inserter.source.type === 'machine'
         && !(transfers ?? []).some(summary => summary.source.type === 'machine' && summary.source.id === inserter.source.id));
     const relevantSummaries = (transfers ?? []).filter(summary => summary.physical_target?.type === 'machine' && summary.physical_target.id === machineId
         || incomingInserters.some(inserter => inserter.source.type === 'machine' && summary.source.type === 'machine' && summary.source.id === inserter.source.id));
     let unavailable = transfers === null || missingMachineSourceSummary || relevantSummaries.some(summary => summary.status === 'unavailable');
-    const rows = new Map<string, Route[]>();
+    const rows = new ItemMap<Route[]>();
     const unassigned: Route[] = [];
     const add = (route: Route) => {
-        if (!knownItems.has(route.item)) { unassigned.push(route); return; }
+        if (route.item === null || !knownItems.has(route.item)) { unassigned.push(route); return; }
         const routes = rows.get(route.item) ?? [];
         routes.push(route);
         rows.set(route.item, routes);
@@ -55,12 +56,12 @@ export function InputRoutesPanel({ machineId, build, getRecipeInfo, inputs, tran
     for (const machine of build.machines) if (machine.result_target?.type === 'machine' && machine.result_target.id === machineId
         && !(transfers ?? []).some(summary => summary.source.type === 'machine' && summary.source.id === machine.id)) {
         unavailable = true;
-        unassigned.push({ item: '', label: 'Configured direct output', detail: `${entityLabel('machine', machine.id)} → ${entityLabel('machine', machineId)} · acceptance unavailable` });
+        unassigned.push({ item: null, label: 'Configured direct output', detail: `${entityLabel('machine', machine.id)} → ${entityLabel('machine', machineId)} · acceptance unavailable` });
     }
     for (const drill of build.drills) if (drill.target.type === 'machine' && drill.target.id === machineId
         && !(transfers ?? []).some(summary => summary.source.type === 'drill' && summary.source.id === drill.id)) {
         unavailable = true;
-        unassigned.push({ item: '', label: 'Configured drill drop', detail: `${entityLabel('drill', drill.id)} → ${entityLabel('machine', machineId)} · acceptance unavailable` });
+        unassigned.push({ item: null, label: 'Configured drill drop', detail: `${entityLabel('drill', drill.id)} → ${entityLabel('machine', machineId)} · acceptance unavailable` });
     }
 
     // Engine route facts are authoritative for machine-output sources. Other configured sources are visibly inferred
@@ -74,21 +75,21 @@ export function InputRoutesPanel({ machineId, build, getRecipeInfo, inputs, tran
                     found = true;
                     add({ item: result.item_name, label: 'Configured machine inserter', detail: `${entityLabel('machine', inserter.source.id)} → ${entityLabel('machine', machineId)}`, inserterId: inserter.id });
                 }
-                if (!found) unassigned.push({ item: '', label: 'Configured machine inserter', detail: `${entityLabel('machine', inserter.source.id)} → ${entityLabel('machine', machineId)} · ${summary.status === 'unavailable' ? 'other item routes unavailable' : 'no item route reported'}`, inserterId: inserter.id });
+                if (!found) unassigned.push({ item: null, label: 'Configured machine inserter', detail: `${entityLabel('machine', inserter.source.id)} → ${entityLabel('machine', machineId)} · ${summary.status === 'unavailable' ? 'other item routes unavailable' : 'no item route reported'}`, inserterId: inserter.id });
                 continue;
             }
-            unassigned.push({ item: '', label: 'Configured machine inserter', detail: `${entityLabel('machine', inserter.source.id)} → ${entityLabel('machine', machineId)} · item route unavailable`, inserterId: inserter.id });
+            unassigned.push({ item: null, label: 'Configured machine inserter', detail: `${entityLabel('machine', inserter.source.id)} → ${entityLabel('machine', machineId)} · item route unavailable`, inserterId: inserter.id });
             continue;
         }
         const source = sourceItemsOf(inserter.source, build.machines, build.belts, build.chests, getRecipeInfo, build.inserters, build.drills);
         if (source.length === 0) {
-            unassigned.push({ item: '', label: 'Configured source connection', detail: `${labelTarget(inserter.source)} → ${entityLabel('machine', machineId)} · source items unavailable or none inferred`, inserterId: inserter.id });
+            unassigned.push({ item: null, label: 'Configured source connection', detail: `${labelTarget(inserter.source)} → ${entityLabel('machine', machineId)} · source items unavailable or none inferred`, inserterId: inserter.id });
             continue;
         }
         const items = source.filter(item => !inserter.filters?.length || (inserter.filter_mode === 'blacklist'
-            ? !inserter.filters.includes(item) : inserter.filters.includes(item)));
+            ? !inserter.filters.some(entry => sameItem(entry, item)) : inserter.filters.some(entry => sameItem(entry, item))));
         if (items.length === 0) {
-            unassigned.push({ item: '', label: 'Configured source connection', detail: `${labelTarget(inserter.source)} → ${entityLabel('machine', machineId)} · all inferred items excluded by inserter filters`, inserterId: inserter.id });
+            unassigned.push({ item: null, label: 'Configured source connection', detail: `${labelTarget(inserter.source)} → ${entityLabel('machine', machineId)} · all inferred items excluded by inserter filters`, inserterId: inserter.id });
             continue;
         }
         for (const item of items) {
@@ -102,9 +103,9 @@ export function InputRoutesPanel({ machineId, build, getRecipeInfo, inputs, tran
         {loading && <Typography variant="body2" color="text.secondary">Checking input routes…</Typography>}
         {transfers === null && !loading && <Typography variant="body2" color="text.secondary">Input route details unavailable</Typography>}
         {relevantSummaries.some(summary => summary.status === 'unavailable') && <Typography variant="body2" color="text.secondary">Some input route details unavailable</Typography>}
-        {inputs.length === 0 ? <Typography variant="body2" color="text.secondary">No known inputs</Typography> : inputs.map(item => {
+        {inputs.length === 0 ? <Typography variant="body2" color="text.secondary">No known inputs</Typography> : inputs.map((item, index) => {
             const routes = rows.get(item) ?? [];
-            return <Box key={item} role="group" aria-label={itemLabel(item)} sx={{ display: 'flex', gap: 1, py: 0.75, borderTop: 1, borderColor: 'divider' }}>
+            return <Box key={index} role="group" aria-label={itemLabel(item)} sx={{ display: 'flex', gap: 1, py: 0.75, borderTop: 1, borderColor: 'divider' }}>
                 <FactorioIcon name={item} size={24} alt="" />
                 <Box sx={{ minWidth: 0 }}><Typography variant="body2" sx={{ fontWeight: 600 }}>{itemLabel(item)}</Typography>
                     {routes.length ? routes.map((route, index) => <Box key={`${route.label}-${route.inserterId ?? index}`} sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>

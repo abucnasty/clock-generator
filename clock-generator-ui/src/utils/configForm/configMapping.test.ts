@@ -83,17 +83,17 @@ it('retains a straight front pickup, its supply and its two dead ends through th
 describe('canonical repeated-unit form application', () => {
     it.each([4, { denominator: 7, numerator: 16 }])('retains the rate, source UUIDs and forced metadata through extraction (%j)', (rate) => {
         const form = configToFormData({
-            setpoint: { item: 'iron-gear-wheel', items_per_second: rate, copies: 0.5 },
+            setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: rate, copies: 0.5 },
             machines: Array.from({ length: 6 }, (_, i) => ({ id: i + 1, recipe: i < 4 ? 'iron-gear-wheel' : 'copper-cable', crafting_speed: 1, productivity: 0 })),
             belts: [
-                { id: 1, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1 }, { ingredient: 'copper-plate', stack_size: 1 }] },
-                { id: 2, type: 'transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 1 }, { ingredient: 'copper-cable', stack_size: 1 }] },
+                { id: 1, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 1 }] },
+                { id: 2, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "copper-cable", quality: "normal" }, stack_size: 1 }] },
             ],
             inserters: Array.from({ length: 6 }, (_, i) => [
                 { id: i * 2 + 1, source: { type: 'belt', id: 1, near_lane: i < 4 ? 1 : 2 }, sink: { type: 'machine', id: i + 1 },
                     overrides: { enable_control: { mode: 'ALWAYS' } }, filters: [i < 4 ? 'iron-plate' : 'copper-plate'] },
                 { id: i * 2 + 2, source: { type: 'machine', id: i + 1 }, sink: { type: 'belt', id: 2 }, filters: [i < 4 ? 'iron-gear-wheel' : 'copper-cable'] },
-            ]).flat(), chests: [], overrides: { ignored_lcm_ingredients: ['iron-plate', 'copper-plate'], kick_start_items: 0 },
+            ]).flat(), chests: [], overrides: { ignored_lcm_ingredients: [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }], kick_start_items: 0 },
         } as Config);
         form.inserters[0]._forced_always = true;
         const before = structuredClone(form), plan = planRepeatedUnitConversion(formDataToConfig(form));
@@ -118,19 +118,19 @@ describe('canonical repeated-unit form application', () => {
 
     it('leaves out the inserters that fill the input belt from chests, with their chests', () => {
         const form = configToFormData({
-            setpoint: { item: 'iron-gear-wheel', items_per_second: 2, copies: 1 },
+            setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 2, copies: 1 },
             machines: Array.from({ length: 4 }, (_, i) => ({ id: i + 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 })),
             belts: [
-                { id: 1, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1, lane_end: { kind: 'dead_end' } }, { ingredient: '', stack_size: 1 }] },
-                { id: 2, type: 'transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 1 }, { ingredient: 'iron-gear-wheel', stack_size: 1 }] },
+                { id: 1, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, lane_end: { kind: 'dead_end' } }, { ingredient: null, stack_size: 1 }] },
+                { id: 2, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }] },
             ],
             chests: [
-                { type: ChestType.INFINITY_CHEST, id: 1, item_filter: [{ item_name: 'iron-plate', request_count: 100 }] },
-                { type: ChestType.INFINITY_CHEST, id: 2, item_filter: [{ item_name: 'iron-plate', request_count: 100 }] },
+                { type: ChestType.INFINITY_CHEST, id: 1, item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] },
+                { type: ChestType.INFINITY_CHEST, id: 2, item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] },
             ],
             inserters: [
-                { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 1 }, filters: ['iron-plate'] },
-                { id: 2, source: { type: 'chest', id: 2 }, sink: { type: 'belt', id: 1 }, filters: ['iron-plate'] },
+                { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 1 }, filters: [{ name: "iron-plate", quality: "normal" }] },
+                { id: 2, source: { type: 'chest', id: 2 }, sink: { type: 'belt', id: 1 }, filters: [{ name: "iron-plate", quality: "normal" }] },
                 ...Array.from({ length: 4 }, (_, i) => [
                     { id: 2 * i + 3, source: { type: 'belt' as const, id: 1 }, sink: { type: 'machine' as const, id: i + 1 }, filters: ['iron-plate'] },
                     { id: 2 * i + 4, source: { type: 'machine' as const, id: i + 1 }, sink: { type: 'belt' as const, id: 2 }, filters: ['iron-gear-wheel'] },
@@ -591,7 +591,7 @@ describe('recycler output and destroyed-item targets', () => {
         });
 
         it('leave a config without them as it was: it counts the item made, and its machines have no result target', () => {
-            const plain: Config = { setpoint: { item: 'iron-plate', items_per_second: 1, copies: 1 },
+            const plain: Config = { setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 },
                 machines: [{ id: 1, recipe: 'iron-plate', crafting_speed: 5, productivity: 0, prototype: 'electric-furnace' }], belts: [], inserters: [], chests: [] };
             const form = configToFormData(plain);
             expect('counts' in form.setpoint).toBe(false);

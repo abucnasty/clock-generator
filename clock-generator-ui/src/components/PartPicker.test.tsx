@@ -172,7 +172,7 @@ describe('the part picker', () => {
     });
 
     it('says a dropped lane is the setpoint of the part when it carries the target, and shows no row for an internal lane', () => {
-        const part = draw(settledMadeBuild({ selection: [63, 68, 73, 78], setpoint: { item: 'advanced-circuit' } }));
+        const part = draw(settledMadeBuild({ selection: [63, 68, 73, 78], setpoint: { item: { name: "advanced-circuit", quality: "normal" } } }));
         const drops = part.container.querySelector<HTMLElement>('[data-cut-lane^="drops:"]')!;
         expect(drops.textContent).toContain('Drops on Belt 2, lane 2');
         expect(drops.textContent).toContain('the setpoint of this section');

@@ -9,10 +9,10 @@ import { LayoutView } from './LayoutView';
 
 // the machine's facts come from the worker; the dialog's fields only need them to be there
 const facts = vi.hoisted(() => ({ error: null, updating: false, facts: {
-    recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0, type: 'assembling-machine', output_item: 'iron-gear-wheel',
+    recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0, type: 'assembling-machine', output_item: { name: "iron-gear-wheel", quality: "normal" },
     output_per_craft: 1, output_rate_per_second: 1, output_block_size: 1, overload_multiplier: 1,
     ticks_per_craft: 60, ticks_per_bonus_craft: 60, insertion_duration_ticks: 1, inputs: [],
-    outputs: [{ item_name: 'iron-gear-wheel', amount_per_craft: 1, rate_per_second: 1, rate_ratio: { numerator: 1, denominator: 1 }, output_block_size: 1, stochastic: false }],
+    outputs: [{ item_name: { name: "iron-gear-wheel", quality: "normal" }, amount_per_craft: 1, rate_per_second: 1, rate_ratio: { numerator: 1, denominator: 1 }, output_block_size: 1, stochastic: false }],
 } as SerializableMachineFacts }));
 vi.mock('../hooks/useMachineFacts', () => ({ useMachineFacts: () => facts }));
 

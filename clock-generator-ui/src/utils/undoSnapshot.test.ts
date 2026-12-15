@@ -131,7 +131,7 @@ describe('Undo', () => {
         before.inserters[0].prototype = 'fast-inserter';
         before.inserters[0].quality = 'epic';
         const serialized = JSON.stringify(before);
-        const { entry } = act(before, config => edits.updateInserters(config, before.inserters.map(row => row._uuid), { stack_size: 12, filters: ['iron-plate'], overrides: { enable_control: { mode: 'ALWAYS' } } }));
+        const { entry } = act(before, config => edits.updateInserters(config, before.inserters.map(row => row._uuid), { stack_size: 12, filters: [{ name: "iron-plate", quality: "normal" }], overrides: { enable_control: { mode: 'ALWAYS' } } }));
         expect(JSON.stringify(undoOutcome(entry)!.form)).toBe(serialized);
     });
 
@@ -146,7 +146,7 @@ describe('Undo', () => {
         const original = deepFreeze(form());
         const text = JSON.stringify(original);
         const plan = { computed_lcm: 1, entities: [] } as unknown as SerializableTransferPlan;
-        const issue: InserterCoverageIssue = { kind: 'missing_input_inserter', machine_id: 2, recipe: 'electronic-circuit', item_name: 'copper-cable', fix_options: [] };
+        const issue: InserterCoverageIssue = { kind: 'missing_input_inserter', machine_id: 2, recipe: 'electronic-circuit', item_name: { name: "copper-cable", quality: "normal" }, fix_options: [] };
         const all: ((config: ConfigFormData) => unknown)[] = [
             (c) => edits.updateSetpoint(c, 'items_per_second', 3),
             (c) => edits.addMachine(c), (c) => edits.updateMachine(c, 0, 'productivity', 10), (c) => edits.removeMachine(c, 0),
@@ -161,8 +161,8 @@ describe('Undo', () => {
             (c) => edits.updateDrill(c, 1, { productivity: 10 }),
             (c) => edits.addDrill(c), (c) => edits.updateDrill(c, 0, { speed_bonus: 1 }), (c) => edits.removeDrill(c, 0),
             (c) => edits.reorderDrills(c, 0, 1),
-            (c) => edits.updateOverrides(c, 'lcm', 60), (c) => edits.updateIgnoredIngredients(c, ['iron-plate'], plan),
-            (c) => applyInserterFix(c, issue, { type: 'machine_to_machine', source_machine_id: 1, item_name: 'copper-cable' }),
+            (c) => edits.updateOverrides(c, 'lcm', 60), (c) => edits.updateIgnoredIngredients(c, [{ name: "iron-plate", quality: "normal" }], plan),
+            (c) => applyInserterFix(c, issue, { type: 'machine_to_machine', source_machine_id: 1, item_name: { name: "copper-cable", quality: "normal" } }),
             (c) => formDataToConfig(c),
         ];
         all.forEach((edit) => expect(() => edit(original)).not.toThrow());

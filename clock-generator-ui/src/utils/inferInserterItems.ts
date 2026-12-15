@@ -1,3 +1,4 @@
+import { isItemRef, itemRef, ItemSet, sameItem, type ItemRef } from "clock-generator/light";
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
 import { beltBufferItemOf, containerItems, isBufferChest, isInfinityChest, isRocketSilo } from './configForm/formData';
 import type { CraftingMachineData, RecipeLookup } from '../worker/types';
@@ -10,18 +11,18 @@ type EntityRef = { type: 'machine' | 'belt' | 'chest'; id: number };
  * form names a drill's resource by the item it mines (every solid resource of the game data mines the item of its own
  * name, which `drillItemsInto.test.ts` checks).
  */
-export function drillItemsInto(chestId: number, drills: readonly DrillFormData[] = []): string[] {
-    return [...new Set(drills.filter(drill => drill.target.type === 'chest' && drill.target.id === chestId && drill.mined_item_name)
-        .map(drill => drill.mined_item_name))];
+export function drillItemsInto(chestId: number, drills: readonly DrillFormData[] = []): ItemRef[] {
+    return [...new ItemSet(drills.filter(drill => drill.target.type === 'chest' && drill.target.id === chestId && drill.mined_item_name)
+        .map(drill => drill.mined_item_name).filter(isItemRef))];
 }
 
 /**
  * What the machines that place their results into a chest put into it: every result of each one's recipe, as the
  * engine's `itemsPutInto` adds them. Needs the recipes' results, so none without them.
  */
-export function machineItemsInto(chestId: number, machines: readonly MachineFormData[], getRecipeInfo?: RecipeLookup): string[] {
+export function machineItemsInto(chestId: number, machines: readonly MachineFormData[], getRecipeInfo?: RecipeLookup): ItemRef[] {
     if (!getRecipeInfo) return [];
-    return [...new Set(machines.filter(machine => machine.result_target?.type === 'chest' && machine.result_target.id === chestId && machine.recipe)
+    return [...new ItemSet(machines.filter(machine => machine.result_target?.type === 'chest' && machine.result_target.id === chestId && machine.recipe)
         .flatMap(machine => getRecipeInfo(machine.recipe, machine)?.results ?? []))];
 }
 
@@ -34,13 +35,13 @@ export function sourceItemsOf(
     inserters: InserterFormData[] = [],
     /** The drills: a container holds what the ones that drop into it mine */
     drills: readonly DrillFormData[] = [],
-): string[] {
+): ItemRef[] {
     if (source.type === 'machine') {
         const m = machines.find(m => m.id === source.id);
         if (m?.recipe && getRecipeInfo) return getRecipeInfo(m.recipe, m)?.results ?? [];
     } else if (source.type === 'belt') {
         const b = belts.find(b => b.id === source.id);
-        if (b) return b.lanes.map(l => l.ingredient).filter(Boolean);
+        if (b) return b.lanes.map(l => l.ingredient).filter(isItemRef);
     } else if (source.type === 'chest') {
         const c = chests.find(c => c.id === source.id);
         if (c) {
@@ -48,18 +49,18 @@ export function sourceItemsOf(
             if (isInfinityChest(c)) {
                 // an empty one that a belt pickup fills holds the belt's one item
                 const held = beltBufferItemOf(c, { inserters, belts });
-                return held ? [held] : c.item_filter.filter(filter => filter.request_count > 0).map(f => f.item_name).filter(Boolean);
+                return held ? [held] : c.item_filter.filter(filter => filter.request_count > 0).map(f => f.item_name).filter(isItemRef);
             }
             if (!isBufferChest(c)) {
                 // Match the engine's container supply: configured items plus what incoming inserters, drills and machines can bring.
-                const items = new Set([...containerItems(c), ...drillItemsInto(c.id, drills), ...machineItemsInto(c.id, machines, getRecipeInfo)].filter(Boolean));
+                const items = new ItemSet([...containerItems(c), ...drillItemsInto(c.id, drills), ...machineItemsInto(c.id, machines, getRecipeInfo)].filter(isItemRef));
                 for (const incoming of inserters) {
                     if (incoming.sink.type !== 'chest' || incoming.sink.id !== c.id) continue;
                     if (incoming.filters?.length) {
-                        if (incoming.filter_mode !== 'blacklist') incoming.filters.filter(Boolean).forEach(item => items.add(item));
+                        if (incoming.filter_mode !== 'blacklist') incoming.filters.filter(isItemRef).forEach(item => items.add(item));
                         else if (incoming.source.type === 'belt') {
                             sourceItemsOf(incoming.source, machines, belts, chests)
-                                .filter(item => !incoming.filters?.includes(item)).forEach(item => items.add(item));
+                                .filter(item => !incoming.filters?.some(entry => sameItem(entry, item))).forEach(item => items.add(item));
                         }
                     } else {
                         // Container-to-container supply uses the source's starting contents, as the engine does.
@@ -67,14 +68,14 @@ export function sourceItemsOf(
                         const supplied = sourceChest && !isBufferChest(sourceChest) && !isInfinityChest(sourceChest)
                             ? (sourceChest.contents ?? []).map(content => content.item)
                             : sourceItemsOf(incoming.source, machines, belts, chests, getRecipeInfo, inserters);
-                        supplied.filter(Boolean).forEach(item => items.add(item));
+                        supplied.filter(isItemRef).forEach(item => items.add(item));
                     }
                 }
                 if (!isRocketSilo(c)) return [...items];
                 const recipe_quality = c.recipe_quality ?? 'normal';
                 const inputs = getRecipeInfo?.('rocket-part', { recipe_quality, use_recipe_quality: recipe_quality !== 'normal' })?.ingredients
                     .filter(item => item.quality === recipe_quality) ?? [];
-                return [...items].filter(item => !inputs.includes(item));
+                return [...items].filter(item => !inputs.some(input => sameItem(input, item)));
             }
         }
     }
@@ -83,19 +84,19 @@ export function sourceItemsOf(
 
 function getSinkNeeds(
     sink: EntityRef,
-    sourceItems: string[],
+    sourceItems: ItemRef[],
     machines: MachineFormData[],
     chests: ChestFormData[],
     getRecipeInfo?: RecipeLookup,
     craftingMachines: CraftingMachineData = NO_CRAFTING_MACHINES,
-): string[] | undefined {
+): ItemRef[] | undefined {
     if (sink.type === 'machine') {
         const m = machines.find(m => m.id === sink.id);
         if (m?.recipe && (getRecipeInfo || m.use_recipe_quality)) {
             const ingredients = getRecipeInfo?.(m.recipe, m)?.ingredients ?? [];
             // Fuel is accepted separately from recipe inputs, including recipes that produce their own nutrients.
-            const fuel = m.fuel ?? (burnsNutrients(m, craftingMachines) ? 'nutrients' : undefined);
-            const items = [...new Set([...ingredients, ...(fuel ? [fuel] : [])])];
+            const fuel = m.fuel ?? (burnsNutrients(m, craftingMachines) ? itemRef('nutrients') : undefined);
+            const items = [...new ItemSet([...ingredients, ...(fuel ? [fuel] : [])])];
             return items.length > 0 || m.use_recipe_quality ? items : undefined;
         }
     } else if (sink.type === 'belt') {
@@ -104,7 +105,7 @@ function getSinkNeeds(
         const c = chests.find(c => c.id === sink.id);
         if (c) {
             if (isBufferChest(c) && c.item_filter) return [c.item_filter];
-            if (isInfinityChest(c)) return c.remove_unfiltered_items ? sourceItems : c.item_filter.map(f => f.item_name).filter(Boolean);
+            if (isInfinityChest(c)) return c.remove_unfiltered_items ? sourceItems : c.item_filter.map(f => f.item_name).filter(isItemRef);
             return sourceItems;
         }
         return sourceItems;
@@ -128,28 +129,28 @@ export function inferInserterItems(
     craftingMachines: CraftingMachineData = NO_CRAFTING_MACHINES,
     /** The drills: a container holds what the ones that drop into it mine */
     drills: readonly DrillFormData[] = [],
-): string[] {
+): ItemRef[] {
     const sourceItems = sourceItemsOf(inserter.source, machines, belts, chests, getRecipeInfo, inserters, drills);
     const chest = inserter.sink.type === 'chest' ? chests.find(chest => chest.id === inserter.sink.id) : undefined;
     // an empty infinity chest that a belt pickup fills takes only the belt's one item
     const held = chest ? beltBufferItemOf(chest, { inserters, belts }) : null;
-    if (held) return [...new Set(sourceItems.filter(item => item === held))];
+    if (held) return [...new ItemSet(sourceItems.filter(item => sameItem(item, held)))];
     if (chest && isInfinityChest(chest) && !chest.remove_unfiltered_items && !chest.item_filter.some(filter => filter.item_name)) return [];
     const sinkNeeds = getSinkNeeds(inserter.sink, sourceItems, machines, chests, getRecipeInfo, craftingMachines);
 
-    return sinkNeeds ? sourceItems.filter(item => sinkNeeds.includes(item)) : sourceItems;
+    return sinkNeeds ? sourceItems.filter(item => sinkNeeds.some(need => sameItem(need, item))) : sourceItems;
 }
 
 /** Items available to rule expressions at either end, including a machine's inputs and outputs. */
 export function itemsAround(inserter: InserterFormData, machines: MachineFormData[], belts: BeltFormData[], chests: ChestFormData[], getRecipeInfo?: RecipeLookup, inserters: InserterFormData[] = [],
-    craftingMachines: CraftingMachineData = NO_CRAFTING_MACHINES, drills: readonly DrillFormData[] = []): string[] {
-    const items = new Set<string>();
+    craftingMachines: CraftingMachineData = NO_CRAFTING_MACHINES, drills: readonly DrillFormData[] = []): ItemRef[] {
+    const items = new ItemSet();
     for (const ref of [inserter.source, inserter.sink]) {
         sourceItemsOf(ref, machines, belts, chests, getRecipeInfo, inserters, drills).forEach(item => items.add(item));
         if (ref.type === 'machine') {
             const machine = machines.find(m => m.id === ref.id);
             if (machine?.recipe) getRecipeInfo?.(machine.recipe, machine)?.ingredients.forEach(item => items.add(item));
-            const fuel = machine?.fuel ?? (machine && burnsNutrients(machine, craftingMachines) ? 'nutrients' : undefined);
+            const fuel = machine?.fuel ?? (machine && burnsNutrients(machine, craftingMachines) ? itemRef('nutrients') : undefined);
             if (fuel) items.add(fuel);
         }
     }

@@ -77,7 +77,7 @@ describe("the timing floors of an inserter at a belt (mechanics/belts.md B8, B10
     } as Parts);
     const ontoBelt = (stack_size: number, hand: number) => inserterOf({
         machines: [gears],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size }, { ingredient: "iron-gear-wheel", stack_size }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size }] }],
         inserters: [{ id: 1, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, stack_size: hand }],
     });
 
@@ -186,7 +186,7 @@ describe("the energy of a burner (rule 4)", () => {
     });
 
     it("fuels a stone furnace from its burner: 90 kW, the first fuel of chemical, a slot limit of 5, the fuel an input an inserter fills", () => {
-        const furnace = machineOf({ machines: [{ id: 1, recipe: "stone-brick", crafting_speed: 1, productivity: 0, prototype: "stone-furnace", fuel: "coal" }] });
+        const furnace = machineOf({ machines: [{ id: 1, recipe: "stone-brick", crafting_speed: 1, productivity: 0, prototype: "stone-furnace", fuel: { name: "coal", quality: "normal" } }] });
         expect(furnace.energy).toMatchObject({ source: "burner", energy_usage_kw: 90, fuel_modelled: true });
         expect(furnace.energy.burner?.fuel_categories).toEqual(["chemical"]);
         // 90 kW on 4 MJ coal: 0.0225 a second; a plate's 3.2 s at speed 1 is 0.072 coal
@@ -240,7 +240,7 @@ describe("the placement of a drill into a machine (rule 3)", () => {
     it.each([["rail", 3, 114], ["landfill", 150, 214]])("fills an assembler on %s (limit %i) to %i", (recipe, limit, stop) => {
         const traits = traitsOf({
             machines: [{ id: 1, recipe: recipe as string, crafting_speed: 0.5, productivity: 0 }],
-            drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: "stone", speed_bonus: 5, productivity: 440, target: { type: "machine", id: 1 } }] },
+            drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: { name: "stone", quality: "normal" }, speed_bonus: 5, productivity: 440, target: { type: "machine", id: 1 } }] },
         } as Parts);
         expect((traits["machine:1"] as MachineTraits).input_limits.limits.find(it => it.item === "stone")?.limit).toBe(limit);
         expect((traits["drill:1"] as DrillTraits).placement).toMatchObject({
@@ -252,7 +252,7 @@ describe("the placement of a drill into a machine (rule 3)", () => {
 
 describe("the lanes of a belt", () => {
     it("carry 120 items a second on a turbo lane of stack 4, at the belt's speed in the data", () => {
-        const traits = traitsOf({ belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4 }, { ingredient: "", stack_size: 4 }] }] });
+        const traits = traitsOf({ belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }] });
         const lane = (traits["belt:1/lane:1"] as LaneTraits).lane;
         expect([lane.tiles_per_tick, lane.belt_speed, lane.items_per_second_ceiling]).toEqual([0.125, 60, { numerator: 120, denominator: 1 }]);
         // an empty lane carries no item, at its own stack

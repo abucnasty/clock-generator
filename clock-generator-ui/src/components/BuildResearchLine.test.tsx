@@ -68,7 +68,7 @@ function pastedBuild(scaffold: string, research: Parameters<typeof importBluepri
 function pastedStone(research: Parameters<typeof importBlueprint>[1]['research'] = savedAllResearch): ConfigFormData {
     const form = pastedBuild(stoneScaffold, research, { 'drill-ore:3': 'stone' });
     expect(form.drills?.configs[0].target.type).toBe('machine');
-    return { ...form, setpoint: { item: 'stone-brick', items_per_second: 2, copies: 1 } };
+    return { ...form, setpoint: { item: { name: "stone-brick", quality: "normal" }, items_per_second: 2, copies: 1 } };
 }
 
 /** A storage that keeps what is written to it, for a profile store in a test */

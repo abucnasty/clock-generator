@@ -1,4 +1,4 @@
-import { isItemRef } from 'clock-generator/light';
+import { isItemRef, sameItem, type ItemRef } from 'clock-generator/light';
 import { canonicalRate, configFormatProblem, isRatePair, withConfigFormat, type ConfigFormatProblem } from 'clock-generator/light';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { ChestType } from 'clock-generator/light';
@@ -289,7 +289,7 @@ export interface BuildMutationSnapshot {
 const newBuildMeta = (id: string, form: ConfigFormData, name: string | null, now: number): BuildMeta => ({
     id,
     name,
-    recipe: form.setpoint.item,
+    item: form.setpoint.item,
     createdAt: now,
     openedAt: now,
 });
@@ -549,14 +549,14 @@ export function usePersistedConfigForm() {
         if (!wrote) return;
         setConflict((state) => nextConflict(state, { kind: 'saved-here' }));
         const own = indexRef.current.builds.find((build) => build.id === current.id);
-        const recipe = current.form.setpoint.item;
+        const item = current.form.setpoint.item;
         if (deletedElsewhereRef.current && own) {
             // deleted in another tab: this edit lists it again
             deletedElsewhereRef.current = false;
-            commitIndex((saved) => upsertBuild(saved, { ...own, recipe }), { force: true });
-        } else if (own && own.recipe !== recipe) {
+            commitIndex((saved) => upsertBuild(saved, { ...own, item }), { force: true });
+        } else if (own && !sameItem(own.item, item)) {
             // the menu names a build after its target recipe without reading it: the index keeps a copy
-            commitIndex((saved) => setBuildItem(saved, current.id, recipe));
+            commitIndex((saved) => setBuildItem(saved, current.id, item));
         }
     }, [current, isLoaded, notify, setConflict, commitIndex]);
 

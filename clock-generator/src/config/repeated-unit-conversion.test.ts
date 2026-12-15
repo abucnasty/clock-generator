@@ -12,15 +12,15 @@ import type { OutputLines, OutputLinesGraph } from './output-lines';
  */
 function eightUnits(): Config {
     return {
-        setpoint: { item: 'iron-gear-wheel', items_per_second: 3.5, copies: 0.5 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 3.5, copies: 0.5 },
         machines: Array.from({ length: 8 }, (_, i) => ({ id: i + 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 })),
         inserters: Array.from({ length: 8 }, (_, i) => [
             { id: 2 * i + 1, source: { type: 'belt' as const, id: 1, near_lane: 1 as const }, sink: { type: 'machine' as const, id: i + 1 }, stack_size: 1, filters: ['iron-plate'] },
             { id: 2 * i + 2, source: { type: 'machine' as const, id: i + 1 }, sink: { type: 'belt' as const, id: 2 }, stack_size: 1, filters: ['iron-gear-wheel'] },
         ]).flat(),
         belts: [
-            { id: 1, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1, lane_end: { kind: 'infinite' } }, { ingredient: '', stack_size: 1 }] },
-            { id: 2, type: 'transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 1 }, { ingredient: 'iron-gear-wheel', stack_size: 1 }] },
+            { id: 1, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size: 1 }] },
+            { id: 2, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }] },
         ], chests: [], overrides: { check_start_dependence: false, kick_start_items: 0 },
     } as Config;
 }
@@ -28,7 +28,7 @@ function eightUnits(): Config {
 describe('repeated-unit conversion with whole-build output belts', () => {
     function gearCopies(count = 2): Config {
         const source = eightUnits();
-        source.setpoint = { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 };
+        source.setpoint = { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 };
         source.machines = source.machines.slice(0, count);
         source.inserters = source.inserters.slice(0, 2 * count);
         return source;
@@ -89,9 +89,9 @@ describe('repeated-unit conversion with whole-build output belts', () => {
     it.each([['an output graph', graph], ['only output fallbacks', fallbacks]])(
         'refuses the whole build with %s when stripping a feeder shifts the retained inserter IDs', (_label, outputLines) => {
             const source = gearCopies();
-            source.chests = [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: 'iron-plate', request_count: 100 }] }];
+            source.chests = [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] }];
             source.inserters.forEach((inserter, index) => { inserter.id = index + 2; });
-            source.inserters.unshift({ id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 1 }, filters: ['iron-plate'] });
+            source.inserters.unshift({ id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 1 }, filters: [{ name: "iron-plate", quality: "normal" }] });
             expect(planRepeatedUnitConversion(source, { split: 1 })).toMatchObject({
                 kind: 'available', retained: { inserters: [
                     { sourceId: 2, resultId: 1 }, { sourceId: 3, resultId: 2 },
@@ -228,15 +228,15 @@ describe('complete repeated-unit conversion', () => {
     function twoCopies(xs: number[], side: number[] = xs.map(() => 1)): Config {
         const speeds = [1, 1, 2, 1, 1, 2];
         return {
-            setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+            setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: xs.map((x, i) => ({ id: i + 1, recipe: 'iron-gear-wheel', crafting_speed: speeds[i], productivity: 0, position: { x, y: 3 } })),
             inserters: xs.flatMap((x, i) => [
                 { id: 2 * i + 1, source: { type: 'belt' as const, id: 1 }, sink: { type: 'machine' as const, id: i + 1 }, position: { x, y: 1 } },
                 { id: 2 * i + 2, source: { type: 'machine' as const, id: i + 1 }, sink: { type: 'belt' as const, id: 2 }, position: { x: x + side[i], y: 5 } },
             ]),
             belts: [
-                { id: 1, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1 }, { ingredient: '', stack_size: 1 }] },
-                { id: 2, type: 'transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 1 }, { ingredient: 'iron-gear-wheel', stack_size: 1 }] },
+                { id: 1, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }, { ingredient: null, stack_size: 1 }] },
+                { id: 2, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }] },
             ], chests: [],
         } as Config;
     }
@@ -274,21 +274,21 @@ describe('complete repeated-unit conversion', () => {
 
     it('retains the complete composite GCD unit, internal buffers/drills, fuel, rules and nontrivial ID maps', () => {
         const source: Config = {
-            setpoint: { item: 'iron-plate', items_per_second: 1, copies: 1 },
+            setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: Array.from({ length: 6 }, (_, i) => ({ id: i + 1, recipe: 'iron-plate', crafting_speed: i < 4 ? 1 : 2, productivity: 0, prototype: 'stone-furnace', fuel: 'coal' })),
             chests: [
                 ...Array.from({ length: 6 }, (_, i) => ({ id: i + 1, type: 'buffer-chest' as const, storage_size: 2, item_filter: 'iron-plate' })),
-                { id: 7, type: 'infinity-chest', item_filter: [{ item_name: 'coal', request_count: 50 }] },
+                { id: 7, type: 'infinity-chest', item_filter: [{ item_name: { name: "coal", quality: "normal" }, request_count: 50 }] },
             ],
             drills: { configs: Array.from({ length: 6 }, (_, i) => ({ id: i + 1, type: 'electric-mining-drill' as const,
                 mined_item_name: 'iron-ore', speed_bonus: 0, productivity: 40, target: { type: 'machine' as const, id: i + 1 }, overrides: { enable_control: { mode: 'AUTO' as const } } })) },
-            belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1 }, { ingredient: 'iron-plate', stack_size: 1 }] }],
+            belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }] }],
             inserters: Array.from({ length: 6 }, (_, i) => [
                 { id: i * 3 + 1, source: { type: 'chest' as const, id: 7 }, sink: { type: 'machine' as const, id: i + 1 }, filters: ['coal'], overrides: { enable_control: { mode: 'ALWAYS' as const } } },
                 { id: i * 3 + 2, source: { type: 'machine' as const, id: i + 1 }, sink: { type: 'chest' as const, id: i + 1 }, filters: ['iron-plate'] },
                 { id: i * 3 + 3, source: { type: 'chest' as const, id: i + 1 }, sink: { type: 'belt' as const, id: 1 }, filters: ['iron-plate'], overrides: { animation: { pickup_duration_ticks: 10 },
                     enable_control: { mode: 'CLOCKED' as const, ranges: [{ start: 0, end: 10 }, { start: 20, end: 30 }], window_cycle_ticks: 40 } } },
-            ]).flat(), overrides: { ignored_lcm_ingredients: ['coal'], kick_start_items: 0 },
+            ]).flat(), overrides: { ignored_lcm_ingredients: [{ name: "coal", quality: "normal" }], kick_start_items: 0 },
         } as Config;
         const plan = planRepeatedUnitConversion(source);
         expect(plan.kind).toBe('available');
@@ -324,7 +324,7 @@ describe('complete repeated-unit conversion', () => {
 
     it('does not discard machine-free transfers or normalize ordered metadata the detector ignores', () => {
         const ordered = eightUnits();
-        ordered.inserters.filter((_, i) => i % 2 === 0).forEach(ins => { ins.filters = ['iron-plate', 'copper-plate']; });
+        ordered.inserters.filter((_, i) => i % 2 === 0).forEach(ins => { ins.filters = [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }]; });
         ordered.inserters[0].filters?.reverse();
         expect(findRepeatedUnits(ordered).gcd).toBe(8);
         expect(planRepeatedUnitConversion(ordered)).toMatchObject({ kind: 'unavailable', reason: { code: 'nonuniform-units' } });
@@ -338,14 +338,14 @@ describe('complete repeated-unit conversion', () => {
         const source = eightUnits();
         source.belts[0].lanes[0].lane_end = { kind: 'dead_end' };
         source.chests = [
-            { id: 1, type: 'infinity-chest', item_filter: [{ item_name: 'iron-plate', request_count: 100 }] },
-            { id: 2, type: 'buffer-chest', storage_size: 48, item_filter: 'iron-plate' },
-            { id: 3, type: 'infinity-chest', item_filter: [{ item_name: 'iron-plate', request_count: 100 }] },
+            { id: 1, type: 'infinity-chest', item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] },
+            { id: 2, type: 'buffer-chest', storage_size: 48, item_filter: { name: "iron-plate", quality: "normal" } },
+            { id: 3, type: 'infinity-chest', item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] },
         ];
         source.inserters.push(
-            { id: 17, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 1 }, stack_size: 1, filters: ['iron-plate'] },
-            { id: 18, source: { type: 'chest', id: 2 }, sink: { type: 'belt', id: 1 }, stack_size: 1, filters: ['iron-plate'] },
-            { id: 19, source: { type: 'chest', id: 3 }, sink: { type: 'belt', id: 1 }, stack_size: 1, filters: ['iron-plate'] },
+            { id: 17, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 1 }, stack_size: 1, filters: [{ name: "iron-plate", quality: "normal" }] },
+            { id: 18, source: { type: 'chest', id: 2 }, sink: { type: 'belt', id: 1 }, stack_size: 1, filters: [{ name: "iron-plate", quality: "normal" }] },
+            { id: 19, source: { type: 'chest', id: 3 }, sink: { type: 'belt', id: 1 }, stack_size: 1, filters: [{ name: "iron-plate", quality: "normal" }] },
         );
         return source;
     }
@@ -396,13 +396,13 @@ describe('complete repeated-unit conversion', () => {
         const unreferenced = eightUnits();
         unreferenced.chests = [
             { id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
-            { id: 2, type: 'buffer-chest', storage_size: 48, item_filter: 'iron-plate' },
+            { id: 2, type: 'buffer-chest', storage_size: 48, item_filter: { name: "iron-plate", quality: "normal" } },
         ];
         const plan = planRepeatedUnitConversion(unreferenced);
         expect(plan).toMatchObject({ kind: 'available', multiplicity: 8 });
         expect(plan.kind === 'available' && plan.candidate.chests).toEqual([]);
         const belt = eightUnits();
-        belt.belts.push({ id: 3, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1 }, { ingredient: '', stack_size: 1 }] });
+        belt.belts.push({ id: 3, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }, { ingredient: null, stack_size: 1 }] });
         expect(planRepeatedUnitConversion(belt)).toEqual({ kind: 'unavailable', reason: { code: 'unassigned-entities',
             message: 'An unreferenced belt or infinity chest cannot be assigned to a complete copy.' } });
     });
@@ -443,11 +443,11 @@ describe('complete repeated-unit conversion', () => {
     // Check refuses, so the belt is not left out of the candidate; the refusal names it
     it('refuses a belt that only an inserter from outside fills, and names it', () => {
         const source = infinityFedUnits();
-        source.belts.push({ id: 3, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1 }, { ingredient: 'iron-plate', stack_size: 1 }] });
+        source.belts.push({ id: 3, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }] });
         source.inserters.push({ id: 20, source: { type: 'chest', id: 3 }, sink: { type: 'belt', id: 3 } });
         expect(planRepeatedUnitConversion(source)).toEqual({ kind: 'unavailable', reason: { code: 'unassigned-entities',
             message: 'Belt 3 is filled from chests, and no group takes from it.', belts: [3] } });
-        source.belts.push({ id: 4, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1 }, { ingredient: 'iron-plate', stack_size: 1 }] });
+        source.belts.push({ id: 4, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }] });
         source.inserters.push({ id: 21, source: { type: 'chest', id: 3 }, sink: { type: 'belt', id: 4 } });
         expect(planRepeatedUnitConversion(source)).toMatchObject({ kind: 'unavailable', reason: { code: 'unassigned-entities',
             message: 'Belts 3 and 4 are filled from chests, and no group takes from them.', belts: [3, 4] } });
@@ -591,8 +591,8 @@ describe('a split of the copies: the build as fewer units times more copies', ()
 
     it('refuses units whose own lanes end otherwise than the others\' lanes, and names them', () => {
         const source = byHand(4, 1);
-        source.belts.push(...[3, 4, 5, 6].map(id => ({ id, type: 'transport-belt' as const, lanes: [{ ingredient: 'iron-plate', stack_size: 1,
-            sharing: 'per_copy' as const, lane_end: { kind: id < 6 ? 'unknown' as const : 'dead_end' as const } }, { ingredient: '', stack_size: 1 }] as Config['belts'][number]['lanes'] })));
+        source.belts.push(...[3, 4, 5, 6].map(id => ({ id, type: 'transport-belt' as const, lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1,
+            sharing: 'per_copy' as const, lane_end: { kind: id < 6 ? 'unknown' as const : 'dead_end' as const } }, { ingredient: null, stack_size: 1 }] as Config['belts'][number]['lanes'] })));
         source.inserters.forEach((inserter, index) => { if (index % 2 === 0) inserter.source = { type: 'belt', id: 3 + index / 2, near_lane: 1 }; });
         source.belts.shift();
         expect(planRepeatedUnitConversion(source)).toEqual({ kind: 'unavailable', reason: { code: 'lane-ends-differ',
@@ -631,7 +631,7 @@ describe('a split of the copies: the build as fewer units times more copies', ()
         shared.inserters[3].sink = { type: 'chest', id: 1 };
         expect(planRepeatedUnitConversion(shared)).toEqual(refusal);
         const takenFrom = sinkUnits();
-        takenFrom.belts.push({ id: 2, type: 'transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 1 }, { ingredient: 'iron-gear-wheel', stack_size: 1 }] });
+        takenFrom.belts.push({ id: 2, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }] });
         takenFrom.inserters.push({ id: 17, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 2 } });
         expect(planRepeatedUnitConversion(takenFrom)).toEqual(refusal);
     });
@@ -650,7 +650,7 @@ describe('a split of the copies: the build as fewer units times more copies', ()
         const target = ConfigSchema.parse({ setpoint: { item: 'iron-ore', items_per_second: 400, copies: 1, counts: 'destroyed' },
             machines: cells.map(it => it.machine), inserters: cells.flatMap(it => it.inserters), belts: [], chests: cells.flatMap(it => it.chests) }) as Config;
         const exported = eightUnits();
-        exported.belts[1] = { id: 2, type: 'transport-belt', strategy: 'export', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 1, consumption_per_second: 3.5 }, { ingredient: 'iron-gear-wheel', stack_size: 1 }] } as Config['belts'][number];
+        exported.belts[1] = { id: 2, type: 'transport-belt', strategy: 'export', lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1, consumption_per_second: 3.5 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }] } as Config['belts'][number];
         const coupled = eightUnits();
         coupled.inserters.forEach((inserter, index) => { if (index % 2 === 1) inserter.sink = { type: 'belt', id: 2, drop: { lane: 1, position: -0.5 } }; });
         const messages = [

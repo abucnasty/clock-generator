@@ -56,7 +56,7 @@ const fed = (feeder: object, lanes: object[] = [lane("iron-plate"), lane("iron-p
 /** What the lookup reads of a bulk inserter beside a straight turbo belt with iron plate on both lanes */
 const facts = (fields: Partial<BeltPickupFacts> = {}): BeltPickupFacts => ({
     prototype: "bulk-inserter", quality: "normal", hand: 12, belt: "turbo-transport-belt", layout: "side-straight", near_lane: 1,
-    lanes: [{ item: "iron-plate", stack: 4, end: "infinite" }, { item: "iron-plate", stack: 4, end: "infinite" }], items: ["iron-plate"], ...fields,
+    lanes: [{ item: { name: "iron-plate", quality: "normal" }, stack: 4, end: "infinite" }, { item: { name: "iron-plate", quality: "normal" }, stack: 4, end: "infinite" }], items: [{ name: "iron-plate", quality: "normal" }], ...fields,
 });
 const refusedAs = (cell: BeltPickupCell | null) => cell?.outcome === "refused" ? [cell.reason, cell.problem] : [cell?.outcome];
 
@@ -169,7 +169,7 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
             ["layout", expect.stringContaining('(no pickup layout "front-exit" for this inserter). take from this belt with a legendary stack inserter')]);
         // mixed lanes: two belt stack sizes, or two items that it takes
         expect(told(fed({ prototype: "fast-inserter" }, [lane("iron-plate", 2), lane("iron-plate", 4)]))).toEqual(["mixed lanes", expect.stringContaining("(hand 4, belt stack 2 and 4, turbo-transport-belt)")]);
-        expect(refusedAs(cellOfFacts(facts({ lanes: [{ item: "iron-plate", stack: 4, end: "infinite" }, { item: "copper-plate", stack: 4, end: "infinite" }], items: ["iron-plate", "copper-plate"] })))).toEqual(
+        expect(refusedAs(cellOfFacts(facts({ lanes: [{ item: { name: "iron-plate", quality: "normal" }, stack: 4, end: "infinite" }, { item: { name: "copper-plate", quality: "normal" }, stack: 4, end: "infinite" }], items: [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }] })))).toEqual(
             ["mixed lanes", expect.stringContaining("it takes iron-plate and copper-plate off the two lanes; one item was recorded")]);
         // kind, belt tier, and a build that does not say which belt it is
         expect(refusedAs(cellOfFacts(facts({ prototype: "burner-inserter" })))[0]).toBe("kind");
@@ -231,7 +231,7 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
             expect(() => validateConfig(withInserter(1, fields))).not.toThrow();
         }
         expect(cellOfFacts(facts({ prototype: "stack-inserter", quality: "legendary", hand: 20, layout: "bend-right-upstream", belt: null,
-            lanes: [{ item: "iron-plate", stack: 2, end: null }, { item: "copper-plate", stack: 4, end: null }], items: ["iron-plate", "copper-plate"] }))).toEqual({ outcome: "legacy" });
+            lanes: [{ item: { name: "iron-plate", quality: "normal" }, stack: 2, end: null }, { item: { name: "copper-plate", quality: "normal" }, stack: 4, end: null }], items: [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }] }))).toEqual({ outcome: "legacy" });
     });
 });
 
@@ -272,7 +272,7 @@ describe("filters that are a blacklist", () => {
         const config = fed({ prototype: "fast-inserter", quality: "normal", filters: ["iron-plate"], filter_mode: "blacklist" },
             [lane("iron-plate/uncommon"), lane("iron-plate")]);
         Object.assign(config.machines[0], { use_recipe_quality: true, recipe_quality: "uncommon" });
-        config.setpoint.item = "iron-gear-wheel/uncommon";
+        config.setpoint.item = { name: "iron-gear-wheel", quality: "uncommon" };
         expect(cellOf(config, config.inserters[0])).toMatchObject({ outcome: "admitted", keys: [{ lanes: "near" }] });
         const registry = createEntityRegistryFromConfig(config);
         expect(registry.getEntityById(EntityId.forInserter(1))).toMatchObject({ filtered_items: new Set(["iron-plate/uncommon"]) });
@@ -1623,7 +1623,7 @@ describe("a belt pickup into rocket cargo", () => {
 
     const plateOnly = () => silo("normal", ["iron-plate"], ["rocket-fuel", "iron-plate"]);
     it("infers only the reachable items that enter cargo", () => {
-        expect(itemsPutInto(plateOnly(), 3, { machineOutputs: () => [], beltItems: () => ["iron-plate"] })).toEqual(["iron-plate"]);
+        expect(itemsPutInto(plateOnly(), 3, { machineOutputs: () => [], beltItems: () => [{ name: "iron-plate", quality: "normal" }] })).toEqual(["iron-plate"]);
     });
 
     it("plans only the plate edge and its hand", () => {

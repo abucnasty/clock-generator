@@ -9,7 +9,7 @@ describe("MiningDrill", () => {
     const test_config: MiningDrillConfig = {
         id: 1,
         type: "electric-mining-drill",
-        mined_item_name: "stone",
+        mined_item_name: { name: "stone", quality: "normal" },
         speed_bonus: 12.5,
         productivity: 0,
         target: { type: "machine", id: 3 }

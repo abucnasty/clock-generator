@@ -16,7 +16,7 @@ import {
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import BlockIcon from '@mui/icons-material/Block';
 import type { SerializableTransferPlan } from 'clock-generator/browser';
-import { EnableControlMode } from 'clock-generator/light';
+import { EnableControlMode, sameItem, type ItemRef } from 'clock-generator/light';
 import { ENABLE_MODE_LABELS } from '../utils/enableRuleLabel';
 import { entityLabel } from '../utils/entityLabel';
 import { useGameNames } from '../hooks/useGameNames';
@@ -31,8 +31,8 @@ interface TransferPlanPanelProps {
     transferPlan: SerializableTransferPlan;
     /** The LCM value that was actually used in the last simulation run */
     usedLcm: number;
-    excludedIngredients: string[];
-    onExcludeChange: (items: string[]) => void;
+    excludedIngredients: ItemRef[];
+    onExcludeChange: (items: ItemRef[]) => void;
     interaction?: 'editable' | 'checking' | 'read-only';
 }
 
@@ -59,10 +59,10 @@ function TransferPlanPanelComponent({
     const { entities, computed_lcm } = transferPlan;
     const { itemLabel } = useGameNames();
 
-    const toggleExclude = (itemName: string) => {
+    const toggleExclude = (itemName: ItemRef) => {
         if (interaction !== 'editable') return;
-        if (excludedIngredients.includes(itemName)) {
-            onExcludeChange(excludedIngredients.filter((i) => i !== itemName));
+        if (excludedIngredients.some(item => sameItem(item, itemName))) {
+            onExcludeChange(excludedIngredients.filter(i => !sameItem(i, itemName)));
         } else {
             onExcludeChange([...excludedIngredients, itemName]);
         }
@@ -129,7 +129,7 @@ function TransferPlanPanelComponent({
                             // an inserter that fills both lanes of a belt with one item has a transfer per lane, both of that item
                             keyedItems(entity.item_transfers.map((transfer) => transfer.item_name)).map(({ key }, transferIdx) => {
                                 const transfer = entity.item_transfers[transferIdx];
-                                const isExcluded = excludedIngredients.includes(transfer.item_name);
+                                const isExcluded = excludedIngredients.some(item => sameItem(item, transfer.item_name));
                                 const isFirstRow = transferIdx === 0;
 
                                 return (

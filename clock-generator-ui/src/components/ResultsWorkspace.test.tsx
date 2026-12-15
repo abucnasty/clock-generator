@@ -466,7 +466,7 @@ describe('timing and diagnostics with saved build data', () => {
 
     it('keeps all 24 inserters in a scrollable route that can be expanded', async () => {
         const config: Config = {
-            setpoint: { item: 'automation-science-pack', items_per_second: 4, copies: 1 },
+            setpoint: { item: { name: "automation-science-pack", quality: "normal" }, items_per_second: 4, copies: 1 },
             machines: [], belts: [], chests: [],
             inserters: Array.from({ length: 24 }, (_, index) => ({
                 id: index + 1, source: { type: 'chest', id: 1 }, sink: { type: 'chest', id: 2 }, filters: ['copper-plate'],

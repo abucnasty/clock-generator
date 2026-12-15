@@ -387,13 +387,13 @@ describe("the manager's rulings on the graph's losses, by a judged run of two co
     });
 
     it("reports each graph miss alongside an input loss of the same copy", () => {
-        const { losses, lines } = judgedWithLines(config, run, [input_loss], () => reference, rates, "iron-plate", 60);
+        const { losses, lines } = judgedWithLines(config, run, [input_loss], () => reference, rates, { name: "iron-plate", quality: "normal" }, 60);
         expect(losses.map(it => [it.loss.copy, it.loss.on_output_belt === true, it.loss.inserter_id ?? null])).toEqual([[2, false, null], [1, true, 2], [2, true, 2]]);
         expect(lines?.misses).toEqual(misses);
     });
 
     it("counts graph losses when there are no input losses", () => {
-        const { losses, lines } = judgedWithLines(config, run, [], () => reference, rates, "iron-plate", 60);
+        const { losses, lines } = judgedWithLines(config, run, [], () => reference, rates, { name: "iron-plate", quality: "normal" }, 60);
         expect(losses).toHaveLength(2);
         expect(lines?.misses).toEqual(misses);
     });
@@ -422,7 +422,7 @@ it("counts both misses of one copy at their terminal lanes, even at a rate judge
     const member = { statuses: [1, 2].map(inserter => ({ inserter, copy: 1, status: "graph" })), window: [0, 600], hands };
     const reference: RunOfCopies = { shortfalls: [], made, from: 0, to: 600, window_cycles: 10, holds: [] };
     const run: RunOfCopies = { ...reference, lines_member: member, output_lines: outputLinesEvidenceOf(member, [0, 600]) };
-    const { losses, lines } = judgedWithLines(config, run, [], () => reference, rates, "iron-plate", 60);
+    const { losses, lines } = judgedWithLines(config, run, [], () => reference, rates, { name: "iron-plate", quality: "normal" }, 60);
     expect(losses.map(({ loss }) => [loss.inserter_id, loss.copy, loss.belt_id, loss.lane])).toEqual([[1, 1, 7, 1], [2, 1, 8, 2]]);
     expect(lines?.misses?.map(miss => [miss.inserter, miss.copy, miss.belt, miss.lane])).toEqual([[1, 1, 7, 1], [2, 1, 8, 2]]);
 });
@@ -469,14 +469,14 @@ describe("a copy whose output inserter furthest behind is behind for another cau
     const run: RunOfCopies = { ...reference, output_lines: outputLinesEvidenceOf(member, [0, 600]), lines_member: member };
 
     it("names the copy's loss by B, the furthest behind of those the lines hold back, and attributes B's miss", () => {
-        const { losses, lines } = judgedWithLines(config, run, [], () => reference, rates, "iron-plate", 60);
+        const { losses, lines } = judgedWithLines(config, run, [], () => reference, rates, { name: "iron-plate", quality: "normal" }, 60);
         expect(losses.map(it => [it.loss.copy, it.loss.on_output_belt === true, it.loss.inserter_id])).toEqual([[1, true, 4]]);
         expect(lines?.misses?.map(it => [it.inserter, it.copy])).toEqual([[4, 1]]);
     });
 
     it("keeps the graph loss of a copy with an input loss", () => {
         const input_loss = { loss: { copy: 1, belt_id: 1, lane: 1, on_output_belt: false }, facts: {} } as unknown as JudgedLoss;
-        const { losses } = judgedWithLines(config, run, [input_loss], () => reference, rates, "iron-plate", 60);
+        const { losses } = judgedWithLines(config, run, [input_loss], () => reference, rates, { name: "iron-plate", quality: "normal" }, 60);
         expect(losses).toMatchObject([input_loss, { loss: { copy: 1, belt_id: 7, lane: 1, inserter_id: 4 } }]);
     });
 });

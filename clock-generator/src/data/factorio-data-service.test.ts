@@ -48,13 +48,13 @@ describe("the game data of Factorio 2.1.24", () => {
 
 describe("an item's name in a sentence", () => {
     it("is the game's name with its first letter lower case", () => {
-        expect(FactorioDataService.itemNameInSentence("military-science-pack")).toBe("military science pack");
-        expect(FactorioDataService.itemNameInSentence("tungsten-ore")).toBe("tungsten ore");
-        expect(FactorioDataService.itemNameInSentence("power-armor-mk2")).toBe("power armor MK2");
+        expect(FactorioDataService.itemNameInSentence({ name: "military-science-pack", quality: "normal" })).toBe("military science pack");
+        expect(FactorioDataService.itemNameInSentence({ name: "tungsten-ore", quality: "normal" })).toBe("tungsten ore");
+        expect(FactorioDataService.itemNameInSentence({ name: "power-armor-mk2", quality: "normal" })).toBe("power armor MK2");
     });
 
     it("is the id as words for an id the data does not name", () => {
-        expect(FactorioDataService.itemNameInSentence("not-an-item")).toBe("not an item");
+        expect(FactorioDataService.itemNameInSentence({ name: "not-an-item", quality: "normal" })).toBe("not an item");
     });
 });
 
@@ -116,19 +116,19 @@ describe("a result's chance in the 2.1 data", () => {
         expect(FactorioDataService.findRecipeOrThrow("rocket-part").ingredients.map(it => [it.name, it.amount]))
             .toEqual([["processing-unit", 1], ["low-density-structure", 1], ["rocket-fuel", 1]]);
         // the game keeps weights in 1/65536 parts: a processing unit weighs 1,000,000 / 300 so held
-        expect(FactorioDataService.itemWeightOrThrow("processing-unit")).toBe(218453333 / 65536);
-        expect(FactorioDataService.itemWeightOrThrow("iron-plate")).toBe(1000);
-        expect(FactorioDataService.itemWeightOrThrow("rocket-fuel")).toBe(10000);
+        expect(FactorioDataService.itemWeightOrThrow({ name: "processing-unit", quality: "normal" })).toBe(218453333 / 65536);
+        expect(FactorioDataService.itemWeightOrThrow({ name: "iron-plate", quality: "normal" })).toBe(1000);
+        expect(FactorioDataService.itemWeightOrThrow({ name: "rocket-fuel", quality: "normal" })).toBe(10000);
     });
 
     it("has the ticks an item takes to spoil, for the items that spoil only", () => {
-        expect(FactorioDataService.itemSpoilTicks("iron-bacteria")).toBe(3600);
-        expect(FactorioDataService.itemSpoilTicks("nutrients")).toBe(18000);
-        expect(FactorioDataService.itemSpoilTicks("pentapod-egg")).toBe(54000);
-        expect(FactorioDataService.itemSpoilTicks("agricultural-science-pack")).toBe(216000);
-        expect(FactorioDataService.itemSpoilTicks("bioflux")).toBe(432000);
-        expect(FactorioDataService.itemSpoilTicks("iron-plate")).toBeNull();
-        expect(FactorioDataService.itemSpoilTicks("spoilage")).toBeNull();
+        expect(FactorioDataService.itemSpoilTicks({ name: "iron-bacteria", quality: "normal" })).toBe(3600);
+        expect(FactorioDataService.itemSpoilTicks({ name: "nutrients", quality: "normal" })).toBe(18000);
+        expect(FactorioDataService.itemSpoilTicks({ name: "pentapod-egg", quality: "normal" })).toBe(54000);
+        expect(FactorioDataService.itemSpoilTicks({ name: "agricultural-science-pack", quality: "normal" })).toBe(216000);
+        expect(FactorioDataService.itemSpoilTicks({ name: "bioflux", quality: "normal" })).toBe(432000);
+        expect(FactorioDataService.itemSpoilTicks({ name: "iron-plate", quality: "normal" })).toBeNull();
+        expect(FactorioDataService.itemSpoilTicks({ name: "spoilage", quality: "normal" })).toBeNull();
     });
 
     it("orders the items as the game sorts an inventory: by group, subgroup and then the item's own order", () => {
@@ -142,19 +142,19 @@ describe("a result's chance in the 2.1 data", () => {
     });
 
     it("names a missing item by its English name and quality", () => {
-        expect(() => FactorioDataService.findItemOrThrow("my-mod-item"))
+        expect(() => FactorioDataService.findItemOrThrow({ name: "my-mod-item", quality: "normal" }))
             .toThrow(`Item "my-mod-item" (normal quality) is not in the game data`);
-        expect(() => FactorioDataService.findItemOrThrow("my-mod-item/uncommon"))
+        expect(() => FactorioDataService.findItemOrThrow({ name: "my-mod-item", quality: "uncommon" }))
             .toThrow(`Item "my-mod-item" (uncommon quality) is not in the game data`);
         // a fluid has an English name but no item prototype
-        expect(() => FactorioDataService.findItemOrThrow("water")).toThrow(`Item "Water" (normal quality) is not in the game data`);
+        expect(() => FactorioDataService.findItemOrThrow({ name: "water", quality: "normal" })).toThrow(`Item "Water" (normal quality) is not in the game data`);
         expect(() => FactorioDataService.findItemOrThrow("")).toThrow("An item with no name is not in the game data");
         // a key that is no item and quality is refused as such, not named as an item
         expect(() => FactorioDataService.findItemOrThrow("iron-plate/bad")).toThrow("Invalid item key: iron-plate/bad");
         expect(() => FactorioDataService.itemInventoryRankOrThrow("iron-plate/bad")).toThrow("Invalid item key: iron-plate/bad");
-        expect(() => FactorioDataService.itemWeightOrThrow("my-mod-item/rare"))
+        expect(() => FactorioDataService.itemWeightOrThrow({ name: "my-mod-item", quality: "rare" }))
             .toThrow(`Item "my-mod-item" (rare quality) has no weight in the game data`);
-        expect(() => FactorioDataService.itemInventoryRankOrThrow("my-mod-item/epic"))
+        expect(() => FactorioDataService.itemInventoryRankOrThrow({ name: "my-mod-item", quality: "epic" }))
             .toThrow(`Item "my-mod-item" (epic quality) has no place in the item order`);
     });
 });

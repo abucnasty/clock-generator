@@ -175,7 +175,7 @@ describe("the cost of the finder", () => {
                 inserters.push(inserter(next_inserter++, { type: "machine", id }, { type: "belt", id: output }));
             }
         }
-        return { setpoint: { item: "transport-belt", items_per_second: 1, copies: 1 }, machines, belts, inserters } as Config;
+        return { setpoint: { item: { name: "transport-belt", quality: "normal" }, items_per_second: 1, copies: 1 }, machines, belts, inserters } as Config;
     }
 
     it("maps four regions of six interchangeable machines without enumerating maps", () => {

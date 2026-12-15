@@ -3,6 +3,8 @@
  * with and what the user can pick for each. The view knows lanes by the name its caller gives them, and edits nothing.
  */
 
+import type { ItemRef } from "clock-generator/light";
+
 /** A lane of a belt, named by its caller */
 export interface LaneEditorLane {
     /** The caller's name for the lane; an edit calls back with it */
@@ -10,9 +12,9 @@ export interface LaneEditorLane {
     /** The side of the belt the lane is on, looking the way the belt runs */
     side: 'left' | 'right';
     /** The item the lane carries, null where none is known */
-    item: string | null;
+    item: ItemRef | null;
     /** The items the user can pick for the lane, shown with "Another item"; null: the item is fixed and the lane has no control */
-    candidates: readonly string[] | null;
+    candidates: readonly ItemRef[] | null;
     /** The items a second that leave the lane, where the lane is asked its rate: null until it is answered; left out where it is not asked */
     rate?: number | null;
 }
@@ -32,7 +34,7 @@ export interface LaneEditor {
     /** The lane to mark in the editor of the selected belt, by the caller's name for it */
     markedLane?: number | null;
     /** An item is picked for a lane; the view changes nothing itself */
-    onEdit(beltId: number, lane: number, item: string): void;
+    onEdit(beltId: number, lane: number, item: ItemRef): void;
     /** A rate is typed for a lane that has one, and is above 0 */
     onRate?(beltId: number, lane: number, value: number): void;
 }

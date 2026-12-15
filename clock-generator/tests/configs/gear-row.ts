@@ -61,13 +61,13 @@ export function gearRow(options: GearRowOptions): Config {
         position: { x: machine.position.x, y: 4.5 },
     }));
     return {
-        setpoint: { item: 'iron-gear-wheel', items_per_second: options.items_per_second_each * options.machines, copies: 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: options.items_per_second_each * options.machines, copies: 1 },
         machines,
         inserters: [...feeders, ...row],
         belts: [
             { id: 1, type: 'turbo-transport-belt', flow_direction: 4, lanes: [
-                { ingredient: 'iron-plate', stack_size: 4, lane_end: { kind: 'dead_end' } },
-                { ingredient: '', stack_size: 4 },
+                { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: 'dead_end' } },
+                { ingredient: null, stack_size: 4 },
             ] },
         ],
         chests: [...feeder_chests, ...output_chests],

@@ -30,7 +30,7 @@ describe("the rules of the game", () => {
         // and the status full output it took coal at 69 and left its inserter waiting for space in the destination at 73
         it("is the amount a craft takes times the overload multiplier, rounded up: 73 coal for the plastic plant", () => {
             const plant = advanced_circuit.getAll().filter(Entity.isMachine).find(it => it.output.item_name === "plastic-bar")!;
-            expect(plant.inputs.getOrThrow("coal").automated_insertion_limit.quantity).toBe(73);
+            expect(plant.inputs.getOrThrow({ name: "coal", quality: "normal" }).automated_insertion_limit.quantity).toBe(73);
         });
     });
 
@@ -49,7 +49,7 @@ describe("the rules of the game", () => {
             const registry = createEntityRegistryFromConfig(drillBuild(recipe as string));
             const drill = registry.getAll().filter(Entity.isDrill)[0];
             const machine = registry.getAll().filter(Entity.isMachine)[0];
-            expect(machine.inputs.getOrThrow("stone").automated_insertion_limit.quantity).toBe(limit);
+            expect(machine.inputs.getOrThrow({ name: "stone", quality: "normal" }).automated_insertion_limit.quantity).toBe(limit);
             expect(miningDrillMaxInsertion(drill, machine)).toBe(stop);
         });
 
@@ -76,8 +76,8 @@ describe("the rules of the game", () => {
         it("fills a stone furnace to its insertion limit for stone plus 64", async () => {
             const registry = await registryOf(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
             const drill = registry.getAll().filter(Entity.isDrill)[0];
-            const furnace = registry.getAll().filter(Entity.isMachine).find(it => it.inputs.has("stone"))!;
-            expect(furnace.inputs.getOrThrow("stone").automated_insertion_limit.quantity).toBe(70);
+            const furnace = registry.getAll().filter(Entity.isMachine).find(it => it.inputs.has({ name: "stone", quality: "normal" }))!;
+            expect(furnace.inputs.getOrThrow({ name: "stone", quality: "normal" }).automated_insertion_limit.quantity).toBe(70);
             expect(drill.item.stack_size).toBe(50);
             expect(miningDrillMaxInsertion(drill, furnace)).toBe(70 + 64);
         });
@@ -87,7 +87,7 @@ describe("the rules of the game", () => {
         // the utility science scaffold: the inserter that brings processing units and low density structures took the
         // low density structures first while they were on its near lane, and the processing units first once the two
         // lanes were swapped, with the same filters both times
-        const lanes: Lane[] = [{ ingredient_name: "low-density-structure", stack_size: 4 }, { ingredient_name: "processing-unit", stack_size: 4 }];
+        const lanes: Lane[] = [{ ingredient_name: { name: "low-density-structure", quality: "normal" }, stack_size: 4 }, { ingredient_name: { name: "processing-unit", quality: "normal" }, stack_size: 4 }];
         const filters = () => new Set(["processing-unit", "low-density-structure"]);
 
         it("takes the item on the lane nearest to it first, whatever the order of its filters", () => {

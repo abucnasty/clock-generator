@@ -96,7 +96,7 @@ describe('a recycler placing results into a machine', () => {
     });
     it('refuses competing input sources rather than counting their supplies twice', () => {
         const config = cell();
-        config.inserters.push({id: 5, source: {type: 'chest', id: 1}, sink: {type: 'machine', id: 2}, filters: ['electronic-circuit']});
+        config.inserters.push({id: 5, source: {type: 'chest', id: 1}, sink: {type: 'machine', id: 2}, filters: [{ name: "electronic-circuit", quality: "normal" }]});
         config.chests![0] = {...config.chests![0], item_filter: [{item_name: 'electronic-circuit', request_count: 100}]} as never;
         expect(() => createEntityRegistryFromConfig(config)).toThrow('and another source');
     });
@@ -107,8 +107,8 @@ describe('a recycler placing results into a machine', () => {
         config.chests!.push({id: 4, type: 'car', slot_filters: Array.from({length: 80}, (_, index) =>
             index === 0 ? {slot: 1, item: 'electronic-circuit'} : index === 1 ? {slot: 2, item: 'advanced-circuit'} : {slot: index + 1, blocked: true})});
         config.inserters = [config.inserters[0],
-            {id: 2, source: {type: 'machine', id: 1}, sink: {type: 'chest', id: 4}, filters: ['advanced-circuit']},
-            {id: 5, source: {type: 'machine', id: 1}, sink: {type: 'chest', id: 4}, filters: ['electronic-circuit']}];
+            {id: 2, source: {type: 'machine', id: 1}, sink: {type: 'chest', id: 4}, filters: [{ name: "advanced-circuit", quality: "normal" }]},
+            {id: 5, source: {type: 'machine', id: 1}, sink: {type: 'chest', id: 4}, filters: [{ name: "electronic-circuit", quality: "normal" }]}];
         expect(() => assertOutputTransferGenerationSupported(config)).toThrow('takes none');
         const outputs = createEntityRegistryFromConfig(config).getAll().filter(Entity.isMachine)[0].outputs;
         const items = outputs.map(o => o.item_name);

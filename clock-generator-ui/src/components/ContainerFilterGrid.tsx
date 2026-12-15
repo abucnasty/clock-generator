@@ -1,3 +1,4 @@
+import { itemRef, type ItemRef } from "clock-generator/light";
 import { Block, ContentCopy, DeleteOutline } from '@mui/icons-material';
 import { Box, Button, Typography, alpha } from '@mui/material';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -19,7 +20,7 @@ interface Props {
     onChange: (filters: SlotFilterFormData[]) => void;
 }
 
-interface Stroke { from: number; to: number; item: string }
+interface Stroke { from: number; to: number; item: ItemRef }
 const NO_FILTERS: SlotFilterFormData[] = [];
 
 /** Inventory-shaped filters, with Factorio copy/paste gestures and a reusable item brush. */
@@ -32,7 +33,7 @@ export function ContainerFilterGrid({ chest, itemNames, onChange }: Props) {
     const { itemLabel } = useGameNames();
     const announce = useAnnounce();
     const helpId = useId();
-    const [brush, setBrush] = useState<string | null>(null);
+    const [brush, setBrush] = useState<ItemRef | null>(null);
     const [focusSlot, setFocusSlot] = useState(1);
     const [columns, setColumns] = useState(10);
     const { picker, buttons, open, close, clear } = useFilterSlotPicker();
@@ -78,7 +79,7 @@ export function ContainerFilterGrid({ chest, itemNames, onChange }: Props) {
         };
     }, [stroke, filters, onChange, announce, itemLabel, name]);
 
-    const paint = (slots: number[], item: string | null = brush) => {
+    const paint = (slots: number[], item: ItemRef | null = brush) => {
         onChange(paintSlotFilters(filters, slots, item));
         announce(`${item ? `Set ${nameInSentence(itemLabel(item))} on` : 'Cleared'} ${slots.length} ${slots.length === 1 ? 'slot' : 'slots'}, ${name}.`);
     };
@@ -115,7 +116,7 @@ export function ContainerFilterGrid({ chest, itemNames, onChange }: Props) {
             <Button size="small" color="inherit" disabled={!brush || filled.length === count}
                 onClick={() => paint(slotRange(1, count).filter(slot => !bySlot.get(slot)))}>Fill unfiltered slots</Button>
             <Button size="small" color="inherit" startIcon={<Block />} disabled={filled.length === count}
-                onClick={() => paint(slotRange(1, count).filter(slot => !bySlot.get(slot)), isBlockMarker(brush) ? brush : BLOCK_MARKERS[0])}>
+                onClick={() => paint(slotRange(1, count).filter(slot => !bySlot.get(slot)), isBlockMarker(brush?.name) ? brush : itemRef(BLOCK_MARKERS[0]))}>
                 Block unfiltered slots
             </Button>
             <Button size="small" color="inherit" startIcon={<DeleteOutline />} disabled={filters.length === 0}

@@ -13,7 +13,7 @@ import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 
 type Lane = Config["belts"][number]["lanes"][number];
 
-const iron = (fields: Partial<Lane> = {}): Lane => ({ ingredient: "iron-plate", stack_size: 1, ...fields });
+const iron = (fields: Partial<Lane> = {}): Lane => ({ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, ...fields });
 
 /** One machine fed by one inserter from belt 1, which has the lanes given; with a dead end (`backed`) or an infinite end on each lane that states none, where `backed` is given */
 function configOf(lanes: Lane[], backed?: boolean): Config {
@@ -53,7 +53,7 @@ describe("a belt that states one lane", () => {
 });
 
 describe("a belt with an item on one lane and an empty lane", () => {
-    const empty = (fields: Partial<Lane> = {}): Lane => ({ ingredient: "", stack_size: 1, ...fields });
+    const empty = (fields: Partial<Lane> = {}): Lane => ({ ingredient: null, stack_size: 1, ...fields });
     const one = (first: Lane, backed?: boolean) => configOf([first, empty()], backed);
 
     it("holds a fact for each of its two lanes", () => {

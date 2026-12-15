@@ -1,3 +1,4 @@
+import type { ItemRef } from "clock-generator/light";
 import { Alert, Box, Button, CircularProgress, Tooltip, Typography } from '@mui/material';
 import { ticksText } from '../utils/ruleTiming';
 import type { ConfigValidation } from 'clock-generator/browser';
@@ -17,8 +18,8 @@ interface CheckPlanSectionProps {
     onCheckOnly: () => void;
     /** The workflow bar's note: where Check only goes instead of checking; null when it checks */
     note: Problem | null;
-    excludedIngredients: string[];
-    onExcludeChange: (items: string[]) => void;
+    excludedIngredients: ItemRef[];
+    onExcludeChange: (items: ItemRef[]) => void;
 }
 
 /**

@@ -19,7 +19,7 @@ const gears = { recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1 };
  * own: two branches that share no node
  */
 const twoBranches: Config = {
-    setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+    setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
     machines: [{ id: 1, ...gears }, { id: 2, ...gears }],
     belts: [belt(1, [lane("iron-plate", { lane_end: { kind: "infinite" } }), lane("")]), belt(2, [lane("iron-plate", { lane_end: { kind: "infinite" } }), lane("")])],
     chests: [infinityChest(3, ["iron-gear-wheel"]), infinityChest(4, ["iron-gear-wheel"])],
@@ -61,7 +61,7 @@ describe("the groups of a build", () => {
     });
 
     it("putting their gears into one buffer chest joins them into one group through its port", () => {
-        const one_output: Config = { ...twoBranches, chests: [{ id: 3, type: "buffer-chest", storage_size: 48, item_filter: "iron-gear-wheel" }],
+        const one_output: Config = { ...twoBranches, chests: [{ id: 3, type: "buffer-chest", storage_size: 48, item_filter: { name: "iron-gear-wheel", quality: "normal" } }],
             inserters: twoBranches.inserters.map(it => it.id === 4 ? { ...it, sink: { type: "chest", id: 3 } } : it) } as Config;
         expect(membersOf(one_output)).toEqual([["machine:1", "machine:2", "chest:3#iron-gear-wheel"]]);
     });

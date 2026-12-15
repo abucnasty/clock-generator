@@ -66,7 +66,7 @@ export function beltGeometryEditProblem(
     if (!hasImportedBeltDrops(inserters, belt.id)) return null;
     const changed = (updates.type !== undefined && updates.type !== belt.type)
         || (updates.lanes !== undefined && (updates.lanes.length !== belt.lanes.length
-            || updates.lanes.some((lane, i) => lane.ingredient !== belt.lanes[i]?.ingredient || lane.stack_size !== belt.lanes[i]?.stack_size)));
+            || updates.lanes.some((lane, i) => !sameItem(lane.ingredient, belt.lanes[i]?.ingredient) || lane.stack_size !== belt.lanes[i]?.stack_size)));
     return changed ? DROP_BELT_READ_ONLY : null;
 }
 
@@ -82,3 +82,4 @@ export function endpointUpdate(inserter: InserterFormData, side: 'source' | 'sin
     if (endpointEditProblem(inserter, side, endpoint)) return {};
     return { [side]: endpoint };
 }
+import { sameItem } from 'clock-generator/light';

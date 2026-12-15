@@ -20,15 +20,15 @@ const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
  * 30 a second, with 3 output hands a cycle (the build of the turbo pickup and front-exit samples).
  */
 const ELECTROMAGNETIC_TURBO_BACKED: Config = {
-    setpoint: { item: "electromagnetic-science-pack", items_per_second: 30, copies: 1 },
+    setpoint: { item: { name: "electromagnetic-science-pack", quality: "normal" }, items_per_second: 30, copies: 1 },
     machines: [{ id: 1, recipe: "electromagnetic-science-pack", productivity: 175, crafting_speed: 109.475, prototype: "electromagnetic-plant" }],
     inserters: [
         { id: 1, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, stack_size: 16 },
         { id: 2, source: { type: "belt", id: 2, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" }, sink: { type: "machine", id: 1 }, stack_size: 16 },
     ],
     belts: [
-        { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "electromagnetic-science-pack", stack_size: 4, lane_end: { kind: "dead_end" } }, { ingredient: "", stack_size: 4, lane_end: { kind: "dead_end" } }] },
-        { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: "accumulator", stack_size: 4, lane_end: { kind: "dead_end" } }, { ingredient: "supercapacitor", stack_size: 4, lane_end: { kind: "dead_end" } }] },
+        { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "electromagnetic-science-pack", quality: "normal" }, stack_size: 4, lane_end: { kind: "dead_end" } }, { ingredient: null, stack_size: 4, lane_end: { kind: "dead_end" } }] },
+        { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "accumulator", quality: "normal" }, stack_size: 4, lane_end: { kind: "dead_end" } }, { ingredient: { name: "supercapacitor", quality: "normal" }, stack_size: 4, lane_end: { kind: "dead_end" } }] },
     ],
     chests: [],
     overrides: { terminal_swing_count: 3 },

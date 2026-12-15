@@ -49,7 +49,7 @@ const hasHole = (stock: PartStock) => stock.kind === "moving" && stock.taken!.so
 describe("physical belt lane fallback on the core", () => {
     it.each([1, 2] as const)("front underground exit with the same item on both backed-up lanes: preferred=%i", async preferred => {
         const config = await loadConfigFromFile(path.join(GameFixturePaths.FRONT_UNDERGROUND_EXIT, "config.json"));
-        for (const lane of config.belts.find(belt => belt.id === 2)!.lanes) lane.ingredient = "accumulator";
+        for (const lane of config.belts.find(belt => belt.id === 2)!.lanes) lane.ingredient = { name: "accumulator", quality: "normal" };
         const source = config.inserters[1].source;
         if (source.type !== "belt") throw new Error("expected belt input");
         source.near_lane = preferred;
@@ -82,7 +82,7 @@ describe("physical belt lane fallback on the core", () => {
         expect(hasHole(input.lanes[2 - preferred])).toBe(true);
 
         // A different item on the fallback lane cannot finish the accumulator hand.
-        config.belts.find(belt => belt.id === 2)!.lanes[2 - preferred]!.ingredient = "supercapacitor";
+        config.belts.find(belt => belt.id === 2)!.lanes[2 - preferred]!.ingredient = { name: "supercapacitor", quality: "normal" };
         const mixed = take(config, [0, 1, 2, 3].map(tick => tick + start));
         expect(held(mixed.hand)).toEqual({ item_name: "accumulator", quantity: 12 });
     });
@@ -142,7 +142,7 @@ describe("physical belt lane fallback on the core", () => {
 
     it("does not take a different item from the far lane while filling the current hand", () => {
         const config = copy();
-        config.belts[0].lanes[1]!.ingredient = "copper-plate";
+        config.belts[0].lanes[1]!.ingredient = { name: "copper-plate", quality: "normal" };
         const input = take(config, [0, 1, 2, 3]);
         expect(input.takes).toEqual([4, 4, 0, 4]);
         expect(input.hand.item).toBe("iron-plate");

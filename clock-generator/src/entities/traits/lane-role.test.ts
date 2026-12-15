@@ -116,7 +116,7 @@ describe("the end of a lane that states none", () => {
         const exporting = configOf({
             machines,
             belts: [belt(1, "iron-plate", ""),
-                { id: 2, type: "turbo-transport-belt", strategy: "export", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 4, consumption_per_second: 1 }, lane("iron-gear-wheel")] }] as Config["belts"],
+                { id: 2, type: "turbo-transport-belt", strategy: "export", lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4, consumption_per_second: 1 }, lane("iron-gear-wheel")] }] as Config["belts"],
             inserters: [take(1, 1, 1), put(2, 1, 2)],
         });
         for (const config of [exporting, withUnstatedLaneEnds(exporting, "dead_end"), withUnstatedLaneEnds(exporting, "infinite")]) {

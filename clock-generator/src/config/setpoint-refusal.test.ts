@@ -21,42 +21,42 @@ const itemOf = (config: unknown) => { const result = parse(config); return resul
 
 describe("the refusal of a pick the engine does not count yet", () => {
     it("is the code and the choice for the item that a recipe with several outputs does not count", () => {
-        expect(refusalOfPick("jellynut-seed", ["jellynut-processing"])).toEqual({ code: "not-counted-yet", item: "jellynut-seed", choice: "jelly" });
-        expect(refusalOfPick("copper-ore", ["advanced-metallic-asteroid-crushing"])).toEqual({ code: "not-counted-yet", item: "copper-ore", choice: "iron-ore" });
-        expect(refusalOfPick("uranium-235", ["uranium-processing"])).toEqual({ code: "not-counted-yet", item: "uranium-235", choice: "uranium-238" });
+        expect(refusalOfPick({ name: "jellynut-seed", quality: "normal" }, ["jellynut-processing"])).toEqual({ code: "not-counted-yet", item: "jellynut-seed", choice: "jelly" });
+        expect(refusalOfPick({ name: "copper-ore", quality: "normal" }, ["advanced-metallic-asteroid-crushing"])).toEqual({ code: "not-counted-yet", item: "copper-ore", choice: "iron-ore" });
+        expect(refusalOfPick({ name: "uranium-235", quality: "normal" }, ["uranium-processing"])).toEqual({ code: "not-counted-yet", item: "uranium-235", choice: "uranium-238" });
     });
 
     it("is null for the output the engine counts, an item the recipe does not make, and an item another recipe of the build makes", () => {
-        expect(refusalOfPick("jelly", ["jellynut-processing"])).toBeNull();
-        expect(refusalOfPick("iron-plate", ["jellynut-processing"])).toBeNull();
-        expect(refusalOfPick("jellynut-seed", ["jellynut-processing", "jellynut-seed-recycling"])).toBeNull();
-        expect(refusalOfPick("jellynut-seed", [])).toBeNull();
+        expect(refusalOfPick({ name: "jelly", quality: "normal" }, ["jellynut-processing"])).toBeNull();
+        expect(refusalOfPick({ name: "iron-plate", quality: "normal" }, ["jellynut-processing"])).toBeNull();
+        expect(refusalOfPick({ name: "jellynut-seed", quality: "normal" }, ["jellynut-processing", "jellynut-seed-recycling"])).toBeNull();
+        expect(refusalOfPick({ name: "jellynut-seed", quality: "normal" }, [])).toBeNull();
     });
 
     it("takes the recipe of the build in its order: the first one that has the item as a choice it does not count", () => {
-        expect(refusalOfPick("copper-ore", ["iron-gear-wheel", "advanced-metallic-asteroid-crushing"])).toMatchObject({ choice: "iron-ore" });
-        expect(refusalOfPick("copper-ore", ["advanced-metallic-asteroid-crushing", "copper-ore-recycling"])).toBeNull();
+        expect(refusalOfPick({ name: "copper-ore", quality: "normal" }, ["iron-gear-wheel", "advanced-metallic-asteroid-crushing"])).toMatchObject({ choice: "iron-ore" });
+        expect(refusalOfPick({ name: "copper-ore", quality: "normal" }, ["advanced-metallic-asteroid-crushing", "copper-ore-recycling"])).toBeNull();
     });
 
     it("refuses the bacterium, not spoilage, on a build of a bacteria recipe alone (the engine counts spoilage)", () => {
-        expect(refusalOfPick("iron-bacteria", ["iron-bacteria"])).toEqual({ code: "not-counted-yet", item: "iron-bacteria", choice: "spoilage" });
-        expect(refusalOfPick("copper-bacteria", ["copper-bacteria"])).toEqual({ code: "not-counted-yet", item: "copper-bacteria", choice: "spoilage" });
-        expect(refusalOfPick("spoilage", ["iron-bacteria"])).toBeNull();
+        expect(refusalOfPick({ name: "iron-bacteria", quality: "normal" }, ["iron-bacteria"])).toEqual({ code: "not-counted-yet", item: "iron-bacteria", choice: "spoilage" });
+        expect(refusalOfPick({ name: "copper-bacteria", quality: "normal" }, ["copper-bacteria"])).toEqual({ code: "not-counted-yet", item: "copper-bacteria", choice: "spoilage" });
+        expect(refusalOfPick({ name: "spoilage", quality: "normal" }, ["iron-bacteria"])).toBeNull();
         // a machine of the build that makes the bacterium as its own output keeps it
-        expect(refusalOfPick("iron-bacteria", ["iron-bacteria", "iron-bacteria-cultivation"])).toBeNull();
+        expect(refusalOfPick({ name: "iron-bacteria", quality: "normal" }, ["iron-bacteria", "iron-bacteria-cultivation"])).toBeNull();
     });
 
     it("judges an item from the outputs it is given, without the game data", () => {
-        const output: SetpointOutput = { kind: "output", item: "spoilage", choices: ["iron-bacteria", "spoilage"] };
-        expect(refusalOfPickIn("iron-bacteria", ["x"], () => output)).toEqual({ code: "not-counted-yet", item: "iron-bacteria", choice: "spoilage" });
-        expect(refusalOfPickIn("spoilage", ["x"], () => output)).toBeNull();
-        expect(refusalOfPickIn("iron-bacteria", ["x"], () => ({ kind: "none" }))).toBeNull();
-        expect(refusalOfPickIn("iron-bacteria", ["x"], () => null)).toBeNull();
+        const output: SetpointOutput = { kind: "output", item: { name: "spoilage", quality: "normal" }, choices: [{ name: "iron-bacteria", quality: "normal" }, { name: "spoilage", quality: "normal" }] };
+        expect(refusalOfPickIn({ name: "iron-bacteria", quality: "normal" }, ["x"], () => output)).toEqual({ code: "not-counted-yet", item: "iron-bacteria", choice: "spoilage" });
+        expect(refusalOfPickIn({ name: "spoilage", quality: "normal" }, ["x"], () => output)).toBeNull();
+        expect(refusalOfPickIn({ name: "iron-bacteria", quality: "normal" }, ["x"], () => ({ kind: "none" }))).toBeNull();
+        expect(refusalOfPickIn({ name: "iron-bacteria", quality: "normal" }, ["x"], () => null)).toBeNull();
     });
 
     it("has no refusal for the reprocessings and kovarex, which have no choice to refuse", () => {
-        expect(refusalOfPick("carbonic-asteroid-chunk", ["metallic-asteroid-reprocessing"])).toBeNull();
-        expect(refusalOfPick("uranium-238", ["kovarex-enrichment-process"])).toBeNull();
+        expect(refusalOfPick({ name: "carbonic-asteroid-chunk", quality: "normal" }, ["metallic-asteroid-reprocessing"])).toBeNull();
+        expect(refusalOfPick({ name: "uranium-238", quality: "normal" }, ["kovarex-enrichment-process"])).toBeNull();
     });
 
     it("works for the smaller result of a recycling recipe", () => {

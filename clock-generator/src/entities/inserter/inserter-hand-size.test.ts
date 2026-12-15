@@ -37,18 +37,18 @@ describe("handSizeFor", () => {
         // the seed inserter drops jellynut-seed (stacks to 10) on a belt lane that stacks to 4: 8 items, not 4, 4 and 2
         const seed_inserter = await inserterThat({ source: "machine", sink: "belt", carries: "jellynut-seed" });
         expect(seed_inserter.metadata.stack_size).toBe(16);
-        expect(handSizeFor(seed_inserter, "jellynut-seed")).toBe(8);
+        expect(handSizeFor(seed_inserter, { name: "jellynut-seed", quality: "normal" })).toBe(8);
     });
 
     it("is the inserter's stack size for an item that stacks to more, dropped on a machine", async () => {
         // jelly (stacks to 100) goes from one machine to another
         const machine_inserter = await inserterThat({ source: "machine", sink: "machine", carries: "jelly" });
-        expect(handSizeFor(machine_inserter, "jelly")).toBe(16);
+        expect(handSizeFor(machine_inserter, { name: "jelly", quality: "normal" })).toBe(16);
     });
 
     it("falls back to the inserter's stack size for an item it does not carry", async () => {
         const machine_inserter = await inserterThat({ source: "machine", sink: "machine", carries: "jelly" });
-        expect(handSizeFor(machine_inserter, "something-else")).toBe(16);
+        expect(handSizeFor(machine_inserter, { name: "something-else", quality: "normal" })).toBe(16);
     });
 });
 

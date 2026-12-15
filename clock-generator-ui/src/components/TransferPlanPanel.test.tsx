@@ -15,7 +15,7 @@ FactorioDataService.initialize(JSON.parse(factorioData));
 afterEach(() => { vi.restoreAllMocks(); });
 
 const transferPlan = { computed_lcm: 2, entities: [{ entity_id: 'inserter-one', entity_type: 'inserter', entity_number: 1,
-    item_transfers: [{ item_name: 'iron-plate', numerator: 3, denominator: 2 }] }] } as SerializableTransferPlan;
+    item_transfers: [{ item_name: { name: "iron-plate", quality: "normal" }, numerator: 3, denominator: 2 }] }] } as SerializableTransferPlan;
 function showPlan(interaction: 'editable' | 'checking' | 'read-only', excludedIngredients: string[] = []) {
     const onExcludeChange = vi.fn();
     const { user } = show(<TransferPlanPanel transferPlan={transferPlan} usedLcm={2} excludedIngredients={excludedIngredients}

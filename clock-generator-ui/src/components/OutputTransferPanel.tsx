@@ -1,3 +1,4 @@
+import { sameItem, type ItemRef } from "clock-generator/light";
 import { ArrowForward, ExpandLess, ExpandMore } from '@mui/icons-material';
 import { Alert, Box, Button, Typography } from '@mui/material';
 import { useId, useState, type ReactNode } from 'react';
@@ -39,11 +40,11 @@ export function OutputTransferPanel({ summary, chests, inserters = [], belts, fa
       facts?: SerializableMachineFacts | null; targetRate?: MachineTargetRate;
       generationIssues?: OutputTransferGenerationIssue[];
       atTarget?: boolean;
-      fallbackItems?: string[];
+      fallbackItems?: ItemRef[];
       loading?: boolean;
       /** Machine list rows start compact; an entity editor already provides focused context. */
       collapsible?: boolean;
-      control?: React.ReactNode; onFix?: (item: string) => void; onEditInserter?: (id: number) => void }) {
+      control?: React.ReactNode; onFix?: (item: ItemRef) => void; onEditInserter?: (id: number) => void }) {
     const { itemLabel } = useGameNames();
     const outputFacts = facts?.outputs ?? (facts ? [{ item_name: facts.output_item, amount_per_craft: facts.output_per_craft,
         rate_per_second: facts.output_rate_per_second, rate_ratio: facts.output_rate_ratio ?? { numerator: facts.output_rate_per_second, denominator: 1 },
@@ -57,9 +58,9 @@ export function OutputTransferPanel({ summary, chests, inserters = [], belts, fa
         const items = outputFacts.length ? outputFacts.map(output => output.item_name) : fallbackItems;
         return section(<>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>{loading ? 'Checking output routes…' : 'Output routes unavailable'}</Typography>
-            {items.map(item => {
-                const fact = outputFacts.find(output => output.item_name === item);
-                return <Box key={item} role="group" aria-label={itemLabel(item)} sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, py: 0.75, borderTop: 1, borderColor: 'divider' }}>
+            {items.map((item, index) => {
+                const fact = outputFacts.find(output => sameItem(output.item_name, item));
+                return <Box key={index} role="group" aria-label={itemLabel(item)} sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, py: 0.75, borderTop: 1, borderColor: 'divider' }}>
                     <FactorioIcon name={item} size={26} alt="" />
                     <Box sx={{ minWidth: 0 }}>
                         <Typography variant="body2" sx={{ fontWeight: 600 }}>{itemLabel(item)}</Typography>
@@ -88,8 +89,8 @@ export function OutputTransferPanel({ summary, chests, inserters = [], belts, fa
             </Box>
         )}
         {summary.results.map(result => {
-            const fact = outputFacts.find(output => output.item_name === result.item_name);
-            const atTargetRate = targetRate?.outputs?.find(output => output.item_name === result.item_name)?.rate_per_second;
+            const fact = outputFacts.find(output => sameItem(output.item_name, result.item_name));
+            const atTargetRate = targetRate?.outputs?.find(output => sameItem(output.item_name, result.item_name))?.rate_per_second;
             const direct = summary.mechanism === 'mining-drop'
                 ? result.direct === 'accepted' && directTargetLabel ? `Drop to ${directTargetLabel}`
                     : result.coverage === 'missing' ? '' : 'Output routes unavailable'
@@ -98,7 +99,7 @@ export function OutputTransferPanel({ summary, chests, inserters = [], belts, fa
                     : result.direct === 'none' ? 'Available to inserters'
                         : result.direct === 'unknown' ? 'Output routes unavailable'
                             : 'Available to inserters';
-            return <Box key={result.item_name} role="group" aria-label={itemLabel(result.item_name)} sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, py: 0.75, borderTop: 1, borderColor: 'divider' }}>
+            return <Box key={`${result.item_name.name}:${result.item_name.quality}`} role="group" aria-label={itemLabel(result.item_name)} sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, py: 0.75, borderTop: 1, borderColor: 'divider' }}>
                 <FactorioIcon name={result.item_name} size={26} alt="" />
                 <Box sx={{ minWidth: 0, flex: 1 }}>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{itemLabel(result.item_name)}</Typography>

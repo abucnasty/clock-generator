@@ -1,6 +1,6 @@
 import { entityLabel } from './entityLabel';
 import type { ResearchBlock } from 'clock-generator/browser';
-import { outputLinesAtSetpoint, refusedOutputLines, remapSplitterFeeds } from 'clock-generator/light';
+import { isItemRef, ItemSet, itemLabel, outputLinesAtSetpoint, refusedOutputLines, remapSplitterFeeds, type ItemRef } from 'clock-generator/light';
 import { sanitizePickupPathPositions, type ConfigFormData } from './configForm/formData';
 import type { TargetValues } from './pasteTarget';
 import type { PastedEntities } from '../worker/types';
@@ -100,10 +100,10 @@ function withCopyOffset<Setpoint extends { copy_offset?: { x: number; y: number 
 type OutputLinesSection = NonNullable<ConfigFormData['output_lines']>;
 
 /** The item a saved graph carries: the ingredient of each config belt lane its terminal lanes name (several where they differ) */
-function itemsOfSection(section: OutputLinesSection, belts: readonly { id: number; lanes: readonly { ingredient: string }[] }[]): string[] {
+function itemsOfSection(section: OutputLinesSection, belts: readonly { id: number; lanes: readonly { ingredient: ItemRef | null }[] }[]): ItemRef[] {
     if (!('terminal_lanes' in section)) return [];
-    const items = section.terminal_lanes.map(lane => belts.find(belt => belt.id === lane.belt)?.lanes[lane.lane - 1]?.ingredient ?? '');
-    return [...new Set(items)];
+    const items = section.terminal_lanes.map(lane => belts.find(belt => belt.id === lane.belt)?.lanes[lane.lane - 1]?.ingredient);
+    return [...new ItemSet(items.filter(isItemRef))];
 }
 
 /**
@@ -115,7 +115,7 @@ function itemsOfSection(section: OutputLinesSection, belts: readonly { id: numbe
  *   setpoint item, or that holds other copies, is refused the same way (a target-only Apply); `{ fallbacks }` stays.
  */
 function outputLinesAfterPaste(current: ConfigFormData, incoming: PastedEntities, replacing: (category: PasteCategory) => boolean,
-    setpoint: { item: string; copies: number }, belts: readonly { id: number; lanes: readonly { ingredient: string }[] }[]): Pick<ConfigFormData, 'output_belt' | 'output_lines'> {
+    setpoint: { item: ItemRef | null; copies: number }, belts: readonly { id: number; lanes: readonly { ingredient: ItemRef | null }[] }[]): Pick<ConfigFormData, 'output_belt' | 'output_lines'> {
     const section = (lines: OutputLinesSection | null) => lines === null ? {} : { output_lines: lines };
     if (replacing('inserters') || replacing('belts')) {
         const incomingLines = incoming.output_lines ?? null;
@@ -131,7 +131,9 @@ function outputLinesAfterPaste(current: ConfigFormData, incoming: PastedEntities
     if (saved === undefined) return kept;
     // the section states no item: a saved graph carries the item of the belt lanes its ends name
     const items = itemsOfSection(saved, belts);
-    return { ...kept, ...section(outputLinesAtSetpoint(saved, items.length === 0 ? null : items.join(' and '), setpoint)) };
+    const lines = items.length <= 1 ? outputLinesAtSetpoint(saved, items[0] ?? null, setpoint)
+        : refusedOutputLines(saved, `The output lines carry ${items.map(item => itemLabel(item)).join(' and ')}. The output lines must carry the setpoint item (rule graph-refused).`);
+    return { ...kept, ...section(lines) };
 }
 
 /**

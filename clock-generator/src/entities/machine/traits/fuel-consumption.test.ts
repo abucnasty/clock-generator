@@ -5,7 +5,7 @@ import { FactorioDataService } from "../../../data";
 import { modelledBurnerOf } from "../../traits/energy";
 
 /** The biochamber's burner as the engine burned it before it was read from the data: 500 kW on 2 MJ nutrients */
-const NUTRIENTS: Fuel = { item_name: "nutrients", fuel_value_mj: 2 };
+const NUTRIENTS: Fuel = { item_name: { name: "nutrients", quality: "normal" }, fuel_value_mj: 2 };
 const biochamber: BurnerEnergySource = { energy_usage_kw: 500, effectivity: 1, fuels: [NUTRIENTS] };
 
 describe("FuelConsumption", () => {
@@ -42,8 +42,8 @@ describe("FuelConsumption", () => {
 
     it("works for any energy source and fuel", () => {
         const c = FuelConsumption.fromCraftingSpeed(
-            { energy_usage_kw: 90, effectivity: 1, fuels: [{ item_name: "coal", fuel_value_mj: 4 }] },
-            { item_name: "coal", fuel_value_mj: 4 },
+            { energy_usage_kw: 90, effectivity: 1, fuels: [{ item_name: { name: "coal", quality: "normal" }, fuel_value_mj: 4 }] },
+            { item_name: { name: "coal", quality: "normal" }, fuel_value_mj: 4 },
             1,
             1,
         );
@@ -79,7 +79,7 @@ describe("BurnerEnergySource", () => {
 
     it("defaults to the first fuel and rejects fuels the source does not accept", () => {
         expect(BurnerEnergySource.selectFuel(biochamber)).toBe(NUTRIENTS);
-        expect(BurnerEnergySource.selectFuel(biochamber, "nutrients")).toBe(NUTRIENTS);
-        expect(() => BurnerEnergySource.selectFuel(biochamber, "coal")).toThrow("Unsupported fuel coal; accepted fuels: nutrients");
+        expect(BurnerEnergySource.selectFuel(biochamber, { name: "nutrients", quality: "normal" })).toBe(NUTRIENTS);
+        expect(() => BurnerEnergySource.selectFuel(biochamber, { name: "coal", quality: "normal" })).toThrow("Unsupported fuel coal; accepted fuels: nutrients");
     });
 });

@@ -79,9 +79,9 @@ describe('validateInserterCoverage', () => {
 describe('a belt that feeds the machine and has an empty lane', () => {
     // electronic circuits from iron plates on lane 1 of belt 1; the copper cable has no inserter
     const circuits = (second_lane: string): Config => ({
-        setpoint: { item: 'electronic-circuit', items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: 'electronic-circuit', productivity: 0, crafting_speed: 1 }],
-        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: second_lane, stack_size: 4 }] }],
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: second_lane, stack_size: 4 }] }],
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
         inserters: [
             { id: 1, source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } },

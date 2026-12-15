@@ -139,7 +139,7 @@ it("refuses an unverified item picked up on an open supply route at a shifted st
             const feed = result.machine_stock!.inserters.find(arm => arm.inserter_id === "inserter:6")!;
             const pickup = feed.held.findIndex(amount => amount > 0);
             expect(pickup).toBeGreaterThanOrEqual(0);
-            feed.held_item[pickup] = "iron-plate";
+            feed.held_item[pickup] = { name: "iron-plate", quality: "normal" };
         }
         return result;
     });

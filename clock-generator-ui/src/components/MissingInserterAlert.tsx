@@ -1,3 +1,4 @@
+import { sameItem } from "clock-generator/light";
 import { Alert, AlertTitle, Box, Button, Menu, MenuItem, Stack, Typography } from '@mui/material';
 import { memo, useId, useMemo, useState } from 'react';
 import type { InserterCoverageIssue, InserterFixOption, OutputTransferSummary } from 'clock-generator/browser';
@@ -163,7 +164,7 @@ export const MissingInserterAlert = memo(function MissingInserterAlert({ issues,
         const groups = new Map<number, InserterCoverageIssue[]>();
         for (const issue of issues) {
             const group = groups.get(issue.machine_id) ?? [];
-            if (!group.some(item => item.kind === issue.kind && item.item_name === issue.item_name)) group.push(issue);
+            if (!group.some(item => item.kind === issue.kind && sameItem(item.item_name, issue.item_name))) group.push(issue);
             groups.set(issue.machine_id, group);
         }
         return [...groups].map(([machineId, missing]) => ({

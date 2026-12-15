@@ -465,7 +465,7 @@ describe('a pasted blueprint', () => {
             for (const modules of cases) {
                 resetBuildEntry();
                 resetPastePreview();
-                props.currentForm.setpoint = { item: 'iron-plate', items_per_second: 1, copies: 1 };
+                props.currentForm.setpoint = { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 };
                 props.target = props.currentForm.setpoint;
                 const worker = validate.getMockImplementation()!;
                 validate.mockImplementation(async (query: EngineQuery) => {
@@ -623,7 +623,7 @@ describe('a pasted blueprint', () => {
         };
         beforeEach(() => {
             validate.mockImplementation(async (query: EngineQuery) => query.kind === 'pasted-blueprint' ? realAnswer(query) : incoming);
-            props.currentForm.setpoint = { item: 'stone', items_per_second: 2, copies: 1 };
+            props.currentForm.setpoint = { item: { name: "stone", quality: "normal" }, items_per_second: 2, copies: 1 };
             props.target = props.currentForm.setpoint;
         });
 
@@ -800,7 +800,7 @@ describe('a pasted blueprint', () => {
             validate.mockImplementation(async (query: EngineQuery) => {
                 if (query.kind !== 'pasted-blueprint') return incoming;
                 const answer = nutrientAnswer(query);
-                return count === 0 && query.inputs.inserterFilters?.[201]?.includes('nutrients')
+                return count === 0 && query.inputs.inserterFilters?.[201]?.includes({ name: "nutrients", quality: "normal" })
                     ? { ...answer, products: [], suggested_target: Option.none } : answer;
             });
             Render();
@@ -1734,7 +1734,7 @@ describe('a pasted blueprint', () => {
 
     it('replaces an existing chest with the empty candidate and shows the same committed counts throughout', async () => {
         await answerWithRealWorker();
-        props.currentForm.chests = [{ id: 75, _uuid: 'previous', type: 'buffer-chest', item_filter: 'iron-plate', storage_size: 16 }];
+        props.currentForm.chests = [{ id: 75, _uuid: 'previous', type: 'buffer-chest', item_filter: { name: "iron-plate", quality: "normal" }, storage_size: 16 }];
         const { user } = Render();
         // the whole paste has chests and the unit none: a paste with no chest at all keeps the build's own
         await pasteText(twoUnitScaffold.trim());
@@ -1785,7 +1785,7 @@ describe('a pasted blueprint', () => {
 
     it('shows the split target as required, then restores original Copies when only its rate is edited', async () => {
         await answerWithRealWorker();
-        props.currentForm.setpoint = { item: 'utility-science-pack', items_per_second: 0.1, copies: 1 };
+        props.currentForm.setpoint = { item: { name: "utility-science-pack", quality: "normal" }, items_per_second: 0.1, copies: 1 };
         props.target = props.currentForm.setpoint;
         const { user } = Render();
         await pasteText(twoUnitScaffold.trim());

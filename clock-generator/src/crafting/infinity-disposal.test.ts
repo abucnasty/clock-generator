@@ -65,7 +65,7 @@ it.each([false, true])('accepts output with explicit filters=%s, records deliver
 
 it('keeps configured supplies constant while disposing of other incoming items', async () => {
     const config = await disposalConfig();
-    config.chests![0] = { type: 'infinity-chest', id: 1, item_filter: [{ item_name: 'iron-plate', request_count: 10 }], remove_unfiltered_items: true };
+    config.chests![0] = { type: 'infinity-chest', id: 1, item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 10 }], remove_unfiltered_items: true };
     const chest = infinityOf(config);
     expect(chest.getItemFilters()).toEqual(['iron-plate']);
     expect(chest.acceptsItem(item)).toBe(true);
@@ -104,7 +104,7 @@ it('gives an actionable error for an empty receiving chest with removal disabled
     part.run();
     expect(chest.remove_unfiltered_items).toBe(false);
     expect(stock()).toBe(1);
-    expect(chest.acceptsItem('iron-plate')).toBe(false);
+    expect(chest.acceptsItem({ name: "iron-plate", quality: "normal" })).toBe(false);
 });
 
 it('supports zero-stock filters as accepting endpoints without turning them into supplies', async () => {

@@ -1,4 +1,4 @@
-import { BLOCKED_SLOT_MARKERS } from 'clock-generator/light';
+import { BLOCKED_SLOT_MARKERS, itemRef, type ItemRef } from 'clock-generator/light';
 import type { BlockedSlotMarker, QualityName, SlotContainerFormData, SlotFilterFormData } from './configForm/formData';
 
 /** The supported inventories from the game data; checked against the engine at every quality in tests. */
@@ -16,17 +16,17 @@ export function isBlockMarker(item: string | null | undefined): item is BlockedS
 }
 
 /** A slot filtered to an item, or blocked when the item is a marker: the config's `blocked: true`, the marker kept for the grid */
-function slotFilterOf(slot: number, item: string): SlotFilterFormData {
-    return isBlockMarker(item) ? { slot, blocked: true, _marker: item } : { slot, item };
+function slotFilterOf(slot: number, item: ItemRef): SlotFilterFormData {
+    return isBlockMarker(item.name) ? { slot, blocked: true, _marker: item.name } : { slot, item };
 }
 
 /** What a slot's filter shows: its item, or the marker painted on a blocked slot (No item when not known) */
-export function shownSlotFilter(filter: SlotFilterFormData): string {
-    return filter.blocked ? filter._marker ?? BLOCK_MARKERS[0] : filter.item;
+export function shownSlotFilter(filter: SlotFilterFormData): ItemRef {
+    return filter.blocked ? itemRef(filter._marker ?? BLOCK_MARKERS[0]) : filter.item;
 }
 
 /** A brush stroke changes only the chosen slots, keeping contents and other filters untouched. */
-export function paintSlotFilters(filters: readonly SlotFilterFormData[], slots: readonly number[], item: string | null): SlotFilterFormData[] {
+export function paintSlotFilters(filters: readonly SlotFilterFormData[], slots: readonly number[], item: ItemRef | null): SlotFilterFormData[] {
     const chosen = new Set(slots);
     return [...filters.filter(filter => !chosen.has(filter.slot)), ...(item ? [...chosen].map(slot => slotFilterOf(slot, item)) : [])]
         .sort((a, b) => a.slot - b.slot);

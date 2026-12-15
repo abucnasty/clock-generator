@@ -19,7 +19,7 @@ type Edit = (config: ConfigFormData) => ConfigFormData;
 
 type Lanes = ConfigFormData['belts'][number]['lanes'];
 /** A build of `form()` whose belt carries iron gear wheels on one lane and iron plates on the other */
-const twoLanes: Edit = (config) => edits.updateBelt(config, 0, { lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 4 }, { ingredient: 'iron-plate', stack_size: 4 }] as Lanes });
+const twoLanes: Edit = (config) => edits.updateBelt(config, 0, { lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }] as Lanes });
 /** The edit that states `kind` as the end of lane `lane` of belt `belt` (undefined: states none) */
 const endOf = (belt: number, lane: number, kind?: 'dead_end' | 'infinite'): Edit => (config) => edits.updateBelt(config, belt, {
     lanes: config.belts[belt].lanes.map((it, index) => index !== lane ? it
@@ -81,7 +81,7 @@ describe('buildChangesOf', () => {
             ['names the belt as well where something else of it changed', (config) => endOf(0, 0, 'dead_end')(edits.updateBelt(config, 0, { type: 'fast-transport-belt' })),
                 twoLanes(form()), ['Belt 1', 'Lane end of the iron gear wheel lane (not stated → Dead end)']],
             ['names the belt of a lane whose item is on another lane too', endOf(1, 0, 'dead_end'),
-                edits.updateBelt(edits.addBelt(twoLanes(form())), 1, { lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] as Lanes }),
+                edits.updateBelt(edits.addBelt(twoLanes(form())), 1, { lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] as Lanes }),
                 ['Lane end of the iron plate lane of Belt 2 (not stated → Dead end)']],
         ];
         for (const [, edit, base, expected] of cases) {

@@ -172,7 +172,7 @@ describe("the planner graph of hand-made facts", () => {
                 ...inserter(2, ["iron-plate", "machine:1", "machine:2", "ingredients"]),
                 ...inserter(3, ["iron-gear-wheel", "machine:2", "chest:1", "storage"]),
             ],
-            { item: "iron-gear-wheel" },
+            { item: { name: "iron-gear-wheel", quality: "normal" } },
         ));
         expect(graph.nodes.map(node => [node.key, node.ports])).toEqual([
             ["belt:1/lane:1", ["belt:1/lane:1#iron-ore"]],
@@ -205,7 +205,7 @@ describe("the planner graph of hand-made facts", () => {
                 ...inserter(4, ["pentapod-egg", "machine:2", "machine:1", "ingredients"]),
                 ...inserter(5, ["pentapod-egg", "machine:1", "chest:1", "storage"]),
             ],
-            { item: "pentapod-egg" },
+            { item: { name: "pentapod-egg", quality: "normal" } },
         ));
         expect(graph.components).toEqual([{
             key: "loop:1",
@@ -229,7 +229,7 @@ describe("the planner graph of hand-made facts", () => {
                 ...inserter(2, ["iron-ore", "chest:2", "machine:1", "ingredients"]),
                 ...placements(recycler),
             ],
-            { item: "iron-ore", counts: "destroyed" },
+            { item: { name: "iron-ore", quality: "normal" }, counts: "destroyed" },
         ));
         expect(graph.components).toEqual([{
             key: "loop:1",
@@ -257,7 +257,7 @@ describe("the planner graph of hand-made facts", () => {
                 ...inserter(5, ["iron-ore", "chest:1", "machine:2", "ingredients"]),
                 ...placements(miner),
             ],
-            { item: "steel-plate" },
+            { item: { name: "steel-plate", quality: "normal" } },
         ));
         expect(graph.components).toEqual([]);
         expect(graph.nodes.find(node => node.key === "chest:1")!.ports).toEqual(["chest:1#iron-ore", "chest:1#iron-plate", "chest:1#steel-plate"]);
@@ -279,7 +279,7 @@ describe("the planner graph of hand-made facts", () => {
                 ...inserter(4, ["copper-cable", "machine:1", "belt:1/lane:1", "lane"]),
                 ...inserter(5, ["electronic-circuit", "machine:2", "chest:1", "storage"]),
             ],
-            { item: "electronic-circuit" },
+            { item: { name: "electronic-circuit", quality: "normal" } },
         ));
         expect(graph.shared.out).toEqual([
             { at: "machine:1", item: "copper-cable", edges: ["inserter:2/copper-cable", "inserter:3/copper-cable", "inserter:4/copper-cable"] },
@@ -342,7 +342,7 @@ describe("the planner graph of hand-made facts", () => {
                 ...inserter(4, ["electronic-circuit", "belt:2/lane:1", "machine:2", "ingredients"]),
                 ...inserter(5, ["processing-unit", "machine:2", "chest:1", "storage"]),
             ],
-            { item: "processing-unit" },
+            { item: { name: "processing-unit", quality: "normal" } },
         ));
         expect(graph.edges.map(it => [it.key, it.terminal])).toEqual([
             ["inserter:1/copper-cable", null],
@@ -366,7 +366,7 @@ describe("the planner graph of hand-made facts", () => {
                 ...inserter(4, ["electronic-circuit", "belt:2/lane:2", "machine:2", "ingredients"]),
                 ...inserter(5, ["processing-unit", "machine:2", "chest:1", "storage"]),
             ],
-            { item: "processing-unit" },
+            { item: { name: "processing-unit", quality: "normal" } },
         ));
         expect(graph.edges.map(it => [it.key, it.terminal])).toEqual([
             ["inserter:1/copper-cable", null],
@@ -391,7 +391,7 @@ describe("the planner graph of hand-made facts", () => {
                 ...inserter(3, ["scrap", "chest:1", "machine:1", "ingredients"]),
                 ...placements(recycler),
             ],
-            { item: "scrap", counts: "destroyed" },
+            { item: { name: "scrap", quality: "normal" }, counts: "destroyed" },
         );
         const graph = graphOf(facts);
         expect(graph.terminal).toEqual(["inserter:1/scrap", "placement:machine:1/iron-gear-wheel"]);

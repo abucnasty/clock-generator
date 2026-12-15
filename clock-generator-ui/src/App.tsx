@@ -1,3 +1,4 @@
+import { compareItems, ItemSet } from "clock-generator/light";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import {
@@ -576,8 +577,8 @@ function App() {
     const feasibleMax = useTargetRateMax(engineConfig, isInitialized);
     const machinesMax = useMemo(() => rateMaxOf(machinesOnlyMax, feasibleMax, config.setpoint.items_per_second), [machinesOnlyMax, feasibleMax, config.setpoint.items_per_second]);
     const { destroyedItemNames, eligibleOutputs, configuredOutputs, machineRecipes } = useMemo(() => {
-        const inputs = new Set<string>();
-        const eligible = new Set<string>();
+        const inputs = new ItemSet();
+        const eligible = new ItemSet();
         const outputs = new Map<string, SetpointOutput | null>();
         for (const machine of config.machines) {
             if (!machine.recipe) continue;
@@ -591,15 +592,15 @@ function App() {
             // A setpoint can count the machine's primary result or its supported fluid choice.
             eligible.add(output.item);
             if (output.fluid_choice !== undefined) eligible.add(output.fluid_choice);
-            if (previous?.kind === 'output' && previous.item !== output.item) {
+            if (previous?.kind === 'output' && !sameItem(previous.item, output.item)) {
                 outputs.set(machine.recipe, {
                     ...previous,
-                    choices: [...new Set([...previous.choices, previous.item, ...output.choices, output.item])],
+                    choices: [...new ItemSet([...previous.choices, previous.item, ...output.choices, output.item])],
                 });
             }
         }
         return {
-            destroyedItemNames: [...inputs].sort(), eligibleOutputs: [...eligible],
+            destroyedItemNames: [...inputs].sort(compareItems), eligibleOutputs: [...eligible],
             configuredOutputs: outputs, machineRecipes: [...outputs.keys()],
         };
     }, [config.machines, getRecipeInfo]);
@@ -698,7 +699,7 @@ function App() {
         }
         focusTargetOnPage(target);
     }, [cancelRestore, diagramFullscreen, focusTargetOnPage]);
-    const fixOutputRoute = useCallback((machineId: number, item: string) => {
+    const fixOutputRoute = useCallback((machineId: number, item: ItemRef) => {
         if (!checkedCoverage?.refusal) {
             // The panel's output facts may settle before coverage. Resolve the
             // requested item against diagnostics already rendered on the page.
@@ -946,7 +947,7 @@ function App() {
         onAddChest: addChest,
         onAddDrill: addDrill,
     };
-    const handleExcludeChange = useCallback((items: string[]) => {
+    const handleExcludeChange = useCallback((items: ItemRef[]) => {
         // an out-of-date plan numbers the inserters as they were, which a delete or reorder has since moved
         if (validation.status === 'valid' && checkStatus === 'valid') {
             revalidateOnChangeRef.current = true;

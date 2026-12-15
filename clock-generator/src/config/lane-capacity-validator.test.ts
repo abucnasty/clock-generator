@@ -42,10 +42,10 @@ const gears = (parts: { items_per_second: number; copies?: number; machines?: nu
     const drop = (id: number) => either_lane ? { drop: { position: id } }
         : parts.drop_lane === undefined ? {} : { drop: { lane: parts.drop_lane, position: id } };
     return {
-        setpoint: { item: 'iron-gear-wheel', items_per_second: parts.items_per_second, copies: parts.copies ?? 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: parts.items_per_second, copies: parts.copies ?? 1 },
         machines: machines.map(id => ({ id, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed: 1000 })),
         belts: [...(chest ? [] : [moving(parts.input as Belt | undefined ?? belt(1, ['iron-plate', '']))]), parts.output ?? belt(2, ['iron-gear-wheel', ''])],
-        ...(chest ? { chests: [{ id: 1, type: 'infinity-chest' as const, item_filter: [{ item_name: 'iron-plate', request_count: 100 }] }] } : {}),
+        ...(chest ? { chests: [{ id: 1, type: 'infinity-chest' as const, item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] }] } : {}),
         inserters: machines.flatMap(id => [
             inserter(2 * id - 1, { type: chest ? 'chest' : 'belt', id: 1 }, { type: 'machine', id }),
             {
@@ -120,10 +120,10 @@ describe('takes from a lane', () => {
     it('checks each lane of a belt with two items on its own', () => {
         // an electronic circuit takes 1 iron plate and 3 copper cables: 30 a second take 30 plates and 90 cables
         const circuits = (items_per_second: number, cable_stack = 4): Config => ({
-            setpoint: { item: 'electronic-circuit', items_per_second, copies: 1 },
+            setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second, copies: 1 },
             machines: [{ id: 1, recipe: 'electronic-circuit', productivity: 0, crafting_speed: 1000 }],
             belts: [
-                { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4, lane_end: { kind: 'infinite' } }, { ingredient: 'copper-cable', stack_size: cable_stack, lane_end: { kind: 'infinite' } }] },
+                { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: 'infinite' } }, { ingredient: { name: "copper-cable", quality: "normal" }, stack_size: cable_stack, lane_end: { kind: 'infinite' } }] },
                 belt(2, ['electronic-circuit', 'electronic-circuit']),
             ],
             inserters: [inserter(1, { type: 'belt', id: 1 }, { type: 'machine', id: 1 }), inserter(2, { type: 'machine', id: 1 }, { type: 'belt', id: 2 })],
@@ -189,9 +189,9 @@ describe('drops onto a lane', () => {
     it('checks the takes and the drops on one belt apart', () => {
         // a lane of iron plates taken (120 of 120 fits) and a lane of gears at stack 1 dropped onto (60 of 30 does not)
         const config: Config = {
-            setpoint: { item: 'iron-gear-wheel', items_per_second: 60, copies: 1 },
+            setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 60, copies: 1 },
             machines: [{ id: 1, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed: 1000 }],
-            belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4, lane_end: { kind: 'infinite' } }, { ingredient: 'iron-gear-wheel', stack_size: 1 }] }],
+            belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: 'infinite' } }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }] }],
             inserters: [inserter(1, { type: 'belt', id: 1 }, { type: 'machine', id: 1 }), inserter(2, { type: 'machine', id: 1 }, { type: 'belt', id: 1 })],
         };
         expect(issuesOf(config)).toEqual([

@@ -17,10 +17,10 @@ import { DrillsForm } from '../components/DrillsForm';
 
 // a big mining drill dropping into a car, which two inserters empty into a furnace
 const config: Config = {
-    setpoint: { item: 'iron-plate', items_per_second: 1, copies: 1 },
+    setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 },
     machines: [{ id: 1, recipe: 'iron-plate', crafting_speed: 5, productivity: 0, prototype: 'electric-furnace' }],
     drills: { configs: [
-        { id: 1, type: 'big-mining-drill', mined_item_name: 'iron-ore', speed_bonus: 17.5, productivity: 80000, target: { type: 'chest', id: 1 } }] },
+        { id: 1, type: 'big-mining-drill', mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 17.5, productivity: 80000, target: { type: 'chest', id: 1 } }] },
     belts: [],
     inserters: [{ id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 16 }],
     chests: [{ id: 1, type: 'car' }],

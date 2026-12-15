@@ -69,7 +69,7 @@ it("limits the fluid target by the stone taker's capacity", () => {
 });
 
 it("refuses a wrong or destroyed fluid target on the lava foundry", () => {
-    expect(check(paste("iron", { ...molten, item: "molten-copper" }))).toMatchObject({
+    expect(check(paste("iron", { ...molten, item: { name: "molten-copper", quality: "normal" } }))).toMatchObject({
         message: "No machine with output item molten-copper found",
     });
     expect(check(paste("iron", { ...molten, counts: "destroyed" }))).toMatchObject({
@@ -142,7 +142,7 @@ it("reports no recovery when an unemptied 48-slot stone chest fills", () => {
 it.each([["iron", 1.5], ["copper", 2.25]] as const)(
     "keeps stone as an item target on the %s lava fixture",
     (metal, rate) => {
-        const raw = paste(metal, { item: "stone", items_per_second: rate, copies: 1 });
+        const raw = paste(metal, { item: { name: "stone", quality: "normal" }, items_per_second: rate, copies: 1 });
         expect(check(raw)).toBe("valid");
         const generated = generateClockForConfig(ConfigSchema.parse(raw), { logger: quiet, verify_as_built: true });
         expect(generated.stability_check.expected_output_items).toBeCloseTo(rate * generated.simulation_duration.ticks / 60);

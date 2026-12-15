@@ -79,7 +79,7 @@ it("keeps matched rare rocket fuel classified as recipe input", () => {
     expect(rare.kind).toBe("build");
     if (rare.kind !== "build") return;
     expect(beltPickupSinkRefusal(ConfigSchema.parse(pasteConfigOf(rare, {
-        item: "iron-gear-wheel", copies: 1, items_per_second: 1,
+        item: { name: "iron-gear-wheel", quality: "normal" }, copies: 1, items_per_second: 1,
     })))).toMatchObject({ inserters: [expect.objectContaining({ reason: "silo-recipe" })] });
 });
 
@@ -88,7 +88,7 @@ it("preserves the recorded pickup limits for qualified cargo", () => {
     expect(build.kind).toBe("build");
     if (build.kind !== "build") return;
     expect(beltPickupSinkRefusal(ConfigSchema.parse(pasteConfigOf(build, {
-        item: "iron-gear-wheel", copies: 1, items_per_second: 1,
+        item: { name: "iron-gear-wheel", quality: "normal" }, copies: 1, items_per_second: 1,
     })))).toMatchObject({ inserters: [expect.objectContaining({ reason: "silo-cargo-unproven" })] });
 });
 
@@ -112,7 +112,7 @@ it.each([
     const laneIndex = line?.lane_lines?.findIndex(lane => lane === drop?.line) ?? -1;
     expect(belt?.lanes[laneIndex]?.ingredient).toBe(options.item);
     expect(belt?.lanes.map(lane => lane.ingredient).filter(Boolean)).toEqual([options.item]);
-    const config = ConfigSchema.parse(pasteConfigOf(build, { item: "iron-gear-wheel", copies: 1, items_per_second: 1 }));
+    const config = ConfigSchema.parse(pasteConfigOf(build, { item: { name: "iron-gear-wheel", quality: "normal" }, copies: 1, items_per_second: 1 }));
     expect(config.chests).toContainEqual(expect.objectContaining({ id: idOf(7), type: "rocket-silo", recipe_quality: options.recipe_quality }));
     expect(insertersScopeProblem(config)).toBeNull();
 });

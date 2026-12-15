@@ -1,3 +1,4 @@
+import { sameItem } from "clock-generator/light";
 import { effectiveInserterStackSize } from '../utils/inserterMetadata';
 import { useCraftingMachines } from '../hooks/useCraftingMachines';
 import {
@@ -114,7 +115,7 @@ export function InserterConfigPanel({
     const movedItems = useMemo<string[]>(() => {
         const filters = draft.filters?.filter(Boolean) ?? [];
         if (filters.length > 0 && draft.filter_mode !== 'blacklist') return filters;
-        return inferInserterItems(draft, machines, belts, chests, getRecipeInfo, inserters, craftingMachines, drills).filter(item => !filters.includes(item));
+        return inferInserterItems(draft, machines, belts, chests, getRecipeInfo, inserters, craftingMachines, drills).filter(item => !filters.some(entry => sameItem(entry, item)));
     }, [draft, machines, belts, chests, getRecipeInfo, inserters, craftingMachines, drills]);
 
     const copyFromOptions = useMemo<CopyFromOption[]>(() => {

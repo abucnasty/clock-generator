@@ -11,7 +11,7 @@ async function lowDensityStructureInput(): Promise<{ inserter: Inserter; machine
     const inserter = registry.getEntityByIdOrThrow<Inserter>(EntityId.forInserter(5));
     const machine = registry.getEntityByIdOrThrow(inserter.sink.entity_id);
     if (!Entity.isMachine(machine)) throw new Error("inserter 5 does not put into a machine");
-    expect(machine.inputs.get("low-density-structure")?.automated_insertion_limit.quantity).toBe(15);
+    expect(machine.inputs.get({ name: "low-density-structure", quality: "normal" })?.automated_insertion_limit.quantity).toBe(15);
     return { inserter, machine };
 }
 

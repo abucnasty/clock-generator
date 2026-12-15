@@ -21,10 +21,10 @@ import { OutputChestAlert } from './OutputChestAlert';
 // an infinity chest at the end of the line that removes nothing
 const chest = infinityChest(7, { remove_unfiltered_items: false });
 const missingOutput: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 7, recipe: 'processing-unit-recycling',
-    item_name: 'advanced-circuit', fix_options: [] };
+    item_name: { name: "advanced-circuit", quality: "normal" }, fix_options: [] };
 // what the machine's output facts ask for before coverage has settled
 const requested = { kind: 'missing_output_inserter' as const, machine_id: 7, item_name: 'advanced-circuit' };
-const filtered = [inserter(3, { filters: ['advanced-circuit'], source: { type: 'machine', id: 7 }, sink: { type: 'chest', id: 7 } })];
+const filtered = [inserter(3, { filters: [{ name: "advanced-circuit", quality: "normal" }], source: { type: 'machine', id: 7 }, sink: { type: 'chest', id: 7 } })];
 
 function issuesOf(chests: ChestFormData[], inserters: InserterFormData[], coverage: InserterCoverageIssue[] = []) {
     const chestIssues = outputChestIssues(chests, inserters, []);
@@ -293,7 +293,7 @@ describe('an advisory as one line with a detail window', () => {
     });
 
     it('leaves the errors and a chest advisory as they are', () => {
-        const finite = [bufferChest(7, { item_filter: 'iron-gear-wheel' })];
+        const finite = [bufferChest(7, { item_filter: { name: "iron-gear-wheel", quality: "normal" } })];
         const route = [inserter(2, { stack_size: 1, source: { type: 'machine', id: 3 }, sink: { type: 'chest', id: 7 } })];
         const issues = buildValidationIssues({ ...none, chests: finite, inserters: route,
             chestIssues: outputChestIssues(finite, route, []), scopeRefusal: 'Refused', sideLoadedDrops: sideLoaded });
@@ -356,9 +356,9 @@ describe("Belt-fed infinity chest repairs", () => {
     /** Machine 2, a recycler of copper cable, places its results into chest 1, which takes none of them */
     const recycler = (form: ConfigFormData): ConfigFormData => ({ ...form,
         machines: [...form.machines, machine(2, { recipe: 'copper-cable-recycling', result_target: { type: 'chest', id: 1 } })] });
-    const rejected: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 2, recipe: 'copper-cable-recycling', item_name: 'copper-cable', fix_options: [] };
+    const rejected: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 2, recipe: 'copper-cable-recycling', item_name: { name: "copper-cable", quality: "normal" }, fix_options: [] };
     const transfer: OutputTransferSummary = { source: { type: 'machine', id: 2 }, mechanism: 'result-placement', status: 'known', physical_target: { type: 'chest', id: 1 },
-        results: [{ item_name: 'copper-cable', direct: 'rejected', coverage: 'missing', inserters: [] }] };
+        results: [{ item_name: { name: "copper-cable", quality: "normal" }, direct: 'rejected', coverage: 'missing', inserters: [] }] };
     const ENABLE = /Enable “Also remove unfiltered items” on Chest 1/;
 
     describe('an empty infinity chest that a belt arm fills, in the repairs', () => {
@@ -381,9 +381,9 @@ describe("Belt-fed infinity chest repairs", () => {
     });
 
     describe('an empty infinity chest that a belt arm fills, at a recycler\'s output', () => {
-        const facts = { recipe: 'copper-cable-recycling', crafting_speed: 1, productivity: 0, type: 'recycler', output_item: 'copper-cable', output_per_craft: 1,
+        const facts = { recipe: 'copper-cable-recycling', crafting_speed: 1, productivity: 0, type: 'recycler', output_item: { name: "copper-cable", quality: "normal" }, output_per_craft: 1,
             output_rate_per_second: 1, output_block_size: 10, overload_multiplier: 1, ticks_per_craft: 60, ticks_per_bonus_craft: 60, insertion_duration_ticks: 1, inputs: [],
-            outputs: [{ item_name: 'copper-cable', amount_per_craft: 1, rate_per_second: 1, rate_ratio: { numerator: 1, denominator: 1 }, output_block_size: 10, stochastic: false }] } as SerializableMachineFacts;
+            outputs: [{ item_name: { name: "copper-cable", quality: "normal" }, amount_per_craft: 1, rate_per_second: 1, rate_ratio: { numerator: 1, denominator: 1 }, output_block_size: 10, stochastic: false }] } as SerializableMachineFacts;
         const showPanel = (form: ConfigFormData) => show(<OutputTransferPanel {...{ summary: transfer, chests: form.chests, facts, inserters: form.inserters, belts: form.belts } as ComponentProps<typeof OutputTransferPanel>} />);
 
         it('is not advised to remove unfiltered items', () => {
@@ -426,8 +426,8 @@ describe("Check failures", () => {
 });
 
 it('offers receiver removal in Other options and invokes the existing chest update without adding an inserter', async () => {
-    const issue: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 7, recipe: 'processing-unit-recycling', item_name: 'electronic-circuit',
-        fix_options: [{ type: 'review_filters', inserter_id: 4, item_name: 'electronic-circuit' }] };
+    const issue: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 7, recipe: 'processing-unit-recycling', item_name: { name: "electronic-circuit", quality: "normal" },
+        fix_options: [{ type: 'review_filters', inserter_id: 4, item_name: { name: "electronic-circuit", quality: "normal" } }] };
     const transfer: OutputTransferSummary = { source: { type: 'machine', id: 7 }, mechanism: 'result-placement', status: 'known', physical_target: { type: 'chest', id: 3 },
         results: [{ item_name: issue.item_name, direct: 'rejected', coverage: 'missing', inserters: [] }] };
     const onEnableRemoval = vi.fn(), onApplyFix = vi.fn();
@@ -469,7 +469,7 @@ describe("Output chest repairs", () => {
     const pictures = (scope: HTMLElement) => within(scope).getAllByRole('presentation', { hidden: true }).map(picture => picture.getAttribute('src'));
 
     it.each([
-        { chest: bufferChest(7, { storage_size: 1, item_filter: 'iron-plate' }), name: 'Chest 7', text: 'No inserter takes iron plate out of this buffer chest.', icon: 'steel-chest' },
+        { chest: bufferChest(7, { storage_size: 1, item_filter: { name: "iron-plate", quality: "normal" } }), name: 'Chest 7', text: 'No inserter takes iron plate out of this buffer chest.', icon: 'steel-chest' },
         { chest: containerChest(7, ChestType.ROCKET_SILO), name: 'Rocket silo 7', text: 'launches rockets, which the simulator does not model yet', icon: 'rocket-silo' },
     ])('warns that $name at the end of a line can fill up, with its own icon, and switches it to an infinity chest', async ({ chest, name, text, icon }) => {
         const onSwitchType = vi.fn();

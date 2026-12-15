@@ -6,52 +6,52 @@ const build = (part: Partial<BuildToName>): BuildToName => ({ belts: [], inserte
 
 describe("the name a text gives a lane", () => {
     it("is its item, with no number, where it is the only lane of the item", () => {
-        const one = build({ belts: [{ id: 1, lanes: ["iron-gear-wheel", "copper-plate"] }] });
+        const one = build({ belts: [{ id: 1, lanes: [{ name: "iron-gear-wheel", quality: "normal" }, { name: "copper-plate", quality: "normal" }] }] });
         expect(laneNameInText(1, 1, one)).toBe("iron gear wheel lane");
         expect(laneNameInText(1, 2, one)).toBe("copper plate lane");
     });
 
     it("has its number where two lanes of one copy carry the same item", () => {
-        const alike = build({ belts: [{ id: 1, lanes: ["tungsten-ore", "tungsten-ore"] }] });
+        const alike = build({ belts: [{ id: 1, lanes: [{ name: "tungsten-ore", quality: "normal" }, { name: "tungsten-ore", quality: "normal" }] }] });
         expect(laneNameInText(1, 2, alike)).toBe("tungsten ore lane (lane 2 of belt 1)");
     });
 
     it("has no number where the lanes of one belt carry different items", () => {
-        const two = build({ belts: [{ id: 3, lanes: ["stone-wall", "piercing-rounds-magazine"] }] });
+        const two = build({ belts: [{ id: 3, lanes: [{ name: "stone-wall", quality: "normal" }, { name: "piercing-rounds-magazine", quality: "normal" }] }] });
         expect([laneNameInText(3, 1, two), laneNameInText(3, 2, two)]).toEqual(["wall lane", "piercing rounds magazine lane"]);
     });
 
     it("is by its belt where it has no item, and has its number always where it is to find a row of the form", () => {
-        const empty = build({ belts: [{ id: 2, lanes: ["automation-science-pack"] }] });
+        const empty = build({ belts: [{ id: 2, lanes: [{ name: "automation-science-pack", quality: "normal" }] }] });
         expect(laneNameInText(2, 2, empty)).toBe("lane 2 of the automation science pack belt");
         expect(laneNameInText(2, 1, empty, { numbered: true })).toBe("automation science pack lane (lane 1 of belt 2)");
     });
 
     it("names lanes together", () => {
-        const lanes = build({ belts: [{ id: 1, lanes: ["iron-gear-wheel", "copper-plate"] }, { id: 5, lanes: ["coal", "coal"] }, { id: 6, lanes: ["coal", "coal"] }] });
+        const lanes = build({ belts: [{ id: 1, lanes: [{ name: "iron-gear-wheel", quality: "normal" }, { name: "copper-plate", quality: "normal" }] }, { id: 5, lanes: [{ name: "coal", quality: "normal" }, { name: "coal", quality: "normal" }] }, { id: 6, lanes: [{ name: "coal", quality: "normal" }, { name: "coal", quality: "normal" }] }] });
         expect(lanesInSentence([{ belt_id: 1, lane: 1 }], lanes)).toBe("the iron gear wheel lane");
         expect(lanesInSentence([{ belt_id: 1, lane: 1 }, { belt_id: 1, lane: 2 }], lanes)).toBe("both lanes of the iron gear wheel and copper plate belt");
         expect(lanesInSentence([{ belt_id: 5, lane: 1 }, { belt_id: 5, lane: 2 }], lanes)).toBe("both lanes of the coal belt (belt 5)");
         expect(lanesInSentence([{ belt_id: 5, lane: 1 }, { belt_id: 6, lane: 1 }], lanes)).toBe("the coal lanes (lane 1 of belt 5 and lane 1 of belt 6)");
-        const apart = build({ belts: [{ id: 1, lanes: ["low-density-structure", "flying-robot-frame"] }, { id: 2, lanes: ["processing-unit"] }] });
+        const apart = build({ belts: [{ id: 1, lanes: [{ name: "low-density-structure", quality: "normal" }, { name: "flying-robot-frame", quality: "normal" }] }, { id: 2, lanes: [{ name: "processing-unit", quality: "normal" }] }] });
         expect(lanesInSentence([{ belt_id: 1, lane: 1 }, { belt_id: 2, lane: 1 }], apart)).toBe("the low density structure and processing unit lanes");
     });
 });
 
 describe("the name a text gives a belt", () => {
     it("is its items, with no number, where no other belt carries the same items", () => {
-        const one = build({ belts: [{ id: 1, lanes: ["iron-gear-wheel", "copper-plate"] }, { id: 2, lanes: ["automation-science-pack"] }] });
+        const one = build({ belts: [{ id: 1, lanes: [{ name: "iron-gear-wheel", quality: "normal" }, { name: "copper-plate", quality: "normal" }] }, { id: 2, lanes: [{ name: "automation-science-pack", quality: "normal" }] }] });
         expect(beltNameInText(1, one)).toBe("iron gear wheel and copper plate belt");
         expect(beltNameInText(2, one)).toBe("automation science pack belt");
     });
 
     it("has its number where two belts of one copy carry the same items", () => {
-        const alike = build({ belts: [{ id: 1, lanes: ["accumulator"] }, { id: 2, lanes: ["accumulator"] }] });
+        const alike = build({ belts: [{ id: 1, lanes: [{ name: "accumulator", quality: "normal" }] }, { id: 2, lanes: [{ name: "accumulator", quality: "normal" }] }] });
         expect(beltNameInText(2, alike)).toBe("accumulator belt (belt 2)");
     });
 
     it("has no number where two belts carry different items, and its item once where both lanes carry it", () => {
-        const two = build({ belts: [{ id: 1, lanes: ["tungsten-ore", "tungsten-ore"] }, { id: 2, lanes: ["coal", "coal"] }] });
+        const two = build({ belts: [{ id: 1, lanes: [{ name: "tungsten-ore", quality: "normal" }, { name: "tungsten-ore", quality: "normal" }] }, { id: 2, lanes: [{ name: "coal", quality: "normal" }, { name: "coal", quality: "normal" }] }] });
         expect([beltNameInText(1, two), beltNameInText(2, two)]).toEqual(["tungsten ore belt", "coal belt"]);
         expect(beltNameInText(1, two, { numbered: true })).toBe("tungsten ore belt (belt 1)");
     });
@@ -59,13 +59,13 @@ describe("the name a text gives a belt", () => {
 
 describe("the name a text gives an inserter", () => {
     const inserters = build({ inserters: [
-        { id: 1, from: "belt", to: "machine", items: ["iron-gear-wheel", "copper-plate"] },
-        { id: 2, from: "machine", to: "belt", items: ["automation-science-pack"] },
-        { id: 3, from: "machine", to: "chest", items: ["grenade"] },
-        { id: 4, from: "chest", to: "machine", items: ["coal"] },
-        { id: 6, from: "machine", to: "machine", items: ["battery"] },
-        { id: 8, from: "machine", to: "machine", items: ["battery"] },
-        { id: 9, from: "belt", to: "machine", items: ["coal"] },
+        { id: 1, from: "belt", to: "machine", items: [{ name: "iron-gear-wheel", quality: "normal" }, { name: "copper-plate", quality: "normal" }] },
+        { id: 2, from: "machine", to: "belt", items: [{ name: "automation-science-pack", quality: "normal" }] },
+        { id: 3, from: "machine", to: "chest", items: [{ name: "grenade", quality: "normal" }] },
+        { id: 4, from: "chest", to: "machine", items: [{ name: "coal", quality: "normal" }] },
+        { id: 6, from: "machine", to: "machine", items: [{ name: "battery", quality: "normal" }] },
+        { id: 8, from: "machine", to: "machine", items: [{ name: "battery", quality: "normal" }] },
+        { id: 9, from: "belt", to: "machine", items: [{ name: "coal", quality: "normal" }] },
     ] });
 
     it("is what it takes or drops, with no number, where it is the only one", () => {
@@ -95,9 +95,9 @@ describe("the name a text gives an inserter", () => {
 
 describe("the name a text gives a chest and a drill", () => {
     const chests = build({
-        chests: [{ id: 1, kind: "buffer-chest", holds: ["iron-plate"] }, { id: 2, kind: "car", holds: [] }, { id: 3, kind: "car", holds: [] },
+        chests: [{ id: 1, kind: "buffer-chest", holds: [{ name: "iron-plate", quality: "normal" }] }, { id: 2, kind: "car", holds: [] }, { id: 3, kind: "car", holds: [] },
             { id: 4, kind: "infinity-chest", holds: [] }],
-        drills: [{ id: 1, mines: "stone" }, { id: 2, mines: "iron-ore" }, { id: 3, mines: "iron-ore" }],
+        drills: [{ id: 1, mines: { name: "stone", quality: "normal" } }, { id: 2, mines: { name: "iron-ore", quality: "normal" } }, { id: 3, mines: { name: "iron-ore", quality: "normal" } }],
     });
 
     it("is a chest's kind and what it holds, a car's kind, with the number where two read the same", () => {
@@ -129,7 +129,7 @@ function withoutGameData(test: () => void): void {
 }
 
 describe("the words of a text", () => {
-    const one = build({ belts: [{ id: 1, lanes: ["iron-gear-wheel", "copper-plate"] }], inserters: [{ id: 1, from: "belt", to: "machine", items: ["iron-gear-wheel", "copper-plate"] }] });
+    const one = build({ belts: [{ id: 1, lanes: [{ name: "iron-gear-wheel", quality: "normal" }, { name: "copper-plate", quality: "normal" }] }], inserters: [{ id: 1, from: "belt", to: "machine", items: [{ name: "iron-gear-wheel", quality: "normal" }, { name: "copper-plate", quality: "normal" }] }] });
     const machines = [{ id: 1, prototype: "biochamber", recipe: "rocket-fuel-from-jelly" }];
 
     it("are the game's names in a sentence where the game data is loaded, without the caller asking for them", () => {
@@ -167,8 +167,8 @@ describe("the words of a text", () => {
 
     it("decide whether two read the same by their ids, not by their words", () => {
         // two items the words write alike stay apart: no number is added for them
-        const two = build({ belts: [{ id: 1, lanes: ["iron-plate"] }, { id: 2, lanes: ["copper-plate"] }],
-            inserters: [{ id: 1, from: "belt", to: "machine", items: ["iron-plate"] }, { id: 2, from: "belt", to: "machine", items: ["copper-plate"] }] });
+        const two = build({ belts: [{ id: 1, lanes: [{ name: "iron-plate", quality: "normal" }] }, { id: 2, lanes: [{ name: "copper-plate", quality: "normal" }] }],
+            inserters: [{ id: 1, from: "belt", to: "machine", items: [{ name: "iron-plate", quality: "normal" }] }, { id: 2, from: "belt", to: "machine", items: [{ name: "copper-plate", quality: "normal" }] }] });
         withoutGameData(() => {
             const plate = { item: () => "plate" };
             expect([beltNameInText(1, two, { words: plate }), beltNameInText(2, two, { words: plate })]).toEqual(["plate belt", "plate belt"]);

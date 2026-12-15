@@ -111,7 +111,7 @@ function pipeline(compiledRecovers = true) {
             };
             for (let i = 0; i < arm.held.length; i++) {
                 arm.held[i] = Number(open(i - 1) && !open(i - 2));
-                arm.held_item[i] = arm.held[i] > 0 ? "electronic-circuit" : "";
+                arm.held_item[i] = arm.held[i] > 0 ? { name: "electronic-circuit", quality: "normal" } : null;
             }
         }
         for (const machine of replay.machine_stock?.machines ?? []) {
@@ -196,7 +196,7 @@ it.each(["starvation", "two feeds", "unattributed"])("repairs a drained-screen f
         } else if (start_stock && cycles === 4) {
             calls.push(stock_detail === "full" ? "drained diagnosis" : "drained screen");
             if (candidates.length === starvedAttempt) machine!.inputs["copper-cable"].fill(0);
-            if (kind === "unattributed" && candidates.length === 1) output.held_item.fill("stone");
+            if (kind === "unattributed" && candidates.length === 1) output.held_item.fill({ name: "stone", quality: "normal" });
         } else if (shift && cycles === 3) {
             calls.push(stock_detail === "full" ? "shift diagnosis" : "shift");
             if (candidates.length === badShiftAttempt) {
@@ -212,7 +212,7 @@ it.each(["starvation", "two feeds", "unattributed"])("repairs a drained-screen f
                     const iron = stock.inserters.find(row => row.inserter_id === "inserter:1")!;
                     iron.held.fill(0);
                     iron.held[opening - 1] = 1;
-                    iron.held_item[opening - 1] = "iron-plate";
+                    iron.held_item[opening - 1] = { name: "iron-plate", quality: "normal" };
                 }
             }
         } else if (cycles && cycles > 4) calls.push("long");
@@ -240,7 +240,7 @@ it("rejects an unverified item at a shifted start even with the original per-bin
         if (args[1].size > 1 && args[4]?.simulate_window_cycles === 3 && args[4]?.main_clock_shift) {
             const arm = replay.machine_stock?.inserters.find(row => row.inserter_id === "inserter:4");
             if (arm !== undefined && args[4].stock_detail === "hand-items") {
-                arm.held_item.fill("stone");
+                arm.held_item.fill({ name: "stone", quality: "normal" });
                 injected = true;
             }
         }

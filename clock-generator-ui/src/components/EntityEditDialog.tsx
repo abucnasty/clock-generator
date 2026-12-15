@@ -1,3 +1,4 @@
+import { sameItem, type ItemRef } from "clock-generator/light";
 import { Close, DeleteOutline } from '@mui/icons-material';
 import {
     Alert,
@@ -68,7 +69,7 @@ export interface EntityEditDialogProps {
     outputTransfers?: readonly OutputTransferSummary[] | null;
     outputGenerationIssues?: OutputTransferGenerationIssue[];
     outputTransfersLoading?: boolean;
-    onFixOutput?: (machineId: number, item: string) => void;
+    onFixOutput?: (machineId: number, item: ItemRef) => void;
     onEditInserter?: (id: number) => void;
     recipeNames: string[];
     itemNames: string[];
@@ -477,7 +478,7 @@ export function EntityEditDialog({
                             getRecipeInfo={getRecipeInfo}
                             minedItemNames={minedItemNames}
                             outputTransfer={entity && JSON.stringify((draft as DrillFormData).target) === JSON.stringify((entity as DrillFormData).target)
-                                && (draft as DrillFormData).mined_item_name === (entity as DrillFormData).mined_item_name
+                                && sameItem((draft as DrillFormData).mined_item_name, (entity as DrillFormData).mined_item_name)
                                 ? outputTransfers?.find(transfer => transfer.source.type === 'drill' && transfer.source.id === entityId) ?? null : null}
                             outputTransferLoading={outputTransfersLoading}
                             onEditInserter={onEditInserter ? id => requestRouteAction(() => onEditInserter(id)) : undefined}

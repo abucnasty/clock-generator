@@ -134,7 +134,7 @@ describe('rows of each kind', () => {
         const cases: { kind: string; edit: Edit; rows: Rows; expected: object[] }[] = [
             { kind: 'machine', edit: (c) => edits.updateMachine(c, 1, 'recipe', 'copper-cable'), rows: (c) => c.machines,
                 expected: [{ recipe: '' }, { recipe: 'copper-cable' }, { recipe: '' }] },
-            { kind: 'inserter', edit: (c) => edits.updateInserter(c, 2, { stack_size: 4, filters: ['iron-plate'] }), rows: (c) => c.inserters,
+            { kind: 'inserter', edit: (c) => edits.updateInserter(c, 2, { stack_size: 4, filters: [{ name: "iron-plate", quality: "normal" }] }), rows: (c) => c.inserters,
                 expected: [{ stack_size: 16 }, { stack_size: 16 }, { id: 3, stack_size: 4, filters: ['iron-plate'], source: { type: 'machine', id: 1 } }] },
             { kind: 'belt', edit: (c) => edits.updateBelt(c, 0, { type: 'transport-belt' }), rows: (c) => c.belts,
                 expected: [{ type: 'transport-belt' }, { type: 'turbo-transport-belt' }] },
@@ -217,7 +217,7 @@ describe('chests', () => {
     });
 
     it('switches a dialog draft with the same conversion as the saved form in both directions, keeping identity', () => {
-        const buffer = bufferChest(7, { item_filter: 'coal', storage_size: 3 });
+        const buffer = bufferChest(7, { item_filter: { name: "coal", quality: "normal" }, storage_size: 3 });
         const infinity = edits.switchedChest(buffer, ChestType.INFINITY_CHEST);
         expect(edits.switchChestType(build({ chests: [buffer] }), 0, ChestType.INFINITY_CHEST).chests[0]).toEqual(infinity);
         expect(infinity).toMatchObject({ id: 7, _uuid: 'chest-7', type: ChestType.INFINITY_CHEST });
@@ -366,7 +366,7 @@ describe('overrides', () => {
         ];
         for (const [, fields, kept] of cases) {
             const config = form({ 0: fields });
-            const ignored = edits.updateIgnoredIngredients(config, ['iron-plate'], ironPlan);
+            const ignored = edits.updateIgnoredIngredients(config, [{ name: "iron-plate", quality: "normal" }], ironPlan);
             expect(ignored.overrides).toEqual({ ignored_lcm_ingredients: ['iron-plate'] });
             expectForced(ignored.inserters[0], { ...kept, enable_control: { mode: 'ALWAYS' } });
             expect(ignored.inserters[1]).toBe(config.inserters[1]);
@@ -384,7 +384,7 @@ describe('overrides', () => {
         ];
         for (const rule of cases) {
             const config = form({ 0: { overrides: { enable_control: rule } } });
-            const ignored = edits.updateIgnoredIngredients(config, ['iron-plate'], ironPlan);
+            const ignored = edits.updateIgnoredIngredients(config, [{ name: "iron-plate", quality: "normal" }], ironPlan);
             expect(ignored.inserters[0]).toBe(config.inserters[0]);
             expect('_forced_always' in ignored.inserters[0]).toBe(false);
             expect(edits.updateIgnoredIngredients(ignored, [], ironPlan).inserters[0]).toBe(config.inserters[0]);
@@ -394,16 +394,16 @@ describe('overrides', () => {
     it('forces an inserter with two items only once both are excluded, and reverts it when one is included', () => {
         const twoItems = plan({ 1: ['iron-plate', 'copper-plate'] });
         const config = form();
-        const one = edits.updateIgnoredIngredients(config, ['iron-plate'], twoItems);
+        const one = edits.updateIgnoredIngredients(config, [{ name: "iron-plate", quality: "normal" }], twoItems);
         expect(one.inserters[0]).toBe(config.inserters[0]);
-        const both = edits.updateIgnoredIngredients(one, ['iron-plate', 'copper-plate'], twoItems);
+        const both = edits.updateIgnoredIngredients(one, [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }], twoItems);
         expectForced(both.inserters[0]);
-        expectUnforced(edits.updateIgnoredIngredients(both, ['copper-plate'], twoItems).inserters[0]);
+        expectUnforced(edits.updateIgnoredIngredients(both, [{ name: "copper-plate", quality: "normal" }], twoItems).inserters[0]);
     });
 
     it('leaves a forced inserter forced when run again with the same items', () => {
-        const ignored = edits.updateIgnoredIngredients(form(), ['iron-plate'], ironPlan);
-        const again = edits.updateIgnoredIngredients(ignored, ['iron-plate'], ironPlan);
+        const ignored = edits.updateIgnoredIngredients(form(), [{ name: "iron-plate", quality: "normal" }], ironPlan);
+        const again = edits.updateIgnoredIngredients(ignored, [{ name: "iron-plate", quality: "normal" }], ironPlan);
         expect(again.inserters[0]).toBe(ignored.inserters[0]);
         expect(again.inserters[0]._forced_always).toBe(true);
     });
@@ -414,14 +414,14 @@ describe('overrides', () => {
     });
 
     it('unflags an inserter whose rule is replaced, and keeps the flag through other edits', () => {
-        const forced = edits.updateIgnoredIngredients(form(), ['iron-plate'], ironPlan);
+        const forced = edits.updateIgnoredIngredients(form(), [{ name: "iron-plate", quality: "normal" }], ironPlan);
         const replaced = edits.updateInserter(forced, 0, { overrides: { enable_control: { mode: 'ALWAYS' } } });
         expectUnforced(replaced.inserters[0], { enable_control: { mode: 'ALWAYS' } });
         expect(edits.updateInserter(forced, 0, { stack_size: 12 }).inserters[0]).toMatchObject({ _forced_always: true, stack_size: 12 });
     });
 
     it('keeps the flag on the inserter, not its id, through a reorder', () => {
-        const forced = edits.updateIgnoredIngredients(form(), ['iron-plate'], ironPlan);
+        const forced = edits.updateIgnoredIngredients(form(), [{ name: "iron-plate", quality: "normal" }], ironPlan);
         const reordered = edits.reorderInserters(forced, 0, 2);
         expect(reordered.inserters.map((ins) => [ins._uuid, ins.id, ins._forced_always])).toEqual([
             ['inserter-2', 1, undefined],
@@ -433,7 +433,7 @@ describe('overrides', () => {
     it('finds the inserters by their ids as they are now, after a remove', () => {
         const config = edits.addInserter(edits.removeInserter(edits.addInserter(form()), 0));
         expect(ids(config.inserters)).toEqual([1, 2, 3, 4]);
-        const ignored = edits.updateIgnoredIngredients(config, ['iron-plate'], plan({ 3: ['iron-plate'] }));
+        const ignored = edits.updateIgnoredIngredients(config, [{ name: "iron-plate", quality: "normal" }], plan({ 3: ['iron-plate'] }));
         expect(ignored.inserters.map((ins) => ins._forced_always ?? false)).toEqual([false, false, true, false]);
         // the inserter now numbered 3 was inserter 4 before the remove
         expect(ignored.inserters[2]._uuid).toBe(config.inserters[2]._uuid);
@@ -443,7 +443,7 @@ describe('overrides', () => {
 describe('duplicateEntity', () => {
     /** The form with an inserter that has every optional field but a stack size, which it leaves to its prototype */
     function full() {
-        const config = form({ 0: { prototype: 'bulk-inserter', quality: 'epic', overrides: { enable_control: { mode: 'ALWAYS' } }, _forced_always: true, filters: ['iron-plate'] } });
+        const config = form({ 0: { prototype: 'bulk-inserter', quality: 'epic', overrides: { enable_control: { mode: 'ALWAYS' } }, _forced_always: true, filters: [{ name: "iron-plate", quality: "normal" }] } });
         delete config.inserters[0].stack_size;
         return config;
     }
@@ -472,13 +472,13 @@ describe('duplicateEntity', () => {
 
     it('leaves original nested data unchanged when editing its copy', () => {
         const cases: { what: string; kind: EntityKind; index: number; change: (after: ConfigFormData) => void }[] = [
-            { what: 'the lane of a belt', kind: 'belts', index: 0, change: (c) => { c.belts.at(-1)!.lanes[0].ingredient = 'changed'; } },
+            { what: 'the lane of a belt', kind: 'belts', index: 0, change: (c) => { c.belts.at(-1)!.lanes[0].ingredient = { name: "changed", quality: "normal" }; } },
             { what: 'the filters and source of an inserter', kind: 'inserters', index: 0, change: (c) => {
-                c.inserters.at(-1)!.filters!.push('changed');
+                c.inserters.at(-1)!.filters!.push({ name: "changed", quality: "normal" });
                 c.inserters.at(-1)!.source.near_lane = 2;
             } },
             { what: 'the filters of an infinity chest', kind: 'chests', index: 1, change: (c) => {
-                (c.chests.at(-1) as InfinityChestFormData).item_filter[0].item_name = 'changed';
+                (c.chests.at(-1) as InfinityChestFormData).item_filter[0].item_name = { name: "changed", quality: "normal" };
             } },
         ];
         for (const { kind, index, change } of cases) {
@@ -519,7 +519,7 @@ describe('updateInserters', () => {
         expect(after.inserters[2]).toBe(before.inserters[2]);
     });
     it('removes filter and stack keys for Automatic only on selected UUIDs', () => {
-        const before = form({ 0: { filters: ['iron-plate'] }, 1: { filters: ['copper-plate'] } });
+        const before = form({ 0: { filters: [{ name: "iron-plate", quality: "normal" }] }, 1: { filters: [{ name: "copper-plate", quality: "normal" }] } });
         const after = edits.updateInserters(before, [before.inserters[0]._uuid], { filters: undefined, stack_size: undefined });
         expect(after.inserters[0]).not.toHaveProperty('filters');
         expect(after.inserters[0]).not.toHaveProperty('stack_size');
@@ -529,7 +529,7 @@ describe('updateInserters', () => {
 
 describe('a captured blacklist', () => {
     /** The form with its first inserter's filters captured as a blacklist of iron plates */
-    const blacklisted = () => form({ 0: { filters: ['iron-plate'], filter_mode: 'blacklist' } });
+    const blacklisted = () => form({ 0: { filters: [{ name: "iron-plate", quality: "normal" }], filter_mode: 'blacklist' } });
 
     it('preserves captured mode until the last named filter is cleared', () => {
         const clearingEdits: { how: string; edit: Edit; gone: (keyof InserterFormData)[] }[] = [
@@ -543,13 +543,13 @@ describe('a captured blacklist', () => {
             const after = edit(before);
             for (const key of gone) expect(after.inserters[0], how).not.toHaveProperty(key);
             // filters picked by hand afterwards are the items to move, not a blacklist the engine refuses
-            expect(edits.updateInserter(after, 0, { filters: ['iron-gear-wheel'] }).inserters[0]).not.toHaveProperty('filter_mode');
+            expect(edits.updateInserter(after, 0, { filters: [{ name: "iron-gear-wheel", quality: "normal" }] }).inserters[0]).not.toHaveProperty('filter_mode');
             expect(before.inserters[0].filter_mode).toBe('blacklist');
         }
 
         const preservingEdits: { how: string; edit: Edit }[] = [
-            { how: 'more items', edit: (c) => edits.updateInserter(c, 0, { filters: ['iron-plate', 'copper-plate'] }) },
-            { how: 'other items, in a bulk edit', edit: (c) => edits.updateInserters(c, [c.inserters[0]._uuid], { filters: ['copper-plate'] }) },
+            { how: 'more items', edit: (c) => edits.updateInserter(c, 0, { filters: [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }] }) },
+            { how: 'other items, in a bulk edit', edit: (c) => edits.updateInserters(c, [c.inserters[0]._uuid], { filters: [{ name: "copper-plate", quality: "normal" }] }) },
             { how: 'its items, as another field changes', edit: (c) => edits.updateInserter(c, 0, { stack_size: 4 }) },
         ];
         for (const { how, edit } of preservingEdits) {
@@ -560,37 +560,37 @@ describe('a captured blacklist', () => {
 
 describe('inserter filter edits', () => {
     it('starts from the automatic list, preserving the other items and never making holes', () => {
-        expect(removeFilterSlot(undefined, ['a', 'b', 'c'], 1)).toEqual({ filters: ['a', 'c'], becameExplicit: true });
-        expect(setFilterSlot(undefined, ['a', 'b', 'c'], 2, 'x')).toEqual({ filters: ['a', 'b', 'x'], becameExplicit: true });
-        expect(setFilterSlot(undefined, [], 0, 'x')).toEqual({ filters: ['x'], becameExplicit: true });
-        expect(setFilterSlot(undefined, ['a'], 4, 'x')).toEqual({ filters: ['a', 'x'], becameExplicit: true });
-        expect(setFilterSlot(undefined, ['a', 'b'], 2, 'x')).toEqual({ filters: ['a', 'b', 'x'], becameExplicit: true });
-        expect(setFilterSlot([], ['a', 'b'], 0, 'x')).toEqual({ filters: ['x', 'b'], becameExplicit: true });
-        expect(removeFilterSlot(undefined, ['a'], 0)).toEqual({ filters: undefined, becameExplicit: false });
+        expect(removeFilterSlot(undefined, [{ name: "a", quality: "normal" }, { name: "b", quality: "normal" }, { name: "c", quality: "normal" }], 1)).toEqual({ filters: ['a', 'c'], becameExplicit: true });
+        expect(setFilterSlot(undefined, [{ name: "a", quality: "normal" }, { name: "b", quality: "normal" }, { name: "c", quality: "normal" }], 2, { name: "x", quality: "normal" })).toEqual({ filters: ['a', 'b', 'x'], becameExplicit: true });
+        expect(setFilterSlot(undefined, [], 0, { name: "x", quality: "normal" })).toEqual({ filters: ['x'], becameExplicit: true });
+        expect(setFilterSlot(undefined, [{ name: "a", quality: "normal" }], 4, { name: "x", quality: "normal" })).toEqual({ filters: ['a', 'x'], becameExplicit: true });
+        expect(setFilterSlot(undefined, [{ name: "a", quality: "normal" }, { name: "b", quality: "normal" }], 2, { name: "x", quality: "normal" })).toEqual({ filters: ['a', 'b', 'x'], becameExplicit: true });
+        expect(setFilterSlot([], [{ name: "a", quality: "normal" }, { name: "b", quality: "normal" }], 0, { name: "x", quality: "normal" })).toEqual({ filters: ['x', 'b'], becameExplicit: true });
+        expect(removeFilterSlot(undefined, [{ name: "a", quality: "normal" }], 0)).toEqual({ filters: undefined, becameExplicit: false });
     });
     it('edits explicit lists without mutating them and returns empty lists to Automatic', () => {
         const filters = ['a'];
-        expect(setFilterSlot(filters, ['b'], 1, 'x')).toEqual({ filters: ['a', 'x'], becameExplicit: false });
+        expect(setFilterSlot(filters, [{ name: "b", quality: "normal" }], 1, { name: "x", quality: "normal" })).toEqual({ filters: ['a', 'x'], becameExplicit: false });
         expect(filters).toEqual(['a']);
-        expect(removeFilterSlot(filters, ['b'], 0)).toEqual({ filters: undefined, becameExplicit: false });
-        expect(setFilterSlot(['a', '', ''], [], 0, 'x')).toEqual({ filters: ['x'], becameExplicit: false });
-        expect(setFilterSlot(['a'], ['b'], 0, 'x')).toEqual({ filters: ['x'], becameExplicit: false });
-        expect(setFilterSlot(['a', 'b'], [], 1, '')).toEqual({ filters: ['a'], becameExplicit: false });
-        expect(removeFilterSlot(['a', 'x'], ['b'], 1)).toEqual({ filters: ['a'], becameExplicit: false });
+        expect(removeFilterSlot(filters, [{ name: "b", quality: "normal" }], 0)).toEqual({ filters: undefined, becameExplicit: false });
+        expect(setFilterSlot([{ name: "a", quality: "normal" }, '', ''], [], 0, { name: "x", quality: "normal" })).toEqual({ filters: ['x'], becameExplicit: false });
+        expect(setFilterSlot([{ name: "a", quality: "normal" }], [{ name: "b", quality: "normal" }], 0, { name: "x", quality: "normal" })).toEqual({ filters: ['x'], becameExplicit: false });
+        expect(setFilterSlot([{ name: "a", quality: "normal" }, { name: "b", quality: "normal" }], [], 1, '')).toEqual({ filters: ['a'], becameExplicit: false });
+        expect(removeFilterSlot([{ name: "a", quality: "normal" }, { name: "x", quality: "normal" }], [{ name: "b", quality: "normal" }], 1)).toEqual({ filters: ['a'], becameExplicit: false });
         expect(usesAutomaticFilters(undefined)).toBe(true);
         expect(usesAutomaticFilters([])).toBe(true);
-        expect(usesAutomaticFilters(['a'])).toBe(false);
+        expect(usesAutomaticFilters([{ name: "a", quality: "normal" }])).toBe(false);
     });
     it('tells a captured blacklist apart, which only matters while it names items', () => {
-        expect(usesBlacklist({ filters: ['a'], filter_mode: 'blacklist' })).toBe(true);
-        expect(usesBlacklist({ filters: ['a'], filter_mode: 'whitelist' })).toBe(false);
-        expect(usesBlacklist({ filters: ['a'] })).toBe(false);
+        expect(usesBlacklist({ filters: [{ name: "a", quality: "normal" }], filter_mode: 'blacklist' })).toBe(true);
+        expect(usesBlacklist({ filters: [{ name: "a", quality: "normal" }], filter_mode: 'whitelist' })).toBe(false);
+        expect(usesBlacklist({ filters: [{ name: "a", quality: "normal" }] })).toBe(false);
         expect(usesBlacklist({ filters: undefined, filter_mode: 'blacklist' })).toBe(false);
     });
     it('names a captured blacklist so in each view, never as filters set by hand', () => {
         const blacklist = { filters: ['a'], filter_mode: 'blacklist' };
         expect(filtersLabel(blacklist, 'Auto', 'Explicit')).toBe('Blacklist');
-        expect(filtersLabel({ filters: ['a'] }, 'Auto', 'Explicit')).toBe('Explicit');
+        expect(filtersLabel({ filters: [{ name: "a", quality: "normal" }] }, 'Auto', 'Explicit')).toBe('Explicit');
         expect(filtersLabel({ filters: [], filter_mode: 'blacklist' }, 'Auto', 'Explicit')).toBe('Auto');
     });
 });

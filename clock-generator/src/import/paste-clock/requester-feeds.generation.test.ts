@@ -31,7 +31,7 @@ async function feed(count: number) {
     expect(build.chests).toContainEqual(expect.objectContaining({ type: "infinity-chest", remove_unfiltered_items: false }));
     const input = build.entities.find(e => e.entity_number === 2)?.row?.id;
     expect(input).toBeDefined();
-    const config = await parseConfig(JSON.stringify(pasteConfigOf(build, { item: "iron-gear-wheel", copies: 1, items_per_second: 1 })));
+    const config = await parseConfig(JSON.stringify(pasteConfigOf(build, { item: { name: "iron-gear-wheel", quality: "normal" }, copies: 1, items_per_second: 1 })));
     const windows = Object.fromEntries(config.inserters.map(i => [`inserter:${i.id}`, [{ start: 0, end: 120 }]]));
     const series = simulateRecording(config, windows, 120, 3600).inserters.find(i => i.id === input)!.samples.held_count;
     return {

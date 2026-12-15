@@ -147,7 +147,7 @@ describe('the tests of a clock, from the result\'s data', () => {
 describe('the trials of a loss that breaks the clock, as numbers under the loss of inputs', () => {
     const label = (id: string) => ({ 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack', 'iron-ore': 'Iron ore' })[id] ?? id;
     const copper = (run: number, recovered: number, first: TrialCount['first_not_recovered'], planned = 16): TrialCount =>
-        ({ loss: { kind: 'supply', items: ['copper-plate'] }, planned, run, recovered, first_not_recovered: first });
+        ({ loss: { kind: 'supply', items: [{ name: "copper-plate", quality: "normal" }] }, planned, run, recovered, first_not_recovered: first });
     const countsOf = (view: ClockAlternativeView) => testPipelineOf(view, label)[2].counts;
     /** The clock with the counts in its trials of one copy, or on the copies, as the engine gives them */
     const withCounts = (view: ClockAlternativeView, trial_counts: TrialCount[], on: 'one copy' | 'copies') => {
@@ -165,7 +165,7 @@ describe('the trials of a loss that breaks the clock, as numbers under the loss 
     });
 
     it('on one copy: a stop that runs its course, an output blockage, and one line for each loss that breaks the clock', () => {
-        const blockage: TrialCount = { loss: { kind: 'output', items: ['automation-science-pack'] }, planned: 16, run: 16, recovered: 0,
+        const blockage: TrialCount = { loss: { kind: 'output', items: [{ name: "automation-science-pack", quality: "normal" }] }, planned: 16, run: 16, recovered: 0,
             first_not_recovered: { cut_at: 0, loss_ticks: 216, until_stopped: true } };
         const one = withCounts(clock('takt_batches_swings_1'), [copper(16, 2, { cut_at: 36, loss_ticks: 1944, until_stopped: true }), blockage], 'one copy');
         expect(said(one)[2]).toBe('failed: One copy does not recover | It does not go back to its rate by itself.');
@@ -178,7 +178,7 @@ describe('the trials of a loss that breaks the clock, as numbers under the loss 
     it('counts over every trial, one loss and more, and gives an excess no length', () => {
         const all = copper(16, 15, { cut_at: 18, loss_ticks: 466, until_stopped: false });
         expect(trialCountText(all, label)).toBe('Recovers from 15 of 16 copper plate supply stops. Not from the stop at tick 18 of the window cycle, for 466 ticks.');
-        const excess: TrialCount = { loss: { kind: 'excess', items: ['iron-ore'] }, planned: 4, run: 4, recovered: 1, first_not_recovered: { cut_at: 18, loss_ticks: 0, until_stopped: false } };
+        const excess: TrialCount = { loss: { kind: 'excess', items: [{ name: "iron-ore", quality: "normal" }] }, planned: 4, run: 4, recovered: 1, first_not_recovered: { cut_at: 18, loss_ticks: 0, until_stopped: false } };
         expect(trialCountText(excess, label)).toBe('Recovers from 1 of 4 iron ore excesses. Not from the excess at tick 18 of the window cycle.');
         const one: TrialCount = { ...excess, planned: 1, run: 1, recovered: 0 };
         expect(trialCountText(one, label)).toBe('Recovers from 0 of 1 iron ore excess. Not from the excess at tick 18 of the window cycle.');

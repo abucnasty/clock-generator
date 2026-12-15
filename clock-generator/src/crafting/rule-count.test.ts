@@ -28,7 +28,7 @@ function machine(length: number, finishes: number[], working_at: number[] = [], 
 function inserter(states: string[], held: number[], extra: Partial<RuleCountInserter> = {}): RuleCountInserter {
     return {
         inserter_id: "inserter:1", source_kind: "machine", sink_kind: "belt", source_machine_id: "machine:1", sink_machine_id: null,
-        items: ["gear"], wired: false, states, held, ...extra,
+        items: [{ name: "gear", quality: "normal" }], wired: false, states, held, ...extra,
     };
 }
 
@@ -219,8 +219,8 @@ describe("ruleCount", () => {
             const members = [
                 inserter(states, series(length, 0), { inserter_id: "inserter:1", wired: true }),
                 inserter(states, series(length, 0), { inserter_id: "inserter:2", items: [] }),
-                inserter(states, series(length, 0), { inserter_id: "inserter:3", items: ["b", "a"], source_kind: "chest", source_machine_id: null, sink_kind: "machine", sink_machine_id: "machine:1" }),
-                inserter(states, series(length, 0), { inserter_id: "inserter:4", items: ["gear"], wired: false, sink_recipe: "ignored" }),
+                inserter(states, series(length, 0), { inserter_id: "inserter:3", items: [{ name: "b", quality: "normal" }, { name: "a", quality: "normal" }], source_kind: "chest", source_machine_id: null, sink_kind: "machine", sink_machine_id: "machine:1" }),
+                inserter(states, series(length, 0), { inserter_id: "inserter:4", items: [{ name: "gear", quality: "normal" }], wired: false, sink_recipe: "ignored" }),
             ];
             const run = ruleCount(members, [machine(length, [2])], 0, length);
             const by_key = Object.fromEntries(run.groups.map(group => [group.key, group]));

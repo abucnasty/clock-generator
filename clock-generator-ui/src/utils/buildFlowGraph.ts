@@ -1,3 +1,4 @@
+import { ItemSet, sameItem } from "clock-generator/light";
 import { effectiveInserterStackSize } from './inserterMetadata';
 import dagre from '@dagrejs/dagre';
 import { MarkerType, type Node, type Edge } from '@xyflow/react';
@@ -319,7 +320,7 @@ export function buildFlowGraph(
             filterIcons = items.length > 0 ? items : undefined;
         } else {
             iconName = chest.type;
-            const items = [...new Set([...containerItems(chest), ...drillItemsInto(chest.id, drills), ...machineItemsInto(chest.id, machines, getRecipeInfo)])];
+            const items = [...new ItemSet([...containerItems(chest), ...drillItemsInto(chest.id, drills), ...machineItemsInto(chest.id, machines, getRecipeInfo)])];
             filterIcons = items.length > 0 ? items : undefined;
         }
         pushEntityNode({
@@ -349,7 +350,7 @@ export function buildFlowGraph(
                 ? []
                 : usesBlacklist(inserter)
                     ? inserter.source.type === 'belt'
-                        ? [...new Set(inferredFromRoute().filter(item => !filters.includes(item)))]
+                        ? [...new Set(inferredFromRoute().filter(item => !filters.some(entry => sameItem(entry, item))))]
                         : []
                     : filters.length > 0 ? filters : inferredFromRoute();
         const filterIcons = inferred.length > 0 ? (machineOutput ? inferred : inferred.slice(0, 3)) : undefined;
@@ -445,7 +446,7 @@ export function buildFlowGraph(
                 edges.push({ ...edge, id: `output-transfer-unknown-${machine.id}-${machine.result_target.type}-${machine.result_target.id}`, type: 'transfer',
                     markerEnd: undefined, style: { stroke: 'var(--xy-edge-stroke)', strokeDasharray: '5 4' }, data: { labelText: 'Output routes unavailable', description: 'Output routes unavailable' } });
             } else if (directItems.length > 0) {
-                const items = [...new Set(directItems)].sort();
+                const items = [...new ItemSet(directItems)].sort();
                 edges.push({ ...edge, id: `output-transfer-machine-${machine.id}-${machine.result_target.type}-${machine.result_target.id}-${items.join('-')}`, type: 'transfer',
                     data: { outputItems: items.map(name => ({ name, label: itemLabel(name) })), description: `Direct: ${items.map(itemLabel).join(', ')}` } });
             } else if (transfer.mechanism === 'result-placement') {

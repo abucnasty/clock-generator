@@ -234,7 +234,7 @@ describe("the Takt allowance of a stocked output arm", () => {
                     dropped += Math.max(0, held - next);
                     held = next;
                     arm.held[bin * ticks + index] = held;
-                    arm.held_item![bin * ticks + index] = held > 0 ? item : "";
+                    arm.held_item![bin * ticks + index] = held > 0 ? item : null;
                 }
             }
             recording.stability_check.actual_output_items = dropped;

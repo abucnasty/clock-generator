@@ -82,7 +82,7 @@ const InserterRow = memo(function InserterRow({ focusRequest, refused, value, in
     const selectedRow = selecting && checked;
     const namedFilters = value.filters?.filter(Boolean) ?? [];
     const filterItems = usesAutomaticFilters(value.filters) || value.filter_mode === 'blacklist'
-        ? inferInserterItems(value, editor.machines, editor.belts, editor.chests, editor.getRecipeInfo, editor.inserters, craftingMachines, editor.drills).filter(item => !namedFilters.includes(item))
+        ? inferInserterItems(value, editor.machines, editor.belts, editor.chests, editor.getRecipeInfo, editor.inserters, craftingMachines, editor.drills).filter(item => !namedFilters.some(entry => sameItem(entry, item)))
         : namedFilters;
     return <EntityRow kind="inserter" row={value} label={label} icon={<InserterIcon value={value} size={28} />} data-selected={selectedRow ? 'true' : undefined} data-refused={refused ? 'true' : undefined}
         // its editor lays out its own lines, and the closed details after them take no room
@@ -271,3 +271,4 @@ function InsertersFormComponent({
 }
 
 export const InsertersForm = memo(InsertersFormComponent);
+import { sameItem } from 'clock-generator/light';

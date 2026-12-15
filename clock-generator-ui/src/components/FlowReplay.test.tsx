@@ -75,7 +75,7 @@ const recording: TimelineRecording = {
             { id: 'state', label: 'State', group: 'state', unit: 'state', ticks: [0, 10], values: ['item_ingredient_shortage', 'working'] },
             { id: 'craft', label: 'Craft', group: 'progress', unit: '%', ticks: [0, 10], values: [0, 35] },
             { id: 'produced', label: 'Made', group: 'production', unit: 'items', ticks: [0, 10], values: [0, 3] },
-            { id: 'input:iron-plate', label: 'Stock', group: 'inventory', unit: 'items', item: 'iron-plate', ticks: [0, 10], values: [0, 4] },
+            { id: 'input:iron-plate', label: 'Stock', group: 'inventory', unit: 'items', item: { name: "iron-plate", quality: "normal" }, ticks: [0, 10], values: [0, 4] },
         ] },
         { id: 'inserter:1', type: 'inserter', items: [], signals: [
             { id: 'enabled', label: 'Circuit', group: 'state', unit: 'enabled', ticks: [0, 10], values: [0, 1] },
@@ -83,7 +83,7 @@ const recording: TimelineRecording = {
             { id: 'hand-item', label: 'Item', group: 'hand', unit: 'items', ticks: [0], values: ['iron-plate'] },
         ] },
     ],
-    events: [{ tick: 10, kind: 'pickup', entity_id: 'inserter:1', source: 'belt:1', sink: 'machine:1', item: 'iron-plate', amount: 2 }],
+    events: [{ tick: 10, kind: 'pickup', entity_id: 'inserter:1', source: 'belt:1', sink: 'machine:1', item: { name: "iron-plate", quality: "normal" }, amount: 2 }],
 };
 
 const replay = (props: Partial<Parameters<typeof FlowReplay>[0]> = {}) => <FlowReplay

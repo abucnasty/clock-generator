@@ -122,17 +122,17 @@ test.each(chestCases)("a chest-fed burner with $name coal matches the TypeScript
 
 test("a direct coal drill on a burner keeps the specific native placement refusal", () => {
     const config = beltFed();
-    config.belts[2].lanes[0].ingredient = "solid-fuel";
-    config.drills = { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: "coal", speed_bonus: 0, productivity: 0, target: { type: "machine", id: 1 } }] };
+    config.belts[2].lanes[0].ingredient = { name: "solid-fuel", quality: "normal" };
+    config.drills = { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: { name: "coal", quality: "normal" }, speed_bonus: 0, productivity: 0, target: { type: "machine", id: 1 } }] };
     const refused = "drill:1: a drill into a machine with a self ingredient or a fuel slot (its placement port is not ported for them)";
     expect(coreAnswer(config)).toEqual({ ok: false, refused, panic: false });
-    config.machines[0].fuel = "solid-fuel";
+    config.machines[0].fuel = { name: "solid-fuel", quality: "normal" };
     expect(coreAnswer(config)).toEqual({ ok: false, refused, panic: false });
 });
 
 test("a generation run requires the inserted fuel even when a chest stocks it", () => {
     const config = chestFed(["iron-ore", "coal"], "coal");
-    config.inserters[0].filters = ["iron-ore"];
+    config.inserters[0].filters = [{ name: "iron-ore", quality: "normal" }];
     expect(coreAnswer(config)).toEqual({ ok: false, refused: "Machine 1 (iron-plate): missing input inserter for 'coal'", panic: false });
 });
 

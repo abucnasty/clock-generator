@@ -57,12 +57,12 @@ describe("a build with a burner furnace", () => {
 
     it("refuses direct coal placement into an iron-plate furnace even with inserted solid fuel", () => {
         const config = furnaceBuild("steel-furnace", undefined);
-        config.belts[2].lanes[0].ingredient = "solid-fuel";
-        config.drills = { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: "coal", speed_bonus: 0, productivity: 0, target: { type: "machine", id: 1 } }] };
+        config.belts[2].lanes[0].ingredient = { name: "solid-fuel", quality: "normal" };
+        config.drills = { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: { name: "coal", quality: "normal" }, speed_bonus: 0, productivity: 0, target: { type: "machine", id: 1 } }] };
         const run = () => generateClockForConfig(config, { logger: quiet });
         const noCoalIngredient = "Machine(machine:1, recipe=iron-plate) has no input for coal";
         expect(run).toThrow(noCoalIngredient);
-        config.machines[0].fuel = "solid-fuel";
+        config.machines[0].fuel = { name: "solid-fuel", quality: "normal" };
         expect(run).toThrow(noCoalIngredient);
     });
 

@@ -451,7 +451,7 @@ describe("the output belt of a build of one copy that shares no lane, on the lit
 });
 
 describe("the text of a loss on a lane the copies share", () => {
-    const loss: Omit<SharedLaneLoss, "text"> = { belt_id: 1, lane: 1, lane_end: "dead_end", run_as: "dead_end", item: "iron-gear-wheel", copies: 9, copy: 2,
+    const loss: Omit<SharedLaneLoss, "text"> = { belt_id: 1, lane: 1, lane_end: "dead_end", run_as: "dead_end", item: { name: "iron-gear-wheel", quality: "normal" }, copies: 9, copy: 2,
         inserter_id: 1, items: 984, alone_items: 1040, swings: 63, alone_swings: 65, short_swings: 2, window_cycles: 65, flow: { x: 1, y: 0 } };
 
     it("says the swings that carry fewer items than a full hand beside the swings missed, never a count of items", () => {

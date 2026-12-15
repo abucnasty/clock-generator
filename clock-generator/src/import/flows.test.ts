@@ -732,7 +732,7 @@ describe("the lanes that rest on a value with no game read", () => {
             ent(11, "turbo-underground-belt", 6.5, 1.5, { direction: 0, type: "output" }),
         ];
         const flows = flowsFor(entities);
-        expect(flows.lanes.some((l) => l.items.includes("grenade"))).toBe(true);
+        expect(flows.lanes.some((l) => l.items.includes({ name: "grenade", quality: "normal" }))).toBe(true);
         expect(flows.unread).toEqual([]);
     });
 });
@@ -1563,14 +1563,14 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
             const entities = [...build(), ...drill];
             const world = worldOf(entities, WORLD_DATA);
             const geometry = geometryOf(world, entities, GEOMETRY_DATA);
-            const flows = flowsOf(world, geometry, entities, { answers: { "lane-item:1:1": "iron-ore", "lane-item:1:2": "copper-ore" }, setpoint: { item: "copper-ore" } }, DATA);
+            const flows = flowsOf(world, geometry, entities, { answers: { "lane-item:1:1": "iron-ore", "lane-item:1:2": "copper-ore" }, setpoint: { item: { name: "copper-ore", quality: "normal" } } }, DATA);
             expect(flows.drills.map((d) => [d.target, d.ore?.item])).toEqual([[{ kind: "chest", entity_number: 4 }, "copper-ore"]]);
             expect(flows.chests.find((c) => c.entity_number === 4)).toBeUndefined();
             expect(cutLaneRoles(geometry, flows, entities, RAW as unknown as FactorioData, new Set([3]))).toEqual([{ line: 1, lane: 1, role: "takes", item: "iron-ore" }]);
         });
 
         it("gives nothing where the drill's ore is another item than the belt's", () => {
-            const flows = flowsFor([...build(), ...drill], { answers: ORE, setpoint: { item: "copper-ore" } });
+            const flows = flowsFor([...build(), ...drill], { answers: ORE, setpoint: { item: { name: "copper-ore", quality: "normal" } } });
             expect(flows.chests.find((c) => c.entity_number === 4)).toBeUndefined();
             expect(furnace(flows)?.recipe).toBeNull();
         });
@@ -1583,7 +1583,7 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
         });
 
         it("gives the belt's item where the drill's ore is the same item", () => {
-            const flows = flowsFor([...build(), ...drill], { answers: ORE, setpoint: { item: "iron-ore" } });
+            const flows = flowsFor([...build(), ...drill], { answers: ORE, setpoint: { item: { name: "iron-ore", quality: "normal" } } });
             expect(flows.chests.find((c) => c.entity_number === 4)?.items).toEqual(["iron-ore"]);
             expect(furnace(flows)).toMatchObject({ recipe: "iron-plate", via: "iron-ore" });
         });

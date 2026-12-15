@@ -19,7 +19,7 @@ interface ExamplesDialogProps {
  * mounted, so each opening reads the list again.
  */
 export function ExamplesDialog({ onPick, onClose }: ExamplesDialogProps) {
-    const { recipeLabel } = useGameNames();
+    const { itemLabel } = useGameNames();
     // null while the list loads
     const [examples, setExamples] = useState<ExampleBuild[] | null>(null);
 
@@ -65,7 +65,7 @@ export function ExamplesDialog({ onPick, onClose }: ExamplesDialogProps) {
                                 <FactorioIcon name={example.item.name} size={28} alt="" />
                             </ListItemIcon>
                             {/* the space keeps the title and the summary two words apart in the row's text, as in its name */}
-                            <ListItemText primary={`${itemTitle(example.recipe, recipeLabel)} `} secondary={exampleSummary(example)} />
+                            <ListItemText primary={`${itemTitle(example.item, itemLabel)} `} secondary={exampleSummary(example)} />
                         </ListItemButton>
                     ))}
                 </List>

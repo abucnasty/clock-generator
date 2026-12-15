@@ -53,12 +53,12 @@ describe('derived output transfers', () => {
     it.each(['machine', 'chest'] as const)('does not count a rejecting %s sink as removal', type => {
         const config = cell();
         config.inserters[0].sink = { type, id: type === 'machine' ? 2 : 1 };
-        if (type === 'chest') config.chests = [{ id: 1, type: 'buffer-chest', item_filter: 'iron-plate', storage_size: 100 }];
+        if (type === 'chest') config.chests = [{ id: 1, type: 'buffer-chest', item_filter: { name: "iron-plate", quality: "normal" }, storage_size: 100 }];
         expect(sourceOf(config).results[1]).toMatchObject({ inserters: [], coverage: 'missing' });
         expect(missingResults(config)).toEqual(['advanced-circuit']);
     });
     it('preserves legacy output belt removal even when its supply lanes name other items', () => {
-        const config = cell(); config.belts[0].lanes.forEach(lane => { lane.ingredient = 'iron-plate'; });
+        const config = cell(); config.belts[0].lanes.forEach(lane => { lane.ingredient = { name: "iron-plate", quality: "normal" }; });
         expect(sourceOf(config).results[1].coverage).toBe('covered');
         expect(missingResults(config)).toEqual([]);
         config.inserters[0].sink.id = 99;
@@ -75,7 +75,7 @@ describe('derived output transfers', () => {
         const config = cell();
         config.inserters[0].filter_mode = 'blacklist';
         expect(missingResults(config)).toEqual(['advanced-circuit']);
-        config.inserters[0].filters = ['iron-plate'];
+        config.inserters[0].filters = [{ name: "iron-plate", quality: "normal" }];
         config.inserters.push({ id: 19, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } });
         expect(sourceOf(config).results[1].inserters.map(route => route.inserter_id)).toEqual([1, 19]);
     });
@@ -108,14 +108,14 @@ describe('derived output transfers', () => {
         expect(missingResults(config)).toEqual(['advanced-circuit']);
     });
     it('shows a drill drop using the resource result and the same target acceptance', () => {
-        const config = cell(); config.drills = { configs: [{ id: 7, mined_item_name: 'iron-ore', target: { type: 'chest', id: 1 } }] } as Config['drills'];
+        const config = cell(); config.drills = { configs: [{ id: 7, mined_item_name: { name: "iron-ore", quality: "normal" }, target: { type: 'chest', id: 1 } }] } as Config['drills'];
         expect(deriveOutputTransfers(config).at(-1)).toEqual({ source: { type: 'drill', id: 7 }, physical_target: { type: 'chest', id: 1 },
             mechanism: 'mining-drop', status: 'known', results: [{ item_name: 'iron-ore', direct: 'accepted', inserters: [], coverage: 'covered' }] });
     });
     it('invalidates cached coverage when a belt drop moves outside the belt', () => {
         const config = cell(), validate = createInserterCoverageValidator();
         // lane 2 is empty: a belt takes any item, so a drop there still carries the circuits away
-        config.belts[0].lanes[1] = { ingredient: '', stack_size: 1 };
+        config.belts[0].lanes[1] = { ingredient: null, stack_size: 1 };
         const sink = { type: 'belt', id: 1, drop: { lane: 2, position: 0 } } as const;
         config.inserters[0].sink = sink;
         const missing = () => validate(config).filter(issue => issue.machine_id === 1 && issue.kind === 'missing_output_inserter').map(issue => issue.item_name);

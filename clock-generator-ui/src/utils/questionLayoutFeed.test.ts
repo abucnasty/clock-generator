@@ -126,7 +126,7 @@ describe('the lanes the layout view edits, from a paste, the questions the panel
     });
 
     describe('the rate of a lane', () => {
-        const rateQuestion = (first: number, lane: 1 | 2): FeedQuestion => ({ key: `lane-export:${first}:${lane}`, kind: 'lane-export', subject: { label: 'Belt 1', entity_number: first, lane, item: 'iron-plate' }, candidates: [] });
+        const rateQuestion = (first: number, lane: 1 | 2): FeedQuestion => ({ key: `lane-export:${first}:${lane}`, kind: 'lane-export', subject: { label: 'Belt 1', entity_number: first, lane, item: { name: "iron-plate", quality: "normal" } }, candidates: [] });
 
         it('gives a lane its rate where its question is shown and asked, empty until it is answered, with the key of that question', () => {
             const asked = [rateQuestion(40, 1)];

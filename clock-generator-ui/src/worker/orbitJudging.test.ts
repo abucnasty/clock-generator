@@ -68,7 +68,7 @@ it.skipIf(!process.getBuiltinModule('node:fs').existsSync(native.ADDON_FILE))(
             expect(sample.fields.state_repeat).toEqual({ '~': 'u' });
             expect(sample.fields['recorded_duration.ticks']).toBe(36_000);
             const loss = both(requestOf(proven, { ...common, window_cycle_ticks: 72,
-                disturbance_trial: { loss: { kind: 'output', item: 'automation-science-pack' }, window_cycle_ticks: 72,
+                disturbance_trial: { loss: { kind: 'output', item: { name: "automation-science-pack", quality: "normal" } }, window_cycle_ticks: 72,
                     expected_output_items: 32, loss_limit_ticks: 144, places: [0], shares: [1] },
             }, {}).text);
             expect(loss.fields.disturbance_trial.trials).toHaveLength(1);

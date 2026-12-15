@@ -60,7 +60,7 @@ describe("the machine facts of the traits", () => {
     it("are refused as building the machine is: an unknown recipe, a speed of zero, a fuel its burner does not burn", () => {
         expect(() => computeMachineFacts({ recipe: "unknown-recipe", productivity: 0, crafting_speed: 1 })).toThrowError("Recipe unknown-recipe was not found");
         expect(() => computeMachineFacts({ recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 0 })).toThrow();
-        expect(() => computeMachineFacts({ recipe: "nutrients-from-yumako-mash", productivity: 0, crafting_speed: 1, prototype: "biochamber", fuel: "wood" }))
+        expect(() => computeMachineFacts({ recipe: "nutrients-from-yumako-mash", productivity: 0, crafting_speed: 1, prototype: "biochamber", fuel: { name: "wood", quality: "normal" } }))
             .toThrowError("Unsupported fuel wood; accepted fuels: nutrients");
     });
 });

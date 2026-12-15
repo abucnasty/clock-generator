@@ -1,4 +1,4 @@
-import { canonicalRate, ChestType } from 'clock-generator/light';
+import { canonicalRate, ChestType, type ItemRef } from 'clock-generator/light';
 import { selectionLabel } from './bulkEdit';
 import { itemTitle } from './buildLibrary';
 import * as edits from './configForm/edits';
@@ -128,8 +128,8 @@ export function describeConfigEdit(before: ConfigFormData, after: ConfigFormData
 }
 
 /** The Undo message after an example replaced the build: "Example loaded: Logistic science pack." */
-export function exampleUndoMessage(example: Pick<ExampleBuild, 'recipe'>, name: (id: string) => string): string {
-    return `Example loaded: ${itemTitle(example.recipe, name)}.`;
+export function exampleUndoMessage(example: Pick<ExampleBuild, 'item'>, name: (item: ItemRef) => string): string {
+    return `Example loaded: ${itemTitle(example.item, name)}.`;
 }
 
 /** "3 machines", "1 machine" */

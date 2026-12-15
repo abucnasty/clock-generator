@@ -1,4 +1,5 @@
 import { formatCopies, formatRateText, formatRateValue } from './numberText';
+import { itemLabel as defaultItemLabel, sameItem, type ItemRef } from 'clock-generator/light';
 import { productKindOf } from './fluids';
 import type { Config } from 'clock-generator/browser';
 import type { ChestType } from 'clock-generator/light';
@@ -34,8 +35,7 @@ const END_TEXT: Record<string, string> = { dead_end: 'Dead end', infinite: 'Infi
 const NOT_STATED = 'not stated';
 
 type BeltOfConfig = Config['belts'][number];
-type LaneOfConfig = { ingredient: string; lane_end?: { kind: string } };
-const lanesOf = (belt: BeltOfConfig) => belt.lanes as readonly LaneOfConfig[];
+const lanesOf = (belt: BeltOfConfig) => belt.lanes;
 /** A belt without its lanes' stated ends, for whether anything else of it changed */
 const withoutEnds = (belt: BeltOfConfig) => ({ ...belt, lanes: lanesOf(belt).map(({ lane_end: _end, ...lane }) => { void _end; return lane; }) });
 
@@ -44,10 +44,10 @@ const withoutEnds = (belt: BeltOfConfig) => ({ ...belt, lanes: lanesOf(belt).map
  * lane by its item, and by its belt too where the item is on more than one lane; the belts whose only change is lane
  * ends, which are then not named again
  */
-function laneEndChanges(generated: BeltOfConfig[], current: BeltOfConfig[], itemLabel: (id: string) => string): { changes: string[]; beltsWithEndsOnly: Set<number> } {
+function laneEndChanges(generated: BeltOfConfig[], current: BeltOfConfig[], itemLabel: (item: ItemRef) => string): { changes: string[]; beltsWithEndsOnly: Set<number> } {
     const changes: string[] = [];
     const beltsWithEndsOnly = new Set<number>();
-    const lanesWithItem = (item: string) => current.flatMap(lanesOf).filter(lane => lane.ingredient === item).length;
+    const lanesWithItem = (item: ItemRef) => current.flatMap(lanesOf).filter(lane => sameItem(lane.ingredient, item)).length;
     current.forEach((belt, index) => {
         const before = generated[index];
         if (before === undefined || before.id !== belt.id) return;
@@ -55,8 +55,8 @@ function laneEndChanges(generated: BeltOfConfig[], current: BeltOfConfig[], item
         const own: string[] = [];
         lanes.forEach((lane, laneIndex) => {
             const was = lanesOf(before)[laneIndex];
-            if (was === undefined || was.ingredient !== lane.ingredient || was.lane_end?.kind === lane.lane_end?.kind) return;
-            const name = lane.ingredient === '' ? `lane ${laneIndex + 1} of Belt ${belt.id}`
+            if (was === undefined || !sameItem(was.ingredient, lane.ingredient) || was.lane_end?.kind === lane.lane_end?.kind) return;
+            const name = lane.ingredient === null ? `lane ${laneIndex + 1} of Belt ${belt.id}`
                 : `the ${nameInSentence(itemLabel(lane.ingredient))} lane${lanesWithItem(lane.ingredient) > 1 ? ` of Belt ${belt.id}` : ''}`;
             const text = (end?: { kind: string }) => end === undefined ? NOT_STATED : END_TEXT[end.kind] ?? end.kind;
             own.push(`Lane end of ${name} (${text(was.lane_end)} → ${text(lane.lane_end)})`);
@@ -86,19 +86,19 @@ function entityChanges(kind: LabelKind, many: string, generated: { id?: number }
  * What changed in the build since the clocks were made for `generated`, in the form's words and in the form's order:
  * "Recipe (logistic-science-pack → automation-science-pack)", "Items per second (240 → 200)", "Copies (1 → 2)", "Counts (Items made → Items destroyed)", then
  * per kind of entity (a drill's productivity is its own) with the lane ends that changed after the belts, drills turned on or off, the deeper search, the other overrides, and
- * "other settings" for anything else. `recipeLabel` gives a recipe's game name.
+ * "other settings" for anything else. `itemLabel` gives an item's game name.
  */
 export function buildChangesOf(generated: Config, current: Config, recipeLabel: (id: string) => string = (id) => id,
-    itemLabel: (id: string) => string = (id) => id): string[] {
+    itemLabel: (item: ItemRef) => string = defaultItemLabel): string[] {
     const changes: string[] = [];
     const before = generated.setpoint;
     const after = current.setpoint;
-    if (before.item !== after.item) {
-        changes.push(`Recipe (${nameInSentence(recipeLabel(before.item))} → ${nameInSentence(recipeLabel(after.item))})`);
+    if (!sameItem(before.item, after.item)) {
+        changes.push(`Item (${nameInSentence(itemLabel(before.item))} → ${nameInSentence(itemLabel(after.item))})`);
     }
     if (!same(before.items_per_second, after.items_per_second)) {
-        const oldKind = productKindOf(before.item);
-        const newKind = productKindOf(after.item);
+        const oldKind = productKindOf(before.item?.name ?? '');
+        const newKind = productKindOf(after.item?.name ?? '');
         if (oldKind === newKind) {
             const label = newKind === 'fluid' ? 'Fluid per second' : 'Items per second';
             changes.push(`${label} (${formatRateValue(before.items_per_second)} → ${formatRateValue(after.items_per_second)})`);

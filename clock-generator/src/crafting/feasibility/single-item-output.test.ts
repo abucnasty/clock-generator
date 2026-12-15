@@ -14,7 +14,7 @@ const beltSink = { type: "belt", id: 1 } as const;
 const drop = { ...beltSink, drop: { lane: 1, position: 0 } } as const;
 
 const gears: Config = {
-    setpoint: { item: "iron-gear-wheel", items_per_second: 20, copies: 1 },
+    setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 20, copies: 1 },
     machines: [{ id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1000 }],
     belts: [belt(1, [lane("iron-gear-wheel"), lane("iron-gear-wheel")])],
     chests: [infinityChest(1, ["iron-plate"])],
@@ -111,7 +111,7 @@ describe("single-item output refusal text", () => {
         const text = describeFeasibilityIssue({
             rule: "C3", nodes: [], edges: [], need: 40, capacity: 35,
             terms: {
-                rule: "C3", item: "battery", carriers, capped: [], per_second: 35, target_per_second: 40, copies: 1,
+                rule: "C3", item: { name: "battery", quality: "normal" }, carriers, capped: [], per_second: 35, target_per_second: 40, copies: 1,
                 output_lanes: [{ belt: 1, lane: 1, stack: 1 }], output_elsewhere: 5,
             },
         });

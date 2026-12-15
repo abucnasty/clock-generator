@@ -110,17 +110,17 @@ export function automationRow(options: AutomationRowOptions): Config {
     ]);
     return {
         setpoint: {
-            item: 'automation-science-pack', items_per_second: options.items_per_second ?? 240, copies: options.copies ?? 1,
+            item: { name: "automation-science-pack", quality: "normal" }, items_per_second: options.items_per_second ?? 240, copies: options.copies ?? 1,
             ...(options.copy_offset !== undefined && { copy_offset: options.copy_offset }),
         },
         machines,
         inserters: [...feeders, ...row],
         belts: [
             { id: 1, type: options.input?.belt ?? 'turbo-transport-belt', flow_direction: 4, lanes: [
-                { ingredient: 'iron-gear-wheel', stack_size: 4, lane_end: { kind: options.input?.lane_end ?? 'dead_end' } },
-                { ingredient: 'copper-plate', stack_size: 4, lane_end: { kind: options.input?.lane_end ?? 'dead_end' } },
+                { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4, lane_end: { kind: options.input?.lane_end ?? 'dead_end' } },
+                { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: options.input?.lane_end ?? 'dead_end' } },
             ] },
-            { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: 'automation-science-pack', stack_size: 4 }, { ingredient: 'automation-science-pack', stack_size: 4 }] },
+            { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "automation-science-pack", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "automation-science-pack", quality: "normal" }, stack_size: 4 }] },
         ],
         chests,
         overrides: {},

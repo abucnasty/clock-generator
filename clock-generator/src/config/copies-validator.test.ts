@@ -16,13 +16,13 @@ const INPUTS = new Set(['iron-plate', 'copper-plate', 'coal']);
 const belt = (id: number, ingredient: string): Config['belts'][number] => ({
     id,
     type: 'transport-belt',
-    lanes: [{ ingredient, stack_size: 1 }, { ingredient: INPUTS.has(ingredient) ? '' : ingredient, stack_size: 1 }],
+    lanes: [{ ingredient, stack_size: 1 }, { ingredient: INPUTS.has(ingredient) ? null : ingredient, stack_size: 1 }],
 });
 
 const inserter = (source: Inserter['source'], sink: Inserter['sink']): Inserter => ({ source, sink, stack_size: 1 });
 
 const config = (parts: Partial<Config> & { copies?: number }): Config => ({
-    setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: parts.copies ?? 1 },
+    setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: parts.copies ?? 1 },
     machines: [],
     inserters: [],
     belts: [],
@@ -166,7 +166,7 @@ describe('validateCopies', () => {
     it('does not let infinity chests or belts join units', () => {
         const c = config({
             machines: [machine(1, 'iron-gear-wheel'), machine(2, 'iron-gear-wheel')],
-            chests: [{ type: 'infinity-chest', id: 1, item_filter: [{ item_name: 'iron-plate', request_count: 10 }] }],
+            chests: [{ type: 'infinity-chest', id: 1, item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 10 }] }],
             inserters: [
                 inserter({ type: 'chest', id: 1 }, { type: 'machine', id: 1 }),
                 inserter({ type: 'chest', id: 1 }, { type: 'machine', id: 2 }),

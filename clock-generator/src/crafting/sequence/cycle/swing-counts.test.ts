@@ -194,7 +194,7 @@ describe("EntityTransferCountMap.divide", () => {
         const inserter = Array.from(createEntityRegistryFromConfig(parseConfigFromObject(config)).getAll()).find(Entity.isInserter)!;
         const map = EntityTransferCountMap.fromEntries([[inserter.entity_id, {
             entity: inserter,
-            item_transfers: [{ item_name: "iron-plate", transfer_count: fraction(8, 3) }],
+            item_transfers: [{ item_name: { name: "iron-plate", quality: "normal" }, transfer_count: fraction(8, 3) }],
             total_transfer_count: fraction(8, 3),
             needed_transfer_count: fraction(5, 2),
             stack_size: 16,

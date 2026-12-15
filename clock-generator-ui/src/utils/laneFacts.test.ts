@@ -83,7 +83,7 @@ describe('formLaneFactsOf', () => {
         const config = example('science/automation/automation-240.json');
         const stated = { ...config, belts: config.belts.map(belt => ({ ...belt, flow_direction: 8 as const, lanes: belt.lanes.map(lane => ({ ...lane, supply_rate: 10 })) })) } as Config;
         expect(laneRolesKeyOf(stated)).toBe(laneRolesKeyOf(config));
-        const otherItem = { ...config, belts: [{ ...config.belts[0], lanes: [{ ...config.belts[0].lanes[0], ingredient: 'iron-plate' }] }, ...config.belts.slice(1)] } as Config;
+        const otherItem = { ...config, belts: [{ ...config.belts[0], lanes: [{ ...config.belts[0].lanes[0], ingredient: { name: "iron-plate", quality: "normal" } }] }, ...config.belts.slice(1)] } as Config;
         expect(laneRolesKeyOf(otherItem)).not.toBe(laneRolesKeyOf(config));
     });
 });

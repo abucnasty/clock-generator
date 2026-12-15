@@ -7,7 +7,7 @@ import { belt as beltRow, bufferChest, infinityChest, machine as machineRow, nam
 import { SELECT_NAMES } from '../utils/a11yLabels';
 import { BeltLaneFields, BeltStrategyField, ChestFields, MachineSettingsFields } from './EntityFields';
 
-const belt = beltRow(3, { strategy: 'export', lanes: [{ ingredient: 'iron-plate', stack_size: 8, consumption_per_second: 2 }, { ingredient: 'iron-plate', stack_size: 8 }] });
+const belt = beltRow(3, { strategy: 'export', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 8, consumption_per_second: 2 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 8 }] });
 const field = (name: string) => screen.getByRole('spinbutton', { name });
 
 it('keeps dialog machine edits within the draft whitelist and preserves numeric clear defaults', async () => {
@@ -90,7 +90,7 @@ it.each([false, true])('names a read-only lane with no item as having no item (d
 });
 
 it.each([false, true])('preserves infinity stock zero and delegates type conversion to the caller (dialog: %s)', async dialog => {
-    const chest = infinityChest(2, { item_filter: [{ item_name: 'iron-plate', request_count: 100 }] });
+    const chest = infinityChest(2, { item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] });
     const onChange = vi.fn(), onSwitchType = vi.fn();
     const { user } = show(<ChestFields chest={chest} itemNames={['iron-plate']} dialog={dialog} onChange={onChange} onSwitchType={onSwitchType} />);
     await user.click(screen.getAllByRole('combobox')[0]);
@@ -110,7 +110,7 @@ it.each([false, true])('preserves infinity stock zero and delegates type convers
 });
 
 it('keeps buffer storage clear fallback and filter edits independent', async () => {
-    const chest = bufferChest(2, { item_filter: 'iron-plate', storage_size: 8 });
+    const chest = bufferChest(2, { item_filter: { name: "iron-plate", quality: "normal" }, storage_size: 8 });
     const onChange = vi.fn();
     const { user } = show(<ChestFields chest={chest} itemNames={[]} onChange={onChange} onSwitchType={vi.fn()} />);
     await user.clear(screen.getByLabelText('Storage Size'));

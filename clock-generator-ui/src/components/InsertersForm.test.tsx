@@ -11,9 +11,9 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { EntityEditDialog } from './EntityEditDialog';
 import { InserterStackSizeControl } from './InserterStackSizeControl';
 
-const base = inserter(2, { filters: ['iron-plate', 'copper-plate'] });
+const base = inserter(2, { filters: [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }] });
 // two items on its lanes, so an inserter taking from it has a pickup type and a nearest lane
-const mixedBelt = belt(1, { lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: 'copper-plate', stack_size: 4 }] });
+const mixedBelt = belt(1, { lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4 }] });
 const showForm = (fields: Partial<InserterFormData> = {}) => show(<InsertersForm inserters={[{ ...base, ...fields }]} machines={[machine()]}
     belts={[mixedBelt]} chests={[infinityChest()]} itemNames={['iron-plate', 'copper-plate', 'iron-gear-wheel']} getRecipeInfo={() => null}
     onAdd={vi.fn()} onUpdate={vi.fn()} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} onBulkUpdate={vi.fn()} />);
@@ -119,7 +119,7 @@ it('outlines the rows of the inserters the engine refuses (#650), in the theme e
 });
 
 describe("Editor layouts", () => {
-    const value = inserter(2, { filters: ['iron-plate'] });
+    const value = inserter(2, { filters: [{ name: "iron-plate", quality: "normal" }] });
     const showEditor = (layout: 'workbench' | 'stacked') => show(<InserterEditor value={value} label="Inserter 2" layout={layout}
         machines={[machine()]} inserters={[value]} belts={[]} chests={[infinityChest()]} itemNames={['iron-plate']} getRecipeInfo={() => null}
         onChange={vi.fn()} identity={<span>Inserter identity</span>} routeActions={<button>Route actions</button>}

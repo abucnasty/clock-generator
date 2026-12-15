@@ -1,4 +1,3 @@
-import type { ItemRef } from 'clock-generator/light';
 import { canonicalRate } from 'clock-generator/light';
 import type { Config, RuleSet } from 'clock-generator/browser';
 import { ChestType, type ItemRef } from 'clock-generator/light';

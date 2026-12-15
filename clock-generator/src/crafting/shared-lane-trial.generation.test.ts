@@ -59,7 +59,7 @@ describe("the disturbance trials on the copies that share a dead-ended lane", ()
         // the accumulators stopped as in the game: copy 3 ends at 25 packs a second, 272 to 304 a window cycle, and the others at 352
         const { readings } = sharedLaneRunsOf(config);
         const accumulator = lossOutcomeOnSharedLanes(readings[0].under, windowsByRange(windows), em_clock.window_cycle_ticks, readings[0].layouts[0], 1, quiet,
-            { loss: { kind: "supply", item: "accumulator" }, window_cycle_ticks: em_clock.window_cycle_ticks, expected_output_items: 352 });
+            { loss: { kind: "supply", item: { name: "accumulator", quality: "normal" } }, window_cycle_ticks: em_clock.window_cycle_ticks, expected_output_items: 352 });
         const last = accumulator.trials[accumulator.trials.length - 1];
         expect(accumulator.recovers).toBe(false);
         expect(last.copies!.filter(it => !it.recovers)).toEqual([{ copy: 3, recovers: false, ends_in: [304, 272, 304] }]);

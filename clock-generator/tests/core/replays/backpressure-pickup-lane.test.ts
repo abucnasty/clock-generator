@@ -56,10 +56,10 @@ function grabTicks(type: string, length: 0.5 | 1, sameItem: boolean): number[] {
     input.source.pickup_length = length;
     input.source.pickup_layout = length === 1 ? "side-straight" : "side-entrance";
     input.source.near_lane = 1;
-    input.filters = ["accumulator"];
+    input.filters = [{ name: "accumulator", quality: "normal" }];
     const belt = copy.belts.find(b => b.id === input.source.id)!;
     belt.type = type as typeof belt.type;
-    belt.lanes.forEach((lane, index) => { lane.ingredient = sameItem || index === 0 ? "accumulator" : "supercapacitor"; lane.stack_size = 4; });
+    belt.lanes.forEach((lane, index) => { lane.ingredient = sameItem || index === 0 ? { name: "accumulator", quality: "normal" } : { name: "supercapacitor", quality: "normal" }; lane.stack_size = 4; });
     // a stack spacing is 64 units, and every belt moves at least one unit a tick: 5 x 64 ticks hold a hand of four stacks
     const steps: PartStep[] = Array.from({ length: 5 * 64 }, (_, tick) => ({ pickup: { inserter: INSERTER, tick } }));
     const hands = askCorePart(copy, steps).answers as PartHand[];

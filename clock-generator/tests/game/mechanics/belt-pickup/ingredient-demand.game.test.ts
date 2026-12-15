@@ -32,7 +32,7 @@ for (const speed of BELT_SPEEDS) for (const [swapped, nearCount] of [[false, 13]
             if (swapped) {
                 blueprint = swapElectromagneticIngredientFeeds(blueprint);
                 config.belts.find(b => b.id === configured.source.id)!.lanes.forEach(lane => {
-                    lane.ingredient = lane.ingredient === "accumulator" ? "supercapacitor" : "accumulator";
+                    lane.ingredient = lane.ingredient === "accumulator" ? { name: "supercapacitor", quality: "normal" } : { name: "accumulator", quality: "normal" };
                 });
             }
             blueprint = ordinaryAtSpeed(makeInputBeltBackedUp(blueprint), speed);

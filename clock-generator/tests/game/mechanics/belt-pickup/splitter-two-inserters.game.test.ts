@@ -244,7 +244,7 @@ for (const speed of BELT_SPEEDS) for (const {name, swapped, leftMirrored, rightM
             // the observed item and feeding the previous native inventory before each grab decision.
             // This is not a replay of the shared splitter network or its arm movements.
             const candidate = withEveryLaneEnd(structuredClone(config), "dead_end");
-            candidate.inserters[1].filters = ["copper-cable"];
+            candidate.inserters[1].filters = [{ name: "copper-cable", quality: "normal" }];
             const machine = `machine:${candidate.inserters[1].sink.id}`;
             const steps: PartStep[] = [], pickups: number[] = [];
             for (let tick = 13; tick <= 18; tick++) {

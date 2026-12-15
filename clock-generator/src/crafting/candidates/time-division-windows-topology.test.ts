@@ -30,10 +30,10 @@ describe("even-hands hard topology preflight", () => {
         expect(plan).not.toHaveBeenCalled();
     });
     const supported: Config = {
-        setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: "iron-gear-wheel", prototype: "assembling-machine-3", crafting_speed: 1, productivity: 0 }],
         belts: [], chests: [
-            { type: ChestType.INFINITY_CHEST, id: 1, item_filter: [{ item_name: "iron-plate", request_count: 200 }] },
+            { type: ChestType.INFINITY_CHEST, id: 1, item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 200 }] },
             { type: ChestType.INFINITY_CHEST, id: 2, item_filter: [], remove_unfiltered_items: true },
         ],
         inserters: [

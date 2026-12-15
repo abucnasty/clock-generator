@@ -4,14 +4,14 @@ import type { Config } from 'clock-generator/browser';
 export function straightTurboPickup(lanes: 1 | 2, feeder: Partial<Config['inserters'][number]> = {}): Config {
     const lane = { ingredient: 'iron-plate', stack_size: 4, lane_end: { kind: 'infinite' } } as const;
     return {
-        setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }],
         inserters: [
             { id: 1, source: { type: 'belt', id: 1, near_lane: 1, pickup_length: 1, pickup_layout: 'side-straight' },
                 sink: { type: 'machine', id: 1 }, ...feeder },
             { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } },
         ],
-        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: lanes === 1 ? [lane, { ingredient: '', stack_size: 4 }] : [lane, { ...lane }] }],
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: lanes === 1 ? [lane, { ingredient: null, stack_size: 4 }] : [lane, { ...lane }] }],
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
     };
 }

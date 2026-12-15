@@ -76,7 +76,7 @@ describe("an inserter that names its prototype and quality", () => {
         expect(fast.animation.rotation.ticks).toBe(11);
         expect(1 + 1 + 2 * fast.animation.rotation.ticks).toBe(24);
         expect(fast.metadata.stack_size).toBe(4);
-        expect(handSizeFor(fast, "automation-science-pack")).toBe(4);
+        expect(handSizeFor(fast, { name: "automation-science-pack", quality: "normal" })).toBe(4);
         expect(untouched.metadata.stack_size).toBe(16);
     });
 

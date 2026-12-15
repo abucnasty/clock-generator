@@ -54,7 +54,7 @@ describe("belt supply alternative tasks", () => {
     it("offers no clock for another supply where the only belt pickup supplies fuel", async () => {
         const config = await loadConfigFromFile(TestConfigPaths.BIOCHAMBER_FUEL);
         config.chests = [{type: ChestType.INFINITY_CHEST, id: 1,
-            item_filter: [{item_name: "yumako-mash", request_count: 32}]}];
+            item_filter: [{item_name: { name: "yumako-mash", quality: "normal" }, request_count: 32}]}];
         config.inserters[0].source = {type: "chest", id: 1};
         const plan = planClockAlternatives(config, options);
         expect(plan.primary?.alternatives[0].result.unplanned_inserter_clocks?.["inserter:3"]?.kind).toBe("fuel");

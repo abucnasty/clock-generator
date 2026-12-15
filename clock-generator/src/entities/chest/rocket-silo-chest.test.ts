@@ -8,18 +8,18 @@ const silo = (config: Partial<Parameters<typeof RocketSiloChest.fromConfig>[0]> 
 
 describe("a rocket silo with no rocket built or craft run", () => {
     it("limits input ingredients at its crafting speed", () => {
-        expect(silo().input_limits.get("processing-unit")?.quantity).toBe(2);
-        expect(silo({crafting_speed: 10}).input_limits.get("rocket-fuel")?.quantity).toBe(5);
-        expect(silo({recipe_quality: "rare"}).toInput("processing-unit")).toBe(false);
+        expect(silo().input_limits.get({ name: "processing-unit", quality: "normal" })?.quantity).toBe(2);
+        expect(silo({crafting_speed: 10}).input_limits.get({ name: "rocket-fuel", quality: "normal" })?.quantity).toBe(5);
+        expect(silo({recipe_quality: "rare"}).toInput({ name: "processing-unit", quality: "normal" })).toBe(false);
     });
 
     it("matches the full recipe ingredient key and uses base item weight for cargo", () => {
         const chest = silo({ recipe_quality: "uncommon" }, ["low-density-structure", "low-density-structure/uncommon", "iron-gear-wheel/uncommon"]);
-        expect(chest.toInput("low-density-structure")).toBe(false);
-        expect(chest.toInput("low-density-structure/uncommon")).toBe(true);
-        expect(chest.input_limits.get("low-density-structure/uncommon")?.item).toBe("low-density-structure/uncommon");
+        expect(chest.toInput({ name: "low-density-structure", quality: "normal" })).toBe(false);
+        expect(chest.toInput({ name: "low-density-structure", quality: "uncommon" })).toBe(true);
+        expect(chest.input_limits.get({ name: "low-density-structure", quality: "uncommon" })?.item).toBe("low-density-structure/uncommon");
         expect(chest.getItemFilters()).toEqual(["low-density-structure", "iron-gear-wheel/uncommon"]);
-        expect(chest.getCapacity("iron-gear-wheel/uncommon")).toBe(silo().getCapacity("iron-gear-wheel"));
+        expect(chest.getCapacity({ name: "iron-gear-wheel", quality: "uncommon" })).toBe(silo().getCapacity({ name: "iron-gear-wheel", quality: "normal" }));
     });
 
     it("lists only the items its rocket inventory gives", () => {

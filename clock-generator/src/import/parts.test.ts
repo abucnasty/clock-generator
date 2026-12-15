@@ -107,9 +107,9 @@ describe("a hand-cut section with two products", () => {
         expect(numbers(cut, "machines")).toEqual(selection);
         expect.soft(cut.suggested_target).toBeNull();
         expect.soft(cut.products).toEqual([{ item: "iron-gear-wheel", units: [1] }, { item: "pipe", units: [2] }]);
-        const pending = run(text, { research, selection, setpoint: { item: "steam-engine" } });
+        const pending = run(text, { research, selection, setpoint: { item: { name: "steam-engine", quality: "normal" } } });
         expect(pending.questions.filter(question => question.kind === "lane-export")).toEqual([]);
-        const outside = run(text, { research, selection, sectionProduct: "steam-engine" });
+        const outside = run(text, { research, selection, sectionProduct: { name: "steam-engine", quality: "normal" } });
         expect(outside.selection).toMatchObject({ units: selection });
         expect(outside.selection?.product).toBeUndefined();
         expect(outside.suggested_target).toBeNull();
@@ -146,8 +146,8 @@ describe("terminal product sections", () => {
         expect(whole).toMatchObject({ products: [{ item: "copper-cable", units: [2] }, { item: "iron-gear-wheel", units: [1] }] });
         const extra = [...independent, assembler(3, 17.5, 1.5, "iron-gear-wheel")];
         expect(run(entitiesBlueprint(extra))).toMatchObject({ products: expect.arrayContaining([{ item: "iron-gear-wheel", units: [1, 3] }]) });
-        expect(run(entitiesBlueprint(independent), { product: "unknown", selection: [1] }).selection).toBeNull();
-        expect(run(entitiesBlueprint(independent), { product: "iron-gear-wheel", selection: [2] }).selection).toMatchObject({ product: "iron-gear-wheel", units: [1] });
+        expect(run(entitiesBlueprint(independent), { product: { name: "unknown", quality: "normal" }, selection: [1] }).selection).toBeNull();
+        expect(run(entitiesBlueprint(independent), { product: { name: "iron-gear-wheel", quality: "normal" }, selection: [2] }).selection).toMatchObject({ product: "iron-gear-wheel", units: [1] });
     });
 
     it("offers two products even when the drops share a physical belt", () => {
@@ -157,7 +157,7 @@ describe("terminal product sections", () => {
         expect(whole.parts).toEqual([]);
         expect(whole).toMatchObject({ products: [{ item: "copper-cable", units: [2] }, { item: "iron-gear-wheel", units: [1] }] });
         for (const [item, machine, inserters] of [["iron-gear-wheel", 1, [12, 13]], ["copper-cable", 2, [22, 23]]] as const) {
-            const cut = run(text, { product: item, setpoint: { item: "stone" } });
+            const cut = run(text, { product: item, setpoint: { item: { name: "stone", quality: "normal" } } });
             expect(numbers(cut, "machines")).toEqual([machine]);
             expect(numbers(cut, "inserters")).toEqual(inserters);
             expect(cut.selection).toMatchObject({ product: item, units: [machine], lanes: [{ line: 30, item, target: true }] });
@@ -199,9 +199,9 @@ describe("terminal product sections", () => {
             expect(whole.questions).toEqual([]);
             expect(numbers(whole, "machines")).toEqual([1, 2]);
             expect(whole.products).toEqual([{ item: "iron-gear-wheel", units: [1] }, { item: "iron-stick", units: [1] }]);
-            const sticks = run(text, { product: "iron-stick" }, data);
-            const gears = run(text, { product: "iron-gear-wheel" }, data);
-            const control = run(entitiesBlueprint(entities), { product: "iron-stick" }, data);
+            const sticks = run(text, { product: { name: "iron-stick", quality: "normal" } }, data);
+            const gears = run(text, { product: { name: "iron-gear-wheel", quality: "normal" } }, data);
+            const control = run(entitiesBlueprint(entities), { product: { name: "iron-stick", quality: "normal" } }, data);
             expect(sticks.selection).toMatchObject({ product: "iron-stick", units: [1] });
             expect(gears.selection).toMatchObject({ product: "iron-gear-wheel", units: [1] });
             expect(sticks.suggested_target?.target.item).toBe("iron-stick");
@@ -235,7 +235,7 @@ describe("terminal product sections", () => {
         const whole = run(text);
         expect(numbers(whole, "inserters")).toContain(15);
         expect(whole.products).toEqual([{ item: "spoilage", units: [1] }]);
-        expect(run(text, { product: "iron-bacteria" }).selection).toBeNull();
+        expect(run(text, { product: { name: "iron-bacteria", quality: "normal" } }).selection).toBeNull();
     });
 
     it("retains both recycler links and the incoming feed of each terminal void loop", () => {
@@ -530,14 +530,14 @@ describe("cut lane protocol", () => {
         }
     });
     it("asks only the public cut's non-target output, applying and then dropping an export answer when its target changes", () => {
-        const b = run(PUBLIC, { selection: [5], setpoint: { item: "iron-gear-wheel" } });
+        const b = run(PUBLIC, { selection: [5], setpoint: { item: { name: "iron-gear-wheel", quality: "normal" } } });
         const q = b.questions.find(q => q.kind === "lane-export")!;
         expect(q?.subject.item).toBe("copper-plate");
-        const cut = settle(PUBLIC, { selection: [5], setpoint: { item: "iron-gear-wheel" }, answers: { [q.key]: "17" } });
+        const cut = settle(PUBLIC, { selection: [5], setpoint: { item: { name: "iron-gear-wheel", quality: "normal" } }, answers: { [q.key]: "17" } });
         const lane = cut.selection!.lanes.find(l => l.item === "copper-plate")!;
         expect(beltLane(cut, lane.line, lane.lane)?.consumption_per_second).toBe(17);
         expect(cut.belts.find(b => b.id === cut.layout.lines.find(l => l.first === lane.line)?.belt)?.strategy).toBe("export");
-        const changed = settle(PUBLIC, { selection: [5], setpoint: { item: "copper-plate" }, answers: { [q.key]: "17" } });
+        const changed = settle(PUBLIC, { selection: [5], setpoint: { item: { name: "copper-plate", quality: "normal" } }, answers: { [q.key]: "17" } });
         expect(beltLane(changed, lane.line, lane.lane)?.consumption_per_second).toBeUndefined();
         expect(run(PUBLIC).questions.filter(q => q.kind === "lane-export")).toEqual([]);
         expect(settle(PUBLIC, { selection: [30] }).selection?.lanes.filter(l => l.role === "takes" && l.place === 1).map(l => l.lane)).toEqual([1, 2]);
@@ -545,7 +545,7 @@ describe("cut lane protocol", () => {
     it("uses each cut's suggestion unless the user has chosen an item", () => {
         expect(settle(MADE, { selection: keysets[0] }).suggested_target?.target.item).toBe("advanced-circuit");
         expect(settle(MADE, { selection: keysets[1] }).suggested_target?.target.item).toBe("chemical-science-pack");
-        const cut = run(MADE, { selection: keysets[0], setpoint: { item: "chemical-science-pack" } });
+        const cut = run(MADE, { selection: keysets[0], setpoint: { item: { name: "chemical-science-pack", quality: "normal" } } });
         expect(inputLane(cut)?.target).toBe(false);
         expect(cut.questions.map(q => q.key)).toContain("lane-export:24:2");
     });

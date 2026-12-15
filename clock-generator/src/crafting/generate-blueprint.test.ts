@@ -183,8 +183,8 @@ describe("generateClockForConfig", () => {
             const inserterTransfers = result.transfer_history.getOrThrow(keys.find(k => k.id === EntityId.forInserter(1).id)!);
             expect(inserterTransfers.length).toBeGreaterThan(0);
             const transferredItems = new Set(inserterTransfers.map(t => t.item_name));
-            expect(transferredItems.has("electronic-circuit")).toBe(true);
-            expect(transferredItems.has("advanced-circuit")).toBe(true);
+            expect(transferredItems.has({ name: "electronic-circuit", quality: "normal" })).toBe(true);
+            expect(transferredItems.has({ name: "advanced-circuit", quality: "normal" })).toBe(true);
         });
     });
 
@@ -345,8 +345,8 @@ describe("generateClockForConfig", () => {
             expect(result.transfer_history.getOrThrow(keys.find(k => k.id === EntityId.forInserter(2).id)!).length).toBeGreaterThan(0);
             expect(input_transfers.length).toBeGreaterThan(0);
             const transferred_items = new Set(input_transfers.map(t => t.item_name));
-            expect(transferred_items.has("copper-plate")).toBe(true);
-            expect(transferred_items.has("iron-gear-wheel")).toBe(true);
+            expect(transferred_items.has({ name: "copper-plate", quality: "normal" })).toBe(true);
+            expect(transferred_items.has({ name: "iron-gear-wheel", quality: "normal" })).toBe(true);
         });
     });
 });

@@ -170,7 +170,7 @@ function Legend({ unitOutline, partTints = null, layout, regions, belts, combina
                 <Typography variant="caption" key={`belt-${belt.id}`} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
                     <Swatch colour={beltColour(belt.id)} />{entityLabel('belt', belt.id)}
                     {/* the items its lanes carry, as pictures; their names are the pictures' own text */}
-                    {[...new Set((belts.find(it => it.id === belt.id)?.lanes ?? []).map(lane => lane.ingredient).filter(item => item !== ''))].map(item => <FactorioIcon key={item} name={item} size={16} titled />)}
+                    {[...new Set((belts.find(it => it.id === belt.id)?.lanes ?? []).map(lane => lane.ingredient).filter(item => item !== null))].map(item => <FactorioIcon key={item} name={item} size={16} titled />)}
                 </Typography>
             ))}
             {!brief && <Typography variant="caption" sx={{ flexBasis: '100%' }}>

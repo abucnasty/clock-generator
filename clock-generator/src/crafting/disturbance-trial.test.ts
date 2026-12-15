@@ -37,7 +37,7 @@ describe("the losses a build whose items spoil is tried with", () => {
     it("are named in the verdict, which no other build's has", () => {
         const none: LossOutcome = { loss: { kind: "none" }, bin_ticks: 100, window_cycles_per_bin: 1, expected_per_bin: 10, trials: [], planned_trials: 1, recovers: true,
             recovered_after_bins: 0, stopped_after_ticks: 0, ticks: 1000 };
-        expect(verdictOf(reportOf(100, 10, none, [], { ticks: 2700, item: "iron-bacteria" })).loss_limit).toEqual({ ticks: 2700, item: "iron-bacteria" });
+        expect(verdictOf(reportOf(100, 10, none, [], { ticks: 2700, item: { name: "iron-bacteria", quality: "normal" } })).loss_limit).toEqual({ ticks: 2700, item: "iron-bacteria" });
         expect(verdictOf(reportOf(100, 10, none, [])).loss_limit).toBeUndefined();
     });
 });
@@ -51,10 +51,10 @@ describe("the verdict of a clock's losses", () => {
 
     it("names the losses it does not get back from", () => {
         const report = reportOf(100, 10, outcome({ kind: "none" }, true), [
-            outcome({ kind: "supply", item: "coal" }, false),
-            outcome({ kind: "supply", item: "iron-plate" }, true),
-            outcome({ kind: "supply", item: "copper-plate" }, false),
-            outcome({ kind: "output", item: "iron-gear-wheel" }, true),
+            outcome({ kind: "supply", item: { name: "coal", quality: "normal" } }, false),
+            outcome({ kind: "supply", item: { name: "iron-plate", quality: "normal" } }, true),
+            outcome({ kind: "supply", item: { name: "copper-plate", quality: "normal" } }, false),
+            outcome({ kind: "output", item: { name: "iron-gear-wheel", quality: "normal" } }, true),
         ]);
         expect(verdictOf(report)).toEqual({
             survives: false,
@@ -65,8 +65,8 @@ describe("the verdict of a clock's losses", () => {
     });
 
     it("names the losses that were not tried after the first it does not get back from, and has none for a clock that tried them all", () => {
-        const report = reportOf(100, 10, outcome({ kind: "none" }, true), [outcome({ kind: "supply", item: "coal" }, false)], null, [
-            { kind: "supply", item: "iron-plate" }, { kind: "output", item: "iron-gear-wheel" },
+        const report = reportOf(100, 10, outcome({ kind: "none" }, true), [outcome({ kind: "supply", item: { name: "coal", quality: "normal" } }, false)], null, [
+            { kind: "supply", item: { name: "iron-plate", quality: "normal" } }, { kind: "output", item: { name: "iron-gear-wheel", quality: "normal" } },
         ]);
         expect(verdictOf(report)).toEqual({
             survives: false,
@@ -75,7 +75,7 @@ describe("the verdict of a clock's losses", () => {
             recovered_after_window_cycles: null,
             recovered_after_ticks: null,
         });
-        expect(verdictOf(reportOf(100, 10, outcome({ kind: "none" }, true), [outcome({ kind: "supply", item: "coal" }, true)]))).not.toHaveProperty("not_tried");
+        expect(verdictOf(reportOf(100, 10, outcome({ kind: "none" }, true), [outcome({ kind: "supply", item: { name: "coal", quality: "normal" } }, true)]))).not.toHaveProperty("not_tried");
     });
 
     it("says in a sentence what was not tried, and nothing where all was", () => {
@@ -86,14 +86,14 @@ describe("the verdict of a clock's losses", () => {
     });
 
     it("names none for a clock that gets back from every loss", () => {
-        const report = reportOf(100, 10, outcome({ kind: "none" }, true), [outcome({ kind: "supply", item: "coal" }, true)]);
+        const report = reportOf(100, 10, outcome({ kind: "none" }, true), [outcome({ kind: "supply", item: { name: "coal", quality: "normal" } }, true)]);
         expect(verdictOf(report)).toEqual({ survives: true, broken_by: [], recovered_after_window_cycles: 1, recovered_after_ticks: 100 });
     });
 
     it("uses the longest elapsed recovery across the losses, including part of a bin", () => {
         const report = reportOf(37.5, 10, outcome({ kind: "none" }, true), [
-            { ...outcome({ kind: "supply", item: "coal" }, true), bin_ticks: 75, window_cycles_per_bin: 2, recovered_after_bins: 1 + 8 / 75 },
-            { ...outcome({ kind: "output", item: "iron-gear-wheel" }, true), bin_ticks: 75, window_cycles_per_bin: 2, recovered_after_bins: 0.5 },
+            { ...outcome({ kind: "supply", item: { name: "coal", quality: "normal" } }, true), bin_ticks: 75, window_cycles_per_bin: 2, recovered_after_bins: 1 + 8 / 75 },
+            { ...outcome({ kind: "output", item: { name: "iron-gear-wheel", quality: "normal" } }, true), bin_ticks: 75, window_cycles_per_bin: 2, recovered_after_bins: 0.5 },
         ]);
         expect(verdictOf(report).recovered_after_ticks).toBe(83);
     });
@@ -111,7 +111,7 @@ describe("the trials of a loss that breaks a clock, as numbers", () => {
     const stopped = [0, 18, 36, 54].map(cut => trial(cut, 1900, true, true));
 
     it("give the trials planned, every one run, those recovered from, and the first not recovered from: the sixth of 16, a quarter of the time to stop", () => {
-        const copper = { ...outcome({ kind: "supply", item: "copper-plate" }, [...stopped, trial(0, 466, false, true), trial(18, 466, false, false)]),
+        const copper = { ...outcome({ kind: "supply", item: { name: "copper-plate", quality: "normal" } }, [...stopped, trial(0, 466, false, true), trial(18, 466, false, false)]),
             every_trial: { run: 16, recovered: 15 } };
         expect(trialCountOf(copper)).toEqual({ loss: { kind: "supply", items: ["copper-plate"] }, planned: 16, run: 16, recovered: 15,
             first_not_recovered: { cut_at: 18, loss_ticks: 466, until_stopped: false } });
@@ -142,19 +142,19 @@ describe("the trials of a loss that breaks a clock, as numbers", () => {
 
     it("run nothing more for a loss the clock recovers from, or the run with nothing cut", () => {
         const never = () => { throw new Error("run again"); };
-        const recovered = outcome({ kind: "supply", item: "copper-plate" }, stopped);
+        const recovered = outcome({ kind: "supply", item: { name: "copper-plate", quality: "normal" } }, stopped);
         expect(withEveryTrialCounted(recovered, never)).toBe(recovered);
         const none = outcome({ kind: "none" }, [trial(0, 0, false, true)], 1);
         expect(withEveryTrialCounted(none, never)).toBe(none);
     });
 
     it("stop with an error where the runs go on failing after as many runs as the plan has trials", () => {
-        const failing = outcome({ kind: "supply", item: "copper-plate" }, [trial(0, 1900, true, false)], 2);
+        const failing = outcome({ kind: "supply", item: { name: "copper-plate", quality: "normal" } }, [trial(0, 1900, true, false)], 2);
         expect(() => withEveryTrialCounted(failing, () => failing)).toThrow(/2 planned/);
     });
 
     it("count a first trial that runs its course and does not recover, and an output blockage or an excess by its items", () => {
-        expect(trialCountOf({ ...outcome({ kind: "output", item: "automation-science-pack" }, [trial(0, 216, true, false)]), every_trial: { run: 16, recovered: 4 } })).toEqual({
+        expect(trialCountOf({ ...outcome({ kind: "output", item: { name: "automation-science-pack", quality: "normal" } }, [trial(0, 216, true, false)]), every_trial: { run: 16, recovered: 4 } })).toEqual({
             loss: { kind: "output", items: ["automation-science-pack"] }, planned: 16, run: 16, recovered: 4,
             first_not_recovered: { cut_at: 0, loss_ticks: 216, until_stopped: true } });
         const excess = { kind: "excess", at: [{ machine_id: "machine:1", item: "iron-ore", count: 67 }, { machine_id: "machine:2", item: "iron-ore", count: 3 }] } as const;
@@ -163,29 +163,29 @@ describe("the trials of a loss that breaks a clock, as numbers", () => {
 
     it("say of a first trial not recovered from that it ended over its expected output, and nothing of one that fell short or was at it", () => {
         const ended = (ends_in: number[]) => ({ ...trial(0, 216, true, false), output_per_bin: ends_in, ends_in, proven: false });
-        const countOf = (ends_in: number[]) => trialCountOf(outcome({ kind: "output", item: "grenade" }, [ended(ends_in)]))!.first_not_recovered;
+        const countOf = (ends_in: number[]) => trialCountOf(outcome({ kind: "output", item: { name: "grenade", quality: "normal" } }, [ended(ends_in)]))!.first_not_recovered;
         expect(countOf([12, 10])).toEqual({ cut_at: 0, loss_ticks: 216, until_stopped: true, over: true });
         expect(countOf([8, 10])).not.toHaveProperty("over");
         expect(countOf([12, 8])).not.toHaveProperty("over");
         // a run of the copies: each copy that is not back, on its own
         const copies = (...ends: number[][]) => ({ ...ended(ends.flat()), copies: ends.map((ends_in, at) => ({ copy: at + 1, recovers: false, ends_in })) });
-        const copiesOf = (...ends: number[][]) => trialCountOf(outcome({ kind: "output", item: "grenade" }, [copies(...ends)]))!.first_not_recovered;
+        const copiesOf = (...ends: number[][]) => trialCountOf(outcome({ kind: "output", item: { name: "grenade", quality: "normal" } }, [copies(...ends)]))!.first_not_recovered;
         expect(copiesOf([11], [12])).toHaveProperty("over", true);
         expect(copiesOf([11], [9])).not.toHaveProperty("over");
     });
 
     it("are not given for a loss the clock recovers from", () => {
-        expect(trialCountOf(outcome({ kind: "supply", item: "copper-plate" }, stopped))).toBeNull();
+        expect(trialCountOf(outcome({ kind: "supply", item: { name: "copper-plate", quality: "normal" } }, stopped))).toBeNull();
     });
 
     it("are in the verdict for each loss that breaks the clock, in the order of the losses it does not recover from, and absent from a clock that recovers", () => {
         const none = outcome({ kind: "none" }, [trial(0, 0, false, true)], 1);
-        const coal = { ...outcome({ kind: "supply", item: "coal" }, [trial(0, 1900, true, true), trial(18, 1900, true, false)]), every_trial: { run: 16, recovered: 13 } };
-        const copper = { ...outcome({ kind: "supply", item: "copper-plate" }, [trial(36, 1900, true, false)]), every_trial: { run: 16, recovered: 0 } };
-        const verdict = verdictOf(reportOf(72, 10, none, [coal, outcome({ kind: "supply", item: "iron-plate" }, stopped), copper]));
+        const coal = { ...outcome({ kind: "supply", item: { name: "coal", quality: "normal" } }, [trial(0, 1900, true, true), trial(18, 1900, true, false)]), every_trial: { run: 16, recovered: 13 } };
+        const copper = { ...outcome({ kind: "supply", item: { name: "copper-plate", quality: "normal" } }, [trial(36, 1900, true, false)]), every_trial: { run: 16, recovered: 0 } };
+        const verdict = verdictOf(reportOf(72, 10, none, [coal, outcome({ kind: "supply", item: { name: "iron-plate", quality: "normal" } }, stopped), copper]));
         expect(verdict.broken_by).toEqual(["coal stops arriving", "copper plate stops arriving"]);
         expect(verdict.trial_counts?.map(it => [it.loss.items[0], it.planned, it.run, it.recovered])).toEqual([["coal", 16, 16, 13], ["copper-plate", 16, 16, 0]]);
-        expect(verdictOf(reportOf(72, 10, none, [outcome({ kind: "supply", item: "iron-plate" }, stopped)]))).not.toHaveProperty("trial_counts");
+        expect(verdictOf(reportOf(72, 10, none, [outcome({ kind: "supply", item: { name: "iron-plate", quality: "normal" } }, stopped)]))).not.toHaveProperty("trial_counts");
     });
 });
 
@@ -198,17 +198,17 @@ describe("the losses a build can have", () => {
     });
 
     it("are one for each item that comes off a belt and one for each that leaves on one, the product of the build among them", () => {
-        const losses = disturbanceTrialsOf(createEntityRegistryFromConfig(structuredClone(config)), "automation-science-pack");
+        const losses = disturbanceTrialsOf(createEntityRegistryFromConfig(structuredClone(config)), { name: "automation-science-pack", quality: "normal" });
         expect(losses.map(lossId).sort()).toEqual(["output:automation-science-pack", "supply:copper-plate", "supply:iron-gear-wheel"]);
         expect(losses.map(lossLabel)).toContain("copper plate stops arriving");
         expect(losses.map(lossLabel)).toContain("automation science pack is not taken away");
     });
 
     it("are worded with the game's name of the item, not its id", () => {
-        expect(lossLabel({ kind: "supply", item: "tungsten-ore" })).toBe("tungsten ore stops arriving");
-        expect(lossLabel({ kind: "output", item: "military-science-pack" })).toBe("military science pack is not taken away");
+        expect(lossLabel({ kind: "supply", item: { name: "tungsten-ore", quality: "normal" } })).toBe("tungsten ore stops arriving");
+        expect(lossLabel({ kind: "output", item: { name: "military-science-pack", quality: "normal" } })).toBe("military science pack is not taken away");
         expect(lossLabel({ kind: "none" })).toBe("nothing is cut");
-        expect(lossId({ kind: "output", item: "military-science-pack" })).toBe("output:military-science-pack");
+        expect(lossId({ kind: "output", item: { name: "military-science-pack", quality: "normal" } })).toBe("output:military-science-pack");
         const excess = { kind: "excess", at: [{ machine_id: "machine:1", item: "iron-ore", count: 67 }] } as const;
         expect(lossLabel(excess)).toBe("iron ore comes over its mean");
         expect(lossId(excess)).toBe("excess:iron-ore");

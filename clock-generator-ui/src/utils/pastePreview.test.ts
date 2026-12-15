@@ -26,7 +26,7 @@ describe('selective Paste preview', () => {
     it('refuses to reuse imported drop geometry across a category replacement while allowing a complete related import', () => {
         const form = current(), incoming = empty();
         form.inserters = [formInserter(3, { sink: { type: 'belt', id: 1, drop: { lane: 1, position: 0.5 } } })];
-        incoming.belts = [{ id: 1, type: 'fast-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] }];
+        incoming.belts = [{ id: 1, type: 'fast-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }];
         expect(pastePreview(form, incoming, { ...none, belts: true }).geometryProblem).toContain('Inserter 3');
         expect(pastePreview(form, incoming, none).geometryProblem).toBeNull();
         incoming.inserters = [{ id: 3, source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1, drop: { lane: 1, position: 0.75 } } }];
@@ -110,11 +110,11 @@ describe('atomic selective Paste', () => {
     const categories: PasteCategory[] = ['machines', 'drills', 'inserters', 'belts', 'chests'];
     const populated = (): PastedEntities => ({
         ...empty(),
-        machines: [{ ...machine(7), fuel: 'coal' }],
+        machines: [{ ...machine(7), fuel: { name: "coal", quality: "normal" } }],
         drills: [drill(8, 7)],
         inserters: [{ source: { type: 'machine', id: 7 }, sink: { type: 'belt', id: 9, drop: { lane: 2, position: 0.75 } },
-            prototype: 'bulk-inserter', quality: 'rare', filters: ['iron-plate'] }, inserter(12, 'machine')],
-        belts: [{ id: 9, type: 'fast-transport-belt', strategy: 'export', lanes: [{ ingredient: 'iron-plate', stack_size: 4, consumption_per_second: 2 }, { ingredient: 'iron-plate', stack_size: 4 }] }],
+            prototype: 'bulk-inserter', quality: 'rare', filters: [{ name: "iron-plate", quality: "normal" }] }, inserter(12, 'machine')],
+        belts: [{ id: 9, type: 'fast-transport-belt', strategy: 'export', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, consumption_per_second: 2 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }] }],
         chests: [{ id: 10, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
     });
     const rows = (form: ConfigFormData, category: PasteCategory) => category === 'drills' ? form.drills?.configs ?? [] : form[category];
@@ -122,9 +122,9 @@ describe('atomic selective Paste', () => {
     it('matches the preview replacement policy for every category selection without mutating the raw destination', () => {
         const incoming = populated(), form: ConfigFormData = {
             ...current(), machines: [formMachine(1, { recipe: '' })], inserters: [formInserter(2, { _forced_always: true })],
-            belts: [belt(4, { lanes: [{ ingredient: '', stack_size: 1 }, { ingredient: '', stack_size: 1 }] })], drills: { configs: [formDrill(3)] },
-            chests: [infinityChest(5, { _chest_settings: { buffer_filter: 'coal', storage_size: 2 } })],
-            setpoint: { item: '', copies: 0, items_per_second: 0 }, overrides: { kick_start_items: 3 },
+            belts: [belt(4, { lanes: [{ ingredient: null, stack_size: 1 }, { ingredient: null, stack_size: 1 }] })], drills: { configs: [formDrill(3)] },
+            chests: [infinityChest(5, { _chest_settings: { buffer_filter: { name: "coal", quality: "normal" }, storage_size: 2 } })],
+            setpoint: { item: null, copies: 0, items_per_second: 0 }, overrides: { kick_start_items: 3 },
         };
         const before = structuredClone({ form, incoming });
         for (let mask = 0; mask < 32; mask++) {
@@ -188,7 +188,7 @@ describe('atomic selective Paste', () => {
 
 it('retains an exact rate unless the suggested numeric setpoint is selected', () => {
     const form = current();
-    form.setpoint = { item: 'iron-gear-wheel', items_per_second: { numerator: 16, denominator: 7 }, copies: 2.25 };
+    form.setpoint = { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: { numerator: 16, denominator: 7 }, copies: 2.25 };
     const suggested = { item: 'iron-gear-wheel', items_per_second: 2.5, copies: 1 };
     expect(applyPaste(form, empty(), none, suggested).setpoint).toEqual(form.setpoint);
     expect(applyPaste(form, empty(), { ...none, target: true }, suggested).setpoint).toEqual(suggested);
@@ -203,10 +203,10 @@ const research = {
 
 describe('a pasted blueprint', () => {
     const pasted = (): PastedEntities => ({ ...empty(), machines: [machine(1), machine(2)], drills: [drill(1)], inserters: [inserter(1, 'machine'), inserter(2, 'machine')],
-        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] }] });
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }] });
 
     it('writes its research block, the step between copies and the machines as the blueprint\'s', () => {
-        const next = applyPaste(current(), pasted(), all, { item: 'iron-gear-wheel', items_per_second: 2, copies: 3 }, { research, copy_offset: { x: 0, y: 7 } });
+        const next = applyPaste(current(), pasted(), all, { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 2, copies: 3 }, { research, copy_offset: { x: 0, y: 7 } });
         expect(next.research).toEqual(research);
         expect(next.setpoint).toEqual({ item: 'iron-gear-wheel', items_per_second: 2, copies: 3, copy_offset: { x: 0, y: 7 } });
         expect(next.machines.map(row => row._prototype_source)).toEqual([undefined, undefined]);
@@ -228,7 +228,7 @@ describe('a pasted blueprint', () => {
 
     it('writes no block where it writes none of the rows research gives a value', () => {
         const form = { ...current(), research };
-        const next = applyPaste(form, pasted(), { ...none, target: true }, { item: 'iron-gear-wheel', items_per_second: 2, copies: 1 }, { research: { ...research, profile: 'Other' }, copy_offset: null });
+        const next = applyPaste(form, pasted(), { ...none, target: true }, { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 2, copies: 1 }, { research: { ...research, profile: 'Other' }, copy_offset: null });
         expect(next.research).toBe(research);
     });
 
@@ -241,13 +241,13 @@ describe('a pasted blueprint', () => {
         expect(applyPaste(form, pasted(), all)).not.toHaveProperty('research');
         expect(applyPaste(form, pasted(), { ...none, inserters: true })).not.toHaveProperty('research');
         // a paste that replaces none of the rows leaves the rows, and the block that describes them
-        expect(applyPaste(form, pasted(), { ...none, target: true }, { item: 'iron-gear-wheel', items_per_second: 2, copies: 1 }).research).toBe(research);
+        expect(applyPaste(form, pasted(), { ...none, target: true }, { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 2, copies: 1 }).research).toBe(research);
         expect(applyPaste(form, empty(), all).research).toBe(research);
     });
 
     it('leaves no step between copies of the build it replaces when the blueprint has one copy', () => {
         const form = current();
-        form.setpoint = { item: 'iron-gear-wheel', items_per_second: 2, copies: 3, copy_offset: { x: 0, y: 7 } };
+        form.setpoint = { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 2, copies: 3, copy_offset: { x: 0, y: 7 } };
         // the setpoint is kept (not selected), and the blueprint gives no step
         const single = applyPaste(form, pasted(), { ...all, target: false }, undefined, { research, copy_offset: null });
         expect(single.setpoint).toEqual({ item: 'iron-gear-wheel', items_per_second: 2, copies: 3 });
@@ -269,12 +269,12 @@ describe('the output lines on Apply', () => {
         terminal_lanes: [{ line: '1/2', belt: 1, lane: 1, physical: 2 as const }],
         copies: 1, fallbacks: [],
     });
-    const ironBelt: PastedEntities['belts'][number] = { id: 1, type: 'turbo-transport-belt', strategy: 'export', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] };
-    const pasted = (): PastedEntities => ({ ...empty(), inserters: [inserter(1, 'chest')], belts: [ironBelt], output_lines: graph(), output_lines_item: 'iron-plate' });
+    const ironBelt: PastedEntities['belts'][number] = { id: 1, type: 'turbo-transport-belt', strategy: 'export', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] };
+    const pasted = (): PastedEntities => ({ ...empty(), inserters: [inserter(1, 'chest')], belts: [ironBelt], output_lines: graph(), output_lines_item: { name: "iron-plate", quality: "normal" } });
     const iron = { item: 'iron-plate', items_per_second: 15, copies: 1 };
     const handSection = { side_belts: [] } as unknown as ConfigFormData['output_belt'];
     const formWith = (lines?: ConfigFormData['output_lines']): ConfigFormData => ({
-        ...current(), setpoint: { ...current().setpoint, ...iron }, inserters: [formInserter(1)], belts: [belt(1, { lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] })],
+        ...current(), setpoint: { ...current().setpoint, ...iron }, inserters: [formInserter(1)], belts: [belt(1, { lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] })],
         ...(lines !== undefined && { output_lines: lines }), output_belt: handSection,
     });
 
@@ -285,7 +285,7 @@ describe('the output lines on Apply', () => {
     });
 
     it('refuses the incoming graph where its item is not the setpoint item: its drops are fallbacks with the reason', () => {
-        const next = applyPaste(formWith(), pasted(), { ...all }, { ...iron, item: 'copper-plate' });
+        const next = applyPaste(formWith(), pasted(), { ...all }, { ...iron, item: { name: "copper-plate", quality: "normal" } });
         expect(next.output_lines).toEqual({ fallbacks: [{ inserter: 1, copy: 1, entity: 8, rule: 'graph-refused',
             cause: 'item-mismatch', reason: 'The output lines are not applied: the output lines carry iron-plate, and the setpoint item is copper-plate.' }] });
     });
@@ -310,12 +310,12 @@ describe('the output lines on Apply', () => {
     });
 
     it('a target-only Apply to another item removes the saved graph with its reason, and to the same item keeps it', () => {
-        const other = applyPaste(formWith(graph()), empty(), { ...none, target: true }, { ...iron, item: 'copper-plate' });
+        const other = applyPaste(formWith(graph()), empty(), { ...none, target: true }, { ...iron, item: { name: "copper-plate", quality: "normal" } });
         expect(other.output_lines).toEqual({ fallbacks: [{ inserter: 1, copy: 1, entity: 8, rule: 'graph-refused',
             cause: 'item-mismatch', reason: 'The output lines are not applied: the output lines carry iron-plate, and the setpoint item is copper-plate.' }] });
         expect(applyPaste(formWith(graph()), empty(), { ...none, target: true }, { ...iron, items_per_second: 30 }).output_lines).toEqual(graph());
         const fallbacks = { fallbacks: [{ inserter: 1, copy: 1, entity: 8, rule: 'drop-no-rule' as const, reason: 'kept' }] };
-        expect(applyPaste(formWith(fallbacks), empty(), { ...none, target: true }, { ...iron, item: 'copper-plate' }).output_lines).toEqual(fallbacks);
+        expect(applyPaste(formWith(fallbacks), empty(), { ...none, target: true }, { ...iron, item: { name: "copper-plate", quality: "normal" } }).output_lines).toEqual(fallbacks);
     });
 
 
@@ -371,7 +371,7 @@ describe('the output lines on Apply', () => {
 
     it.each(['belts', 'target', 'machines'] as const)('writes fallbacks for all final marks when a partial Apply replaces %s', category => {
         const next = applyPaste({ ...formWith(graph()), inserters: [markedRow(1), markedRow(2)] },
-            { ...pasted(), machines: [machine(1)] }, { ...none, [category]: true }, { ...iron, item: 'copper-plate' });
+            { ...pasted(), machines: [machine(1)] }, { ...none, [category]: true }, { ...iron, item: { name: "copper-plate", quality: "normal" } });
         expect(next.output_lines?.fallbacks).toEqual((category === 'machines' ? [2] : [1, 2]).map(id => expect.objectContaining({ inserter: id, copy: 1,
             rule: 'graph-refused', cause: { belts: 'belts-replaced', target: 'item-mismatch', machines: 'unmapped-drop' }[category] })));
     });
@@ -383,7 +383,7 @@ describe('the output lines on Apply', () => {
 
     it('never removes or restores a mark on the rows', () => {
         const marked = { id: 1, source: { type: 'chest' as const, id: 1 }, sink: { type: 'belt' as const, id: 1, drop_capture: { status: 'side-loaded' as const, tiles: 2 } } };
-        const next = applyPaste(formWith(), { ...pasted(), inserters: [marked] }, { ...all }, { ...iron, item: 'copper-plate' });
+        const next = applyPaste(formWith(), { ...pasted(), inserters: [marked] }, { ...all }, { ...iron, item: { name: "copper-plate", quality: "normal" } });
         expect(next.inserters[0].sink).toMatchObject({ drop_capture: { status: 'side-loaded', tiles: 2 } });
     });
 });
@@ -450,10 +450,10 @@ describe('targetToFill', () => {
     });
 
     it('keeps the target recipe, copy count and any export spacing', () => {
-        expect(targetToFill({ target: { item: 'iron-gear-wheel', items_per_second: 2, copies: 3 }, source: 'mod' }))
+        expect(targetToFill({ target: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 2, copies: 3 }, source: 'mod' }))
             .toEqual({ item: 'iron-gear-wheel', items_per_second: 2, copies: 3 });
 
-        expect(targetToFill({ target: { item: 'iron-gear-wheel', items_per_second: 2, copies: 1, copy_offset: { x: 0, y: -7 } }, source: 'mod' }))
+        expect(targetToFill({ target: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 2, copies: 1, copy_offset: { x: 0, y: -7 } }, source: 'mod' }))
             .toEqual({ item: 'iron-gear-wheel', items_per_second: 2, copies: 1, copy_offset: { x: 0, y: -7 } });
     });
 });
@@ -462,9 +462,9 @@ describe('the words of the Setpoint row', () => {
     const name = (id: string) => (id === 'logistic-science-pack' ? 'Logistic science pack' : id);
 
     it('names the target as a ceiling', () => {
-        expect(targetRowLabel({ item: 'logistic-science-pack', items_per_second: 22.968, copies: 1 }, name))
+        expect(targetRowLabel({ item: { name: "logistic-science-pack", quality: "normal" }, items_per_second: 22.968, copies: 1 }, name))
             .toBe('Setpoint: Logistic science pack, up to 22.968/s, 1 copy');
-        expect(targetRowLabel({ item: 'iron-gear-wheel', items_per_second: 240, copies: 11 }, name))
+        expect(targetRowLabel({ item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 240, copies: 11 }, name))
             .toBe('Setpoint: iron-gear-wheel, up to 240/s, 11 copies');
     });
 
@@ -490,7 +490,7 @@ describe('the words of the Setpoint row', () => {
     });
 
     it('says which target it replaces', () => {
-        expect(replacesTargetNote({ item: 'logistic-science-pack', items_per_second: 240, copies: 11 }, name))
+        expect(replacesTargetNote({ item: { name: "logistic-science-pack", quality: "normal" }, items_per_second: 240, copies: 11 }, name))
             .toBe('Tick to replace your current target (logistic science pack at 240/s).');
     });
 

@@ -93,7 +93,7 @@ function baseRows(config: Config | null | undefined, clock: ClockAlternativeView
         ...(config?.drills?.configs ?? []).map(drill => `drill:${drill.id}`),
     ]);
     const transferred = new Map(clock.transferHistory?.entities.map(entity => [
-        entity.entity_id, [...new Set(entity.transfers.map(transfer => transfer.item_name))],
+        entity.entity_id, [...new ItemSet(entity.transfers.map(transfer => transfer.item_name))],
     ]));
     const recorded = new Map((recording?.entities ?? []).map(entity => [entity.id, entity]));
     const itemsOf = (id: string, fallback: string[]) => {
@@ -378,3 +378,4 @@ export function onAt(config: Config | null | undefined, clock: ClockAlternativeV
         return normalizeWindows(raw, W).some(window => window.segments.some(segment => t >= segment.start && t <= segment.end));
     }).map(row => row.number);
 }
+import { ItemSet } from 'clock-generator/light';

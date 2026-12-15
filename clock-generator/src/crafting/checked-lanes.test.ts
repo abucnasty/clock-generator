@@ -29,7 +29,7 @@ const gears = (more: Parts = {}) => configOf({
 
 /** A loss of copy `copy`'s inserter `inserter_id` on lane 1 of belt 1 */
 function lossOf(copy: number, missed: number, swings: number, more: Partial<SharedLaneLoss> = {}): SharedLaneLoss {
-    return { belt_id: 1, lane: 1, lane_end: "dead_end", run_as: "dead_end", item: "iron-plate", copies: 3, copy, inserter_id: 1, items: (swings - missed) * 4,
+    return { belt_id: 1, lane: 1, lane_end: "dead_end", run_as: "dead_end", item: { name: "iron-plate", quality: "normal" }, copies: 3, copy, inserter_id: 1, items: (swings - missed) * 4,
         alone_items: swings * 4, swings: swings - missed, alone_swings: swings, short_swings: 0, window_cycles: swings, flow: { x: 1, y: 0 }, text: "", ...more };
 }
 
@@ -161,7 +161,7 @@ describe("the rows of a clock", () => {
 });
 
 describe("the rows of a build that states its output belt", () => {
-    const join = (copy: number) => lossOf(copy, 21, 189, { item: "iron-gear-wheel", join_full: { held_hands: 84, hands: 336, target_swings: 378 } });
+    const join = (copy: number) => lossOf(copy, 21, 189, { item: { name: "iron-gear-wheel", quality: "normal" }, join_full: { held_hands: 84, hands: 336, target_swings: 378 } });
 
     it("are a full join on the output belt and take less on the input lane, with the copy also short there without the output belt", async () => {
         const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240) as Config;

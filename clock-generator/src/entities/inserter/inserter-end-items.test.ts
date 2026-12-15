@@ -4,7 +4,7 @@ import { inserterEndItems, type InserterEndView } from "./inserter";
 
 /** Belt 1 with iron plates on lane 1 and an empty lane 2; chest 1 accepts anything */
 const view: InserterEndView = {
-    beltLanes: () => [{ ingredient_name: "iron-plate", stack_size: 4 }, { ingredient_name: "", stack_size: 4 }] as Lane[],
+    beltLanes: () => [{ ingredient_name: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient_name: null, stack_size: 4 }] as Lane[],
     machineOutputs: () => [],
     machineInputs: () => [],
     chestGives: () => [],

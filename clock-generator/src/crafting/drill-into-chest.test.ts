@@ -67,7 +67,7 @@ describe('a drill that drops into a chest', () => {
 
     it('computes the rocket capacity and refuses the original ten-tick drill build', () => {
         const silo = { id: 1, type: 'rocket-silo' } as const;
-        expect(RocketSiloChest.fromConfig(silo, ['iron-ore']).getCapacity('iron-ore')).toBe(500);
+        expect(RocketSiloChest.fromConfig(silo, [{ name: "iron-ore", quality: "normal" }]).getCapacity({ name: "iron-ore", quality: "normal" })).toBe(500);
         // In the pre-removal simulation, this drill with no taker held 500 ore in the silo at tick 10.
         expect(() => run(build([silo]), 10)).toThrow('a machine or a drill placing into a rocket silo');
     });

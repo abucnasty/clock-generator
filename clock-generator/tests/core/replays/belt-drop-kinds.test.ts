@@ -90,10 +90,10 @@ describe("the cell of a config's belt drop", () => {
 
     test("an item that stacks to less than the hand: the key keeps the nominal hand, the capacity is the item's stack size", () => {
         const barrels = changed(made => {
-            made.belts[0]!.lanes[1]!.ingredient = "water-barrel";
-            made.inserters[0]!.filters = ["water-barrel"];
+            made.belts[0]!.lanes[1]!.ingredient = { name: "water-barrel", quality: "normal" };
+            made.inserters[0]!.filters = [{ name: "water-barrel", quality: "normal" }];
             (made.chests![0] as { item_filter: unknown }).item_filter = "water-barrel";
-            made.setpoint.item = "water-barrel";
+            made.setpoint.item = { name: "water-barrel", quality: "normal" };
         });
         expect(stackSizeOf("water-barrel")).toBe(10);
         expect(lookup(barrels, "water-barrel")).toMatchObject({ key: sideDropKey(base), nominal: 12, capacity: 10, lane: 2 });
@@ -105,7 +105,7 @@ describe("the cell of a config's belt drop", () => {
         const named = changed(made => { made.belts[0]!.lanes[0]!.stack_size = 2; (made.inserters[0]!.sink as Sink).drop = { lane: 1, position: 0 }; });
         expect(lookup(named)).toMatchObject({ key: sideDropKey({ ...base, stack: 2 }), lane: 1 });
         // no lane carries the item and none is named: the first lane of the largest belt stack size
-        const neither = changed(made => { made.belts[0]!.lanes[0]!.stack_size = 2; made.belts[0]!.lanes[1]!.ingredient = "copper-plate"; });
+        const neither = changed(made => { made.belts[0]!.lanes[0]!.stack_size = 2; made.belts[0]!.lanes[1]!.ingredient = { name: "copper-plate", quality: "normal" }; });
         expect(lookup(neither)).toMatchObject({ key: sideDropKey(base), lane: 2 });
     });
 
@@ -258,19 +258,19 @@ describe("the TypeScript registry gives an inserter the hand and the drop ticks 
     test("an item that stacks to 10 caps the hand on both sides: a bulk inserter's hand of 12 is 10, a stack inserter's of 16 is 8 on belt stack 4", () => {
         const hands = (kind: string, size: number) => {
             const config = configOfCell({ kind, quality: "normal", hand: size, belt: "turbo-transport-belt", stack: 4 });
-            config.belts[0]!.lanes[1]!.ingredient = "water-barrel";
-            config.inserters[0]!.filters = ["water-barrel"];
+            config.belts[0]!.lanes[1]!.ingredient = { name: "water-barrel", quality: "normal" };
+            config.inserters[0]!.filters = [{ name: "water-barrel", quality: "normal" }];
             (config.chests![0] as { item_filter: unknown }).item_filter = "water-barrel";
-            config.setpoint.item = "water-barrel";
+            config.setpoint.item = { name: "water-barrel", quality: "normal" };
             const built = askPartsOfConfig(config, []).build;
             const entity = createEntityRegistryFromConfig(config).getEntityByIdOrThrow(EntityId.forInserter(1));
             assertIsInserter(entity);
             return {
-                registry: [handSizeFor(entity, "water-barrel"), entity.metadata.animation.drop_duration.ticks],
+                registry: [handSizeFor(entity, { name: "water-barrel", quality: "normal" }), entity.metadata.animation.drop_duration.ticks],
                 core: [handOf(built, INSERTER, "water-barrel"), built.inserters.find(it => it.id === INSERTER)!.plan_drop_ticks],
             };
         };
-        expect(FactorioDataService.findItemOrThrow("water-barrel").stack_size).toBe(10);
+        expect(FactorioDataService.findItemOrThrow({ name: "water-barrel", quality: "normal" }).stack_size).toBe(10);
         // 10 single items on a turbo lane: 17 ticks, as the table of the planner's ticks gives a hand of 10
         expect(hands("bulk-inserter", 12)).toEqual({ registry: [10, 17], core: [10, 17] });
         expect(hands("stack-inserter", 16)).toEqual({ registry: [8, 2], core: [8, 2] });

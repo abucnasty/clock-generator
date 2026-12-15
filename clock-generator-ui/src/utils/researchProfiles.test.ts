@@ -419,7 +419,7 @@ describe('the templates', () => {
             const build = {
                 machines: [], inserters: [], belts: [],
                 drills: { configs: [{
-                    id: 1, type: 'electric-mining-drill', mined_item_name: 'iron-ore', speed_bonus: 0, productivity: 0,
+                    id: 1, type: 'electric-mining-drill', mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 0, productivity: 0,
                     target: { type: 'chest', id: 1 },
                 }] },
             } satisfies ResearchBuild;

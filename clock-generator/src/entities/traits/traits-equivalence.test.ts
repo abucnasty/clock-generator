@@ -41,7 +41,7 @@ const BEFORE = {
      * fuelled now (the furnaces, the captive biter spawner), but the samples hold no other burner machine
      */
     burner_table: new Map<string, BurnerEnergySource>([
-        ["biochamber", { energy_usage_kw: 500, effectivity: 1, fuels: [{ item_name: "nutrients", fuel_value_mj: 2 }] }],
+        ["biochamber", { energy_usage_kw: 500, effectivity: 1, fuels: [{ item_name: { name: "nutrients", quality: "normal" }, fuel_value_mj: 2 }] }],
     ]),
     /** The belt speed switch (belt.ts) */
     belt_speed: new Map([["transport-belt", 15], ["fast-transport-belt", 30], ["express-transport-belt", 45], ["turbo-transport-belt", 60]]),

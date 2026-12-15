@@ -3,6 +3,7 @@
  * generate its clocks and hold the selected clock to the record of the sample. This file reads no file and takes no path:
  * the test files read the blueprint, the answering file, the sample and the record, and pass them in.
  */
+import type { ItemRef } from "../../../src/data/item-ref";
 import type { FactorioData } from "../../../src/data/factorio-data-types";
 import { gcdNumberSigned } from "../../../src/data-types/fraction";
 import { outputLinesAtSetpoint } from "../../../src/config/output-lines-at-setpoint";
@@ -146,9 +147,9 @@ export function settleAnswers(input: SettleInput): Settled {
 // ---------------------------------------------------------------- the setpoint and the configuration
 
 /** What the sample's setpoint gives: its item, what it counts, its copies and its rate for all copies */
-export type SampleSetpoint = { item: string; counts?: "made" | "destroyed"; copies: number; items_per_second: SetpointRate };
+export type SampleSetpoint = { item: ItemRef; counts?: "made" | "destroyed"; copies: number; items_per_second: SetpointRate };
 
-export type PasteSetpoint = { item: string; counts?: "made" | "destroyed"; copies: number; items_per_second: SetpointRate; copy_offset?: Point };
+export type PasteSetpoint = { item: ItemRef; counts?: "made" | "destroyed"; copies: number; items_per_second: SetpointRate; copy_offset?: Point };
 
 /** A positive number of at most 6 decimals as a numerator and a denominator */
 function fractionOf(value: number): [number, number] {

@@ -1,3 +1,4 @@
+import { sameItem } from "clock-generator/light";
 import { ArrowForward, LocalFireDepartmentOutlined } from '@mui/icons-material';
 import { Box, Tooltip, Typography } from '@mui/material';
 import type { MachineTargetRate, SerializableMachineFacts } from 'clock-generator/browser';
@@ -23,7 +24,7 @@ export function MachineProductionSummary({ facts, targetRate, atTarget = false }
         output_block_size: facts.output_block_size,
         stochastic: false,
     }];
-    const targetRatesUnavailable = atTarget && outputs.some(output => !targetRate?.outputs?.some(candidate => candidate.item_name === output.item_name));
+    const targetRatesUnavailable = atTarget && outputs.some(output => !targetRate?.outputs?.some(candidate => sameItem(candidate.item_name, output.item_name)));
     return <Box role="group" aria-label={`${targetRate ? 'Production per machine at the setpoint' : 'Maximum production per machine'}`} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5 }}>
         {facts.inputs.length > 0 && <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, maxWidth: '100%' }}>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
@@ -43,7 +44,7 @@ export function MachineProductionSummary({ facts, targetRate, atTarget = false }
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5 }}>
                 {outputs.map(output => {
                     const plannedRate = atTarget
-                        ? targetRate?.outputs?.find(candidate => candidate.item_name === output.item_name)?.rate_per_second
+                        ? targetRate?.outputs?.find(candidate => sameItem(candidate.item_name, output.item_name))?.rate_per_second
                         : undefined;
                     const showingCapacity = !atTarget || plannedRate === undefined;
                     const outputRate = showingCapacity ? output.rate_per_second : plannedRate;

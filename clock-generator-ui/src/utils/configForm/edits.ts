@@ -1,3 +1,4 @@
+import { sameItem, type ItemRef } from "clock-generator/light";
 import type { SerializableTransferPlan } from 'clock-generator/browser';
 import { ChestType, drillStopMarginForResearch, remapSplitterFeeds } from 'clock-generator/light';
 import { beltGeometryEditProblem, endpointEditProblem } from '../inserterMetadata';
@@ -361,10 +362,10 @@ export function switchedChest(chest: ChestFormData, newType: ChestType, disposal
         }
         if (newType === ChestType.BUFFER_CHEST) {
             return { type: ChestType.BUFFER_CHEST, id: chest.id, _uuid: chest._uuid, storage_size: settings.storage_size ?? 1,
-                item_filter: settings.buffer_filter ?? '', _chest_settings: settings };
+                item_filter: settings.buffer_filter ?? null, _chest_settings: settings };
         }
         return { type: ChestType.INFINITY_CHEST, id: chest.id, _uuid: chest._uuid,
-            item_filter: disposal ? [] : (settings.infinity_filters ?? [{ item_name: settings.buffer_filter ?? '', request_count: 1 }]).map(filter => ({ ...filter })),
+            item_filter: disposal ? [] : (settings.infinity_filters ?? [{ item_name: settings.buffer_filter ?? null, request_count: 1 }]).map(filter => ({ ...filter })),
             ...(disposal ? { remove_unfiltered_items: true } : settings.remove_unfiltered_items !== undefined ? { remove_unfiltered_items: settings.remove_unfiltered_items } : {}),
             _chest_settings: settings };
     }
@@ -379,14 +380,14 @@ export function switchedChest(chest: ChestFormData, newType: ChestType, disposal
         return {
             type: ChestType.BUFFER_CHEST, id: chest.id, _uuid: chest._uuid,
             storage_size: chest._chest_settings?.storage_size ?? 1,
-            item_filter: chest.item_filter[0]?.item_name || chest._chest_settings?.buffer_filter || '',
-            _chest_settings: { ...chest._chest_settings, buffer_filter: chest.item_filter[0]?.item_name || chest._chest_settings?.buffer_filter || '', infinity_filters: chest.item_filter.map(filter => ({ ...filter })), remove_unfiltered_items: chest.remove_unfiltered_items },
+            item_filter: chest.item_filter[0]?.item_name ?? chest._chest_settings?.buffer_filter ?? null,
+            _chest_settings: { ...chest._chest_settings, buffer_filter: chest.item_filter[0]?.item_name ?? chest._chest_settings?.buffer_filter ?? null, infinity_filters: chest.item_filter.map(filter => ({ ...filter })), remove_unfiltered_items: chest.remove_unfiltered_items },
         };
     }
     const previous = chest._chest_settings?.infinity_filters ?? [];
     const restoreEmpty = chest._chest_settings?.infinity_filters !== undefined && previous.length === 0
-        && chest.item_filter === chest._chest_settings.buffer_filter;
-    const first = { item_name: chest.item_filter, request_count: previous[0]?.item_name === chest.item_filter ? previous[0].request_count : 1 };
+        && sameItem(chest.item_filter, chest._chest_settings.buffer_filter);
+    const first = { item_name: chest.item_filter, request_count: sameItem(previous[0]?.item_name, chest.item_filter) ? previous[0].request_count : 1 };
     return {
         type: ChestType.INFINITY_CHEST, id: chest.id, _uuid: chest._uuid,
         item_filter: disposal || restoreEmpty ? [] : [first, ...previous.slice(1).map(filter => ({ ...filter }))],
@@ -493,7 +494,7 @@ export function updateOverrides(
  */
 export function updateIgnoredIngredients(
     prev: ConfigFormData,
-    items: string[],
+    items: ItemRef[],
     transferPlan: SerializableTransferPlan,
 ): ConfigFormData {
     const updatedInserters = prev.inserters.map((ins) => {
@@ -502,7 +503,7 @@ export function updateIgnoredIngredients(
         );
         if (!planEntry || planEntry.item_transfers.length === 0) return ins;
 
-        const allNowIgnored = planEntry.item_transfers.every((t) => items.includes(t.item_name));
+        const allNowIgnored = planEntry.item_transfers.every((t) => items.some(item => sameItem(item, t.item_name)));
         const mode = ins.overrides?.enable_control?.mode ?? 'AUTO';
 
         if (allNowIgnored) {

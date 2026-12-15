@@ -78,16 +78,16 @@ describe("Machine Entity - Input Consumption Rates", () => {
         const machine = createMachine("iron-gear-wheel", {
             crafting_speed: 1,
         })
-        const ironPlateInput = machine.inputs.get("iron-plate")
+        const ironPlateInput = machine.inputs.get({ name: "iron-plate", quality: "normal" })
         expect(ironPlateInput).toBeDefined()
-        expect(ironPlateInput!.consumption_rate.amount_per_craft).toBe(machine.metadata.recipe.inputsPerCraft.get("iron-plate")!.amount)
+        expect(ironPlateInput!.consumption_rate.amount_per_craft).toBe(machine.metadata.recipe.inputsPerCraft.get({ name: "iron-plate", quality: "normal" })!.amount)
     })
 
     test("calculates consumption rates per ingredient", () => {
         const machine = createMachine("iron-gear-wheel", {
             crafting_speed: 1,
         })
-        const iron_plate_input = machine.inputs.get("iron-plate")
+        const iron_plate_input = machine.inputs.get({ name: "iron-plate", quality: "normal" })
         expect(iron_plate_input).toBeDefined()
         const expected_rate_per_second = iron_plate_input!.ingredient.amount / machine.metadata.recipe.energy_required
         expect(iron_plate_input!.consumption_rate.rate_per_second).toStrictEqual(expected_rate_per_second)
@@ -100,7 +100,7 @@ describe("Machine Entity - Input Consumption Rates", () => {
         const machine = createMachine("iron-gear-wheel", {
             crafting_speed: crafting_speed,
         })
-        const iron_plate_input = machine.inputs.get("iron-plate")
+        const iron_plate_input = machine.inputs.get({ name: "iron-plate", quality: "normal" })
         expect(iron_plate_input).toBeDefined()
         const expected_rate_per_second = (iron_plate_input!.ingredient.amount / machine.metadata.recipe.energy_required) * crafting_speed
         expect(iron_plate_input!.consumption_rate.rate_per_second).toStrictEqual(expected_rate_per_second)
@@ -117,17 +117,17 @@ describe("Machine Entity - Input Consumption Rates", () => {
         expect(ingredients).toContain("plastic-bar")
         expect(ingredients).toContain("copper-cable")
 
-        const electronicCircuitInput = machine.inputs.get("electronic-circuit")
+        const electronicCircuitInput = machine.inputs.get({ name: "electronic-circuit", quality: "normal" })
         expect(electronicCircuitInput).toBeDefined()
         const expectedElectronicCircuitRatePerSecond = electronicCircuitInput!.ingredient.amount / machine.metadata.recipe.energy_required
         expect(electronicCircuitInput!.consumption_rate.rate_per_second).toStrictEqual(expectedElectronicCircuitRatePerSecond)
 
-        const plasticBarInput = machine.inputs.get("plastic-bar")
+        const plasticBarInput = machine.inputs.get({ name: "plastic-bar", quality: "normal" })
         expect(plasticBarInput).toBeDefined()
         const expectedPlasticBarRatePerSecond = plasticBarInput!.ingredient.amount / machine.metadata.recipe.energy_required
         expect(plasticBarInput!.consumption_rate.rate_per_second).toStrictEqual(expectedPlasticBarRatePerSecond)
 
-        const copperCableInput = machine.inputs.get("copper-cable")
+        const copperCableInput = machine.inputs.get({ name: "copper-cable", quality: "normal" })
         expect(copperCableInput).toBeDefined()
         const expectedCopperCableRatePerSecond = copperCableInput!.ingredient.amount / machine.metadata.recipe.energy_required
         expect(copperCableInput!.consumption_rate.rate_per_second).toStrictEqual(expectedCopperCableRatePerSecond)
@@ -138,7 +138,7 @@ describe("Machine Entity - Input Consumption Rates", () => {
             crafting_speed: 1,
             productivity: 50,
         })
-        const ironPlateInput = machine.inputs.get("iron-plate")
+        const ironPlateInput = machine.inputs.get({ name: "iron-plate", quality: "normal" })
         expect(ironPlateInput).toBeDefined()
         const expected_rate_per_second = ironPlateInput!.ingredient.amount / machine.metadata.recipe.energy_required
         expect(ironPlateInput!.consumption_rate.rate_per_second).toStrictEqual(expected_rate_per_second)

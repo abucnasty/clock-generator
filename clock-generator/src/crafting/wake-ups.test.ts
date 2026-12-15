@@ -342,7 +342,7 @@ describe("the rule \"kept-lists\"", () => {
     // a part hand rises in tick 2 and the machine places a result after it; the inserter shows working throughout
     const partHand = (ends: Partial<WatchingInserter>, output_after: number): [WatchingInserter, WatchedMachine] => [
         inserter([WORKING, WORKING, WORKING, WORKING], {
-            held: [4, 4, 5, 6], held_item: ["pack", "pack", "pack", "pack"], hand_size_of: () => 16, ...ends,
+            held: [4, 4, 5, 6], held_item: [{ name: "pack", quality: "normal" }, { name: "pack", quality: "normal" }, { name: "pack", quality: "normal" }, { name: "pack", quality: "normal" }], hand_size_of: () => 16, ...ends,
         }),
         { ...machine("machine:1", 4, [2]), outputs: { pack: [0, 1, output_after, 0] } },
     ];

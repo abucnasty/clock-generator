@@ -10,19 +10,19 @@ vi.mock('../worker/engineClient', () => ({ askEngine }));
 
 /** A gear build whose output inserter's filters are a blacklist of iron plates, as Sidecar captures one */
 const blacklisting = (fields: object = {}): Config => ({
-    setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+    setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
     machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }],
     inserters: [
         { id: 1, source: { type: 'belt', id: 1, pickup_length: 1 }, sink: { type: 'machine', id: 1 } },
-        { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, filters: ['iron-plate'], filter_mode: 'blacklist', ...fields },
+        { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, filters: [{ name: "iron-plate", quality: "normal" }], filter_mode: 'blacklist', ...fields },
     ],
-    belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] }],
+    belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
     chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
 } as Config);
 const refused: LiveCoverage = { issues: [], refusal: 'Inserter 2: `filter_mode` "blacklist" is refused', refusal_inserters: [], pickupsNotTested: [], laneSharedByCopies: null, laneSharedByCopiesInserters: [], sideLoadedDrops: [], lanesExactlyFull: null, lanesExactlyFullInserters: [], copyGapNeeded: null, dropRoom: null, machinePrototypes: [] };
 const targeting = { ...blacklisting(), machines: [{ ...blacklisting().machines[0], result_target: { type: 'machine', id: 8 } as const }] } as Config;
 const wagon = { ...blacklisting(), chests: [{ id: 1, type: 'cargo-wagon', quality: 'normal' }] } as unknown as Config;
-const linked = { ...blacklisting(), chests: [{ id: 1, type: 'buffer-chest', storage_size: 16, item_filter: 'iron-gear-wheel', prototype: 'linked-chest' }] } as Config;
+const linked = { ...blacklisting(), chests: [{ id: 1, type: 'buffer-chest', storage_size: 16, item_filter: { name: "iron-gear-wheel", quality: "normal" }, prototype: 'linked-chest' }] } as Config;
 const silo = { ...blacklisting(), chests: [{ id: 1, type: 'rocket-silo', recipe_quality: 'rare' }] } as Config;
 const retarget = (target: Config['machines'][number]['result_target']) => (config: Config) => ({ ...config, machines: [{ ...config.machines[0], result_target: target }] });
 

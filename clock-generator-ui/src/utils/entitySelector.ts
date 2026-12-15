@@ -1,6 +1,8 @@
 import type { BeltFormData } from './configForm/formData';
 
 export type SelectorEntityType = 'machine' | 'inserter' | 'drill' | 'belt' | 'chest';
+import type { ItemRef } from "clock-generator/light";
+
 export interface EntitySelectorOption {
     type: SelectorEntityType;
     id: number;
@@ -9,7 +11,7 @@ export interface EntitySelectorOption {
     /** The quality pip drawn on the icon */
     quality?: string;
     sublabel?: string;
-    ingredientIcons?: string[];
+    ingredientIcons?: (ItemRef | string)[];
     belt?: BeltFormData;
 }
 export const ENTITY_TYPE_LABELS: Record<SelectorEntityType, string> = { machine: 'Machines', inserter: 'Inserters', drill: 'Mining drills', belt: 'Belts', chest: 'Chests' };
@@ -19,7 +21,7 @@ export const entitySelectorLabel = (option: EntitySelectorOption) => option.subl
 const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 /** Search only the popup choices: the current value keeps its identity until the user chooses another entity. */
-export function searchEntityOptions<T extends EntitySelectorOption>(options: readonly T[], query: string, itemLabel: (id: string) => string): T[] {
+export function searchEntityOptions<T extends EntitySelectorOption>(options: readonly T[], query: string, itemLabel: (id: string | ItemRef) => string): T[] {
     const search = normalize(query.trim());
     return options.filter(option => normalize([
         option.label, option.sublabel, option.icon, ...(option.ingredientIcons ?? []), ...(option.ingredientIcons ?? []).map(itemLabel),

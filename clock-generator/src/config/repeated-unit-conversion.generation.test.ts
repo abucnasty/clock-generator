@@ -15,16 +15,16 @@ function gearUnits(fed: boolean): Config {
         { id: 2 * i + 2, source: { type: 'machine' as const, id: i + 1 }, sink: { type: 'belt' as const, id: 2 }, stack_size: 1, filters: ['iron-gear-wheel'] },
     ]).flat();
     if (fed) inserters.push(
-        { id: 17, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 1 }, stack_size: 1, filters: ['iron-plate'] },
-        { id: 18, source: { type: 'chest', id: 2 }, sink: { type: 'belt', id: 1 }, stack_size: 1, filters: ['iron-plate'] },
+        { id: 17, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 1 }, stack_size: 1, filters: [{ name: "iron-plate", quality: "normal" }] },
+        { id: 18, source: { type: 'chest', id: 2 }, sink: { type: 'belt', id: 1 }, stack_size: 1, filters: [{ name: "iron-plate", quality: "normal" }] },
     );
     const chest = (id: number) => ({ id, type: 'infinity-chest' as const, item_filter: [{ item_name: 'iron-plate', request_count: 100 }] });
     return {
-        setpoint: { item: 'iron-gear-wheel', items_per_second: 3.5, copies: 0.5 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 3.5, copies: 0.5 },
         machines, inserters,
         belts: [
-            { id: 1, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1, lane_end: { kind: 'dead_end' } }, { ingredient: '', stack_size: 1 }] },
-            { id: 2, type: 'transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 1 }, { ingredient: 'iron-gear-wheel', stack_size: 1 }] },
+            { id: 1, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, lane_end: { kind: 'dead_end' } }, { ingredient: null, stack_size: 1 }] },
+            { id: 2, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }] },
         ],
         chests: fed ? [chest(1), chest(2)] : [], overrides: { check_start_dependence: false, kick_start_items: 0 },
     } as Config;

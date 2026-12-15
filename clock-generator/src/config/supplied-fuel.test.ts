@@ -60,7 +60,7 @@ describe("the fuel a burner machine burns", () => {
         const base = furnaceBuild(["iron-ore"]);
         const onBelt: Config = {
             ...base,
-            belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: "coal", stack_size: 1, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 1 }] }],
+            belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: { name: "coal", quality: "normal" }, stack_size: 1, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 1 }] }],
             inserters: [...base.inserters, { id: 3, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 } }],
         };
         expect(fuelOf(onBelt)).toBe("coal");
@@ -81,14 +81,14 @@ describe("the fuel a burner machine burns", () => {
 
     it("uses inserted solid fuel while a drill places coal into ingredients only", () => {
         const config = furnaceBuild(["iron-ore", "solid-fuel"]);
-        config.drills = { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: "coal", speed_bonus: 0, productivity: 0, target: { type: "machine", id: 1 } }] };
+        config.drills = { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: { name: "coal", quality: "normal" }, speed_bonus: 0, productivity: 0, target: { type: "machine", id: 1 } }] };
         expect(fuelOf(config)).toBe("solid-fuel");
         expect(validateInserterCoverage(config)).toEqual([]);
-        config.machines[0].fuel = "coal";
+        config.machines[0].fuel = { name: "coal", quality: "normal" };
         expect(validateInserterCoverage(config)).toMatchObject([{ item_name: "coal", is_fuel: true }]);
-        config.drills.configs[0].mined_item_name = "iron-ore";
-        config.machines[0].fuel = "solid-fuel";
-        config.inserters[0].filters = ["solid-fuel"];
+        config.drills.configs[0].mined_item_name = { name: "iron-ore", quality: "normal" };
+        config.machines[0].fuel = { name: "solid-fuel", quality: "normal" };
+        config.inserters[0].filters = [{ name: "solid-fuel", quality: "normal" }];
         expect(validateInserterCoverage(config)).toEqual([]);
     });
 
@@ -116,7 +116,7 @@ describe("the fuel a burner machine burns", () => {
         const missing = () => validateInserterCoverage(config).filter(issue => issue.machine_id === 1 && issue.kind === "missing_input_inserter");
         expect(fuelOf(config)).toBe("coal");
         expect(missing()).toEqual([]);
-        config.machines[0].fuel = "wood";
+        config.machines[0].fuel = { name: "wood", quality: "normal" };
         expect(missing()).toMatchObject([{ item_name: "wood", is_fuel: true }]);
     });
 
@@ -131,7 +131,7 @@ describe("the fuel a burner machine burns", () => {
                 { source: { type: "chest", id: 3 }, sink: { type: "chest", id: 4 } }],
         });
         expect(fuelOf(config)).toBe("solid-fuel");
-        config.drills = { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: "coal", speed_bonus: 0, productivity: 0, target: { type: "chest", id: 4 } }] };
+        config.drills = { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: { name: "coal", quality: "normal" }, speed_bonus: 0, productivity: 0, target: { type: "chest", id: 4 } }] };
         expect(fuelOf(config)).toBe("coal");
     });
 
