@@ -19,7 +19,7 @@ const READERS: Record<string, (config: Raw) => Raw> = {
 };
 
 /** The schema's preprocess steps that READERS holds (`z.preprocess(<step>, ...)` in schema.ts) */
-const SCHEMA_STEPS = ["normalizePickupCaptureConfig"];
+const SCHEMA_STEPS = ["normalizePickupCaptureConfig", "normalizePickupCaptureConfig"];
 
 const readBy = (config: Raw) => Object.values(READERS).reduce((value, step) => step(value), config);
 const read = (file: string) => JSON.parse(fs.readFileSync(file, "utf8")) as Raw;

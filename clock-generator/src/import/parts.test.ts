@@ -95,7 +95,7 @@ describe("a hand-cut section with two products", () => {
     const research = { ...RESEARCH, bonuses: { ...RESEARCH.bonuses, mining_drill_productivity_bonus: 0,
         bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} } };
     const selection = [1, 2];
-    const setpoint = { item: "iron-gear-wheel", copies: 1 };
+    const setpoint: ImportInputs["setpoint"] = { item: { name: "iron-gear-wheel", quality: "normal" }, copies: 1 };
     const answers = { "lane-export:30:1": "1", "lane-export:30:2": "1" };
 
     it("offers the cut's products without inferring a setpoint", () => {
@@ -328,7 +328,7 @@ describe("sections with no clocked machine", () => {
         expect(before.parts.map(part => part.key)).toEqual([1, 2]);
         expect(before.questions.map(question => question.key)).toContain("drill-ore:4");
         expect(run(pending, { selection: [4] })).toEqual(before);
-        const answers = { "drill-ore:4": { name: "iron-ore", quality: "normal" } };
+        const answers: ImportInputs["answers"] = { "drill-ore:4": { name: "iron-ore", quality: "normal" } };
         const after = run(pending, { answers });
         expect(after.parts.map(part => part.key)).toEqual([1, 2, 3]);
         expect(after.units.find(unit => unit.key === 3)).toMatchObject({ machines: [3], drills: [4] });
@@ -474,7 +474,7 @@ describe("parts and canonical unit selections", () => {
             { entity_number: 3, name: "electric-mining-drill", position: { x: 1.5, y: 4.5 } },
             { entity_number: 4, name: "electric-mining-drill", position: { x: 11.5, y: 4.5 } },
         ] } });
-        const answers = { "drill-ore:3": { name: "iron-ore", quality: "normal" }, "drill-ore:4": { name: "copper-ore", quality: "normal" } };
+        const answers: ImportInputs["answers"] = { "drill-ore:3": { name: "iron-ore", quality: "normal" }, "drill-ore:4": { name: "copper-ore", quality: "normal" } };
         const whole = run(text, { answers });
         expect(whole.units.map(u => u.drills)).toEqual([[3], [4]]);
         const cut = run(text, { answers, selection: [4] });
@@ -490,7 +490,7 @@ describe("parts and canonical unit selections", () => {
         raw.blueprint.entities[at] = { entity_number: 66, name: "electric-furnace", position: { x: -2.5, y: 1.5 } };
         raw.blueprint.entities.push({ entity_number: 200, name: "electric-mining-drill", position: { x: -5.5, y: 1.5 }, direction: 4 });
         const text = encode(raw);
-        const answerSets: Record<string, string>[] = [{}, { "drill-ore:200": { name: "iron-ore", quality: "normal" } }];
+        const answerSets: ImportInputs["answers"][] = [{}, { "drill-ore:200": { name: "iron-ore", quality: "normal" } }];
         for (const answers of answerSets) {
             const whole = run(text, { answers });
             expect(whole.notes.filter(n => n.code === "world:overlap" || n.code === "world:off-grid")).toEqual([]);

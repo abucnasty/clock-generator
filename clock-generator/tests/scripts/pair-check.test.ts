@@ -70,7 +70,7 @@ describe('pair-check judge', () => {
         expect(pair(steady(360), steady(360), { window_ticks: 4000 }).reason).toContain('less than the timed window');
     });
     it('refuses a setpoint of another item and the same save twice', () => {
-        expect(judge({ today: steady(360), new: steady(360), setpoint: { ...setpoint, item: { name: "logistic", quality: "normal" } } }).reason).toContain('the setpoint is logistic');
+        expect(judge({ today: steady(360), new: steady(360), setpoint: { ...setpoint, item: "logistic" } }).reason).toContain('the setpoint is logistic');
         expect(pair(steady(360), steady(360), { same_save: true }).reason).toContain('same file');
     });
     it('fails a copy that one save starves, and says which', () => {

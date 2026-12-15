@@ -3,6 +3,7 @@ import { askCorePart } from "../../../core/core-part";
 import { inputLanesAreDeadEnds } from "../../helpers/fixture-mechanics";
 import path from "path";
 import { expect } from "vitest";
+import { itemRef } from "../../../../src/data/item-ref";
 import { Config } from "../../../../src/config";
 import { loadConfigFromFile } from "../../../../src/config/loader";
 import { withEveryLaneEnd } from "../../../../src/entities/traits/lane-ends";
@@ -19,7 +20,7 @@ export async function backedUpPickupConfig(geometry: BackedUpGeometry, item: str
     if (input.source.type !== "belt") throw new Error("expected belt input");
     input.source.pickup_length = geometry === "straight-belt" ? 1 : 0.5;
     input.source.pickup_layout = geometry === "straight-belt" ? "side-straight" : geometry === "underground-entrance" ? "side-entrance" : "side-exit";
-    input.filters = [item];
+    input.filters = [itemRef(item)];
     return config;
 }
 

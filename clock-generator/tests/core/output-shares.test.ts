@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { itemRef } from "../../src/data/item-ref";
 import type { Config } from "../../src/config";
 import { roundRobinPollingCycles, roundRobinPollingRefusedBeforeAnyCheck } from "../../src/crafting/candidates/round-robin-polling";
 import { generateClockForConfig } from "../../src/crafting/generate-clock";
@@ -88,14 +89,14 @@ function ledgerOf(plan: OutputCyclePlan, lcm: number) {
         requested: plannedTerminalSwingCount(plan),
         transfers: Object.fromEntries([...plan.entity_transfer_map.values()].map(transfer => [
             transfer.entity.entity_id.id,
-            Object.fromEntries(transfer.item_transfers.map(({ item_name, transfer_count }) => [item_name, transfer_count.multiply(lcm).toDecimal()])),
+            transfer.item_transfers.map(({ item_name, transfer_count }) => [item_name, transfer_count.multiply(lcm).toDecimal()]),
         ])),
     };
 }
 
 function expectLedgers(config: Config, period: number, requested: number, arm_hands: readonly number[]) {
     const expected = { period, requested, transfers: Object.fromEntries(arm_hands.map((hands, index) =>
-        [`inserter:${index + 1}`, { [index % 2 === 0 && index < 2 * config.machines.length ? "iron-plate" : "iron-gear-wheel"]: hands }])) };
+        [`inserter:${index + 1}`, [[itemRef(index % 2 === 0 && index < 2 * config.machines.length ? "iron-plate" : "iron-gear-wheel"), hands]]])) };
     const registry = createEntityRegistryFromConfig(config);
     const { output_cycle_plan } = plannedOutputCycleOf(config, registry, new Map(corePrepare(config, false).crafts), quiet);
     const { recipe_lcm } = transferPlanOf(config, output_cycle_plan, registry);

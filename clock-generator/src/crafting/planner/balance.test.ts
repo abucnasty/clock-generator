@@ -127,7 +127,7 @@ describe("the balance with inserters that carry nothing", () => {
 
     it("keeps the native refusal for an active belt pickup into the wagon", async () => {
         const moving = FIXTURES.steel_wagon_and_an_empty_filler();
-        moving.belts.find((belt: { id: number }) => belt.id === 2).lanes[0].ingredient = "iron-ore";
+        moving.belts.find((belt: { id: number }) => belt.id === 2).lanes[0].ingredient = itemRef("iron-ore");
         expect((await planOf(moving, false)).refused).toContain("Inserter 6 takes from Belt 2 and drops into Cargo wagon 2.");
         const parsed = await parseConfig(JSON.stringify(moving));
         expect(() => corePrepare(parsed, false)).toThrow("inserter:6: a belt pickup into neither a machine nor a buffer chest");

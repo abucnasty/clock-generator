@@ -6,6 +6,7 @@ import { simulateClockOnly, type SerializableClockWindows } from "../../../src/c
 import { inserterEnds } from "../../../src/crafting/inserter-counters";
 import type { StockRecording } from "../../../src/crafting/machine-stock";
 import { wakeUpsOfStock } from "../../../src/crafting/wake-ups";
+import type { RunOptions } from "../../../src/crafting/plan/unclocked-run";
 import { runClockOnBuild } from "../../../src/crafting/trial";
 import { OpenRange } from "../../../src/data-types";
 import { SIMULATED_TICK_TO_CLOCK_POSITION } from "../../../src/verification/simulated-recording";
@@ -152,7 +153,7 @@ test("the core's own update lists wake the belt-fed inserters of metallurgic sci
     const fixture = read<{
         ticks: number; count_from: number; inserters: Record<string, { woken_by_machine: [number, string][] }>;
         clock: { windows: SerializableClockWindows; period: number };
-        seed: { sample: number; start_stock: never; start_hands: never; main_clock_shift: number };
+        seed: { sample: number; start_stock: RunOptions["start_stock"]; start_hands: RunOptions["start_hands"]; main_clock_shift: number };
     }>("wake-ups-capture-metallurgic-science-2.1.24.json.zst");
     const config = await loadConfigFromFile(ConfigPaths.METALLURGIC_SCIENCE_45);
     const { windows, period } = fixture.clock;

@@ -8,6 +8,7 @@ import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
+import { compareItems } from "../data/item-ref";
 import type { StockRecording } from "./machine-stock";
 import { runBuild, unclockedRun } from "./plan/unclocked-run";
 import { decompressed } from "../../tests/committed-data.cjs";
@@ -56,6 +57,13 @@ function fromItsStart(stock: StockRecording | undefined): StockRecording | undef
     })) })) };
 }
 
+function stockByItem(stock: StockRecording | undefined): StockRecording | undefined {
+    return stock && { ...stock, machines: stock.machines.map(machine => ({ ...machine,
+        inputs: machine.inputs.toSorted((a, b) => compareItems(a.item, b.item)),
+        outputs: machine.outputs.toSorted((a, b) => compareItems(a.item, b.item)),
+    })) };
+}
+
 /** The warm-up stopped where `ticks` says, and the run recorded after it is the one recorded after the full warm-up */
 function expectStoppedExactly(built: Config, window_cycle_ticks: number, warmup: number,
     ticks: { full: number; ran: number | { before: number; whole_repeats_of: number }; repeat_window_cycles?: number }) {
@@ -70,7 +78,7 @@ function expectStoppedExactly(built: Config, window_cycle_ticks: number, warmup:
         expect(stopped.clock_tick_at_start).toBeLessThan(ticks.ran.before);
         expect((ticks.full - stopped.clock_tick_at_start!) % ticks.ran.whole_repeats_of).toBe(0);
     }
-    expect(fromItsStart(stopped.machine_stock)).toEqual(row.stock);
+    expect(stockByItem(fromItsStart(stopped.machine_stock))).toEqual(stockByItem(row.stock));
     // the stability check reads the repeat the warm-up found only on a build clocked throughout on the run's window
     // cycle, as before; the warm-ups that stop now leave it as the full warm-up does
     const { repeat_window_cycles, repeat_output_items: _items, ...check } = stopped.stability_check;

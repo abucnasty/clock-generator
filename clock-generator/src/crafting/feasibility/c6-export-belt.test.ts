@@ -41,7 +41,7 @@ describe("C6: an export belt gets at most what its fillers put onto it", () => {
     it("consumers taking 73 sticks a second take more than the 72: refused", () => {
         const { rules, issues, texts } = feasibilityOfConfig(exporting(73));
         expect(rules).toEqual(["C6"]);
-        expect(issues[0]).toMatchObject({ edges: ["inserter:4/iron-stick"], need: 73, capacity: 72 });
+        expect(issues[0]).toMatchObject({ edges: ["inserter:4/1"], need: 73, capacity: 72 });
         expect(texts[0]).toMatchInlineSnapshot(`"Inserter 4 can put at most 72 a second of iron stick onto belt 3 (1 hand of 12 every 10 ticks), and the consumers outside the build take 73 a second off it. Lower the belt's consumption, or give it more inserters."`);
     });
 

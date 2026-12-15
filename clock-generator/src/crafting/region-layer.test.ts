@@ -141,7 +141,7 @@ describe("the cut of a group whose shared belt is also filled from outside the g
         expect(cut.kind).toBe("cut");
         if (cut.kind !== "cut") return;
         expect(cut.kept_inserters).toContain("inserter:25");
-        expect(lanesOf(cut.config, 2)).toEqual([["electronic-circuit", 20], ["iron-plate", 5]]);
+        expect(lanesOf(cut.config, 2)).toEqual([[{ name: "electronic-circuit", quality: "normal" }, 20], [{ name: "iron-plate", quality: "normal" }, 5]]);
         expect(() => assertFeasible(cut.config)).not.toThrow();
     });
 

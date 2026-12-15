@@ -53,7 +53,7 @@ function prepare(input, output, launch) {
             assert.equal(fileHash(file), hashes[cell.id][role], `Pinned ${cell.id} ${role}`);
         }
         const config = read(files.config), exported = read(files.clock);
-        assert.equal(config.setpoint.item, "molten-iron");
+        assert.deepEqual(config.setpoint.item, { name: "molten-iron", quality: "normal" });
         assert.equal(config.setpoint.copies, 1);
         assert.equal(config.setpoint.items_per_second, cell.target);
         assert.equal(exported.selected.items_per_second, cell.target);

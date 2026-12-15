@@ -31,7 +31,7 @@ const science: Config = {
 describe("C5: a belt carries at most its ceiling", () => {
     it("240 science packs a second take 240 gears a second off belt 2, all its two sides carry: it passes, exactly at the bound", () => {
         const { cut, issues } = feasibilityOfConfig(science);
-        const lanes = cut("C5 belt:2#iron-gear-wheel");
+        const lanes = cut("C5 belt:2#3");
         expect([lanes.need.toString(), lanes.capacity!.toString()]).toEqual(["240", "240"]);
         expect(issues).toEqual([]);
     });
@@ -39,7 +39,7 @@ describe("C5: a belt carries at most its ceiling", () => {
     it("241 science packs a second take 241 gears off belt 2: refused", () => {
         const { rules, issues, texts } = feasibilityOfConfig(withTarget(science, 241));
         expect(rules).toEqual(["C5"]);
-        expect(issues[0]).toMatchObject({ nodes: ["belt:2/lane:1#iron-gear-wheel", "belt:2/lane:2#iron-gear-wheel"], need: 241, capacity: 240 });
+        expect(issues[0]).toMatchObject({ nodes: ["belt:2/lane:1#3", "belt:2/lane:2#3"], need: 241, capacity: 240 });
         expect(texts[0]).toMatchInlineSnapshot(`"Belt 2 carries at most 240 a second of iron gear wheel, and inserters 10, 11 and 12 must take 241 a second off it. Lower the target, or take the item from more lanes."`);
     });
 

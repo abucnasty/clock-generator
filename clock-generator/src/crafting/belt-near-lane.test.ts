@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { simulateClockOnly, type SerializableClockWindows } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
+import { ItemSet, itemRef } from "../data/item-ref";
 import { ConfigPaths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { simulatedWakeUpsByStart } from "../verification/simulated-recording";
@@ -23,7 +24,7 @@ describe("an inserter that picks up from a belt with two items", () => {
     /** The sample with belt 2 as given and inserter 2 nearest to the lane given, or not told which */
     const build = async (belt_2_lanes: [string, string], near_lane?: 1 | 2): Promise<Config> => {
         const config: Config = structuredClone(await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_120));
-        config.belts[1].lanes = belt_2_lanes.map(ingredient => ({ ingredient, stack_size: 4, lane_end: { kind: "infinite" } })) as typeof config.belts[1]["lanes"];
+        config.belts[1].lanes = belt_2_lanes.map(name => ({ ingredient: itemRef(name), stack_size: 4, lane_end: { kind: "infinite" } })) as typeof config.belts[1]["lanes"];
         config.inserters[1].filters = [{ name: "processing-unit", quality: "normal" }, { name: "low-density-structure", quality: "normal" }];
         config.inserters[1].source = { type: "belt", id: 2, ...(near_lane === undefined ? {} : { near_lane }) };
         return config;
@@ -42,12 +43,13 @@ describe("an inserter that picks up from a belt with two items", () => {
             }
             return items;
         };
-        const first_items = new Set<string>();
+        const first_items = new ItemSet();
         const { held, held_item } = series(2);
         for (let window_cycle_ticks = 1; window_cycle_ticks < window_cycles; window_cycle_ticks++) {
             for (let tick = window_cycle_ticks * WINDOW_CYCLE; tick < (window_cycle_ticks + 1) * WINDOW_CYCLE; tick++) {
-                if (held[tick] > 0) {
-                    first_items.add(held_item[tick]);
+                const item = held_item[tick];
+                if (held[tick] > 0 && item !== null) {
+                    first_items.add(item);
                     break;
                 }
             }
@@ -57,22 +59,22 @@ describe("an inserter that picks up from a belt with two items", () => {
 
     it("takes from the lane nearest to it first, whatever the order of its filters", async () => {
         const config = await build(["low-density-structure", "processing-unit"], 1);
-        expect(run(config)).toEqual({ first_items: ["low-density-structure"], inserter_1: 64, inserter_2: 128 });
+        expect(run(config)).toEqual({ first_items: [itemRef("low-density-structure")], inserter_1: 64, inserter_2: 128 });
     });
 
     it("takes the other item first when the lanes are the other way round", async () => {
         const config = await build(["processing-unit", "low-density-structure"], 1);
-        expect(run(config)).toEqual({ first_items: ["processing-unit"], inserter_1: 96, inserter_2: 96 });
+        expect(run(config)).toEqual({ first_items: [itemRef("processing-unit")], inserter_1: 96, inserter_2: 96 });
     });
 
     it("counts the lanes from the left of the belt: 2 is the right lane", async () => {
         const config = await build(["low-density-structure", "processing-unit"], 2);
-        expect(run(config).first_items).toEqual(["processing-unit"]);
+        expect(run(config).first_items).toEqual([itemRef("processing-unit")]);
     });
 
     it("takes its items in the order of its filters when it is not told which lane is nearest", async () => {
         const config = await build(["low-density-structure", "processing-unit"]);
-        expect(run(config).first_items).toEqual(["processing-unit"]);
+        expect(run(config).first_items).toEqual([itemRef("processing-unit")]);
     });
 });
 

@@ -108,9 +108,9 @@ describe("an S2 refusal of a recycler placing both its results into a wagon", ()
     it.each(CALL_SITES)("%s: describes the wagon and preserves the ordered issue", (_site, run) => {
         const refusal = refusalOf(run);
         expect(refusal.issues).toEqual([{
-            rule: "S2", nodes: ["machine:1", "chest:14"], edges: ["inserter:7/electronic-circuit", "inserter:7/advanced-circuit"],
+            rule: "S2", nodes: ["machine:1", "chest:14"], edges: ["inserter:7/1", "inserter:7/2"],
             need: null, capacity: null,
-            terms: { rule: "S2", inserter: 7, items: ["electronic circuit", "advanced circuit"], target: { type: "chest", number: 14 } },
+            terms: { rule: "S2", inserter: 7, items: [{ name: "electronic-circuit", quality: "normal" }, { name: "advanced-circuit", quality: "normal" }], target: { type: "chest", number: 14 } },
         }]);
         expect(refusal.name).toBe("FeasibilityError");
         expect(refusal.opening).toBe("No clock can hold this build's setpoint:");

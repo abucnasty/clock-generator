@@ -230,7 +230,7 @@ describe("ruleCount", () => {
                 "machine to belt | gear | gear > ",
             ]);
             expect(by_key["machine to belt | gear | gear > "]).toMatchObject({ inserters: 2, wired: 1, source_wake_ups: 2, wake_ups: 2 });
-            expect(by_key["chest to machine | a+b |  > gear"]).toMatchObject({ role: "chest to machine", items: "a+b", recipes: " > gear", inserters: 1 });
+            expect(by_key["chest to machine | a+b |  > gear"]).toMatchObject({ role: "chest to machine", items: [{ name: "a", quality: "normal" }, { name: "b", quality: "normal" }], recipes: " > gear", inserters: 1 });
         });
     });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { itemRef, sameItem } from "../data/item-ref";
+import { itemRef, sameItem, type ItemRef } from "../data/item-ref";
 import { Config, ConfigSchema } from '../config/schema';
 import { askCorePart, type PartDrill, type PartHand, type PartStep } from '../../tests/core/core-part';
 import { RocketSiloChest } from '../entities';
@@ -32,7 +32,7 @@ function run(config: Config, ticks: number) {
     const taker = config.inserters.length ? steps.push({hand: {inserter: 'inserter:1'}}) - 1 : undefined;
     const {answers} = askCorePart(config, steps);
     return {stock: answers[stock] as number, drill: answers[drill] as PartDrill,
-        slots: slots === undefined ? [] : answers[slots] as [string | null, number][],
+        slots: slots === undefined ? [] : answers[slots] as [ItemRef | null, number][],
         taker: taker === undefined ? undefined : answers[taker] as PartHand};
 }
 

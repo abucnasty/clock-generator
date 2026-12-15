@@ -34,7 +34,7 @@ describe("C3: the target leaves the build at most as fast as its output inserter
     it("88 gears a second is above the 87.27: refused", () => {
         const { rules, issues, texts } = feasibilityOfConfig(withTarget(gears, 88));
         expect(rules).toEqual(["C3"]);
-        expect(issues[0]).toMatchObject({ edges: ["inserter:3/iron-gear-wheel"], need: 88 });
+        expect(issues[0]).toMatchObject({ edges: ["inserter:3/1"], need: 88 });
         expect(texts[0]).toMatchInlineSnapshot(`"Inserter 3 can take at most 87.27 a second of iron gear wheel out of the build (1 hand of 16 every 11 ticks), and the target is 88 a second. Lower the target, or give the output more inserters or bigger hands."`);
     });
 

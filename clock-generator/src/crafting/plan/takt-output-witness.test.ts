@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import "../../../tests/native-session.setup";
 import { ConfigSchema, type Config } from "../../config/schema";
+import { itemRef } from "../../data/item-ref";
+import { stockSeriesOf } from "../machine-stock";
 import { Duration, OpenRange } from "../../data-types";
 import { runTaktWitnessTask } from "../alternatives";
 import { quiet } from "../generate-blueprint-test-helpers";
@@ -27,7 +29,7 @@ const config = ConfigSchema.parse({
         { id: 4, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 1, position: { x: 0, y: 2 } },
     ],
     belts: ["iron-plate", "copper-plate"].map((ingredient, i) => ({
-        id: i + 1, type: "turbo-transport-belt", lanes: [{ ingredient, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 4 }],
+        id: i + 1, type: "turbo-transport-belt", lanes: [{ ingredient: itemRef(ingredient), stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 4 }],
     })),
     chests: [{ id: 1, type: "buffer-chest", storage_size: 4800, item_filter: { name: "electronic-circuit", quality: "normal" } }],
 }) as Config;
@@ -115,7 +117,7 @@ function pipeline(compiledRecovers = true) {
             }
         }
         for (const machine of replay.machine_stock?.machines ?? []) {
-            for (const input of Object.values(machine.inputs)) input.fill(1);
+            for (const { series } of machine.inputs) series.fill(1);
         }
         return replay;
     };
@@ -195,7 +197,7 @@ it.each(["starvation", "two feeds", "unattributed"])("repairs a drained-screen f
             candidates.push(windows);
         } else if (start_stock && cycles === 4) {
             calls.push(stock_detail === "full" ? "drained diagnosis" : "drained screen");
-            if (candidates.length === starvedAttempt) machine!.inputs["copper-cable"].fill(0);
+            if (candidates.length === starvedAttempt) stockSeriesOf(machine!.inputs, itemRef("copper-cable"))!.fill(0);
             if (kind === "unattributed" && candidates.length === 1) output.held_item.fill({ name: "stone", quality: "normal" });
         } else if (shift && cycles === 3) {
             calls.push(stock_detail === "full" ? "shift diagnosis" : "shift");
@@ -207,8 +209,8 @@ it.each(["starvation", "two feeds", "unattributed"])("repairs a drained-screen f
                     const opening = output.held.findIndex((amount, tick) => tick > 1 && amount > 0) - 1;
                     expect(table.open(table.first_tick + opening)).toBe(true);
                     output.held.fill(0);
-                    machine!.outputs["electronic-circuit"].fill(0);
-                    machine!.inputs["iron-plate"][opening - 1] = 0;
+                    stockSeriesOf(machine!.outputs, itemRef("electronic-circuit"))!.fill(0);
+                    stockSeriesOf(machine!.inputs, itemRef("iron-plate"))![opening - 1] = 0;
                     const iron = stock.inserters.find(row => row.inserter_id === "inserter:1")!;
                     iron.held.fill(0);
                     iron.held[opening - 1] = 1;

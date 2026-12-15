@@ -163,7 +163,7 @@ function copiesOf(key) {
                 factorio: process.env.FACTORIO_PATH, save: process.env.FACTORIO_HARNESS_SAVE,
                 blueprint: fs.readFileSync(scaffold, "utf-8").trim(), out: file,
                 ticks: RECORDED_TICKS, warmup_ticks: build.warmup_ticks, settle_ticks: GAME_RUN.cap + 1, seed: build.seed,
-                lua: steadyProbeSource(target_per_second, config.setpoint.item, recipesMaking(config, config.setpoint.item), "record-clock-steady.json"), work_dir,
+                lua: steadyProbeSource(target_per_second, config.setpoint.item.name, recipesMaking(config, config.setpoint.item), "record-clock-steady.json"), work_dir,
                 clock: { blueprint: encodeBlueprintFile({ blueprint: exported.blueprint }), schedule: exported.schedule }, config,
                 copies: copies > 1 ? copies : undefined, unclocked: false, game_speed: 1000, timeout_seconds: 900, log: () => { }, cache: false,
             })).recording;

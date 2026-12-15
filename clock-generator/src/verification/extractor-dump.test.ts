@@ -189,7 +189,7 @@ describe("readExtractorDump of the clocked automation science fixture", () => {
 describe("readExtractorDump groups the inserters as the series does", () => {
     // fuller.py's group key: source kind to sink kind, items, source recipe > sink recipe, wired
     const keyOf = (i: ExtractorDumpInserter) => [
-        `${i.source_kind} to ${i.sink_kind}`, i.items.join("+") || "-", `${i.source_recipe} > ${i.sink_recipe}`,
+        `${i.source_kind} to ${i.sink_kind}`, i.items.map(item => item.name).join("+") || "-", `${i.source_recipe} > ${i.sink_recipe}`,
         i.wired ? "wired" : "unwired",
     ].join(" | ");
 

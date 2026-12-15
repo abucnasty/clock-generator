@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { beltNameInText, chestNameInText, drillNameInText, entityNameOf, inserterNameInText, insertersInSentence, laneNameInText, lanesInSentence, setGameWords, textWords, type BuildToName, type TextWords } from "./entity-name";
+import { beltNameInText, chestNameInText, drillNameInText, entityNameOf, inserterNameInText, insertersInSentence, laneNameInText, lanesInSentence, setGameWords, textWords, type BuildToName, type ItemWords, type TextWords } from "./entity-name";
 import { machineNameOf } from "./machine-name";
 
 const build = (part: Partial<BuildToName>): BuildToName => ({ belts: [], inserters: [], chests: [], drills: [], ...part });
@@ -113,7 +113,7 @@ describe("the name a text gives a chest and a drill", () => {
     });
 
     it("is found by the entity's id, in the words a text uses", () => {
-        expect(entityNameOf("chest:1", chests, { words: { item: id => id.replace(/-/g, " ") } })).toBe("buffer chest that holds iron plate");
+        expect(entityNameOf("chest:1", chests, { words: { item: id => (typeof id === "string" ? id : id.name).replace(/-/g, " ") } })).toBe("buffer chest that holds iron plate");
         expect(entityNameOf("machine:1", chests)).toBeUndefined();
     });
 });
@@ -143,13 +143,16 @@ describe("the words of a text", () => {
     });
 
     it("are the game's names where the game data is loaded, whatever words the caller passes", () => {
-        expect(laneNameInText(1, 1, one, { words: { item: id => id.toUpperCase() } })).toBe("iron gear wheel lane");
+        expect(laneNameInText(1, 1, one, { words: { item: id => (typeof id === "string" ? id : id.name).toUpperCase() } })).toBe("iron gear wheel lane");
         expect(machineNameOf(1, machines, { kind: id => id.toUpperCase(), recipe: id => id.toUpperCase() })).toBe("biochamber that makes rocket fuel from jelly");
     });
 
     it("are the words the caller passes without the game data", () => {
         withoutGameData(() => {
-            const labels = { item: (id: string) => ({ "iron-gear-wheel": "iron gear wheel", "copper-plate": "copper plate" })[id] ?? id };
+            const labels: ItemWords = { item: value => {
+                const id = typeof value === "string" ? value : value.name;
+                return ({ "iron-gear-wheel": "iron gear wheel", "copper-plate": "copper plate" })[id] ?? id;
+            } };
             expect(laneNameInText(1, 2, one, { words: labels })).toBe("copper plate lane");
             expect(inserterNameInText(1, one, { words: labels })).toBe("inserter that takes iron gear wheel and copper plate");
             expect(machineNameOf(1, machines, { kind: () => "biochamber", recipe: () => "rocket fuel from jelly" })).toBe("biochamber that makes rocket fuel from jelly");

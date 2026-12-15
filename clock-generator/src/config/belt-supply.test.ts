@@ -7,7 +7,7 @@ import { loadConfigFromFile, parseConfig } from "./loader";
 
 describe("the belt settings of the overrides before each lane stated its end", () => {
     const configWith = (overrides: Record<string, unknown>) => JSON.stringify({
-        format: 1,
+        format: 2,
         setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [], inserters: [],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
@@ -98,7 +98,7 @@ describe("lane facts in the configuration", () => {
 
     it("refuses a supply length on a lane that no inserter takes from, and names the lane", async () => {
         await expect(parseConfig(JSON.stringify(configWith({ supply_tiles: 11 }))))
-            .rejects.toThrow("Lane 1 of belt 1 states supply_tiles 11, and no inserter takes iron-plate from it.");
+            .rejects.toThrow('Lane 1 of belt 1 states supply_tiles 11, and no inserter takes Item "Iron plate" (normal quality) from it.');
     });
 
     it("refuses a supply length that puts the supply inside the pickup, and names the lane", async () => {

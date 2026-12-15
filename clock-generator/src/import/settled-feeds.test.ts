@@ -161,7 +161,7 @@ describe("a known drop shares a lane with another feed", () => {
     const chestFeed = (filters: object = {}) => [belt(40, 0.5, -0.5), chest(37, 2.5, -0.5), arm(38, 1.5, -0.5, 4, filters)];
     const SECOND_DRILL = { entity_number: 36, name: "electric-mining-drill", position: { x: 2.5, y: -2.5 }, direction: 8 };
     const COPPER_FEED = [arm(41, -0.5, 0.5, 12), infinity(42, -1.5, 0.5, stock("copper-ore"))];
-    const firstAnswer = { "drill-ore:31": { name: "iron-ore", quality: "normal" } };
+    const firstAnswer: ImportInputs["answers"] = { "drill-ore:31": { name: "iron-ore", quality: "normal" } };
     const selection = { selection: [67], wires: [] };
     const singleDrill = [...LINE, ...FIRST_DRILL, ...COPPER_FEED, ...IN_CHEST];
     const drillAndChest = [...singleDrill, ...chestFeed()];
@@ -334,7 +334,7 @@ describe("ruling 4: the export rate of a throttled lane", () => {
         { entity_number: 44, name: "long-handed-inserter", position: { x: -1.5, y: 0.5 }, direction: 12 }];
     /** Inserter 61 empties lane 1 of belt 2 into voiding infinity chest 62 */
     const THROTTLE = [arm(61, 1.5, 1.5, 12), infinity(62, 2.5, 1.5, { filters: [], remove_unfiltered_items: true })];
-    const answers = { "lane-item:1:2": { name: "copper-ore", quality: "normal" } };
+    const answers: ImportInputs["answers"] = { "lane-item:1:2": { name: "copper-ore", quality: "normal" } };
 
     const localPaste = (additional: ImportInputs['answers'] = {}) =>
         paste([...BASE(only("iron-ore")), ...LOCAL, ...THROTTLE], { ...answers, ...additional }, { wires: [[43, 1, 50, 1]] });
@@ -352,7 +352,7 @@ describe("ruling 4: the export rate of a throttled lane", () => {
     });
 
     it("asks the local wired lane's export with its answered item, then writes the answered rate", () => {
-        const item = { "lane-item:1:1": { name: "iron-ore", quality: "normal" } };
+        const item: ImportInputs["answers"] = { "lane-item:1:1": { name: "iron-ore", quality: "normal" } };
         const withoutRate = localPaste(item);
         expect.soft(withoutRate.questions).toEqual([
             { key: "lane-export:1:1", kind: "lane-export", subject: { label: "Belt 1", entity_number: 1, lane: 1, item: { name: "iron-ore", quality: "normal" } }, candidates: [] },

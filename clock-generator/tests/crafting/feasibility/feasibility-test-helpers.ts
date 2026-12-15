@@ -51,4 +51,4 @@ export const inserter = (id: number, source: Inserter["source"], sink: Inserter[
 
 /** An infinity chest that gives these items (and takes whatever is put into it) */
 export const infinityChest = (id: number, items: readonly string[]): Chest =>
-    ({ id, type: "infinity-chest", item_filter: items.map(item_name => ({ item_name, request_count: 100 })) } as Chest);
+    ({ id, type: "infinity-chest", item_filter: items.map(name => ({ item_name: itemRef(name), request_count: 100 })) });

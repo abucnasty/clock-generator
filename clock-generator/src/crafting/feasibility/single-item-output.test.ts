@@ -1,5 +1,7 @@
+import { itemRef } from "../../data/item-ref";
 import { describe, expect, it } from "vitest";
 import { ConfigPaths } from "../../config/config-paths";
+import { itemRef } from "../../data/item-ref";
 import { describeFeasibilityIssue } from "../../config/errors";
 import { loadConfigFromFile } from "../../config/loader";
 import { Config } from "../../config/schema";
@@ -87,7 +89,7 @@ describe("single-item output feasibility", () => {
             inserters: [
                 gears.inserters[0],
                 inserter(2, { type: "machine", id: 1 }, { type: "chest", id: 2 }),
-                inserter(3, source, beltSink, { ...fast, filters: [circuit, plate] }),
+                inserter(3, source, beltSink, { ...fast, filters: [itemRef(circuit), itemRef(plate)] }),
             ],
         };
         const { cut, issues } = feasibilityOfConfig(config);
@@ -102,7 +104,7 @@ describe("single-item output refusal text", () => {
     it.each(["battery", "rocket fuel"])("uses the item name as given for an export of %s", item => {
         const text = describeFeasibilityIssue({
             rule: "C6", nodes: [], edges: [], need: 45, capacity: 40,
-            terms: { rule: "C6", belt: 1, item, carriers, capped: [], per_second: 40, consumed_per_second: 45, timed: true },
+            terms: { rule: "C6", belt: 1, item: itemRef(item.replaceAll(" ", "-")), carriers, capped: [], per_second: 40, consumed_per_second: 45, timed: true },
         });
         expect(text).toBe(`Inserters 3 and 4 cannot carry the export rate. The build needs 45 a second of ${item} and those inserters can place 40 a second.`);
     });

@@ -27,7 +27,7 @@ describe("C4: an inserter that carries several items swings for one at a time", 
     it("22 processing units a second take 121 circuits a second, 121 / 120 of its swings: refused", () => {
         const { rules, issues, texts } = feasibilityOfConfig(withTarget(sample, 22));
         expect(rules).toEqual(["C4"]);
-        expect(issues[0]).toMatchObject({ edges: ["inserter:1/electronic-circuit", "inserter:1/advanced-circuit"], capacity: 1 });
+        expect(issues[0]).toMatchObject({ edges: ["inserter:1/1", "inserter:1/2"], capacity: 1 });
         expect(issues[0].need).toBeCloseTo(121 / 120, 12);
         expect(texts[0]).toMatchInlineSnapshot(`"Inserter 1 carries electronic circuit and advanced circuit, one item a swing: at least 110 a second of electronic circuit, in hands of 16 at 8 ticks a swing, takes 0.92 of its swings, and at least 11 a second of advanced circuit, in hands of 16 at 8 ticks a swing, takes 0.09 of its swings; 1.01 of its swings in all, more than it has. Lower the target, or give each item an inserter of its own."`);
     });

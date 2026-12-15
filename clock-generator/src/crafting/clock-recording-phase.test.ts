@@ -49,9 +49,15 @@ function segmentedAndContinuous(built: Config) {
     const options: RunOptions = { logger, cold_start: true, window_cycle_ticks, machine_stock: true, factorio_states: false };
     const continuous = runBuild(built, { ...options, warmup_window_cycles: 0, simulate_window_cycles: warmup + 1 }).machine_stock!;
     const segmented: BuildRun = runBuild(built, { ...options, warmup_window_cycles: warmup });
-    const tail = (value: unknown): unknown => Array.isArray(value) ? value.slice(warmup * window_cycle_ticks)
-        : value !== null && typeof value === "object"
+    const tail = (value: unknown): unknown => {
+        if (Array.isArray(value)) {
+            const first = value[0];
+            return first && typeof first === "object" && "series" in first
+                ? value.map(tail) : value.slice(warmup * window_cycle_ticks);
+        }
+        return value !== null && typeof value === "object"
             ? Object.fromEntries(Object.entries(value).map(([key, nested]) => [key, tail(nested)])) : value;
+    };
     return {
         segmented,
         recorded: segmented.machine_stock!,

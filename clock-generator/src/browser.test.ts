@@ -105,7 +105,7 @@ describe("the light entry", () => {
             "data-types/constants.ts",
             "data-types/fraction.ts",
             "data-types/map-extended.ts",
-            "data/item-key.ts",
+            "data/item-ref.ts",
             "entities/belt/belt-speed.ts",
             "entities/entity-type.ts",
             "entities/machine/machine-rule.ts",

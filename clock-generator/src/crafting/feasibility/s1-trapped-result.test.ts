@@ -57,7 +57,7 @@ describe("S1: a result with no way out stops its machine for good", () => {
     it("through a chain of chests: names the chest it stops in, chest 4, not chest 3, which inserter 5 empties", () => {
         const { rules, issues, texts } = feasibilityOfConfig(chained());
         expect(rules).toEqual(["S1"]);
-        expect(issues[0].nodes).toEqual(["machine:2", "chest:3#iron-gear-wheel", "chest:4#iron-gear-wheel"]);
+        expect(issues[0].nodes).toEqual(["machine:2", "chest:3#1", "chest:4#1"]);
         expect(texts[0]).toMatchInlineSnapshot(`"Inserter 4 puts iron gear wheel from machine 2 into chest 3, inserter 5 moves it on into chest 4, and nothing takes it out of there: once chest 4 is full, the machine stops for good. The other machine 1 of the recipe crafts at most 2 a second, and the target needs 3."`);
     });
 

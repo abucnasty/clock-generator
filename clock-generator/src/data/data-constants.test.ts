@@ -6,7 +6,7 @@ import { fullHandOf } from "../entities/traits/hand";
 import { modelledBurnerOf } from "../entities/traits/energy";
 
 /** What the engine burned before it read the burner from the data (its burner table): nutrients of 2 MJ, at 500 kW */
-const NUTRIENTS = { item_name: "nutrients", fuel_value_mj: 2 };
+const NUTRIENTS = { item_name: { name: "nutrients", quality: "normal" as const }, fuel_value_mj: 2 };
 const BIOCHAMBER_KW = 500;
 const NUTRIENTS_FUEL_CATEGORY = "nutrients";
 

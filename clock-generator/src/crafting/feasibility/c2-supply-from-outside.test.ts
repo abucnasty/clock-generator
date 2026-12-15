@@ -32,7 +32,7 @@ describe("C2: what comes from outside is at most what its lanes carry", () => {
     it("61 gears a second take 122 plates a second, above the lane's 120: refused (the lane is said once, by C2)", () => {
         const { rules, issues, texts } = feasibilityOfConfig(withTarget(gears, 61));
         expect(rules).toEqual(["C2"]);
-        expect(issues[0]).toMatchObject({ nodes: ["belt:1/lane:1#iron-plate"], need: 122, capacity: 120 });
+        expect(issues[0]).toMatchObject({ nodes: ["belt:1/lane:1#2"], need: 122, capacity: 120 });
         expect(texts[0]).toMatchInlineSnapshot(`"At most 120 a second of iron plate reaches the machines that need it (lane 1 of belt 1 brings at most 120 a second from outside the build), and machine 1 must take 122 a second of it. Lower the target, or bring in more iron plate."`);
     });
 
