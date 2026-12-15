@@ -45,6 +45,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: clock previews open on mouse hover and stay closed when browsing with arrow keys
 - ui: the paste picker labels groups and defaults matching sections to a checked copies split
 - ui: selected timeline views and Build sections use a single orange highlight
+- ui: the wiring reference leads with larger diagrams and folds long inserter lists away
+- ui: the Layout legend summarises what each combinator group moves
+- blueprint: combinator descriptions for large groups keep wiring instructions ahead of numbered details
 - ui: Check accepts builds that have an empty belt lane and a rocket silo or vehicle
 - ui: an item the game data lacks is named in the error, with its quality
 - ui: the paste dialog notes every dropped circuit condition in one line, with the inserter count

@@ -1,18 +1,21 @@
 /**
- * The text a player reads on a clock's combinators. An enabling combinator names what it switches on by its two ends
- * as [entity=...] icons, then the item and the config id (line 1), then how much and when over the clock's window cycle in
- * whole numbers (line 2), then anything unusual. The combinators that make up the clock say so in one line. Lines come
+ * The text a player reads on a clock's combinators. An enabling combinator names what it switches on, then how
+ * much and when over the clock's window cycle. Large groups lead with their routes and wiring instructions and
+ * put numbered details last. The combinators that make up the clock say so in one line. Lines come
  * in order of how much they matter: Factorio keeps 500 bytes of a description (fitPlayerDescription drops the rest).
  */
 import { exactRateUnits, rateText, type SetpointRate } from "../config/setpoint-rate";
 import Fraction from "../data-types/fraction";
 import { OpenRange } from "../data-types";
 import { MAX_PLAYER_DESCRIPTION_BYTES, SignalId } from "../blueprints/components";
+import { WIRING_REFERENCE_NOTICE } from "../blueprints/components/player-description";
 import { GENERATOR, GENERATOR_SITE_TEXT } from "../generator";
 import { ChestType } from "../common/entity-types";
+import { entityLabel } from "../common/entity-label";
 import { Chest, Entity, EntityId, EntityType, ReadableEntityRegistry } from "../entities";
 import { DRILL_ITEMS_PER_SWING } from "./planner/balance";
 import { InserterClock } from "./sequence/unplanned-inserter-clock";
+import { WIRING_DETAILS_OPEN_LIMIT, wiringGroupSummary } from "./wiring-summary";
 
 /** The first words of every combinator that is part of the clock itself */
 export const PART_OF_THE_CLOCK = "Part of the clock: do not wire or change.";
@@ -36,6 +39,7 @@ export function shownWindowCycleTicks(window_cycle_ticks: number, subtick: boole
 }
 
 const plural = (count: number, word: string) => `${word}${count === 1 ? "" : "s"}`;
+const descriptionBytes = (lines: string[]) => new TextEncoder().encode(lines.join("\n")).length;
 
 /**
  * One end of a route: an entity the config names (a car, a belt, a machine whose prototype it has) by its icon, else by
@@ -100,6 +104,12 @@ interface Route {
     text: string;
 }
 
+function numberedRoute(route: Route, noun: string, bare: boolean): string {
+    const numbers = route.ids.join(", ");
+    const name = bare ? numbers : `${plural(route.ids.length, noun)} ${numbers}`.replace(/^./, first => first.toUpperCase());
+    return `${name}: ${route.text}`;
+}
+
 /** The item icons an inserter or a drill moves itself; `shared` (the combinator's) when the registry does not say */
 function itemIconsOf(entity: Entity, shared: string): string {
     const names = Entity.isInserter(entity) ? Array.from(entity.filtered_items ?? []) : Entity.isDrill(entity) && entity.item ? [entity.item.name] : [];
@@ -152,10 +162,9 @@ function routesOf(entity_ids: EntityId[], registry: ReadableEntityRegistry, shar
 function identityLines(entity_ids: EntityId[], registry: ReadableEntityRegistry, item_icons: string, compaction: Compaction, prefix = "", by_product = false, letter?: string): { header: string; routes: string[] } {
     const sorted = entity_ids.map(it => it.number).sort((a, b) => a - b);
     const noun = EntityId.isDrill(entity_ids[0]) ? "drill" : "inserter";
-    const name = (ids: number[]) => compaction.bare ? ids.join(", ") : `${plural(ids.length, noun)} ${ids.join(", ")}`.replace(/^./, first => first.toUpperCase());
     return {
         header: `${prefix}${sorted.length} ${plural(sorted.length, noun)} ${compaction.headerWithoutItems ? "" : `${item_icons} `}(${sorted.join(", ")})${letter === undefined ? "" : ` (${letter})`}`,
-        routes: routesOf(entity_ids, registry, item_icons, by_product, compaction.merged).map(route => `${name(route.ids)}: ${route.text}`),
+        routes: routesOf(entity_ids, registry, item_icons, by_product, compaction.merged).map(route => numberedRoute(route, noun, compaction.bare)),
     };
 }
 
@@ -181,19 +190,67 @@ const COMPACTIONS: Compaction[] = [
  * with as little given up as makes them fit (`Compaction`), so that no line is cut. The last step is used when none fits.
  */
 function fitted(lines_of: (compaction: Compaction) => string[]): string[] {
-    const fits = (lines: string[]) => new TextEncoder().encode(lines.join("\n")).length <= MAX_PLAYER_DESCRIPTION_BYTES;
     for (const compaction of COMPACTIONS.slice(0, -1)) {
         const lines = lines_of(compaction);
-        if (fits(lines)) {
+        if (descriptionBytes(lines) <= MAX_PLAYER_DESCRIPTION_BYTES) {
             return lines;
         }
     }
     return lines_of(COMPACTIONS[COMPACTIONS.length - 1]);
 }
 
-/** The line of a group's turn goes after the line of the counts and windows: the lines before it are the header and the routes */
-function withTurn(lines: string[], before: number, turn_line: string | undefined): string[] {
-    return turn_line === undefined ? lines : [...lines.slice(0, before), turn_line, ...lines.slice(before)];
+/** Before optional numbered details, give a large group the same summary the wiring reference shows. */
+function enablingDescription(
+    ids: EntityId[],
+    registry: ReadableEntityRegistry,
+    items: string,
+    { timing, detailedTiming = timing, extra = [], counts, turn, letter, prefix = "", byProduct = false }: {
+        timing: string; detailedTiming?: string; extra?: string[]; counts?: string; turn?: string; letter?: string; prefix?: string; byProduct?: boolean;
+    },
+): string[] {
+    const purpose = [timing, ...(turn === undefined ? [] : [turn]), ...extra];
+    const legacy = () => fitted(compaction => {
+        const { header, routes } = identityLines(ids, registry, items, compaction, prefix, byProduct, letter);
+        return [header, ...routes, detailedTiming, ...purpose.slice(1)];
+    });
+    if (ids.length <= WIRING_DETAILS_OPEN_LIMIT) return legacy();
+
+    const kind = EntityId.isDrill(ids[0]) ? "drill" : "inserter";
+    const label = (id: EntityId) => {
+        const endpoint = registry.getEntityById(id);
+        return entityLabel(id.type, id.number, endpoint && Entity.isChest(endpoint) ? endpoint.chest_type : undefined);
+    };
+    const moves = [...ids].sort((a, b) => a.number - b.number).flatMap<{ from?: string; to: string }>(id => {
+        const entity = registry.getEntityById(id);
+        if (entity === null) return [];
+        if (Entity.isInserter(entity)) return [{ from: label(entity.source.entity_id), to: label(entity.sink.entity_id) }];
+        return Entity.isDrill(entity) ? [{ to: label(entity.sink_id) }] : [];
+    });
+    const summary = prefix + wiringGroupSummary(kind, ids.length, moves);
+    const suffix = letter === undefined ? "" : ` (${letter})`;
+    const wire = `Wire this output to these ${kind}s with green wire.`;
+    const short_wire = `Green wire to its ${kind}s.`;
+    const header = (withItems: boolean) => `${summary}${withItems && items !== "" ? ` ${items}` : ""}${suffix}`;
+    const compact = fitted(({ merged, bare, headerWithoutItems }) => [
+        header(!headerWithoutItems),
+        bare ? short_wire : wire,
+        ...purpose,
+        ...routesOf(ids, registry, items, byProduct, merged).map(route => numberedRoute(route, kind, bare)),
+        ...(counts === undefined ? [] : [counts]),
+    ]);
+    if (descriptionBytes(compact) <= MAX_PLAYER_DESCRIPTION_BYTES) return compact;
+    // Keep a complete description when its old form fits closer to the byte limit.
+    const complete = legacy();
+    if (descriptionBytes(complete) <= MAX_PLAYER_DESCRIPTION_BYTES) return complete;
+
+    const reference = WIRING_REFERENCE_NOTICE[kind];
+    const wiring = descriptionBytes([header(false), wire, ...purpose, reference]) <= MAX_PLAYER_DESCRIPTION_BYTES ? wire : short_wire;
+    const withItems = descriptionBytes([header(true), wiring, ...purpose, reference]) <= MAX_PLAYER_DESCRIPTION_BYTES;
+    const lines = [header(withItems), wiring, timing];
+    for (const detail of [...purpose.slice(1), ...routesOf(ids, registry, items, byProduct, true).map(route => numberedRoute(route, kind, false))]) {
+        if (descriptionBytes([...lines, detail, reference]) <= MAX_PLAYER_DESCRIPTION_BYTES) lines.push(detail);
+    }
+    return [...lines, reference];
 }
 
 /** The item icons of a combinator's line, one after the other: "[item=iron-gear-wheel] [item=copper-plate]" */
@@ -252,28 +309,31 @@ export function plannedDescriptionLines(
     const swings_of = (count: number) => swings_a_window_cycle.find(it => it.swings.toDecimal() === count)!.swings;
     const count_text = (swings: Fraction) => formatCount(drill ? swings.multiply(DRILL_ITEMS_PER_SWING) : swings);
     let what: string;
+    let counts_detail: { named: string; numbered: string } | undefined;
     if (counts.length > 1) {
         // inserters or drills that share the window but move different numbers: the range, then each number by who moves it
         const noun = drill ? "drill" : "inserter";
         const by_count = counts.map(count => {
             const numbers = swings_a_window_cycle.filter(it => it.swings.toDecimal() === count).map(it => it.entity_id.number).sort((a, b) => a - b);
-            return `${plural(numbers.length, noun)} ${numbers.join(", ")}: ${count_text(swings_of(count))}`;
+            return { count: numbers.length, line: `${numbers.join(", ")}: ${count_text(swings_of(count))}` };
         });
         const [lowest, highest] = [count_text(swings_of(counts[0])), count_text(swings_of(counts[counts.length - 1]))];
-        what = `${drill ? "Mines " : ""}${lowest} to ${highest}${drill ? "" : " swings"} (${by_count.join("; ")})`;
+        what = `${drill ? "Mines " : ""}${lowest} to ${highest}${drill ? "" : " swings"}`;
+        counts_detail = {
+            named: by_count.map(({ count, line }) => `${plural(count, noun)} ${line}`).join("; "),
+            numbered: by_count.map(({ line }) => line).join("; "),
+        };
     } else {
         const swings = swings_of(counts[0]);
         const each = entity_ids.length > 1 ? " each" : "";
         what = `${drill ? `Mines ${count_text(swings)}` : `${count_text(swings)} ${plural(swings.toDecimal() === 1 ? 1 : 2, "swing")}`}${each}`;
     }
-    return fitted(compaction => {
-        const { header, routes } = identityLines(entity_ids, registry, itemIcons(item_names), compaction, "", false, letter);
-        return withTurn([
-            header,
-            ...routes,
-            `${what} in ${windowsText(windows, window_cycle_text)}`,
-            ...unusualWindowLines(windows),
-        ], 2 + routes.length, turn_line);
+    const when = windowsText(windows, window_cycle_text);
+    return enablingDescription(entity_ids, registry, itemIcons(item_names), {
+        timing: `${what} in ${when}`,
+        detailedTiming: counts_detail === undefined ? undefined : `${what} (${counts_detail.named}) in ${when}`,
+        counts: counts_detail === undefined ? undefined : `${drill ? "Items mined" : "Swings"}: ${counts_detail.numbered}`,
+        extra: unusualWindowLines(windows, entity_ids.length > WIRING_DETAILS_OPEN_LIMIT), turn: turn_line, letter,
     });
 }
 
@@ -291,8 +351,11 @@ function windowsText(windows: DeciderWindows, window_cycle_text: string): string
 }
 
 /** What a decider's windows say beyond when they open: a repeat on a modulo of the clock */
-function unusualWindowLines(windows: DeciderWindows): string[] {
-    return windows.repeat ? [`Enable windows repeat every ${windows.repeat.modulus} ticks: ${SignalId.toDescriptionString(windows.repeat.signal)} = clock mod ${windows.repeat.modulus}`] : [];
+function unusualWindowLines(windows: DeciderWindows, compact: boolean): string[] {
+    if (windows.repeat === undefined) return [];
+    const { modulus, signal } = windows.repeat;
+    const prefix = compact ? "Repeat" : `Enable windows repeat every ${modulus} ticks`;
+    return [`${prefix}: ${SignalId.toDescriptionString(signal)} = clock mod ${modulus}`];
 }
 
 /** The chest the drills drop into, as the lines about it name it: "the [entity=car]", "chest 2"; null when they drop into several */
@@ -324,15 +387,12 @@ export function chestDrillDescriptionLines(
     letter?: string,
 ): string[] {
     const sink = sinkOfDrills(drill_ids, registry);
-    return fitted(compaction => {
-        const { header, routes } = identityLines(drill_ids, registry, itemIcons(item_names), compaction, "", false, letter);
-        return withTurn([
-            header,
-            ...routes,
-            `Tops ${sink ?? "each drill's container"} up just in time, ${windowsText(windows, window_cycle_text)}`,
-            ...unusualWindowLines(windows),
+    return enablingDescription(drill_ids, registry, itemIcons(item_names), {
+        timing: `Tops ${sink ?? "each drill's container"} up just in time, ${windowsText(windows, window_cycle_text)}`,
+        extra: [
+            ...unusualWindowLines(windows, drill_ids.length > WIRING_DETAILS_OPEN_LIMIT),
             `Not counted as swings: opens just before the inserters take from ${sink ?? "it"}`,
-        ], 2 + routes.length, turn_line);
+        ], turn: turn_line, letter,
     });
 }
 
@@ -354,22 +414,14 @@ export function unplannedDescriptionLines(
     const items = itemIcons(item_names);
     const open = `${signal === null ? CLOCK_ICON : SignalId.toDescriptionString(signal)} ${rangeText(window)}`;
     if (inserter_clock.kind === "fuel") {
-        return fitted(compaction => {
-            const { header, routes } = identityLines(inserter_ids, registry, items, compaction, "Fuel: ", false, letter);
-            return withTurn([
-                header,
-                ...routes,
-                `Open ${open}${signal === null ? " of the fuel clock" : ""}, once every ${inserter_clock.modulus} ticks; does not swing while the fuel slot is full`,
-            ], 2 + routes.length, turn_line);
+        return enablingDescription(inserter_ids, registry, items, {
+            timing: `Open ${open}${signal === null ? " of the fuel clock" : ""}, once every ${inserter_clock.modulus} ticks; does not swing while the fuel slot is full`,
+            turn: turn_line, letter, prefix: "Fuel: ",
         });
     }
-    return fitted(compaction => {
-        const { header, routes } = identityLines(inserter_ids, registry, items, compaction, "By-product: ", true, letter);
-        return withTurn([
-            header,
-            ...routes,
-            `Clears it: open ${open} of every ${inserter_clock.modulus} ticks; outside the main plan`,
-        ], 2 + routes.length, turn_line);
+    return enablingDescription(inserter_ids, registry, items, {
+        timing: `Clears it: open ${open} of every ${inserter_clock.modulus} ticks; outside the main plan`,
+        turn: turn_line, letter, prefix: "By-product: ", byProduct: true,
     });
 }
 

@@ -47,13 +47,15 @@ describe('the wiring list of every sample', () => {
             expect(description, key).toBeTruthy();
             expect(install.lines[key], key).toBe(firstLineOf(description!));
             // under the header, a line of source, item and sink for each inserter or drill the combinator switches on
-            // (a description Factorio cut has lost its last lines)
-            if (!description!.endsWith('...')) {
-                const named = description!.split('\n').flatMap(line => {
-                    const match = /^(?:Inserters?|Drills?) (\d+(?:, \d+)*): \S.* → \S.* → \S.*$/.exec(line);
-                    return match ? match[1].split(', ').map(Number) : [];
-                });
-                const ids = key.split(':')[1].split(',').map(Number);
+            // A compact description points to the full list, and older descriptions can end at the game's byte limit.
+            const named = description!.split('\n').flatMap(line => {
+                const match = /^(?:(?:Inserters?|Drills?) )?(\d+(?:, \d+)*): \S.* → \S.* → \S.*$/.exec(line);
+                return match ? match[1].split(', ').map(Number) : [];
+            });
+            const ids = key.split(':')[1].split(',').map(Number);
+            if (/(?:See the wiring reference for the full (?:inserter|drill) list\.|\.\.\.)$/.test(description!)) {
+                expect(ids, key).toEqual(expect.arrayContaining(named));
+            } else {
                 expect(named.sort((x, y) => x - y), key).toEqual(ids.sort((x, y) => x - y));
             }
         }

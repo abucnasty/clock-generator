@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import Fraction, { fraction } from "../data-types/fraction";
 import { OpenRange } from "../data-types";
-import { SignalId } from "../blueprints/components";
+import { fitPlayerDescription, MAX_PLAYER_DESCRIPTION_BYTES, SignalId, wasCut } from "../blueprints/components";
 import { EntityId, ReadableEntityRegistry } from "../entities";
-import { chestDrillDescriptionLines, clockDescriptionLines, deciderWindows, plannedDescriptionLines, shownWindowCycleTicks, unplannedDescriptionLines } from "./descriptions";
+import { chestDrillDescriptionLines, clockDescriptionLines, deciderWindows, plannedDescriptionLines, shownWindowCycleTicks, turnLine, unplannedDescriptionLines } from "./descriptions";
 import { InserterClock } from "./sequence/unplanned-inserter-clock";
 import { GENERATOR } from "../generator";
 
@@ -43,6 +43,87 @@ describe("the description of an enabling combinator", () => {
     /** `swings` is the count of every entity, or one count for each */
     const planned = (ids: EntityId[], swings: Fraction | Fraction[] = fraction(2), windows = two_windows) =>
         plannedDescriptionLines(ids, registry, ["jelly"], ids.map((entity_id, index) => ({ entity_id, swings: Array.isArray(swings) ? swings[index] : swings })), windows, "144");
+
+    it("keeps the summary and purpose of a 48-inserter group in Factorio's 500 bytes", () => {
+        const ids = Array.from({ length: 48 }, (_, index) => EntityId.forInserter(1000 + index));
+        const group = ids.map((id, index) => inserter(id.number, EntityId.forMachine(index % 2 + 1), EntityId.forBelt(index % 2 + 4)));
+        const large_registry = {
+            getEntityById: (id: EntityId) => [...entities, ...group].find(entity => entity.entity_id.id === id.id) ?? null,
+        } as unknown as ReadableEntityRegistry;
+        const description = fitPlayerDescription(plannedDescriptionLines(ids, large_registry, ["jelly"],
+            ids.map((entity_id, index) => ({ entity_id, swings: fraction(index % 2 + 2) })),
+            two_windows, "144", turnLine(2, 676, [OpenRange.from(27, 39)], "144"), "B"));
+        expect(new TextEncoder().encode(description).length).toBeLessThanOrEqual(MAX_PLAYER_DESCRIPTION_BYTES);
+        expect(description.split("\n").slice(0, 4)).toEqual([
+            "48 inserters · machines → Belt 4 and Belt 5 [item=jelly] (B)",
+            "Wire this output to these inserters with green wire.",
+            "2 to 3 swings in 2 enable windows per 144-tick window cycle: open 27–39, 72–84",
+            "Group 2 of 676: takes its turn in ticks 27–39 of the 144-tick window cycle. Its combinators stand together, in the order of the turn.",
+        ]);
+        expect(description).toMatch(/\nSee the wiring reference for the full inserter list\.$/);
+        expect(wasCut(description)).toBe(true);
+    });
+
+    it("compacts Chemical science group B without losing either route or the swing counts", () => {
+        const ids = Array.from({ length: 8 }, (_, index) => EntityId.forInserter(index + 5));
+        const machines = Array.from({ length: 8 }, (_, index) => ({
+            entity_id: EntityId.forMachine(index + 1),
+            metadata: { prototype: "assembling-machine-3", recipe: { name: index < 4 ? "chemical-science-pack" : "engine-unit" } },
+        }));
+        const second_belt = EntityId.forBelt(2);
+        const parts = [...machines, { entity_id: belt, prototype: "turbo-transport-belt" },
+            { entity_id: second_belt, prototype: "turbo-transport-belt" },
+            ...ids.map((id, index) => ({
+                ...inserter(id.number, index < 2 ? belt : index < 4 ? second_belt : machines[index].entity_id, machines[index % 4].entity_id),
+                filtered_items: new Set(index < 4 ? ["advanced-circuit", "sulfur"] : ["engine-unit"]),
+            })),
+        ];
+        const chemical = { getEntityById: (id: EntityId) => parts.find(entity => entity.entity_id.id === id.id) ?? null } as unknown as ReadableEntityRegistry;
+        const description = fitPlayerDescription(plannedDescriptionLines(ids, chemical, ["advanced-circuit", "sulfur", "engine-unit"],
+            ids.map((entity_id, index) => ({ entity_id, swings: fraction(index < 4 ? 4 : 2) })),
+            deciderWindows([OpenRange.from(50, 58)], values), "352", undefined, "B"));
+        expect(description).toContain("8 inserters · Belt 1 and Belt 2 → machines · machines → machines (B)");
+        expect(description).toContain("5, 6, 7, 8: [entity=turbo-transport-belt]");
+        expect(description).toContain("9, 10, 11, 12: [entity=assembling-machine-3]");
+        expect(description).toContain("9, 10, 11, 12: 2; 5, 6, 7, 8: 4");
+        expect(wasCut(description)).toBe(false);
+    });
+
+    it.each(["planned", "drills", "fuel", "by-product"] as const)("keeps the purpose of a large %s group with long rich text", mode => {
+        const ids = Array.from({ length: 48 }, (_, index) => mode === "drills" ? EntityId.forDrill(10000 + index) : EntityId.forInserter(10000 + index));
+        const silo = EntityId.forChest(98765);
+        const rail = EntityId.forChest(45678);
+        const parts = [
+            { entity_id: silo, chest_type: "rocket-silo" },
+            { entity_id: rail, chest_type: "cargo-wagon" },
+            ...ids.map((entity_id, index) => mode === "drills"
+                ? { entity_id, meta: { type: "big-mining-drill" }, sink_id: silo, item: { name: "tungsten-ore" } }
+                : inserter(entity_id.number, index % 2 === 0 ? rail : silo, index % 2 === 0 ? silo : rail)),
+        ];
+        const build = { getEntityById: (id: EntityId) => parts.find(entity => entity.entity_id.id === id.id) ?? null } as unknown as ReadableEntityRegistry;
+        const turn = turnLine(675, 676, [OpenRange.from(123456, 345678), OpenRange.from(1, 12345)], "9999.5");
+        const windows = deciderWindows([OpenRange.from(123456, 345678)], values,
+            { modulus: 99999, signal: SignalId.virtual("signal-Z") }, 16);
+        const items = ["electromagnetic-science-pack/legendary", "promethium-science-pack/epic", "quantum-processor/rare",
+            "advanced-circuit/legendary", "superconducting-magnet/legendary"];
+        const moves = ids.map((entity_id, index) => ({ entity_id, swings: fraction(index % 4 + 2) }));
+        const lines = mode === "planned" ? plannedDescriptionLines(ids, build, items, moves, windows, "9999.5", turn, "YZ")
+            : mode === "drills" ? chestDrillDescriptionLines(ids, build, items, windows, "9999.5", turn, "YZ")
+                : unplannedDescriptionLines(ids, build, items,
+                    { inserter_id: ids[0], kind: mode, modulus: 99999, own_clock: true, window: OpenRange.from(123456, 345678) },
+                    OpenRange.from(123456, 345678), SignalId.virtual("signal-Z"), turn, "YZ");
+        const description = fitPlayerDescription(lines);
+        expect(new TextEncoder().encode(description).length).toBeLessThanOrEqual(MAX_PLAYER_DESCRIPTION_BYTES);
+        const prefix = mode === "fuel" ? "Fuel: " : mode === "by-product" ? "By-product: " : "";
+        const noun = mode === "drills" ? "drills" : "inserters";
+        expect(description.split("\n")[0]).toMatch(new RegExp(`^${prefix}48 ${noun} · .+ \\(YZ\\)$`));
+        expect(description).toMatch(new RegExp(`Wire this output to these ${noun} with green wire\\.|Green wire to its ${noun}\\.`));
+        expect(description).toContain(turn);
+        if (mode === "planned" || mode === "drills") {
+            expect(description).toContain("enable windows in 1/16 ticks");
+            expect(description).toContain("Repeat: [virtual-signal=signal-Z] = clock mod 99999");
+        }
+    });
 
     it("names both ends by their icons, the machine it fills with its recipe, and lists a few windows", () => {
         expect(planned([EntityId.forInserter(4)])).toEqual([

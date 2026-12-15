@@ -3,6 +3,11 @@ export const MAX_PLAYER_DESCRIPTION_BYTES = 500;
 
 const ELLIPSIS = "...";
 
+export const WIRING_REFERENCE_NOTICE = {
+    inserter: "See the wiring reference for the full inserter list.",
+    drill: "See the wiring reference for the full drill list.",
+} as const;
+
 function byteLength(text: string): number {
     return new TextEncoder().encode(text).length;
 }
@@ -45,7 +50,7 @@ export function fitPlayerDescription(lines: readonly string[], limit: number = M
     return kept.join("\n") + "\n" + ELLIPSIS;
 }
 
-/** Whether fitPlayerDescription had to cut a description: what it keeps then ends in an ellipsis */
+/** The description lost detail to the byte limit, with either the generic marker or the wiring reference notice. */
 export function wasCut(description: string): boolean {
-    return description.endsWith(ELLIPSIS);
+    return description.endsWith(ELLIPSIS) || Object.values(WIRING_REFERENCE_NOTICE).some(notice => description.endsWith(notice));
 }

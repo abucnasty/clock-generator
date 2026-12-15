@@ -1,6 +1,8 @@
 import type { BlueprintGenerationResult } from 'clock-generator/browser';
 import { combinatorLetters, type CombinatorLetter } from 'clock-generator/light';
-import { firstLineOf, wiringRowKey } from '../utils/installSteps';
+import { firstLineOf, itemsInWiringLine, wiringRowKey } from '../utils/installSteps';
+
+type BlueprintEntity = BlueprintGenerationResult['blueprint']['entities'][number];
 
 /** What the install steps of a clock need to know about its blueprint, as plain data that crosses `postMessage` */
 export interface ClockInstallFacts {
@@ -21,6 +23,8 @@ export interface ClockInstallFacts {
      * (rich text and all), by `wiringRowKey` ("inserter:1,5", "drill:2"). A combinator with no description has none
      */
     lines: Record<string, string>;
+    /** Output signals by group, where the first line could not name all of them */
+    outputItemsByGroup?: Record<string, string[]>;
     /**
      * The letter, colour and tag shape of each combinator whose first line ends in one, by `wiringRowKey`: the rule the
      * generator gives that line (`combinatorLetters`), run on the rows above. A combinator of a clock from before the letters
@@ -55,10 +59,10 @@ export function installFactsOf(
         }
         const tagged = entity.tags?.clock_generator;
         if (tagged !== undefined) {
-            return tagged.drills !== undefined && tagged.drills.length > 0 ? [{ ids: tagged.drills, description: entity.player_description, lettered: true }] : [];
+            return tagged.drills !== undefined && tagged.drills.length > 0 ? [{ ids: tagged.drills, entity, lettered: true }] : [];
         }
         const header = DRILL_HEADER.exec(entity.player_description ?? '');
-        return header ? [{ ids: header[1].split(', ').map(Number), description: entity.player_description, lettered: false }] : [];
+        return header ? [{ ids: header[1].split(', ').map(Number), entity, lettered: false }] : [];
     });
     // every drill with wake windows has a combinator. The descriptions say which drills share one; a clocked drill no
     // description names (were their wording to change) still gets a row of its own, so a build that clocks only drills
@@ -72,16 +76,25 @@ export function installFactsOf(
     const wiring = ordered(result.schedule.inserter_combinators.map(combinator => combinator.inserter_ids));
     // each combinator's line is the first of its description: the schedule names the entity of an inserter's combinator
     const lines: Record<string, string> = {};
-    const keep = (kind: 'inserter' | 'drill', ids: number[], description: string | undefined) => {
+    const outputItemsByGroup: Record<string, string[]> = {};
+    const keep = (kind: 'inserter' | 'drill', ids: number[], entity: BlueprintEntity | undefined) => {
+        const description = entity?.player_description;
         if (description !== undefined && description !== '' && ids.length > 0) {
-            lines[wiringRowKey(kind, ids)] = firstLineOf(description);
+            const key = wiringRowKey(kind, ids);
+            const line = firstLineOf(description);
+            lines[key] = line;
+            const outputs = entity?.control_behavior?.decider_conditions?.outputs ?? [];
+            const items = [...new Set(outputs.flatMap(({ signal }) => signal.type === 'item'
+                ? [signal.quality === undefined || signal.quality === 'normal' ? signal.name : `${signal.name}/${signal.quality}`] : []))];
+            const namedItems = itemsInWiringLine(line);
+            if (items.some(item => !namedItems.includes(item))) outputItemsByGroup[key] = items;
         }
     };
     for (const combinator of result.schedule.inserter_combinators) {
-        keep('inserter', combinator.inserter_ids, result.blueprint.entities.find(entity => entity.entity_number === combinator.entity_number)?.player_description);
+        keep('inserter', combinator.inserter_ids, result.blueprint.entities.find(entity => entity.entity_number === combinator.entity_number));
     }
     for (const drill of described) {
-        keep('drill', drill.ids, drill.description);
+        keep('drill', drill.ids, drill.entity);
     }
     // the letters are the generator's rule on the combinators it tagged: a drill row found by its words, or by its wake windows
     // alone, is of a clock from before the letters (or has no combinator), so it takes none and leaves the others as they are
@@ -96,6 +109,7 @@ export function installFactsOf(
         wiring,
         drills: ordered(drills),
         lines,
+        ...(Object.keys(outputItemsByGroup).length > 0 ? { outputItemsByGroup } : {}),
         letters: Object.fromEntries(given),
     };
 }
