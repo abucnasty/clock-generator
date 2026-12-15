@@ -1957,6 +1957,12 @@ describe("the format key at the site's doors", () => {
         expect(await ask({ kind: 'saved-config', config: { format: 3, ...build } })).toMatchObject({ refused: 'newer' });
     });
 
+    it('fills in normal quality when saved item references omit it', async () => {
+        const saved = { ...build, format: 2, setpoint: { ...build.setpoint, item: { name: 'iron-gear-wheel' } } };
+        const opened = await ask({ kind: 'saved-config', config: saved });
+        expect(opened).toMatchObject({ problem: null, form: { setpoint: { item: { name: 'iron-gear-wheel', quality: 'normal' } } } });
+    });
+
     it('opens what the save, the file export and the share link write: their round trips', async () => {
         const form = { ...createDefaultConfig(), setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 } };
         const reloaded = readSavedBuild(serializeConfig(form));
