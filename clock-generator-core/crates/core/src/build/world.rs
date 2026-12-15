@@ -281,8 +281,9 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
     for a in inserters {
         names.extend(a.items.iter().map(String::as_str));
     }
+    // an empty lane (`""`) holds no item, so it is not an item of the world and is never looked up in the game data
     for (_, b) in belts {
-        names.extend(b.lanes.iter().map(|l| l.item.as_str()));
+        names.extend(b.lanes.iter().map(|l| l.item.as_str()).filter(|n| !n.is_empty()));
     }
     names.extend(build.drills.iter().map(|d| d.item.as_str()));
     if !names.iter().all(|n| n.is_ascii()) {
@@ -416,11 +417,14 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             if let Some((_, end, _)) = producer_lanes[bi] {
                 p.front_end_position = Some(end);
             }
-            // BeltInventoryState.fromBelt: the lane stack times 4 a lane, added up by item in the order first written
-            let it = item(&lane.item);
-            match inventory.records.iter_mut().find(|(i, _)| *i == it) {
-                Some(r) => r.1 += lane.stack * 4.0,
-                None => inventory.records.push((it, lane.stack * 4.0)),
+            // BeltInventoryState.fromBelt: the lane stack times 4 a lane, added up by item in the order first written; an
+            // empty lane adds nothing
+            let it = (!lane.item.is_empty()).then(|| item(&lane.item));
+            if let Some(it) = it {
+                match inventory.records.iter_mut().find(|(i, _)| *i == it) {
+                    Some(r) => r.1 += lane.stack * 4.0,
+                    None => inventory.records.push((it, lane.stack * 4.0)),
+                }
             }
             let shared = traffics.len();
             if let Some(end) = p.front_end_position {
@@ -960,4 +964,72 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
         output_belt_lines: vec![],
     };
     Ok((world, labels))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::world_of;
+    use crate::build::build_of;
+    use crate::config::{config_of_value, FactorioGameData, RadiusTable};
+    use serde_json::{json, Value};
+
+    const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json");
+
+    fn game_data() -> FactorioGameData {
+        serde_json::from_str(&std::fs::read_to_string(DATA).expect("the game data")).expect("the game data's JSON")
+    }
+
+    /// One turbo belt with iron plates on lane 1 and nothing on lane 2, picked from into chest 3
+    fn empty_lane_build(sink: Value, filters: &[&str]) -> Value {
+        json!({
+            "setpoint": {"item": "iron-plate", "items_per_second": 1, "copies": 1},
+            "machines": [],
+            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [
+                {"ingredient": "iron-plate", "stack_size": 4, "lane_end": {"kind": "dead_end"}},
+                {"ingredient": "", "stack_size": 4, "lane_end": {"kind": "dead_end"}}
+            ]}],
+            "chests": [sink],
+            "inserters": [{"id": 7, "source": {"type": "belt", "id": 1, "near_lane": 1, "pickup_length": 1, "pickup_layout": "side-straight"},
+                "sink": {"type": "chest", "id": 3}, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16, "filters": filters}],
+        })
+    }
+
+    fn world_error(value: Value) -> Option<String> {
+        let data = game_data();
+        let config = config_of_value(value).expect("the build parses");
+        let build = build_of(&config, &data).expect("the build prepares");
+        world_of(&build, &data, &RadiusTable::builtin(), false).err()
+    }
+
+    #[test]
+    fn a_rocket_silo_beside_an_empty_lane_builds_its_world() {
+        let silo = json!({"id": 3, "type": "rocket-silo", "recipe_quality": "normal"});
+        assert_eq!(world_error(empty_lane_build(silo, &["iron-plate"])), None);
+    }
+
+    /// An inserter with no filters into a wagon whose slots refuse the belt's items puts in what its belt carries: the
+    /// iron plates, never the empty lane
+    #[test]
+    fn an_unfiltered_pickup_into_a_wagon_that_refuses_the_belts_items_builds_its_world() {
+        let slot_filters: Vec<Value> = (1..=40).map(|slot| json!({"slot": slot, "item": "copper-plate"})).collect();
+        let wagon = json!({"id": 3, "type": "cargo-wagon", "quality": "normal", "slot_filters": slot_filters});
+        assert_eq!(world_error(empty_lane_build(wagon, &[])), None);
+    }
+
+    /// An inserter with no filters from a belt with two empty lanes carries nothing, so it is admitted into a wagon
+    #[test]
+    fn an_unfiltered_pickup_from_an_empty_belt_carries_nothing() {
+        let mut value = empty_lane_build(json!({"id": 3, "type": "cargo-wagon", "quality": "normal"}), &[]);
+        value["belts"][0]["lanes"][0]["ingredient"] = json!("");
+        let data = game_data();
+        let build = build_of(&config_of_value(value.clone()).expect("the build parses"), &data).expect("the build prepares");
+        assert!(build.inserters[0].items.is_empty(), "{:?}", build.inserters[0].items);
+        assert_eq!(world_error(value), None);
+    }
+
+    #[test]
+    fn a_cargo_wagon_beside_an_empty_lane_builds_its_world() {
+        let wagon = json!({"id": 3, "type": "cargo-wagon", "quality": "normal"});
+        assert_eq!(world_error(empty_lane_build(wagon, &["copper-plate"])), None);
+    }
 }

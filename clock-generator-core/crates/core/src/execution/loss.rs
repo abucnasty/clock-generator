@@ -280,7 +280,7 @@ pub(crate) fn switch_of(world: &World, labels: &Labels, b: &PlanBuild, loss: &Lo
     // an output loss of the item the output belt takes away shuts its end; no belt with a lane of the item refuses it
     let index = world.items.iter().position(|i| i == item);
     let output_belt = !supply && index.is_some() && world.belts.output_belt.as_ref().is_some_and(|o| o.ends.item == index);
-    let on_output_belt = |k: usize| output_belt && world.belts.belts[k].lanes.iter().any(|&l| Some(world.belts.lanes[l].item) == index);
+    let on_output_belt = |k: usize| output_belt && world.belts.belts[k].lanes.iter().any(|&l| index.is_some() && world.belts.lanes[l].item == index);
     let mut gates: Vec<Gate> =
         (0..world.belts.belts.len()).filter(|&k| !entry_belt(k) && !on_output_belt(k)).map(|k| if supply { Gate::BeltWithheld(k) } else { Gate::BeltRefused(k) }).collect();
     for (c, container) in world.containers.iter().enumerate() {

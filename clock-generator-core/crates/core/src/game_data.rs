@@ -41,12 +41,28 @@ impl FactorioGameData {
         self.entry("item", item_key::split(key).ok()?.0)
     }
     pub(crate) fn stack_size(&self, item: &str) -> Res<f64> {
-        self.item(item).and_then(|i| i["stack_size"].as_f64()).ok_or(format!("item {item} not in the game data"))
+        match self.item(item).and_then(|i| i["stack_size"].as_f64()) {
+            Some(stack) => Ok(stack),
+            None => Err(self.missing_item(item, "is not in the game data")?),
+        }
     }
     pub(crate) fn rank(&self, item: &str) -> Res<usize> {
         let (name, _) = item_key::split(item)?;
         let order = self.tables["item_order"].as_array().ok_or("no item_order")?;
-        order.iter().position(|n| n == name).ok_or(format!("item {item} has no place in the item order"))
+        match order.iter().position(|n| n == name) {
+            Some(rank) => Ok(rank),
+            None => Err(self.missing_item(item, "has no place in the item order")?),
+        }
+    }
+    /// `Item "<English name>" (<quality> quality) <what>`: the data's English name of the item, else its prototype name;
+    /// an invalid item key is refused as one
+    fn missing_item(&self, item: &str, what: &str) -> Res<String> {
+        let (name, quality) = item_key::split(item)?;
+        if name.is_empty() {
+            return Ok(format!("An item with no name {what}"));
+        }
+        let english = self.tables["names"]["item"].get(name).and_then(Value::as_str).unwrap_or(name);
+        Ok(format!("Item \"{english}\" ({quality} quality) {what}"))
     }
     pub(crate) fn weight(&self, item: &str) -> Option<f64> {
         self.entry("item_weight", item_key::split(item).ok()?.0)?.as_f64()
@@ -192,4 +208,30 @@ pub(crate) fn recipe_items(data: &FactorioGameData, recipe: &str, quality: Optio
 /// What a drill mines (its resource's `minable.result`); none for a resource the data does not hold
 pub(crate) fn mined_item(data: &FactorioGameData, resource: &str) -> Option<String> {
     data.entry("resource", resource).and_then(|r| r["minable"]["result"].as_str()).map(str::to_string)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FactorioGameData;
+
+    const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json");
+
+    fn game_data() -> FactorioGameData {
+        serde_json::from_str(&std::fs::read_to_string(DATA).expect("the game data")).expect("the game data's JSON")
+    }
+
+    #[test]
+    fn a_missing_item_is_named_with_its_quality() {
+        let data = game_data();
+        assert_eq!(data.stack_size("my-mod-item"), Err(r#"Item "my-mod-item" (normal quality) is not in the game data"#.to_owned()));
+        assert_eq!(data.stack_size("my-mod-item/uncommon"), Err(r#"Item "my-mod-item" (uncommon quality) is not in the game data"#.to_owned()));
+        // a fluid has an English name but no item prototype
+        assert_eq!(data.stack_size("water"), Err(r#"Item "Water" (normal quality) is not in the game data"#.to_owned()));
+        assert_eq!(data.stack_size(""), Err("An item with no name is not in the game data".to_owned()));
+        assert_eq!(data.rank("my-mod-item"), Err(r#"Item "my-mod-item" (normal quality) has no place in the item order"#.to_owned()));
+        assert_eq!(data.rank("my-mod-item/rare"), Err(r#"Item "my-mod-item" (rare quality) has no place in the item order"#.to_owned()));
+        // a key that is no item and quality is refused as such, not named as an item
+        assert_eq!(data.stack_size("iron-plate/bad"), Err("invalid item key: iron-plate/bad".to_owned()));
+        assert_eq!(data.rank("iron-plate/bad"), Err("invalid item key: iron-plate/bad".to_owned()));
+    }
 }

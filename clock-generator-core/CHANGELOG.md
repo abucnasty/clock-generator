@@ -50,6 +50,8 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- build: an empty belt lane holds no item (`Lane.item` is `None`), so it is never looked up in the game data
+- game data: a missing item's error names the item's English name and its quality
 - recording: accept exact and mismatched window cycles and list entities and simultaneous events by copy
 - planning: give single-swing fractional machine-to-machine inputs a two-tick enable window
 - build: name blacklisted steel chest feeds that deliver no items
