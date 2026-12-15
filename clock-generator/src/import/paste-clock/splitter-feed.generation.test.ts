@@ -8,11 +8,12 @@ import { generateClockForConfig, validateConfig } from "../../crafting/generate-
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
 import { clockInsights } from "../../crafting/insights";
 import type { FactorioData } from "../../data/factorio-data-types";
+import { itemRef } from "../../data/item-ref";
 import { importBlueprint, type ImportInputs } from "../index";
 
 const data: FactorioData = JSON.parse(readFileSync(resolve(__dirname, "../../../resources/data-filtered.json"), "utf8"));
 const research: ImportInputs["research"] = JSON.parse(readFileSync(resolve(__dirname, "../fixtures/parts/all-research.json"), "utf8"));
-const setpoint = { item: "iron-gear-wheel", items_per_second: 1, copies: 1 };
+const setpoint = { item: itemRef("iron-gear-wheel"), items_per_second: 1, copies: 1 };
 const uncheckedSplitter = /The simulator does not move items through the splitter: it fills the belts after it from outside/;
 const at = (name: string, x: number, y: number, direction = 0, extra = {}) => ({ name, position: { x, y }, direction, ...extra });
 const belt = (x: number, y: number, direction: number) => at("turbo-transport-belt", x, y, direction);
@@ -39,7 +40,7 @@ function configOf({ disconnected = false, splitterSettings = {} }: {
         ...[0.5, -0.5, -1.5, -2.5, -3.5].map(y => belt(3.5, y, 0)),
         ...[1.5, 2.5, 3.5, 4.5, 5.5].map(y => belt(3.5, y, 8)),
         ...[-2.5, 4.5].flatMap(y => [
-            arm(4.5, y, 12), at("assembling-machine-3", 6.5, y, 0, { recipe: setpoint.item }),
+            arm(4.5, y, 12), at("assembling-machine-3", 6.5, y, 0, { recipe: setpoint.item.name }),
             arm(8.5, y, 12), at("infinity-chest", 9.5, y, 0, { infinity_settings: { remove_unfiltered_items: true } }),
         ]),
     ].map((entity, index) => ({ ...entity, entity_number: index + 1 }));
@@ -80,7 +81,7 @@ it.each([
     for (const producer of producers) {
         expect(planned.entities).toContainEqual(expect.objectContaining({
             entity_number: producer.id,
-            item_transfers: [{ item_name: "iron-plate", numerator: 2, denominator: 1 }],
+            item_transfers: [{ item_name: itemRef("iron-plate"), numerator: 2, denominator: 1 }],
         }));
     }
 });

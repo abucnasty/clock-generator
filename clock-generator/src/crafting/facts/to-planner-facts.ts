@@ -124,7 +124,7 @@ function inserterEdges(config: InserterConfig, id: number, t: InserterTraits, tr
             : sink.drop !== undefined ? laneKey(sink.id, dropSpotLaneOf(sink.drop))
                 : timing.sink_lane ?? laneKey(sink.id, 1);
         const splitter_feeders = source.type === EntityType.BELT ? (source.splitter_feeds ?? []).flatMap(feed =>
-            feed.item === item && feed.belt !== source.id && beltsOfFillers.get(feed.inserter) === feed.belt
+            sameItem(feed.item, item) && feed.belt !== source.id && beltsOfFillers.get(feed.inserter) === feed.belt
                 && timing.source_lanes.includes(laneKey(source.id, feed.lane))
                 ? [EntityId.forInserter(feed.inserter).id] : []) : [];
         // a drop spot on another lane than the one the trait times the drop on

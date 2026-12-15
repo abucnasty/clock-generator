@@ -162,7 +162,9 @@ after the engine reads the file: a field with a default is required, but a confi
 | `inserters[].source{type=belt}.splitter_feeds[].inserter` | integer > 0 | yes |  |
 | `inserters[].source{type=belt}.splitter_feeds[].belt` | integer > 0 | yes |  |
 | `inserters[].source{type=belt}.splitter_feeds[].lane` | `1` or `2` | yes |  |
-| `inserters[].source{type=belt}.splitter_feeds[].item` | string, not empty | yes |  |
+| `inserters[].source{type=belt}.splitter_feeds[].item` | object | yes | The item that can reach this pickup through the splitter. |
+| `inserters[].source{type=belt}.splitter_feeds[].item.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
+| `inserters[].source{type=belt}.splitter_feeds[].item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | yes | The quality of the item; "normal" when left out. |
 | `inserters[].source{type=belt}.front_end_supply` | one of `kept_fed`, `moving`, `drained` | no | Supply at a straight front pickup: both lanes are full and standing at opening and stay fed (kept_fed), are under-fed and moving (moving), or drain (drained). |
 | `inserters[].source{type=belt}.pickup_supply` | any, see schema.ts | no | Not supported: the generator refuses a side-loaded pickup. |
 | `inserters[].source{type=belt}.pickup_merge` | any, see schema.ts | no | Not supported: the generator refuses a side-loaded pickup. |

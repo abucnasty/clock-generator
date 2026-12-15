@@ -474,7 +474,7 @@ const SplitterFeedSchema = z.object({
     inserter: z.number().int().positive(),
     belt: z.number().int().positive(),
     lane: z.union([z.literal(1), z.literal(2)]),
-    item: z.string().min(1),
+    item: ItemRefSchema.describe("The item that can reach this pickup through the splitter."),
 });
 export type SplitterFeed = z.infer<typeof SplitterFeedSchema>;
 
@@ -602,8 +602,10 @@ export const InserterConfigSchema = z.object({
 });
 
 /** Input may omit pickup length; schema parsing and entity construction both resolve it to 1. */
+type InserterBeltSource = z.output<typeof InserterBeltSourceConfigSchema>;
 export type InserterConfig = Omit<z.infer<typeof InserterConfigSchema>, "source"> & {
-    source: z.input<typeof InserterConfigSchema>["source"];
+    source: Exclude<z.output<typeof InserterConfigSchema>["source"], InserterBeltSource>
+        | (Omit<InserterBeltSource, "pickup_length"> & Partial<Pick<InserterBeltSource, "pickup_length">>);
 };
 
 // ============================================================================

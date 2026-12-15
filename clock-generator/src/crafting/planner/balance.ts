@@ -190,7 +190,7 @@ interface BalanceView {
     readonly into: ReadonlyMap<string, readonly GraphEdge[]>;
     /** Inserters with no edge, by the container they drop into */
     readonly idle_fillers: ReadonlyMap<string, number>;
-    readonly splitter_feeders: ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>;
+    readonly splitter_feeders: ReadonlyMap<string, ItemMap<readonly string[]>>;
 }
 
 const pushTo = <K, V>(map: Map<K, V[]>, key: K, value: V) => {
@@ -212,10 +212,10 @@ function viewOf(facts: PlannerFacts, graph: PlannerGraph, idle_fillers: Readonly
     for (const edge of graph.edges) {
         pushTo(edges_of, edge.entity, edge);
     }
-    const splitter_feeders = new Map<string, Map<string, readonly string[]>>();
+    const splitter_feeders = new Map<string, ItemMap<readonly string[]>>();
     for (const edge of facts.edges) {
         if (edge.via !== "inserter" || edge.splitter_feeders === undefined) continue;
-        const items = splitter_feeders.get(edge.entity) ?? new Map<string, readonly string[]>();
+        const items = splitter_feeders.get(edge.entity) ?? new ItemMap<readonly string[]>();
         items.set(edge.item, edge.splitter_feeders);
         splitter_feeders.set(edge.entity, items);
     }
@@ -431,7 +431,7 @@ function beltFillersOf(
     listing: Listing,
     asked: Asked,
     include: (filler: string) => boolean = () => true,
-    through_splitters?: ReadonlyMap<string, readonly string[]>,
+    through_splitters?: ItemMap<readonly string[]>,
 ): void {
     for (const edge of view.into.get(belt) ?? []) {
         if (edge.via !== "placement" || view.node.get(edge.entity)?.kind !== "drill") continue;
@@ -442,7 +442,7 @@ function beltFillersOf(
     }
     const direct = entitiesOf((view.into.get(belt) ?? []).filter(edge => edge.via === "inserter")).filter(include);
     const fillers = through_splitters === undefined ? direct : [...new Set([...direct, ...[...through_splitters.values()].flat()])];
-    const feeds = (filler: string, item: string) => carries(view, filler, item)
+    const feeds = (filler: string, item: ItemRef) => carries(view, filler, item)
         && (through_splitters === undefined || direct.includes(filler) || through_splitters.get(item)?.includes(filler) === true);
     for (const filler of fillers) {
         const items: BalancedItem[] = [];
