@@ -26,7 +26,8 @@ import { entityAtPicture, outlineToWhole, pictureKeyOf, toWholeRow } from '../ut
 import { LayoutView } from './LayoutView';
 import { NumberField } from './NumberField';
 import { MINED_NO_QUALITY } from '../utils/minedItems';
-import { ratePrecisionProblem, SetpointRateField } from './SetpointRateField';
+import { SetpointRateField } from './SetpointRateField';
+import { ratePrecisionProblem } from '../utils/ratePrecision';
 import { CopiesField } from './CopiesField';
 import { copiesProblem } from '../utils/copiesProblem';
 import { ResearchProfileSelect } from './ResearchProfileSelect';

@@ -1,7 +1,7 @@
 import { TextField, Typography } from '@mui/material';
 import { useState } from 'react';
-import { exactRateUnits, fraction, rateText, RATE_PRECISION_ERROR, type SetpointRate } from 'clock-generator/light';
-import { copiesProblem } from '../utils/copiesProblem';
+import { fraction, rateText, type SetpointRate } from 'clock-generator/light';
+import { ratePrecisionProblem } from '../utils/ratePrecision';
 import { ELEMENT_IDS } from '../utils/firstProblem';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { NUMBER_FIELD_INPUT_FORMAT } from '../utils/numberText';
@@ -53,12 +53,6 @@ function readRate(text: string): ReadRate {
     const value = Number(token);
     if (!Number.isFinite(value)) return { error: 'Enter a finite rate.' };
     return value > 0 ? { value } : { error: 'Rate must be more than 0.' };
-}
-
-/** The precision problem of an exact rate at a number of copies: a tick's share needs a denominator past the exact limit. Null for a decimal or a bad count, which Copies explains */
-export function ratePrecisionProblem(value: SetpointRate, copies: number): string | null {
-    if (typeof value === 'number' || copiesProblem(copies)) return null;
-    try { exactRateUnits(value, copies); return null; } catch { return RATE_PRECISION_ERROR; }
 }
 
 /** The draft stays in the field. The form holds its parsed value or its existing incomplete value, zero. */
