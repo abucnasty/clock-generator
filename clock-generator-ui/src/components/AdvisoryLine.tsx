@@ -7,6 +7,7 @@ import { ADVISORY_COPY, advisoryInserters, advisoryLine, advisoryMachines, drops
 import { groundInserterLine } from '../utils/blueprintPaste';
 import { FactorioIcon } from './FactorioIcon';
 import { WithQuality } from './QualityBadge';
+import { InserterIcon } from './InserterIcon';
 import { MachineIcon } from './MachineIcon';
 import { InserterChipIcon, NoteChips, NoteLine, NoteFacts as Facts } from './NoteLine';
 import { ScrollX } from './ScrollX';
@@ -187,9 +188,7 @@ function SideLoadDrawing({ tiles, inserters, kinds }: { tiles: number; inserters
                 <text x={shortX + T + 20} y={top + (beltY - top) / 2 + 4} fontSize={12} fill={c.muted}>{words.tiles(tiles)}</text>
                 {/* the inserters of the advisory, dropping onto the short belt's first tile */}
                 {kinds.map((kind, index) => <g key={`${kind.prototype}|${kind.quality}`} data-kind={kind.prototype} data-quality={kind.quality}>
-                    <image href={`/icons/${kind.prototype}.png`} x={kindX(index)} y={top} width={T} height={T} />
-                    <image href={`/images/inserter-preview/badge-${kind.quality}.png`} x={kindX(index) - 1} y={top + T - Math.round(T * 0.42) + 1}
-                        width={Math.round(T * 0.42)} height={Math.round(T * 0.42)} />
+                    <InserterIcon value={kind} size={T} svgPosition={{ x: kindX(index), y: top }} />
                 </g>)}
                 <line x1={shortX - 24} y1={top + T / 2} x2={shortX - 2} y2={top + T / 2} stroke={c.text} strokeWidth={1.5} markerEnd={`url(#${arrow})`} />
                 <text x={textX} y={top + T / 2 + 4} fontSize={13} fontWeight={700} fill={c.text} textAnchor="end">

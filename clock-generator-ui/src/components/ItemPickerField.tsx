@@ -1,12 +1,31 @@
 import { ArrowDropDown } from '@mui/icons-material';
-import { Box, FormControl, FormHelperText, InputAdornment, InputLabel, OutlinedInput, Tooltip } from '@mui/material';
+import { Box, FormControl, FormHelperText, IconButton, InputAdornment, InputLabel, OutlinedInput, Tooltip } from '@mui/material';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { useContext, useId, useState, type ReactNode } from 'react';
 import { SearchOnlyRecipesContext, useGameNames } from '../hooks/useGameNames';
-import { keyOfRef, type ItemRef } from '../utils/itemBridge';
+import { keyOfRef, refOfKey, type ItemRef } from '../utils/itemBridge';
 import { FactorioIcon } from './FactorioIcon';
 import { FilterItemPicker } from './FilterItemPicker';
 import { ItemIcon } from './ItemIcon';
+
+/** The first eight suggested items, each applied immediately at its offered quality. */
+export function ItemPickerSuggestions({ options, value, onChange, labelFor = label => label }: {
+    options: readonly string[];
+    value: string | null | undefined;
+    onChange: (key: string) => void;
+    labelFor?: (itemLabel: string) => string;
+}) {
+    const { itemLabel } = useGameNames();
+    return options.slice(0, 8).map(key => {
+        const item = refOfKey(key);
+        if (item === null) return null;
+        const selected = value === key;
+        return <IconButton key={key} size="small" aria-label={labelFor(itemLabel(key))} aria-pressed={selected}
+            onClick={() => onChange(key)} sx={selected ? { outline: '2px solid', outlineColor: 'secondary.main' } : undefined}>
+            <ItemIcon item={item} size={20} alt="" />
+        </IconButton>;
+    });
+}
 
 /** What the field and its picker say for what they pick */
 const CHOOSE = { item: 'Choose an item', fluid: 'Choose an item or fluid', recipe: 'Choose a recipe', machine: 'Choose a machine' } as const;

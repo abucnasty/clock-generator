@@ -1,8 +1,9 @@
-import { Box, FormControl, InputLabel, MenuItem, Select, Typography, type SxProps, type Theme } from '@mui/material';
-import type { ReactNode, Ref } from 'react';
+import { Box, FormControl, FormHelperText, InputLabel, MenuItem, Select, Typography, type FormControlProps, type SxProps, type Theme } from '@mui/material';
+import { useId, type ReactNode, type Ref } from 'react';
 
-interface SelectFieldProps<T extends string> {
-    label: string;
+interface SelectFieldProps<T extends string | number> extends Omit<FormControlProps, 'children' | 'onChange' | 'variant' | 'size' | 'disabled'> {
+    /** Omit this for a compact field with an accessible name only. */
+    label?: string;
     /** The choices, in order */
     options: readonly T[];
     /** How a choice shows, in the field and in the list */
@@ -18,15 +19,18 @@ interface SelectFieldProps<T extends string> {
     /** The field's name when its label alone does not say whose it is: "Belt type, Belt 2" */
     inputAriaLabel?: string;
     describedBy?: string;
+    helperText?: ReactNode;
+    helperTextSx?: SxProps<Theme>;
+    fieldDisabled?: boolean;
+    onOpen?: () => void;
+    onClose?: () => void;
     readOnly?: boolean;
     /** The label always above the field, as for a field with a picture in it */
     shrink?: boolean;
     startAdornment?: ReactNode;
-    fullWidth?: boolean;
     /** The first field of a row of the build, which the focus goes to when the row is added */
     first?: boolean;
     inputRef?: Ref<HTMLInputElement>;
-    sx?: SxProps<Theme>;
 }
 
 /** A choice in a dropdown's list with a line under it that says what it does */
@@ -37,19 +41,28 @@ export function OptionWithNote({ label, note }: { label: ReactNode; note: ReactN
     </Box>;
 }
 
-/** A labelled small dropdown of a few choices */
-export function SelectField<T extends string>({ label, options, render = String, renderOption = render, disabled, onChange, value, placeholder, inputAriaLabel = label,
-    describedBy, readOnly = false, shrink = placeholder !== undefined, startAdornment, fullWidth, first = false, inputRef, sx }: SelectFieldProps<T>) {
+/** A small dropdown of a few choices, with a visible label when supplied. */
+export function SelectField<T extends string | number>({ label, options, render = String, renderOption = render, disabled, onChange, value, placeholder,
+    inputAriaLabel, describedBy, helperText, helperTextSx, fieldDisabled, onOpen, onClose, readOnly = false,
+    shrink = placeholder !== undefined, startAdornment, first = false, inputRef, ...rootProps }: SelectFieldProps<T>) {
+    const id = useId();
+    const labelId = label ? `${id}-label` : undefined;
+    const helpId = helperText ? `${id}-help` : undefined;
     const action = value === undefined;
-    return <FormControl data-row-first={first ? '' : undefined} size="small" fullWidth={fullWidth} sx={sx}>
-        <InputLabel shrink={shrink || undefined}>{label}</InputLabel>
-        <Select<T | ''> value={value ?? ''} label={label} readOnly={readOnly} notched={shrink || undefined} inputRef={inputRef}
-            onChange={event => { if (event.target.value !== '') onChange(event.target.value as T); }}
-            inputProps={{ 'aria-label': inputAriaLabel, 'aria-describedby': describedBy }} startAdornment={startAdornment}
+    return <FormControl {...rootProps} data-row-first={first ? '' : undefined} size="small" disabled={fieldDisabled}>
+        {label && <InputLabel id={labelId} shrink={shrink || undefined}>{label}</InputLabel>}
+        <Select<T | ''> value={value ?? ''} label={label} labelId={labelId} readOnly={readOnly} notched={shrink || undefined} inputRef={inputRef}
+            onOpen={onOpen} onClose={onClose} onChange={event => {
+                const selected = options.find(option => String(option) === String(event.target.value));
+                if (selected !== undefined) onChange(selected);
+            }}
+            SelectDisplayProps={inputAriaLabel ? { 'aria-labelledby': undefined, 'aria-label': inputAriaLabel } : undefined}
+            inputProps={{ 'aria-describedby': [describedBy, helpId].filter(Boolean).join(' ') || undefined }} startAdornment={startAdornment}
             displayEmpty={action} renderValue={selected => selected === ''
-                ? <Typography variant="body2" color="text.secondary">{placeholder}</Typography>
+                ? action ? <Typography variant="body2" color="text.secondary">{placeholder}</Typography> : null
                 : render(selected)}>
             {options.map(option => <MenuItem key={option} value={option} disabled={disabled?.(option)}>{renderOption(option)}</MenuItem>)}
         </Select>
+        {helpId && <FormHelperText id={helpId} sx={helperTextSx}>{helperText}</FormHelperText>}
     </FormControl>;
 }

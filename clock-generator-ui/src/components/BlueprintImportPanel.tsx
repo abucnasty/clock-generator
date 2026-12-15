@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Box, Checkbox, Chip, FormControl, IconButton, FormControlLabel, FormLabel, Radio, RadioGroup, Typography } from '@mui/material';
+import { Alert, Box, Checkbox, Chip, FormControl, FormControlLabel, FormLabel, Radio, RadioGroup, Typography } from '@mui/material';
 import type { GroundInserter, ImportEntity, ImportInputs, ImportNote, ImportQuestion, ImportSpeed } from 'clock-generator/browser';
 import { rateText, type SetpointRate } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
@@ -17,8 +17,8 @@ import type { PastedBlueprint } from '../worker/types';
 import { FactorioIcon } from './FactorioIcon';
 import { FilterSlotSelector } from './FilterSlotSelector';
 import { WithQuality } from './QualityBadge';
-import { ItemPickerField } from './ItemPickerField';
-import { ItemIcon } from './ItemIcon';
+import { ItemPickerField, ItemPickerSuggestions } from './ItemPickerField';
+import { MachineIcon } from './MachineIcon';
 import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { PartPicker, ProductPicker } from './PartPicker';
 import { partTintsOf } from '../utils/partTints';
@@ -303,7 +303,8 @@ export function BlueprintMachineValues({ pasted, machines, kept, onOverride }: B
             // the row of the paste the machine comes from: its own, or the one the unit plan keeps
             const source = kept ? kept.get(machine.id) : machine.id;
             const number = source === undefined ? undefined : numberOf.get(`machines:${source}`);
-            return <MachineValuesRow key={machine.id} id={machine.id} prototype={machine.prototype} speed={machine.crafting_speed} productivity={machine.productivity}
+            return <MachineValuesRow key={machine.id} id={machine.id} prototype={machine.prototype} quality={machine.quality}
+                speed={machine.crafting_speed} productivity={machine.productivity}
                 row={source === undefined ? undefined : speedOf.get(`machines:${source}`)} check={number !== undefined && checked.has(number)}
                 label={entityLabel('machine', kept ? machine.id : wholeIdOf.get(machine.id) ?? machine.id)} number={number} onOverride={override} />;
         })}
@@ -313,6 +314,7 @@ export function BlueprintMachineValues({ pasted, machines, kept, onOverride }: B
 interface MachineValuesRowProps {
     id: number;
     prototype: string | undefined;
+    quality: PastedBlueprint['machines'][number]['quality'];
     speed: number;
     productivity: number;
     /** What the speed and productivity are made of, from the paste */
@@ -326,9 +328,9 @@ interface MachineValuesRowProps {
 }
 
 /** One machine's values and its fields; it gets only its own values, so that a change in another row or elsewhere in the dialog does not draw it */
-const MachineValuesRow = memo(function MachineValuesRow({ id, prototype, speed, productivity, row, label, check, number, onOverride }: MachineValuesRowProps) {
+const MachineValuesRow = memo(function MachineValuesRow({ id, prototype, quality, speed, productivity, row, label, check, number, onOverride }: MachineValuesRowProps) {
     return <Box data-machine-values={id} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
-        {prototype && <FactorioIcon name={prototype} size={20} />}
+        {prototype && <MachineIcon machine={{ prototype, quality }} size={20} />}
         <Typography variant="body2" sx={{ minWidth: 90 }}>{label}</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ flex: '1 1 320px' }}>
             {speedText(speed, row)}; {productivityText(productivity, row)}
@@ -447,10 +449,7 @@ function QuestionRow({ question, entity, answer, onAnswer, itemNames, marked, op
         {icon}
         <Typography variant="body2" sx={{ minWidth: 160 }}>{outside ?? text}</Typography>
         <Box sx={{ display: 'flex', gap: 0.25 }}>
-            {question.candidates.slice(0, 8).map(item => <IconButton key={item} size="small" aria-label={itemLabel(item)} aria-pressed={answer === item}
-                onClick={() => onAnswer(item)} sx={answer === item ? { outline: '2px solid', outlineColor: 'secondary.main' } : undefined}>
-                <ItemIcon item={refOfKey(item)!} size={20} alt="" />
-            </IconButton>)}
+            <ItemPickerSuggestions options={question.candidates} value={answer} onChange={onAnswer} />
         </Box>
         {question.suggested_fuel !== undefined && <Typography variant="caption" color="text.secondary">
             {SUGGESTED_FUEL} · {itemLabel(question.suggested_fuel)}

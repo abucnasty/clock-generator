@@ -1,9 +1,11 @@
-import { Box, MenuItem, TextField, Tooltip } from '@mui/material';
+import { Box, Tooltip } from '@mui/material';
 import { useId, useState } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
 import type { BeltFormData, InserterFormData } from '../hooks/useConfigForm';
 import { nearLaneItems, withNearLane } from '../utils/nearLane';
-import { FactorioIcon } from './FactorioIcon';
+import { refOfKey } from '../utils/itemBridge';
+import { ItemIcon } from './ItemIcon';
+import { SelectField } from './SelectField';
 
 const LABEL = 'Nearest lane of the belt';
 const HELP = 'An inserter takes from the lane nearest to it first when its machine takes both items. Not set, the order of the filters is used.';
@@ -29,11 +31,12 @@ interface NearLaneSelectProps {
 function LaneText({ lane, item }: { lane: number; item: string }) {
     const { itemLabel } = useGameNames();
     const text = `Lane ${lane}: ${itemLabel(item)}`;
+    const ref = refOfKey(item);
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
             {/* the text names the item: the icon's alt would say it twice ("Bioflux Lane 1: Bioflux") */}
             <Box component="span" aria-hidden sx={{ display: 'flex', flexShrink: 0 }}>
-                <FactorioIcon name={item} size={18} alt="" />
+                {ref && <ItemIcon item={ref} size={18} alt="" />}
             </Box>
             <Box component="span" title={text} sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{text}</Box>
         </Box>
@@ -50,40 +53,23 @@ export function NearLaneSelect({ source, belts, onChange, entityLabel, compact }
     const help = source.pickup_lane_lines ? MAPPED_BEND_HELP : fixedLane ? BEND_HELP : HELP;
 
     const field = (
-        <TextField
-            select
-            size="small"
+        <SelectField
             fullWidth={!compact}
             label={LABEL}
             helperText={compact ? undefined : help}
             value={source.near_lane ?? 0}
-            onChange={(e) => {
-                const lane = Number(e.target.value);
-                onChange(withNearLane(source, lane === 1 || lane === 2 ? lane : 0));
-            }}
+            options={[0, 1, 2] as const}
+            onChange={lane => onChange(withNearLane(source, lane))}
             // narrow in a row, so the row keeps to one line at 1440; a long lane name ends in an ellipsis
             sx={compact ? { width: 160 } : undefined}
-            slotProps={{
-                select: {
-                    // the help tooltip would cover the open list
-                    onOpen: () => { setMenuOpen(true); setTipOpen(false); },
-                    onClose: () => setMenuOpen(false),
-                    renderValue: (value) => (value === 1 || value === 2 ? <LaneText lane={value} item={lanes[value - 1]} /> : NOT_SET),
-                    SelectDisplayProps: {
-                        // the visible label first, then which inserter (WCAG 2.5.3)
-                        ...(entityLabel && { 'aria-label': `${LABEL}, ${entityLabel}`, 'aria-labelledby': undefined }),
-                        ...(compact && { 'aria-describedby': helpId }),
-                    },
-                },
-            }}
-        >
-            <MenuItem value={0} disabled={fixedLane}>{NOT_SET}</MenuItem>
-            {lanes.map((item, i) => (
-                <MenuItem key={i} value={i + 1} disabled={fixedLane && i + 1 !== source.near_lane}>
-                    <LaneText lane={i + 1} item={item} />
-                </MenuItem>
-            ))}
-        </TextField>
+            // the help tooltip would cover the open list
+            onOpen={() => { setMenuOpen(true); setTipOpen(false); }}
+            onClose={() => setMenuOpen(false)}
+            render={lane => lane === 0 ? NOT_SET : <LaneText lane={lane} item={lanes[lane - 1]} />}
+            disabled={lane => Boolean(fixedLane) && (lane === 0 || lane !== source.near_lane)}
+            inputAriaLabel={entityLabel ? `${LABEL}, ${entityLabel}` : undefined}
+            describedBy={compact ? helpId : undefined}
+        />
     );
 
     if (!compact) return field;

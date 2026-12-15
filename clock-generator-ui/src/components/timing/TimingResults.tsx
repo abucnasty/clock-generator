@@ -1,4 +1,4 @@
-import { Box, Button, ButtonBase, Chip, IconButton, MenuItem, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { Box, Button, ButtonBase, Chip, IconButton, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { Cancel, CheckCircle, Close, ExpandLess, ExpandMore, Pause, PlayArrow, RemoveCircleOutline, SkipNext, SkipPrevious } from '@mui/icons-material';
 import { useHeldOrder } from '../../hooks/useHeldOrder';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -28,6 +28,7 @@ import { FactorioIcon } from '../FactorioIcon';
 import { ClockRail } from './ClockRail';
 import { LayoutDock } from './LayoutDock';
 import { FlowReplay } from '../FlowReplay';
+import { SelectField } from '../SelectField';
 import type { EntityClickType } from '../ConfigFlowDiagram';
 import { DEFAULT_INSPECTION, type TimelineInspection } from '../../utils/timelineInspection';
 import { HOVER, MISS, OTHER, TimingChart, type Hover, type LaneChip } from './TimingChart';
@@ -38,6 +39,7 @@ import { groupRows, itemStylesOf, knownItemsOf, onAt, rangesText, rowsOf, spansT
 
 const n = (value: number) => formatNumberText(value, { maxDecimals: 2 });
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+const GROUP_LABELS: Record<GroupBy, string> = { route: 'Source → sink', item: 'Item', none: 'None' };
 
 /** The missed swings the engine names, by inserter number, each copy kept, with its own sentences */
 function missedOf(clock: ClockAlternativeView | undefined): Map<number, Missed> {
@@ -456,10 +458,8 @@ export function TimingResults(props: TimingResultsProps) {
                     <SkipNext sx={{ fontSize: 18 }} />
                 </IconButton>
             </Tooltip>
-            <TextField select size="small" value={speed} onChange={event => setSpeed(Number(event.target.value))} slotProps={{ htmlInput: { 'aria-label': 'Speed' } }}
-                sx={{ width: 62, '& .MuiSelect-select': { py: 0.3, pl: 0.85, pr: '22px !important', fontSize: 12, fontFamily: MONO } }}>
-                {[0.25, 0.5, 1, 2, 4].map(value => <MenuItem key={value} value={value}>{value}×</MenuItem>)}
-            </TextField>
+            <SelectField value={speed} options={[0.25, 0.5, 1, 2, 4]} onChange={setSpeed} inputAriaLabel="Speed" render={value => `${value}×`}
+                sx={{ width: 62, '& .MuiSelect-select': { py: 0.3, pl: 0.85, pr: '22px !important', fontSize: 12, fontFamily: MONO } }} />
             <TextField size="small" type="number" label="Tick" value={tick} onFocus={event => { setPlaying(false); event.target.select(); }}
                 onChange={event => { const value = Number(event.target.value); if (Number.isFinite(value)) { setPlaying(false); setTick(value); } }}
                 slotProps={{ htmlInput: { min: 0, max: end - 1, 'data-tick-input': '' } }}
@@ -468,10 +468,9 @@ export function TimingResults(props: TimingResultsProps) {
         </Box>
 
         <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.55, ml: 'auto', flexWrap: 'wrap' }}>
-            <TextField select size="small" label="Group by" value={groupBy} onChange={event => { setGroupBy(event.target.value as GroupBy); setOpen(new Set()); }}
-                sx={{ width: 124, '& .MuiSelect-select': { py: 0.3, pl: 0.85, fontSize: 11.5 }, '& label': { fontSize: 16, fontWeight: 600 } }}>
-                <MenuItem value="route">Source → sink</MenuItem><MenuItem value="item">Item</MenuItem><MenuItem value="none">None</MenuItem>
-            </TextField>
+            <SelectField label="Group by" value={groupBy} options={['route', 'item', 'none']} render={value => GROUP_LABELS[value]}
+                onChange={value => { setGroupBy(value); setOpen(new Set()); }}
+                sx={{ width: 124, '& .MuiSelect-select': { py: 0.3, pl: 0.85, fontSize: 11.5 }, '& label': { fontSize: 16, fontWeight: 600 } }} />
             {B && tags ? <Chip size="small" data-compare-chip="" title={[tags.b + ': ' + strategyNameOf(B), outputSwingDetail(B)].filter(Boolean).join(' · ')}
                 sx={{ borderColor: OTHER, color: OTHER, bgcolor: 'color-mix(in srgb, var(--studio-other) 12%, transparent)', fontWeight: 600, height: 26, maxWidth: wide ? 178 : 100, '& .MuiChip-label': { px: 0.85, fontSize: 11.5 } }} variant="outlined"
                 label={wide ? `${tags.b}: ${strategyNameOf(B)}` : `vs ${tags.b}`}

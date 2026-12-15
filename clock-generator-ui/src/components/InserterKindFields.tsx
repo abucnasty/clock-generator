@@ -2,15 +2,12 @@ import { Box, Typography } from '@mui/material';
 import { useGameNames } from '../hooks/useGameNames';
 import type { InserterFormData } from '../utils/configForm/formData';
 import { INSERTER_KINDS, INSERTER_TIMING_ASSUMPTION, reachChangeBlocked, REACH_FIXED_NOTE } from '../utils/inserterMetadata';
-import { MACHINE_QUALITIES, qualityLabel } from '../utils/machinePrototype';
 import { FactorioIcon } from './FactorioIcon';
-import { QualityPip } from './QualityBadge';
+import { QualityField } from './QualityBadge';
 import { OptionWithNote, SelectField } from './SelectField';
 
-/** The choice that leaves the field out of the config, for the engine's Stack inserter and Legendary */
+/** The choice that leaves the type out of the config, for the engine's Stack inserter */
 const AUTOMATIC = 'automatic';
-type Quality = typeof MACHINE_QUALITIES[number];
-const QUALITY_CHOICES = [AUTOMATIC, ...MACHINE_QUALITIES] as const;
 const KNOWN_KINDS = new Set<string>(INSERTER_KINDS);
 const PROTOTYPE_PREFIX = 'prototype:';
 const prototypeChoice = (prototype: string) => `${PROTOTYPE_PREFIX}${prototype}`;
@@ -43,12 +40,8 @@ export function InserterKindFields({ value, label, compact, onChange }: {
                 render={kindName} disabled={blocked}
                 renderOption={choice => blocked(choice) ? <OptionWithNote label={kindName(choice)} note={REACH_FIXED_NOTE} /> : kindName(choice)}
                 onChange={choice => { if (choice !== current) onChange({ prototype: kindOf(choice) }); }} />
-            <SelectField<typeof QUALITY_CHOICES[number]> label="Quality" shrink inputAriaLabel={`Quality, ${label}`} options={QUALITY_CHOICES}
-                value={value.quality ?? AUTOMATIC} sx={fieldSx}
-                render={choice => choice === AUTOMATIC ? 'Automatic' : withPicture(<QualityPip quality={choice} size={16} />, qualityLabel(choice as Quality))}
-                onChange={choice => {
-                    if (choice !== (value.quality ?? AUTOMATIC)) onChange({ quality: choice === AUTOMATIC ? undefined : choice as Quality });
-                }} />
+            <QualityField automatic inputAriaLabel={`Quality, ${label}`} value={value.quality} sx={fieldSx}
+                onChange={quality => { if (quality !== value.quality) onChange({ quality }); }} />
         </Box>
         {(value.prototype === undefined || value.quality === undefined) &&
             <Typography variant="caption" color="text.secondary">{INSERTER_TIMING_ASSUMPTION}</Typography>}

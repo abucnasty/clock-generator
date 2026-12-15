@@ -1,7 +1,10 @@
 import { BELT_PICKUP_LAYOUTS, BELT_PICKUP_LAYOUT_LABELS } from 'clock-generator/light';
-import { MenuItem, TextField } from '@mui/material';
 import type { InserterFormData } from '../utils/configForm/formData';
-import { OUT_OF_SCOPE_PICKUP_SCOPE, OUT_OF_SCOPE_PICKUPS, pickupTypeOf, unsupportedPickupOf, withPickupType, type PickupType } from '../utils/pickupGeometry';
+import { OUT_OF_SCOPE_PICKUP_SCOPE, OUT_OF_SCOPE_PICKUPS, pickupTypeOf, unsupportedPickupOf, withPickupType } from '../utils/pickupGeometry';
+import { SelectField } from './SelectField';
+
+const FRONT_END_SUPPLY = { kept_fed: 'Full and kept fed', moving: 'Under-fed and moving', drained: 'Draining' };
+const SUPPLY_OPTIONS = ['kept_fed', 'moving', 'drained'] as const;
 
 export function PickupTypeSelect({ source, onChange, entityLabel, compact = false }: {
     source: InserterFormData['source'];
@@ -12,24 +15,21 @@ export function PickupTypeSelect({ source, onChange, entityLabel, compact = fals
     if (source.type !== 'belt') return null;
     // An out-of-scope pickup stays disabled as unverified, and says why no recapture makes it supported
     const outOfScope = unsupportedPickupOf(source);
-    return <><TextField select size="small" label="Picks up from" data-pickup-type=""
-        value={pickupTypeOf(source)} disabled={pickupTypeOf(source) === 'unverified'} fullWidth={!compact} sx={compact ? { width: 250, flexShrink: 0 } : undefined}
+    const pickup = pickupTypeOf(source);
+    const options = pickup === 'unverified' || pickup === 'underground' ? [pickup, ...BELT_PICKUP_LAYOUTS] : BELT_PICKUP_LAYOUTS;
+    return <><SelectField label="Picks up from" data-pickup-type=""
+        value={pickup} options={options} fieldDisabled={pickup === 'unverified'} fullWidth={!compact} sx={compact ? { width: 250, flexShrink: 0 } : undefined}
         helperText={outOfScope ? `This imported pickup is not supported. ${OUT_OF_SCOPE_PICKUPS[outOfScope].detail} ${OUT_OF_SCOPE_PICKUP_SCOPE}`
-            : pickupTypeOf(source) === 'unverified' ? 'This imported pickup is unverified. A supported capture is required; choosing a default cannot classify it.'
+            : pickup === 'unverified' ? 'This imported pickup is unverified. A supported capture is required; choosing a default cannot classify it.'
             : compact ? undefined
             : 'Straight belt is the default. Choose the belt shape and pickup approach. A pasted blueprint sets supported pickups for you.'}
-        slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Picks up from, ${entityLabel}`, 'aria-labelledby': undefined } } }}
-        onChange={event => onChange(withPickupType(source, event.target.value as PickupType))}>
-        {pickupTypeOf(source) === 'unverified' && <MenuItem value="unverified">{outOfScope ? `Not supported: ${OUT_OF_SCOPE_PICKUPS[outOfScope].label}` : 'Unverified capture'}</MenuItem>}
-        {pickupTypeOf(source) === 'underground' && <MenuItem value="underground" disabled>Choose underground layout</MenuItem>}
-        {BELT_PICKUP_LAYOUTS.map(layout => <MenuItem key={layout} value={layout}>{BELT_PICKUP_LAYOUT_LABELS[layout]}</MenuItem>)}
-    </TextField>
-    {pickupTypeOf(source) === 'front-straight-end' && <TextField select size="small" label="Front-end supply"
+        inputAriaLabel={`Picks up from, ${entityLabel}`} disabled={value => value === 'underground'}
+        render={value => value === 'underground' ? 'Choose underground layout' : value === 'unverified'
+            ? outOfScope ? `Not supported: ${OUT_OF_SCOPE_PICKUPS[outOfScope].label}` : 'Unverified capture'
+            : BELT_PICKUP_LAYOUT_LABELS[value]}
+        onChange={value => { if (value !== 'unverified' && value !== 'underground') onChange(withPickupType(source, value)); }} />
+    {pickup === 'front-straight-end' && <SelectField label="Front-end supply"
         value={source.front_end_supply ?? ''} fullWidth={!compact} sx={compact ? { width: 185, flexShrink: 0 } : undefined}
-        slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Front-end supply, ${entityLabel}`, 'aria-labelledby': undefined } } }}
-        onChange={event => onChange({ ...source, front_end_supply: event.target.value as typeof source.front_end_supply })}>
-        <MenuItem value="kept_fed">Full and kept fed</MenuItem>
-        <MenuItem value="moving">Under-fed and moving</MenuItem>
-        <MenuItem value="drained">Draining</MenuItem>
-    </TextField>}</>;
+        inputAriaLabel={`Front-end supply, ${entityLabel}`} options={SUPPLY_OPTIONS} render={value => value ? FRONT_END_SUPPLY[value] : ''}
+        onChange={value => { if (value) onChange({ ...source, front_end_supply: value }); }} />}</>;
 }

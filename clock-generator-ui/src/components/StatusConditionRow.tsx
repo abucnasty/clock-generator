@@ -1,10 +1,7 @@
 import { Delete } from '@mui/icons-material';
 import {
     Box,
-    FormControl,
     IconButton,
-    MenuItem,
-    Select,
     ToggleButton,
     ToggleButtonGroup,
 } from '@mui/material';
@@ -19,8 +16,9 @@ import type { Condition } from '../hooks/useConfigForm';
 import { BUTTON_NAMES, GROUP_NAMES, SELECT_NAMES } from '../utils/a11yLabels';
 import { STATUS_LABELS } from '../utils/ruleSentence';
 import { useFullscreen } from './FullscreenContext';
+import { SelectField } from './SelectField';
 
-const MACHINE_STATUSES = Object.entries(STATUS_LABELS).map(([value, label]) => ({ value: value as MachineStatus, label }));
+const MACHINE_STATUSES = Object.keys(STATUS_LABELS) as MachineStatus[];
 
 type SourceSinkType = typeof TargetType[keyof typeof TargetType];
 
@@ -109,30 +107,12 @@ export function StatusConditionRow({
                 </ToggleButton>
             </ToggleButtonGroup>
 
-            <FormControl size="small" sx={{ minWidth: isNotSelectWidth }}>
-                <Select
-                    inputProps={{ 'aria-label': SELECT_NAMES.isOrIsNot }}
-                    value={isNegated ? 'is-not' : 'is'}
-                    onChange={(e) => handleNegationChange(e.target.value === 'is-not')}
-                >
-                    <MenuItem value="is">is</MenuItem>
-                    <MenuItem value="is-not">is not</MenuItem>
-                </Select>
-            </FormControl>
+            <SelectField inputAriaLabel={SELECT_NAMES.isOrIsNot} value={isNegated ? 'is-not' : 'is'} sx={{ minWidth: isNotSelectWidth }}
+                options={['is', 'is-not']} render={value => value === 'is' ? 'is' : 'is not'}
+                onChange={value => handleNegationChange(value === 'is-not')} />
 
-            <FormControl size="small" sx={{ minWidth: statusSelectWidth }}>
-                <Select
-                    inputProps={{ 'aria-label': SELECT_NAMES.machineStatus }}
-                    value={currentStatus}
-                    onChange={(e) => handleStatusChange(e.target.value as MachineStatus)}
-                >
-                    {MACHINE_STATUSES.map((s) => (
-                        <MenuItem key={s.value} value={s.value}>
-                            {s.label}
-                        </MenuItem>
-                    ))}
-                </Select>
-            </FormControl>
+            <SelectField inputAriaLabel={SELECT_NAMES.machineStatus} value={currentStatus} sx={{ minWidth: statusSelectWidth }}
+                options={MACHINE_STATUSES} render={status => STATUS_LABELS[status]} onChange={handleStatusChange} />
 
             <IconButton
                 onClick={onDelete}

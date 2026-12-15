@@ -1,7 +1,7 @@
 import { pickupLengthForLayout, type BeltPickupLayout } from 'clock-generator/light';
 import type { InserterFormData } from './configForm/formData';
 
-export type PickupType = BeltPickupLayout;
+type PickupType = BeltPickupLayout;
 type Source = InserterFormData['source'];
 type Capture = Source['pickup_capture'];
 

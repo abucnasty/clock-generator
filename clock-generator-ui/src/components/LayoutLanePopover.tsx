@@ -7,7 +7,7 @@ import { entityLabel } from '../utils/entityLabel';
 import type { LaneEditor, LaneEditorBelt, LaneEditorLane } from '../utils/layoutLanes';
 import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { ItemIcon } from './ItemIcon';
-import { ItemPickerField } from './ItemPickerField';
+import { ItemPickerField, ItemPickerSuggestions } from './ItemPickerField';
 import { NumberField } from './NumberField';
 
 interface LayoutLanePopoverProps {
@@ -35,12 +35,8 @@ function LaneEditorRow({ beltId, lane, marked, editor }: { beltId: number; lane:
                 </Box>
             ) : (
                 <Box sx={{ display: 'flex', gap: 0.25, alignItems: 'center', flexWrap: 'wrap' }}>
-                    {candidates.slice(0, 8).map(item => (
-                        <IconButton key={item} size="small" aria-label={`${itemLabel(item)} for lane ${lane.id}`} aria-pressed={lane.item === item}
-                            onClick={() => editor.onEdit(beltId, lane.id, item)} sx={lane.item === item ? { outline: '2px solid', outlineColor: 'secondary.main' } : undefined}>
-                            <ItemIcon item={refOfKey(item)!} size={20} alt="" />
-                        </IconButton>
-                    ))}
+                    <ItemPickerSuggestions options={candidates} value={lane.item} labelFor={name => `${name} for lane ${lane.id}`}
+                        onChange={item => editor.onEdit(beltId, lane.id, item)} />
                     <ItemPickerField label={ANOTHER_ITEM} inputAriaLabel={`${ANOTHER_ITEM} for lane ${lane.id}`} value={refOfKey(lane.item ?? '')} sx={{ width: 170 }}
                         clearable={false} options={[...new Set([...candidates, ...editor.itemNames])]}
                         onChange={value => { if (value !== null) editor.onEdit(beltId, lane.id, keyOfRef(value)); }} />

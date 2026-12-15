@@ -93,6 +93,15 @@ function draw(pasted: PastedBlueprint, props: { answers?: Record<string, string>
 const row = (container: HTMLElement, key: string) => container.querySelector<HTMLElement>(`[data-question="${key}"]`);
 const view = (container: HTMLElement) => container.querySelector('svg[aria-label="The layout of the build"]');
 
+it('shows the machine quality beside its values in the paste confirmation', () => {
+    const pasted = pastedOf();
+    pasted.machines[0].quality = 'rare';
+    show(<BlueprintMachineValues pasted={pasted} machines={pasted.machines} onOverride={() => {}} />);
+    const rows = screen.getByRole('group', { name: 'Machine values' });
+    expect(rows.querySelector('[data-machine-values="1"] img[src$="/badge-rare.png"]')).not.toBeNull();
+    expect(rows.querySelector('[data-machine-values="2"] img[src*="/badge-"]')).toBeNull();
+});
+
 it('asks what a drill mines among the solid resources at normal quality only', async () => {
     const onAnswer = vi.fn();
     const game = JSON.parse(factorioData) as FactorioData;

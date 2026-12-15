@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Controls, ReactFlow, ReactFlowProvider, useReactFlow, useStore, type Node, type NodeProps, type EdgeMarker, type Viewport } from '@xyflow/react';
-import { Box, Button, Checkbox, FormControlLabel, LinearProgress, MenuItem, TextField, Typography } from '@mui/material';
+import { Box, Button, Checkbox, FormControlLabel, LinearProgress, Typography } from '@mui/material';
 import { Pause, PlayArrow, SkipNext, SkipPrevious } from '@mui/icons-material';
 import { useTheme } from '@mui/material/styles';
 import type { Config, TimelineEvent, TimelineRecording } from 'clock-generator/browser';
@@ -29,6 +29,7 @@ import { FlowTileBackground } from './FlowTileBackground';
 import { FlowFitButton } from './FlowFitButton';
 import { nameInSentence } from '../utils/entityLabel';
 import { TickScrubberRuler } from './TickScrubberRuler';
+import { SelectField } from './SelectField';
 
 const NODE_HEIGHT = 168;
 const MIN_ZOOM = 0.025;
@@ -267,18 +268,16 @@ function ReplayContent({ config, recording, tick, inspection, cycleTicks, onTick
                     <Button color="inherit" size="small" onClick={() => seek(Math.max(firstTick, tick - 1))} disabled={tick <= firstTick}>−1 tick</Button>
                     <Button color="inherit" size="small" onClick={() => seek(Math.min(lastTick, tick + 1))} disabled={tick >= lastTick}>+1 tick</Button>
                 </>}
-                <TextField select label="Swing scope" size="small" value={transferScope} onChange={event => {
-                    setPlayingRecording(null);
-                    onChange(event.target.value === 'selection' ? { replayTransferScope: 'selection', replayFocus: true } : { replayTransferScope: 'all' });
-                }} sx={{ minWidth: 165 }}>
-                    <MenuItem value="selection" disabled={!selectedEntity}>{selectionLabel}</MenuItem>
-                    <MenuItem value="all">Whole build</MenuItem>
-                </TextField>
+                <SelectField label="Swing scope" value={transferScope} options={['selection', 'all']}
+                    render={value => value === 'selection' ? selectionLabel : 'Whole build'} disabled={value => value === 'selection' && !selectedEntity}
+                    onChange={value => {
+                        setPlayingRecording(null);
+                        onChange(value === 'selection' ? { replayTransferScope: 'selection', replayFocus: true } : { replayTransferScope: 'all' });
+                    }} sx={{ minWidth: 165 }} />
                 <Button color="inherit" size="small" startIcon={<SkipPrevious />} disabled={previous === null} onClick={() => previous !== null && seek(previous)}>Previous swing</Button>
                 <Button color="inherit" size="small" endIcon={<SkipNext />} disabled={next === null} onClick={() => next !== null && seek(next)}>Next swing</Button>
-                {!sharedTransport && <TextField select label="Playback speed" size="small" value={speed} onChange={event => onChange({ replaySpeed: Number(event.target.value) })} sx={{ minWidth: 130 }}>
-                    {[0.25, 0.5, 1, 2, 4, 8].map(value => <MenuItem key={value} value={value}>{value}×</MenuItem>)}
-                </TextField>}
+                {!sharedTransport && <SelectField label="Playback speed" value={speed} options={[0.25, 0.5, 1, 2, 4, 8]}
+                    render={value => `${value}×`} onChange={value => onChange({ replaySpeed: value })} sx={{ minWidth: 130 }} />}
                 {sharedTransport ? <Button color="inherit" size="small" onClick={() => setLegendOpen(true)}>Legend</Button>
                     : <Button color="inherit" size="small" onClick={() => { setPlayingRecording(null); onInspectActivity(); }}>Inspect activity</Button>}
                 {inspection.replayFocus && <Button color="inherit" size="small" onClick={showAllRoutes}>Show all routes</Button>}
