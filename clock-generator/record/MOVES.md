@@ -8,6 +8,9 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: group repeated clock insights (#1157)
+- config-ELECTROMAGNETIC_SCIENCE_480: results_sha256 only for euclidean_swings, takt_batches_observed_swings_3, takt_batches_observed_swings_4 and time_study_windows; the output-belt join insight changed
+
 ## feature: store items as { name, quality } in config format 2
 
 - All 105 jobs: config format 2 moves `config_sha256` and `results_sha256` with the item shape. All clocks, windows, rates and verdicts match the base.

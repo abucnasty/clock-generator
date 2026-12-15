@@ -125,7 +125,9 @@ describe("advisories when output lines are stated", () => {
             expect.objectContaining({
                 id: "output-line-fallback-runtime-position", scope: "clock", what: expect.stringContaining("Inserter 2."), inserters: [2],
             }),
-            expect.objectContaining({ title: "Output belts block swings", inserters: [4], explanation: expect.stringContaining("separate output lanes") }),
+            expect.objectContaining({ title: "Output belts block swings", inserters: [4],
+                what: "These inserters missed swings because a join on the output belt was full.",
+                explanation: "Give the affected inserters separate output lanes or belts." }),
         ]);
         expect(outputLinesInsights(config(fallbacks), { ...run, misses: null }, true)).toEqual(insights.slice(0, 1));
     });

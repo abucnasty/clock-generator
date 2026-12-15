@@ -29,9 +29,20 @@ it('shows one note when many waits on the output belts cost swings', async () =>
     await user.click(note.getByRole('button', { name: 'Review inserter 2' }));
     expect(review).toHaveBeenCalledExactlyOnceWith(2);
     await user.click(note.getByRole('button', { name: 'Details' }));
-    expect(within(screen.getByRole('dialog')).getByText(/separate output lanes or belts/)).toBeTruthy();
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText('These inserters missed swings because a join on the output belt was full.')).toBeTruthy();
+    expect(dialog.getByText('Give the affected inserters separate output lanes or belts.')).toBeTruthy();
+    expect(dialog.queryByText(/Update the build and generate again/)).toBeNull();
     rerender(<InsightsPanel insights={outputLinesInsights(config, { ...evidence, misses: [] }, true)} />);
     expect(screen.queryByRole('button', { name: 'Details' })).toBeNull();
+});
+
+it('marks output-line fallback notes as cautions because the result uses a less detailed belt simulation', () => {
+    show(<InsightsPanel insights={[{
+        id: 'output-line-fallback-belt-not-modelled', scope: 'clock', title: 'Output route uses belts other than turbo belts',
+        what: 'Inserter 2 drops onto the output line.', why: '', explanation: 'Check the output rate with your belts in Factorio.',
+    }]} />);
+    expect(within(screen.getByRole('group', { name: 'Output route uses belts other than turbo belts' })).getByTitle('Caution')).toBeTruthy();
 });
 
 it('merges inserter notes of any kind by reason, including in the build section', async () => {
