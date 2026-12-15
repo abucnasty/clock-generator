@@ -519,6 +519,39 @@ mod tests {
     use super::super::same;
 
     #[test]
+    fn qualified_inventory_items_keep_their_identity_in_both_wire_forms() {
+        use crate::stock::{MachineSeries, Stock};
+        let stock = Stock {
+            ticks: 2,
+            detail: "full",
+            machines: vec![MachineSeries {
+                machine: 0,
+                inputs: vec![(0, false, vec![4.0, 4.0])],
+                outputs: vec![],
+                fuel_items: None,
+                status: vec![],
+                products_finished: vec![],
+                crafts_started: vec![],
+                fluid_produced: None,
+                results_placed: None,
+                fuel: None,
+                crafting_progress: vec![],
+                bonus_progress: vec![],
+            }],
+            inserters: vec![],
+            machine_names: vec![("machine:1".into(), "iron-gear-wheel".into())],
+            inserter_ids: vec![],
+            items: vec!["iron-plate/uncommon".into()],
+        };
+        let item = json!({"name": "iron-plate", "quality": "uncommon"});
+        let runs = serde_json::to_value(super::Stock::<true>::from(&stock)).unwrap();
+        let periods = stock_as_periods(&stock);
+        assert_eq!(runs["machines"][0]["inputs"][0]["item"], item);
+        assert_eq!(periods["machines"][0]["inputs"][0]["item"], item);
+        assert!(same(&stock_runs_expanded(&runs).unwrap(), &stock_periods_expanded(&periods).unwrap()));
+    }
+
+    #[test]
     fn a_run_list_splits_zero_from_minus_zero_and_expands_back() {
         use crate::stock::{InserterSeries, MachineSeries, Stock};
         let s = Stock {

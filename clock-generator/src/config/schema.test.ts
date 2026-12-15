@@ -19,6 +19,45 @@ const gears = (output: unknown[], drops: (Record<string, number> | undefined)[] 
 });
 
 const lane = (ingredient: string) => ({ ingredient, stack_size: 4 });
+const itemBuild = (item: unknown, firstLane: object = { ingredient: null }) => ({
+    setpoint: { item, items_per_second: 1, copies: 1 },
+    machines: [],
+    inserters: [],
+    belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ stack_size: 4, ...firstLane }, { stack_size: 4, ingredient: null }] }],
+});
+
+describe('format 2 items', () => {
+    it('defaults missing quality to normal and writes it explicitly', () => {
+        const build = ConfigSchema.parse(itemBuild({ name: 'iron-plate' }, { ingredient: { name: 'iron-plate' } }));
+        const normalPlate = { name: 'iron-plate', quality: 'normal' };
+        expect(build.setpoint.item).toEqual(normalPlate);
+        expect(JSON.parse(JSON.stringify(build)).belts[0].lanes[0].ingredient).toEqual(normalPlate);
+    });
+
+    it.each(['iron-ore/uncommon', { name: 'iron-ore/uncommon' }])('refuses %j as an item', value => {
+        expect(ConfigSchema.safeParse(itemBuild(value)).success).toBe(false);
+        expect(ConfigSchema.safeParse(itemBuild({ name: 'iron-plate' }, { ingredient: value })).success).toBe(false);
+    });
+
+    it('uses null for an explicitly or implicitly empty lane', () => {
+        const item = { name: 'iron-plate' };
+        expect(ConfigSchema.parse(itemBuild(item)).belts[0].lanes[0].ingredient).toBeNull();
+        expect(ConfigSchema.parse(itemBuild(item, {})).belts[0].lanes[0].ingredient).toBeNull();
+        expect(ConfigSchema.safeParse(itemBuild(item, { ingredient: '' })).success).toBe(false);
+    });
+
+    it('accepts an item and refuses a non-normal fluid or a recipe-only name', () => {
+        expect(ConfigSchema.safeParse(itemBuild({ name: 'jelly', quality: 'normal' })).success).toBe(true);
+        expect(messagesOf(itemBuild({ name: 'molten-iron', quality: 'uncommon' })))
+            .toContain('Fluid "Molten iron" has no quality; use normal.');
+        const recipe = ConfigSchema.safeParse(itemBuild({ name: 'iron-ore-melting', quality: 'normal' }));
+        expect(recipe.error?.issues).toContainEqual(expect.objectContaining({
+            path: ['setpoint', 'item'],
+            params: expect.objectContaining({ reason: { code: 'not-an-item-or-fluid', name: 'iron-ore-melting' } }),
+        }));
+    });
+});
+
 const messagesOf = (input: unknown): string[] => {
     const parsed = ConfigSchema.safeParse(input);
     return parsed.success ? [] : parsed.error.issues.map(issue => issue.message);

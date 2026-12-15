@@ -23,6 +23,19 @@ const recipes: Record<string, RecipeInfo> = {
 };
 const recipeInfo = (name: string) => recipes[name] ?? null;
 
+it('admits an item when the source and sink report separately decoded references', () => {
+    const item = { name: 'iron-plate', quality: 'uncommon' };
+    const form = build();
+    const source = form.machines[0];
+    const sink = form.machines[1];
+    const arm = { ...form.inserters[0], sink: { type: 'machine' as const, id: sink.id } };
+    const lookup = (recipe: string) => ({
+        ingredients: recipe === sink.recipe ? [{ ...item }] : [],
+        results: recipe === source.recipe ? [{ ...item }] : [],
+    }) as unknown as RecipeInfo;
+    expect(inferInserterItems(arm, form.machines, [], [], lookup)).toEqual([item]);
+});
+
 /** Inserter 1 puts machine 1's lithium into container 1, and inserter 2 takes it to machine 2's lithium plates; belt 1 carries copper plates */
 function build(type: 'car' | 'tank' | 'cargo-wagon' | 'rocket-silo' = 'rocket-silo') {
     return configToFormData({

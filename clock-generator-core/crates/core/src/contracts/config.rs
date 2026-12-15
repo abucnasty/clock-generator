@@ -356,6 +356,54 @@ pub fn config_of_value(value: Value) -> Res<Config> {
     config_of_input(&serde_json::from_value(value).expect("a JSON value"))
 }
 
+#[cfg(test)]
+mod format_two_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn build(item: Value, first_lane: Value) -> Value {
+        json!({
+            "setpoint": {"item": item, "items_per_second": 1, "copies": 1},
+            "machines": [],
+            "inserters": [],
+            "belts": [{"id": 1, "type": "turbo-transport-belt",
+                "lanes": [first_lane, {"stack_size": 4, "ingredient": null}]}]
+        })
+    }
+
+    #[test]
+    fn rejects_encoded_item_names() {
+        let normal_plate = json!({"name": "iron-plate"});
+        for legacy in [json!("iron-ore/uncommon"), json!({"name": "iron-ore/uncommon"})] {
+            assert!(config_of_value(build(legacy.clone(), json!({"stack_size": 4}))).is_err());
+            assert!(config_of_value(build(
+                normal_plate.clone(),
+                json!({"stack_size": 4, "ingredient": legacy}),
+            )).is_err());
+        }
+    }
+
+    #[test]
+    fn defaults_quality_and_serializes_it() {
+        let config = config_of_value(build(
+            json!({"name": "iron-plate"}),
+            json!({"stack_size": 4, "ingredient": {"name": "iron-plate"}}),
+        )).unwrap();
+        let normal_plate = json!({"name": "iron-plate", "quality": "normal"});
+        assert_eq!(serde_json::to_value(config.belts[0].lanes[0].ingredient.clone()).unwrap(), normal_plate);
+    }
+
+    #[test]
+    fn uses_null_for_empty_lanes() {
+        let plate = json!({"name": "iron-plate", "quality": "normal"});
+        for lane in [json!({"stack_size": 4}), json!({"stack_size": 4, "ingredient": null})] {
+            let config = config_of_value(build(plate.clone(), lane)).unwrap();
+            assert_eq!(serde_json::to_value(config.belts[0].lanes[0].ingredient.clone()).unwrap(), Value::Null);
+        }
+        assert!(config_of_value(build(plate, json!({"stack_size": 4, "ingredient": ""}))).is_err());
+    }
+}
+
 fn check_conditions(value: &Value) -> Res<()> {
     // The schema accepts explicit condition rules. The core does not compile their expression trees.
     if let Some(inserters) = value.get("inserters").and_then(Value::as_array) {

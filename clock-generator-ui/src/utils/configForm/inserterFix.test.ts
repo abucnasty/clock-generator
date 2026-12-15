@@ -24,6 +24,13 @@ const form = () => build({
     inserters: [1, 2].map(id => inserter(id, { sink: { type: 'belt', id: 1 }, stack_size: 12 })),
 });
 
+it('does not add a second route for a separately decoded copy of the same item', () => {
+    const item = { name: 'copper-cable', quality: 'uncommon' };
+    const fix = { type: 'new_belt', item_name: item } as unknown as InserterFixOption;
+    const once = applyInserterFix(form(), missingInput, fix);
+    expect(applyInserterFix(once, missingInput, { ...fix, item_name: { ...item } } as unknown as InserterFixOption)).toBe(once);
+});
+
 describe('putting the missing item on the empty lane of a belt', () => {
     const fill = (belt_id: number) => ({ type: 'fill_empty_lane', belt_id, item_name: 'copper-cable' }) as unknown as InserterFixOption;
     const lanes = (one: string, two: string) => [{ ingredient: one, stack_size: 2 }, { ingredient: two, stack_size: 2 }];

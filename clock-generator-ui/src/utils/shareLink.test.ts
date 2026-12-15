@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConfigSchema, type Config } from 'clock-generator/browser';
+import { ConfigSchema, configFormatMessage, configFormatProblem, type Config } from 'clock-generator/browser';
 import { readConfigFile, readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
 import { parseFormConfig } from '../worker/formConfig';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
@@ -199,6 +199,42 @@ describe('sharedBuildSummary', () => {
 });
 
 describe('shared builds through the real file and worker boundary', () => {
+    it('refuses a format 1 build stored in a share link', async () => {
+        const config = { ...smallBuild(), format: 1 };
+        const data = await deflatedBase64Url(JSON.stringify({ name: 'Old build', config }));
+        const decoded = await decodeShareLink({ version: '1', data });
+        expect(decoded.kind).toBe('build');
+        if (decoded.kind !== 'build') return;
+        const problem = configFormatProblem(readConfigFile(JSON.stringify(decoded.config)));
+        expect(problem).toBe('old');
+        expect(problem && configFormatMessage(problem)).toContain('before 0.34.0');
+    });
+
+    it('opens a format 2 build with its selected quality', async () => {
+        const build = {
+            format: 2, setpoint: { item: { name: 'iron-gear-wheel', quality: 'uncommon' }, copies: 1, items_per_second: 1 },
+            belts: [], machines: [], inserters: [],
+        };
+        const data = await deflatedBase64Url(JSON.stringify({ name: 'Qualified gear', config: build }));
+        const decoded = await decodeShareLink({ version: '1', data });
+        expect(decoded.kind).toBe('build');
+        if (decoded.kind !== 'build') return;
+        const config = readConfigFile(JSON.stringify(decoded.config));
+        expect(configFormatProblem(config)).toBeNull();
+        expect(ConfigSchema.parse(config).setpoint.item).toEqual(build.setpoint.item);
+    });
+
+    it('restores a draft with an unset item and refuses it at generation validation', () => {
+        const config = {
+            setpoint: { item: null, copies: 1, items_per_second: 1 },
+            belts: [], machines: [], inserters: [],
+        };
+        const parsed = parseFormConfig(ConfigSchema, config);
+        expect(parsed.success).toBe(true);
+        expect(parsed.data?.setpoint.item).toBeNull();
+        expect(ConfigSchema.safeParse(config).success).toBe(false);
+    });
+
     it.each([0.0625, 0.0001, 1 / 3])('preserves Copies %s and inserter metadata', async copies => {
         const config = smallBuild();
         config.setpoint.copies = copies;

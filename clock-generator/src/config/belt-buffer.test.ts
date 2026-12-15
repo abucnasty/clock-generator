@@ -18,7 +18,7 @@ import { laneFactsOf } from "../entities/traits/lane-facts";
 import { laneRolesOf } from "../entities/traits/lane-role";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { OpenRange } from "../data-types/open-range";
-import { beltBufferChestIdsOf, beltBufferItemsOf, infinityBeltVerdict, isBeltBuffer } from "./belt-buffer";
+import { beltBufferChestIdsOf, beltBufferItemsOf, infinityBeltVerdict, type BeltBufferConfig, isBeltBuffer } from "./belt-buffer";
 import { entityNamesInSentence } from "../crafting/build-names";
 import { chestAsModelled, withBeltBuffers } from "./modelled-chest";
 import { configForSimulator } from "../crafting/plan/core-config";
@@ -338,4 +338,14 @@ describe("an infinity chest of a config that is not parsed, with no item_filter 
         const parsed = beltBuffered(gears());
         expect(configForSimulator(parsed).chests!.find(chest => chest.id === 2)).toBe(parsed.chests!.find(chest => chest.id === 2));
     });
+});
+
+it("uses the one item carried by both feeds and ignores a blank filter row", () => {
+    const item = { name: "iron-plate", quality: "uncommon" };
+    const config = {
+        belts: [1, 2].map(id => ({ id, lanes: [{ ingredient: { ...item } }, { ingredient: null }] })),
+        inserters: [1, 2].map(id => ({ source: { type: "belt", id }, sink: { type: "chest", id: 1 } })),
+    } as unknown as BeltBufferConfig;
+    const chest = { type: "infinity-chest", id: 1, item_filter: [{ item_name: null, request_count: 0 }] };
+    expect(infinityBeltVerdict(config, chest)).toEqual({ kind: "buffer", item });
 });

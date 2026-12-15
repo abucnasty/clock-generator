@@ -5,7 +5,7 @@ import { configToFormData, formDataToConfig } from '../utils/configForm/configMa
 import * as edits from '../utils/configForm/edits';
 import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
 import { backupKey } from '../utils/buildLibrary';
-import { backUpSavedConfig, readConfigFile, readSavedConfig, serializeConfig } from './usePersistedConfigForm';
+import { backUpSavedConfig, readConfigFile, readSavedConfig, savedFormatProblem, serializeConfig } from './usePersistedConfigForm';
 import { outputChestIssues } from '../utils/outputChestIssues';
 import { beltPickupSinkRefusal, BufferChestConfigSchema } from 'clock-generator/browser';
 
@@ -14,6 +14,18 @@ afterEach(() => {
 });
 
 describe('readSavedConfig', () => {
+    it('refuses a format 1 saved build at the browser storage gate', () => {
+        expect(savedFormatProblem(JSON.stringify({ ...createDefaultConfig(), format: 1 }))).toBe('old');
+    });
+
+    it('opens a format 2 saved build with the selected quality', () => {
+        const item = { name: 'iron-gear-wheel', quality: 'uncommon' };
+        const form = createDefaultConfig();
+        const saved = JSON.stringify({ ...form, format: 2, setpoint: { ...form.setpoint, item } });
+        expect(savedFormatProblem(saved)).toBeNull();
+        expect(readSavedConfig(saved)?.setpoint.item).toEqual(item);
+    });
+
     const row = { entity_number: 8, name: 'stack-inserter', quality: 'legendary', end: 'drop', chained: true, connected: { list: 'machines', id: 1 } } as const;
     const geometry = { position: { x: -25.5, y: -0.5 }, pickup: { x: -25.5, y: 0.5 }, drop: { x: -25.5, y: -1.7 } };
 

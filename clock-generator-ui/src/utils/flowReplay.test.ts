@@ -98,6 +98,15 @@ describe('route-aware transfers', () => {
 });
 
 describe('exact-tick quantities', () => {
+    it('groups separately decoded item references by item and quality', () => {
+        const item = { name: 'iron-plate', quality: 'uncommon' };
+        const events = [
+            { tick: 3, kind: 'drop', entity_id: 'inserter:1', item, amount: 4 },
+            { tick: 3, kind: 'drop', entity_id: 'inserter:1', item: { ...item }, amount: 2 },
+        ] as unknown as TimelineRecording['events'];
+        expect(flowTransferAmounts(events)).toEqual([{ item, amount: 6 }]);
+    });
+
     it('separates quantities from an unnumbered fixed recent trail and excludes future events', () => {
         const frame = flowReplayFrame(index, 5);
         expect(frame.events.map(event => [event.kind, event.amount])).toEqual([['drop', 6], ['produce', 2]]);

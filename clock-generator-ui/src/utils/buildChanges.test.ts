@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Config } from 'clock-generator/browser';
 import { formDataToConfig } from './configForm/configMapping';
 import * as edits from './configForm/edits';
 import { createDefaultConfig, type ConfigFormData } from './configForm/formData';
@@ -33,6 +34,20 @@ const changes = (edit: Edit, base = form(), recipeLabel?: (id: string) => string
 const text = (edit: Edit) => buildChangesText(formDataToConfig(form()), formDataToConfig(edit(form())));
 
 describe('buildChangesOf', () => {
+    it('compares cloned items by value and still reports a lane end change', () => {
+        const item = { name: 'iron-plate', quality: 'normal' };
+        const generated = {
+            setpoint: { item, items_per_second: 1, copies: 1 },
+            machines: [], inserters: [],
+            belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: item, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
+        } as unknown as Config;
+        const current = structuredClone(generated);
+        expect(buildChangesOf(generated, current)).toEqual([]);
+        current.belts[0].lanes[0].lane_end = { kind: 'dead_end' };
+        expect(buildChangesOf(generated, current, undefined, gameItems))
+            .toEqual(['Lane end of the iron plate lane (not stated → Dead end)']);
+    });
+
     const toAutomation: Edit = (config) => edits.updateSetpoint(config, 'item', 'automation-science-pack');
 
     // what it lists, the edit made to the build (`form()`, or the build given last), and the changes listed

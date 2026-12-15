@@ -824,7 +824,8 @@ describe("a drop spot on a belt", () => {
 });
 
 describe("loadConfigFromFile and the format key", () => {
-    const build = { setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [] };
+    const item = { name: "iron-gear-wheel", quality: "normal" };
+    const build = { setpoint: { item, items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [] };
     const withFile = async (text: string, run: (file: string) => Promise<void>) => {
         const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "config-format-"));
         const file = path.join(dir, "build.json");
@@ -836,9 +837,9 @@ describe("loadConfigFromFile and the format key", () => {
         }
     };
 
-    it("loads a file of this format, and the parsed configuration has no key", () => withFile(JSON.stringify({ format: 1, ...build }), async file => {
+    it("loads a file of this format, and the parsed configuration has no key", () => withFile(JSON.stringify({ format: 2, ...build }), async file => {
         const config = await loadConfigFromFile(file);
-        expect(config.setpoint.item).toBe("iron-gear-wheel");
+        expect(config.setpoint.item).toEqual(item);
         expect("format" in config).toBe(false);
     }));
 
@@ -849,7 +850,13 @@ describe("loadConfigFromFile and the format key", () => {
         expect((refused as ConfigFormatError).message).toBe(`${file}: ${configFormatMessage("old")}`);
     }));
 
-    it("refuses a file of a newer format", () => withFile(JSON.stringify({ format: 2, ...build }), async file => {
+    it("refuses a format 1 file before its contents are read", () => withFile(JSON.stringify({ format: 1, ...build }), async file => {
+        await expect(loadConfigFromFile(file)).rejects.toMatchObject({
+            name: "ConfigFormatError", problem: "old", message: expect.stringContaining("before 0.34.0"),
+        });
+    }));
+
+    it("refuses a file of a newer format", () => withFile(JSON.stringify({ format: 3, ...build }), async file => {
         await expect(loadConfigFromFile(file)).rejects.toMatchObject({ name: "ConfigFormatError", problem: "newer" });
     }));
 
@@ -858,6 +865,6 @@ describe("loadConfigFromFile and the format key", () => {
     }));
 
     it("leaves parseConfig without the test: a configuration built in code needs no key", async () => {
-        expect((await parseConfig(JSON.stringify(build))).setpoint.item).toBe("iron-gear-wheel");
+        expect((await parseConfig(JSON.stringify(build))).setpoint.item).toEqual(item);
     });
 });

@@ -38,6 +38,13 @@ const gears = (id: number, rate: number, exact?: { numerator: number; denominato
 type Machines = Parameters<typeof machinesMaxOf>[1];
 
 describe('machinesMaxOf', () => {
+    it('uses the output capacity when the target is an independently decoded equal item', () => {
+        const item = { name: 'iron-gear-wheel', quality: 'uncommon' };
+        const target = { ...item } as unknown as Parameters<typeof machinesMaxOf>[0];
+        const makers = [{ id: 1, facts: { output_item: item, output_rate_per_second: 5 } }] as unknown as Machines;
+        expect(machinesMaxOf(target, makers)).toEqual({ machineIds: [1], perCopy: 5 });
+    });
+
     it('computes a per-copy ceiling from the contributing machines', () => {
         const cases: { why: string; target?: string; machines: Machines; max: MachinesMax | null }[] = [
             { why: 'sums the machines whose output item is the target, as the engine picks them',
