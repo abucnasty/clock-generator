@@ -312,7 +312,7 @@ matches, repeats with a quiet stretch and jumps.
 `memo_hits`: one row for each `maker` and `purpose`, with `hits`: runs the generation used again. Such a run makes no tick.
 
 ```json
-{"job":"config-ACCUMULATOR_320","event":"ticks","rows":[{"maker":null,"purpose":"repeat_check","stage":"warm_up","loop":"warmup_step","runs":21,"ticks":72206},{"maker":"derived","purpose":"planning","stage":"prepare","loop":"prepare_step","runs":1,"ticks":350},{"maker":"derived","purpose":"planning","stage":"warm_up","loop":"warmup_step","runs":1,"ticks":9720},{"maker":"derived","purpose":"planning","stage":"judged","loop":"simulate_step","runs":1,"ticks":972},{"maker":"primary-planning","purpose":"trial_one_copy","stage":"judged","loop":"loss_trials","runs":2,"ticks":39098}],"memo_hits":[]}
+{"job":"config-ACCUMULATOR_320","event":"ticks","rows":[{"maker":"derived","purpose":"long_run","stage":"judged","loop":"simulate_step","runs":4,"ticks":22357,"left_out":32076},{"maker":"derived","purpose":"trial_one_copy","stage":"judged","loop":"loss_trials","runs":2,"ticks":153454,"left_out":0},{"maker":"even-hands","purpose":"trial_one_copy","stage":"judged","loop":"loss_trials","runs":2,"ticks":108731,"left_out":0}],"cut_reasons":{"not_keyed":0,"no_repeat":128,"inexact_repeat":0,"refused_quiet":0,"jumped":0},"memo_hits":[]}
 ```
 
 The example is shortened: five rows.
@@ -345,14 +345,14 @@ The example is shortened: four rows.
 
 `clocks` lists the final clocks in listing order, with their ID, whether each holds and the seconds
 from the start of generation to the end of the run that made it. A holding clock has a holding
-assessment and a verdict other than unstable. Discarded swing passes contribute no clock timing.
+assessment and a stable or no-recovery verdict. Discarded swing passes contribute no clock timing.
 
 `makers`: the seconds each maker took (the key is `maker`). `primary-planning`: the planning of the primary clock and its checks, which is made before every maker. It is no clock's `maker`. The key of the primary clock holds its own run, as before. `region-layer`: the clocks of one repeated group of machines, the generation of that group alone included; the makers of that generation have no key of their own. The other fields are the seconds of the checks: with the copies (`shared_lane_check_seconds`, `copies_trial_seconds`) and the loss trials on one copy (`loss_trials_one_copy_seconds`). The seconds of a check a maker asked for are also in the maker's seconds.
 `timetable_seconds`: the reading of the timetable and the ledger of each run of one copy, after the run. The record of a run is made while it runs. Its seconds are in the seconds of the check that runs it. `repeat_check_seconds`: the repeat checks, 0 without the switch.
-A check that makers share is counted where it was first made. The figures are wall-clock seconds, and they change from run to run.
+A check that makers share is counted where it was first made. The figures are wall-clock seconds. The example shows three clock rows.
 
 ```json
-{"job":"config-ACCUMULATOR_320","event":"seconds","makers":{"primary-planning":0.691,"planned-belt-slack":0.639,"fractional":0.666,"even-hands":0.809,"swings-2":0.179,"swings-3":0.036,"swings-4":0.098,"derived":3.779,"shifted-swings":1.082,"per-branch":6.25},"shared_lane_check_seconds":0,"copies_trial_seconds":0,"loss_trials_one_copy_seconds":0.83,"timetable_seconds":0.202,"repeat_check_seconds":0.711}
+{"job":"config-ACCUMULATOR_320","event":"seconds","clocks":[{"id":"round_robin_polling","holds":true,"seconds":0.696},{"id":"round_robin_polling_per_hand","holds":true,"seconds":0.842},{"id":"time_division_windows","holds":true,"seconds":2.047}],"makers":{"primary-planning":0.658,"planned-belt-slack":0.472,"fractional":0.521,"even-hands":0.364,"swings-2":0.094,"swings-3":0.035,"swings-4":0.065,"lcm-18":0.012,"lcm-27":0.018,"derived":0.678,"shifted-swings":0.27,"per-branch":4.568,"tighten-selected":11.318},"shared_lane_check_seconds":0.001,"copies_trial_seconds":0,"loss_trials_one_copy_seconds":0.296,"timetable_seconds":0.833,"repeat_check_seconds":1.077}
 ```
 
 The example is of a run with the repeat check.
