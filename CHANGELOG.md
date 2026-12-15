@@ -45,9 +45,6 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: the paste dialog's setpoint rate takes 2, 2.5 or 16/7 and keeps the fraction
 - ui: the paste dialog's copies take partial builds such as 0.5 and 2.25
 - ui: the paste dialog keeps Import off, saying why, for a bad setpoint rate or copies
-- ui: a fluid setpoint's rate reads Fluid per Second even when no machine makes it
-- ui: switching Counts to Items destroyed empties a fluid setpoint
-- ui: screen readers hear the item and quality of icon-only item fields
 
 ### Fixed
 - ui: swing counts show their span and explain enable-window spacing
@@ -71,10 +68,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ### Removed
 - ui: config files, saved builds and share links with one-lane belts no longer load
 - ui: the setpoint no longer picks a recipe or its output; pick the item instead
-- ui: a setpoint naming no item or fluid opens as its recipe's output, or empty
+- ui: a saved recipe setpoint opens as its output item; an unknown one opens empty
 - ui: item fields no longer take typed names; search in the picker instead
 - ui: drills no longer offer crude oil, lithium brine, fluorine vents or sulfuric acid geysers
-- ui: item pickers no longer offer vents and geysers, which are not items
 
 ## [0.33.0] - 2026-12-09
 
