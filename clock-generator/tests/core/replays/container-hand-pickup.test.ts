@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem, type ItemRef } from '../../../src/data/item-ref';
 import path from "node:path";
 import { expect, test } from "vitest";
 import { GameFixturePaths } from "../../game/helpers/fixture-paths";
@@ -25,13 +26,13 @@ test.each(fixture.initial)("Mechanics: the core's pickup from supplied inventori
     const config = {
         setpoint: { item: { name: "engine-unit", quality: "normal" }, items_per_second: 1, copies: 1 }, belts: [],
         machines: [{ id: 2, recipe: "engine-unit", crafting_speed: 1.25, productivity: 0 }],
-        chests: [{ type: "car", id: 1, contents: stocks.map(s => ({ slot: s.slot, item: s.name, count: s.count })),
+        chests: [{ type: "car", id: 1, contents: stocks.map(s => ({ slot: s.slot, item: fixtureItem(s.name), count: s.count })),
             slot_filters: Array.from({ length: 32 }, (_, k) => ({ slot: 49 + k, blocked: true })) }],
         inserters: [{ id: 3, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 2 }, stack_size: 16, filters: [{ name: "iron-gear-wheel", quality: "normal" }] }],
     };
     const accepted = cell.state === "accepting";
     const steps: PartStep[] = [...Object.values(cell.destination_input), ...Object.values(cell.destination_output)]
-        .map(s => ({ set: { machine: MACHINE, item: s.name, quantity: s.count } }));
+        .map(s => ({ set: { machine: MACHINE, item: fixtureItem(s.name), quantity: s.count } }));
     const first = steps.length;
     steps.push({ pickup: { inserter: INSERTER, tick: 0 } }, { container: { container: CAR, item: { name: "iron-gear-wheel", quality: "normal" } } }, { slots: { container: CAR } });
     if (accepted) {
@@ -40,7 +41,7 @@ test.each(fixture.initial)("Mechanics: the core's pickup from supplied inventori
             { pickup: { inserter: INSERTER, tick: 2 } }, { container: { container: CAR, item: { name: "iron-gear-wheel", quality: "normal" } } });
     }
     const { answers } = askCorePart(config, steps);
-    const [hand, source, slots] = answers.slice(first, first + 3) as [PartHand, number, [string | null, number][]];
+    const [hand, source, slots] = answers.slice(first, first + 3) as [PartHand, number, [ItemRef | null, number][]];
     expect(hand.quantity).toBe(accepted ? 16 : 0);
     expect(source).toBe(accepted ? 32 : 48);
     if (accepted && cell.many) expect(slots.slice(32).every(([, count]) => count === 0)).toBe(true);

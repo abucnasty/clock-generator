@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from '../../../src/data/item-ref';
 import path from "path";
 import {expect} from "vitest";
 import {Config} from "../../../src/config";
@@ -36,7 +37,7 @@ export async function sidePickupConfig(speed: FixtureBeltSpeed, geometry: Pickup
     if (input.source.type !== "belt") throw new Error("expected a belt input");
     input.source.pickup_length = geometry === "straight-belt" ? 1 : 0.5;
     input.source.pickup_layout = geometry === "straight-belt" ? "side-straight" : geometry === "underground-entrance" ? "side-entrance" : "side-exit";
-    const wanted = ingredient === "same-item" ? "accumulator" : ingredient;
+    const wanted = fixtureItem(ingredient === "same-item" ? "accumulator" : ingredient);
     input.filters = [wanted];
     if (ingredient === "same-item") config.belts.find(belt => belt.id === input.source.id)!.lanes.forEach(lane => {lane.ingredient = wanted;});
     return config;

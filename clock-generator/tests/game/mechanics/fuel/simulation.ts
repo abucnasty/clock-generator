@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from '../../../../src/data/item-ref';
 import type { FuelCase } from "./cases";
 import type { ScenarioInfo } from "./recording";
 import { askCorePart, type PartDrill, type PartMachine, type PartStep } from "../../../core/core-part";
@@ -31,11 +32,11 @@ const SUPPLY: Record<string, [string, number, number][]> = {
 export function fuelMachineConfig(info: ScenarioInfo, spec: FuelCase) {
     const recipe = RECIPE_OF[spec.entity];
     return {
-        setpoint: { item: recipe, items_per_second: 0.1, copies: 1 },
-        machines: [{ id: 1, recipe, crafting_speed: info.crafting_speed!, productivity: 0, prototype: spec.entity, fuel: spec.fuel }],
+        setpoint: { item: fixtureItem(recipe), items_per_second: 0.1, copies: 1 },
+        machines: [{ id: 1, recipe, crafting_speed: info.crafting_speed!, productivity: 0, prototype: spec.entity, fuel: fixtureItem(spec.fuel) }],
         belts: [],
-        chests: [{ type: "infinity-chest", id: 1, item_filter: [{ item_name: spec.fuel, request_count: 50 }] }],
-        inserters: [{ id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: spec.inserter ?? "inserter", filters: [spec.fuel] }],
+        chests: [{ type: "infinity-chest", id: 1, item_filter: [{ item_name: fixtureItem(spec.fuel), request_count: 50 }] }],
+        inserters: [{ id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: spec.inserter ?? "inserter", filters: [fixtureItem(spec.fuel)] }],
     };
 }
 
@@ -49,7 +50,7 @@ interface Seen { machine: PartMachine; held: Record<string, number> }
  */
 function tickWithProbe(config: unknown, ticks: number, items: string[], first: PartStep[],
     probe: (t: number, seen: Seen) => PartStep[]): Seen[] {
-    const reads = (): PartStep[] => [{ machine: { machine: MACHINE } }, ...items.map(item => ({ input: { machine: MACHINE, item } }))];
+    const reads = (): PartStep[] => [{ machine: { machine: MACHINE } }, ...items.map(item => ({ input: { machine: MACHINE, item: fixtureItem(item) } }))];
     const seenOf = (answers: unknown[]): Seen => ({
         machine: answers[0] as PartMachine,
         held: Object.fromEntries(items.map((item, k) => [item, answers[1 + k] as number])),
@@ -90,7 +91,7 @@ export function simulateMachine(info: ScenarioInfo, spec: FuelCase, ticks: numbe
     const output_item = RECIPE_OF[spec.entity];
     const supply = SUPPLY[spec.entity];
     const first: PartStep[] = [];
-    if ((spec.count ?? 0) > 0) first.push({ set: { machine: MACHINE, item: spec.fuel, quantity: spec.count! } });
+    if ((spec.count ?? 0) > 0) first.push({ set: { machine: MACHINE, item: fixtureItem(spec.fuel), quantity: spec.count! } });
     if (spec.remaining_mj !== undefined && spec.remaining_mj > 0) first.push({ energy: { machine: MACHINE, remaining: spec.remaining_mj } });
     let taken = 0;
     let in_gap = false;
@@ -98,8 +99,8 @@ export function simulateMachine(info: ScenarioInfo, spec: FuelCase, ticks: numbe
     const rows = tickWithProbe(fuelMachineConfig(info, spec), ticks, supply.map(([item]) => item), first, (t, seen) => {
         const writes: PartStep[] = [];
         const held = { ...seen.held, [output_item]: seen.machine.output };
-        const set = (item: string, quantity: number) => { writes.push({ set: { machine: MACHINE, item, quantity } }); held[item] = quantity; };
-        const add = (item: string, quantity: number) => { writes.push({ add: { machine: MACHINE, item, quantity } }); held[item] += quantity; };
+        const set = (item: string, quantity: number) => { writes.push({ set: { machine: MACHINE, item: fixtureItem(item), quantity } }); held[item] = quantity; };
+        const add = (item: string, quantity: number) => { writes.push({ add: { machine: MACHINE, item: fixtureItem(item), quantity } }); held[item] += quantity; };
         const gap = spec.gap !== undefined && t >= spec.gap && t < (spec.gap_end ?? Infinity);
         if (gap && !in_gap) {
             in_gap = true;
@@ -134,10 +135,10 @@ const CHEST_ORE = 48 * 50;
 
 /** simulation.ts simulateDrill's build: a burner mining drill on iron ore into a buffer chest */
 const DRILL_CONFIG = {
-    setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+    setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 },
     machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }], belts: [], inserters: [],
-    chests: [{ type: "buffer-chest", id: 1, storage_size: 48, item_filter: "iron-ore" }],
-    drills: { configs: [{ id: 1, type: "burner-mining-drill", mined_item_name: "iron-ore", speed_bonus: 0, productivity: 0, target: { type: "chest", id: 1 } }] },
+    chests: [{ type: "buffer-chest", id: 1, storage_size: 48, item_filter: fixtureItem("iron-ore") }],
+    drills: { configs: [{ id: 1, type: "burner-mining-drill", mined_item_name: fixtureItem("iron-ore"), speed_bonus: 0, productivity: 0, target: { type: "chest", id: 1 } }] },
 };
 
 /**

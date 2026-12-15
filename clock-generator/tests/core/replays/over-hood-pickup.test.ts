@@ -1,4 +1,5 @@
 import path from "path";
+import { itemRef, sameItem, type ItemRef } from "../../../src/data/item-ref";
 import { beforeAll, expect, test } from "vitest";
 import type { Config } from "../../../src/config";
 import { loadConfigFromFile } from "../../../src/config/loader";
@@ -32,15 +33,17 @@ for (const clip of fixture.clips) test(`the core's over-the-hood pickup matches 
     const config = withEveryLaneEnd(structuredClone(base), clip.backed ? "dead_end" : "infinite");
     const speed = BELT_SPEEDS.find(speed => speed.units / 32 === clip.belt_speed)!;
     configAtSpeed(config, speed);
-    config.setpoint.item = clip.recipe;
+    const clipItem = itemRef(clip.item);
+    const product = itemRef(clip.recipe);
+    config.setpoint.item = product;
     config.machines[0] = { ...config.machines[0], recipe: clip.recipe, crafting_speed: clip.crafting_speed, productivity: 0 };
-    config.belts.find(belt => belt.id === 1)!.lanes[0].ingredient = clip.recipe;
+    config.belts.find(belt => belt.id === 1)!.lanes[0].ingredient = product;
     const input = config.inserters.find(inserter => inserter.source.type === "belt")!;
     if (input.source.type !== "belt") throw Error("Expected belt");
     input.source.pickup_layout = "over-hood-exit";
     input.source.near_lane = clip.near_lane;
     input.source.pickup_capture = { status: "supported", model: "belt", model_version: 2, entity_type: "underground-belt" };
-    config.belts.find(belt => belt.id === input.source.id)!.lanes.forEach((lane, index) => { lane.ingredient = clip.lane_items[index]; });
+    config.belts.find(belt => belt.id === input.source.id)!.lanes.forEach((lane, index) => { const name = clip.lane_items[index]; lane.ingredient = name ? itemRef(name) : null; });
 
     // the seed: the frame at tick 64, an empty hand behind a closed gate
     expect(fixture.seed_tick).toBe(64);
@@ -61,7 +64,7 @@ for (const clip of fixture.clips) test(`the core's over-the-hood pickup matches 
         const tick = fixture.seed_tick + index;
         const [held, ...lanes] = clip.frames[index], previous = clip.frames[index - 1][0];
         if (held < previous || held === 0) {
-            steps.push({ hold: { inserter: INSERTER, item: clip.item, quantity: 0 } });
+            steps.push({ hold: { inserter: INSERTER, item: clipItem, quantity: 0 } });
             collecting = false;
         }
         if (held > previous && previous === 0) collecting = true;
@@ -71,7 +74,7 @@ for (const clip of fixture.clips) test(`the core's over-the-hood pickup matches 
     }
     const { build, answers } = askCorePart(config, steps);
     if (!clip.backed) expect(build.inserters.find(i => i.id === INSERTER)!.belt_pickup!.lengths, "the lanes the stream spans").toEqual([LANE_LENGTH, LANE_LENGTH]);
-    const differences: { tick: number; actual: number; predicted: number; actual_item?: string; predicted_item?: string | null; lane_mismatches?: number }[] = [];
+    const differences: { tick: number; actual: number; predicted: number; actual_item?: string; predicted_item?: ItemRef | null; lane_mismatches?: number }[] = [];
     for (const { tick, at, held, lanes } of compared) {
         const hand = answers[at] as PartHand;
         const lane_mismatches = lanes.filter((stock, lane) => {
@@ -79,7 +82,7 @@ for (const clip of fixture.clips) test(`the core's over-the-hood pickup matches 
             expect(core.kind).toBe(clip.backed ? "backpressure" : "moving");
             return JSON.stringify(core.stacks) !== JSON.stringify(stock);
         }).length;
-        const wrong_item = (hand.quantity > 0 ? hand.item : undefined) !== (held ? clip.item : undefined);
+        const wrong_item = !sameItem(hand.quantity > 0 ? hand.item : null, held ? clipItem : null);
         if (hand.quantity !== held || wrong_item || lane_mismatches) differences.push({ tick, actual: held, predicted: hand.quantity,
             ...(wrong_item && { actual_item: clip.item, predicted_item: hand.item }), ...(lane_mismatches > 0 && { lane_mismatches }) });
     }

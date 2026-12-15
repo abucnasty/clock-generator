@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from '../data/item-ref';
 import { describe, expect, it } from "vitest";
 import { validateInserterCoverage } from "./inserter-coverage-validator";
 import { type Config, ConfigSchema } from "./schema";
@@ -10,14 +11,14 @@ import { machineFuelOf, withBurnedFuels } from "./supplied-fuel";
 function furnaceBuild(stock: readonly string[], options: { fuel?: string; filters?: string[] } = {}): Config {
     return ConfigSchema.parse({
         setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 0.1, copies: 1 },
-        machines: [{ id: 1, recipe: "iron-plate", crafting_speed: 1, productivity: 0, prototype: "stone-furnace", ...(options.fuel && { fuel: options.fuel }) }],
+        machines: [{ id: 1, recipe: "iron-plate", crafting_speed: 1, productivity: 0, prototype: "stone-furnace", ...(options.fuel && { fuel: fixtureItem(options.fuel) }) }],
         belts: [],
         chests: [
-            { type: "infinity-chest", id: 1, item_filter: stock.map(item_name => ({ item_name, request_count: 50 })) },
+            { type: "infinity-chest", id: 1, item_filter: stock.map(name => ({ item_name: fixtureItem(name), request_count: 50 })) },
             { type: "infinity-chest", id: 2, item_filter: [], remove_unfiltered_items: true },
         ],
         inserters: [
-            { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", ...(options.filters && { filters: options.filters }) },
+            { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", ...(options.filters && { filters: options.filters.map(name => fixtureItem(name)) }) },
             { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, prototype: "fast-inserter" },
         ],
     });
@@ -98,11 +99,11 @@ describe("the fuel a burner machine burns", () => {
             ...base,
             belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: { name: "iron-ore", quality: "normal" }, stack_size: 1 }, { ingredient: null, stack_size: 1 }] }],
             chests: [...base.chests!, { id: 3, type: "car", contents: [{ slot: 2, item: { name: "coal", quality: "normal" }, count: 10 }],
-                slot_filters: filter === "slot" ? [{ slot: 1, item: "wood" }] : [] }],
+                slot_filters: filter === "slot" ? [{ slot: 1, item: fixtureItem('wood') }] : [] }],
             inserters: [
                 { ...base.inserters[0], source: { type: "belt", id: 1 } }, base.inserters[1],
                 { id: 3, source: { type: "chest", id: 3 }, sink: { type: "machine", id: 1 } },
-                { id: 4, source: { type: "chest", id: 1 }, sink: { type: "chest", id: 3 }, filters: filter === "inserter" ? ["wood"] : [] },
+                { id: 4, source: { type: "chest", id: 1 }, sink: { type: "chest", id: 3 }, filters: filter === "inserter" ? [fixtureItem('wood')] : [] },
             ],
         });
         expect(fuelOf(config)).toEqual({ name: "coal", quality: "normal" });
@@ -145,14 +146,14 @@ describe("the fuel a burner machine burns", () => {
                 { id: 2, recipe: "bioflux", crafting_speed: 1, productivity: 0, prototype: "biochamber" },
             ],
             chests: [
-                { id: 1, type: "infinity-chest", item_filter: [{ item_name: qualified ? "spoilage/uncommon" : "spoilage", request_count: 100 }] },
-                { id: 2, type: "infinity-chest", item_filter: ["yumako-mash", "jelly"].map(item_name => ({ item_name, request_count: 100 })) },
+                { id: 1, type: "infinity-chest", item_filter: [{ item_name: fixtureItem('spoilage', qualified ? 'uncommon' : 'normal'), request_count: 100 }] },
+                { id: 2, type: "infinity-chest", item_filter: ["yumako-mash", "jelly"].map(name => ({ item_name: fixtureItem(name), request_count: 100 })) },
                 { id: 3, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
             ],
             inserters: [
                 { source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 } },
                 { source: { type: "machine", id: 1 }, sink: { type: "machine", id: 2 } },
-                ...["yumako-mash", "jelly"].map(item => ({ source: { type: "chest", id: 2 }, sink: { type: "machine", id: 2 }, filters: [item] })),
+                ...["yumako-mash", "jelly"].map(item => ({ source: { type: "chest", id: 2 }, sink: { type: "machine", id: 2 }, filters: [fixtureItem(item)] })),
                 { source: { type: "machine", id: 2 }, sink: { type: "chest", id: 3 } },
             ],
         });

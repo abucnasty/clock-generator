@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem, sameItem } from '../../../../src/data/item-ref';
 import type { Config } from "../../../../src/config";
 import { recordedPickupFrames } from "../../helpers/pickup-trace";
 interface ObservedStack {at: number; count: number; item: string}
@@ -20,7 +21,7 @@ export function replayJammedPickups(config: Config, report: JammedPickupReport, 
     const input = copy.inserters.find(ins => ins.source.type === "belt")!;
     if (input.source.type !== "belt") throw new Error("Expected belt pickup");
     input.source.near_lane = preferredLane;
-    input.filters = [report.item];
+    input.filters = [fixtureItem(report.item)];
     const belt = copy.belts.find(it => it.id === input.source.id)!;
     const laneItems = samples[0].lanes.map((lane, i) => {
         const stock = Array.isArray(lane.stacks) ? lane.stacks : [];
@@ -31,7 +32,7 @@ export function replayJammedPickups(config: Config, report: JammedPickupReport, 
         if (!stock.length || stock.some(stack => stack.count !== 4 || stack.item !== stock[0].item)) {
             throw new Error("Replay assumes one item per lane in full four-item stacks");
         }
-        if (stock[0].item !== belt.lanes[i].ingredient) throw new Error("Seed item differs from configured lane");
+        if (!sameItem(fixtureItem(stock[0].item), belt.lanes[i].ingredient)) throw new Error("Seed item differs from configured lane");
         return stock[0].item;
     });
     const {starts, frames} = recordedPickupFrames(copy, samples, report.item, [], "all-ticks", report.stack_size);

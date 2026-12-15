@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from '../../../../src/data/item-ref';
 import { expect } from "vitest";
 import { askCorePart, type PartHand, type PartStep } from "../../../core/core-part";
 
@@ -12,10 +13,10 @@ const INSERTER = "inserter:1", CHEST = "chest:1";
 
 export function compareOutputStock(clip: OutputClip) {
     const config = {
-        setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 }, machines: [],
-        chests: [{ id: 1, type: "buffer-chest", storage_size: 1, item_filter: "iron-plate" }],
+        setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 }, machines: [],
+        chests: [{ id: 1, type: "buffer-chest", storage_size: 1, item_filter: fixtureItem("iron-plate") }],
         belts: [{ id: 1, type: clip.speed === "normal" ? "transport-belt" : `${clip.speed}-transport-belt`,
-            lanes: [{ ingredient: "iron-plate", stack_size: clip.stack_size }, { ingredient: "", stack_size: clip.stack_size }] }],
+            lanes: [{ ingredient: fixtureItem("iron-plate"), stack_size: clip.stack_size }, { ingredient: null, stack_size: clip.stack_size }] }],
         inserters: [{ id: 1, source: { id: 1, type: "chest" }, sink: { id: 1, type: "belt" }, stack_size: 16 }],
     };
     const control = (enabled: boolean): PartStep => ({ control: { inserter: INSERTER, enabled, looks_ahead: false, game_clock: false } });

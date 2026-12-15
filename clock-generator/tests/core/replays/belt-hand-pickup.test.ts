@@ -101,7 +101,7 @@ describe("physical belt lane fallback on the core", () => {
         source.near_lane = preferred;
         const input = take(config, Array.from({ length: ticks[ticks.length - 1] + 1 }, (_, tick) => tick + start));
         expect(input.takes.flatMap((taken, tick) => taken ? [tick] : [])).toEqual(ticks);
-        expect(held(input.hand)).toEqual({ item_name: item, quantity: 16 });
+        expect(held(input.hand)).toEqual({ item_name: { name: item, quality: "normal" }, quantity: 16 });
         // Recipe order stays fixed across both mirroring states; it disagrees with the unmirrored lane 1.
         delete source.near_lane;
         expect(held(take(config, [start]).hand)).toEqual({ item_name: { name: "supercapacitor", quality: "normal" }, quantity: 4 });
@@ -120,7 +120,7 @@ describe("physical belt lane fallback on the core", () => {
         // Factorio 2.1.21: mirrored selects lane 2; flipping with swapped ingredients selects lane 1.
         const input = take(config, [0, 1, 2, 3]);
         expect(input.takes).toEqual([4, 4, 4, 4]);
-        expect(held(input.hand)).toEqual({ item_name: item, quantity: 16 });
+        expect(held(input.hand)).toEqual({ item_name: { name: item, quality: "normal" }, quantity: 16 });
 
         // The same recipe order selects supercapacitors in all cases if lane preference is omitted.
         delete source.near_lane;

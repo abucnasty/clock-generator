@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ConfigPaths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { Config, ConfigSchema } from "../../config/schema";
+import { itemRef } from "../../data/item-ref";
 import { OpenRange } from "../../data-types";
 import { Entity } from "../../entities";
 import { clockBeltOf } from "../../crafting/plan/unclocked-run";
@@ -21,10 +22,10 @@ function configOf(parts: Parts): Config {
 }
 
 const machine = (id: number, recipe: string) => ({ id, recipe, crafting_speed: 1, productivity: 0 });
-const lane = (ingredient: string) => ({ ingredient, stack_size: 4 });
-const belt = (id: number, ...items: string[]) => ({ id, type: "turbo-transport-belt", lanes: items.map(lane) });
+const lane = (name: string) => ({ ingredient: name === "" ? null : itemRef(name), stack_size: 4 });
+const belt = (id: number, first: string, second: string) => ({ id, type: "turbo-transport-belt" as const, lanes: [lane(first), lane(second)] });
 const take = (id: number, belt_id: number, machine_id: number, filters?: string[]) =>
-    ({ id, source: { type: "belt" as const, id: belt_id }, sink: { type: "machine" as const, id: machine_id }, ...(filters && { filters }) });
+    ({ id, source: { type: "belt" as const, id: belt_id }, sink: { type: "machine" as const, id: machine_id }, ...(filters && { filters: filters.map(name => itemRef(name)) }) });
 const put = (id: number, machine_id: number, belt_id: number) =>
     ({ id, source: { type: "machine" as const, id: machine_id }, sink: { type: "belt" as const, id: belt_id } });
 
@@ -236,13 +237,12 @@ describe("the roles of the lanes of the samples", () => {
             const config = await loadConfigFromFile(file) as Config;
             const facts = laneFactsOfConfig(config);
             const lanes = config.belts.flatMap(it => {
-                const stated: readonly { ingredient: string }[] = it.lanes;
-                return stated.map((lane_config, index) => ({ item: lane_config.ingredient, facts: facts.lanesOf(it.id), index }));
+                return it.lanes.map((lane_config, index) => ({ item: lane_config.ingredient, facts: facts.lanesOf(it.id), index }));
             });
             const expected = listed[key] === undefined ? undefined : listed[key].split(" ").filter(role => role !== "");
             expect(expected, key).toBeDefined();
-            expect(lanes.map(it => it.item === "" ? "empty" : it.facts[it.index].role), key).toEqual(expected);
-            for (const it of lanes.filter(it => it.item === "")) {
+            expect(lanes.map(it => it.item === null ? "empty" : it.facts[it.index].role), key).toEqual(expected);
+            for (const it of lanes.filter(it => it.item === null)) {
                 expect(it.facts[it.index].role, `${key}: a lane with no item`).toBe(it.facts[1 - it.index]?.role ?? null);
             }
             for (const role of expected ?? []) counts.set(role, (counts.get(role) ?? 0) + 1);

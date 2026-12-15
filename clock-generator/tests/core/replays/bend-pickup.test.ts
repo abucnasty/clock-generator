@@ -1,4 +1,5 @@
 import path from "path";
+import { itemRef } from "../../../src/data/item-ref";
 import { expect, test } from "vitest";
 import { askCorePart, type PartBuild, type PartHand, type PartStep, type PartStock } from "../core-part";
 import { callCorePart } from "../core-backend";
@@ -22,7 +23,7 @@ function config(item: string) {
         machines: [{ id: 1, recipe: "supercapacitor", crafting_speed: 89.625, productivity: 175 }],
         inserters: [{ id: 1, prototype: "stack-inserter", quality: "legendary", stack_size: 16,
             source: { type: "belt", id: 1, pickup_layout: "bend-right-upstream", near_lane: 1 },
-            sink: { type: "machine", id: 1 }, filters: [item] }],
+            sink: { type: "machine", id: 1 }, filters: [itemRef(item)] }],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: [
             { ingredient: { name: "superconductor", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: { name: "holmium-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }] }],
     };
@@ -73,7 +74,7 @@ test.each(row69.trials)("replays the first grab in $case", clip => {
         setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 4, copies: 1 },
         machines: [],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: physical.map(line => ({
-            ingredient: clip.stock[line - 1].length ? "iron-plate" : "", stack_size: 4, lane_end: { kind: "infinite" },
+            ingredient: clip.stock[line - 1].length ? itemRef("iron-plate") : null, stack_size: 4, lane_end: { kind: "infinite" },
         })) }],
         inserters: [{ id: 1, prototype: "stack-inserter", quality: "legendary", stack_size: 16,
             source: { type: "belt", id: 1, pickup_layout: layout, pickup_lane_lines: physical, near_lane: 1 },
@@ -137,7 +138,7 @@ test.each(full.trials)("replays all grabs in $case", clip => {
         setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 4, copies: 1 },
         machines: [],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: physical.map(line => ({
-            ingredient: clip.stock[line - 1].length ? "iron-plate" : "", stack_size: 4, lane_end: { kind: dead_end ? "dead_end" : "infinite" },
+            ingredient: clip.stock[line - 1].length ? itemRef("iron-plate") : null, stack_size: 4, lane_end: { kind: dead_end ? "dead_end" : "infinite" },
         })) }],
         inserters: [{ id: 1, prototype: "stack-inserter", quality: "legendary", stack_size: 16,
             source: { type: "belt", id: 1, pickup_layout: `bend-${turn}-${approach}`, pickup_lane_lines: physical, near_lane: 1 },

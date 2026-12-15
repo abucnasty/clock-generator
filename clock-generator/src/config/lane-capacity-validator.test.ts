@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from '../data/item-ref';
 import { describe, it, expect } from 'vitest';
 import { assertLaneCapacity, describeOnePerCopyFeed, laneCapacityIssues, onePerCopyFeeds, laneLoads, laneRateIssues, lanesExactlyFull, lanesExactlyFullWarning, lanesSharedByCopies, laneSharedByCopiesWarning, sharedLaneSupplyIssues, warnLanesSharedByCopies } from './lane-capacity-validator';
 import { FeasibilityError, LaneCapacityError, LaneRateError, SharedLaneSupplyError } from './errors';
@@ -21,7 +22,7 @@ const BELTS = [
 const STACKS = [1, 2, 3, 4];
 
 const belt = (id: number, lanes: [string, string], type: Belt['type'] = 'turbo-transport-belt', stack_size = 4): Belt =>
-    ({ id, type, lanes: lanes.map(ingredient => ({ ingredient, stack_size })) as Belt['lanes'] });
+    ({ id, type, lanes: lanes.map(name => ({ ingredient: name ? fixtureItem(name) : null, stack_size })) as Belt['lanes'] });
 
 const inserter = (id: number, source: Inserter['source'], sink: Inserter['sink']): Inserter => ({ id, source, sink });
 
