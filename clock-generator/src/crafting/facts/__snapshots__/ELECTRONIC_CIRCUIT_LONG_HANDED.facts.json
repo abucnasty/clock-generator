@@ -1,7 +1,10 @@
 {
   "schema": 1,
   "target": {
-    "item": "electronic-circuit",
+    "item": {
+      "name": "electronic-circuit",
+      "quality": "normal"
+    },
     "counts": "made",
     "items_per_second": 2,
     "copies": 1,
@@ -20,7 +23,10 @@
         "belt": "belt:1",
         "lane": 1,
         "listed": true,
-        "item": "iron-plate",
+        "item": {
+          "name": "iron-plate",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -46,7 +52,10 @@
         "belt": "belt:1",
         "lane": 2,
         "listed": true,
-        "item": "copper-cable",
+        "item": {
+          "name": "copper-cable",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -72,7 +81,7 @@
         "belt": "belt:2",
         "lane": 1,
         "listed": true,
-        "item": "",
+        "item": null,
         "stack": 1,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -98,7 +107,10 @@
         "belt": "belt:2",
         "lane": 2,
         "listed": true,
-        "item": "electronic-circuit",
+        "item": {
+          "name": "electronic-circuit",
+          "quality": "normal"
+        },
         "stack": 1,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -133,13 +145,19 @@
         "ticks_per_bonus": 0,
         "inputs": [
           {
-            "item": "iron-plate",
+            "item": {
+              "name": "iron-plate",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 2.5,
             "per_tick": 0.041666666666666664
           },
           {
-            "item": "copper-cable",
+            "item": {
+              "name": "copper-cable",
+              "quality": "normal"
+            },
             "per_craft": 3,
             "per_second": 7.5,
             "per_tick": 0.125
@@ -154,7 +172,10 @@
       "yield": {
         "results": [
           {
-            "item": "electronic-circuit",
+            "item": {
+              "name": "electronic-circuit",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -179,12 +200,18 @@
         "overload_multiplier": 4,
         "limits": [
           {
-            "item": "iron-plate",
+            "item": {
+              "name": "iron-plate",
+              "quality": "normal"
+            },
             "limit": 4,
             "kind": "ingredient"
           },
           {
-            "item": "copper-cable",
+            "item": {
+              "name": "copper-cable",
+              "quality": "normal"
+            },
             "limit": 12,
             "kind": "ingredient"
           }
@@ -194,7 +221,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "electronic-circuit",
+            "item": {
+              "name": "electronic-circuit",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 4,
             "held_limit": 4,
@@ -225,11 +255,14 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/iron-plate",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "iron-plate",
+      "item": {
+        "name": "iron-plate",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:1",
       "from_lanes": [
@@ -243,7 +276,10 @@
         "nominal": 4,
         "research": 4,
         "items": [
-          "iron-plate"
+          {
+            "name": "iron-plate",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": false,
@@ -279,11 +315,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:2/copper-cable",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "copper-cable",
+      "item": {
+        "name": "copper-cable",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:2",
       "to": "machine:1",
       "from_lanes": [
@@ -297,7 +336,10 @@
         "nominal": 4,
         "research": 4,
         "items": [
-          "copper-cable"
+          {
+            "name": "copper-cable",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": false,
@@ -333,11 +375,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:3/electronic-circuit",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "electronic-circuit",
+      "item": {
+        "name": "electronic-circuit",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "to": "belt:2/lane:2",
       "from_lanes": [],
@@ -349,7 +394,10 @@
         "nominal": 4,
         "research": 4,
         "items": [
-          "electronic-circuit"
+          {
+            "name": "electronic-circuit",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": false,
@@ -402,8 +450,11 @@
       "group": "inserter:1",
       "edges": [
         {
-          "edge": "inserter:1/iron-plate",
-          "item": "iron-plate",
+          "edge": "inserter:1/1",
+          "item": {
+            "name": "iron-plate",
+            "quality": "normal"
+          },
           "hand": 4,
           "floor_cycle": null
         }
@@ -413,8 +464,11 @@
       "group": "inserter:2",
       "edges": [
         {
-          "edge": "inserter:2/copper-cable",
-          "item": "copper-cable",
+          "edge": "inserter:2/1",
+          "item": {
+            "name": "copper-cable",
+            "quality": "normal"
+          },
           "hand": 4,
           "floor_cycle": null
         }
@@ -424,8 +478,11 @@
       "group": "inserter:3",
       "edges": [
         {
-          "edge": "inserter:3/electronic-circuit",
-          "item": "electronic-circuit",
+          "edge": "inserter:3/1",
+          "item": {
+            "name": "electronic-circuit",
+            "quality": "normal"
+          },
           "hand": 4,
           "floor_cycle": 21
         }

@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "CHEMICAL_SCIENCE_240_SHARED_FOUNDRY",
   "target": {
-    "item": "chemical-science-pack",
+    "item": {
+      "name": "chemical-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 480,
@@ -14,63 +17,63 @@
       "key": "belt:1/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:1#advanced-circuit"
+        "belt:1/lane:1#1"
       ]
     },
     {
       "key": "belt:1/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:2#sulfur"
+        "belt:1/lane:2#7"
       ]
     },
     {
       "key": "belt:2/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:1#sulfur"
+        "belt:2/lane:1#7"
       ]
     },
     {
       "key": "belt:2/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:2#advanced-circuit"
+        "belt:2/lane:2#1"
       ]
     },
     {
       "key": "belt:3/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:3/lane:1#steel-plate"
+        "belt:3/lane:1#6"
       ]
     },
     {
       "key": "belt:3/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:3/lane:2#iron-gear-wheel"
+        "belt:3/lane:2#4"
       ]
     },
     {
       "key": "belt:4/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:4/lane:1#iron-gear-wheel"
+        "belt:4/lane:1#4"
       ]
     },
     {
       "key": "belt:4/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:4/lane:2#steel-plate"
+        "belt:4/lane:2#6"
       ]
     },
     {
       "key": "belt:5/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:5/lane:1#chemical-science-pack"
+        "belt:5/lane:1#2"
       ]
     },
     {
@@ -82,7 +85,7 @@
       "key": "belt:6/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:6/lane:1#chemical-science-pack"
+        "belt:6/lane:1#2"
       ]
     },
     {
@@ -143,16 +146,19 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/chemical-science-pack",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "chemical-science-pack",
+      "item": {
+        "name": "chemical-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
       ],
-      "to": "belt:5/lane:1#chemical-science-pack",
+      "to": "belt:5/lane:1#2",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -163,16 +169,19 @@
       "terminal": "output-lane"
     },
     {
-      "key": "inserter:2/chemical-science-pack",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "chemical-science-pack",
+      "item": {
+        "name": "chemical-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "from_ports": [
         "machine:2"
       ],
-      "to": "belt:5/lane:1#chemical-science-pack",
+      "to": "belt:5/lane:1#2",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -183,16 +192,19 @@
       "terminal": "output-lane"
     },
     {
-      "key": "inserter:3/chemical-science-pack",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "chemical-science-pack",
+      "item": {
+        "name": "chemical-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
       ],
-      "to": "belt:6/lane:1#chemical-science-pack",
+      "to": "belt:6/lane:1#2",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -203,16 +215,19 @@
       "terminal": "output-lane"
     },
     {
-      "key": "inserter:4/chemical-science-pack",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "chemical-science-pack",
+      "item": {
+        "name": "chemical-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "from_ports": [
         "machine:4"
       ],
-      "to": "belt:6/lane:1#chemical-science-pack",
+      "to": "belt:6/lane:1#2",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -223,14 +238,17 @@
       "terminal": "output-lane"
     },
     {
-      "key": "inserter:5/advanced-circuit",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "advanced-circuit",
-      "from": "belt:1/lane:1#advanced-circuit",
+      "item": {
+        "name": "advanced-circuit",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:1#1",
       "from_ports": [
-        "belt:1/lane:1#advanced-circuit"
+        "belt:1/lane:1#1"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -243,14 +261,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:5/sulfur",
+      "key": "inserter:5/2",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "sulfur",
-      "from": "belt:1/lane:2#sulfur",
+      "item": {
+        "name": "sulfur",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:2#7",
       "from_ports": [
-        "belt:1/lane:2#sulfur"
+        "belt:1/lane:2#7"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -263,14 +284,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:6/advanced-circuit",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "advanced-circuit",
-      "from": "belt:1/lane:1#advanced-circuit",
+      "item": {
+        "name": "advanced-circuit",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:1#1",
       "from_ports": [
-        "belt:1/lane:1#advanced-circuit"
+        "belt:1/lane:1#1"
       ],
       "to": "machine:2",
       "lands_in": "ingredients",
@@ -283,14 +307,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:6/sulfur",
+      "key": "inserter:6/2",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "sulfur",
-      "from": "belt:1/lane:2#sulfur",
+      "item": {
+        "name": "sulfur",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:2#7",
       "from_ports": [
-        "belt:1/lane:2#sulfur"
+        "belt:1/lane:2#7"
       ],
       "to": "machine:2",
       "lands_in": "ingredients",
@@ -303,14 +330,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:7/advanced-circuit",
+      "key": "inserter:7/1",
       "via": "inserter",
       "entity": "inserter:7",
       "group": "inserter:7",
-      "item": "advanced-circuit",
-      "from": "belt:2/lane:2#advanced-circuit",
+      "item": {
+        "name": "advanced-circuit",
+        "quality": "normal"
+      },
+      "from": "belt:2/lane:2#1",
       "from_ports": [
-        "belt:2/lane:2#advanced-circuit"
+        "belt:2/lane:2#1"
       ],
       "to": "machine:3",
       "lands_in": "ingredients",
@@ -323,14 +353,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:7/sulfur",
+      "key": "inserter:7/2",
       "via": "inserter",
       "entity": "inserter:7",
       "group": "inserter:7",
-      "item": "sulfur",
-      "from": "belt:2/lane:1#sulfur",
+      "item": {
+        "name": "sulfur",
+        "quality": "normal"
+      },
+      "from": "belt:2/lane:1#7",
       "from_ports": [
-        "belt:2/lane:1#sulfur"
+        "belt:2/lane:1#7"
       ],
       "to": "machine:3",
       "lands_in": "ingredients",
@@ -343,14 +376,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:8/advanced-circuit",
+      "key": "inserter:8/1",
       "via": "inserter",
       "entity": "inserter:8",
       "group": "inserter:8",
-      "item": "advanced-circuit",
-      "from": "belt:2/lane:2#advanced-circuit",
+      "item": {
+        "name": "advanced-circuit",
+        "quality": "normal"
+      },
+      "from": "belt:2/lane:2#1",
       "from_ports": [
-        "belt:2/lane:2#advanced-circuit"
+        "belt:2/lane:2#1"
       ],
       "to": "machine:4",
       "lands_in": "ingredients",
@@ -363,14 +399,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:8/sulfur",
+      "key": "inserter:8/2",
       "via": "inserter",
       "entity": "inserter:8",
       "group": "inserter:8",
-      "item": "sulfur",
-      "from": "belt:2/lane:1#sulfur",
+      "item": {
+        "name": "sulfur",
+        "quality": "normal"
+      },
+      "from": "belt:2/lane:1#7",
       "from_ports": [
-        "belt:2/lane:1#sulfur"
+        "belt:2/lane:1#7"
       ],
       "to": "machine:4",
       "lands_in": "ingredients",
@@ -383,11 +422,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:9/engine-unit",
+      "key": "inserter:9/1",
       "via": "inserter",
       "entity": "inserter:9",
       "group": "inserter:9",
-      "item": "engine-unit",
+      "item": {
+        "name": "engine-unit",
+        "quality": "normal"
+      },
       "from": "machine:5",
       "from_ports": [
         "machine:5"
@@ -403,11 +445,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:10/engine-unit",
+      "key": "inserter:10/1",
       "via": "inserter",
       "entity": "inserter:10",
       "group": "inserter:10",
-      "item": "engine-unit",
+      "item": {
+        "name": "engine-unit",
+        "quality": "normal"
+      },
       "from": "machine:6",
       "from_ports": [
         "machine:6"
@@ -423,11 +468,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:11/engine-unit",
+      "key": "inserter:11/1",
       "via": "inserter",
       "entity": "inserter:11",
       "group": "inserter:11",
-      "item": "engine-unit",
+      "item": {
+        "name": "engine-unit",
+        "quality": "normal"
+      },
       "from": "machine:7",
       "from_ports": [
         "machine:7"
@@ -443,11 +491,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:12/engine-unit",
+      "key": "inserter:12/1",
       "via": "inserter",
       "entity": "inserter:12",
       "group": "inserter:12",
-      "item": "engine-unit",
+      "item": {
+        "name": "engine-unit",
+        "quality": "normal"
+      },
       "from": "machine:8",
       "from_ports": [
         "machine:8"
@@ -463,14 +514,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:13/steel-plate",
+      "key": "inserter:13/1",
       "via": "inserter",
       "entity": "inserter:13",
       "group": "inserter:13",
-      "item": "steel-plate",
-      "from": "belt:3/lane:1#steel-plate",
+      "item": {
+        "name": "steel-plate",
+        "quality": "normal"
+      },
+      "from": "belt:3/lane:1#6",
       "from_ports": [
-        "belt:3/lane:1#steel-plate"
+        "belt:3/lane:1#6"
       ],
       "to": "machine:5",
       "lands_in": "ingredients",
@@ -483,14 +537,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:13/iron-gear-wheel",
+      "key": "inserter:13/2",
       "via": "inserter",
       "entity": "inserter:13",
       "group": "inserter:13",
-      "item": "iron-gear-wheel",
-      "from": "belt:3/lane:2#iron-gear-wheel",
+      "item": {
+        "name": "iron-gear-wheel",
+        "quality": "normal"
+      },
+      "from": "belt:3/lane:2#4",
       "from_ports": [
-        "belt:3/lane:2#iron-gear-wheel"
+        "belt:3/lane:2#4"
       ],
       "to": "machine:5",
       "lands_in": "ingredients",
@@ -503,14 +560,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:14/steel-plate",
+      "key": "inserter:14/1",
       "via": "inserter",
       "entity": "inserter:14",
       "group": "inserter:14",
-      "item": "steel-plate",
-      "from": "belt:3/lane:1#steel-plate",
+      "item": {
+        "name": "steel-plate",
+        "quality": "normal"
+      },
+      "from": "belt:3/lane:1#6",
       "from_ports": [
-        "belt:3/lane:1#steel-plate"
+        "belt:3/lane:1#6"
       ],
       "to": "machine:6",
       "lands_in": "ingredients",
@@ -523,14 +583,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:14/iron-gear-wheel",
+      "key": "inserter:14/2",
       "via": "inserter",
       "entity": "inserter:14",
       "group": "inserter:14",
-      "item": "iron-gear-wheel",
-      "from": "belt:3/lane:2#iron-gear-wheel",
+      "item": {
+        "name": "iron-gear-wheel",
+        "quality": "normal"
+      },
+      "from": "belt:3/lane:2#4",
       "from_ports": [
-        "belt:3/lane:2#iron-gear-wheel"
+        "belt:3/lane:2#4"
       ],
       "to": "machine:6",
       "lands_in": "ingredients",
@@ -543,14 +606,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:15/steel-plate",
+      "key": "inserter:15/1",
       "via": "inserter",
       "entity": "inserter:15",
       "group": "inserter:15",
-      "item": "steel-plate",
-      "from": "belt:4/lane:2#steel-plate",
+      "item": {
+        "name": "steel-plate",
+        "quality": "normal"
+      },
+      "from": "belt:4/lane:2#6",
       "from_ports": [
-        "belt:4/lane:2#steel-plate"
+        "belt:4/lane:2#6"
       ],
       "to": "machine:7",
       "lands_in": "ingredients",
@@ -563,14 +629,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:15/iron-gear-wheel",
+      "key": "inserter:15/2",
       "via": "inserter",
       "entity": "inserter:15",
       "group": "inserter:15",
-      "item": "iron-gear-wheel",
-      "from": "belt:4/lane:1#iron-gear-wheel",
+      "item": {
+        "name": "iron-gear-wheel",
+        "quality": "normal"
+      },
+      "from": "belt:4/lane:1#4",
       "from_ports": [
-        "belt:4/lane:1#iron-gear-wheel"
+        "belt:4/lane:1#4"
       ],
       "to": "machine:7",
       "lands_in": "ingredients",
@@ -583,14 +652,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:16/steel-plate",
+      "key": "inserter:16/1",
       "via": "inserter",
       "entity": "inserter:16",
       "group": "inserter:16",
-      "item": "steel-plate",
-      "from": "belt:4/lane:2#steel-plate",
+      "item": {
+        "name": "steel-plate",
+        "quality": "normal"
+      },
+      "from": "belt:4/lane:2#6",
       "from_ports": [
-        "belt:4/lane:2#steel-plate"
+        "belt:4/lane:2#6"
       ],
       "to": "machine:8",
       "lands_in": "ingredients",
@@ -603,14 +675,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:16/iron-gear-wheel",
+      "key": "inserter:16/2",
       "via": "inserter",
       "entity": "inserter:16",
       "group": "inserter:16",
-      "item": "iron-gear-wheel",
-      "from": "belt:4/lane:1#iron-gear-wheel",
+      "item": {
+        "name": "iron-gear-wheel",
+        "quality": "normal"
+      },
+      "from": "belt:4/lane:1#4",
       "from_ports": [
-        "belt:4/lane:1#iron-gear-wheel"
+        "belt:4/lane:1#4"
       ],
       "to": "machine:8",
       "lands_in": "ingredients",
@@ -623,11 +698,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:17/pipe",
+      "key": "inserter:17/1",
       "via": "inserter",
       "entity": "inserter:17",
       "group": "inserter:17",
-      "item": "pipe",
+      "item": {
+        "name": "pipe",
+        "quality": "normal"
+      },
       "from": "machine:9",
       "from_ports": [
         "machine:9"
@@ -643,11 +721,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:18/pipe",
+      "key": "inserter:18/1",
       "via": "inserter",
       "entity": "inserter:18",
       "group": "inserter:18",
-      "item": "pipe",
+      "item": {
+        "name": "pipe",
+        "quality": "normal"
+      },
       "from": "machine:9",
       "from_ports": [
         "machine:9"
@@ -663,11 +744,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:19/pipe",
+      "key": "inserter:19/1",
       "via": "inserter",
       "entity": "inserter:19",
       "group": "inserter:19",
-      "item": "pipe",
+      "item": {
+        "name": "pipe",
+        "quality": "normal"
+      },
       "from": "machine:9",
       "from_ports": [
         "machine:9"
@@ -683,11 +767,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:20/pipe",
+      "key": "inserter:20/1",
       "via": "inserter",
       "entity": "inserter:20",
       "group": "inserter:20",
-      "item": "pipe",
+      "item": {
+        "name": "pipe",
+        "quality": "normal"
+      },
       "from": "machine:9",
       "from_ports": [
         "machine:9"
@@ -705,129 +792,162 @@
   ],
   "components": [],
   "order": [
-    "belt:1/lane:1#advanced-circuit",
-    "belt:1/lane:2#sulfur",
-    "belt:2/lane:1#sulfur",
-    "belt:2/lane:2#advanced-circuit",
-    "belt:3/lane:1#steel-plate",
-    "belt:3/lane:2#iron-gear-wheel",
-    "belt:4/lane:1#iron-gear-wheel",
-    "belt:4/lane:2#steel-plate",
+    "belt:1/lane:1#1",
+    "belt:1/lane:2#7",
+    "belt:2/lane:1#7",
+    "belt:2/lane:2#1",
+    "belt:3/lane:1#6",
+    "belt:3/lane:2#4",
+    "belt:4/lane:1#4",
+    "belt:4/lane:2#6",
     "machine:9",
     "machine:5",
     "machine:1",
     "machine:6",
     "machine:2",
-    "belt:5/lane:1#chemical-science-pack",
+    "belt:5/lane:1#2",
     "machine:7",
     "machine:3",
     "machine:8",
     "machine:4",
-    "belt:6/lane:1#chemical-science-pack",
+    "belt:6/lane:1#2",
     "sink"
   ],
   "shared": {
     "out": [
       {
         "at": "machine:9",
-        "item": "pipe",
+        "item": {
+          "name": "pipe",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:17/pipe",
-          "inserter:18/pipe",
-          "inserter:19/pipe",
-          "inserter:20/pipe"
+          "inserter:17/1",
+          "inserter:18/1",
+          "inserter:19/1",
+          "inserter:20/1"
         ]
       }
     ],
     "in": [
       {
-        "at": "belt:5/lane:1#chemical-science-pack",
-        "item": "chemical-science-pack",
+        "at": "belt:5/lane:1#2",
+        "item": {
+          "name": "chemical-science-pack",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:1/chemical-science-pack",
-          "inserter:2/chemical-science-pack"
+          "inserter:1/1",
+          "inserter:2/1"
         ]
       },
       {
-        "at": "belt:6/lane:1#chemical-science-pack",
-        "item": "chemical-science-pack",
+        "at": "belt:6/lane:1#2",
+        "item": {
+          "name": "chemical-science-pack",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:3/chemical-science-pack",
-          "inserter:4/chemical-science-pack"
+          "inserter:3/1",
+          "inserter:4/1"
         ]
       }
     ],
     "lanes": [
       {
-        "at": "belt:1/lane:1#advanced-circuit",
-        "item": "advanced-circuit",
+        "at": "belt:1/lane:1#1",
+        "item": {
+          "name": "advanced-circuit",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:5/advanced-circuit",
-          "inserter:6/advanced-circuit"
+          "inserter:5/1",
+          "inserter:6/1"
         ]
       },
       {
-        "at": "belt:1/lane:2#sulfur",
-        "item": "sulfur",
+        "at": "belt:1/lane:2#7",
+        "item": {
+          "name": "sulfur",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:5/sulfur",
-          "inserter:6/sulfur"
+          "inserter:5/2",
+          "inserter:6/2"
         ]
       },
       {
-        "at": "belt:2/lane:1#sulfur",
-        "item": "sulfur",
+        "at": "belt:2/lane:1#7",
+        "item": {
+          "name": "sulfur",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:7/sulfur",
-          "inserter:8/sulfur"
+          "inserter:7/2",
+          "inserter:8/2"
         ]
       },
       {
-        "at": "belt:2/lane:2#advanced-circuit",
-        "item": "advanced-circuit",
+        "at": "belt:2/lane:2#1",
+        "item": {
+          "name": "advanced-circuit",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:7/advanced-circuit",
-          "inserter:8/advanced-circuit"
+          "inserter:7/1",
+          "inserter:8/1"
         ]
       },
       {
-        "at": "belt:3/lane:1#steel-plate",
-        "item": "steel-plate",
+        "at": "belt:3/lane:1#6",
+        "item": {
+          "name": "steel-plate",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:13/steel-plate",
-          "inserter:14/steel-plate"
+          "inserter:13/1",
+          "inserter:14/1"
         ]
       },
       {
-        "at": "belt:3/lane:2#iron-gear-wheel",
-        "item": "iron-gear-wheel",
+        "at": "belt:3/lane:2#4",
+        "item": {
+          "name": "iron-gear-wheel",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:13/iron-gear-wheel",
-          "inserter:14/iron-gear-wheel"
+          "inserter:13/2",
+          "inserter:14/2"
         ]
       },
       {
-        "at": "belt:4/lane:1#iron-gear-wheel",
-        "item": "iron-gear-wheel",
+        "at": "belt:4/lane:1#4",
+        "item": {
+          "name": "iron-gear-wheel",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:15/iron-gear-wheel",
-          "inserter:16/iron-gear-wheel"
+          "inserter:15/2",
+          "inserter:16/2"
         ]
       },
       {
-        "at": "belt:4/lane:2#steel-plate",
-        "item": "steel-plate",
+        "at": "belt:4/lane:2#6",
+        "item": {
+          "name": "steel-plate",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:15/steel-plate",
-          "inserter:16/steel-plate"
+          "inserter:15/1",
+          "inserter:16/1"
         ]
       }
     ]
   },
   "terminal": [
-    "inserter:1/chemical-science-pack",
-    "inserter:2/chemical-science-pack",
-    "inserter:3/chemical-science-pack",
-    "inserter:4/chemical-science-pack"
+    "inserter:1/1",
+    "inserter:2/1",
+    "inserter:3/1",
+    "inserter:4/1"
   ]
 }

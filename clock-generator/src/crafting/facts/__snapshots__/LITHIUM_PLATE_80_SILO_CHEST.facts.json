@@ -1,7 +1,10 @@
 {
   "schema": 1,
   "target": {
-    "item": "lithium-plate",
+    "item": {
+      "name": "lithium-plate",
+      "quality": "normal"
+    },
     "counts": "made",
     "items_per_second": 80,
     "copies": 1,
@@ -20,7 +23,10 @@
         "belt": "belt:1",
         "lane": 1,
         "listed": true,
-        "item": "lithium-plate",
+        "item": {
+          "name": "lithium-plate",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -46,7 +52,10 @@
         "belt": "belt:1",
         "lane": 2,
         "listed": true,
-        "item": "lithium-plate",
+        "item": {
+          "name": "lithium-plate",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -81,7 +90,10 @@
         "ticks_per_bonus": 45.179021874176414,
         "inputs": [
           {
-            "item": "holmium-plate",
+            "item": {
+              "name": "holmium-plate",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 2.6561000000000003,
             "per_tick": 0.04426833333333334
@@ -96,7 +108,10 @@
       "yield": {
         "results": [
           {
-            "item": "lithium",
+            "item": {
+              "name": "lithium",
+              "quality": "normal"
+            },
             "amount": 5,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -121,7 +136,10 @@
         "overload_multiplier": 5,
         "limits": [
           {
-            "item": "holmium-plate",
+            "item": {
+              "name": "holmium-plate",
+              "quality": "normal"
+            },
             "limit": 5,
             "kind": "ingredient"
           }
@@ -131,7 +149,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "lithium",
+            "item": {
+              "name": "lithium",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 25,
             "held_limit": 25,
@@ -177,7 +198,10 @@
         "ticks_per_bonus": 45.179021874176414,
         "inputs": [
           {
-            "item": "holmium-plate",
+            "item": {
+              "name": "holmium-plate",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 2.6561000000000003,
             "per_tick": 0.04426833333333334
@@ -192,7 +216,10 @@
       "yield": {
         "results": [
           {
-            "item": "lithium",
+            "item": {
+              "name": "lithium",
+              "quality": "normal"
+            },
             "amount": 5,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -217,7 +244,10 @@
         "overload_multiplier": 5,
         "limits": [
           {
-            "item": "holmium-plate",
+            "item": {
+              "name": "holmium-plate",
+              "quality": "normal"
+            },
             "limit": 5,
             "kind": "ingredient"
           }
@@ -227,7 +257,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "lithium",
+            "item": {
+              "name": "lithium",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 25,
             "held_limit": 25,
@@ -273,7 +306,10 @@
         "ticks_per_bonus": 2.909090909090909,
         "inputs": [
           {
-            "item": "lithium",
+            "item": {
+              "name": "lithium",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.3125,
             "per_tick": 0.171875
@@ -288,7 +324,10 @@
       "yield": {
         "results": [
           {
-            "item": "lithium-plate",
+            "item": {
+              "name": "lithium-plate",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -313,7 +352,10 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "lithium",
+            "item": {
+              "name": "lithium",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -323,7 +365,10 @@
         "rule": "stack",
         "per_result": [
           {
-            "item": "lithium-plate",
+            "item": {
+              "name": "lithium-plate",
+              "quality": "normal"
+            },
             "rule": "stack",
             "ingredients_blocked_at": 100,
             "held_limit": 100,
@@ -369,7 +414,10 @@
         "ticks_per_bonus": 2.909090909090909,
         "inputs": [
           {
-            "item": "lithium",
+            "item": {
+              "name": "lithium",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.3125,
             "per_tick": 0.171875
@@ -384,7 +432,10 @@
       "yield": {
         "results": [
           {
-            "item": "lithium-plate",
+            "item": {
+              "name": "lithium-plate",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -409,7 +460,10 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "lithium",
+            "item": {
+              "name": "lithium",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -419,7 +473,10 @@
         "rule": "stack",
         "per_result": [
           {
-            "item": "lithium-plate",
+            "item": {
+              "name": "lithium-plate",
+              "quality": "normal"
+            },
             "rule": "stack",
             "ingredients_blocked_at": 100,
             "held_limit": 100,
@@ -465,7 +522,10 @@
         "ticks_per_bonus": 2.909090909090909,
         "inputs": [
           {
-            "item": "lithium",
+            "item": {
+              "name": "lithium",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.3125,
             "per_tick": 0.171875
@@ -480,7 +540,10 @@
       "yield": {
         "results": [
           {
-            "item": "lithium-plate",
+            "item": {
+              "name": "lithium-plate",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -505,7 +568,10 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "lithium",
+            "item": {
+              "name": "lithium",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -515,7 +581,10 @@
         "rule": "stack",
         "per_result": [
           {
-            "item": "lithium-plate",
+            "item": {
+              "name": "lithium-plate",
+              "quality": "normal"
+            },
             "rule": "stack",
             "ingredients_blocked_at": 100,
             "held_limit": 100,
@@ -561,7 +630,10 @@
         "ticks_per_bonus": 2.909090909090909,
         "inputs": [
           {
-            "item": "lithium",
+            "item": {
+              "name": "lithium",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.3125,
             "per_tick": 0.171875
@@ -576,7 +648,10 @@
       "yield": {
         "results": [
           {
-            "item": "lithium-plate",
+            "item": {
+              "name": "lithium-plate",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -601,7 +676,10 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "lithium",
+            "item": {
+              "name": "lithium",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -611,7 +689,10 @@
         "rule": "stack",
         "per_result": [
           {
-            "item": "lithium-plate",
+            "item": {
+              "name": "lithium-plate",
+              "quality": "normal"
+            },
             "rule": "stack",
             "ingredients_blocked_at": 100,
             "held_limit": 100,
@@ -657,7 +738,10 @@
         "ticks_per_bonus": 2.909090909090909,
         "inputs": [
           {
-            "item": "lithium",
+            "item": {
+              "name": "lithium",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.3125,
             "per_tick": 0.171875
@@ -672,7 +756,10 @@
       "yield": {
         "results": [
           {
-            "item": "lithium-plate",
+            "item": {
+              "name": "lithium-plate",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -697,7 +784,10 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "lithium",
+            "item": {
+              "name": "lithium",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -707,7 +797,10 @@
         "rule": "stack",
         "per_result": [
           {
-            "item": "lithium-plate",
+            "item": {
+              "name": "lithium-plate",
+              "quality": "normal"
+            },
             "rule": "stack",
             "ingredients_blocked_at": 100,
             "held_limit": 100,
@@ -753,7 +846,10 @@
         "ticks_per_bonus": 2.909090909090909,
         "inputs": [
           {
-            "item": "lithium",
+            "item": {
+              "name": "lithium",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 10.3125,
             "per_tick": 0.171875
@@ -768,7 +864,10 @@
       "yield": {
         "results": [
           {
-            "item": "lithium-plate",
+            "item": {
+              "name": "lithium-plate",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -793,7 +892,10 @@
         "overload_multiplier": 14,
         "limits": [
           {
-            "item": "lithium",
+            "item": {
+              "name": "lithium",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -803,7 +905,10 @@
         "rule": "stack",
         "per_result": [
           {
-            "item": "lithium-plate",
+            "item": {
+              "name": "lithium-plate",
+              "quality": "normal"
+            },
             "rule": "stack",
             "ingredients_blocked_at": 100,
             "held_limit": 100,
@@ -840,15 +945,24 @@
         "chest_type": "infinity-chest",
         "capacity_by_item": [
           {
-            "item": "holmium-plate",
+            "item": {
+              "name": "holmium-plate",
+              "quality": "normal"
+            },
             "capacity": null
           }
         ],
         "accepts": [
-          "holmium-plate"
+          {
+            "name": "holmium-plate",
+            "quality": "normal"
+          }
         ],
         "gives": [
-          "holmium-plate"
+          {
+            "name": "holmium-plate",
+            "quality": "normal"
+          }
         ],
         "items_put_in": [],
         "never_refuses": true,
@@ -870,15 +984,24 @@
         "chest_type": "infinity-chest",
         "capacity_by_item": [
           {
-            "item": "holmium-plate",
+            "item": {
+              "name": "holmium-plate",
+              "quality": "normal"
+            },
             "capacity": null
           }
         ],
         "accepts": [
-          "holmium-plate"
+          {
+            "name": "holmium-plate",
+            "quality": "normal"
+          }
         ],
         "gives": [
-          "holmium-plate"
+          {
+            "name": "holmium-plate",
+            "quality": "normal"
+          }
         ],
         "items_put_in": [],
         "never_refuses": true,
@@ -900,28 +1023,46 @@
         "chest_type": "rocket-silo",
         "capacity_by_item": [
           {
-            "item": "lithium",
+            "item": {
+              "name": "lithium",
+              "quality": "normal"
+            },
             "capacity": 250
           },
           {
-            "item": "processing-unit",
+            "item": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
             "capacity": 100
           },
           {
-            "item": "low-density-structure",
+            "item": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
             "capacity": 50
           },
           {
-            "item": "rocket-fuel",
+            "item": {
+              "name": "rocket-fuel",
+              "quality": "normal"
+            },
             "capacity": 20
           }
         ],
         "accepts": "any",
         "gives": [
-          "lithium"
+          {
+            "name": "lithium",
+            "quality": "normal"
+          }
         ],
         "items_put_in": [
-          "lithium"
+          {
+            "name": "lithium",
+            "quality": "normal"
+          }
         ],
         "never_refuses": false,
         "constant_supply": false,
@@ -930,17 +1071,26 @@
           "overload_multiplier": 7,
           "limits": [
             {
-              "item": "processing-unit",
+              "item": {
+                "name": "processing-unit",
+                "quality": "normal"
+              },
               "limit": 7,
               "kind": "silo-input"
             },
             {
-              "item": "low-density-structure",
+              "item": {
+                "name": "low-density-structure",
+                "quality": "normal"
+              },
               "limit": 7,
               "kind": "silo-input"
             },
             {
-              "item": "rocket-fuel",
+              "item": {
+                "name": "rocket-fuel",
+                "quality": "normal"
+              },
               "limit": 7,
               "kind": "silo-input"
             }
@@ -976,11 +1126,14 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/holmium-plate",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "holmium-plate",
+      "item": {
+        "name": "holmium-plate",
+        "quality": "normal"
+      },
       "from": "chest:1",
       "to": "machine:1",
       "from_lanes": [],
@@ -992,7 +1145,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "holmium-plate"
+          {
+            "name": "holmium-plate",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1031,11 +1187,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:2/holmium-plate",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "holmium-plate",
+      "item": {
+        "name": "holmium-plate",
+        "quality": "normal"
+      },
       "from": "chest:2",
       "to": "machine:2",
       "from_lanes": [],
@@ -1047,7 +1206,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "holmium-plate"
+          {
+            "name": "holmium-plate",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1086,11 +1248,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:3/lithium-plate",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "lithium-plate",
+      "item": {
+        "name": "lithium-plate",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "to": "belt:1/lane:1",
       "from_lanes": [],
@@ -1102,7 +1267,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "lithium-plate"
+          {
+            "name": "lithium-plate",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1141,11 +1309,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:4/lithium",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "lithium",
+      "item": {
+        "name": "lithium",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "to": "chest:3",
       "from_lanes": [],
@@ -1157,7 +1328,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "lithium"
+          {
+            "name": "lithium",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1196,11 +1370,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:5/lithium",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "lithium",
+      "item": {
+        "name": "lithium",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "to": "chest:3",
       "from_lanes": [],
@@ -1212,7 +1389,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "lithium"
+          {
+            "name": "lithium",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1251,11 +1431,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:6/lithium-plate",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "lithium-plate",
+      "item": {
+        "name": "lithium-plate",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "to": "belt:1/lane:1",
       "from_lanes": [],
@@ -1267,7 +1450,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "lithium-plate"
+          {
+            "name": "lithium-plate",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1306,11 +1492,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:7/lithium",
+      "key": "inserter:7/1",
       "via": "inserter",
       "entity": "inserter:7",
       "group": "inserter:7",
-      "item": "lithium",
+      "item": {
+        "name": "lithium",
+        "quality": "normal"
+      },
       "from": "chest:3",
       "to": "machine:3",
       "from_lanes": [],
@@ -1322,7 +1511,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "lithium"
+          {
+            "name": "lithium",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1361,11 +1553,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:8/lithium",
+      "key": "inserter:8/1",
       "via": "inserter",
       "entity": "inserter:8",
       "group": "inserter:8",
-      "item": "lithium",
+      "item": {
+        "name": "lithium",
+        "quality": "normal"
+      },
       "from": "chest:3",
       "to": "machine:4",
       "from_lanes": [],
@@ -1377,7 +1572,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "lithium"
+          {
+            "name": "lithium",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1416,11 +1614,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:9/lithium",
+      "key": "inserter:9/1",
       "via": "inserter",
       "entity": "inserter:9",
       "group": "inserter:9",
-      "item": "lithium",
+      "item": {
+        "name": "lithium",
+        "quality": "normal"
+      },
       "from": "chest:3",
       "to": "machine:5",
       "from_lanes": [],
@@ -1432,7 +1633,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "lithium"
+          {
+            "name": "lithium",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1471,11 +1675,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:10/lithium",
+      "key": "inserter:10/1",
       "via": "inserter",
       "entity": "inserter:10",
       "group": "inserter:10",
-      "item": "lithium",
+      "item": {
+        "name": "lithium",
+        "quality": "normal"
+      },
       "from": "chest:3",
       "to": "machine:6",
       "from_lanes": [],
@@ -1487,7 +1694,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "lithium"
+          {
+            "name": "lithium",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1526,11 +1736,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:11/lithium-plate",
+      "key": "inserter:11/1",
       "via": "inserter",
       "entity": "inserter:11",
       "group": "inserter:11",
-      "item": "lithium-plate",
+      "item": {
+        "name": "lithium-plate",
+        "quality": "normal"
+      },
       "from": "machine:5",
       "to": "belt:1/lane:1",
       "from_lanes": [],
@@ -1542,7 +1755,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "lithium-plate"
+          {
+            "name": "lithium-plate",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1581,11 +1797,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:12/lithium-plate",
+      "key": "inserter:12/1",
       "via": "inserter",
       "entity": "inserter:12",
       "group": "inserter:12",
-      "item": "lithium-plate",
+      "item": {
+        "name": "lithium-plate",
+        "quality": "normal"
+      },
       "from": "machine:6",
       "to": "belt:1/lane:1",
       "from_lanes": [],
@@ -1597,7 +1816,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "lithium-plate"
+          {
+            "name": "lithium-plate",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1636,11 +1858,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:13/lithium",
+      "key": "inserter:13/1",
       "via": "inserter",
       "entity": "inserter:13",
       "group": "inserter:13",
-      "item": "lithium",
+      "item": {
+        "name": "lithium",
+        "quality": "normal"
+      },
       "from": "chest:3",
       "to": "machine:7",
       "from_lanes": [],
@@ -1652,7 +1877,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "lithium"
+          {
+            "name": "lithium",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1691,11 +1919,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:14/lithium",
+      "key": "inserter:14/1",
       "via": "inserter",
       "entity": "inserter:14",
       "group": "inserter:14",
-      "item": "lithium",
+      "item": {
+        "name": "lithium",
+        "quality": "normal"
+      },
       "from": "chest:3",
       "to": "machine:8",
       "from_lanes": [],
@@ -1707,7 +1938,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "lithium"
+          {
+            "name": "lithium",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1746,11 +1980,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:15/lithium-plate",
+      "key": "inserter:15/1",
       "via": "inserter",
       "entity": "inserter:15",
       "group": "inserter:15",
-      "item": "lithium-plate",
+      "item": {
+        "name": "lithium-plate",
+        "quality": "normal"
+      },
       "from": "machine:7",
       "to": "belt:1/lane:1",
       "from_lanes": [],
@@ -1762,7 +1999,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "lithium-plate"
+          {
+            "name": "lithium-plate",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1801,11 +2041,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:16/lithium-plate",
+      "key": "inserter:16/1",
       "via": "inserter",
       "entity": "inserter:16",
       "group": "inserter:16",
-      "item": "lithium-plate",
+      "item": {
+        "name": "lithium-plate",
+        "quality": "normal"
+      },
       "from": "machine:8",
       "to": "belt:1/lane:1",
       "from_lanes": [],
@@ -1817,7 +2060,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "lithium-plate"
+          {
+            "name": "lithium-plate",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1861,8 +2107,11 @@
       "group": "inserter:1",
       "edges": [
         {
-          "edge": "inserter:1/holmium-plate",
-          "item": "holmium-plate",
+          "edge": "inserter:1/1",
+          "item": {
+            "name": "holmium-plate",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1872,8 +2121,11 @@
       "group": "inserter:2",
       "edges": [
         {
-          "edge": "inserter:2/holmium-plate",
-          "item": "holmium-plate",
+          "edge": "inserter:2/1",
+          "item": {
+            "name": "holmium-plate",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1883,8 +2135,11 @@
       "group": "inserter:3",
       "edges": [
         {
-          "edge": "inserter:3/lithium-plate",
-          "item": "lithium-plate",
+          "edge": "inserter:3/1",
+          "item": {
+            "name": "lithium-plate",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1894,8 +2149,11 @@
       "group": "inserter:4",
       "edges": [
         {
-          "edge": "inserter:4/lithium",
-          "item": "lithium",
+          "edge": "inserter:4/1",
+          "item": {
+            "name": "lithium",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1905,8 +2163,11 @@
       "group": "inserter:5",
       "edges": [
         {
-          "edge": "inserter:5/lithium",
-          "item": "lithium",
+          "edge": "inserter:5/1",
+          "item": {
+            "name": "lithium",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1916,8 +2177,11 @@
       "group": "inserter:6",
       "edges": [
         {
-          "edge": "inserter:6/lithium-plate",
-          "item": "lithium-plate",
+          "edge": "inserter:6/1",
+          "item": {
+            "name": "lithium-plate",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1927,8 +2191,11 @@
       "group": "inserter:7",
       "edges": [
         {
-          "edge": "inserter:7/lithium",
-          "item": "lithium",
+          "edge": "inserter:7/1",
+          "item": {
+            "name": "lithium",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1938,8 +2205,11 @@
       "group": "inserter:8",
       "edges": [
         {
-          "edge": "inserter:8/lithium",
-          "item": "lithium",
+          "edge": "inserter:8/1",
+          "item": {
+            "name": "lithium",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1949,8 +2219,11 @@
       "group": "inserter:9",
       "edges": [
         {
-          "edge": "inserter:9/lithium",
-          "item": "lithium",
+          "edge": "inserter:9/1",
+          "item": {
+            "name": "lithium",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1960,8 +2233,11 @@
       "group": "inserter:10",
       "edges": [
         {
-          "edge": "inserter:10/lithium",
-          "item": "lithium",
+          "edge": "inserter:10/1",
+          "item": {
+            "name": "lithium",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1971,8 +2247,11 @@
       "group": "inserter:11",
       "edges": [
         {
-          "edge": "inserter:11/lithium-plate",
-          "item": "lithium-plate",
+          "edge": "inserter:11/1",
+          "item": {
+            "name": "lithium-plate",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1982,8 +2261,11 @@
       "group": "inserter:12",
       "edges": [
         {
-          "edge": "inserter:12/lithium-plate",
-          "item": "lithium-plate",
+          "edge": "inserter:12/1",
+          "item": {
+            "name": "lithium-plate",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1993,8 +2275,11 @@
       "group": "inserter:13",
       "edges": [
         {
-          "edge": "inserter:13/lithium",
-          "item": "lithium",
+          "edge": "inserter:13/1",
+          "item": {
+            "name": "lithium",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -2004,8 +2289,11 @@
       "group": "inserter:14",
       "edges": [
         {
-          "edge": "inserter:14/lithium",
-          "item": "lithium",
+          "edge": "inserter:14/1",
+          "item": {
+            "name": "lithium",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -2015,8 +2303,11 @@
       "group": "inserter:15",
       "edges": [
         {
-          "edge": "inserter:15/lithium-plate",
-          "item": "lithium-plate",
+          "edge": "inserter:15/1",
+          "item": {
+            "name": "lithium-plate",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -2026,8 +2317,11 @@
       "group": "inserter:16",
       "edges": [
         {
-          "edge": "inserter:16/lithium-plate",
-          "item": "lithium-plate",
+          "edge": "inserter:16/1",
+          "item": {
+            "name": "lithium-plate",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }

@@ -1,7 +1,10 @@
 {
   "schema": 1,
   "target": {
-    "item": "rocket-fuel",
+    "item": {
+      "name": "rocket-fuel",
+      "quality": "normal"
+    },
     "counts": "made",
     "items_per_second": 60,
     "copies": 1,
@@ -20,7 +23,10 @@
         "belt": "belt:1",
         "lane": 1,
         "listed": true,
-        "item": "bioflux",
+        "item": {
+          "name": "bioflux",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -35,10 +41,16 @@
       "spoilage": {
         "items": [
           {
-            "item": "bioflux",
+            "item": {
+              "name": "bioflux",
+              "quality": "normal"
+            },
             "spoil_ticks": 432000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           }
         ],
         "loss_limit_share": 0.75
@@ -53,7 +65,10 @@
         "belt": "belt:1",
         "lane": 2,
         "listed": true,
-        "item": "jellynut",
+        "item": {
+          "name": "jellynut",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -68,10 +83,16 @@
       "spoilage": {
         "items": [
           {
-            "item": "jellynut",
+            "item": {
+              "name": "jellynut",
+              "quality": "normal"
+            },
             "spoil_ticks": 216000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           }
         ],
         "loss_limit_share": 0.75
@@ -86,7 +107,10 @@
         "belt": "belt:2",
         "lane": 1,
         "listed": true,
-        "item": "rocket-fuel",
+        "item": {
+          "name": "rocket-fuel",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -112,7 +136,10 @@
         "belt": "belt:2",
         "lane": 2,
         "listed": true,
-        "item": "rocket-fuel",
+        "item": {
+          "name": "rocket-fuel",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -138,7 +165,10 @@
         "belt": "belt:3",
         "lane": 1,
         "listed": true,
-        "item": "nutrients",
+        "item": {
+          "name": "nutrients",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -153,10 +183,16 @@
       "spoilage": {
         "items": [
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "spoil_ticks": 18000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           }
         ],
         "loss_limit_share": 0.75
@@ -171,7 +207,10 @@
         "belt": "belt:3",
         "lane": 2,
         "listed": true,
-        "item": "jellynut-seed",
+        "item": {
+          "name": "jellynut-seed",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -206,13 +245,19 @@
         "ticks_per_bonus": 21.260135474307717,
         "inputs": [
           {
-            "item": "jelly",
+            "item": {
+              "name": "jelly",
+              "quality": "normal"
+            },
             "per_craft": 30,
             "per_second": 253.9965,
             "per_tick": 4.233275
           },
           {
-            "item": "bioflux",
+            "item": {
+              "name": "bioflux",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 16.9331,
             "per_tick": 0.28221833333333335
@@ -227,7 +272,10 @@
       "yield": {
         "results": [
           {
-            "item": "rocket-fuel",
+            "item": {
+              "name": "rocket-fuel",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -252,17 +300,26 @@
         "overload_multiplier": 11,
         "limits": [
           {
-            "item": "jelly",
+            "item": {
+              "name": "jelly",
+              "quality": "normal"
+            },
             "limit": 330,
             "kind": "ingredient"
           },
           {
-            "item": "bioflux",
+            "item": {
+              "name": "bioflux",
+              "quality": "normal"
+            },
             "limit": 22,
             "kind": "ingredient"
           },
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "limit": 11,
             "kind": "fuel"
           }
@@ -272,7 +329,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "rocket-fuel",
+            "item": {
+              "name": "rocket-fuel",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 11,
             "held_limit": 11,
@@ -294,14 +354,20 @@
           "fuel_inventory_size": 1,
           "fuels": [
             {
-              "item": "nutrients",
+              "item": {
+                "name": "nutrients",
+                "quality": "normal"
+              },
               "fuel_value_mj": 2
             }
           ]
         },
         "fuel_modelled": true,
         "fuel": {
-          "item": "nutrients",
+          "item": {
+            "name": "nutrients",
+            "quality": "normal"
+          },
           "fuel_value_mj": 2,
           "per_craft": 0.3974050823534971,
           "per_second": 3.3646500000000006,
@@ -313,22 +379,40 @@
       "spoilage": {
         "items": [
           {
-            "item": "jelly",
+            "item": {
+              "name": "jelly",
+              "quality": "normal"
+            },
             "spoil_ticks": 14400,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           },
           {
-            "item": "bioflux",
+            "item": {
+              "name": "bioflux",
+              "quality": "normal"
+            },
             "spoil_ticks": 432000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           },
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "spoil_ticks": 18000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           }
         ],
         "loss_limit_share": 0.75
@@ -357,7 +441,10 @@
         "ticks_per_bonus": 1.6036491928299061,
         "inputs": [
           {
-            "item": "jellynut",
+            "item": {
+              "name": "jellynut",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 56.12200000000001,
             "per_tick": 0.9353666666666668
@@ -372,7 +459,10 @@
       "yield": {
         "results": [
           {
-            "item": "jelly",
+            "item": {
+              "name": "jelly",
+              "quality": "normal"
+            },
             "amount": 4,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -390,7 +480,10 @@
             "stochastic": false
           },
           {
-            "item": "jellynut-seed",
+            "item": {
+              "name": "jellynut-seed",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 0.02,
             "extra_count_fraction": 0,
@@ -415,12 +508,18 @@
         "overload_multiplier": 67,
         "limits": [
           {
-            "item": "jellynut",
+            "item": {
+              "name": "jellynut",
+              "quality": "normal"
+            },
             "limit": 67,
             "kind": "ingredient"
           },
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "limit": 9,
             "kind": "fuel"
           }
@@ -430,14 +529,20 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "jelly",
+            "item": {
+              "name": "jelly",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 268,
             "held_limit": 100,
             "stack": 100
           },
           {
-            "item": "jellynut-seed",
+            "item": {
+              "name": "jellynut-seed",
+              "quality": "normal"
+            },
             "rule": "stack",
             "ingredients_blocked_at": 10,
             "held_limit": 10,
@@ -459,14 +564,20 @@
           "fuel_inventory_size": 1,
           "fuels": [
             {
-              "item": "nutrients",
+              "item": {
+                "name": "nutrients",
+                "quality": "normal"
+              },
               "fuel_value_mj": 2
             }
           ]
         },
         "fuel_modelled": true,
         "fuel": {
-          "item": "nutrients",
+          "item": {
+            "name": "nutrients",
+            "quality": "normal"
+          },
           "fuel_value_mj": 2,
           "per_craft": 0.04571157478350737,
           "per_second": 2.5654250000000003,
@@ -478,22 +589,40 @@
       "spoilage": {
         "items": [
           {
-            "item": "jellynut",
+            "item": {
+              "name": "jellynut",
+              "quality": "normal"
+            },
             "spoil_ticks": 216000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           },
           {
-            "item": "jelly",
+            "item": {
+              "name": "jelly",
+              "quality": "normal"
+            },
             "spoil_ticks": 14400,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           },
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "spoil_ticks": 18000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           }
         ],
         "loss_limit_share": 0.75
@@ -522,13 +651,19 @@
         "ticks_per_bonus": 21.260135474307717,
         "inputs": [
           {
-            "item": "jelly",
+            "item": {
+              "name": "jelly",
+              "quality": "normal"
+            },
             "per_craft": 30,
             "per_second": 253.9965,
             "per_tick": 4.233275
           },
           {
-            "item": "bioflux",
+            "item": {
+              "name": "bioflux",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 16.9331,
             "per_tick": 0.28221833333333335
@@ -543,7 +678,10 @@
       "yield": {
         "results": [
           {
-            "item": "rocket-fuel",
+            "item": {
+              "name": "rocket-fuel",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -568,17 +706,26 @@
         "overload_multiplier": 11,
         "limits": [
           {
-            "item": "jelly",
+            "item": {
+              "name": "jelly",
+              "quality": "normal"
+            },
             "limit": 330,
             "kind": "ingredient"
           },
           {
-            "item": "bioflux",
+            "item": {
+              "name": "bioflux",
+              "quality": "normal"
+            },
             "limit": 22,
             "kind": "ingredient"
           },
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "limit": 11,
             "kind": "fuel"
           }
@@ -588,7 +735,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "rocket-fuel",
+            "item": {
+              "name": "rocket-fuel",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 11,
             "held_limit": 11,
@@ -610,14 +760,20 @@
           "fuel_inventory_size": 1,
           "fuels": [
             {
-              "item": "nutrients",
+              "item": {
+                "name": "nutrients",
+                "quality": "normal"
+              },
               "fuel_value_mj": 2
             }
           ]
         },
         "fuel_modelled": true,
         "fuel": {
-          "item": "nutrients",
+          "item": {
+            "name": "nutrients",
+            "quality": "normal"
+          },
           "fuel_value_mj": 2,
           "per_craft": 0.3974050823534971,
           "per_second": 3.3646500000000006,
@@ -629,22 +785,40 @@
       "spoilage": {
         "items": [
           {
-            "item": "jelly",
+            "item": {
+              "name": "jelly",
+              "quality": "normal"
+            },
             "spoil_ticks": 14400,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           },
           {
-            "item": "bioflux",
+            "item": {
+              "name": "bioflux",
+              "quality": "normal"
+            },
             "spoil_ticks": 432000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           },
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "spoil_ticks": 18000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           }
         ],
         "loss_limit_share": 0.75
@@ -658,11 +832,14 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/bioflux",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "bioflux",
+      "item": {
+        "name": "bioflux",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:1",
       "from_lanes": [
@@ -676,7 +853,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "bioflux"
+          {
+            "name": "bioflux",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -715,11 +895,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:2/rocket-fuel",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "rocket-fuel",
+      "item": {
+        "name": "rocket-fuel",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "to": "belt:2/lane:1",
       "from_lanes": [],
@@ -731,7 +914,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "rocket-fuel"
+          {
+            "name": "rocket-fuel",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -770,11 +956,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:3/jellynut",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "jellynut",
+      "item": {
+        "name": "jellynut",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:2",
       "to": "machine:2",
       "from_lanes": [
@@ -788,7 +977,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "jellynut"
+          {
+            "name": "jellynut",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -827,11 +1019,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:4/rocket-fuel",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "rocket-fuel",
+      "item": {
+        "name": "rocket-fuel",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "to": "belt:2/lane:1",
       "from_lanes": [],
@@ -843,7 +1038,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "rocket-fuel"
+          {
+            "name": "rocket-fuel",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -882,11 +1080,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:5/bioflux",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "bioflux",
+      "item": {
+        "name": "bioflux",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:3",
       "from_lanes": [
@@ -900,7 +1101,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "bioflux"
+          {
+            "name": "bioflux",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -939,11 +1143,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:6/jelly",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "jelly",
+      "item": {
+        "name": "jelly",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "to": "machine:1",
       "from_lanes": [],
@@ -955,7 +1162,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "jelly"
+          {
+            "name": "jelly",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -994,11 +1204,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:7/jelly",
+      "key": "inserter:7/1",
       "via": "inserter",
       "entity": "inserter:7",
       "group": "inserter:7",
-      "item": "jelly",
+      "item": {
+        "name": "jelly",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "to": "machine:1",
       "from_lanes": [],
@@ -1010,7 +1223,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "jelly"
+          {
+            "name": "jelly",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1049,11 +1265,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:8/jelly",
+      "key": "inserter:8/1",
       "via": "inserter",
       "entity": "inserter:8",
       "group": "inserter:8",
-      "item": "jelly",
+      "item": {
+        "name": "jelly",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "to": "machine:3",
       "from_lanes": [],
@@ -1065,7 +1284,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "jelly"
+          {
+            "name": "jelly",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1104,11 +1326,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:9/jelly",
+      "key": "inserter:9/1",
       "via": "inserter",
       "entity": "inserter:9",
       "group": "inserter:9",
-      "item": "jelly",
+      "item": {
+        "name": "jelly",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "to": "machine:3",
       "from_lanes": [],
@@ -1120,7 +1345,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "jelly"
+          {
+            "name": "jelly",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1159,11 +1387,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:10/nutrients",
+      "key": "inserter:10/1",
       "via": "inserter",
       "entity": "inserter:10",
       "group": "inserter:10",
-      "item": "nutrients",
+      "item": {
+        "name": "nutrients",
+        "quality": "normal"
+      },
       "from": "belt:3/lane:1",
       "to": "machine:1",
       "from_lanes": [
@@ -1177,7 +1408,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "nutrients"
+          {
+            "name": "nutrients",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1216,11 +1450,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:11/jellynut-seed",
+      "key": "inserter:11/1",
       "via": "inserter",
       "entity": "inserter:11",
       "group": "inserter:11",
-      "item": "jellynut-seed",
+      "item": {
+        "name": "jellynut-seed",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "to": "belt:3/lane:2",
       "from_lanes": [],
@@ -1232,7 +1469,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "jellynut-seed"
+          {
+            "name": "jellynut-seed",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1271,11 +1511,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:12/nutrients",
+      "key": "inserter:12/1",
       "via": "inserter",
       "entity": "inserter:12",
       "group": "inserter:12",
-      "item": "nutrients",
+      "item": {
+        "name": "nutrients",
+        "quality": "normal"
+      },
       "from": "belt:3/lane:1",
       "to": "machine:2",
       "from_lanes": [
@@ -1289,7 +1532,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "nutrients"
+          {
+            "name": "nutrients",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1328,11 +1574,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:13/nutrients",
+      "key": "inserter:13/1",
       "via": "inserter",
       "entity": "inserter:13",
       "group": "inserter:13",
-      "item": "nutrients",
+      "item": {
+        "name": "nutrients",
+        "quality": "normal"
+      },
       "from": "belt:3/lane:1",
       "to": "machine:3",
       "from_lanes": [
@@ -1346,7 +1595,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "nutrients"
+          {
+            "name": "nutrients",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1390,8 +1642,11 @@
       "group": "inserter:1",
       "edges": [
         {
-          "edge": "inserter:1/bioflux",
-          "item": "bioflux",
+          "edge": "inserter:1/1",
+          "item": {
+            "name": "bioflux",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1401,8 +1656,11 @@
       "group": "inserter:2",
       "edges": [
         {
-          "edge": "inserter:2/rocket-fuel",
-          "item": "rocket-fuel",
+          "edge": "inserter:2/1",
+          "item": {
+            "name": "rocket-fuel",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1412,8 +1670,11 @@
       "group": "inserter:3",
       "edges": [
         {
-          "edge": "inserter:3/jellynut",
-          "item": "jellynut",
+          "edge": "inserter:3/1",
+          "item": {
+            "name": "jellynut",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1423,8 +1684,11 @@
       "group": "inserter:4",
       "edges": [
         {
-          "edge": "inserter:4/rocket-fuel",
-          "item": "rocket-fuel",
+          "edge": "inserter:4/1",
+          "item": {
+            "name": "rocket-fuel",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1434,8 +1698,11 @@
       "group": "inserter:5",
       "edges": [
         {
-          "edge": "inserter:5/bioflux",
-          "item": "bioflux",
+          "edge": "inserter:5/1",
+          "item": {
+            "name": "bioflux",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1445,8 +1712,11 @@
       "group": "inserter:6",
       "edges": [
         {
-          "edge": "inserter:6/jelly",
-          "item": "jelly",
+          "edge": "inserter:6/1",
+          "item": {
+            "name": "jelly",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1456,8 +1726,11 @@
       "group": "inserter:7",
       "edges": [
         {
-          "edge": "inserter:7/jelly",
-          "item": "jelly",
+          "edge": "inserter:7/1",
+          "item": {
+            "name": "jelly",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1467,8 +1740,11 @@
       "group": "inserter:8",
       "edges": [
         {
-          "edge": "inserter:8/jelly",
-          "item": "jelly",
+          "edge": "inserter:8/1",
+          "item": {
+            "name": "jelly",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1478,8 +1754,11 @@
       "group": "inserter:9",
       "edges": [
         {
-          "edge": "inserter:9/jelly",
-          "item": "jelly",
+          "edge": "inserter:9/1",
+          "item": {
+            "name": "jelly",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1489,8 +1768,11 @@
       "group": "inserter:10",
       "edges": [
         {
-          "edge": "inserter:10/nutrients",
-          "item": "nutrients",
+          "edge": "inserter:10/1",
+          "item": {
+            "name": "nutrients",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1500,8 +1782,11 @@
       "group": "inserter:11",
       "edges": [
         {
-          "edge": "inserter:11/jellynut-seed",
-          "item": "jellynut-seed",
+          "edge": "inserter:11/1",
+          "item": {
+            "name": "jellynut-seed",
+            "quality": "normal"
+          },
           "hand": 8,
           "floor_cycle": 9
         }
@@ -1511,8 +1796,11 @@
       "group": "inserter:12",
       "edges": [
         {
-          "edge": "inserter:12/nutrients",
-          "item": "nutrients",
+          "edge": "inserter:12/1",
+          "item": {
+            "name": "nutrients",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1522,8 +1810,11 @@
       "group": "inserter:13",
       "edges": [
         {
-          "edge": "inserter:13/nutrients",
-          "item": "nutrients",
+          "edge": "inserter:13/1",
+          "item": {
+            "name": "nutrients",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }

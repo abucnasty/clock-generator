@@ -1,7 +1,10 @@
 {
   "schema": 1,
   "target": {
-    "item": "chemical-science-pack",
+    "item": {
+      "name": "chemical-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "items_per_second": {
       "numerator": 480,
@@ -23,7 +26,10 @@
         "belt": "belt:1",
         "lane": 1,
         "listed": true,
-        "item": "advanced-circuit",
+        "item": {
+          "name": "advanced-circuit",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -49,7 +55,10 @@
         "belt": "belt:1",
         "lane": 2,
         "listed": true,
-        "item": "sulfur",
+        "item": {
+          "name": "sulfur",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -75,7 +84,10 @@
         "belt": "belt:2",
         "lane": 1,
         "listed": true,
-        "item": "sulfur",
+        "item": {
+          "name": "sulfur",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -101,7 +113,10 @@
         "belt": "belt:2",
         "lane": 2,
         "listed": true,
-        "item": "advanced-circuit",
+        "item": {
+          "name": "advanced-circuit",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -127,7 +142,10 @@
         "belt": "belt:3",
         "lane": 1,
         "listed": true,
-        "item": "steel-plate",
+        "item": {
+          "name": "steel-plate",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -153,7 +171,10 @@
         "belt": "belt:3",
         "lane": 2,
         "listed": true,
-        "item": "iron-gear-wheel",
+        "item": {
+          "name": "iron-gear-wheel",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -179,7 +200,10 @@
         "belt": "belt:4",
         "lane": 1,
         "listed": true,
-        "item": "iron-gear-wheel",
+        "item": {
+          "name": "iron-gear-wheel",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -205,7 +229,10 @@
         "belt": "belt:4",
         "lane": 2,
         "listed": true,
-        "item": "steel-plate",
+        "item": {
+          "name": "steel-plate",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -231,7 +258,10 @@
         "belt": "belt:5",
         "lane": 1,
         "listed": true,
-        "item": "chemical-science-pack",
+        "item": {
+          "name": "chemical-science-pack",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -257,7 +287,7 @@
         "belt": "belt:5",
         "lane": 2,
         "listed": true,
-        "item": "",
+        "item": null,
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -283,7 +313,10 @@
         "belt": "belt:6",
         "lane": 1,
         "listed": true,
-        "item": "chemical-science-pack",
+        "item": {
+          "name": "chemical-science-pack",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -309,7 +342,7 @@
         "belt": "belt:6",
         "lane": 2,
         "listed": true,
-        "item": "",
+        "item": null,
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -344,19 +377,28 @@
         "ticks_per_bonus": 21.80981725758587,
         "inputs": [
           {
-            "item": "engine-unit",
+            "item": {
+              "name": "engine-unit",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 5.502109375,
             "per_tick": 0.09170182291666666
           },
           {
-            "item": "advanced-circuit",
+            "item": {
+              "name": "advanced-circuit",
+              "quality": "normal"
+            },
             "per_craft": 3,
             "per_second": 8.2531640625,
             "per_tick": 0.137552734375
           },
           {
-            "item": "sulfur",
+            "item": {
+              "name": "sulfur",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 2.7510546875,
             "per_tick": 0.04585091145833333
@@ -371,7 +413,10 @@
       "yield": {
         "results": [
           {
-            "item": "chemical-science-pack",
+            "item": {
+              "name": "chemical-science-pack",
+              "quality": "normal"
+            },
             "amount": 2,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -396,17 +441,26 @@
         "overload_multiplier": 5,
         "limits": [
           {
-            "item": "engine-unit",
+            "item": {
+              "name": "engine-unit",
+              "quality": "normal"
+            },
             "limit": 10,
             "kind": "ingredient"
           },
           {
-            "item": "advanced-circuit",
+            "item": {
+              "name": "advanced-circuit",
+              "quality": "normal"
+            },
             "limit": 15,
             "kind": "ingredient"
           },
           {
-            "item": "sulfur",
+            "item": {
+              "name": "sulfur",
+              "quality": "normal"
+            },
             "limit": 5,
             "kind": "ingredient"
           }
@@ -416,7 +470,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "chemical-science-pack",
+            "item": {
+              "name": "chemical-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 10,
             "held_limit": 10,
@@ -462,19 +519,28 @@
         "ticks_per_bonus": 21.80981725758587,
         "inputs": [
           {
-            "item": "engine-unit",
+            "item": {
+              "name": "engine-unit",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 5.502109375,
             "per_tick": 0.09170182291666666
           },
           {
-            "item": "advanced-circuit",
+            "item": {
+              "name": "advanced-circuit",
+              "quality": "normal"
+            },
             "per_craft": 3,
             "per_second": 8.2531640625,
             "per_tick": 0.137552734375
           },
           {
-            "item": "sulfur",
+            "item": {
+              "name": "sulfur",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 2.7510546875,
             "per_tick": 0.04585091145833333
@@ -489,7 +555,10 @@
       "yield": {
         "results": [
           {
-            "item": "chemical-science-pack",
+            "item": {
+              "name": "chemical-science-pack",
+              "quality": "normal"
+            },
             "amount": 2,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -514,17 +583,26 @@
         "overload_multiplier": 5,
         "limits": [
           {
-            "item": "engine-unit",
+            "item": {
+              "name": "engine-unit",
+              "quality": "normal"
+            },
             "limit": 10,
             "kind": "ingredient"
           },
           {
-            "item": "advanced-circuit",
+            "item": {
+              "name": "advanced-circuit",
+              "quality": "normal"
+            },
             "limit": 15,
             "kind": "ingredient"
           },
           {
-            "item": "sulfur",
+            "item": {
+              "name": "sulfur",
+              "quality": "normal"
+            },
             "limit": 5,
             "kind": "ingredient"
           }
@@ -534,7 +612,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "chemical-science-pack",
+            "item": {
+              "name": "chemical-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 10,
             "held_limit": 10,
@@ -580,19 +661,28 @@
         "ticks_per_bonus": 21.80981725758587,
         "inputs": [
           {
-            "item": "engine-unit",
+            "item": {
+              "name": "engine-unit",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 5.502109375,
             "per_tick": 0.09170182291666666
           },
           {
-            "item": "advanced-circuit",
+            "item": {
+              "name": "advanced-circuit",
+              "quality": "normal"
+            },
             "per_craft": 3,
             "per_second": 8.2531640625,
             "per_tick": 0.137552734375
           },
           {
-            "item": "sulfur",
+            "item": {
+              "name": "sulfur",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 2.7510546875,
             "per_tick": 0.04585091145833333
@@ -607,7 +697,10 @@
       "yield": {
         "results": [
           {
-            "item": "chemical-science-pack",
+            "item": {
+              "name": "chemical-science-pack",
+              "quality": "normal"
+            },
             "amount": 2,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -632,17 +725,26 @@
         "overload_multiplier": 5,
         "limits": [
           {
-            "item": "engine-unit",
+            "item": {
+              "name": "engine-unit",
+              "quality": "normal"
+            },
             "limit": 10,
             "kind": "ingredient"
           },
           {
-            "item": "advanced-circuit",
+            "item": {
+              "name": "advanced-circuit",
+              "quality": "normal"
+            },
             "limit": 15,
             "kind": "ingredient"
           },
           {
-            "item": "sulfur",
+            "item": {
+              "name": "sulfur",
+              "quality": "normal"
+            },
             "limit": 5,
             "kind": "ingredient"
           }
@@ -652,7 +754,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "chemical-science-pack",
+            "item": {
+              "name": "chemical-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 10,
             "held_limit": 10,
@@ -698,19 +803,28 @@
         "ticks_per_bonus": 21.80981725758587,
         "inputs": [
           {
-            "item": "engine-unit",
+            "item": {
+              "name": "engine-unit",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 5.502109375,
             "per_tick": 0.09170182291666666
           },
           {
-            "item": "advanced-circuit",
+            "item": {
+              "name": "advanced-circuit",
+              "quality": "normal"
+            },
             "per_craft": 3,
             "per_second": 8.2531640625,
             "per_tick": 0.137552734375
           },
           {
-            "item": "sulfur",
+            "item": {
+              "name": "sulfur",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 2.7510546875,
             "per_tick": 0.04585091145833333
@@ -725,7 +839,10 @@
       "yield": {
         "results": [
           {
-            "item": "chemical-science-pack",
+            "item": {
+              "name": "chemical-science-pack",
+              "quality": "normal"
+            },
             "amount": 2,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -750,17 +867,26 @@
         "overload_multiplier": 5,
         "limits": [
           {
-            "item": "engine-unit",
+            "item": {
+              "name": "engine-unit",
+              "quality": "normal"
+            },
             "limit": 10,
             "kind": "ingredient"
           },
           {
-            "item": "advanced-circuit",
+            "item": {
+              "name": "advanced-circuit",
+              "quality": "normal"
+            },
             "limit": 15,
             "kind": "ingredient"
           },
           {
-            "item": "sulfur",
+            "item": {
+              "name": "sulfur",
+              "quality": "normal"
+            },
             "limit": 5,
             "kind": "ingredient"
           }
@@ -770,7 +896,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "chemical-science-pack",
+            "item": {
+              "name": "chemical-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 10,
             "held_limit": 10,
@@ -816,19 +945,28 @@
         "ticks_per_bonus": 12.223460130510903,
         "inputs": [
           {
-            "item": "steel-plate",
+            "item": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 4.90859375,
             "per_tick": 0.08180989583333333
           },
           {
-            "item": "iron-gear-wheel",
+            "item": {
+              "name": "iron-gear-wheel",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 4.90859375,
             "per_tick": 0.08180989583333333
           },
           {
-            "item": "pipe",
+            "item": {
+              "name": "pipe",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 9.8171875,
             "per_tick": 0.16361979166666665
@@ -843,7 +981,10 @@
       "yield": {
         "results": [
           {
-            "item": "engine-unit",
+            "item": {
+              "name": "engine-unit",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -868,17 +1009,26 @@
         "overload_multiplier": 7,
         "limits": [
           {
-            "item": "steel-plate",
+            "item": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
             "limit": 7,
             "kind": "ingredient"
           },
           {
-            "item": "iron-gear-wheel",
+            "item": {
+              "name": "iron-gear-wheel",
+              "quality": "normal"
+            },
             "limit": 7,
             "kind": "ingredient"
           },
           {
-            "item": "pipe",
+            "item": {
+              "name": "pipe",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -888,7 +1038,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "engine-unit",
+            "item": {
+              "name": "engine-unit",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 7,
             "held_limit": 7,
@@ -934,19 +1087,28 @@
         "ticks_per_bonus": 12.223460130510903,
         "inputs": [
           {
-            "item": "steel-plate",
+            "item": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 4.90859375,
             "per_tick": 0.08180989583333333
           },
           {
-            "item": "iron-gear-wheel",
+            "item": {
+              "name": "iron-gear-wheel",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 4.90859375,
             "per_tick": 0.08180989583333333
           },
           {
-            "item": "pipe",
+            "item": {
+              "name": "pipe",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 9.8171875,
             "per_tick": 0.16361979166666665
@@ -961,7 +1123,10 @@
       "yield": {
         "results": [
           {
-            "item": "engine-unit",
+            "item": {
+              "name": "engine-unit",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -986,17 +1151,26 @@
         "overload_multiplier": 7,
         "limits": [
           {
-            "item": "steel-plate",
+            "item": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
             "limit": 7,
             "kind": "ingredient"
           },
           {
-            "item": "iron-gear-wheel",
+            "item": {
+              "name": "iron-gear-wheel",
+              "quality": "normal"
+            },
             "limit": 7,
             "kind": "ingredient"
           },
           {
-            "item": "pipe",
+            "item": {
+              "name": "pipe",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -1006,7 +1180,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "engine-unit",
+            "item": {
+              "name": "engine-unit",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 7,
             "held_limit": 7,
@@ -1052,19 +1229,28 @@
         "ticks_per_bonus": 12.223460130510903,
         "inputs": [
           {
-            "item": "steel-plate",
+            "item": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 4.90859375,
             "per_tick": 0.08180989583333333
           },
           {
-            "item": "iron-gear-wheel",
+            "item": {
+              "name": "iron-gear-wheel",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 4.90859375,
             "per_tick": 0.08180989583333333
           },
           {
-            "item": "pipe",
+            "item": {
+              "name": "pipe",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 9.8171875,
             "per_tick": 0.16361979166666665
@@ -1079,7 +1265,10 @@
       "yield": {
         "results": [
           {
-            "item": "engine-unit",
+            "item": {
+              "name": "engine-unit",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -1104,17 +1293,26 @@
         "overload_multiplier": 7,
         "limits": [
           {
-            "item": "steel-plate",
+            "item": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
             "limit": 7,
             "kind": "ingredient"
           },
           {
-            "item": "iron-gear-wheel",
+            "item": {
+              "name": "iron-gear-wheel",
+              "quality": "normal"
+            },
             "limit": 7,
             "kind": "ingredient"
           },
           {
-            "item": "pipe",
+            "item": {
+              "name": "pipe",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -1124,7 +1322,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "engine-unit",
+            "item": {
+              "name": "engine-unit",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 7,
             "held_limit": 7,
@@ -1170,19 +1371,28 @@
         "ticks_per_bonus": 12.223460130510903,
         "inputs": [
           {
-            "item": "steel-plate",
+            "item": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 4.90859375,
             "per_tick": 0.08180989583333333
           },
           {
-            "item": "iron-gear-wheel",
+            "item": {
+              "name": "iron-gear-wheel",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 4.90859375,
             "per_tick": 0.08180989583333333
           },
           {
-            "item": "pipe",
+            "item": {
+              "name": "pipe",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 9.8171875,
             "per_tick": 0.16361979166666665
@@ -1197,7 +1407,10 @@
       "yield": {
         "results": [
           {
-            "item": "engine-unit",
+            "item": {
+              "name": "engine-unit",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -1222,17 +1435,26 @@
         "overload_multiplier": 7,
         "limits": [
           {
-            "item": "steel-plate",
+            "item": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
             "limit": 7,
             "kind": "ingredient"
           },
           {
-            "item": "iron-gear-wheel",
+            "item": {
+              "name": "iron-gear-wheel",
+              "quality": "normal"
+            },
             "limit": 7,
             "kind": "ingredient"
           },
           {
-            "item": "pipe",
+            "item": {
+              "name": "pipe",
+              "quality": "normal"
+            },
             "limit": 14,
             "kind": "ingredient"
           }
@@ -1242,7 +1464,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "engine-unit",
+            "item": {
+              "name": "engine-unit",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 7,
             "held_limit": 7,
@@ -1296,7 +1521,10 @@
       "yield": {
         "results": [
           {
-            "item": "pipe",
+            "item": {
+              "name": "pipe",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -1325,7 +1553,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "pipe",
+            "item": {
+              "name": "pipe",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 100,
             "held_limit": 100,
@@ -1356,11 +1587,14 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/chemical-science-pack",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "chemical-science-pack",
+      "item": {
+        "name": "chemical-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "to": "belt:5/lane:1",
       "from_lanes": [],
@@ -1372,7 +1606,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "chemical-science-pack"
+          {
+            "name": "chemical-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1411,11 +1648,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:2/chemical-science-pack",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "chemical-science-pack",
+      "item": {
+        "name": "chemical-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "to": "belt:5/lane:1",
       "from_lanes": [],
@@ -1427,7 +1667,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "chemical-science-pack"
+          {
+            "name": "chemical-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1466,11 +1709,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:3/chemical-science-pack",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "chemical-science-pack",
+      "item": {
+        "name": "chemical-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "to": "belt:6/lane:1",
       "from_lanes": [],
@@ -1482,7 +1728,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "chemical-science-pack"
+          {
+            "name": "chemical-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1521,11 +1770,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:4/chemical-science-pack",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "chemical-science-pack",
+      "item": {
+        "name": "chemical-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "to": "belt:6/lane:1",
       "from_lanes": [],
@@ -1537,7 +1789,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "chemical-science-pack"
+          {
+            "name": "chemical-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1576,11 +1831,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:5/advanced-circuit",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "advanced-circuit",
+      "item": {
+        "name": "advanced-circuit",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:1",
       "from_lanes": [
@@ -1594,8 +1852,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "advanced-circuit",
-          "sulfur"
+          {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          },
+          {
+            "name": "sulfur",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1634,11 +1898,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:5/sulfur",
+      "key": "inserter:5/2",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "sulfur",
+      "item": {
+        "name": "sulfur",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:2",
       "to": "machine:1",
       "from_lanes": [
@@ -1652,8 +1919,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "advanced-circuit",
-          "sulfur"
+          {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          },
+          {
+            "name": "sulfur",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1692,11 +1965,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:6/advanced-circuit",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "advanced-circuit",
+      "item": {
+        "name": "advanced-circuit",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:2",
       "from_lanes": [
@@ -1710,8 +1986,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "advanced-circuit",
-          "sulfur"
+          {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          },
+          {
+            "name": "sulfur",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1750,11 +2032,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:6/sulfur",
+      "key": "inserter:6/2",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "sulfur",
+      "item": {
+        "name": "sulfur",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:2",
       "to": "machine:2",
       "from_lanes": [
@@ -1768,8 +2053,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "advanced-circuit",
-          "sulfur"
+          {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          },
+          {
+            "name": "sulfur",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1808,11 +2099,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:7/advanced-circuit",
+      "key": "inserter:7/1",
       "via": "inserter",
       "entity": "inserter:7",
       "group": "inserter:7",
-      "item": "advanced-circuit",
+      "item": {
+        "name": "advanced-circuit",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:2",
       "to": "machine:3",
       "from_lanes": [
@@ -1826,8 +2120,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "advanced-circuit",
-          "sulfur"
+          {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          },
+          {
+            "name": "sulfur",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1866,11 +2166,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:7/sulfur",
+      "key": "inserter:7/2",
       "via": "inserter",
       "entity": "inserter:7",
       "group": "inserter:7",
-      "item": "sulfur",
+      "item": {
+        "name": "sulfur",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:1",
       "to": "machine:3",
       "from_lanes": [
@@ -1884,8 +2187,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "advanced-circuit",
-          "sulfur"
+          {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          },
+          {
+            "name": "sulfur",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1924,11 +2233,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:8/advanced-circuit",
+      "key": "inserter:8/1",
       "via": "inserter",
       "entity": "inserter:8",
       "group": "inserter:8",
-      "item": "advanced-circuit",
+      "item": {
+        "name": "advanced-circuit",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:2",
       "to": "machine:4",
       "from_lanes": [
@@ -1942,8 +2254,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "advanced-circuit",
-          "sulfur"
+          {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          },
+          {
+            "name": "sulfur",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1982,11 +2300,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:8/sulfur",
+      "key": "inserter:8/2",
       "via": "inserter",
       "entity": "inserter:8",
       "group": "inserter:8",
-      "item": "sulfur",
+      "item": {
+        "name": "sulfur",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:1",
       "to": "machine:4",
       "from_lanes": [
@@ -2000,8 +2321,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "advanced-circuit",
-          "sulfur"
+          {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          },
+          {
+            "name": "sulfur",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2040,11 +2367,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:9/engine-unit",
+      "key": "inserter:9/1",
       "via": "inserter",
       "entity": "inserter:9",
       "group": "inserter:9",
-      "item": "engine-unit",
+      "item": {
+        "name": "engine-unit",
+        "quality": "normal"
+      },
       "from": "machine:5",
       "to": "machine:1",
       "from_lanes": [],
@@ -2056,7 +2386,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "engine-unit"
+          {
+            "name": "engine-unit",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2095,11 +2428,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:10/engine-unit",
+      "key": "inserter:10/1",
       "via": "inserter",
       "entity": "inserter:10",
       "group": "inserter:10",
-      "item": "engine-unit",
+      "item": {
+        "name": "engine-unit",
+        "quality": "normal"
+      },
       "from": "machine:6",
       "to": "machine:2",
       "from_lanes": [],
@@ -2111,7 +2447,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "engine-unit"
+          {
+            "name": "engine-unit",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2150,11 +2489,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:11/engine-unit",
+      "key": "inserter:11/1",
       "via": "inserter",
       "entity": "inserter:11",
       "group": "inserter:11",
-      "item": "engine-unit",
+      "item": {
+        "name": "engine-unit",
+        "quality": "normal"
+      },
       "from": "machine:7",
       "to": "machine:3",
       "from_lanes": [],
@@ -2166,7 +2508,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "engine-unit"
+          {
+            "name": "engine-unit",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2205,11 +2550,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:12/engine-unit",
+      "key": "inserter:12/1",
       "via": "inserter",
       "entity": "inserter:12",
       "group": "inserter:12",
-      "item": "engine-unit",
+      "item": {
+        "name": "engine-unit",
+        "quality": "normal"
+      },
       "from": "machine:8",
       "to": "machine:4",
       "from_lanes": [],
@@ -2221,7 +2569,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "engine-unit"
+          {
+            "name": "engine-unit",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2260,11 +2611,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:13/steel-plate",
+      "key": "inserter:13/1",
       "via": "inserter",
       "entity": "inserter:13",
       "group": "inserter:13",
-      "item": "steel-plate",
+      "item": {
+        "name": "steel-plate",
+        "quality": "normal"
+      },
       "from": "belt:3/lane:1",
       "to": "machine:5",
       "from_lanes": [
@@ -2278,8 +2632,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "steel-plate",
-          "iron-gear-wheel"
+          {
+            "name": "steel-plate",
+            "quality": "normal"
+          },
+          {
+            "name": "iron-gear-wheel",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2318,11 +2678,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:13/iron-gear-wheel",
+      "key": "inserter:13/2",
       "via": "inserter",
       "entity": "inserter:13",
       "group": "inserter:13",
-      "item": "iron-gear-wheel",
+      "item": {
+        "name": "iron-gear-wheel",
+        "quality": "normal"
+      },
       "from": "belt:3/lane:2",
       "to": "machine:5",
       "from_lanes": [
@@ -2336,8 +2699,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "steel-plate",
-          "iron-gear-wheel"
+          {
+            "name": "steel-plate",
+            "quality": "normal"
+          },
+          {
+            "name": "iron-gear-wheel",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2376,11 +2745,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:14/steel-plate",
+      "key": "inserter:14/1",
       "via": "inserter",
       "entity": "inserter:14",
       "group": "inserter:14",
-      "item": "steel-plate",
+      "item": {
+        "name": "steel-plate",
+        "quality": "normal"
+      },
       "from": "belt:3/lane:1",
       "to": "machine:6",
       "from_lanes": [
@@ -2394,8 +2766,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "steel-plate",
-          "iron-gear-wheel"
+          {
+            "name": "steel-plate",
+            "quality": "normal"
+          },
+          {
+            "name": "iron-gear-wheel",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2434,11 +2812,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:14/iron-gear-wheel",
+      "key": "inserter:14/2",
       "via": "inserter",
       "entity": "inserter:14",
       "group": "inserter:14",
-      "item": "iron-gear-wheel",
+      "item": {
+        "name": "iron-gear-wheel",
+        "quality": "normal"
+      },
       "from": "belt:3/lane:2",
       "to": "machine:6",
       "from_lanes": [
@@ -2452,8 +2833,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "steel-plate",
-          "iron-gear-wheel"
+          {
+            "name": "steel-plate",
+            "quality": "normal"
+          },
+          {
+            "name": "iron-gear-wheel",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2492,11 +2879,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:15/steel-plate",
+      "key": "inserter:15/1",
       "via": "inserter",
       "entity": "inserter:15",
       "group": "inserter:15",
-      "item": "steel-plate",
+      "item": {
+        "name": "steel-plate",
+        "quality": "normal"
+      },
       "from": "belt:4/lane:2",
       "to": "machine:7",
       "from_lanes": [
@@ -2510,8 +2900,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "steel-plate",
-          "iron-gear-wheel"
+          {
+            "name": "steel-plate",
+            "quality": "normal"
+          },
+          {
+            "name": "iron-gear-wheel",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2550,11 +2946,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:15/iron-gear-wheel",
+      "key": "inserter:15/2",
       "via": "inserter",
       "entity": "inserter:15",
       "group": "inserter:15",
-      "item": "iron-gear-wheel",
+      "item": {
+        "name": "iron-gear-wheel",
+        "quality": "normal"
+      },
       "from": "belt:4/lane:1",
       "to": "machine:7",
       "from_lanes": [
@@ -2568,8 +2967,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "steel-plate",
-          "iron-gear-wheel"
+          {
+            "name": "steel-plate",
+            "quality": "normal"
+          },
+          {
+            "name": "iron-gear-wheel",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2608,11 +3013,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:16/steel-plate",
+      "key": "inserter:16/1",
       "via": "inserter",
       "entity": "inserter:16",
       "group": "inserter:16",
-      "item": "steel-plate",
+      "item": {
+        "name": "steel-plate",
+        "quality": "normal"
+      },
       "from": "belt:4/lane:2",
       "to": "machine:8",
       "from_lanes": [
@@ -2626,8 +3034,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "steel-plate",
-          "iron-gear-wheel"
+          {
+            "name": "steel-plate",
+            "quality": "normal"
+          },
+          {
+            "name": "iron-gear-wheel",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2666,11 +3080,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:16/iron-gear-wheel",
+      "key": "inserter:16/2",
       "via": "inserter",
       "entity": "inserter:16",
       "group": "inserter:16",
-      "item": "iron-gear-wheel",
+      "item": {
+        "name": "iron-gear-wheel",
+        "quality": "normal"
+      },
       "from": "belt:4/lane:1",
       "to": "machine:8",
       "from_lanes": [
@@ -2684,8 +3101,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "steel-plate",
-          "iron-gear-wheel"
+          {
+            "name": "steel-plate",
+            "quality": "normal"
+          },
+          {
+            "name": "iron-gear-wheel",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2724,11 +3147,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:17/pipe",
+      "key": "inserter:17/1",
       "via": "inserter",
       "entity": "inserter:17",
       "group": "inserter:17",
-      "item": "pipe",
+      "item": {
+        "name": "pipe",
+        "quality": "normal"
+      },
       "from": "machine:9",
       "to": "machine:5",
       "from_lanes": [],
@@ -2740,7 +3166,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "pipe"
+          {
+            "name": "pipe",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2779,11 +3208,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:18/pipe",
+      "key": "inserter:18/1",
       "via": "inserter",
       "entity": "inserter:18",
       "group": "inserter:18",
-      "item": "pipe",
+      "item": {
+        "name": "pipe",
+        "quality": "normal"
+      },
       "from": "machine:9",
       "to": "machine:6",
       "from_lanes": [],
@@ -2795,7 +3227,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "pipe"
+          {
+            "name": "pipe",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2834,11 +3269,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:19/pipe",
+      "key": "inserter:19/1",
       "via": "inserter",
       "entity": "inserter:19",
       "group": "inserter:19",
-      "item": "pipe",
+      "item": {
+        "name": "pipe",
+        "quality": "normal"
+      },
       "from": "machine:9",
       "to": "machine:7",
       "from_lanes": [],
@@ -2850,7 +3288,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "pipe"
+          {
+            "name": "pipe",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2889,11 +3330,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:20/pipe",
+      "key": "inserter:20/1",
       "via": "inserter",
       "entity": "inserter:20",
       "group": "inserter:20",
-      "item": "pipe",
+      "item": {
+        "name": "pipe",
+        "quality": "normal"
+      },
       "from": "machine:9",
       "to": "machine:8",
       "from_lanes": [],
@@ -2905,7 +3349,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "pipe"
+          {
+            "name": "pipe",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -2949,8 +3396,11 @@
       "group": "inserter:1",
       "edges": [
         {
-          "edge": "inserter:1/chemical-science-pack",
-          "item": "chemical-science-pack",
+          "edge": "inserter:1/1",
+          "item": {
+            "name": "chemical-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -2960,8 +3410,11 @@
       "group": "inserter:2",
       "edges": [
         {
-          "edge": "inserter:2/chemical-science-pack",
-          "item": "chemical-science-pack",
+          "edge": "inserter:2/1",
+          "item": {
+            "name": "chemical-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -2971,8 +3424,11 @@
       "group": "inserter:3",
       "edges": [
         {
-          "edge": "inserter:3/chemical-science-pack",
-          "item": "chemical-science-pack",
+          "edge": "inserter:3/1",
+          "item": {
+            "name": "chemical-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -2982,8 +3438,11 @@
       "group": "inserter:4",
       "edges": [
         {
-          "edge": "inserter:4/chemical-science-pack",
-          "item": "chemical-science-pack",
+          "edge": "inserter:4/1",
+          "item": {
+            "name": "chemical-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -2993,14 +3452,20 @@
       "group": "inserter:5",
       "edges": [
         {
-          "edge": "inserter:5/advanced-circuit",
-          "item": "advanced-circuit",
+          "edge": "inserter:5/1",
+          "item": {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:5/sulfur",
-          "item": "sulfur",
+          "edge": "inserter:5/2",
+          "item": {
+            "name": "sulfur",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -3010,14 +3475,20 @@
       "group": "inserter:6",
       "edges": [
         {
-          "edge": "inserter:6/advanced-circuit",
-          "item": "advanced-circuit",
+          "edge": "inserter:6/1",
+          "item": {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:6/sulfur",
-          "item": "sulfur",
+          "edge": "inserter:6/2",
+          "item": {
+            "name": "sulfur",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -3027,14 +3498,20 @@
       "group": "inserter:7",
       "edges": [
         {
-          "edge": "inserter:7/advanced-circuit",
-          "item": "advanced-circuit",
+          "edge": "inserter:7/1",
+          "item": {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:7/sulfur",
-          "item": "sulfur",
+          "edge": "inserter:7/2",
+          "item": {
+            "name": "sulfur",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -3044,14 +3521,20 @@
       "group": "inserter:8",
       "edges": [
         {
-          "edge": "inserter:8/advanced-circuit",
-          "item": "advanced-circuit",
+          "edge": "inserter:8/1",
+          "item": {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:8/sulfur",
-          "item": "sulfur",
+          "edge": "inserter:8/2",
+          "item": {
+            "name": "sulfur",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -3061,8 +3544,11 @@
       "group": "inserter:9",
       "edges": [
         {
-          "edge": "inserter:9/engine-unit",
-          "item": "engine-unit",
+          "edge": "inserter:9/1",
+          "item": {
+            "name": "engine-unit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -3072,8 +3558,11 @@
       "group": "inserter:10",
       "edges": [
         {
-          "edge": "inserter:10/engine-unit",
-          "item": "engine-unit",
+          "edge": "inserter:10/1",
+          "item": {
+            "name": "engine-unit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -3083,8 +3572,11 @@
       "group": "inserter:11",
       "edges": [
         {
-          "edge": "inserter:11/engine-unit",
-          "item": "engine-unit",
+          "edge": "inserter:11/1",
+          "item": {
+            "name": "engine-unit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -3094,8 +3586,11 @@
       "group": "inserter:12",
       "edges": [
         {
-          "edge": "inserter:12/engine-unit",
-          "item": "engine-unit",
+          "edge": "inserter:12/1",
+          "item": {
+            "name": "engine-unit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -3105,14 +3600,20 @@
       "group": "inserter:13",
       "edges": [
         {
-          "edge": "inserter:13/steel-plate",
-          "item": "steel-plate",
+          "edge": "inserter:13/1",
+          "item": {
+            "name": "steel-plate",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:13/iron-gear-wheel",
-          "item": "iron-gear-wheel",
+          "edge": "inserter:13/2",
+          "item": {
+            "name": "iron-gear-wheel",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -3122,14 +3623,20 @@
       "group": "inserter:14",
       "edges": [
         {
-          "edge": "inserter:14/steel-plate",
-          "item": "steel-plate",
+          "edge": "inserter:14/1",
+          "item": {
+            "name": "steel-plate",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:14/iron-gear-wheel",
-          "item": "iron-gear-wheel",
+          "edge": "inserter:14/2",
+          "item": {
+            "name": "iron-gear-wheel",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -3139,14 +3646,20 @@
       "group": "inserter:15",
       "edges": [
         {
-          "edge": "inserter:15/steel-plate",
-          "item": "steel-plate",
+          "edge": "inserter:15/1",
+          "item": {
+            "name": "steel-plate",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:15/iron-gear-wheel",
-          "item": "iron-gear-wheel",
+          "edge": "inserter:15/2",
+          "item": {
+            "name": "iron-gear-wheel",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -3156,14 +3669,20 @@
       "group": "inserter:16",
       "edges": [
         {
-          "edge": "inserter:16/steel-plate",
-          "item": "steel-plate",
+          "edge": "inserter:16/1",
+          "item": {
+            "name": "steel-plate",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:16/iron-gear-wheel",
-          "item": "iron-gear-wheel",
+          "edge": "inserter:16/2",
+          "item": {
+            "name": "iron-gear-wheel",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -3173,8 +3692,11 @@
       "group": "inserter:17",
       "edges": [
         {
-          "edge": "inserter:17/pipe",
-          "item": "pipe",
+          "edge": "inserter:17/1",
+          "item": {
+            "name": "pipe",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -3184,8 +3706,11 @@
       "group": "inserter:18",
       "edges": [
         {
-          "edge": "inserter:18/pipe",
-          "item": "pipe",
+          "edge": "inserter:18/1",
+          "item": {
+            "name": "pipe",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -3195,8 +3720,11 @@
       "group": "inserter:19",
       "edges": [
         {
-          "edge": "inserter:19/pipe",
-          "item": "pipe",
+          "edge": "inserter:19/1",
+          "item": {
+            "name": "pipe",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -3206,8 +3734,11 @@
       "group": "inserter:20",
       "edges": [
         {
-          "edge": "inserter:20/pipe",
-          "item": "pipe",
+          "edge": "inserter:20/1",
+          "item": {
+            "name": "pipe",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }

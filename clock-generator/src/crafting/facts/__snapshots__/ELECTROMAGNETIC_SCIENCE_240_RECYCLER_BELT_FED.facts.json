@@ -1,7 +1,10 @@
 {
   "schema": 1,
   "target": {
-    "item": "electromagnetic-science-pack",
+    "item": {
+      "name": "electromagnetic-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "items_per_second": 240,
     "copies": 5,
@@ -20,7 +23,10 @@
         "belt": "belt:1",
         "lane": 1,
         "listed": true,
-        "item": "accumulator",
+        "item": {
+          "name": "accumulator",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -46,7 +52,10 @@
         "belt": "belt:1",
         "lane": 2,
         "listed": true,
-        "item": "accumulator",
+        "item": {
+          "name": "accumulator",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -72,7 +81,10 @@
         "belt": "belt:2",
         "lane": 1,
         "listed": true,
-        "item": "processing-unit",
+        "item": {
+          "name": "processing-unit",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -98,7 +110,7 @@
         "belt": "belt:2",
         "lane": 2,
         "listed": true,
-        "item": "",
+        "item": null,
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -124,7 +136,10 @@
         "belt": "belt:3",
         "lane": 1,
         "listed": true,
-        "item": "advanced-circuit",
+        "item": {
+          "name": "advanced-circuit",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -150,7 +165,10 @@
         "belt": "belt:3",
         "lane": 2,
         "listed": true,
-        "item": "advanced-circuit",
+        "item": {
+          "name": "advanced-circuit",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -176,7 +194,10 @@
         "belt": "belt:4",
         "lane": 1,
         "listed": true,
-        "item": "superconductor",
+        "item": {
+          "name": "superconductor",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -202,7 +223,10 @@
         "belt": "belt:4",
         "lane": 2,
         "listed": true,
-        "item": "holmium-plate",
+        "item": {
+          "name": "holmium-plate",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -228,7 +252,10 @@
         "belt": "belt:5",
         "lane": 1,
         "listed": true,
-        "item": "battery",
+        "item": {
+          "name": "battery",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -254,7 +281,7 @@
         "belt": "belt:5",
         "lane": 2,
         "listed": true,
-        "item": "",
+        "item": null,
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -289,13 +316,19 @@
         "ticks_per_bonus": 11.715481171548117,
         "inputs": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 8.9625,
             "per_tick": 0.149375
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 8.9625,
             "per_tick": 0.149375
@@ -310,7 +343,10 @@
       "yield": {
         "results": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -335,12 +371,18 @@
         "overload_multiplier": 12,
         "limits": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "limit": 12,
             "kind": "ingredient"
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "limit": 12,
             "kind": "ingredient"
           }
@@ -350,7 +392,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 12,
             "held_limit": 12,
@@ -396,13 +441,19 @@
         "ticks_per_bonus": 11.715481171548117,
         "inputs": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 8.9625,
             "per_tick": 0.149375
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 8.9625,
             "per_tick": 0.149375
@@ -417,7 +468,10 @@
       "yield": {
         "results": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -442,12 +496,18 @@
         "overload_multiplier": 12,
         "limits": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "limit": 12,
             "kind": "ingredient"
           },
           {
-            "item": "accumulator",
+            "item": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
             "limit": 12,
             "kind": "ingredient"
           }
@@ -457,7 +517,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 12,
             "held_limit": 12,
@@ -503,25 +566,37 @@
         "ticks_per_bonus": 16.47058823529412,
         "inputs": [
           {
-            "item": "holmium-plate",
+            "item": {
+              "name": "holmium-plate",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 12.75,
             "per_tick": 0.2125
           },
           {
-            "item": "superconductor",
+            "item": {
+              "name": "superconductor",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 12.75,
             "per_tick": 0.2125
           },
           {
-            "item": "electronic-circuit",
+            "item": {
+              "name": "electronic-circuit",
+              "quality": "normal"
+            },
             "per_craft": 4,
             "per_second": 25.5,
             "per_tick": 0.425
           },
           {
-            "item": "battery",
+            "item": {
+              "name": "battery",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 6.375,
             "per_tick": 0.10625
@@ -536,7 +611,10 @@
       "yield": {
         "results": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -561,22 +639,34 @@
         "overload_multiplier": 9,
         "limits": [
           {
-            "item": "holmium-plate",
+            "item": {
+              "name": "holmium-plate",
+              "quality": "normal"
+            },
             "limit": 18,
             "kind": "ingredient"
           },
           {
-            "item": "superconductor",
+            "item": {
+              "name": "superconductor",
+              "quality": "normal"
+            },
             "limit": 18,
             "kind": "ingredient"
           },
           {
-            "item": "electronic-circuit",
+            "item": {
+              "name": "electronic-circuit",
+              "quality": "normal"
+            },
             "limit": 36,
             "kind": "ingredient"
           },
           {
-            "item": "battery",
+            "item": {
+              "name": "battery",
+              "quality": "normal"
+            },
             "limit": 9,
             "kind": "ingredient"
           }
@@ -586,7 +676,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "supercapacitor",
+            "item": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 9,
             "held_limit": 9,
@@ -632,7 +725,10 @@
         "ticks_per_bonus": 0,
         "inputs": [
           {
-            "item": "processing-unit",
+            "item": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 23.648800000000005,
             "per_tick": 0.3941466666666667
@@ -647,7 +743,10 @@
       "yield": {
         "results": [
           {
-            "item": "electronic-circuit",
+            "item": {
+              "name": "electronic-circuit",
+              "quality": "normal"
+            },
             "amount": 5,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -665,7 +764,10 @@
             "stochastic": false
           },
           {
-            "item": "advanced-circuit",
+            "item": {
+              "name": "advanced-circuit",
+              "quality": "normal"
+            },
             "amount": 0,
             "probability": 1,
             "extra_count_fraction": 0.5,
@@ -690,7 +792,10 @@
         "overload_multiplier": 29,
         "limits": [
           {
-            "item": "processing-unit",
+            "item": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
             "limit": 29,
             "kind": "ingredient"
           }
@@ -700,14 +805,20 @@
         "rule": "stack",
         "per_result": [
           {
-            "item": "electronic-circuit",
+            "item": {
+              "name": "electronic-circuit",
+              "quality": "normal"
+            },
             "rule": "stack",
             "ingredients_blocked_at": 200,
             "held_limit": 200,
             "stack": 200
           },
           {
-            "item": "advanced-circuit",
+            "item": {
+              "name": "advanced-circuit",
+              "quality": "normal"
+            },
             "rule": "stack",
             "ingredients_blocked_at": 200,
             "held_limit": 200,
@@ -725,12 +836,18 @@
         "target": "machine:3",
         "per_result": [
           {
-            "item": "electronic-circuit",
+            "item": {
+              "name": "electronic-circuit",
+              "quality": "normal"
+            },
             "lands_in": "ingredients",
             "into_machine_stop": 264
           },
           {
-            "item": "advanced-circuit",
+            "item": {
+              "name": "advanced-circuit",
+              "quality": "normal"
+            },
             "lands_in": null,
             "into_machine_stop": null
           }
@@ -766,14 +883,20 @@
         "chest_type": "infinity-chest",
         "capacity_by_item": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "capacity": null
           }
         ],
         "accepts": "any",
         "gives": [],
         "items_put_in": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "never_refuses": true,
         "constant_supply": true,
@@ -794,14 +917,20 @@
         "chest_type": "infinity-chest",
         "capacity_by_item": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "capacity": null
           }
         ],
         "accepts": "any",
         "gives": [],
         "items_put_in": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "never_refuses": true,
         "constant_supply": true,
@@ -822,18 +951,30 @@
         "chest_type": "buffer-chest",
         "capacity_by_item": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "capacity": 9600
           }
         ],
         "accepts": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "gives": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "items_put_in": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "never_refuses": false,
         "constant_supply": false,
@@ -854,18 +995,30 @@
         "chest_type": "buffer-chest",
         "capacity_by_item": [
           {
-            "item": "electromagnetic-science-pack",
+            "item": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
             "capacity": 9600
           }
         ],
         "accepts": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "gives": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "items_put_in": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "never_refuses": false,
         "constant_supply": false,
@@ -880,11 +1033,14 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/electromagnetic-science-pack",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "electromagnetic-science-pack",
+      "item": {
+        "name": "electromagnetic-science-pack",
+        "quality": "normal"
+      },
       "from": "chest:3",
       "to": "chest:1",
       "from_lanes": [],
@@ -896,7 +1052,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -935,11 +1094,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:2/electromagnetic-science-pack",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "electromagnetic-science-pack",
+      "item": {
+        "name": "electromagnetic-science-pack",
+        "quality": "normal"
+      },
       "from": "chest:4",
       "to": "chest:2",
       "from_lanes": [],
@@ -951,7 +1113,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -990,11 +1155,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:3/electromagnetic-science-pack",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "electromagnetic-science-pack",
+      "item": {
+        "name": "electromagnetic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "to": "chest:3",
       "from_lanes": [],
@@ -1006,7 +1174,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1045,11 +1216,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:4/electromagnetic-science-pack",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "electromagnetic-science-pack",
+      "item": {
+        "name": "electromagnetic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "to": "chest:4",
       "from_lanes": [],
@@ -1061,7 +1235,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electromagnetic-science-pack"
+          {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1100,11 +1277,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:5/accumulator",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:1",
       "from_lanes": [
@@ -1119,7 +1299,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1158,11 +1341,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:6/supercapacitor",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "to": "machine:2",
       "from_lanes": [],
@@ -1174,7 +1360,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "supercapacitor"
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1213,11 +1402,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:7/supercapacitor",
+      "key": "inserter:7/1",
       "via": "inserter",
       "entity": "inserter:7",
       "group": "inserter:7",
-      "item": "supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "to": "machine:1",
       "from_lanes": [],
@@ -1229,7 +1421,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "supercapacitor"
+          {
+            "name": "supercapacitor",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1268,11 +1463,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:8/accumulator",
+      "key": "inserter:8/1",
       "via": "inserter",
       "entity": "inserter:8",
       "group": "inserter:8",
-      "item": "accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:2",
       "from_lanes": [
@@ -1287,7 +1485,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "accumulator"
+          {
+            "name": "accumulator",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1326,11 +1527,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:9/advanced-circuit",
+      "key": "inserter:9/1",
       "via": "inserter",
       "entity": "inserter:9",
       "group": "inserter:9",
-      "item": "advanced-circuit",
+      "item": {
+        "name": "advanced-circuit",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "to": "belt:3/lane:1",
       "from_lanes": [],
@@ -1342,7 +1546,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "advanced-circuit"
+          {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1381,11 +1588,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:10/processing-unit",
+      "key": "inserter:10/1",
       "via": "inserter",
       "entity": "inserter:10",
       "group": "inserter:10",
-      "item": "processing-unit",
+      "item": {
+        "name": "processing-unit",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:1",
       "to": "machine:4",
       "from_lanes": [
@@ -1399,7 +1609,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "processing-unit"
+          {
+            "name": "processing-unit",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1438,11 +1651,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:11/superconductor",
+      "key": "inserter:11/1",
       "via": "inserter",
       "entity": "inserter:11",
       "group": "inserter:11",
-      "item": "superconductor",
+      "item": {
+        "name": "superconductor",
+        "quality": "normal"
+      },
       "from": "belt:4/lane:1",
       "to": "machine:3",
       "from_lanes": [
@@ -1456,8 +1672,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "superconductor",
-          "holmium-plate"
+          {
+            "name": "superconductor",
+            "quality": "normal"
+          },
+          {
+            "name": "holmium-plate",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1496,11 +1718,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:11/holmium-plate",
+      "key": "inserter:11/2",
       "via": "inserter",
       "entity": "inserter:11",
       "group": "inserter:11",
-      "item": "holmium-plate",
+      "item": {
+        "name": "holmium-plate",
+        "quality": "normal"
+      },
       "from": "belt:4/lane:2",
       "to": "machine:3",
       "from_lanes": [
@@ -1514,8 +1739,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "superconductor",
-          "holmium-plate"
+          {
+            "name": "superconductor",
+            "quality": "normal"
+          },
+          {
+            "name": "holmium-plate",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1554,11 +1785,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:12/battery",
+      "key": "inserter:12/1",
       "via": "inserter",
       "entity": "inserter:12",
       "group": "inserter:12",
-      "item": "battery",
+      "item": {
+        "name": "battery",
+        "quality": "normal"
+      },
       "from": "belt:5/lane:1",
       "to": "machine:3",
       "from_lanes": [
@@ -1572,7 +1806,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "battery"
+          {
+            "name": "battery",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1611,10 +1848,13 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "placement:machine:4/electronic-circuit",
+      "key": "placement:machine:4/1",
       "via": "placement",
       "entity": "machine:4",
-      "item": "electronic-circuit",
+      "item": {
+        "name": "electronic-circuit",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "to": "machine:3",
       "lands_in": "ingredients",
@@ -1623,10 +1863,13 @@
       "ceiling": null
     },
     {
-      "key": "placement:machine:4/advanced-circuit",
+      "key": "placement:machine:4/2",
       "via": "placement",
       "entity": "machine:4",
-      "item": "advanced-circuit",
+      "item": {
+        "name": "advanced-circuit",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "to": "machine:3",
       "lands_in": null,
@@ -1640,8 +1883,11 @@
       "group": "inserter:1",
       "edges": [
         {
-          "edge": "inserter:1/electromagnetic-science-pack",
-          "item": "electromagnetic-science-pack",
+          "edge": "inserter:1/1",
+          "item": {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1651,8 +1897,11 @@
       "group": "inserter:2",
       "edges": [
         {
-          "edge": "inserter:2/electromagnetic-science-pack",
-          "item": "electromagnetic-science-pack",
+          "edge": "inserter:2/1",
+          "item": {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1662,8 +1911,11 @@
       "group": "inserter:3",
       "edges": [
         {
-          "edge": "inserter:3/electromagnetic-science-pack",
-          "item": "electromagnetic-science-pack",
+          "edge": "inserter:3/1",
+          "item": {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1673,8 +1925,11 @@
       "group": "inserter:4",
       "edges": [
         {
-          "edge": "inserter:4/electromagnetic-science-pack",
-          "item": "electromagnetic-science-pack",
+          "edge": "inserter:4/1",
+          "item": {
+            "name": "electromagnetic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1684,8 +1939,11 @@
       "group": "inserter:5",
       "edges": [
         {
-          "edge": "inserter:5/accumulator",
-          "item": "accumulator",
+          "edge": "inserter:5/1",
+          "item": {
+            "name": "accumulator",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1695,8 +1953,11 @@
       "group": "inserter:6",
       "edges": [
         {
-          "edge": "inserter:6/supercapacitor",
-          "item": "supercapacitor",
+          "edge": "inserter:6/1",
+          "item": {
+            "name": "supercapacitor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1706,8 +1967,11 @@
       "group": "inserter:7",
       "edges": [
         {
-          "edge": "inserter:7/supercapacitor",
-          "item": "supercapacitor",
+          "edge": "inserter:7/1",
+          "item": {
+            "name": "supercapacitor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1717,8 +1981,11 @@
       "group": "inserter:8",
       "edges": [
         {
-          "edge": "inserter:8/accumulator",
-          "item": "accumulator",
+          "edge": "inserter:8/1",
+          "item": {
+            "name": "accumulator",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1728,8 +1995,11 @@
       "group": "inserter:9",
       "edges": [
         {
-          "edge": "inserter:9/advanced-circuit",
-          "item": "advanced-circuit",
+          "edge": "inserter:9/1",
+          "item": {
+            "name": "advanced-circuit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1739,8 +2009,11 @@
       "group": "inserter:10",
       "edges": [
         {
-          "edge": "inserter:10/processing-unit",
-          "item": "processing-unit",
+          "edge": "inserter:10/1",
+          "item": {
+            "name": "processing-unit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1750,14 +2023,20 @@
       "group": "inserter:11",
       "edges": [
         {
-          "edge": "inserter:11/superconductor",
-          "item": "superconductor",
+          "edge": "inserter:11/1",
+          "item": {
+            "name": "superconductor",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:11/holmium-plate",
-          "item": "holmium-plate",
+          "edge": "inserter:11/2",
+          "item": {
+            "name": "holmium-plate",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1767,8 +2046,11 @@
       "group": "inserter:12",
       "edges": [
         {
-          "edge": "inserter:12/battery",
-          "item": "battery",
+          "edge": "inserter:12/1",
+          "item": {
+            "name": "battery",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }

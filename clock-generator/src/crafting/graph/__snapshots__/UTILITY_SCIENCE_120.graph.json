@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "UTILITY_SCIENCE_120",
   "target": {
-    "item": "utility-science-pack",
+    "item": {
+      "name": "utility-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 120,
@@ -14,42 +17,42 @@
       "key": "belt:1/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:1#low-density-structure"
+        "belt:1/lane:1#2"
       ]
     },
     {
       "key": "belt:1/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:2#flying-robot-frame"
+        "belt:1/lane:2#1"
       ]
     },
     {
       "key": "belt:2/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:1#low-density-structure"
+        "belt:2/lane:1#2"
       ]
     },
     {
       "key": "belt:2/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:2#processing-unit"
+        "belt:2/lane:2#3"
       ]
     },
     {
       "key": "belt:3/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:3/lane:1#utility-science-pack"
+        "belt:3/lane:1#4"
       ]
     },
     {
       "key": "belt:3/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:3/lane:2#utility-science-pack"
+        "belt:3/lane:2#4"
       ]
     },
     {
@@ -65,14 +68,17 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/flying-robot-frame",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "flying-robot-frame",
-      "from": "belt:1/lane:2#flying-robot-frame",
+      "item": {
+        "name": "flying-robot-frame",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:2#1",
       "from_ports": [
-        "belt:1/lane:2#flying-robot-frame"
+        "belt:1/lane:2#1"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -85,14 +91,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:1/low-density-structure",
+      "key": "inserter:1/2",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "low-density-structure",
-      "from": "belt:1/lane:1#low-density-structure",
+      "item": {
+        "name": "low-density-structure",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:1#2",
       "from_ports": [
-        "belt:1/lane:1#low-density-structure"
+        "belt:1/lane:1#2"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -105,14 +114,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:2/low-density-structure",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "low-density-structure",
-      "from": "belt:2/lane:1#low-density-structure",
+      "item": {
+        "name": "low-density-structure",
+        "quality": "normal"
+      },
+      "from": "belt:2/lane:1#2",
       "from_ports": [
-        "belt:2/lane:1#low-density-structure"
+        "belt:2/lane:1#2"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -125,14 +137,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:2/processing-unit",
+      "key": "inserter:2/2",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "processing-unit",
-      "from": "belt:2/lane:2#processing-unit",
+      "item": {
+        "name": "processing-unit",
+        "quality": "normal"
+      },
+      "from": "belt:2/lane:2#3",
       "from_ports": [
-        "belt:2/lane:2#processing-unit"
+        "belt:2/lane:2#3"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -145,16 +160,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:3/utility-science-pack",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "utility-science-pack",
+      "item": {
+        "name": "utility-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
       ],
-      "to": "belt:3/lane:1#utility-science-pack",
+      "to": "belt:3/lane:1#4",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -167,13 +185,13 @@
   ],
   "components": [],
   "order": [
-    "belt:1/lane:1#low-density-structure",
-    "belt:1/lane:2#flying-robot-frame",
-    "belt:2/lane:1#low-density-structure",
-    "belt:2/lane:2#processing-unit",
-    "belt:3/lane:2#utility-science-pack",
+    "belt:1/lane:1#2",
+    "belt:1/lane:2#1",
+    "belt:2/lane:1#2",
+    "belt:2/lane:2#3",
+    "belt:3/lane:2#4",
     "machine:1",
-    "belt:3/lane:1#utility-science-pack",
+    "belt:3/lane:1#4",
     "sink"
   ],
   "shared": {
@@ -181,16 +199,19 @@
     "in": [
       {
         "at": "machine:1",
-        "item": "low-density-structure",
+        "item": {
+          "name": "low-density-structure",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:1/low-density-structure",
-          "inserter:2/low-density-structure"
+          "inserter:1/2",
+          "inserter:2/1"
         ]
       }
     ],
     "lanes": []
   },
   "terminal": [
-    "inserter:3/utility-science-pack"
+    "inserter:3/1"
   ]
 }

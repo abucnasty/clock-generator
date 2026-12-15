@@ -7,6 +7,7 @@ import { InserterCoverageError, InserterCoverageIssue } from "../../config/error
 import { assertInserterCoverage } from "../../config/inserter-coverage-validator";
 import { loadConfigFromFile } from "../../config/loader";
 import { Config } from "../../config/schema";
+import { itemRef } from "../../data/item-ref";
 import { toPlannerFacts } from "../facts/to-planner-facts";
 import { plannerGraphOf } from "./build-graph";
 import { graphInvariantIssues, portsOfCoverageIssues, uncoveredPortsOf } from "./invariants";
@@ -39,8 +40,8 @@ function coverageIssuesOf(config: Config): InserterCoverageIssue[] {
 const LOOPS: Readonly<Record<string, readonly (readonly string[])[]>> = {
     AGRICULTURAL_SCIENCE_250: [["machine:3", "machine:4"]],
     IRON_BACTERIA_380_CULTIVATION: [["machine:1", "machine:2"]],
-    IRON_ORE_VOIDER_400_EXACT_SPEED: [["machine:1", "chest:1#iron-ore"]],
-    IRON_ORE_VOIDER_400_OVERBEACONED: [["machine:1", "chest:1#iron-ore"]],
+    IRON_ORE_VOIDER_400_EXACT_SPEED: [["machine:1", "chest:1#1"]],
+    IRON_ORE_VOIDER_400_OVERBEACONED: [["machine:1", "chest:1#1"]],
 };
 
 /**
@@ -116,7 +117,7 @@ describe("the planner graph", () => {
 
     it("of the refusal sample leaves uncovered the accumulator's iron plate and its result, as the coverage check does", async () => {
         const { config, facts, graph } = await graphOf(TestConfigPaths.BAD_ACCUMULATOR_CONFIG);
-        const expected = [{ side: "input", at: "machine:1", item: "iron-plate" }, { side: "output", at: "machine:1", item: "accumulator" }];
+        const expected = [{ side: "input", at: "machine:1", item: itemRef("iron-plate") }, { side: "output", at: "machine:1", item: itemRef("accumulator") }];
         expect(uncoveredPortsOf(facts, graph)).toEqual(expected);
         expect(() => assertInserterCoverage(config)).toThrow(InserterCoverageError);
         expect(portsOfCoverageIssues(coverageIssuesOf(config))).toEqual(expected);

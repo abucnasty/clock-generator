@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "IRON_GEAR_WHEEL_BULK",
   "target": {
-    "item": "iron-gear-wheel",
+    "item": {
+      "name": "iron-gear-wheel",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 2,
@@ -14,14 +17,14 @@
       "key": "belt:1/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:1#iron-plate"
+        "belt:1/lane:1#2"
       ]
     },
     {
       "key": "belt:1/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:2#iron-plate"
+        "belt:1/lane:2#2"
       ]
     },
     {
@@ -33,7 +36,7 @@
       "key": "belt:2/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:2#iron-gear-wheel"
+        "belt:2/lane:2#1"
       ]
     },
     {
@@ -49,15 +52,18 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/iron-plate",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "iron-plate",
-      "from": "belt:1/lane:1#iron-plate",
+      "item": {
+        "name": "iron-plate",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:1#2",
       "from_ports": [
-        "belt:1/lane:1#iron-plate",
-        "belt:1/lane:2#iron-plate"
+        "belt:1/lane:1#2",
+        "belt:1/lane:2#2"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -67,16 +73,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:2/iron-gear-wheel",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "iron-gear-wheel",
+      "item": {
+        "name": "iron-gear-wheel",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
       ],
-      "to": "belt:2/lane:2#iron-gear-wheel",
+      "to": "belt:2/lane:2#1",
       "lands_in": "lane",
       "hand": 12,
       "floor_cycle": 19,
@@ -89,10 +98,10 @@
   ],
   "components": [],
   "order": [
-    "belt:1/lane:1#iron-plate",
-    "belt:1/lane:2#iron-plate",
+    "belt:1/lane:1#2",
+    "belt:1/lane:2#2",
     "machine:1",
-    "belt:2/lane:2#iron-gear-wheel",
+    "belt:2/lane:2#1",
     "sink"
   ],
   "shared": {
@@ -101,6 +110,6 @@
     "lanes": []
   },
   "terminal": [
-    "inserter:2/iron-gear-wheel"
+    "inserter:2/1"
   ]
 }

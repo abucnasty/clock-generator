@@ -6,6 +6,7 @@ import { loadConfigFromFile } from "../../config/loader";
 import { Config } from "../../config/schema";
 import { fraction } from "../../data-types/fraction";
 import type * as Facts from "../../data-types/planner-facts";
+import { sameItem } from "../../data/item-ref";
 import { buildTraits, InserterTraits } from "../../entities/traits/build-traits";
 import { EnergyTrait } from "../../entities/traits/energy";
 import { HandTrait } from "../../entities/traits/hand";
@@ -39,8 +40,8 @@ async function factsOf(file: string): Promise<Facts.PlannerFacts> {
 const MOVED_DROPS: Readonly<Record<string, readonly string[]>> = {
     // the grenade build's north line side-loads onto the right lane of the output belt; both lanes carry grenades
     GRENADE_240_FILLS_BELT_EXACTLY: [
-        "inserter:1/grenade: belt:1/lane:1 -> belt:1/lane:2",
-        "inserter:2/grenade: belt:1/lane:1 -> belt:1/lane:2",
+        "inserter:1/1: belt:1/lane:1 -> belt:1/lane:2",
+        "inserter:2/1: belt:1/lane:1 -> belt:1/lane:2",
     ],
 };
 
@@ -85,10 +86,11 @@ describe("the planner facts", () => {
             const inserters = Object.values(traits).filter((t): t is InserterTraits => t.kind === "inserter");
             const inserter_edges = facts.edges.filter(edge => edge.via === "inserter");
             const moved_drops: string[] = [];
-            expect(inserter_edges.map(edge => edge.key)).toEqual(inserters.flatMap(t => t.hand.items.map(item => `${t.entity}/${item}`)));
+            expect(inserter_edges.map(({ key, item }) => ({ key, item })))
+                .toEqual(inserters.flatMap(t => t.hand.items.map((item, index) => ({ key: `${t.entity}/${index + 1}`, item }))));
             for (const edge of inserter_edges) {
                 const t = traits[edge.entity] as InserterTraits;
-                const index = t.hand.items.indexOf(edge.item);
+                const index = t.hand.items.findIndex(item => sameItem(item, edge.item));
                 expect(edge.hand.by_item).toBe(t.hand.by_item[index].hand);
                 expect(edge.floor.pickup).toBe(t.timing.by_item[index].floor.pickup);
                 if (edge.floor.cycle === null) {
@@ -108,7 +110,7 @@ describe("the planner facts", () => {
             expect(moved_drops, "drops on another lane than the rounding lane, listed in MOVED_DROPS").toEqual(MOVED_DROPS[key] ?? []);
             // a capacity group per inserter, its edges those of the inserter
             expect(facts.capacity_groups.map(group => group.edges.map(edge => edge.edge)))
-                .toEqual(inserters.filter(t => t.hand.items.length > 0).map(t => t.hand.items.map(item => `${t.entity}/${item}`)));
+                .toEqual(inserters.filter(t => t.hand.items.length > 0).map(t => t.hand.items.map((_, index) => `${t.entity}/${index + 1}`)));
         });
     });
 

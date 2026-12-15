@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN",
   "target": {
-    "item": "utility-science-pack",
+    "item": {
+      "name": "utility-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 960,
@@ -11,27 +14,27 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "belt:1/lane:1#processing-unit",
+      "vertex": "belt:1/lane:1#5",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:1/lane:2#flying-robot-frame",
+      "vertex": "belt:1/lane:2#2",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:2/lane:1#flying-robot-frame",
+      "vertex": "belt:2/lane:1#2",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:2/lane:2#processing-unit",
+      "vertex": "belt:2/lane:2#5",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:5/lane:1#coal",
+      "vertex": "belt:5/lane:1#1",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:5/lane:2#coal",
+      "vertex": "belt:5/lane:2#1",
       "kind": "nothing-drops-on"
     }
   ],
@@ -51,48 +54,48 @@
         "machine:11",
         "machine:9",
         "machine:12",
-        "belt:3/lane:1#utility-science-pack",
+        "belt:3/lane:1#6",
         "machine:13",
-        "belt:4/lane:1#utility-science-pack"
+        "belt:4/lane:1#6"
       ],
       "edges": [
-        "inserter:1/processing-unit",
-        "inserter:1/flying-robot-frame",
-        "inserter:2/processing-unit",
-        "inserter:2/flying-robot-frame",
-        "inserter:3/utility-science-pack",
-        "inserter:4/utility-science-pack",
-        "inserter:5/low-density-structure",
-        "inserter:6/low-density-structure",
-        "inserter:7/low-density-structure",
-        "inserter:8/low-density-structure",
-        "inserter:9/utility-science-pack",
-        "inserter:10/plastic-bar",
-        "inserter:11/coal",
-        "inserter:12/plastic-bar",
-        "inserter:13/utility-science-pack",
-        "inserter:14/processing-unit",
-        "inserter:14/flying-robot-frame",
-        "inserter:15/processing-unit",
-        "inserter:15/flying-robot-frame",
-        "inserter:16/processing-unit",
-        "inserter:16/flying-robot-frame",
-        "inserter:17/processing-unit",
-        "inserter:17/flying-robot-frame",
-        "inserter:18/utility-science-pack",
-        "inserter:19/plastic-bar",
-        "inserter:20/plastic-bar",
-        "inserter:21/utility-science-pack",
-        "inserter:22/low-density-structure",
-        "inserter:23/low-density-structure",
-        "inserter:24/utility-science-pack",
-        "inserter:25/low-density-structure",
-        "inserter:26/low-density-structure",
-        "inserter:27/utility-science-pack",
-        "inserter:28/processing-unit",
-        "inserter:28/flying-robot-frame",
-        "inserter:29/processing-unit",
-        "inserter:29/flying-robot-frame"
+        "inserter:1/1",
+        "inserter:1/2",
+        "inserter:2/1",
+        "inserter:2/2",
+        "inserter:3/1",
+        "inserter:4/1",
+        "inserter:5/1",
+        "inserter:6/1",
+        "inserter:7/1",
+        "inserter:8/1",
+        "inserter:9/1",
+        "inserter:10/1",
+        "inserter:11/1",
+        "inserter:12/1",
+        "inserter:13/1",
+        "inserter:14/1",
+        "inserter:14/2",
+        "inserter:15/1",
+        "inserter:15/2",
+        "inserter:16/1",
+        "inserter:16/2",
+        "inserter:17/1",
+        "inserter:17/2",
+        "inserter:18/1",
+        "inserter:19/1",
+        "inserter:20/1",
+        "inserter:21/1",
+        "inserter:22/1",
+        "inserter:23/1",
+        "inserter:24/1",
+        "inserter:25/1",
+        "inserter:26/1",
+        "inserter:27/1",
+        "inserter:28/1",
+        "inserter:28/2",
+        "inserter:29/1",
+        "inserter:29/2"
       ],
       "window_cycles": [
         {"swings":3,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":168,"denominator":1},"cycles":8,"window_cycle_ticks":1344,"kept":true},

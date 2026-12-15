@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK",
   "target": {
-    "item": "inserter",
+    "item": {
+      "name": "inserter",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 80,
@@ -11,27 +14,27 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "belt:1/lane:1#iron-ore",
+      "vertex": "belt:1/lane:1#4",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:1/lane:2#iron-ore",
+      "vertex": "belt:1/lane:2#4",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:2/lane:1#electronic-circuit",
+      "vertex": "belt:2/lane:1#1",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:2/lane:2#electronic-circuit",
+      "vertex": "belt:2/lane:2#1",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:4/lane:1#iron-ore",
+      "vertex": "belt:4/lane:1#4",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:4/lane:2#iron-ore",
+      "vertex": "belt:4/lane:2#4",
       "kind": "nothing-drops-on"
     }
   ],
@@ -45,20 +48,20 @@
         "machine:6",
         "machine:4",
         "machine:1",
-        "belt:3/lane:1#inserter"
+        "belt:3/lane:1#2"
       ],
       "edges": [
-        "inserter:1/iron-ore",
-        "inserter:2/iron-ore",
-        "inserter:3/iron-ore",
-        "inserter:4/iron-ore",
-        "inserter:5/iron-gear-wheel",
-        "inserter:6/iron-plate",
-        "inserter:7/iron-plate",
-        "inserter:8/electronic-circuit",
-        "inserter:9/inserter",
-        "inserter:10/iron-plate",
-        "inserter:11/iron-plate"
+        "inserter:1/1",
+        "inserter:2/1",
+        "inserter:3/1",
+        "inserter:4/1",
+        "inserter:5/1",
+        "inserter:6/1",
+        "inserter:7/1",
+        "inserter:8/1",
+        "inserter:9/1",
+        "inserter:10/1",
+        "inserter:11/1"
       ],
       "window_cycles": [
         {"swings":3,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":36,"denominator":1},"cycles":2,"window_cycle_ticks":72,"kept":true},

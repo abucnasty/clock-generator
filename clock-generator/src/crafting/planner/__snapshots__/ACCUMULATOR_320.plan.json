@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "ACCUMULATOR_320",
   "target": {
-    "item": "accumulator",
+    "item": {
+      "name": "accumulator",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 320,
@@ -18,22 +21,22 @@
         "machine:6",
         "machine:4",
         "machine:1",
-        "belt:1/lane:1#accumulator",
+        "belt:1/lane:1#1",
         "machine:5",
         "machine:2",
-        "belt:2/lane:1#accumulator"
+        "belt:2/lane:1#1"
       ],
       "edges": [
-        "inserter:1/accumulator",
-        "inserter:2/accumulator",
-        "inserter:3/iron-plate",
-        "inserter:4/iron-plate",
-        "inserter:5/iron-plate",
-        "inserter:6/battery",
-        "inserter:7/iron-plate",
-        "inserter:8/battery",
-        "inserter:9/copper-plate",
-        "inserter:10/copper-plate"
+        "inserter:1/1",
+        "inserter:2/1",
+        "inserter:3/1",
+        "inserter:4/1",
+        "inserter:5/1",
+        "inserter:6/1",
+        "inserter:7/1",
+        "inserter:8/1",
+        "inserter:9/1",
+        "inserter:10/1"
       ],
       "window_cycles": [
         {"swings":2,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":108,"denominator":1},"cycles":9,"window_cycle_ticks":972,"kept":true},

@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "ROCKET_FUEL_60",
   "target": {
-    "item": "rocket-fuel",
+    "item": {
+      "name": "rocket-fuel",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 60,
@@ -11,15 +14,15 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "belt:1/lane:1#bioflux",
+      "vertex": "belt:1/lane:1#1",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:1/lane:2#jellynut",
+      "vertex": "belt:1/lane:2#3",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:3/lane:1#nutrients",
+      "vertex": "belt:3/lane:1#5",
       "kind": "nothing-drops-on"
     }
   ],
@@ -28,25 +31,25 @@
       "key": "group:1",
       "members": [
         "machine:2",
-        "belt:3/lane:2#jellynut-seed",
+        "belt:3/lane:2#4",
         "machine:1",
         "machine:3",
-        "belt:2/lane:1#rocket-fuel"
+        "belt:2/lane:1#6"
       ],
       "edges": [
-        "inserter:1/bioflux",
-        "inserter:2/rocket-fuel",
-        "inserter:3/jellynut",
-        "inserter:4/rocket-fuel",
-        "inserter:5/bioflux",
-        "inserter:6/jelly",
-        "inserter:7/jelly",
-        "inserter:8/jelly",
-        "inserter:9/jelly",
-        "inserter:10/nutrients",
-        "inserter:11/jellynut-seed",
-        "inserter:12/nutrients",
-        "inserter:13/nutrients"
+        "inserter:1/1",
+        "inserter:2/1",
+        "inserter:3/1",
+        "inserter:4/1",
+        "inserter:5/1",
+        "inserter:6/1",
+        "inserter:7/1",
+        "inserter:8/1",
+        "inserter:9/1",
+        "inserter:10/1",
+        "inserter:11/1",
+        "inserter:12/1",
+        "inserter:13/1"
       ],
       "window_cycles": [
         {"swings":1,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":32,"denominator":1},"cycles":4,"window_cycle_ticks":128,"kept":true},

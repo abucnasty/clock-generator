@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "AUTOMATION_SCIENCE_240",
   "target": {
-    "item": "automation-science-pack",
+    "item": {
+      "name": "automation-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 80,
@@ -14,28 +17,28 @@
       "key": "belt:1/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:1#iron-gear-wheel"
+        "belt:1/lane:1#3"
       ]
     },
     {
       "key": "belt:1/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:2#copper-plate"
+        "belt:1/lane:2#2"
       ]
     },
     {
       "key": "belt:2/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:1#automation-science-pack"
+        "belt:2/lane:1#1"
       ]
     },
     {
       "key": "belt:2/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:2#automation-science-pack"
+        "belt:2/lane:2#1"
       ]
     },
     {
@@ -47,14 +50,14 @@
       "key": "chest:1",
       "kind": "container",
       "ports": [
-        "chest:1#copper-plate"
+        "chest:1#2"
       ]
     },
     {
       "key": "chest:2",
       "kind": "container",
       "ports": [
-        "chest:2#iron-gear-wheel"
+        "chest:2#3"
       ]
     },
     {
@@ -65,14 +68,17 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/copper-plate",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "copper-plate",
-      "from": "belt:1/lane:2#copper-plate",
+      "item": {
+        "name": "copper-plate",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:2#2",
       "from_ports": [
-        "belt:1/lane:2#copper-plate"
+        "belt:1/lane:2#2"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -85,14 +91,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:1/iron-gear-wheel",
+      "key": "inserter:1/2",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "iron-gear-wheel",
-      "from": "belt:1/lane:1#iron-gear-wheel",
+      "item": {
+        "name": "iron-gear-wheel",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:1#3",
       "from_ports": [
-        "belt:1/lane:1#iron-gear-wheel"
+        "belt:1/lane:1#3"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -105,16 +114,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:2/automation-science-pack",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "automation-science-pack",
+      "item": {
+        "name": "automation-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
       ],
-      "to": "belt:2/lane:1#automation-science-pack",
+      "to": "belt:2/lane:1#1",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -125,16 +137,19 @@
       "terminal": "output-lane"
     },
     {
-      "key": "inserter:3/copper-plate",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "copper-plate",
-      "from": "chest:1#copper-plate",
+      "item": {
+        "name": "copper-plate",
+        "quality": "normal"
+      },
+      "from": "chest:1#2",
       "from_ports": [
-        "chest:1#copper-plate"
+        "chest:1#2"
       ],
-      "to": "belt:1/lane:2#copper-plate",
+      "to": "belt:1/lane:2#2",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -145,16 +160,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:4/copper-plate",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "copper-plate",
-      "from": "chest:1#copper-plate",
+      "item": {
+        "name": "copper-plate",
+        "quality": "normal"
+      },
+      "from": "chest:1#2",
       "from_ports": [
-        "chest:1#copper-plate"
+        "chest:1#2"
       ],
-      "to": "belt:1/lane:2#copper-plate",
+      "to": "belt:1/lane:2#2",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -165,16 +183,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:5/iron-gear-wheel",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "iron-gear-wheel",
-      "from": "chest:2#iron-gear-wheel",
+      "item": {
+        "name": "iron-gear-wheel",
+        "quality": "normal"
+      },
+      "from": "chest:2#3",
       "from_ports": [
-        "chest:2#iron-gear-wheel"
+        "chest:2#3"
       ],
-      "to": "belt:1/lane:1#iron-gear-wheel",
+      "to": "belt:1/lane:1#3",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -185,16 +206,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:6/iron-gear-wheel",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "iron-gear-wheel",
-      "from": "chest:2#iron-gear-wheel",
+      "item": {
+        "name": "iron-gear-wheel",
+        "quality": "normal"
+      },
+      "from": "chest:2#3",
       "from_ports": [
-        "chest:2#iron-gear-wheel"
+        "chest:2#3"
       ],
-      "to": "belt:1/lane:1#iron-gear-wheel",
+      "to": "belt:1/lane:1#3",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -207,55 +231,67 @@
   ],
   "components": [],
   "order": [
-    "belt:2/lane:2#automation-science-pack",
-    "chest:1#copper-plate",
-    "belt:1/lane:2#copper-plate",
-    "chest:2#iron-gear-wheel",
-    "belt:1/lane:1#iron-gear-wheel",
+    "belt:2/lane:2#1",
+    "chest:1#2",
+    "belt:1/lane:2#2",
+    "chest:2#3",
+    "belt:1/lane:1#3",
     "machine:1",
-    "belt:2/lane:1#automation-science-pack",
+    "belt:2/lane:1#1",
     "sink"
   ],
   "shared": {
     "out": [
       {
-        "at": "chest:1#copper-plate",
-        "item": "copper-plate",
+        "at": "chest:1#2",
+        "item": {
+          "name": "copper-plate",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:3/copper-plate",
-          "inserter:4/copper-plate"
+          "inserter:3/1",
+          "inserter:4/1"
         ]
       },
       {
-        "at": "chest:2#iron-gear-wheel",
-        "item": "iron-gear-wheel",
+        "at": "chest:2#3",
+        "item": {
+          "name": "iron-gear-wheel",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:5/iron-gear-wheel",
-          "inserter:6/iron-gear-wheel"
+          "inserter:5/1",
+          "inserter:6/1"
         ]
       }
     ],
     "in": [
       {
-        "at": "belt:1/lane:1#iron-gear-wheel",
-        "item": "iron-gear-wheel",
+        "at": "belt:1/lane:1#3",
+        "item": {
+          "name": "iron-gear-wheel",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:5/iron-gear-wheel",
-          "inserter:6/iron-gear-wheel"
+          "inserter:5/1",
+          "inserter:6/1"
         ]
       },
       {
-        "at": "belt:1/lane:2#copper-plate",
-        "item": "copper-plate",
+        "at": "belt:1/lane:2#2",
+        "item": {
+          "name": "copper-plate",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:3/copper-plate",
-          "inserter:4/copper-plate"
+          "inserter:3/1",
+          "inserter:4/1"
         ]
       }
     ],
     "lanes": []
   },
   "terminal": [
-    "inserter:2/automation-science-pack"
+    "inserter:2/1"
   ]
 }

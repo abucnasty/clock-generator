@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "ELECTRIC_FURNACE_20",
   "target": {
-    "item": "electric-furnace",
+    "item": {
+      "name": "electric-furnace",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 10,
@@ -14,7 +17,7 @@
       "key": "belt:1/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:1#advanced-circuit"
+        "belt:1/lane:1#1"
       ]
     },
     {
@@ -26,14 +29,14 @@
       "key": "belt:2/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:1#electric-furnace"
+        "belt:2/lane:1#2"
       ]
     },
     {
       "key": "belt:2/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:2#electric-furnace"
+        "belt:2/lane:2#2"
       ]
     },
     {
@@ -84,14 +87,17 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/advanced-circuit",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "advanced-circuit",
-      "from": "belt:1/lane:1#advanced-circuit",
+      "item": {
+        "name": "advanced-circuit",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:1#1",
       "from_ports": [
-        "belt:1/lane:1#advanced-circuit"
+        "belt:1/lane:1#1"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -104,11 +110,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:2/steel-plate",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "steel-plate",
+      "item": {
+        "name": "steel-plate",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "from_ports": [
         "machine:2"
@@ -124,11 +133,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:3/stone-brick",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "stone-brick",
+      "item": {
+        "name": "stone-brick",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
@@ -144,11 +156,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:4/stone-brick",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "stone-brick",
+      "item": {
+        "name": "stone-brick",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "from_ports": [
         "machine:4"
@@ -164,11 +179,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:5/stone-brick",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "stone-brick",
+      "item": {
+        "name": "stone-brick",
+        "quality": "normal"
+      },
       "from": "machine:5",
       "from_ports": [
         "machine:5"
@@ -184,16 +202,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:6/electric-furnace",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "electric-furnace",
+      "item": {
+        "name": "electric-furnace",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
       ],
-      "to": "belt:2/lane:1#electric-furnace",
+      "to": "belt:2/lane:1#2",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -204,11 +225,14 @@
       "terminal": "output-lane"
     },
     {
-      "key": "placement:drill:1/stone",
+      "key": "placement:drill:1/1",
       "via": "placement",
       "entity": "drill:1",
       "group": null,
-      "item": "stone",
+      "item": {
+        "name": "stone",
+        "quality": "normal"
+      },
       "from": "drill:1",
       "from_ports": [
         "drill:1"
@@ -221,11 +245,14 @@
       "terminal": null
     },
     {
-      "key": "placement:drill:2/stone",
+      "key": "placement:drill:2/1",
       "via": "placement",
       "entity": "drill:2",
       "group": null,
-      "item": "stone",
+      "item": {
+        "name": "stone",
+        "quality": "normal"
+      },
       "from": "drill:2",
       "from_ports": [
         "drill:2"
@@ -238,11 +265,14 @@
       "terminal": null
     },
     {
-      "key": "placement:drill:3/stone",
+      "key": "placement:drill:3/1",
       "via": "placement",
       "entity": "drill:3",
       "group": null,
-      "item": "stone",
+      "item": {
+        "name": "stone",
+        "quality": "normal"
+      },
       "from": "drill:3",
       "from_ports": [
         "drill:3"
@@ -257,8 +287,8 @@
   ],
   "components": [],
   "order": [
-    "belt:1/lane:1#advanced-circuit",
-    "belt:2/lane:2#electric-furnace",
+    "belt:1/lane:1#1",
+    "belt:2/lane:2#2",
     "machine:2",
     "drill:1",
     "machine:3",
@@ -267,7 +297,7 @@
     "drill:3",
     "machine:5",
     "machine:1",
-    "belt:2/lane:1#electric-furnace",
+    "belt:2/lane:1#2",
     "sink"
   ],
   "shared": {
@@ -275,17 +305,20 @@
     "in": [
       {
         "at": "machine:1",
-        "item": "stone-brick",
+        "item": {
+          "name": "stone-brick",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:3/stone-brick",
-          "inserter:4/stone-brick",
-          "inserter:5/stone-brick"
+          "inserter:3/1",
+          "inserter:4/1",
+          "inserter:5/1"
         ]
       }
     ],
     "lanes": []
   },
   "terminal": [
-    "inserter:6/electric-furnace"
+    "inserter:6/1"
   ]
 }

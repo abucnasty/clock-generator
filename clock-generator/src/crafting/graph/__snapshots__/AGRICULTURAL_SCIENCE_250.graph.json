@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "AGRICULTURAL_SCIENCE_250",
   "target": {
-    "item": "agricultural-science-pack",
+    "item": {
+      "name": "agricultural-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 50,
@@ -14,28 +17,28 @@
       "key": "belt:1/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:1#bioflux"
+        "belt:1/lane:1#2"
       ]
     },
     {
       "key": "belt:1/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:2#nutrients"
+        "belt:1/lane:2#3"
       ]
     },
     {
       "key": "belt:2/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:1#bioflux"
+        "belt:2/lane:1#2"
       ]
     },
     {
       "key": "belt:2/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:2#nutrients"
+        "belt:2/lane:2#3"
       ]
     },
     {
@@ -67,7 +70,7 @@
       "key": "chest:1",
       "kind": "container",
       "ports": [
-        "chest:1#agricultural-science-pack"
+        "chest:1#1"
       ]
     },
     {
@@ -78,14 +81,17 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/nutrients",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "nutrients",
-      "from": "belt:1/lane:2#nutrients",
+      "item": {
+        "name": "nutrients",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:2#3",
       "from_ports": [
-        "belt:1/lane:2#nutrients"
+        "belt:1/lane:2#3"
       ],
       "to": "machine:1",
       "lands_in": "fuel",
@@ -98,14 +104,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:1/bioflux",
+      "key": "inserter:1/2",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "bioflux",
-      "from": "belt:1/lane:1#bioflux",
+      "item": {
+        "name": "bioflux",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:1#2",
       "from_ports": [
-        "belt:1/lane:1#bioflux"
+        "belt:1/lane:1#2"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -118,14 +127,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:2/nutrients",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "nutrients",
-      "from": "belt:1/lane:2#nutrients",
+      "item": {
+        "name": "nutrients",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:2#3",
       "from_ports": [
-        "belt:1/lane:2#nutrients"
+        "belt:1/lane:2#3"
       ],
       "to": "machine:2",
       "lands_in": "fuel",
@@ -138,14 +150,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:2/bioflux",
+      "key": "inserter:2/2",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "bioflux",
-      "from": "belt:1/lane:1#bioflux",
+      "item": {
+        "name": "bioflux",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:1#2",
       "from_ports": [
-        "belt:1/lane:1#bioflux"
+        "belt:1/lane:1#2"
       ],
       "to": "machine:2",
       "lands_in": "ingredients",
@@ -158,11 +173,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:3/nutrients",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "nutrients",
+      "item": {
+        "name": "nutrients",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
@@ -178,11 +196,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:4/nutrients",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "nutrients",
+      "item": {
+        "name": "nutrients",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
@@ -198,11 +219,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:5/pentapod-egg",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "pentapod-egg",
+      "item": {
+        "name": "pentapod-egg",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "from_ports": [
         "machine:4"
@@ -218,11 +242,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:6/nutrients",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "nutrients",
+      "item": {
+        "name": "nutrients",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "from_ports": [
         "machine:2"
@@ -238,11 +265,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:7/nutrients",
+      "key": "inserter:7/1",
       "via": "inserter",
       "entity": "inserter:7",
       "group": "inserter:7",
-      "item": "nutrients",
+      "item": {
+        "name": "nutrients",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "from_ports": [
         "machine:2"
@@ -258,11 +288,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:8/pentapod-egg",
+      "key": "inserter:8/1",
       "via": "inserter",
       "entity": "inserter:8",
       "group": "inserter:8",
-      "item": "pentapod-egg",
+      "item": {
+        "name": "pentapod-egg",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
@@ -278,11 +311,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:9/pentapod-egg",
+      "key": "inserter:9/1",
       "via": "inserter",
       "entity": "inserter:9",
       "group": "inserter:9",
-      "item": "pentapod-egg",
+      "item": {
+        "name": "pentapod-egg",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
@@ -298,11 +334,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:10/pentapod-egg",
+      "key": "inserter:10/1",
       "via": "inserter",
       "entity": "inserter:10",
       "group": "inserter:10",
-      "item": "pentapod-egg",
+      "item": {
+        "name": "pentapod-egg",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "from_ports": [
         "machine:4"
@@ -318,14 +357,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:11/nutrients",
+      "key": "inserter:11/1",
       "via": "inserter",
       "entity": "inserter:11",
       "group": "inserter:11",
-      "item": "nutrients",
-      "from": "belt:2/lane:2#nutrients",
+      "item": {
+        "name": "nutrients",
+        "quality": "normal"
+      },
+      "from": "belt:2/lane:2#3",
       "from_ports": [
-        "belt:2/lane:2#nutrients"
+        "belt:2/lane:2#3"
       ],
       "to": "machine:5",
       "lands_in": "fuel",
@@ -338,14 +380,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:11/bioflux",
+      "key": "inserter:11/2",
       "via": "inserter",
       "entity": "inserter:11",
       "group": "inserter:11",
-      "item": "bioflux",
-      "from": "belt:2/lane:1#bioflux",
+      "item": {
+        "name": "bioflux",
+        "quality": "normal"
+      },
+      "from": "belt:2/lane:1#2",
       "from_ports": [
-        "belt:2/lane:1#bioflux"
+        "belt:2/lane:1#2"
       ],
       "to": "machine:5",
       "lands_in": "ingredients",
@@ -358,16 +403,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:12/agricultural-science-pack",
+      "key": "inserter:12/1",
       "via": "inserter",
       "entity": "inserter:12",
       "group": "inserter:12",
-      "item": "agricultural-science-pack",
+      "item": {
+        "name": "agricultural-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:5",
       "from_ports": [
         "machine:5"
       ],
-      "to": "chest:1#agricultural-science-pack",
+      "to": "chest:1#1",
       "lands_in": "storage",
       "hand": 16,
       "floor_cycle": 8,
@@ -386,117 +434,147 @@
         "machine:4"
       ],
       "looping_items": [
-        "pentapod-egg"
+        {
+          "name": "pentapod-egg",
+          "quality": "normal"
+        }
       ],
       "inside": [
-        "inserter:5/pentapod-egg",
-        "inserter:8/pentapod-egg"
+        "inserter:5/1",
+        "inserter:8/1"
       ],
       "in": [
-        "inserter:3/nutrients",
-        "inserter:4/nutrients",
-        "inserter:6/nutrients",
-        "inserter:7/nutrients"
+        "inserter:3/1",
+        "inserter:4/1",
+        "inserter:6/1",
+        "inserter:7/1"
       ],
       "out": [
-        "inserter:9/pentapod-egg",
-        "inserter:10/pentapod-egg"
+        "inserter:9/1",
+        "inserter:10/1"
       ]
     }
   ],
   "order": [
-    "belt:1/lane:1#bioflux",
-    "belt:1/lane:2#nutrients",
-    "belt:2/lane:1#bioflux",
-    "belt:2/lane:2#nutrients",
+    "belt:1/lane:1#2",
+    "belt:1/lane:2#3",
+    "belt:2/lane:1#2",
+    "belt:2/lane:2#3",
     "machine:1",
     "machine:2",
     "loop:1",
     "machine:5",
-    "chest:1#agricultural-science-pack",
+    "chest:1#1",
     "sink"
   ],
   "shared": {
     "out": [
       {
         "at": "machine:1",
-        "item": "nutrients",
+        "item": {
+          "name": "nutrients",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:3/nutrients",
-          "inserter:4/nutrients"
+          "inserter:3/1",
+          "inserter:4/1"
         ]
       },
       {
         "at": "machine:2",
-        "item": "nutrients",
+        "item": {
+          "name": "nutrients",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:6/nutrients",
-          "inserter:7/nutrients"
+          "inserter:6/1",
+          "inserter:7/1"
         ]
       },
       {
         "at": "machine:3",
-        "item": "pentapod-egg",
+        "item": {
+          "name": "pentapod-egg",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:8/pentapod-egg",
-          "inserter:9/pentapod-egg"
+          "inserter:8/1",
+          "inserter:9/1"
         ]
       },
       {
         "at": "machine:4",
-        "item": "pentapod-egg",
+        "item": {
+          "name": "pentapod-egg",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:5/pentapod-egg",
-          "inserter:10/pentapod-egg"
+          "inserter:5/1",
+          "inserter:10/1"
         ]
       }
     ],
     "in": [
       {
         "at": "machine:3",
-        "item": "nutrients",
+        "item": {
+          "name": "nutrients",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:3/nutrients",
-          "inserter:4/nutrients"
+          "inserter:3/1",
+          "inserter:4/1"
         ]
       },
       {
         "at": "machine:4",
-        "item": "nutrients",
+        "item": {
+          "name": "nutrients",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:6/nutrients",
-          "inserter:7/nutrients"
+          "inserter:6/1",
+          "inserter:7/1"
         ]
       },
       {
         "at": "machine:5",
-        "item": "pentapod-egg",
+        "item": {
+          "name": "pentapod-egg",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:9/pentapod-egg",
-          "inserter:10/pentapod-egg"
+          "inserter:9/1",
+          "inserter:10/1"
         ]
       }
     ],
     "lanes": [
       {
-        "at": "belt:1/lane:1#bioflux",
-        "item": "bioflux",
+        "at": "belt:1/lane:1#2",
+        "item": {
+          "name": "bioflux",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:1/bioflux",
-          "inserter:2/bioflux"
+          "inserter:1/2",
+          "inserter:2/2"
         ]
       },
       {
-        "at": "belt:1/lane:2#nutrients",
-        "item": "nutrients",
+        "at": "belt:1/lane:2#3",
+        "item": {
+          "name": "nutrients",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:1/nutrients",
-          "inserter:2/nutrients"
+          "inserter:1/1",
+          "inserter:2/1"
         ]
       }
     ]
   },
   "terminal": [
-    "inserter:12/agricultural-science-pack"
+    "inserter:12/1"
   ]
 }

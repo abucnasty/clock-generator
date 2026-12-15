@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "ELECTRONIC_CIRCUIT_LONG_HANDED",
   "target": {
-    "item": "electronic-circuit",
+    "item": {
+      "name": "electronic-circuit",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 2,
@@ -11,11 +14,11 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "belt:1/lane:1#iron-plate",
+      "vertex": "belt:1/lane:1#3",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:1/lane:2#copper-cable",
+      "vertex": "belt:1/lane:2#1",
       "kind": "nothing-drops-on"
     }
   ],
@@ -24,12 +27,12 @@
       "key": "group:1",
       "members": [
         "machine:1",
-        "belt:2/lane:2#electronic-circuit"
+        "belt:2/lane:2#2"
       ],
       "edges": [
-        "inserter:1/iron-plate",
-        "inserter:2/copper-cable",
-        "inserter:3/electronic-circuit"
+        "inserter:1/1",
+        "inserter:2/1",
+        "inserter:3/1"
       ],
       "window_cycles": [
         {"swings":2,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":240,"denominator":1},"cycles":1,"window_cycle_ticks":240,"kept":true},

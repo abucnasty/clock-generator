@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "LOGISTIC_SCIENCE_240_DIRECT_INSERT",
   "target": {
-    "item": "logistic-science-pack",
+    "item": {
+      "name": "logistic-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 40,
@@ -14,7 +17,7 @@
       "key": "belt:1/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:1#logistic-science-pack"
+        "belt:1/lane:1#4"
       ]
     },
     {
@@ -26,7 +29,7 @@
       "key": "belt:2/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:1#logistic-science-pack"
+        "belt:2/lane:1#4"
       ]
     },
     {
@@ -38,7 +41,7 @@
       "key": "belt:3/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:3/lane:1#inserter"
+        "belt:3/lane:1#1"
       ]
     },
     {
@@ -55,7 +58,7 @@
       "key": "belt:4/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:4/lane:2#inserter"
+        "belt:4/lane:2#1"
       ]
     },
     {
@@ -91,16 +94,19 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/logistic-science-pack",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "logistic-science-pack",
+      "item": {
+        "name": "logistic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "from_ports": [
         "machine:2"
       ],
-      "to": "belt:1/lane:1#logistic-science-pack",
+      "to": "belt:1/lane:1#4",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -111,14 +117,17 @@
       "terminal": "output-lane"
     },
     {
-      "key": "inserter:2/inserter",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "inserter",
-      "from": "belt:3/lane:1#inserter",
+      "item": {
+        "name": "inserter",
+        "quality": "normal"
+      },
+      "from": "belt:3/lane:1#1",
       "from_ports": [
-        "belt:3/lane:1#inserter"
+        "belt:3/lane:1#1"
       ],
       "to": "machine:2",
       "lands_in": "ingredients",
@@ -131,11 +140,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:3/iron-plate",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "iron-plate",
+      "item": {
+        "name": "iron-plate",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
@@ -151,11 +163,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:4/transport-belt",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "transport-belt",
+      "item": {
+        "name": "transport-belt",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
@@ -171,11 +186,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:5/iron-gear-wheel",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "iron-gear-wheel",
+      "item": {
+        "name": "iron-gear-wheel",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "from_ports": [
         "machine:4"
@@ -191,11 +209,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:6/transport-belt",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "transport-belt",
+      "item": {
+        "name": "transport-belt",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
@@ -211,16 +232,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:7/logistic-science-pack",
+      "key": "inserter:7/1",
       "via": "inserter",
       "entity": "inserter:7",
       "group": "inserter:7",
-      "item": "logistic-science-pack",
+      "item": {
+        "name": "logistic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:5",
       "from_ports": [
         "machine:5"
       ],
-      "to": "belt:2/lane:1#logistic-science-pack",
+      "to": "belt:2/lane:1#4",
       "lands_in": "lane",
       "hand": 16,
       "floor_cycle": 11,
@@ -231,14 +255,17 @@
       "terminal": "output-lane"
     },
     {
-      "key": "inserter:8/inserter",
+      "key": "inserter:8/1",
       "via": "inserter",
       "entity": "inserter:8",
       "group": "inserter:8",
-      "item": "inserter",
-      "from": "belt:4/lane:2#inserter",
+      "item": {
+        "name": "inserter",
+        "quality": "normal"
+      },
+      "from": "belt:4/lane:2#1",
       "from_ports": [
-        "belt:4/lane:2#inserter"
+        "belt:4/lane:2#1"
       ],
       "to": "machine:5",
       "lands_in": "ingredients",
@@ -253,25 +280,28 @@
   ],
   "components": [],
   "order": [
-    "belt:3/lane:1#inserter",
-    "belt:4/lane:2#inserter",
+    "belt:3/lane:1#1",
+    "belt:4/lane:2#1",
     "machine:1",
     "machine:4",
     "machine:3",
     "machine:2",
-    "belt:1/lane:1#logistic-science-pack",
+    "belt:1/lane:1#4",
     "machine:5",
-    "belt:2/lane:1#logistic-science-pack",
+    "belt:2/lane:1#4",
     "sink"
   ],
   "shared": {
     "out": [
       {
         "at": "machine:3",
-        "item": "transport-belt",
+        "item": {
+          "name": "transport-belt",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:4/transport-belt",
-          "inserter:6/transport-belt"
+          "inserter:4/1",
+          "inserter:6/1"
         ]
       }
     ],
@@ -279,7 +309,7 @@
     "lanes": []
   },
   "terminal": [
-    "inserter:1/logistic-science-pack",
-    "inserter:7/logistic-science-pack"
+    "inserter:1/1",
+    "inserter:7/1"
   ]
 }

@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "FLYING_ROBOT_FRAME_80",
   "target": {
-    "item": "flying-robot-frame",
+    "item": {
+      "name": "flying-robot-frame",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 20,
@@ -11,19 +14,19 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "belt:2/lane:1#steel-plate",
+      "vertex": "belt:2/lane:1#5",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:2/lane:2#electric-engine-unit",
+      "vertex": "belt:2/lane:2#2",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:5/lane:1#electronic-circuit",
+      "vertex": "belt:5/lane:1#3",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:5/lane:2#battery",
+      "vertex": "belt:5/lane:2#1",
       "kind": "nothing-drops-on"
     }
   ],
@@ -32,14 +35,14 @@
       "key": "group:1",
       "members": [
         "machine:1",
-        "belt:1/lane:1#flying-robot-frame"
+        "belt:1/lane:1#4"
       ],
       "edges": [
-        "inserter:1/flying-robot-frame",
-        "inserter:2/electric-engine-unit",
-        "inserter:2/steel-plate",
-        "inserter:3/electronic-circuit",
-        "inserter:3/battery"
+        "inserter:1/1",
+        "inserter:2/1",
+        "inserter:2/2",
+        "inserter:3/1",
+        "inserter:3/2"
       ],
       "window_cycles": [
         {"swings":1,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":144,"denominator":1},"cycles":2,"window_cycle_ticks":288,"kept":true},

@@ -1,7 +1,10 @@
 {
   "schema": 1,
   "target": {
-    "item": "flying-robot-frame",
+    "item": {
+      "name": "flying-robot-frame",
+      "quality": "normal"
+    },
     "counts": "made",
     "items_per_second": 80,
     "copies": 12,
@@ -20,7 +23,10 @@
         "belt": "belt:1",
         "lane": 1,
         "listed": true,
-        "item": "flying-robot-frame",
+        "item": {
+          "name": "flying-robot-frame",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -46,7 +52,7 @@
         "belt": "belt:1",
         "lane": 2,
         "listed": true,
-        "item": "",
+        "item": null,
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -72,7 +78,10 @@
         "belt": "belt:2",
         "lane": 1,
         "listed": true,
-        "item": "steel-plate",
+        "item": {
+          "name": "steel-plate",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -98,7 +107,10 @@
         "belt": "belt:2",
         "lane": 2,
         "listed": true,
-        "item": "electric-engine-unit",
+        "item": {
+          "name": "electric-engine-unit",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -124,7 +136,10 @@
         "belt": "belt:5",
         "lane": 1,
         "listed": true,
-        "item": "electronic-circuit",
+        "item": {
+          "name": "electronic-circuit",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -150,7 +165,10 @@
         "belt": "belt:5",
         "lane": 2,
         "listed": true,
-        "item": "battery",
+        "item": {
+          "name": "battery",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -185,25 +203,37 @@
         "ticks_per_bonus": 17.418915853935133,
         "inputs": [
           {
-            "item": "electric-engine-unit",
+            "item": {
+              "name": "electric-engine-unit",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 3.44453125,
             "per_tick": 0.05740885416666667
           },
           {
-            "item": "battery",
+            "item": {
+              "name": "battery",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 6.8890625,
             "per_tick": 0.11481770833333334
           },
           {
-            "item": "steel-plate",
+            "item": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 3.44453125,
             "per_tick": 0.05740885416666667
           },
           {
-            "item": "electronic-circuit",
+            "item": {
+              "name": "electronic-circuit",
+              "quality": "normal"
+            },
             "per_craft": 3,
             "per_second": 10.33359375,
             "per_tick": 0.1722265625
@@ -218,7 +248,10 @@
       "yield": {
         "results": [
           {
-            "item": "flying-robot-frame",
+            "item": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -243,22 +276,34 @@
         "overload_multiplier": 6,
         "limits": [
           {
-            "item": "electric-engine-unit",
+            "item": {
+              "name": "electric-engine-unit",
+              "quality": "normal"
+            },
             "limit": 6,
             "kind": "ingredient"
           },
           {
-            "item": "battery",
+            "item": {
+              "name": "battery",
+              "quality": "normal"
+            },
             "limit": 12,
             "kind": "ingredient"
           },
           {
-            "item": "steel-plate",
+            "item": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
             "limit": 6,
             "kind": "ingredient"
           },
           {
-            "item": "electronic-circuit",
+            "item": {
+              "name": "electronic-circuit",
+              "quality": "normal"
+            },
             "limit": 18,
             "kind": "ingredient"
           }
@@ -268,7 +313,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "flying-robot-frame",
+            "item": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 6,
             "held_limit": 6,
@@ -299,11 +347,14 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/flying-robot-frame",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "flying-robot-frame",
+      "item": {
+        "name": "flying-robot-frame",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "to": "belt:1/lane:1",
       "from_lanes": [],
@@ -315,7 +366,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "flying-robot-frame"
+          {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -354,11 +408,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:2/electric-engine-unit",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "electric-engine-unit",
+      "item": {
+        "name": "electric-engine-unit",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:2",
       "to": "machine:1",
       "from_lanes": [
@@ -372,8 +429,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electric-engine-unit",
-          "steel-plate"
+          {
+            "name": "electric-engine-unit",
+            "quality": "normal"
+          },
+          {
+            "name": "steel-plate",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -412,11 +475,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:2/steel-plate",
+      "key": "inserter:2/2",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "steel-plate",
+      "item": {
+        "name": "steel-plate",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:1",
       "to": "machine:1",
       "from_lanes": [
@@ -430,8 +496,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electric-engine-unit",
-          "steel-plate"
+          {
+            "name": "electric-engine-unit",
+            "quality": "normal"
+          },
+          {
+            "name": "steel-plate",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -470,11 +542,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:3/electronic-circuit",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "electronic-circuit",
+      "item": {
+        "name": "electronic-circuit",
+        "quality": "normal"
+      },
       "from": "belt:5/lane:1",
       "to": "machine:1",
       "from_lanes": [
@@ -488,8 +563,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electronic-circuit",
-          "battery"
+          {
+            "name": "electronic-circuit",
+            "quality": "normal"
+          },
+          {
+            "name": "battery",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -528,11 +609,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:3/battery",
+      "key": "inserter:3/2",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "battery",
+      "item": {
+        "name": "battery",
+        "quality": "normal"
+      },
       "from": "belt:5/lane:2",
       "to": "machine:1",
       "from_lanes": [
@@ -546,8 +630,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "electronic-circuit",
-          "battery"
+          {
+            "name": "electronic-circuit",
+            "quality": "normal"
+          },
+          {
+            "name": "battery",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -591,8 +681,11 @@
       "group": "inserter:1",
       "edges": [
         {
-          "edge": "inserter:1/flying-robot-frame",
-          "item": "flying-robot-frame",
+          "edge": "inserter:1/1",
+          "item": {
+            "name": "flying-robot-frame",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -602,14 +695,20 @@
       "group": "inserter:2",
       "edges": [
         {
-          "edge": "inserter:2/electric-engine-unit",
-          "item": "electric-engine-unit",
+          "edge": "inserter:2/1",
+          "item": {
+            "name": "electric-engine-unit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:2/steel-plate",
-          "item": "steel-plate",
+          "edge": "inserter:2/2",
+          "item": {
+            "name": "steel-plate",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -619,14 +718,20 @@
       "group": "inserter:3",
       "edges": [
         {
-          "edge": "inserter:3/electronic-circuit",
-          "item": "electronic-circuit",
+          "edge": "inserter:3/1",
+          "item": {
+            "name": "electronic-circuit",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:3/battery",
-          "item": "battery",
+          "edge": "inserter:3/2",
+          "item": {
+            "name": "battery",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }

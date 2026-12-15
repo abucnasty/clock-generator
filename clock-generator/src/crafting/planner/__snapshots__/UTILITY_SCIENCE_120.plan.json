@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "UTILITY_SCIENCE_120",
   "target": {
-    "item": "utility-science-pack",
+    "item": {
+      "name": "utility-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 120,
@@ -11,19 +14,19 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "belt:1/lane:1#low-density-structure",
+      "vertex": "belt:1/lane:1#2",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:1/lane:2#flying-robot-frame",
+      "vertex": "belt:1/lane:2#1",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:2/lane:1#low-density-structure",
+      "vertex": "belt:2/lane:1#2",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:2/lane:2#processing-unit",
+      "vertex": "belt:2/lane:2#3",
       "kind": "nothing-drops-on"
     }
   ],
@@ -32,14 +35,14 @@
       "key": "group:1",
       "members": [
         "machine:1",
-        "belt:3/lane:1#utility-science-pack"
+        "belt:3/lane:1#4"
       ],
       "edges": [
-        "inserter:1/flying-robot-frame",
-        "inserter:1/low-density-structure",
-        "inserter:2/low-density-structure",
-        "inserter:2/processing-unit",
-        "inserter:3/utility-science-pack"
+        "inserter:1/1",
+        "inserter:1/2",
+        "inserter:2/1",
+        "inserter:2/2",
+        "inserter:3/1"
       ],
       "window_cycles": [
         {"swings":3,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":168,"denominator":1},"cycles":4,"window_cycle_ticks":672,"kept":true},

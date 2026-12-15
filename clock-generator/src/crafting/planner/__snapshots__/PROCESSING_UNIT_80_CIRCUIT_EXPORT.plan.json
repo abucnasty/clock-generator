@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "PROCESSING_UNIT_80_CIRCUIT_EXPORT",
   "target": {
-    "item": "processing-unit",
+    "item": {
+      "name": "processing-unit",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 80,
@@ -11,19 +14,19 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "belt:1/lane:1#plastic-bar",
+      "vertex": "belt:1/lane:1#5",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:1/lane:2#plastic-bar",
+      "vertex": "belt:1/lane:2#5",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:5/lane:1#plastic-bar",
+      "vertex": "belt:5/lane:1#5",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:5/lane:2#plastic-bar",
+      "vertex": "belt:5/lane:2#5",
       "kind": "nothing-drops-on"
     }
   ],
@@ -36,39 +39,39 @@
         "machine:5",
         "machine:4",
         "machine:2",
-        "belt:3/lane:1#processing-unit",
+        "belt:3/lane:1#6",
         "machine:9",
         "machine:6",
-        "belt:2/lane:1#electronic-circuit",
+        "belt:2/lane:1#3",
         "machine:7",
         "machine:3",
-        "belt:4/lane:1#processing-unit"
+        "belt:4/lane:1#6"
       ],
       "edges": [
-        "inserter:1/plastic-bar",
-        "inserter:2/advanced-circuit",
-        "inserter:3/electronic-circuit",
-        "inserter:4/electronic-circuit",
-        "inserter:5/iron-plate",
-        "inserter:6/iron-plate",
-        "inserter:7/electronic-circuit",
-        "inserter:8/electronic-circuit",
-        "inserter:9/advanced-circuit",
-        "inserter:10/plastic-bar",
-        "inserter:11/copper-cable",
-        "inserter:12/electronic-circuit",
-        "inserter:13/copper-cable",
-        "inserter:14/copper-cable",
-        "inserter:15/copper-cable",
-        "inserter:16/electronic-circuit",
-        "inserter:17/electronic-circuit",
-        "inserter:18/copper-cable",
-        "inserter:19/copper-cable",
-        "inserter:20/copper-cable",
-        "inserter:21/electronic-circuit",
-        "inserter:22/copper-cable",
-        "inserter:23/processing-unit",
-        "inserter:24/processing-unit"
+        "inserter:1/1",
+        "inserter:2/1",
+        "inserter:3/1",
+        "inserter:4/1",
+        "inserter:5/1",
+        "inserter:6/1",
+        "inserter:7/1",
+        "inserter:8/1",
+        "inserter:9/1",
+        "inserter:10/1",
+        "inserter:11/1",
+        "inserter:12/1",
+        "inserter:13/1",
+        "inserter:14/1",
+        "inserter:15/1",
+        "inserter:16/1",
+        "inserter:17/1",
+        "inserter:18/1",
+        "inserter:19/1",
+        "inserter:20/1",
+        "inserter:21/1",
+        "inserter:22/1",
+        "inserter:23/1",
+        "inserter:24/1"
       ],
       "window_cycles": [
         {"swings":4,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":96,"denominator":1},"cycles":11,"window_cycle_ticks":1056,"kept":true},

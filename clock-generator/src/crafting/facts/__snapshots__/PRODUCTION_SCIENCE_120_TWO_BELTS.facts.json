@@ -1,7 +1,10 @@
 {
   "schema": 1,
   "target": {
-    "item": "production-science-pack",
+    "item": {
+      "name": "production-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "items_per_second": 120,
     "copies": 7,
@@ -20,7 +23,10 @@
         "belt": "belt:1",
         "lane": 1,
         "listed": true,
-        "item": "production-science-pack",
+        "item": {
+          "name": "production-science-pack",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -46,7 +52,7 @@
         "belt": "belt:1",
         "lane": 2,
         "listed": true,
-        "item": "",
+        "item": null,
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -72,7 +78,10 @@
         "belt": "belt:2",
         "lane": 1,
         "listed": true,
-        "item": "productivity-module",
+        "item": {
+          "name": "productivity-module",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -98,7 +107,10 @@
         "belt": "belt:2",
         "lane": 2,
         "listed": true,
-        "item": "electric-furnace",
+        "item": {
+          "name": "electric-furnace",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -133,19 +145,28 @@
         "ticks_per_bonus": 19.997520148791068,
         "inputs": [
           {
-            "item": "electric-furnace",
+            "item": {
+              "name": "electric-furnace",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 3.000372023809524,
             "per_tick": 0.0500062003968254
           },
           {
-            "item": "productivity-module",
+            "item": {
+              "name": "productivity-module",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 3.000372023809524,
             "per_tick": 0.0500062003968254
           },
           {
-            "item": "rail",
+            "item": {
+              "name": "rail",
+              "quality": "normal"
+            },
             "per_craft": 30,
             "per_second": 90.01116071428572,
             "per_tick": 1.500186011904762
@@ -160,7 +181,10 @@
       "yield": {
         "results": [
           {
-            "item": "production-science-pack",
+            "item": {
+              "name": "production-science-pack",
+              "quality": "normal"
+            },
             "amount": 3,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -185,17 +209,26 @@
         "overload_multiplier": 5,
         "limits": [
           {
-            "item": "electric-furnace",
+            "item": {
+              "name": "electric-furnace",
+              "quality": "normal"
+            },
             "limit": 5,
             "kind": "ingredient"
           },
           {
-            "item": "productivity-module",
+            "item": {
+              "name": "productivity-module",
+              "quality": "normal"
+            },
             "limit": 5,
             "kind": "ingredient"
           },
           {
-            "item": "rail",
+            "item": {
+              "name": "rail",
+              "quality": "normal"
+            },
             "limit": 150,
             "kind": "ingredient"
           }
@@ -205,7 +238,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "production-science-pack",
+            "item": {
+              "name": "production-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 15,
             "held_limit": 15,
@@ -251,19 +287,28 @@
         "ticks_per_bonus": 0,
         "inputs": [
           {
-            "item": "stone",
+            "item": {
+              "name": "stone",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 92.7425,
             "per_tick": 1.5457083333333332
           },
           {
-            "item": "iron-stick",
+            "item": {
+              "name": "iron-stick",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 92.7425,
             "per_tick": 1.5457083333333332
           },
           {
-            "item": "steel-plate",
+            "item": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 92.7425,
             "per_tick": 1.5457083333333332
@@ -278,7 +323,10 @@
       "yield": {
         "results": [
           {
-            "item": "rail",
+            "item": {
+              "name": "rail",
+              "quality": "normal"
+            },
             "amount": 2,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -303,17 +351,26 @@
         "overload_multiplier": 100,
         "limits": [
           {
-            "item": "stone",
+            "item": {
+              "name": "stone",
+              "quality": "normal"
+            },
             "limit": 100,
             "kind": "ingredient"
           },
           {
-            "item": "iron-stick",
+            "item": {
+              "name": "iron-stick",
+              "quality": "normal"
+            },
             "limit": 100,
             "kind": "ingredient"
           },
           {
-            "item": "steel-plate",
+            "item": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
             "limit": 100,
             "kind": "ingredient"
           }
@@ -323,7 +380,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "rail",
+            "item": {
+              "name": "rail",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 200,
             "held_limit": 100,
@@ -377,7 +437,10 @@
       "yield": {
         "results": [
           {
-            "item": "steel-plate",
+            "item": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -406,7 +469,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "steel-plate",
+            "item": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 100,
             "held_limit": 100,
@@ -460,7 +526,10 @@
       "yield": {
         "results": [
           {
-            "item": "iron-stick",
+            "item": {
+              "name": "iron-stick",
+              "quality": "normal"
+            },
             "amount": 4,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -489,7 +558,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "iron-stick",
+            "item": {
+              "name": "iron-stick",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 100,
             "held_limit": 100,
@@ -543,7 +615,10 @@
       "yield": {
         "results": [
           {
-            "item": "stone",
+            "item": {
+              "name": "stone",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -573,7 +648,10 @@
         "target": "machine:2",
         "per_result": [
           {
-            "item": "stone",
+            "item": {
+              "name": "stone",
+              "quality": "normal"
+            },
             "lands_in": "ingredients",
             "into_machine_stop": 164
           }
@@ -594,11 +672,14 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/production-science-pack",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "production-science-pack",
+      "item": {
+        "name": "production-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "to": "belt:1/lane:1",
       "from_lanes": [],
@@ -610,7 +691,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "production-science-pack"
+          {
+            "name": "production-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -649,11 +733,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:2/iron-stick",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "iron-stick",
+      "item": {
+        "name": "iron-stick",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "to": "machine:2",
       "from_lanes": [],
@@ -665,7 +752,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "iron-stick"
+          {
+            "name": "iron-stick",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -704,11 +794,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:3/rail",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "rail",
+      "item": {
+        "name": "rail",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "to": "machine:1",
       "from_lanes": [],
@@ -720,7 +813,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "rail"
+          {
+            "name": "rail",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -759,11 +855,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:4/steel-plate",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "steel-plate",
+      "item": {
+        "name": "steel-plate",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "to": "machine:2",
       "from_lanes": [],
@@ -775,7 +874,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "steel-plate"
+          {
+            "name": "steel-plate",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -814,11 +916,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:5/productivity-module",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "productivity-module",
+      "item": {
+        "name": "productivity-module",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:1",
       "to": "machine:1",
       "from_lanes": [
@@ -832,8 +937,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "productivity-module",
-          "electric-furnace"
+          {
+            "name": "productivity-module",
+            "quality": "normal"
+          },
+          {
+            "name": "electric-furnace",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -872,11 +983,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:5/electric-furnace",
+      "key": "inserter:5/2",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "electric-furnace",
+      "item": {
+        "name": "electric-furnace",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:2",
       "to": "machine:1",
       "from_lanes": [
@@ -890,8 +1004,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "productivity-module",
-          "electric-furnace"
+          {
+            "name": "productivity-module",
+            "quality": "normal"
+          },
+          {
+            "name": "electric-furnace",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -930,10 +1050,13 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "placement:drill:1/stone",
+      "key": "placement:drill:1/1",
       "via": "placement",
       "entity": "drill:1",
-      "item": "stone",
+      "item": {
+        "name": "stone",
+        "quality": "normal"
+      },
       "from": "drill:1",
       "to": "machine:2",
       "lands_in": "ingredients",
@@ -947,8 +1070,11 @@
       "group": "inserter:1",
       "edges": [
         {
-          "edge": "inserter:1/production-science-pack",
-          "item": "production-science-pack",
+          "edge": "inserter:1/1",
+          "item": {
+            "name": "production-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -958,8 +1084,11 @@
       "group": "inserter:2",
       "edges": [
         {
-          "edge": "inserter:2/iron-stick",
-          "item": "iron-stick",
+          "edge": "inserter:2/1",
+          "item": {
+            "name": "iron-stick",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -969,8 +1098,11 @@
       "group": "inserter:3",
       "edges": [
         {
-          "edge": "inserter:3/rail",
-          "item": "rail",
+          "edge": "inserter:3/1",
+          "item": {
+            "name": "rail",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -980,8 +1112,11 @@
       "group": "inserter:4",
       "edges": [
         {
-          "edge": "inserter:4/steel-plate",
-          "item": "steel-plate",
+          "edge": "inserter:4/1",
+          "item": {
+            "name": "steel-plate",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -991,14 +1126,20 @@
       "group": "inserter:5",
       "edges": [
         {
-          "edge": "inserter:5/productivity-module",
-          "item": "productivity-module",
+          "edge": "inserter:5/1",
+          "item": {
+            "name": "productivity-module",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:5/electric-furnace",
-          "item": "electric-furnace",
+          "edge": "inserter:5/2",
+          "item": {
+            "name": "electric-furnace",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }

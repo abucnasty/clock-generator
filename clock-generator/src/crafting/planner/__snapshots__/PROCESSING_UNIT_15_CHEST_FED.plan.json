@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "PROCESSING_UNIT_15_CHEST_FED",
   "target": {
-    "item": "processing-unit",
+    "item": {
+      "name": "processing-unit",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 15,
@@ -11,11 +14,11 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "chest:1#advanced-circuit",
+      "vertex": "chest:1#1",
       "kind": "infinity-supply"
     },
     {
-      "vertex": "chest:1#electronic-circuit",
+      "vertex": "chest:1#2",
       "kind": "infinity-supply"
     }
   ],
@@ -26,9 +29,9 @@
         "machine:1"
       ],
       "edges": [
-        "inserter:1/electronic-circuit",
-        "inserter:1/advanced-circuit",
-        "inserter:2/processing-unit"
+        "inserter:1/1",
+        "inserter:1/2",
+        "inserter:2/1"
       ],
       "window_cycles": [
         {"swings":1,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":64,"denominator":1},"cycles":2,"window_cycle_ticks":128,"kept":true},

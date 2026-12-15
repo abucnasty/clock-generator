@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "ELECTROMAGNETIC_SCIENCE_480",
   "target": {
-    "item": "electromagnetic-science-pack",
+    "item": {
+      "name": "electromagnetic-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 480,
@@ -11,27 +14,27 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "chest:1#supercapacitor",
+      "vertex": "chest:1#3",
       "kind": "infinity-supply"
     },
     {
-      "vertex": "chest:2#accumulator",
+      "vertex": "chest:2#1",
       "kind": "infinity-supply"
     },
     {
-      "vertex": "chest:3#supercapacitor",
+      "vertex": "chest:3#3",
       "kind": "infinity-supply"
     },
     {
-      "vertex": "chest:4#supercapacitor",
+      "vertex": "chest:4#3",
       "kind": "infinity-supply"
     },
     {
-      "vertex": "chest:5#accumulator",
+      "vertex": "chest:5#1",
       "kind": "infinity-supply"
     },
     {
-      "vertex": "chest:6#supercapacitor",
+      "vertex": "chest:6#3",
       "kind": "infinity-supply"
     }
   ],
@@ -39,8 +42,8 @@
     {
       "key": "group:1",
       "members": [
-        "belt:1/lane:2#supercapacitor",
-        "belt:1/lane:1#accumulator",
+        "belt:1/lane:2#3",
+        "belt:1/lane:1#1",
         "machine:1",
         "machine:3",
         "machine:5",
@@ -49,37 +52,37 @@
         "machine:11",
         "machine:13",
         "machine:15",
-        "belt:3/lane:1#electromagnetic-science-pack"
+        "belt:3/lane:1#2"
       ],
       "edges": [
-        "inserter:1/supercapacitor",
-        "inserter:2/accumulator",
-        "inserter:5/supercapacitor",
-        "inserter:6/accumulator",
-        "inserter:9/accumulator",
-        "inserter:9/supercapacitor",
-        "inserter:11/electromagnetic-science-pack",
-        "inserter:13/accumulator",
-        "inserter:13/supercapacitor",
-        "inserter:15/electromagnetic-science-pack",
-        "inserter:17/accumulator",
-        "inserter:17/supercapacitor",
-        "inserter:19/electromagnetic-science-pack",
-        "inserter:21/accumulator",
-        "inserter:21/supercapacitor",
-        "inserter:23/electromagnetic-science-pack",
-        "inserter:25/accumulator",
-        "inserter:25/supercapacitor",
-        "inserter:27/electromagnetic-science-pack",
-        "inserter:29/accumulator",
-        "inserter:29/supercapacitor",
-        "inserter:31/electromagnetic-science-pack",
-        "inserter:33/accumulator",
-        "inserter:33/supercapacitor",
-        "inserter:35/electromagnetic-science-pack",
-        "inserter:37/accumulator",
-        "inserter:37/supercapacitor",
-        "inserter:39/electromagnetic-science-pack"
+        "inserter:1/1",
+        "inserter:2/1",
+        "inserter:5/1",
+        "inserter:6/1",
+        "inserter:9/1",
+        "inserter:9/2",
+        "inserter:11/1",
+        "inserter:13/1",
+        "inserter:13/2",
+        "inserter:15/1",
+        "inserter:17/1",
+        "inserter:17/2",
+        "inserter:19/1",
+        "inserter:21/1",
+        "inserter:21/2",
+        "inserter:23/1",
+        "inserter:25/1",
+        "inserter:25/2",
+        "inserter:27/1",
+        "inserter:29/1",
+        "inserter:29/2",
+        "inserter:31/1",
+        "inserter:33/1",
+        "inserter:33/2",
+        "inserter:35/1",
+        "inserter:37/1",
+        "inserter:37/2",
+        "inserter:39/1"
       ],
       "window_cycles": [
         {"swings":5,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":160,"denominator":1},"cycles":11,"window_cycle_ticks":1760,"kept":true},
@@ -122,8 +125,8 @@
     {
       "key": "group:2",
       "members": [
-        "belt:2/lane:2#accumulator",
-        "belt:2/lane:1#supercapacitor",
+        "belt:2/lane:2#1",
+        "belt:2/lane:1#3",
         "machine:2",
         "machine:4",
         "machine:6",
@@ -132,37 +135,37 @@
         "machine:12",
         "machine:14",
         "machine:16",
-        "belt:4/lane:1#electromagnetic-science-pack"
+        "belt:4/lane:1#2"
       ],
       "edges": [
-        "inserter:3/accumulator",
-        "inserter:4/supercapacitor",
-        "inserter:7/accumulator",
-        "inserter:8/supercapacitor",
-        "inserter:10/accumulator",
-        "inserter:10/supercapacitor",
-        "inserter:12/electromagnetic-science-pack",
-        "inserter:14/accumulator",
-        "inserter:14/supercapacitor",
-        "inserter:16/electromagnetic-science-pack",
-        "inserter:18/accumulator",
-        "inserter:18/supercapacitor",
-        "inserter:20/electromagnetic-science-pack",
-        "inserter:22/accumulator",
-        "inserter:22/supercapacitor",
-        "inserter:24/electromagnetic-science-pack",
-        "inserter:26/accumulator",
-        "inserter:26/supercapacitor",
-        "inserter:28/electromagnetic-science-pack",
-        "inserter:30/accumulator",
-        "inserter:30/supercapacitor",
-        "inserter:32/electromagnetic-science-pack",
-        "inserter:34/accumulator",
-        "inserter:34/supercapacitor",
-        "inserter:36/electromagnetic-science-pack",
-        "inserter:38/accumulator",
-        "inserter:38/supercapacitor",
-        "inserter:40/electromagnetic-science-pack"
+        "inserter:3/1",
+        "inserter:4/1",
+        "inserter:7/1",
+        "inserter:8/1",
+        "inserter:10/1",
+        "inserter:10/2",
+        "inserter:12/1",
+        "inserter:14/1",
+        "inserter:14/2",
+        "inserter:16/1",
+        "inserter:18/1",
+        "inserter:18/2",
+        "inserter:20/1",
+        "inserter:22/1",
+        "inserter:22/2",
+        "inserter:24/1",
+        "inserter:26/1",
+        "inserter:26/2",
+        "inserter:28/1",
+        "inserter:30/1",
+        "inserter:30/2",
+        "inserter:32/1",
+        "inserter:34/1",
+        "inserter:34/2",
+        "inserter:36/1",
+        "inserter:38/1",
+        "inserter:38/2",
+        "inserter:40/1"
       ],
       "window_cycles": [
         {"swings":5,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":160,"denominator":1},"cycles":11,"window_cycle_ticks":1760,"kept":true},

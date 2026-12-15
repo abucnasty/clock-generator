@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "ELECTROMAGNETIC_SCIENCE_330",
   "target": {
-    "item": "electromagnetic-science-pack",
+    "item": {
+      "name": "electromagnetic-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 30,
@@ -14,14 +17,14 @@
       "key": "belt:1/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:1#accumulator"
+        "belt:1/lane:1#1"
       ]
     },
     {
       "key": "belt:1/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:2#supercapacitor"
+        "belt:1/lane:2#3"
       ]
     },
     {
@@ -33,7 +36,7 @@
       "key": "chest:1",
       "kind": "container",
       "ports": [
-        "chest:1#electromagnetic-science-pack"
+        "chest:1#2"
       ]
     },
     {
@@ -44,14 +47,17 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/supercapacitor",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "supercapacitor",
-      "from": "belt:1/lane:2#supercapacitor",
+      "item": {
+        "name": "supercapacitor",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:2#3",
       "from_ports": [
-        "belt:1/lane:2#supercapacitor"
+        "belt:1/lane:2#3"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -64,14 +70,17 @@
       "terminal": null
     },
     {
-      "key": "inserter:1/accumulator",
+      "key": "inserter:1/2",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "accumulator",
-      "from": "belt:1/lane:1#accumulator",
+      "item": {
+        "name": "accumulator",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:1#1",
       "from_ports": [
-        "belt:1/lane:1#accumulator"
+        "belt:1/lane:1#1"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -84,16 +93,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:2/electromagnetic-science-pack",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "electromagnetic-science-pack",
+      "item": {
+        "name": "electromagnetic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
       ],
-      "to": "chest:1#electromagnetic-science-pack",
+      "to": "chest:1#2",
       "lands_in": "storage",
       "hand": 16,
       "floor_cycle": 8,
@@ -104,16 +116,19 @@
       "terminal": "storage"
     },
     {
-      "key": "inserter:3/electromagnetic-science-pack",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "electromagnetic-science-pack",
+      "item": {
+        "name": "electromagnetic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
       ],
-      "to": "chest:1#electromagnetic-science-pack",
+      "to": "chest:1#2",
       "lands_in": "storage",
       "hand": 16,
       "floor_cycle": 8,
@@ -126,37 +141,43 @@
   ],
   "components": [],
   "order": [
-    "belt:1/lane:1#accumulator",
-    "belt:1/lane:2#supercapacitor",
+    "belt:1/lane:1#1",
+    "belt:1/lane:2#3",
     "machine:1",
-    "chest:1#electromagnetic-science-pack",
+    "chest:1#2",
     "sink"
   ],
   "shared": {
     "out": [
       {
         "at": "machine:1",
-        "item": "electromagnetic-science-pack",
+        "item": {
+          "name": "electromagnetic-science-pack",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:2/electromagnetic-science-pack",
-          "inserter:3/electromagnetic-science-pack"
+          "inserter:2/1",
+          "inserter:3/1"
         ]
       }
     ],
     "in": [
       {
-        "at": "chest:1#electromagnetic-science-pack",
-        "item": "electromagnetic-science-pack",
+        "at": "chest:1#2",
+        "item": {
+          "name": "electromagnetic-science-pack",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:2/electromagnetic-science-pack",
-          "inserter:3/electromagnetic-science-pack"
+          "inserter:2/1",
+          "inserter:3/1"
         ]
       }
     ],
     "lanes": []
   },
   "terminal": [
-    "inserter:2/electromagnetic-science-pack",
-    "inserter:3/electromagnetic-science-pack"
+    "inserter:2/1",
+    "inserter:3/1"
   ]
 }

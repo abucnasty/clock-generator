@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "CHEMICAL_SCIENCE_240_SHARED_FOUNDRY",
   "target": {
-    "item": "chemical-science-pack",
+    "item": {
+      "name": "chemical-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 480,
@@ -11,35 +14,35 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "belt:1/lane:1#advanced-circuit",
+      "vertex": "belt:1/lane:1#1",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:1/lane:2#sulfur",
+      "vertex": "belt:1/lane:2#7",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:2/lane:1#sulfur",
+      "vertex": "belt:2/lane:1#7",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:2/lane:2#advanced-circuit",
+      "vertex": "belt:2/lane:2#1",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:3/lane:1#steel-plate",
+      "vertex": "belt:3/lane:1#6",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:3/lane:2#iron-gear-wheel",
+      "vertex": "belt:3/lane:2#4",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:4/lane:1#iron-gear-wheel",
+      "vertex": "belt:4/lane:1#4",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:4/lane:2#steel-plate",
+      "vertex": "belt:4/lane:2#6",
       "kind": "nothing-drops-on"
     }
   ],
@@ -52,42 +55,42 @@
         "machine:1",
         "machine:6",
         "machine:2",
-        "belt:5/lane:1#chemical-science-pack",
+        "belt:5/lane:1#2",
         "machine:7",
         "machine:3",
         "machine:8",
         "machine:4",
-        "belt:6/lane:1#chemical-science-pack"
+        "belt:6/lane:1#2"
       ],
       "edges": [
-        "inserter:1/chemical-science-pack",
-        "inserter:2/chemical-science-pack",
-        "inserter:3/chemical-science-pack",
-        "inserter:4/chemical-science-pack",
-        "inserter:5/advanced-circuit",
-        "inserter:5/sulfur",
-        "inserter:6/advanced-circuit",
-        "inserter:6/sulfur",
-        "inserter:7/advanced-circuit",
-        "inserter:7/sulfur",
-        "inserter:8/advanced-circuit",
-        "inserter:8/sulfur",
-        "inserter:9/engine-unit",
-        "inserter:10/engine-unit",
-        "inserter:11/engine-unit",
-        "inserter:12/engine-unit",
-        "inserter:13/steel-plate",
-        "inserter:13/iron-gear-wheel",
-        "inserter:14/steel-plate",
-        "inserter:14/iron-gear-wheel",
-        "inserter:15/steel-plate",
-        "inserter:15/iron-gear-wheel",
-        "inserter:16/steel-plate",
-        "inserter:16/iron-gear-wheel",
-        "inserter:17/pipe",
-        "inserter:18/pipe",
-        "inserter:19/pipe",
-        "inserter:20/pipe"
+        "inserter:1/1",
+        "inserter:2/1",
+        "inserter:3/1",
+        "inserter:4/1",
+        "inserter:5/1",
+        "inserter:5/2",
+        "inserter:6/1",
+        "inserter:6/2",
+        "inserter:7/1",
+        "inserter:7/2",
+        "inserter:8/1",
+        "inserter:8/2",
+        "inserter:9/1",
+        "inserter:10/1",
+        "inserter:11/1",
+        "inserter:12/1",
+        "inserter:13/1",
+        "inserter:13/2",
+        "inserter:14/1",
+        "inserter:14/2",
+        "inserter:15/1",
+        "inserter:15/2",
+        "inserter:16/1",
+        "inserter:16/2",
+        "inserter:17/1",
+        "inserter:18/1",
+        "inserter:19/1",
+        "inserter:20/1"
       ],
       "window_cycles": [
         {"swings":2,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":176,"denominator":1},"cycles":2,"window_cycle_ticks":352,"kept":true},

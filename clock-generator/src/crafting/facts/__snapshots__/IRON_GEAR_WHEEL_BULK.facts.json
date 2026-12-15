@@ -1,7 +1,10 @@
 {
   "schema": 1,
   "target": {
-    "item": "iron-gear-wheel",
+    "item": {
+      "name": "iron-gear-wheel",
+      "quality": "normal"
+    },
     "counts": "made",
     "items_per_second": 2,
     "copies": 1,
@@ -20,7 +23,10 @@
         "belt": "belt:1",
         "lane": 1,
         "listed": true,
-        "item": "iron-plate",
+        "item": {
+          "name": "iron-plate",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -46,7 +52,10 @@
         "belt": "belt:1",
         "lane": 2,
         "listed": true,
-        "item": "iron-plate",
+        "item": {
+          "name": "iron-plate",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -72,7 +81,7 @@
         "belt": "belt:2",
         "lane": 1,
         "listed": true,
-        "item": "",
+        "item": null,
         "stack": 1,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -98,7 +107,10 @@
         "belt": "belt:2",
         "lane": 2,
         "listed": true,
-        "item": "iron-gear-wheel",
+        "item": {
+          "name": "iron-gear-wheel",
+          "quality": "normal"
+        },
         "stack": 1,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -133,7 +145,10 @@
         "ticks_per_bonus": 0,
         "inputs": [
           {
-            "item": "iron-plate",
+            "item": {
+              "name": "iron-plate",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 5,
             "per_tick": 0.08333333333333333
@@ -148,7 +163,10 @@
       "yield": {
         "results": [
           {
-            "item": "iron-gear-wheel",
+            "item": {
+              "name": "iron-gear-wheel",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -173,7 +191,10 @@
         "overload_multiplier": 4,
         "limits": [
           {
-            "item": "iron-plate",
+            "item": {
+              "name": "iron-plate",
+              "quality": "normal"
+            },
             "limit": 8,
             "kind": "ingredient"
           }
@@ -183,7 +204,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "iron-gear-wheel",
+            "item": {
+              "name": "iron-gear-wheel",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 4,
             "held_limit": 4,
@@ -214,11 +238,14 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/iron-plate",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "iron-plate",
+      "item": {
+        "name": "iron-plate",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:1",
       "from_lanes": [
@@ -233,7 +260,10 @@
         "nominal": 12,
         "research": 12,
         "items": [
-          "iron-plate"
+          {
+            "name": "iron-plate",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": false,
@@ -269,11 +299,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:2/iron-gear-wheel",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "iron-gear-wheel",
+      "item": {
+        "name": "iron-gear-wheel",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "to": "belt:2/lane:2",
       "from_lanes": [],
@@ -285,7 +318,10 @@
         "nominal": 12,
         "research": 12,
         "items": [
-          "iron-gear-wheel"
+          {
+            "name": "iron-gear-wheel",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": false,
@@ -338,8 +374,11 @@
       "group": "inserter:1",
       "edges": [
         {
-          "edge": "inserter:1/iron-plate",
-          "item": "iron-plate",
+          "edge": "inserter:1/1",
+          "item": {
+            "name": "iron-plate",
+            "quality": "normal"
+          },
           "hand": 12,
           "floor_cycle": null
         }
@@ -349,8 +388,11 @@
       "group": "inserter:2",
       "edges": [
         {
-          "edge": "inserter:2/iron-gear-wheel",
-          "item": "iron-gear-wheel",
+          "edge": "inserter:2/1",
+          "item": {
+            "name": "iron-gear-wheel",
+            "quality": "normal"
+          },
           "hand": 12,
           "floor_cycle": 19
         }

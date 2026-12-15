@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "METALLURGIC_SCIENCE_45",
   "target": {
-    "item": "metallurgic-science-pack",
+    "item": {
+      "name": "metallurgic-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 45,
@@ -14,28 +17,28 @@
       "key": "belt:1/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:1#tungsten-ore"
+        "belt:1/lane:1#5"
       ]
     },
     {
       "key": "belt:1/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:1/lane:2#tungsten-ore"
+        "belt:1/lane:2#5"
       ]
     },
     {
       "key": "belt:2/lane:1",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:1#coal"
+        "belt:2/lane:1#2"
       ]
     },
     {
       "key": "belt:2/lane:2",
       "kind": "lane",
       "ports": [
-        "belt:2/lane:2#coal"
+        "belt:2/lane:2#2"
       ]
     },
     {
@@ -62,7 +65,7 @@
       "key": "chest:1",
       "kind": "container",
       "ports": [
-        "chest:1#metallurgic-science-pack"
+        "chest:1#3"
       ]
     },
     {
@@ -73,11 +76,14 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/carbon",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "carbon",
+      "item": {
+        "name": "carbon",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "from_ports": [
         "machine:1"
@@ -93,11 +99,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:2/tungsten-carbide",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "tungsten-carbide",
+      "item": {
+        "name": "tungsten-carbide",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "from_ports": [
         "machine:2"
@@ -113,16 +122,19 @@
       "terminal": null
     },
     {
-      "key": "inserter:3/metallurgic-science-pack",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "metallurgic-science-pack",
+      "item": {
+        "name": "metallurgic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "from_ports": [
         "machine:3"
       ],
-      "to": "chest:1#metallurgic-science-pack",
+      "to": "chest:1#3",
       "lands_in": "storage",
       "hand": 16,
       "floor_cycle": 8,
@@ -133,15 +145,18 @@
       "terminal": "storage"
     },
     {
-      "key": "inserter:4/tungsten-ore",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "tungsten-ore",
-      "from": "belt:1/lane:1#tungsten-ore",
+      "item": {
+        "name": "tungsten-ore",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:1#5",
       "from_ports": [
-        "belt:1/lane:1#tungsten-ore",
-        "belt:1/lane:2#tungsten-ore"
+        "belt:1/lane:1#5",
+        "belt:1/lane:2#5"
       ],
       "to": "machine:2",
       "lands_in": "ingredients",
@@ -154,15 +169,18 @@
       "terminal": null
     },
     {
-      "key": "inserter:5/tungsten-ore",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "tungsten-ore",
-      "from": "belt:1/lane:1#tungsten-ore",
+      "item": {
+        "name": "tungsten-ore",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:1#5",
       "from_ports": [
-        "belt:1/lane:1#tungsten-ore",
-        "belt:1/lane:2#tungsten-ore"
+        "belt:1/lane:1#5",
+        "belt:1/lane:2#5"
       ],
       "to": "machine:2",
       "lands_in": "ingredients",
@@ -175,15 +193,18 @@
       "terminal": null
     },
     {
-      "key": "inserter:6/coal",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "coal",
-      "from": "belt:2/lane:1#coal",
+      "item": {
+        "name": "coal",
+        "quality": "normal"
+      },
+      "from": "belt:2/lane:1#2",
       "from_ports": [
-        "belt:2/lane:1#coal",
-        "belt:2/lane:2#coal"
+        "belt:2/lane:1#2",
+        "belt:2/lane:2#2"
       ],
       "to": "machine:1",
       "lands_in": "ingredients",
@@ -196,15 +217,18 @@
       "terminal": null
     },
     {
-      "key": "inserter:7/tungsten-ore",
+      "key": "inserter:7/1",
       "via": "inserter",
       "entity": "inserter:7",
       "group": "inserter:7",
-      "item": "tungsten-ore",
-      "from": "belt:1/lane:2#tungsten-ore",
+      "item": {
+        "name": "tungsten-ore",
+        "quality": "normal"
+      },
+      "from": "belt:1/lane:2#5",
       "from_ports": [
-        "belt:1/lane:1#tungsten-ore",
-        "belt:1/lane:2#tungsten-ore"
+        "belt:1/lane:1#5",
+        "belt:1/lane:2#5"
       ],
       "to": "machine:4",
       "lands_in": "ingredients",
@@ -217,11 +241,14 @@
       "terminal": null
     },
     {
-      "key": "inserter:8/tungsten-plate",
+      "key": "inserter:8/1",
       "via": "inserter",
       "entity": "inserter:8",
       "group": "inserter:8",
-      "item": "tungsten-plate",
+      "item": {
+        "name": "tungsten-plate",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "from_ports": [
         "machine:4"
@@ -239,15 +266,15 @@
   ],
   "components": [],
   "order": [
-    "belt:1/lane:1#tungsten-ore",
-    "belt:1/lane:2#tungsten-ore",
-    "belt:2/lane:1#coal",
-    "belt:2/lane:2#coal",
+    "belt:1/lane:1#5",
+    "belt:1/lane:2#5",
+    "belt:2/lane:1#2",
+    "belt:2/lane:2#2",
     "machine:1",
     "machine:2",
     "machine:4",
     "machine:3",
-    "chest:1#metallurgic-science-pack",
+    "chest:1#3",
     "sink"
   ],
   "shared": {
@@ -255,35 +282,44 @@
     "in": [
       {
         "at": "machine:2",
-        "item": "tungsten-ore",
+        "item": {
+          "name": "tungsten-ore",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:4/tungsten-ore",
-          "inserter:5/tungsten-ore"
+          "inserter:4/1",
+          "inserter:5/1"
         ]
       }
     ],
     "lanes": [
       {
-        "at": "belt:1/lane:1#tungsten-ore",
-        "item": "tungsten-ore",
+        "at": "belt:1/lane:1#5",
+        "item": {
+          "name": "tungsten-ore",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:4/tungsten-ore",
-          "inserter:5/tungsten-ore",
-          "inserter:7/tungsten-ore"
+          "inserter:4/1",
+          "inserter:5/1",
+          "inserter:7/1"
         ]
       },
       {
-        "at": "belt:1/lane:2#tungsten-ore",
-        "item": "tungsten-ore",
+        "at": "belt:1/lane:2#5",
+        "item": {
+          "name": "tungsten-ore",
+          "quality": "normal"
+        },
         "edges": [
-          "inserter:4/tungsten-ore",
-          "inserter:5/tungsten-ore",
-          "inserter:7/tungsten-ore"
+          "inserter:4/1",
+          "inserter:5/1",
+          "inserter:7/1"
         ]
       }
     ]
   },
   "terminal": [
-    "inserter:3/metallurgic-science-pack"
+    "inserter:3/1"
   ]
 }

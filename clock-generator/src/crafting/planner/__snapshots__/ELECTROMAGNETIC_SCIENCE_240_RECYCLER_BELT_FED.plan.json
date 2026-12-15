@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED",
   "target": {
-    "item": "electromagnetic-science-pack",
+    "item": {
+      "name": "electromagnetic-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 48,
@@ -11,27 +14,27 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "belt:1/lane:1#accumulator",
+      "vertex": "belt:1/lane:1#1",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:1/lane:2#accumulator",
+      "vertex": "belt:1/lane:2#1",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:2/lane:1#processing-unit",
+      "vertex": "belt:2/lane:1#7",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:4/lane:1#superconductor",
+      "vertex": "belt:4/lane:1#9",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:4/lane:2#holmium-plate",
+      "vertex": "belt:4/lane:2#6",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:5/lane:1#battery",
+      "vertex": "belt:5/lane:1#3",
       "kind": "nothing-drops-on"
     }
   ],
@@ -40,28 +43,28 @@
       "key": "group:1",
       "members": [
         "machine:4",
-        "belt:3/lane:1#advanced-circuit",
+        "belt:3/lane:1#2",
         "machine:3",
         "machine:1",
         "machine:2",
-        "chest:3#electromagnetic-science-pack",
-        "chest:4#electromagnetic-science-pack"
+        "chest:3#4",
+        "chest:4#4"
       ],
       "edges": [
-        "inserter:1/electromagnetic-science-pack",
-        "inserter:2/electromagnetic-science-pack",
-        "inserter:3/electromagnetic-science-pack",
-        "inserter:4/electromagnetic-science-pack",
-        "inserter:5/accumulator",
-        "inserter:6/supercapacitor",
-        "inserter:7/supercapacitor",
-        "inserter:8/accumulator",
-        "inserter:9/advanced-circuit",
-        "inserter:10/processing-unit",
-        "inserter:11/superconductor",
-        "inserter:11/holmium-plate",
-        "inserter:12/battery",
-        "placement:machine:4/electronic-circuit"
+        "inserter:1/1",
+        "inserter:2/1",
+        "inserter:3/1",
+        "inserter:4/1",
+        "inserter:5/1",
+        "inserter:6/1",
+        "inserter:7/1",
+        "inserter:8/1",
+        "inserter:9/1",
+        "inserter:10/1",
+        "inserter:11/1",
+        "inserter:11/2",
+        "inserter:12/1",
+        "placement:machine:4/1"
       ],
       "window_cycles": [
         {"swings":602,"fractional":false,"listed_as":"planned","cycle_ticks":{"numerator":24080,"denominator":1},"cycles":605,"window_cycle_ticks":14568400,"pruned":{"rule":"P-limit","terms":{"window_cycle_ticks":14568400,"limit_ticks":500000}}},

@@ -1,7 +1,10 @@
 {
   "schema": 1,
   "target": {
-    "item": "agricultural-science-pack",
+    "item": {
+      "name": "agricultural-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "items_per_second": 250,
     "copies": 5,
@@ -20,7 +23,10 @@
         "belt": "belt:1",
         "lane": 1,
         "listed": true,
-        "item": "bioflux",
+        "item": {
+          "name": "bioflux",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -35,10 +41,16 @@
       "spoilage": {
         "items": [
           {
-            "item": "bioflux",
+            "item": {
+              "name": "bioflux",
+              "quality": "normal"
+            },
             "spoil_ticks": 432000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           }
         ],
         "loss_limit_share": 0.75
@@ -53,7 +65,10 @@
         "belt": "belt:1",
         "lane": 2,
         "listed": true,
-        "item": "nutrients",
+        "item": {
+          "name": "nutrients",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -68,10 +83,16 @@
       "spoilage": {
         "items": [
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "spoil_ticks": 18000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           }
         ],
         "loss_limit_share": 0.75
@@ -86,7 +107,10 @@
         "belt": "belt:2",
         "lane": 1,
         "listed": true,
-        "item": "bioflux",
+        "item": {
+          "name": "bioflux",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -101,10 +125,16 @@
       "spoilage": {
         "items": [
           {
-            "item": "bioflux",
+            "item": {
+              "name": "bioflux",
+              "quality": "normal"
+            },
             "spoil_ticks": 432000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           }
         ],
         "loss_limit_share": 0.75
@@ -119,7 +149,10 @@
         "belt": "belt:2",
         "lane": 2,
         "listed": true,
-        "item": "nutrients",
+        "item": {
+          "name": "nutrients",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -134,10 +167,16 @@
       "spoilage": {
         "items": [
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "spoil_ticks": 18000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           }
         ],
         "loss_limit_share": 0.75
@@ -161,7 +200,10 @@
         "ticks_per_bonus": 9.741524873360177,
         "inputs": [
           {
-            "item": "bioflux",
+            "item": {
+              "name": "bioflux",
+              "quality": "normal"
+            },
             "per_craft": 5,
             "per_second": 46.194,
             "per_tick": 0.7699
@@ -176,7 +218,10 @@
       "yield": {
         "results": [
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "amount": 40,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -201,12 +246,18 @@
         "overload_multiplier": 12,
         "limits": [
           {
-            "item": "bioflux",
+            "item": {
+              "name": "bioflux",
+              "quality": "normal"
+            },
             "limit": 60,
             "kind": "ingredient"
           },
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "limit": 8,
             "kind": "fuel"
           }
@@ -216,7 +267,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 480,
             "held_limit": 100,
@@ -238,14 +292,20 @@
           "fuel_inventory_size": 1,
           "fuels": [
             {
-              "item": "nutrients",
+              "item": {
+                "name": "nutrients",
+                "quality": "normal"
+              },
               "fuel_value_mj": 2
             }
           ]
         },
         "fuel_modelled": true,
         "fuel": {
-          "item": "nutrients",
+          "item": {
+            "name": "nutrients",
+            "quality": "normal"
+          },
           "fuel_value_mj": 2,
           "per_craft": 0.24758897259384335,
           "per_second": 2.287425,
@@ -257,16 +317,28 @@
       "spoilage": {
         "items": [
           {
-            "item": "bioflux",
+            "item": {
+              "name": "bioflux",
+              "quality": "normal"
+            },
             "spoil_ticks": 432000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           },
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "spoil_ticks": 18000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           }
         ],
         "loss_limit_share": 0.75
@@ -295,7 +367,10 @@
         "ticks_per_bonus": 9.741524873360177,
         "inputs": [
           {
-            "item": "bioflux",
+            "item": {
+              "name": "bioflux",
+              "quality": "normal"
+            },
             "per_craft": 5,
             "per_second": 46.194,
             "per_tick": 0.7699
@@ -310,7 +385,10 @@
       "yield": {
         "results": [
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "amount": 40,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -335,12 +413,18 @@
         "overload_multiplier": 12,
         "limits": [
           {
-            "item": "bioflux",
+            "item": {
+              "name": "bioflux",
+              "quality": "normal"
+            },
             "limit": 60,
             "kind": "ingredient"
           },
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "limit": 8,
             "kind": "fuel"
           }
@@ -350,7 +434,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 480,
             "held_limit": 100,
@@ -372,14 +459,20 @@
           "fuel_inventory_size": 1,
           "fuels": [
             {
-              "item": "nutrients",
+              "item": {
+                "name": "nutrients",
+                "quality": "normal"
+              },
               "fuel_value_mj": 2
             }
           ]
         },
         "fuel_modelled": true,
         "fuel": {
-          "item": "nutrients",
+          "item": {
+            "name": "nutrients",
+            "quality": "normal"
+          },
           "fuel_value_mj": 2,
           "per_craft": 0.24758897259384335,
           "per_second": 2.287425,
@@ -391,16 +484,28 @@
       "spoilage": {
         "items": [
           {
-            "item": "bioflux",
+            "item": {
+              "name": "bioflux",
+              "quality": "normal"
+            },
             "spoil_ticks": 432000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           },
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "spoil_ticks": 18000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           }
         ],
         "loss_limit_share": 0.75
@@ -429,13 +534,19 @@
         "ticks_per_bonus": 20.930232558139537,
         "inputs": [
           {
-            "item": "pentapod-egg",
+            "item": {
+              "name": "pentapod-egg",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 4.3,
             "per_tick": 0.07166666666666667
           },
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "per_craft": 30,
             "per_second": 129,
             "per_tick": 2.15
@@ -450,7 +561,10 @@
       "yield": {
         "results": [
           {
-            "item": "pentapod-egg",
+            "item": {
+              "name": "pentapod-egg",
+              "quality": "normal"
+            },
             "amount": 2,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -475,12 +589,18 @@
         "overload_multiplier": 7,
         "limits": [
           {
-            "item": "pentapod-egg",
+            "item": {
+              "name": "pentapod-egg",
+              "quality": "normal"
+            },
             "limit": 7,
             "kind": "ingredient"
           },
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "limit": 210,
             "kind": "ingredient"
           }
@@ -490,7 +610,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "pentapod-egg",
+            "item": {
+              "name": "pentapod-egg",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 14,
             "held_limit": 14,
@@ -512,14 +635,20 @@
           "fuel_inventory_size": 1,
           "fuels": [
             {
-              "item": "nutrients",
+              "item": {
+                "name": "nutrients",
+                "quality": "normal"
+              },
               "fuel_value_mj": 2
             }
           ]
         },
         "fuel_modelled": true,
         "fuel": {
-          "item": "nutrients",
+          "item": {
+            "name": "nutrients",
+            "quality": "normal"
+          },
           "fuel_value_mj": 2,
           "per_craft": 0.6511627906976744,
           "per_second": 2.8,
@@ -531,26 +660,41 @@
       "spoilage": {
         "items": [
           {
-            "item": "pentapod-egg",
+            "item": {
+              "name": "pentapod-egg",
+              "quality": "normal"
+            },
             "spoil_ticks": 54000,
             "quality_affects_spoil_ticks": true,
             "spoil_result": null
           },
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "spoil_ticks": 18000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           }
         ],
         "loss_limit_share": 0.75
       },
       "loop": {
         "self_ingredients": [
-          "pentapod-egg"
+          {
+            "name": "pentapod-egg",
+            "quality": "normal"
+          }
         ],
         "looping_ingredients": [
-          "pentapod-egg"
+          {
+            "name": "pentapod-egg",
+            "quality": "normal"
+          }
         ],
         "seeded": true
       }
@@ -573,13 +717,19 @@
         "ticks_per_bonus": 20.930232558139537,
         "inputs": [
           {
-            "item": "pentapod-egg",
+            "item": {
+              "name": "pentapod-egg",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 4.3,
             "per_tick": 0.07166666666666667
           },
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "per_craft": 30,
             "per_second": 129,
             "per_tick": 2.15
@@ -594,7 +744,10 @@
       "yield": {
         "results": [
           {
-            "item": "pentapod-egg",
+            "item": {
+              "name": "pentapod-egg",
+              "quality": "normal"
+            },
             "amount": 2,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -619,12 +772,18 @@
         "overload_multiplier": 7,
         "limits": [
           {
-            "item": "pentapod-egg",
+            "item": {
+              "name": "pentapod-egg",
+              "quality": "normal"
+            },
             "limit": 7,
             "kind": "ingredient"
           },
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "limit": 210,
             "kind": "ingredient"
           }
@@ -634,7 +793,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "pentapod-egg",
+            "item": {
+              "name": "pentapod-egg",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 14,
             "held_limit": 14,
@@ -656,14 +818,20 @@
           "fuel_inventory_size": 1,
           "fuels": [
             {
-              "item": "nutrients",
+              "item": {
+                "name": "nutrients",
+                "quality": "normal"
+              },
               "fuel_value_mj": 2
             }
           ]
         },
         "fuel_modelled": true,
         "fuel": {
-          "item": "nutrients",
+          "item": {
+            "name": "nutrients",
+            "quality": "normal"
+          },
           "fuel_value_mj": 2,
           "per_craft": 0.6511627906976744,
           "per_second": 2.8,
@@ -675,26 +843,41 @@
       "spoilage": {
         "items": [
           {
-            "item": "pentapod-egg",
+            "item": {
+              "name": "pentapod-egg",
+              "quality": "normal"
+            },
             "spoil_ticks": 54000,
             "quality_affects_spoil_ticks": true,
             "spoil_result": null
           },
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "spoil_ticks": 18000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           }
         ],
         "loss_limit_share": 0.75
       },
       "loop": {
         "self_ingredients": [
-          "pentapod-egg"
+          {
+            "name": "pentapod-egg",
+            "quality": "normal"
+          }
         ],
         "looping_ingredients": [
-          "pentapod-egg"
+          {
+            "name": "pentapod-egg",
+            "quality": "normal"
+          }
         ],
         "seeded": true
       }
@@ -717,13 +900,19 @@
         "ticks_per_bonus": 3.983402489626556,
         "inputs": [
           {
-            "item": "bioflux",
+            "item": {
+              "name": "bioflux",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 22.59375,
             "per_tick": 0.3765625
           },
           {
-            "item": "pentapod-egg",
+            "item": {
+              "name": "pentapod-egg",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 22.59375,
             "per_tick": 0.3765625
@@ -738,7 +927,10 @@
       "yield": {
         "results": [
           {
-            "item": "agricultural-science-pack",
+            "item": {
+              "name": "agricultural-science-pack",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -763,17 +955,26 @@
         "overload_multiplier": 28,
         "limits": [
           {
-            "item": "bioflux",
+            "item": {
+              "name": "bioflux",
+              "quality": "normal"
+            },
             "limit": 28,
             "kind": "ingredient"
           },
           {
-            "item": "pentapod-egg",
+            "item": {
+              "name": "pentapod-egg",
+              "quality": "normal"
+            },
             "limit": 28,
             "kind": "ingredient"
           },
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "limit": 12,
             "kind": "fuel"
           }
@@ -783,7 +984,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "agricultural-science-pack",
+            "item": {
+              "name": "agricultural-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 28,
             "held_limit": 28,
@@ -805,14 +1009,20 @@
           "fuel_inventory_size": 1,
           "fuels": [
             {
-              "item": "nutrients",
+              "item": {
+                "name": "nutrients",
+                "quality": "normal"
+              },
               "fuel_value_mj": 2
             }
           ]
         },
         "fuel_modelled": true,
         "fuel": {
-          "item": "nutrients",
+          "item": {
+            "name": "nutrients",
+            "quality": "normal"
+          },
           "fuel_value_mj": 2,
           "per_craft": 0.15599446749654222,
           "per_second": 3.5245000000000006,
@@ -824,28 +1034,49 @@
       "spoilage": {
         "items": [
           {
-            "item": "bioflux",
+            "item": {
+              "name": "bioflux",
+              "quality": "normal"
+            },
             "spoil_ticks": 432000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           },
           {
-            "item": "pentapod-egg",
+            "item": {
+              "name": "pentapod-egg",
+              "quality": "normal"
+            },
             "spoil_ticks": 54000,
             "quality_affects_spoil_ticks": true,
             "spoil_result": null
           },
           {
-            "item": "agricultural-science-pack",
+            "item": {
+              "name": "agricultural-science-pack",
+              "quality": "normal"
+            },
             "spoil_ticks": 216000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           },
           {
-            "item": "nutrients",
+            "item": {
+              "name": "nutrients",
+              "quality": "normal"
+            },
             "spoil_ticks": 18000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           }
         ],
         "loss_limit_share": 0.75
@@ -865,18 +1096,30 @@
         "chest_type": "infinity-chest",
         "capacity_by_item": [
           {
-            "item": "agricultural-science-pack",
+            "item": {
+              "name": "agricultural-science-pack",
+              "quality": "normal"
+            },
             "capacity": null
           }
         ],
         "accepts": [
-          "agricultural-science-pack"
+          {
+            "name": "agricultural-science-pack",
+            "quality": "normal"
+          }
         ],
         "gives": [
-          "agricultural-science-pack"
+          {
+            "name": "agricultural-science-pack",
+            "quality": "normal"
+          }
         ],
         "items_put_in": [
-          "agricultural-science-pack"
+          {
+            "name": "agricultural-science-pack",
+            "quality": "normal"
+          }
         ],
         "never_refuses": true,
         "constant_supply": true,
@@ -886,10 +1129,16 @@
       "spoilage": {
         "items": [
           {
-            "item": "agricultural-science-pack",
+            "item": {
+              "name": "agricultural-science-pack",
+              "quality": "normal"
+            },
             "spoil_ticks": 216000,
             "quality_affects_spoil_ticks": true,
-            "spoil_result": "spoilage"
+            "spoil_result": {
+              "name": "spoilage",
+              "quality": "normal"
+            }
           }
         ],
         "loss_limit_share": 0.75
@@ -898,11 +1147,14 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/nutrients",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "nutrients",
+      "item": {
+        "name": "nutrients",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:2",
       "to": "machine:1",
       "from_lanes": [
@@ -916,8 +1168,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "nutrients",
-          "bioflux"
+          {
+            "name": "nutrients",
+            "quality": "normal"
+          },
+          {
+            "name": "bioflux",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -956,11 +1214,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:1/bioflux",
+      "key": "inserter:1/2",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "bioflux",
+      "item": {
+        "name": "bioflux",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:1",
       "from_lanes": [
@@ -974,8 +1235,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "nutrients",
-          "bioflux"
+          {
+            "name": "nutrients",
+            "quality": "normal"
+          },
+          {
+            "name": "bioflux",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1014,11 +1281,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:2/nutrients",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "nutrients",
+      "item": {
+        "name": "nutrients",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:2",
       "to": "machine:2",
       "from_lanes": [
@@ -1032,8 +1302,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "nutrients",
-          "bioflux"
+          {
+            "name": "nutrients",
+            "quality": "normal"
+          },
+          {
+            "name": "bioflux",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1072,11 +1348,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:2/bioflux",
+      "key": "inserter:2/2",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "bioflux",
+      "item": {
+        "name": "bioflux",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:2",
       "from_lanes": [
@@ -1090,8 +1369,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "nutrients",
-          "bioflux"
+          {
+            "name": "nutrients",
+            "quality": "normal"
+          },
+          {
+            "name": "bioflux",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1130,11 +1415,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:3/nutrients",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "nutrients",
+      "item": {
+        "name": "nutrients",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "to": "machine:3",
       "from_lanes": [],
@@ -1146,7 +1434,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "nutrients"
+          {
+            "name": "nutrients",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1185,11 +1476,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:4/nutrients",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "nutrients",
+      "item": {
+        "name": "nutrients",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "to": "machine:3",
       "from_lanes": [],
@@ -1201,7 +1495,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "nutrients"
+          {
+            "name": "nutrients",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1240,11 +1537,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:5/pentapod-egg",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "pentapod-egg",
+      "item": {
+        "name": "pentapod-egg",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "to": "machine:3",
       "from_lanes": [],
@@ -1256,7 +1556,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "pentapod-egg"
+          {
+            "name": "pentapod-egg",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1295,11 +1598,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:6/nutrients",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "nutrients",
+      "item": {
+        "name": "nutrients",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "to": "machine:4",
       "from_lanes": [],
@@ -1311,7 +1617,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "nutrients"
+          {
+            "name": "nutrients",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1350,11 +1659,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:7/nutrients",
+      "key": "inserter:7/1",
       "via": "inserter",
       "entity": "inserter:7",
       "group": "inserter:7",
-      "item": "nutrients",
+      "item": {
+        "name": "nutrients",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "to": "machine:4",
       "from_lanes": [],
@@ -1366,7 +1678,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "nutrients"
+          {
+            "name": "nutrients",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1405,11 +1720,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:8/pentapod-egg",
+      "key": "inserter:8/1",
       "via": "inserter",
       "entity": "inserter:8",
       "group": "inserter:8",
-      "item": "pentapod-egg",
+      "item": {
+        "name": "pentapod-egg",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "to": "machine:4",
       "from_lanes": [],
@@ -1421,7 +1739,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "pentapod-egg"
+          {
+            "name": "pentapod-egg",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1460,11 +1781,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:9/pentapod-egg",
+      "key": "inserter:9/1",
       "via": "inserter",
       "entity": "inserter:9",
       "group": "inserter:9",
-      "item": "pentapod-egg",
+      "item": {
+        "name": "pentapod-egg",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "to": "machine:5",
       "from_lanes": [],
@@ -1476,7 +1800,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "pentapod-egg"
+          {
+            "name": "pentapod-egg",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1515,11 +1842,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:10/pentapod-egg",
+      "key": "inserter:10/1",
       "via": "inserter",
       "entity": "inserter:10",
       "group": "inserter:10",
-      "item": "pentapod-egg",
+      "item": {
+        "name": "pentapod-egg",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "to": "machine:5",
       "from_lanes": [],
@@ -1531,7 +1861,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "pentapod-egg"
+          {
+            "name": "pentapod-egg",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1570,11 +1903,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:11/nutrients",
+      "key": "inserter:11/1",
       "via": "inserter",
       "entity": "inserter:11",
       "group": "inserter:11",
-      "item": "nutrients",
+      "item": {
+        "name": "nutrients",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:2",
       "to": "machine:5",
       "from_lanes": [
@@ -1588,8 +1924,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "nutrients",
-          "bioflux"
+          {
+            "name": "nutrients",
+            "quality": "normal"
+          },
+          {
+            "name": "bioflux",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1628,11 +1970,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:11/bioflux",
+      "key": "inserter:11/2",
       "via": "inserter",
       "entity": "inserter:11",
       "group": "inserter:11",
-      "item": "bioflux",
+      "item": {
+        "name": "bioflux",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:1",
       "to": "machine:5",
       "from_lanes": [
@@ -1646,8 +1991,14 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "nutrients",
-          "bioflux"
+          {
+            "name": "nutrients",
+            "quality": "normal"
+          },
+          {
+            "name": "bioflux",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1686,11 +2037,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:12/agricultural-science-pack",
+      "key": "inserter:12/1",
       "via": "inserter",
       "entity": "inserter:12",
       "group": "inserter:12",
-      "item": "agricultural-science-pack",
+      "item": {
+        "name": "agricultural-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:5",
       "to": "chest:1",
       "from_lanes": [],
@@ -1702,7 +2056,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "agricultural-science-pack"
+          {
+            "name": "agricultural-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1746,14 +2103,20 @@
       "group": "inserter:1",
       "edges": [
         {
-          "edge": "inserter:1/nutrients",
-          "item": "nutrients",
+          "edge": "inserter:1/1",
+          "item": {
+            "name": "nutrients",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:1/bioflux",
-          "item": "bioflux",
+          "edge": "inserter:1/2",
+          "item": {
+            "name": "bioflux",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1763,14 +2126,20 @@
       "group": "inserter:2",
       "edges": [
         {
-          "edge": "inserter:2/nutrients",
-          "item": "nutrients",
+          "edge": "inserter:2/1",
+          "item": {
+            "name": "nutrients",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:2/bioflux",
-          "item": "bioflux",
+          "edge": "inserter:2/2",
+          "item": {
+            "name": "bioflux",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1780,8 +2149,11 @@
       "group": "inserter:3",
       "edges": [
         {
-          "edge": "inserter:3/nutrients",
-          "item": "nutrients",
+          "edge": "inserter:3/1",
+          "item": {
+            "name": "nutrients",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1791,8 +2163,11 @@
       "group": "inserter:4",
       "edges": [
         {
-          "edge": "inserter:4/nutrients",
-          "item": "nutrients",
+          "edge": "inserter:4/1",
+          "item": {
+            "name": "nutrients",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1802,8 +2177,11 @@
       "group": "inserter:5",
       "edges": [
         {
-          "edge": "inserter:5/pentapod-egg",
-          "item": "pentapod-egg",
+          "edge": "inserter:5/1",
+          "item": {
+            "name": "pentapod-egg",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1813,8 +2191,11 @@
       "group": "inserter:6",
       "edges": [
         {
-          "edge": "inserter:6/nutrients",
-          "item": "nutrients",
+          "edge": "inserter:6/1",
+          "item": {
+            "name": "nutrients",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1824,8 +2205,11 @@
       "group": "inserter:7",
       "edges": [
         {
-          "edge": "inserter:7/nutrients",
-          "item": "nutrients",
+          "edge": "inserter:7/1",
+          "item": {
+            "name": "nutrients",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1835,8 +2219,11 @@
       "group": "inserter:8",
       "edges": [
         {
-          "edge": "inserter:8/pentapod-egg",
-          "item": "pentapod-egg",
+          "edge": "inserter:8/1",
+          "item": {
+            "name": "pentapod-egg",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1846,8 +2233,11 @@
       "group": "inserter:9",
       "edges": [
         {
-          "edge": "inserter:9/pentapod-egg",
-          "item": "pentapod-egg",
+          "edge": "inserter:9/1",
+          "item": {
+            "name": "pentapod-egg",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1857,8 +2247,11 @@
       "group": "inserter:10",
       "edges": [
         {
-          "edge": "inserter:10/pentapod-egg",
-          "item": "pentapod-egg",
+          "edge": "inserter:10/1",
+          "item": {
+            "name": "pentapod-egg",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1868,14 +2261,20 @@
       "group": "inserter:11",
       "edges": [
         {
-          "edge": "inserter:11/nutrients",
-          "item": "nutrients",
+          "edge": "inserter:11/1",
+          "item": {
+            "name": "nutrients",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         },
         {
-          "edge": "inserter:11/bioflux",
-          "item": "bioflux",
+          "edge": "inserter:11/2",
+          "item": {
+            "name": "bioflux",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1885,8 +2284,11 @@
       "group": "inserter:12",
       "edges": [
         {
-          "edge": "inserter:12/agricultural-science-pack",
-          "item": "agricultural-science-pack",
+          "edge": "inserter:12/1",
+          "item": {
+            "name": "agricultural-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }

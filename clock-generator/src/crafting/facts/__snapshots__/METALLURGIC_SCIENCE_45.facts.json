@@ -1,7 +1,10 @@
 {
   "schema": 1,
   "target": {
-    "item": "metallurgic-science-pack",
+    "item": {
+      "name": "metallurgic-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "items_per_second": 45,
     "copies": 1,
@@ -20,7 +23,10 @@
         "belt": "belt:1",
         "lane": 1,
         "listed": true,
-        "item": "tungsten-ore",
+        "item": {
+          "name": "tungsten-ore",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -46,7 +52,10 @@
         "belt": "belt:1",
         "lane": 2,
         "listed": true,
-        "item": "tungsten-ore",
+        "item": {
+          "name": "tungsten-ore",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -72,7 +81,10 @@
         "belt": "belt:2",
         "lane": 1,
         "listed": true,
-        "item": "coal",
+        "item": {
+          "name": "coal",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -98,7 +110,10 @@
         "belt": "belt:2",
         "lane": 2,
         "listed": true,
-        "item": "coal",
+        "item": {
+          "name": "coal",
+          "quality": "normal"
+        },
         "stack": 4,
         "belt_prototype": "turbo-transport-belt",
         "tiles_per_tick": 0.125,
@@ -133,7 +148,10 @@
         "ticks_per_bonus": 1.7422867513611615,
         "inputs": [
           {
-            "item": "coal",
+            "item": {
+              "name": "coal",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 137.75,
             "per_tick": 2.2958333333333334
@@ -148,7 +166,10 @@
       "yield": {
         "results": [
           {
-            "item": "carbon",
+            "item": {
+              "name": "carbon",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -173,7 +194,10 @@
         "overload_multiplier": 82,
         "limits": [
           {
-            "item": "coal",
+            "item": {
+              "name": "coal",
+              "quality": "normal"
+            },
             "limit": 164,
             "kind": "ingredient"
           }
@@ -183,7 +207,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "carbon",
+            "item": {
+              "name": "carbon",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 82,
             "held_limit": 50,
@@ -229,13 +256,19 @@
         "ticks_per_bonus": 1.4883720930232558,
         "inputs": [
           {
-            "item": "tungsten-ore",
+            "item": {
+              "name": "tungsten-ore",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 80.625,
             "per_tick": 1.34375
           },
           {
-            "item": "carbon",
+            "item": {
+              "name": "carbon",
+              "quality": "normal"
+            },
             "per_craft": 1,
             "per_second": 40.3125,
             "per_tick": 0.671875
@@ -250,7 +283,10 @@
       "yield": {
         "results": [
           {
-            "item": "tungsten-carbide",
+            "item": {
+              "name": "tungsten-carbide",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -275,12 +311,18 @@
         "overload_multiplier": 49,
         "limits": [
           {
-            "item": "tungsten-ore",
+            "item": {
+              "name": "tungsten-ore",
+              "quality": "normal"
+            },
             "limit": 98,
             "kind": "ingredient"
           },
           {
-            "item": "carbon",
+            "item": {
+              "name": "carbon",
+              "quality": "normal"
+            },
             "limit": 49,
             "kind": "ingredient"
           }
@@ -290,7 +332,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "tungsten-carbide",
+            "item": {
+              "name": "tungsten-carbide",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 49,
             "held_limit": 49,
@@ -336,13 +381,19 @@
         "ticks_per_bonus": 4.979253112033195,
         "inputs": [
           {
-            "item": "tungsten-carbide",
+            "item": {
+              "name": "tungsten-carbide",
+              "quality": "normal"
+            },
             "per_craft": 3,
             "per_second": 54.225,
             "per_tick": 0.90375
           },
           {
-            "item": "tungsten-plate",
+            "item": {
+              "name": "tungsten-plate",
+              "quality": "normal"
+            },
             "per_craft": 2,
             "per_second": 36.15,
             "per_tick": 0.6025
@@ -357,7 +408,10 @@
       "yield": {
         "results": [
           {
-            "item": "metallurgic-science-pack",
+            "item": {
+              "name": "metallurgic-science-pack",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -382,12 +436,18 @@
         "overload_multiplier": 23,
         "limits": [
           {
-            "item": "tungsten-carbide",
+            "item": {
+              "name": "tungsten-carbide",
+              "quality": "normal"
+            },
             "limit": 69,
             "kind": "ingredient"
           },
           {
-            "item": "tungsten-plate",
+            "item": {
+              "name": "tungsten-plate",
+              "quality": "normal"
+            },
             "limit": 46,
             "kind": "ingredient"
           }
@@ -397,7 +457,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "metallurgic-science-pack",
+            "item": {
+              "name": "metallurgic-science-pack",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 23,
             "held_limit": 23,
@@ -443,7 +506,10 @@
         "ticks_per_bonus": 4.7002052422955805,
         "inputs": [
           {
-            "item": "tungsten-ore",
+            "item": {
+              "name": "tungsten-ore",
+              "quality": "normal"
+            },
             "per_craft": 4,
             "per_second": 76.5924,
             "per_tick": 1.27654
@@ -458,7 +524,10 @@
       "yield": {
         "results": [
           {
-            "item": "tungsten-plate",
+            "item": {
+              "name": "tungsten-plate",
+              "quality": "normal"
+            },
             "amount": 1,
             "probability": 1,
             "extra_count_fraction": 0,
@@ -483,7 +552,10 @@
         "overload_multiplier": 24,
         "limits": [
           {
-            "item": "tungsten-ore",
+            "item": {
+              "name": "tungsten-ore",
+              "quality": "normal"
+            },
             "limit": 96,
             "kind": "ingredient"
           }
@@ -493,7 +565,10 @@
         "rule": "overload",
         "per_result": [
           {
-            "item": "tungsten-plate",
+            "item": {
+              "name": "tungsten-plate",
+              "quality": "normal"
+            },
             "rule": "overload",
             "ingredients_blocked_at": 24,
             "held_limit": 24,
@@ -530,14 +605,20 @@
         "chest_type": "infinity-chest",
         "capacity_by_item": [
           {
-            "item": "metallurgic-science-pack",
+            "item": {
+              "name": "metallurgic-science-pack",
+              "quality": "normal"
+            },
             "capacity": null
           }
         ],
         "accepts": "any",
         "gives": [],
         "items_put_in": [
-          "metallurgic-science-pack"
+          {
+            "name": "metallurgic-science-pack",
+            "quality": "normal"
+          }
         ],
         "never_refuses": true,
         "constant_supply": true,
@@ -552,11 +633,14 @@
   ],
   "edges": [
     {
-      "key": "inserter:1/carbon",
+      "key": "inserter:1/1",
       "via": "inserter",
       "entity": "inserter:1",
       "group": "inserter:1",
-      "item": "carbon",
+      "item": {
+        "name": "carbon",
+        "quality": "normal"
+      },
       "from": "machine:1",
       "to": "machine:2",
       "from_lanes": [],
@@ -568,7 +652,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "carbon"
+          {
+            "name": "carbon",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -607,11 +694,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:2/tungsten-carbide",
+      "key": "inserter:2/1",
       "via": "inserter",
       "entity": "inserter:2",
       "group": "inserter:2",
-      "item": "tungsten-carbide",
+      "item": {
+        "name": "tungsten-carbide",
+        "quality": "normal"
+      },
       "from": "machine:2",
       "to": "machine:3",
       "from_lanes": [],
@@ -623,7 +713,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "tungsten-carbide"
+          {
+            "name": "tungsten-carbide",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -662,11 +755,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:3/metallurgic-science-pack",
+      "key": "inserter:3/1",
       "via": "inserter",
       "entity": "inserter:3",
       "group": "inserter:3",
-      "item": "metallurgic-science-pack",
+      "item": {
+        "name": "metallurgic-science-pack",
+        "quality": "normal"
+      },
       "from": "machine:3",
       "to": "chest:1",
       "from_lanes": [],
@@ -678,7 +774,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "metallurgic-science-pack"
+          {
+            "name": "metallurgic-science-pack",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -717,11 +816,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:4/tungsten-ore",
+      "key": "inserter:4/1",
       "via": "inserter",
       "entity": "inserter:4",
       "group": "inserter:4",
-      "item": "tungsten-ore",
+      "item": {
+        "name": "tungsten-ore",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:2",
       "from_lanes": [
@@ -736,7 +838,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "tungsten-ore"
+          {
+            "name": "tungsten-ore",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -775,11 +880,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:5/tungsten-ore",
+      "key": "inserter:5/1",
       "via": "inserter",
       "entity": "inserter:5",
       "group": "inserter:5",
-      "item": "tungsten-ore",
+      "item": {
+        "name": "tungsten-ore",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:1",
       "to": "machine:2",
       "from_lanes": [
@@ -794,7 +902,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "tungsten-ore"
+          {
+            "name": "tungsten-ore",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -833,11 +944,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:6/coal",
+      "key": "inserter:6/1",
       "via": "inserter",
       "entity": "inserter:6",
       "group": "inserter:6",
-      "item": "coal",
+      "item": {
+        "name": "coal",
+        "quality": "normal"
+      },
       "from": "belt:2/lane:1",
       "to": "machine:1",
       "from_lanes": [
@@ -852,7 +966,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "coal"
+          {
+            "name": "coal",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -891,11 +1008,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:7/tungsten-ore",
+      "key": "inserter:7/1",
       "via": "inserter",
       "entity": "inserter:7",
       "group": "inserter:7",
-      "item": "tungsten-ore",
+      "item": {
+        "name": "tungsten-ore",
+        "quality": "normal"
+      },
       "from": "belt:1/lane:2",
       "to": "machine:4",
       "from_lanes": [
@@ -910,7 +1030,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "tungsten-ore"
+          {
+            "name": "tungsten-ore",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -949,11 +1072,14 @@
       "enable_latency_ticks": 2
     },
     {
-      "key": "inserter:8/tungsten-plate",
+      "key": "inserter:8/1",
       "via": "inserter",
       "entity": "inserter:8",
       "group": "inserter:8",
-      "item": "tungsten-plate",
+      "item": {
+        "name": "tungsten-plate",
+        "quality": "normal"
+      },
       "from": "machine:4",
       "to": "machine:3",
       "from_lanes": [],
@@ -965,7 +1091,10 @@
         "nominal": 16,
         "research": 16,
         "items": [
-          "tungsten-plate"
+          {
+            "name": "tungsten-plate",
+            "quality": "normal"
+          }
         ],
         "full_hand": {
           "at_placing_source": true,
@@ -1009,8 +1138,11 @@
       "group": "inserter:1",
       "edges": [
         {
-          "edge": "inserter:1/carbon",
-          "item": "carbon",
+          "edge": "inserter:1/1",
+          "item": {
+            "name": "carbon",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1020,8 +1152,11 @@
       "group": "inserter:2",
       "edges": [
         {
-          "edge": "inserter:2/tungsten-carbide",
-          "item": "tungsten-carbide",
+          "edge": "inserter:2/1",
+          "item": {
+            "name": "tungsten-carbide",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1031,8 +1166,11 @@
       "group": "inserter:3",
       "edges": [
         {
-          "edge": "inserter:3/metallurgic-science-pack",
-          "item": "metallurgic-science-pack",
+          "edge": "inserter:3/1",
+          "item": {
+            "name": "metallurgic-science-pack",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }
@@ -1042,8 +1180,11 @@
       "group": "inserter:4",
       "edges": [
         {
-          "edge": "inserter:4/tungsten-ore",
-          "item": "tungsten-ore",
+          "edge": "inserter:4/1",
+          "item": {
+            "name": "tungsten-ore",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1053,8 +1194,11 @@
       "group": "inserter:5",
       "edges": [
         {
-          "edge": "inserter:5/tungsten-ore",
-          "item": "tungsten-ore",
+          "edge": "inserter:5/1",
+          "item": {
+            "name": "tungsten-ore",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1064,8 +1208,11 @@
       "group": "inserter:6",
       "edges": [
         {
-          "edge": "inserter:6/coal",
-          "item": "coal",
+          "edge": "inserter:6/1",
+          "item": {
+            "name": "coal",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1075,8 +1222,11 @@
       "group": "inserter:7",
       "edges": [
         {
-          "edge": "inserter:7/tungsten-ore",
-          "item": "tungsten-ore",
+          "edge": "inserter:7/1",
+          "item": {
+            "name": "tungsten-ore",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 11
         }
@@ -1086,8 +1236,11 @@
       "group": "inserter:8",
       "edges": [
         {
-          "edge": "inserter:8/tungsten-plate",
-          "item": "tungsten-plate",
+          "edge": "inserter:8/1",
+          "item": {
+            "name": "tungsten-plate",
+            "quality": "normal"
+          },
           "hand": 16,
           "floor_cycle": 8
         }

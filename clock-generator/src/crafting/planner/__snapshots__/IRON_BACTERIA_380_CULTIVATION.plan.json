@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "IRON_BACTERIA_380_CULTIVATION",
   "target": {
-    "item": "iron-bacteria",
+    "item": {
+      "name": "iron-bacteria",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 380,
@@ -11,11 +14,11 @@
   },
   "unbounded_sources": [
     {
-      "vertex": "belt:1/lane:1#bioflux",
+      "vertex": "belt:1/lane:1#1",
       "kind": "nothing-drops-on"
     },
     {
-      "vertex": "belt:1/lane:2#nutrients",
+      "vertex": "belt:1/lane:2#3",
       "kind": "nothing-drops-on"
     }
   ],
@@ -26,16 +29,16 @@
         "loop:1"
       ],
       "edges": [
-        "inserter:1/iron-bacteria",
-        "inserter:3/iron-bacteria",
-        "inserter:4/iron-bacteria",
-        "inserter:6/iron-bacteria",
-        "inserter:7/iron-bacteria",
-        "inserter:8/iron-bacteria",
-        "inserter:9/bioflux",
-        "inserter:9/nutrients",
-        "inserter:10/bioflux",
-        "inserter:10/nutrients"
+        "inserter:1/1",
+        "inserter:3/1",
+        "inserter:4/1",
+        "inserter:6/1",
+        "inserter:7/1",
+        "inserter:8/1",
+        "inserter:9/1",
+        "inserter:9/2",
+        "inserter:10/1",
+        "inserter:10/2"
       ],
       "window_cycles": [
         {"swings":3,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":288,"denominator":19},"cycles":6,"window_cycle_ticks":90.94736842105263,"kept":true},

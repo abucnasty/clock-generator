@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER",
   "target": {
-    "item": "automation-science-pack",
+    "item": {
+      "name": "automation-science-pack",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 40,
@@ -15,18 +18,18 @@
       "key": "group:1",
       "members": [
         "machine:1",
-        "belt:1/lane:2#iron-gear-wheel",
+        "belt:1/lane:2#3",
         "machine:2",
-        "belt:1/lane:1#copper-plate",
+        "belt:1/lane:1#2",
         "machine:3",
-        "belt:2/lane:1#automation-science-pack"
+        "belt:2/lane:1#1"
       ],
       "edges": [
-        "inserter:1/iron-gear-wheel",
-        "inserter:2/copper-plate",
-        "inserter:3/iron-gear-wheel",
-        "inserter:3/copper-plate",
-        "inserter:4/automation-science-pack"
+        "inserter:1/1",
+        "inserter:2/1",
+        "inserter:3/1",
+        "inserter:3/2",
+        "inserter:4/1"
       ],
       "window_cycles": [
         {"swings":2,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":144,"denominator":1},"cycles":1,"window_cycle_ticks":144,"kept":true},

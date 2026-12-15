@@ -2,7 +2,10 @@
   "schema": 1,
   "sample": "STONE_BRICK_120_DRILL_DIRECT_INSERT",
   "target": {
-    "item": "stone-brick",
+    "item": {
+      "name": "stone-brick",
+      "quality": "normal"
+    },
     "counts": "made",
     "per_copy": {
       "numerator": 40,
@@ -16,11 +19,11 @@
       "members": [
         "drill:1",
         "machine:1",
-        "belt:1/lane:1#stone-brick"
+        "belt:1/lane:1#2"
       ],
       "edges": [
-        "inserter:1/stone-brick",
-        "placement:drill:1/stone"
+        "inserter:1/1",
+        "placement:drill:1/1"
       ],
       "window_cycles": [
         {"swings":6,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":144,"denominator":1},"cycles":1,"window_cycle_ticks":144,"kept":true},
