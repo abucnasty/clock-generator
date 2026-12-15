@@ -86,6 +86,7 @@ describe("the light entry", () => {
             "config/setpoint-rate.ts",
             "config/setpoint-refusal.ts",
             "config/slot-markers.ts",
+            "config/splitter-feeds.ts",
             "crafting/candidates/coordinated-sources-parts.ts",
             "crafting/combinator-letters.ts",
             "crafting/entity-name.ts",
