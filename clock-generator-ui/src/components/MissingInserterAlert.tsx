@@ -1,4 +1,4 @@
-import { sameItem } from "clock-generator/light";
+import { sameItem, type ItemRef } from "clock-generator/light";
 import { Alert, AlertTitle, Box, Button, Menu, MenuItem, Stack, Typography } from '@mui/material';
 import { memo, useId, useMemo, useState } from 'react';
 import type { InserterCoverageIssue, InserterFixOption, OutputTransferSummary } from 'clock-generator/browser';
@@ -33,7 +33,7 @@ interface Repair {
     key: string;
     issue: InserterCoverageIssue;
     fix: InserterFixOption;
-    items: string[];
+    items: ItemRef[];
 }
 
 function repairKey(fix: InserterFixOption): string {
@@ -70,7 +70,7 @@ const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, 
         for (const issue of issues) for (const fix of issue.fix_options) {
             const key = repairKey(fix);
             const existing = repairs.get(key);
-            if (existing) { if (!existing.items.includes(issue.item_name)) existing.items.push(issue.item_name); }
+            if (existing) { if (!existing.items.some(item => sameItem(item, issue.item_name))) existing.items.push(issue.item_name); }
             else repairs.set(key, { key, issue, fix, items: [issue.item_name] });
         }
         return [...repairs.values()];
@@ -114,7 +114,7 @@ const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, 
     return <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1.5, rowGap: 0.5, minWidth: 0 }}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75, flex: '1 1 200px', minWidth: 0 }}>
             <Typography variant="caption" sx={{ color: 'text.secondary' }}>{input ? 'In' : 'Out'}</Typography>
-            {issues.map(issue => <Box key={issue.item_name} id={focusTargets ? coverageIssueElementId(issue) : undefined} tabIndex={focusTargets ? -1 : undefined}
+            {issues.map(issue => <Box key={coverageIssueElementId(issue)} id={focusTargets ? coverageIssueElementId(issue) : undefined} tabIndex={focusTargets ? -1 : undefined}
                 sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, minWidth: 0, '&:focus': { outline: '2px solid', outlineColor: 'error.main', outlineOffset: 2 } }}>
                 <FactorioIcon name={issue.item_name} size={20} alt="" />
                 <Typography variant="body2"><GameName id={issue.item_name} /></Typography>

@@ -88,8 +88,7 @@ function entityChanges(kind: LabelKind, many: string, generated: { id?: number }
  * per kind of entity (a drill's productivity is its own) with the lane ends that changed after the belts, drills turned on or off, the deeper search, the other overrides, and
  * "other settings" for anything else. `itemLabel` gives an item's game name.
  */
-export function buildChangesOf(generated: Config, current: Config, recipeLabel: (id: string) => string = (id) => id,
-    itemLabel: (item: ItemRef) => string = defaultItemLabel): string[] {
+export function buildChangesOf(generated: Config, current: Config, itemLabel: (item: ItemRef) => string = defaultItemLabel): string[] {
     const changes: string[] = [];
     const before = generated.setpoint;
     const after = current.setpoint;
@@ -149,9 +148,8 @@ export function buildChangesOf(generated: Config, current: Config, recipeLabel: 
  * The changes as the stale banner and the Copy-old dialog list them: at most `max`, the last of them with "and N more"
  * when there are more ("Inserter 3 and 2 more changes")
  */
-export function buildChangesText(generated: Config, current: Config, max = 3, recipeLabel?: (id: string) => string,
-    itemLabel?: (id: string) => string): string[] {
-    const changes = buildChangesOf(generated, current, recipeLabel, itemLabel);
+export function buildChangesText(generated: Config, current: Config, max = 3, itemLabel?: (item: ItemRef) => string): string[] {
+    const changes = buildChangesOf(generated, current, itemLabel);
     if (changes.length <= max) {
         return changes;
     }

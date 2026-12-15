@@ -1,4 +1,5 @@
 import { qualityLabel } from './machinePrototype';
+import type { ItemRef } from 'clock-generator/light';
 import type { Config } from 'clock-generator/browser';
 import type { InserterFormData } from './configForm/formData';
 import { effectiveInserterStackSize } from './inserterMetadata';
@@ -57,7 +58,7 @@ interface DetailedInserter extends Pick<InserterFormData, 'prototype' | 'quality
     id?: number;
     filter_mode?: string;
 }
-type Labeler = (id: string) => string;
+type Labeler = (id: string | ItemRef) => string;
 
 /** What one inserter is, as a player would say it: "Legendary stack inserter, 16 items at a time, no filter" */
 function inserterDescription(inserter: DetailedInserter, itemLabel: Labeler, plural: boolean): string {
@@ -72,7 +73,7 @@ function inserterDescription(inserter: DetailedInserter, itemLabel: Labeler, plu
     const listed = inserter.filters ?? [];
     const blacklisting = usesBlacklist(inserter);
     const verb = blacklisting ? 'excludes' : listed.length === 1 ? 'filter' : 'filters';
-    const filters = blacklisting && listed.some(item => item.includes('/')) ? 'a blacklist, which is not supported'
+    const filters = blacklisting && listed.some(item => item.quality !== 'normal') ? 'a blacklist, which is not supported'
         : usesAutomaticFilters(inserter.filters) ? 'no filter'
         : `${verb} ${listed.map(id => nameInSentence(itemLabel(id))).join(', ')}`;
     const mode = inserter.overrides?.enable_control?.mode;

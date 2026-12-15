@@ -32,7 +32,7 @@ export function FlowTransferEdge(props: EdgeProps<Edge<FlowTransferEdgeData>>) {
                         gridTemplateRows: outputLayout.rowHeights.map(height => `${height}px`).join(' '),
                         width: outputLayout.width, height: outputLayout.height, p: `${outputLayout.padding}px`, gap: `${outputLayout.gap}px` } : {}),
                     bgcolor: tokens.surface.panel, color: tokens.text.primary, borderRadius: 0.5 }}>
-                {props.data.amounts?.map(value => <Box key={value.item ?? 'unknown'} sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
+                {props.data.amounts?.map((value, index) => <Box key={index} sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
                     {value.item && <FactorioIcon name={value.item} size={14} alt="" />}
                     <Typography variant="caption" sx={{ fontSize: 12, lineHeight: 1.2 }}>{formatNumberText(value.amount, { maxDecimals: 2 })}{value.item ? '' : ' items'}</Typography>
                 </Box>)}

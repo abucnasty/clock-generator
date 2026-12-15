@@ -34,7 +34,7 @@ function MachineDetailsSection({ params }: { params: MachineNodeParams }) {
                         {formatRateText(outputs[0].rate_per_second, { productKind: outputs[0].product_kind })} out
                     </Typography>
                     {outputs[0].stochastic && <Typography variant="caption" color="text.secondary">Expected</Typography>}
-                </Box> : outputs.map(output => <Box key={output.item_name} role="group" sx={{ display: 'grid', gridTemplateColumns: '16px minmax(0, 1fr) auto', alignItems: 'center', columnGap: 0.5, minHeight: 32, mb: 0.5 }}>
+                </Box> : outputs.map((output, index) => <Box key={index} role="group" sx={{ display: 'grid', gridTemplateColumns: '16px minmax(0, 1fr) auto', alignItems: 'center', columnGap: 0.5, minHeight: 32, mb: 0.5 }}>
                     <FactorioIcon name={output.item_name} size={14} alt="" />
                     <Typography variant="caption" sx={{ fontSize: FLOW_NODE_FONT_SIZE, lineHeight: '16px', overflowWrap: 'anywhere' }}>
                         <GameName id={output.item_name} />
@@ -47,8 +47,8 @@ function MachineDetailsSection({ params }: { params: MachineNodeParams }) {
                     </Box>
                 </Box>)}
             </Box>
-            {facts.inputs.map(inp => (
-                <Box key={inp.item_name} sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.25 }}>
+            {facts.inputs.map((inp, index) => (
+                <Box key={index} sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.25 }}>
                     <FactorioIcon name={inp.item_name} size={14} titled />
                     <Typography variant="caption" sx={{ fontSize: FLOW_NODE_FONT_SIZE, color: 'text.secondary', lineHeight: 1.2 }}>
                         {formatRateText(inp.consumption_rate_per_second, { productKind: productKindOf(inp.item_name) })} in

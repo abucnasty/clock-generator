@@ -1,3 +1,4 @@
+import { itemLabel as defaultItemLabel, type ItemRef } from "clock-generator/light";
 import type { ClockAlternativeView, GenerationAssumptions } from '../worker/types';
 import { entityInSentence, machineInSentence, nameInSentence, sentenceStart } from './entityLabel';
 import type { JudgedStart } from './judgedStart';
@@ -35,7 +36,7 @@ export const freeLaneDropText = (belt: string): string =>
     `Where the output inserters drop onto ${belt} was not given, so each is treated as dropping onto its own stretch of empty belt; two that share a belt in the game could get in each other's way.`;
 
 /** What the model assumed of the selected clock's build; a machine by its kind and recipe in the game's names (machineInSentence) */
-export function modeledDetails(clock: ClockAlternativeView, itemLabel: (id: string) => string = (id) => id,
+export function modeledDetails(clock: ClockAlternativeView, itemLabel: (item: ItemRef) => string = defaultItemLabel,
     recipeLabel: (id: string) => string = (id) => id): string[] {
     const facts = clock.assumptions;
     if (!facts) return [];

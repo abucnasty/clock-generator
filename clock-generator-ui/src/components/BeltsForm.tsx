@@ -63,7 +63,7 @@ function BeltsFormComponent({
         beltIndex: number,
         laneIndex: number,
         field: keyof BeltLaneFormData,
-        value: string | number | undefined
+        value: BeltLaneFormData[keyof BeltLaneFormData]
     ) => {
         const belt = belts[beltIndex];
         const newLanes = [...belt.lanes] as [BeltLaneFormData, BeltLaneFormData];

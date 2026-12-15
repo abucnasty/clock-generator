@@ -89,13 +89,7 @@ interface ResultsWorkspaceProps {
 /** The generated clocks, their timing views and diagnostics, and the install guide. */
 export function ResultsWorkspace(props: ResultsWorkspaceProps) {
     const { itemLabel } = useGameNames();
-    const saved = useMemo(() => {
-        try {
-            return props.generatedFor ? JSON.parse(props.generatedFor.key) as Config : null;
-        } catch {
-            return null;
-        }
-    }, [props.generatedFor]);
+    const saved = props.generatedFor?.config ?? null;
     const hasResults = props.alternatives.length > 0 || props.pending.length > 0;
     const selected = props.alternatives[props.selectedIndex];
     const selectClock = (index: number) => {

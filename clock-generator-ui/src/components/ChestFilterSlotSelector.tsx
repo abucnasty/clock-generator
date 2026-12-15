@@ -7,7 +7,7 @@ import { useFilterSlotPicker } from '../hooks/useFilterSlotPicker';
 import { ItemIcon } from './ItemIcon';
 
 interface ChestFilterSlot {
-    item_name: ItemRef;
+    item_name: ItemRef | null;
     quantity: number;
 }
 

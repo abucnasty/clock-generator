@@ -2,12 +2,12 @@ import type { ItemRef } from 'clock-generator/light';
 import type { SetpointRate } from 'clock-generator/light';
 import type {
     Config,
-    Condition,
+    Condition as EngineCondition,
     EnableControlOverrideConfig,
     EnableControlRange,
     GroundInserter,
-    RuleSet,
-    ValueReference,
+    RuleSet as EngineRuleSet,
+    ValueReference as EngineValueReference,
 } from 'clock-generator/browser';
 import { ChestType, infinityBeltVerdict, ItemSet, type BLOCKED_SLOT_MARKERS } from 'clock-generator/light';
 
@@ -48,10 +48,18 @@ export function machineIconName(machine: Pick<MachineFormData, 'prototype'> | un
     return machine?.prototype ?? 'assembling-machine-3';
 }
 
-// Enable rule types come from the engine's config schema
-export type { Condition, EnableControlRange, RuleSet, ValueReference };
-export type EnableControlOverride = EnableControlOverrideConfig;
-export type LatchConfig = NonNullable<Extract<EnableControlOverride, { mode: 'CONDITIONAL' }>['latch']>;
+// An unfinished conditional rule can leave a required item unset until Check.
+type RequiredItemValue = Extract<EngineValueReference, { item_name: ItemRef }>;
+type DraftItemValue = {
+    [Kind in RequiredItemValue["type"]]: Omit<Extract<RequiredItemValue, { type: Kind }>, "item_name"> & { item_name: ItemRef | null };
+}[RequiredItemValue["type"]];
+export type ValueReference = Exclude<EngineValueReference, RequiredItemValue> | DraftItemValue;
+export type Condition = Omit<EngineCondition, "left" | "right"> & { left: ValueReference; right: ValueReference };
+export interface RuleSet { operator: EngineRuleSet["operator"]; rules: (Condition | RuleSet)[] }
+export interface LatchConfig { release: RuleSet }
+export type EnableControlOverride = Exclude<EnableControlOverrideConfig, { mode: "CONDITIONAL" }>
+    | { mode: "CONDITIONAL"; rule_set: RuleSet; latch?: LatchConfig };
+export type { EnableControlRange };
 
 export interface InserterOverrides {
     animation?: {

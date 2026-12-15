@@ -1,3 +1,4 @@
+import type { ItemRef } from "clock-generator/light";
 import type { MachinePrototypeIssue, UncalibratedBeltPickup } from 'clock-generator/browser';
 import { OUTPUT_LINE_ADVISORY_COPY, outputDropName, type OutputLineAdvisoryGroup, type OutputLineFallbackFact } from 'clock-generator/light';
 import { groundInsertersHeading } from './blueprintPaste';
@@ -139,7 +140,7 @@ export function outputDropFact(drop: Pick<OutputLineFallbackFact, 'inserter' | '
 const article = (count: number) => /^(8|1[18]$)/.test(String(count)) ? 'an' : 'a';
 
 /** "Inserter 3 picks up iron plate from belt 2 in 2-item belt stacks with a 12-item hand.", as the log says it */
-export function pickupFact(pickup: UncalibratedBeltPickup, itemLabel: (id: string) => string): string {
+export function pickupFact(pickup: UncalibratedBeltPickup, itemLabel: (item: ItemRef) => string): string {
     const item = nameInSentence(itemLabel(pickup.item));
     const sizes = pickup.lane_stack_sizes;
     const stacks = sizes.length === 0 ? ''

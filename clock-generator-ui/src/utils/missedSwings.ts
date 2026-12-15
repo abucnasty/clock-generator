@@ -1,3 +1,4 @@
+import type { ItemRef } from "clock-generator/light";
 import type { MissedSwingCause, MissedSwings, SharedLaneCause } from 'clock-generator/browser';
 import type { InserterNamer } from './inserterNames';
 import { formatNumberText } from './numberText';
@@ -208,7 +209,7 @@ const aloneIn = (perWindowCycle: number | number[], windowCycle: number) => type
  * for each inserter of each copy that misses, marked where it made fewer swings than alone, by what stopped them; at a full
  * join a row for each copy that misses, marked where it made fewer output swings than the clock gives it.
  */
-export function stripRowsOf(swings: MissedSwings, itemLabel: (id: string) => string, named: InserterNamer | null = null, outputInserter = 0): StripRow[] {
+export function stripRowsOf(swings: MissedSwings, itemLabel: (item: ItemRef) => string, named: InserterNamer | null = null, outputInserter = 0): StripRow[] {
     if (swings.kind === 'lane') {
         return swings.rows.map(row => {
             const total = Array.from({ length: row.window_cycles }, (_, i) => aloneIn(row.swings_per_window_cycle, i + 1)).reduce((sum, it) => sum + it, 0);
@@ -247,7 +248,7 @@ export function legendOf(swings: MissedSwings, oneCopy = false): { kind: MissedS
  * What each picture stands for, for a screen reader: the sentences of the cause the page no longer shows as text beside
  * the pictures (the engine's words)
  */
-export function pictureLabelsOf(cause: SharedLaneCause, oneCopy?: { named: InserterNamer; itemLabel: (id: string) => string }): { one: string; two: string } {
+export function pictureLabelsOf(cause: SharedLaneCause, oneCopy?: { named: InserterNamer; itemLabel: (item: ItemRef) => string }): { one: string; two: string } {
     if (oneCopy) {
         const parts = oneCopyTextPartsOf(cause, oneCopy.named, oneCopy.itemLabel);
         return { one: [`${oneCopyHeadlineOf(cause, oneCopy.named)}.`, oneCopyCaptionOf(cause)].filter(Boolean).join(' '), two: parts.join(' ') };
@@ -279,7 +280,7 @@ export function oneCopyCaptionOf(cause: SharedLaneCause): string {
  * taker with its swings missed in all its window cycles and, where it takes two items, the share of each. The engine's own
  * sentences are about copies.
  */
-export function oneCopyTextPartsOf(cause: SharedLaneCause, named: InserterNamer, itemLabel: (id: string) => string): string[] {
+export function oneCopyTextPartsOf(cause: SharedLaneCause, named: InserterNamer, itemLabel: (item: ItemRef) => string): string[] {
     const windowCycles = (id: number) => cause.swings?.kind === 'lane' ? cause.swings.rows.find(row => row.inserter_id === id)?.window_cycles ?? null : null;
     return takersOf(cause).map(taker => ONE_COPY_WORDS.taker(subjectOf(taker.inserter_id, named), taker.missed, taker.swings, windowCycles(taker.inserter_id),
         taker.items.map(it => ONE_COPY_WORDS.withItem(it.missed, nameInText(itemLabel(it.item))))));

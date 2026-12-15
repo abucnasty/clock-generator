@@ -1,3 +1,4 @@
+import { sameItem, type ItemRef } from "clock-generator/light";
 import type { PastedBlueprint } from '../worker/types';
 import type { RegionTints } from './layoutRegions';
 import { pictureOf } from './questionLayoutFeed';
@@ -13,12 +14,12 @@ export interface PartTints extends RegionTints {
  * Which part each entity of a unit is in, by the key the whole paste's picture gives it. The number of a part is its place in
  * the engine's list, from 1. A belt, a pole and an inserter that is in no unit stand between the parts and have no tint.
  */
-export function partTintsOf(pasted: PastedBlueprint, product?: string | null): PartTints {
+export function partTintsOf(pasted: PastedBlueprint, product?: ItemRef | null): PartTints {
     const picture = pictureOf(pasted);
     const of = new Map<string, number>();
     if (product !== undefined) {
         const products = pasted.products ?? [];
-        const selected = products.findIndex(choice => choice.item === product && choice.item === pasted.selection?.product && choice.unavailable === undefined);
+        const selected = products.findIndex(choice => sameItem(choice.item, product) && sameItem(choice.item, pasted.selection?.product) && choice.unavailable === undefined);
         const ordered = products.map((choice, index) => ({ choice, index })).sort((a, b) => Number(b.index === selected) - Number(a.index === selected));
         for (const { choice, index } of ordered) {
             for (const unit of pasted.units.filter(unit => choice.units.includes(unit.key))) {

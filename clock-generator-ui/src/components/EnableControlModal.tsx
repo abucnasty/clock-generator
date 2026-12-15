@@ -1,4 +1,5 @@
 import { NumberField } from './NumberField';
+import type { ItemRef } from 'clock-generator/light';
 import { Add, Close, ContentCopy, Delete, Fullscreen, FullscreenExit, WarningAmber } from '@mui/icons-material';
 import {
     Box,
@@ -75,11 +76,11 @@ interface EnableControlModalProps {
     onSave: (override: EnableControlOverride | undefined) => void;
     sourceType?: SourceSinkType;
     sinkType?: SourceSinkType;
-    availableItems?: string[];
+    availableItems?: ItemRef[];
     /** The inserter's stack size, for the latched template's amount */
     stackSize?: number;
     /** The items the inserter moves, which a template's item picker starts on */
-    movedItems?: string[];
+    movedItems?: ItemRef[];
     /** Other entities with configured overrides that can be copied from */
     copyFromOptions?: CopyFromOption[];
 }
@@ -141,11 +142,11 @@ interface EnableControlFormContentProps {
     isFullscreen?: boolean;
     sourceType?: SourceSinkType;
     sinkType?: SourceSinkType;
-    availableItems?: string[];
+    availableItems?: ItemRef[];
     /** The inserter's stack size, for the latched template's amount */
     stackSize?: number;
     /** The items the inserter moves, which a template's item picker starts on */
-    movedItems?: string[];
+    movedItems?: ItemRef[];
     copyFromOptions?: CopyFromOption[];
     /** A host with its own Save raises this when that Save is refused, so that every problem shows */
     revealProblems?: number;

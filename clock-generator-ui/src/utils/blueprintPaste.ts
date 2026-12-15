@@ -1,3 +1,4 @@
+import { itemLabel as defaultItemLabel, type ItemRef } from "clock-generator/light";
 import type { ImportBuild, ImportEntity, ImportNote, ImportProblem, ImportQuestion, ImportSpeed, NoteCode, ResearchBonuses } from 'clock-generator/browser';
 import { beltLaneLabel, entityLabel, entityLabelIn, nameInSentence } from './entityLabel';
 import { asksCopyOffset, copyOffsetShown } from './copyOffset';
@@ -95,7 +96,7 @@ export const BLUEPRINT_WAY_IN = {
 // ---- the questions
 
 /** The question's words, with the name of what it is about; a rate question names its item by `itemLabel`, and says "items" while the lane's item is asked */
-export function questionText(question: ImportQuestion, itemLabel: (item: string) => string = item => item): string {
+export function questionText(question: ImportQuestion, itemLabel: (item: ItemRef) => string = defaultItemLabel): string {
     switch (question.kind) {
         case 'drill-ore': return `${question.subject.label} mines`;
         case 'lane-item': return `${question.subject.label}, lane ${question.subject.lane} holds`;
@@ -123,7 +124,7 @@ export const FOUND_IN_BLUEPRINT = 'Found in the blueprint';
 export const POSSIBLE_ITEMS = 'Possible items';
 export const SUGGESTED_FUEL = 'Suggested fuel';
 
-export function laneFeedConflictText(conflict: NonNullable<ImportQuestion['feed_conflict']>, itemLabel: (item: string) => string): string {
+export function laneFeedConflictText(conflict: NonNullable<ImportQuestion['feed_conflict']>, itemLabel: (item: ItemRef) => string): string {
     const feed = { inserter: 'Inserter', loader: 'Loader', belt: 'Belt entity' }[conflict.source];
     return `${feed} ${conflict.entity_number} brings ${itemLabel(conflict.item)} to this lane. The selected item conflicts with that feed.`;
 }
@@ -394,7 +395,7 @@ export const IMPORT_CAUSES_HEADING = 'This paste cannot be imported yet:';
 export const CLOCK_CAUSES_HEADING = 'After import, the clock generator refuses this build:';
 /** The words of each cause that keeps Import off, but the failed ask's and the geometry problem's, which have their own */
 export const IMPORT_CAUSE_WORDS = {
-    paste: (cause: ImportBuild['paste_causes'][number], itemLabel: (item: string) => string): string => {
+    paste: (cause: ImportBuild['paste_causes'][number], itemLabel: (item: ItemRef | string) => string): string => {
         switch (cause.code) {
             case 'quality-module':
                 return `Remove the quality modules from ${entityLabel('machine', cause.entity_number)} in Factorio, then paste again.`;
@@ -405,8 +406,8 @@ export const IMPORT_CAUSE_WORDS = {
             case 'filter-quality':
                 return `The filter on ${entityLabel('inserter', cause.entity_number)} names an unknown quality for ${itemLabel(cause.item)}. Choose an exact quality filter.`;
             case 'filter-comparator': {
-                const key = cause.quality === 'normal' ? cause.item : `${cause.item}/${cause.quality}`;
-                return `The filter on ${entityLabel('inserter', cause.entity_number)} uses ${cause.comparator} for ${itemLabel(key)}. Choose an exact quality filter.`;
+                const item = { name: cause.item, quality: cause.quality };
+                return `The filter on ${entityLabel('inserter', cause.entity_number)} uses ${cause.comparator} for ${itemLabel(item)}. Choose an exact quality filter.`;
             }
         }
     },

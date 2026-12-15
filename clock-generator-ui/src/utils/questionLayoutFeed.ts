@@ -55,7 +55,7 @@ export function questionLayoutFeed(pasted: FeedSource): LayoutFeed {
     const emptyForm = { ...createDefaultConfig(), machines: [] };
     const made = applyPaste(emptyForm, {
         machines: pasted.machines,
-        drills: pasted.drills.map(drill => ({ ...drill, id: placeOfDrill.get(drill.id) ?? drill.id })).concat(held_back.drills),
+        drills: pasted.drills.map(drill => ({ ...drill, id: placeOfDrill.get(drill.id) ?? drill.id })),
         inserters: [...inserters, ...held_back.inserters],
         belts: [...belts, ...held_back.belts],
         chests: pasted.chests,
@@ -63,7 +63,7 @@ export function questionLayoutFeed(pasted: FeedSource): LayoutFeed {
         suggested_target: O.none,
     }, EVERY_LIST);
     const notClocked = pasted.layout.not_clocked.map(row => ({ ...row, words: notClockedText(row.code) }));
-    return { machines: made.machines, inserters: made.inserters, belts: made.belts, chests: made.chests, drills: made.drills?.configs ?? [], notClocked };
+    return { machines: made.machines, inserters: made.inserters, belts: made.belts, chests: made.chests, drills: [...made.drills?.configs ?? [], ...held_back.drills.map(drill => ({ ...drill, _uuid: crypto.randomUUID() }))], notClocked };
 }
 
 /** What the lanes read of a question */

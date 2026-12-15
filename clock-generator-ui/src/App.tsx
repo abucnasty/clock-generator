@@ -421,8 +421,8 @@ function App() {
     const recipeLabel = useCallback((id: string) => recipeName(gameNames, id), [gameNames]);
     const itemLabel = useCallback((id: string | ItemRef) => itemName(gameNames, id), [gameNames]);
     const staleChanges = useMemo(
-        () => (staleFor ? buildChangesText(JSON.parse(staleFor.key) as Config, engineConfig, 3, recipeLabel, (id) => itemName(gameNames, id)) : []),
-        [staleFor, engineConfig, recipeLabel, gameNames],
+        () => (staleFor?.config ? buildChangesText(staleFor.config, engineConfig, 3, (item) => itemName(gameNames, item)) : []),
+        [staleFor, engineConfig, gameNames],
     );
     // the key of the form as last rendered: a build replaced as a whole still has it when its replacement is handled
     const configKeyRef = useRef(configKey);

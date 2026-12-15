@@ -23,6 +23,7 @@ export const STALE_GENERATE_AGAIN = 'Generate again';
  */
 export interface GeneratedFor {
     key: string;
+    config?: Config;
     item: ItemRef;
     itemsPerSecond: SetpointRate;
     /** What the rate counts, when it is the item destroyed; none, the item made */
@@ -41,6 +42,7 @@ export function configKeyOf(config: Config): string {
 export function generatedForOf(config: Config, at: number = Date.now()): GeneratedFor {
     return {
         key: configKeyOf(config),
+        config: structuredClone(config),
         item: config.setpoint.item,
         itemsPerSecond: config.setpoint.items_per_second,
         ...(config.setpoint.counts === 'destroyed' && { counts: 'destroyed' as const }),
@@ -87,13 +89,13 @@ interface StaleTextOptions {
     /** Now, for whether the clocks were made today */
     now?: number;
     /** The recipe's game name */
-    recipeLabel?: (item: ItemRef) => string;
+    itemLabel?: (item: ItemRef) => string;
     locale?: string;
 }
 
 /** "{recipe} at {rate}/s, made at 14:02" */
-function madeForText(generatedFor: GeneratedFor, { now = Date.now(), recipeLabel = itemLabel, locale }: StaleTextOptions): string {
-    return `${generatedForText(generatedFor, recipeLabel, locale)}, ${madeAtText(generatedFor.generatedAt, now, locale)}`;
+function madeForText(generatedFor: GeneratedFor, { now = Date.now(), itemLabel: label = itemLabel, locale }: StaleTextOptions): string {
+    return `${generatedForText(generatedFor, label, locale)}, ${madeAtText(generatedFor.generatedAt, now, locale)}`;
 }
 
 /**

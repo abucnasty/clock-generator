@@ -1,3 +1,4 @@
+import { itemLabel as defaultItemLabel, type ItemRef } from "clock-generator/light";
 import type { TrialCount } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '../worker/types';
 import { formatNumberText } from './numberText';
@@ -31,7 +32,7 @@ export interface TestBox {
 }
 
 /** Names of the items of the engine's data, as the site shows them ("Copper plate"); without one, the id */
-type ItemLabel = (id: string) => string;
+type ItemLabel = (item: ItemRef) => string;
 
 /** Every string of the graphic, in one place for the glossary and for review */
 export const TEST_PIPELINE_COPY = {
@@ -213,7 +214,7 @@ function lossesBox(clock: PipelineClock, copiesFail: boolean, itemLabel: ItemLab
 }
 
 /** The three tests of a clock, in the order the graphic draws them; the items named by `itemLabel` (the game's names on the site) */
-export function testPipelineOf(clock: PipelineClock, itemLabel: ItemLabel = id => id): [TestBox, TestBox, TestBox] {
+export function testPipelineOf(clock: PipelineClock, itemLabel: ItemLabel = defaultItemLabel): [TestBox, TestBox, TestBox] {
     const two = allCopiesBox(clock);
     return [oneCopyBox(clock), two, lossesBox(clock, two.state === 'failed', itemLabel)];
 }

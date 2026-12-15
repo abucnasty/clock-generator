@@ -91,7 +91,7 @@ function DrillRow({ drill, index, count, minedItemNames, build, getRecipeInfo, o
                     fallbackItems={drill.mined_item_name ? [drill.mined_item_name] : []} loading={outputTransfersLoading} /> },
                 { label: 'Machine Facts', content: <Box>
                     <Typography variant="body2">Drill type: {itemLabel(drill.type)}</Typography>
-                    <Typography variant="body2">Mined resource: {itemLabel(drill.mined_item_name) || 'Not selected'}</Typography>
+                    <Typography variant="body2">Mined resource: {drill.mined_item_name === null ? 'Not selected' : itemLabel(drill.mined_item_name)}</Typography>
                     <Typography variant="body2">Mining speed bonus: {formatNumberText(speedBonusPercent(drill.speed_bonus))}%</Typography>
                     <Typography variant="body2">Productivity: {formatNumberText(drill.productivity)}%</Typography>
                 </Box> },

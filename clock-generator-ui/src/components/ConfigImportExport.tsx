@@ -7,6 +7,7 @@ import { ratePrecisionProblem } from '../utils/ratePrecision';
 import { useRef, useState, useCallback, useEffect, useImperativeHandle, type ReactNode, type Ref } from 'react';
 import type { Config, ImportNote, PasteRefusal, RepeatedUnitConversionPlan, RepeatedUnitSource, SuggestedTarget } from 'clock-generator/browser';
 import { Option } from 'clock-generator/light';
+import { useConfigSnapshot } from "../hooks/useConfigSnapshot";
 import { readConfigFile } from '../hooks/useConfigForm';
 import { useDismissMessage, useNotify } from '../hooks/useMessages';
 import { useGameNames } from '../hooks/useGameNames';
@@ -426,21 +427,24 @@ export function ConfigImportExport({
                 copy_offset: candidate ? candidate.setpoint.copy_offset ?? null : blueprint.pasted.copy_offset } : undefined, selectedPolicy);
     };
     // the clock generator's refusals of the inserters of the build after import, asked again whenever that build changes
-    const refusalKey = (() => {
+    const refusalConfig = (() => {
         if (!pendingImport || importCauses.some(cause => cause.code === 'nothing' || cause.code === 'product')) return null;
         const form = importedForm();
-        return form === null ? null : JSON.stringify(formDataToConfig(form));
+        return form === null ? null : formDataToConfig(form);
     })();
+    const refusalSnapshot = useConfigSnapshot(refusalConfig);
+    const refusalKey = refusalSnapshot?.key ?? null;
     const [clockRefusals, setClockRefusals] = useState<{ key: string; refusals: readonly PasteRefusal[] } | null>(null);
     useEffect(() => {
-        if (refusalKey === null) return;
+        if (refusalSnapshot === null) return;
+        const { key: refusalKey, config } = refusalSnapshot;
         let live = true;
         // an answer that is no list (none, or a failed ask) shows no refusal: Check still refuses the build after import
-        askEngine({ kind: 'paste-refusals', config: JSON.parse(refusalKey) as Config }).then(
+        askEngine({ kind: 'paste-refusals', config }).then(
             refusals => { if (live) setClockRefusals({ key: refusalKey, refusals: Array.isArray(refusals) ? refusals : [] }); },
             () => { if (live) setClockRefusals({ key: refusalKey, refusals: [] }); });
         return () => { live = false; };
-    }, [refusalKey]);
+    }, [refusalSnapshot]);
     const refusals = clockRefusals !== null && clockRefusals.key === refusalKey ? clockRefusals.refusals : [];
     // a refused capture of an inserter imported with its pasted id is said in its note's words, and that note leaves Notes
     const pastedInserters = pendingImport?.blueprint && !candidate && selectedPreview?.counts.find(row => row.category === 'inserters')?.replacing === true

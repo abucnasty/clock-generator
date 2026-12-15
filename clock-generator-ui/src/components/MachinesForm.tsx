@@ -1,4 +1,4 @@
-import { itemRef, ItemSet, type ItemRef } from 'clock-generator/light';
+import { ItemSet, type ItemRef } from 'clock-generator/light';
 import {
     Box,
     Button,
@@ -286,7 +286,7 @@ function MachineRow({ machine, index, recipeNames, build, rowFuels, getRecipeInf
             <MachineSettingsFields machine={machine} onChange={(field, value) => onUpdate(index, field, value)} onPatch={patch => onPatch(index, patch)}
                 nutrients={burnsNutrients(machine, craftingMachines)} />
 
-            {machine.fuel !== undefined && <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }} title={nameWithId(itemLabel(machine.fuel), machine.fuel)}>Imported fuel (read-only): {itemLabel(machine.fuel)}.</Typography>}
+            {machine.fuel !== undefined && <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }} title={nameWithId(itemLabel(machine.fuel), machine.fuel.name)}>Imported fuel (read-only): {itemLabel(machine.fuel)}.</Typography>}
             </EntitySettings>
         </>}
     </EntityRow>;
