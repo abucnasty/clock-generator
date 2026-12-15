@@ -205,17 +205,18 @@ fn splitter_gap_boundary_in_a_long_advance() {
         assert_same(&belt, &oracle, 0);
     }
 
-    // A priority input may wait for a stack near the end of its output even when the
-    // input's natural lane length is longer than the output lane.
+    // Both outputs can take the head at their back despite the input's natural lane
+    // being longer. Input priority is side 0; output priority is side 1, so line 1 wins.
     let mut priority_lines: Vec<JoinLine> = (0..8).map(|_| new_line(200)).collect();
-    priority_lines[0].length = 100;
+    priority_lines[0].length = 180;
     priority_lines[0].end = End::Shut;
-    priority_lines[0].stacks.push(JoinStack { id: 400, position: 64 });
-    priority_lines[1].length = 100;
-    priority_lines[1].end = End::Loader;
+    priority_lines[0].stacks.push(JoinStack { id: 400, position: 160 });
+    priority_lines[1].length = 180;
+    priority_lines[1].end = End::Shut;
+    priority_lines[1].stacks.push(JoinStack { id: 402, position: 144 });
     priority_lines[2].end = End::Shut;
     priority_lines[3].end = End::Shut;
-    priority_lines[4].length = 64;
+    priority_lines[4].length = 32;
     for input in [4, 5, 6, 7] {
         priority_lines[input].splitter_input = Some((0, usize::from(input == 5 || input == 7)));
     }
@@ -224,14 +225,24 @@ fn splitter_gap_boundary_in_a_long_advance() {
         done: 0, resting: false, next_id: 1, put: vec![], put_cap: 0, order: vec![0, 1, 2, 3, 4, 5, 6, 7],
         lines: priority_lines,
         splitters: vec![JoinSplitter {
-            inputs: [[4, 5], [6, 7]], outputs: [[0, 2], [1, 3]], input_priority: 0, output_priority: 0,
+            inputs: [[4, 5], [6, 7]], outputs: [[0, 2], [1, 3]], input_priority: 0, output_priority: 1,
         }],
         drops: vec![], ends: Ends { loaders: vec![1], ..Ends::default() }, hands: Default::default(),
     };
-    let mut priority_oracle = priority_belt.clone();
-    priority_belt.advance_to(3);
-    priority_oracle.advance_tick_oracle(3);
+    let priority_initial = priority_belt.clone();
+    for tick in [2, 100] {
+        let mut candidate = priority_initial.clone();
+        let mut oracle = priority_initial.clone();
+        candidate.advance_to(tick);
+        oracle.advance_tick_oracle(tick);
+        assert_same(&candidate, &oracle, tick as u64);
+    }
+    let mut priority_oracle = priority_initial.clone();
+    priority_belt.advance_to(100);
+    priority_oracle.advance_tick_oracle(100);
     assert_same(&priority_belt, &priority_oracle, 1);
+    assert!(priority_belt.lines[1].stacks.iter().any(|stack| stack.id == 401));
+    assert!(!priority_belt.lines[0].stacks.iter().any(|stack| stack.id == 401));
 }
 
 #[test]
