@@ -1,0 +1,741 @@
+{
+  "id": "coordinated_sources_region",
+  "maker": "region-layer",
+  "label": "Coordinated Sources: 6 output swings each output cycle: one group's clock on every repeated group",
+  "description": "The build has repeated groups of machines. This clock was made for one group alone and is used on every group, each group's inserters with the enable windows of the matching inserters of that group. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 288 of 576 items each window cycle; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
+  "verdict": "stable",
+  "strategy": {
+    "id": null,
+    "tuning_method": null,
+    "settings": {
+      "output_count": {
+        "kind": "output_swings",
+        "count": 6
+      },
+      "window_cycle": [],
+      "belt_pickups": []
+    },
+    "output_swings": 6,
+    "routing": {
+      "router": "coordinated_sources",
+      "sources": [
+        {
+          "source": "machine:1",
+          "entities": {
+            "inserter:1": {
+              "kind": "strategy",
+              "id": "round_robin_polling",
+              "tuning_method": "calculated"
+            }
+          }
+        },
+        {
+          "source": "machine:6",
+          "entities": {
+            "inserter:11": {
+              "kind": "strategy",
+              "id": "round_robin_polling",
+              "tuning_method": "calculated"
+            }
+          }
+        },
+        {
+          "source": "machine:2",
+          "entities": {
+            "inserter:4": {
+              "kind": "strategy",
+              "id": "round_robin_polling",
+              "tuning_method": "calculated"
+            }
+          }
+        },
+        {
+          "source": "machine:8",
+          "entities": {
+            "inserter:18": {
+              "kind": "strategy",
+              "id": "round_robin_polling",
+              "tuning_method": "calculated"
+            }
+          }
+        },
+        {
+          "source": "machine:5",
+          "entities": {
+            "inserter:13": {
+              "kind": "strategy",
+              "id": "round_robin_polling",
+              "tuning_method": "calculated"
+            }
+          }
+        },
+        {
+          "source": "machine:9",
+          "entities": {
+            "inserter:19": {
+              "kind": "strategy",
+              "id": "round_robin_polling",
+              "tuning_method": "calculated"
+            }
+          }
+        },
+        {
+          "source": "belt:5",
+          "entities": {
+            "inserter:2": {
+              "kind": "strategy",
+              "id": "round_robin_polling",
+              "tuning_method": "calculated"
+            },
+            "inserter:3": {
+              "kind": "strategy",
+              "id": "round_robin_polling",
+              "tuning_method": "calculated"
+            },
+            "inserter:10": {
+              "kind": "strategy",
+              "id": "round_robin_polling",
+              "tuning_method": "calculated"
+            },
+            "inserter:12": {
+              "kind": "strategy",
+              "id": "round_robin_polling",
+              "tuning_method": "calculated"
+            },
+            "inserter:20": {
+              "kind": "strategy",
+              "id": "round_robin_polling",
+              "tuning_method": "calculated"
+            },
+            "inserter:21": {
+              "kind": "strategy",
+              "id": "round_robin_polling",
+              "tuning_method": "calculated"
+            }
+          }
+        },
+        {
+          "source": "machine:3",
+          "entities": {
+            "inserter:5": {
+              "kind": "strategy",
+              "id": "round_robin_polling",
+              "tuning_method": "calculated"
+            },
+            "inserter:6": {
+              "kind": "strategy",
+              "id": "round_robin_polling",
+              "tuning_method": "calculated"
+            },
+            "inserter:9": {
+              "kind": "strategy",
+              "id": "round_robin_polling",
+              "tuning_method": "calculated"
+            }
+          }
+        },
+        {
+          "source": "machine:7",
+          "entities": {
+            "inserter:14": {
+              "kind": "strategy",
+              "id": "round_robin_polling",
+              "tuning_method": "calculated"
+            },
+            "inserter:16": {
+              "kind": "strategy",
+              "id": "round_robin_polling",
+              "tuning_method": "calculated"
+            },
+            "inserter:17": {
+              "kind": "strategy",
+              "id": "round_robin_polling",
+              "tuning_method": "calculated"
+            }
+          }
+        },
+        {
+          "source": "machine:4",
+          "entities": {
+            "inserter:8": {
+              "kind": "strategy",
+              "id": "round_robin_polling",
+              "tuning_method": "calculated"
+            },
+            "inserter:15": {
+              "kind": "strategy",
+              "id": "round_robin_polling",
+              "tuning_method": "calculated"
+            }
+          }
+        },
+        {
+          "source": "belt:1",
+          "entities": {
+            "inserter:7": {
+              "kind": "strategy",
+              "id": "round_robin_polling",
+              "tuning_method": "calculated"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "belt": {
+    "kind": "backed_up"
+  },
+  "period": 324,
+  "wake_ups": 500,
+  "clock_windows": {
+    "inserter:1": [
+      {
+        "start": 0,
+        "end": 6
+      },
+      {
+        "start": 90,
+        "end": 114
+      },
+      {
+        "start": 198,
+        "end": 222
+      },
+      {
+        "start": 306,
+        "end": 323
+      }
+    ],
+    "inserter:11": [
+      {
+        "start": 0,
+        "end": 6
+      },
+      {
+        "start": 90,
+        "end": 114
+      },
+      {
+        "start": 198,
+        "end": 222
+      },
+      {
+        "start": 306,
+        "end": 323
+      }
+    ],
+    "inserter:4": [
+      {
+        "start": 18,
+        "end": 42
+      },
+      {
+        "start": 126,
+        "end": 150
+      },
+      {
+        "start": 234,
+        "end": 258
+      }
+    ],
+    "inserter:18": [
+      {
+        "start": 18,
+        "end": 42
+      },
+      {
+        "start": 126,
+        "end": 150
+      },
+      {
+        "start": 234,
+        "end": 258
+      }
+    ],
+    "inserter:13": [
+      {
+        "start": 54,
+        "end": 78
+      },
+      {
+        "start": 162,
+        "end": 186
+      },
+      {
+        "start": 270,
+        "end": 294
+      }
+    ],
+    "inserter:19": [
+      {
+        "start": 54,
+        "end": 78
+      },
+      {
+        "start": 162,
+        "end": 186
+      },
+      {
+        "start": 270,
+        "end": 294
+      }
+    ],
+    "inserter:2": [
+      {
+        "start": 23,
+        "end": 40
+      },
+      {
+        "start": 131,
+        "end": 148
+      },
+      {
+        "start": 239,
+        "end": 256
+      }
+    ],
+    "inserter:12": [
+      {
+        "start": 23,
+        "end": 40
+      },
+      {
+        "start": 131,
+        "end": 148
+      },
+      {
+        "start": 239,
+        "end": 256
+      }
+    ],
+    "inserter:3": [
+      {
+        "start": 59,
+        "end": 76
+      },
+      {
+        "start": 167,
+        "end": 184
+      },
+      {
+        "start": 275,
+        "end": 292
+      }
+    ],
+    "inserter:20": [
+      {
+        "start": 59,
+        "end": 76
+      },
+      {
+        "start": 167,
+        "end": 184
+      },
+      {
+        "start": 275,
+        "end": 292
+      }
+    ],
+    "inserter:10": [
+      {
+        "start": 0,
+        "end": 4
+      },
+      {
+        "start": 95,
+        "end": 112
+      },
+      {
+        "start": 203,
+        "end": 220
+      },
+      {
+        "start": 311,
+        "end": 323
+      }
+    ],
+    "inserter:21": [
+      {
+        "start": 0,
+        "end": 4
+      },
+      {
+        "start": 95,
+        "end": 112
+      },
+      {
+        "start": 203,
+        "end": 220
+      },
+      {
+        "start": 311,
+        "end": 323
+      }
+    ],
+    "inserter:5": [
+      {
+        "start": 0,
+        "end": 1
+      },
+      {
+        "start": 108,
+        "end": 109
+      },
+      {
+        "start": 216,
+        "end": 217
+      }
+    ],
+    "inserter:14": [
+      {
+        "start": 0,
+        "end": 1
+      },
+      {
+        "start": 108,
+        "end": 109
+      },
+      {
+        "start": 216,
+        "end": 217
+      }
+    ],
+    "inserter:6": [
+      {
+        "start": 36,
+        "end": 37
+      },
+      {
+        "start": 144,
+        "end": 145
+      },
+      {
+        "start": 252,
+        "end": 253
+      }
+    ],
+    "inserter:16": [
+      {
+        "start": 36,
+        "end": 37
+      },
+      {
+        "start": 144,
+        "end": 145
+      },
+      {
+        "start": 252,
+        "end": 253
+      }
+    ],
+    "inserter:9": [
+      {
+        "start": 72,
+        "end": 73
+      },
+      {
+        "start": 180,
+        "end": 181
+      },
+      {
+        "start": 288,
+        "end": 289
+      }
+    ],
+    "inserter:17": [
+      {
+        "start": 72,
+        "end": 73
+      },
+      {
+        "start": 180,
+        "end": 181
+      },
+      {
+        "start": 288,
+        "end": 289
+      }
+    ],
+    "inserter:8": [
+      {
+        "start": 58,
+        "end": 83
+      },
+      {
+        "start": 166,
+        "end": 191
+      },
+      {
+        "start": 274,
+        "end": 299
+      }
+    ],
+    "inserter:15": [
+      {
+        "start": 58,
+        "end": 83
+      },
+      {
+        "start": 166,
+        "end": 191
+      },
+      {
+        "start": 274,
+        "end": 299
+      }
+    ],
+    "inserter:7": [
+      {
+        "start": 44,
+        "end": 56
+      },
+      {
+        "start": 152,
+        "end": 164
+      },
+      {
+        "start": 260,
+        "end": 272
+      }
+    ]
+  },
+  "used_terminal_swing_count": 6,
+  "used_lcm": 1,
+  "coordinated_sources": {
+    "parts": {
+      "machine:1": "round_robin_polling_metered_takers",
+      "machine:2": "staged",
+      "machine:5": "round_robin_polling_metered_takers",
+      "belt:5": "staged",
+      "machine:3": "round_robin_polling_metered_takers",
+      "machine:4": "staged with the surplus guard",
+      "belt:1": "compact with the surplus guard"
+    },
+    "sources": [
+      {
+        "source": "machine:1",
+        "entities": {
+          "inserter:1": {
+            "kind": "strategy",
+            "id": "round_robin_polling",
+            "tuning_method": "calculated"
+          }
+        }
+      },
+      {
+        "source": "machine:6",
+        "entities": {
+          "inserter:11": {
+            "kind": "strategy",
+            "id": "round_robin_polling",
+            "tuning_method": "calculated"
+          }
+        }
+      },
+      {
+        "source": "machine:2",
+        "entities": {
+          "inserter:4": {
+            "kind": "strategy",
+            "id": "round_robin_polling",
+            "tuning_method": "calculated"
+          }
+        }
+      },
+      {
+        "source": "machine:8",
+        "entities": {
+          "inserter:18": {
+            "kind": "strategy",
+            "id": "round_robin_polling",
+            "tuning_method": "calculated"
+          }
+        }
+      },
+      {
+        "source": "machine:5",
+        "entities": {
+          "inserter:13": {
+            "kind": "strategy",
+            "id": "round_robin_polling",
+            "tuning_method": "calculated"
+          }
+        }
+      },
+      {
+        "source": "machine:9",
+        "entities": {
+          "inserter:19": {
+            "kind": "strategy",
+            "id": "round_robin_polling",
+            "tuning_method": "calculated"
+          }
+        }
+      },
+      {
+        "source": "belt:5",
+        "entities": {
+          "inserter:2": {
+            "kind": "strategy",
+            "id": "round_robin_polling",
+            "tuning_method": "calculated"
+          },
+          "inserter:3": {
+            "kind": "strategy",
+            "id": "round_robin_polling",
+            "tuning_method": "calculated"
+          },
+          "inserter:10": {
+            "kind": "strategy",
+            "id": "round_robin_polling",
+            "tuning_method": "calculated"
+          },
+          "inserter:12": {
+            "kind": "strategy",
+            "id": "round_robin_polling",
+            "tuning_method": "calculated"
+          },
+          "inserter:20": {
+            "kind": "strategy",
+            "id": "round_robin_polling",
+            "tuning_method": "calculated"
+          },
+          "inserter:21": {
+            "kind": "strategy",
+            "id": "round_robin_polling",
+            "tuning_method": "calculated"
+          }
+        }
+      },
+      {
+        "source": "machine:3",
+        "entities": {
+          "inserter:5": {
+            "kind": "strategy",
+            "id": "round_robin_polling",
+            "tuning_method": "calculated"
+          },
+          "inserter:6": {
+            "kind": "strategy",
+            "id": "round_robin_polling",
+            "tuning_method": "calculated"
+          },
+          "inserter:9": {
+            "kind": "strategy",
+            "id": "round_robin_polling",
+            "tuning_method": "calculated"
+          }
+        }
+      },
+      {
+        "source": "machine:7",
+        "entities": {
+          "inserter:14": {
+            "kind": "strategy",
+            "id": "round_robin_polling",
+            "tuning_method": "calculated"
+          },
+          "inserter:16": {
+            "kind": "strategy",
+            "id": "round_robin_polling",
+            "tuning_method": "calculated"
+          },
+          "inserter:17": {
+            "kind": "strategy",
+            "id": "round_robin_polling",
+            "tuning_method": "calculated"
+          }
+        }
+      },
+      {
+        "source": "machine:4",
+        "entities": {
+          "inserter:8": {
+            "kind": "strategy",
+            "id": "round_robin_polling",
+            "tuning_method": "calculated"
+          },
+          "inserter:15": {
+            "kind": "strategy",
+            "id": "round_robin_polling",
+            "tuning_method": "calculated"
+          }
+        }
+      },
+      {
+        "source": "belt:1",
+        "entities": {
+          "inserter:7": {
+            "kind": "strategy",
+            "id": "round_robin_polling",
+            "tuning_method": "calculated"
+          }
+        }
+      }
+    ]
+  },
+  "region_layer": {
+    "region": "machine:4/region:1",
+    "strategy": "coordinated_sources",
+    "lifted": [
+      "inserter:11",
+      "inserter:12",
+      "inserter:20",
+      "inserter:18",
+      "inserter:14",
+      "inserter:16",
+      "inserter:17",
+      "inserter:21",
+      "inserter:19",
+      "inserter:15"
+    ]
+  },
+  "fuel_hand_room_ticks": {},
+  "as_built_holds": true,
+  "disturbance_trial": {
+    "survives": true,
+    "broken_by": [],
+    "recovered_after_window_cycles": 16,
+    "recovered_after_ticks": 5184,
+    "on_copies": {
+      "survives": true,
+      "lanes": [
+        "1/1",
+        "1/2",
+        "2/1",
+        "2/2",
+        "5/1",
+        "5/2"
+      ],
+      "expected_output_items": 576,
+      "recovered_after_window_cycles": 19
+    }
+  },
+  "beside_sources": {
+    "id": "round_robin_polling",
+    "tuning_method": "calculated"
+  },
+  "wired_inserters": [
+    1,
+    11,
+    10,
+    21,
+    13,
+    19,
+    2,
+    12,
+    3,
+    20,
+    4,
+    18,
+    5,
+    14,
+    6,
+    16,
+    7,
+    8,
+    15,
+    9,
+    17
+  ]
+}
