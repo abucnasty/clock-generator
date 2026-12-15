@@ -42,6 +42,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: import notes show values you can check or change
 - ui: clock previews open on mouse hover and stay closed when browsing with arrow keys
 - ui: the paste picker labels groups and defaults matching sections to a checked copies split
+- ui: selected timeline views and Build sections use a single orange highlight
 - ui: Check accepts builds that have an empty belt lane and a rocket silo or vehicle
 - ui: an item the game data lacks is named in the error, with its quality
 - ui: the paste dialog notes every dropped circuit condition in one line, with the inserter count
