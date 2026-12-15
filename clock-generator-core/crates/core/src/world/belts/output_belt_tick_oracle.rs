@@ -1,0 +1,104 @@
+//! The original one-tick movement model, kept for differential tests.
+
+use super::*;
+
+impl OutputBelt {
+    pub(super) fn advance_tick_oracle(&mut self, tick: i64) {
+        assert!(tick >= self.done, "The output belt cannot move backwards in time");
+        while self.done < tick {
+            self.oracle_tick();
+            self.done += 1;
+        }
+    }
+
+    /// JoinModel.tick with the stacks put down in tick `done`, given as put on before the next movement, and the cuts of
+    /// tick `done` as its end changes: the pending changes act first (a loader change on a shut end opens it), the cuts
+    /// are then the pending ones
+    fn oracle_tick(&mut self) {
+        for (line, end) in std::mem::take(&mut self.ends.pending) {
+            let l = &mut self.lines[line];
+            l.end = if end == End::Loader && l.end == End::Shut { End::Opening } else { end };
+        }
+        self.ends.pending = std::mem::take(&mut self.ends.cuts);
+        let put = std::mem::take(&mut self.put);
+        for &(line, position) in &put {
+            assert!(position >= 0 && position < self.lines[line].length, "a put-on at {position} is not on line {line}");
+        }
+        let owners = self.hands.evidence.as_mut().map(|e| {
+            e.now = self.done + 1;
+            e.held_now.clear();
+            std::mem::take(&mut e.put_owner)
+        });
+        for (k, (line, position)) in put.into_iter().enumerate() {
+            let id = self.next_id;
+            self.next_id += 1;
+            if let Some(Some(owner)) = owners.as_ref().map(|o| o[k]) {
+                self.hands.evidence.as_mut().expect("recorded").stack_of.insert(id, owner);
+            }
+            insert(&mut self.lines[line], JoinStack { id, position });
+        }
+        for k in 0..self.order.len() {
+            let line = self.order[k];
+            self.oracle_move_line(line);
+        }
+        self.trace_new_holds();
+        for l in 0..self.lines.len() {
+            if self.lines[l].end == End::Opening {
+                let taken: Vec<i64> = self.lines[l].stacks.iter().filter(|s| s.position < LOADER_TAKE_POSITION).map(|s| s.id).collect();
+                taken.into_iter().for_each(|id| self.forget(id));
+                let line = &mut self.lines[l];
+                line.stacks.retain(|s| s.position >= LOADER_TAKE_POSITION);
+                line.end = End::Loader;
+            }
+        }
+    }
+
+    /// join-model.ts `move`
+    fn oracle_move_line(&mut self, l: usize) {
+        let stacks = std::mem::take(&mut self.lines[l].stacks);
+        let (side, splitter_input, end, feeds) = {
+            let line = &self.lines[l];
+            (line.side, line.splitter_input, line.end, line.feeds)
+        };
+        let mut keep: Vec<JoinStack> = Vec::with_capacity(stacks.len());
+        for stack in stacks {
+            if keep.is_empty() && stack.position - STEP < 0 && (side.is_some() || splitter_input.is_some()) {
+                // a side head lands or a splitter's head goes onto an output; else it stands at its line's end
+                let gone = if side.is_some() { self.land(l, stack) } else { self.hand_over(l, stack) };
+                if !gone {
+                    self.note_hold(l, stack.id);
+                    keep.push(JoinStack { id: stack.id, position: 0 });
+                }
+                continue;
+            }
+            let ahead = match keep.last() {
+                Some(last) => Some(last.position),
+                None => self.ahead_on_path(l),
+            };
+            let mut position = stack.position - STEP;
+            if let Some(ahead) = ahead {
+                position = stack.position.min(position.max(ahead + GAP));
+            }
+            if end == End::Loader && position < LOADER_TAKE_POSITION {
+                self.forget(stack.id);
+                continue;
+            }
+            if position < 0 {
+                if position > stack.position - STEP {
+                    self.note_slow(stack.id);
+                }
+                if let Some(next) = feeds {
+                    let length = self.lines[next].length;
+                    insert(&mut self.lines[next], JoinStack { id: stack.id, position: length + position });
+                    continue;
+                }
+                position = 0;
+            }
+            if position > stack.position - STEP {
+                self.note_hold(l, stack.id);
+            }
+            keep.push(JoinStack { id: stack.id, position });
+        }
+        self.lines[l].stacks = keep;
+    }
+}

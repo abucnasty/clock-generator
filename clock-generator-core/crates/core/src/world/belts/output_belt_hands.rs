@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 
 /// One drop traffic's hand (`OutputBeltDrop`'s private fields)
 #[derive(Debug, Clone)]
+#[cfg_attr(test, derive(PartialEq))]
 pub struct DropHand {
     pub traffic: usize,
     /// The copy the inserter is of (from 1)
@@ -114,6 +115,7 @@ impl HandRecord {
 
 /// The hands' records, and what the model keeps to make them
 #[derive(Debug, Clone, Default)]
+#[cfg_attr(test, derive(PartialEq))]
 pub struct Evidence {
     pub records: Vec<HandRecord>,
     /// The named drops: traffic, effective inserter id, the drop's number, and the record of its hand in hand
