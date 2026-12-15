@@ -105,14 +105,14 @@ it("compiles the same timed-output witness for the exact 960/11 setpoint", () =>
 
     // The export prints the exact setpoint on the blueprint and the main clock's description.
     const blueprint = numeric.result.blueprint;
-    const clockDescription = `Clock for [item=${item}] 87.273/s.`;
+    const clockDescription = `Clock for [item=${item.name}] 87.273/s.`;
     expect(blueprint.description).toContain("Setpoint: 87.273 ");
     expect(blueprint.entities.filter(entity => entity.player_description?.startsWith(clockDescription))).toHaveLength(1);
     expect(compiled.blueprint).toEqual({
         ...blueprint,
         description: blueprint.description!.replace("Setpoint: 87.273 ", "Setpoint: 960/11 "),
         entities: blueprint.entities.map(entity => entity.player_description?.startsWith(clockDescription) ? {
-            ...entity, player_description: entity.player_description.replace(clockDescription, `Clock for [item=${item}] 960/11/s.`),
+            ...entity, player_description: entity.player_description.replace(clockDescription, `Clock for [item=${item.name}] 960/11/s.`),
         } : entity),
     });
 });
