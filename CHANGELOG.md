@@ -40,7 +40,6 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Fixed
 - ui: swing counts show their span and explain enable-window spacing
-- ui: Build check skips generic drop notes and lists output belt limits together
 - ui: Build check and Generate group output belt notes and flag blocked lanes
 - ui: import notes show values you can check or change
 - ui: clock previews open on mouse hover and stay closed when browsing with arrow keys
