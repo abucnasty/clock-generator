@@ -5,6 +5,7 @@ import { machineRuleOf } from './machine-prototype';
 import { unitsMakeTheirShare } from './speed-as-capacity';
 import { gcdNumberSigned } from '../data-types/fraction';
 import { chestAsModelled } from './modelled-chest';
+import type { FactorioData } from '../data/factorio-data-types';
 
 // ============================================================================
 // Units of a build
@@ -35,6 +36,7 @@ import { chestAsModelled } from './modelled-chest';
 // (speed-as-capacity.ts); a slower unit that does not keeps a signature of its own.
 
 type NodeKind = 'machine' | 'chest' | 'drill';
+type UnitBuild = Pick<Config, 'machines' | 'inserters' | 'belts' | 'chests' | 'drills'>;
 
 interface UnitNode {
     key: string;
@@ -74,8 +76,8 @@ const nodeKey = (kind: NodeKind, id: number): string => `${kind}:${id}`;
 // The rule is a stand-in for what the prototype decides (recipe selection, the modelled burner's energy usage and fuel):
 // it holds while one prototype has each rule's burner (the biochamber alone burns nutrients). The recycler's places-results
 // is not in the key either. Keying on the traits waits until after the R4 replay, as it may change which units match.
-function machineSpec(machine: Config['machines'][number], with_speed = true): string {
-    return `machine|${machine.recipe}|${with_speed ? machine.crafting_speed : ''}|${machine.productivity}|${machineRuleOf(machine)}|${machine.fuel ?? ''}|${machine.energy_consumption_bonus ?? ''}`;
+function machineSpec(machine: Config['machines'][number], with_speed: boolean, data?: FactorioData): string {
+    return `machine|${machine.recipe}|${with_speed ? machine.crafting_speed : ''}|${machine.productivity}|${machineRuleOf(machine, data)}|${machine.fuel ?? ''}|${machine.energy_consumption_bonus ?? ''}`;
 }
 
 function chestSpec(chest: ChestConfig): string {
@@ -108,9 +110,10 @@ function inserterLabel(inserter: InserterConfig): string {
 }
 
 /** The unit-node an inserter endpoint refers to, or the spec of what is outside the units */
-function endOfInserter(config: Config, end: InserterConfig['source'], nodes: Map<string, UnitNode>): EdgeEnd {
+function endOfInserter(config: UnitBuild, end: InserterConfig['source'], nodes: Map<string, UnitNode>): EdgeEnd {
     if (end.type === 'machine') {
-        return { node: nodeKey('machine', end.id) };
+        const key = nodeKey('machine', end.id);
+        return nodes.has(key) ? { node: key } : { outside: 'machine|unknown' };
     }
     if (end.type === 'chest') {
         const key = nodeKey('chest', end.id);
@@ -124,16 +127,16 @@ function endOfInserter(config: Config, end: InserterConfig['source'], nodes: Map
 }
 
 /** Unit nodes, edges and the components they form; without speed, machine and drill speeds are left out of the node specs */
-function unitsOf(config: Config, with_speed = true): { nodes: UnitNode[]; edges: UnitEdge[]; components: UnitNode[][] } {
+function unitsOf(config: UnitBuild, with_speed = true, data?: FactorioData): { nodes: UnitNode[]; edges: UnitEdge[]; components: UnitNode[][] } {
     const nodes = new Map<string, UnitNode>();
     for (const machine of config.machines) {
         const key = nodeKey('machine', machine.id);
-        nodes.set(key, { key, kind: 'machine', id: machine.id, spec: machineSpec(machine, with_speed) });
+        nodes.set(key, { key, kind: 'machine', id: machine.id, spec: machineSpec(machine, with_speed, data) });
     }
     for (const given of config.chests ?? []) {
         // a chest that holds what it holds is part of a unit; an infinity chest is a supply or a sink outside it, unless it
         // keeps what a belt pickup gives it (modelled-chest.ts)
-        const chest = chestAsModelled(config, given);
+        const chest = chestAsModelled(config, given, data);
         if (chest.type !== 'infinity-chest') {
             const key = nodeKey('chest', chest.id);
             nodes.set(key, { key, kind: 'chest', id: chest.id, spec: chestSpec(chest) });
@@ -220,8 +223,10 @@ export type UnitSpeed = 'with-speed' | 'as-capacity';
  * `as-capacity`, the default): of the units that match then, each one that makes its share of every producer group the set holds
  * counts as one signature, and each other keeps its own. Those sets are used where they give copies.
  */
-export function findRepeatedUnits(config: Config, speed: UnitSpeed = 'as-capacity'): RepeatedUnits {
-    const { nodes, edges, components } = unitsOf(config);
+export function findRepeatedUnits(config: Config, speed?: UnitSpeed): RepeatedUnits;
+export function findRepeatedUnits(config: UnitBuild, speed: 'with-speed', data?: FactorioData): RepeatedUnits;
+export function findRepeatedUnits(config: UnitBuild | Config, speed: UnitSpeed = 'as-capacity', data?: FactorioData): RepeatedUnits {
+    const { nodes, edges, components } = unitsOf(config, true, data);
     const nodeMap = new Map(nodes.map(node => [node.key, node] as const));
     const machineIdsOf = (component: UnitNode[]) => component.filter(node => node.kind === 'machine').map(node => node.id).sort((a, b) => a - b);
     const found = components
@@ -239,7 +244,7 @@ export function findRepeatedUnits(config: Config, speed: UnitSpeed = 'as-capacit
     const gcdOf = (groups: Map<string, BuildUnit[]>) => [...groups.values()].reduce((g, group) => gcdNumberSigned(g, group.length), 0) || 1;
     let bySignature = groupsOf(unit => unit.signature);
     let gcd = gcdOf(bySignature);
-    if (gcd <= 1 && speed === 'as-capacity' && units.length > 1) {
+    if (gcd <= 1 && speed === 'as-capacity' && units.length > 1 && 'setpoint' in config) {
         // the same components, their signatures without speed: each set of units that match then, split by whether each makes its share
         const loose = unitsOf(config, false);
         const looseMap = new Map(loose.nodes.map(node => [node.key, node] as const));

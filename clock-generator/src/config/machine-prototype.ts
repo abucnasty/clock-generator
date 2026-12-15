@@ -1,5 +1,6 @@
 import type { Logger } from "../common/logger";
 import { FactorioDataService } from "../data/factorio-data-service";
+import type { FactorioData } from "../data/factorio-data-types";
 import { machineCanMake, machineRuleOfPrototype, placesResultsItself } from "../entities/machine/machine-rule";
 import { MachineType } from "../entities/machine/machine-type";
 import type { Config, MachineConfiguration } from "./schema";
@@ -10,9 +11,10 @@ import { textWords } from "../crafting/entity-name";
  * crafting rule, for a machine without a prototype or with one the game data does not hold. A label (copies, facts, an
  * import's warning): what the machine does follows from its traits, not from this.
  */
-export function machineRuleOf(machine: Pick<MachineConfiguration, "prototype">): MachineType {
-    const prototype = machine.prototype === undefined ? null : FactorioDataService.findCraftingMachine(machine.prototype);
-    return prototype === null ? MachineType.MACHINE : machineRuleOfPrototype(prototype);
+export function machineRuleOf(machine: Pick<MachineConfiguration, "prototype">, data?: FactorioData): MachineType {
+    if (machine.prototype === undefined) return MachineType.MACHINE;
+    const prototype = data === undefined ? FactorioDataService.findCraftingMachine(machine.prototype) : data.crafting_machine?.[machine.prototype];
+    return prototype == null ? MachineType.MACHINE : machineRuleOfPrototype(prototype);
 }
 
 /** Whether a machine of the config places its results itself, by its prototype's game data (machine-rule.ts) */

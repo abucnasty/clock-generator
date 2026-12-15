@@ -446,11 +446,11 @@ describe('complete repeated-unit conversion', () => {
         source.belts.push({ id: 3, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1 }, { ingredient: 'iron-plate', stack_size: 1 }] });
         source.inserters.push({ id: 20, source: { type: 'chest', id: 3 }, sink: { type: 'belt', id: 3 } });
         expect(planRepeatedUnitConversion(source)).toEqual({ kind: 'unavailable', reason: { code: 'unassigned-entities',
-            message: 'Belt 3 is filled from chests, and no unit takes from it.', belts: [3] } });
+            message: 'Belt 3 is filled from chests, and no group takes from it.', belts: [3] } });
         source.belts.push({ id: 4, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1 }, { ingredient: 'iron-plate', stack_size: 1 }] });
         source.inserters.push({ id: 21, source: { type: 'chest', id: 3 }, sink: { type: 'belt', id: 4 } });
         expect(planRepeatedUnitConversion(source)).toMatchObject({ kind: 'unavailable', reason: { code: 'unassigned-entities',
-            message: 'Belts 3 and 4 are filled from chests, and no unit takes from them.', belts: [3, 4] } });
+            message: 'Belts 3 and 4 are filled from chests, and no group takes from them.', belts: [3, 4] } });
     });
 
     it('refuses units of a machine that places its results into a container', () => {
@@ -558,7 +558,7 @@ describe('a split of the copies: the build as fewer units times more copies', ()
         const source = twoBelts(3);
         expect(findRepeatedUnits(source).gcd).toBe(4);
         expect(planRepeatedUnitConversion(source)).toEqual({ kind: 'unavailable', reason: { code: 'nonuniform-units',
-            message: 'Unit 4 (machine 4) differs from unit 1 (machine 1) in its wiring, resources or configuration.', units: [{ number: 4, machines: [4] }] } });
+            message: 'Group 4 (machine 4) differs from group 1 (machine 1) in its wiring, resources or configuration.', units: [{ number: 4, machines: [4] }] } });
     });
 
     it('refuses units that take from the other near lane, and names them', () => {
@@ -566,7 +566,7 @@ describe('a split of the copies: the build as fewer units times more copies', ()
         source.belts[0].lanes = [source.belts[0].lanes[0], structuredClone(source.belts[0].lanes[0])];
         source.inserters[4].source = { type: 'belt', id: 1, near_lane: 2 };
         expect(planRepeatedUnitConversion(source)).toEqual({ kind: 'unavailable', reason: { code: 'near-lane-differs',
-            message: 'Unit 3 (machine 3) picks up from a different near lane from units 1, 2 and 4 to 8 (machines 1, 2 and 4 to 8). A clock made for one unit can fall short on a unit that picks up from the other lane.',
+            message: 'Group 3 (machine 3) picks up from a different near lane from groups 1, 2 and 4 to 8 (machines 1, 2 and 4 to 8). A clock made for one group can fall short on a group that picks up from the other lane.',
             units: [{ number: 3, machines: [3] }] } });
         expect(planRepeatedUnitConversion(source, { split: 2 })).toMatchObject({ kind: 'unavailable', reason: { code: 'near-lane-differs' } });
     });
@@ -596,7 +596,7 @@ describe('a split of the copies: the build as fewer units times more copies', ()
         source.inserters.forEach((inserter, index) => { if (index % 2 === 0) inserter.source = { type: 'belt', id: 3 + index / 2, near_lane: 1 }; });
         source.belts.shift();
         expect(planRepeatedUnitConversion(source)).toEqual({ kind: 'unavailable', reason: { code: 'lane-ends-differ',
-            message: 'Unit 4 (machine 4) takes from lanes that end differently from the lanes of units 1 to 3 (machines 1 to 3): a dead end, a moving belt or an end not known. Give these lanes the same end to plan the build as copies.',
+            message: 'Group 4 (machine 4) takes from lanes that end differently from the lanes of groups 1 to 3 (machines 1 to 3): a dead end, a moving belt or an end not known. Give these lanes the same end to plan the build as copies.',
             units: [{ number: 4, machines: [4] }] } });
         // two units of each end are two copies of a unit of each: no difference to name
         source.belts[3].lanes[0].lane_end = { kind: 'dead_end' };

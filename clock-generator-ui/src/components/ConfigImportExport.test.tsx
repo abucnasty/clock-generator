@@ -1033,7 +1033,7 @@ describe('a pasted blueprint', () => {
                     // Restore matching speeds so the repeat proof chooses the first copy by order.
                     await typeInto(user, within(dialog).getByRole('textbox', { name: 'Speed, Machine 3' }), '0.75');
                 }
-                const split = await within(dialog).findByRole('radio', { name: '1 unit × 2 copies: 2 machines' });
+                const split = await within(dialog).findByRole('radio', { name: '1 group × 2 copies: 2 machines' });
                 expect(kept).toHaveBeenCalledWith([1, 2]);
                 if (scenario === 'independent') expect(apply().disabled).toBe(true);
                 await user.click(split);
@@ -1080,7 +1080,7 @@ describe('a pasted blueprint', () => {
 
     describe('exact repeats without a suggested setpoint', () => {
         const openSetpoint = { item: 'iron-plate', items_per_second: 2.5, copies: 3 };
-        const splitName = '1 unit × 6 copies: 2 machines';
+        const splitName = '1 group × 6 copies: 2 machines';
         function repeatedPair(withBelts = false) {
             const entities = [1.5, 9.5].flatMap((x, index) => {
                 const id = index * 5 + 1;
@@ -1131,7 +1131,7 @@ describe('a pasted blueprint', () => {
                 const { dialog, setpoint } = await openRepeat(target);
                 expect(setpoint.getByRole<HTMLInputElement>('combobox', { name: 'Setpoint item' }).value, destination).toBe('');
                 expect(dialog.querySelector('#paste-target-caption')).toBeNull();
-                await vi.waitFor(() => disabledSplit(dialog, `1 unit × ${2 * target.copies} copies: 2 machines`));
+                await vi.waitFor(() => disabledSplit(dialog, `1 group × ${2 * target.copies} copies: 2 machines`));
                 expect(within(dialog).getByText('Set a setpoint to check these splits.')).toBeDefined();
                 const pasted = noSuggestion(lastBlueprintQuery());
                 expect(asked('repeated-unit-structure')).toEqual([{
@@ -1248,7 +1248,7 @@ describe('a pasted blueprint', () => {
                 });
                 props.itemNames = [...(props.itemNames ?? []), 'electronic-circuit'];
                 const { user, dialog, setpoint } = await openRepeat({ item: 'electronic-circuit', items_per_second: 1, copies: 1 }, repeatedPair(true));
-                const radio = await within(dialog).findByRole<HTMLInputElement>('radio', { name: '1 unit × 2 copies: 2 machines' });
+                const radio = await within(dialog).findByRole<HTMLInputElement>('radio', { name: '1 group × 2 copies: 2 machines' });
                 expect(radio.disabled).toBe(true);
                 expect(asked('repeated-unit-structure')).toContainEqual(expect.objectContaining({
                     source: expect.objectContaining({ output_lines: original }),
@@ -1524,7 +1524,7 @@ describe('a pasted blueprint', () => {
         await pasteText(twoUnitScaffold.trim());
         const dialog = await dialogOpen();
         const whole = await within(dialog).findByRole('radio', { name: 'Whole build: 2 machines' });
-        await user.click(within(dialog).getByRole('radio', { name: '1 unit × 2 copies: 1 machines' }));
+        await user.click(within(dialog).getByRole('radio', { name: '1 group × 2 copies: 1 machines' }));
         await user.click(whole);
         expect(dialog.textContent).toContain('Copies 1 → 1. Machines 2 → 2. Inserters 10 → 10. Belts 3 → 3. Chests 4 → 4.');
         await user.click(apply());
@@ -1545,7 +1545,7 @@ describe('a pasted blueprint', () => {
         // the whole paste has chests and the unit none: a paste with no chest at all keeps the build's own
         await pasteText(twoUnitScaffold.trim());
         const dialog = await dialogOpen();
-        await user.click(await within(dialog).findByRole('radio', { name: '1 unit × 2 copies: 1 machines' }));
+        await user.click(await within(dialog).findByRole('radio', { name: '1 group × 2 copies: 1 machines' }));
         expect(dialog.textContent).toContain('Chests 4 → 0.');
         expect(dialog.querySelectorAll('[data-unit-frame][data-kept="true"]')).toHaveLength(1);
         expect(dialog.querySelectorAll('[data-unit-frame][data-kept="false"]')).toHaveLength(1);
@@ -1577,7 +1577,7 @@ describe('a pasted blueprint', () => {
         Render();
         await pasteText(circuitCopies(2, true));
         const dialog = await dialogOpen();
-        fireEvent.click(await within(dialog).findByLabelText('1 unit × 2 copies: 2 machines', { selector: 'input[type="radio"]' }));
+        fireEvent.click(await within(dialog).findByLabelText('1 group × 2 copies: 2 machines', { selector: 'input[type="radio"]' }));
         fireEvent.click(apply());
         const accepted = vi.mocked(props.onApplyPaste).mock.calls[0][0];
         expect(accepted.inserters).toHaveLength(10);
@@ -1597,7 +1597,7 @@ describe('a pasted blueprint', () => {
         await pasteText(twoUnitScaffold.trim());
         const dialog = await dialogOpen();
         expect(within(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(false);
-        await user.click(await within(dialog).findByRole('radio', { name: '1 unit × 2 copies: 1 machines' }));
+        await user.click(await within(dialog).findByRole('radio', { name: '1 group × 2 copies: 1 machines' }));
         const targetBox = within(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' });
         expect([targetBox.checked, targetBox.disabled]).toEqual([true, true]);
         expect(within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Copies' }).value).toBe('2');
@@ -1627,7 +1627,7 @@ describe('a pasted blueprint', () => {
         const { user } = Render();
         await pasteText(twoUnitScaffold.trim());
         const dialog = await dialogOpen();
-        await user.click(await within(dialog).findByRole('radio', { name: '1 unit × 2 copies: 1 machines' }));
+        await user.click(await within(dialog).findByRole('radio', { name: '1 group × 2 copies: 1 machines' }));
         const worker = validate.getMockImplementation()!;
         let release: (() => void) | undefined;
         validate.mockImplementation((query: EngineQuery) => query.kind === 'pasted-blueprint'
@@ -1640,14 +1640,14 @@ describe('a pasted blueprint', () => {
         await act(async () => { release!(); });
         if (_name === 'copies') {
             // More than one stated copy asks how its belts are shared; that import gate remains in force.
-            expect(within(dialog).queryByRole('radio', { name: '1 unit × 2 copies: 1 machines' })).toBeNull();
+            expect(within(dialog).queryByRole('radio', { name: '1 group × 2 copies: 1 machines' })).toBeNull();
             expect(apply().disabled).toBe(true);
             for (const radio of within(dialog).getAllByRole('radio', { name: 'Yes, one belt for all copies' })) fireEvent.click(radio);
         }
         const whole = await within(dialog).findByRole<HTMLInputElement>('radio', { name: 'Whole build: 2 machines' });
         expect(whole.checked).toBe(true);
         if (_name === 'copies') {
-            await user.click(within(dialog).getByRole('radio', { name: '1 unit × 6 copies: 1 machines' }));
+            await user.click(within(dialog).getByRole('radio', { name: '1 group × 6 copies: 1 machines' }));
             expect(dialog.textContent).toContain('Copies 3 → 6. Machines 2 → 1. Inserters 10 → 3.');
         }
         await user.click(apply());
@@ -1675,7 +1675,7 @@ describe('a pasted blueprint', () => {
         await pasteText(twoUnitScaffold.trim());
         const dialog = await dialogOpen();
         fireEvent.click(await within(dialog).findByRole('button', { name: /^iron.plate$/i }));
-        await user.click(await within(dialog).findByRole('radio', { name: '1 unit × 2 copies: 1 machines' }));
+        await user.click(await within(dialog).findByRole('radio', { name: '1 group × 2 copies: 1 machines' }));
         fireEvent.click(within(dialog).getByRole('button', { name: /^copper.ore$/i }));
         expect(lastBlueprintQuery().inputs.answers?.[answerKey]).toBe('copper-ore');
         const whole = await within(dialog).findByRole<HTMLInputElement>('radio', { name: 'Whole build: 2 machines' });
@@ -2199,7 +2199,7 @@ describe('a pasted blueprint', () => {
         const made = madeScaffold.trim();
         const cutBlueprintAnswer = reuseBlueprintAnswers(blueprintAnswer);
         // the dialog's own page names the recipes; here they show as their ids
-        const PART_2 = /^Section 2: 3 machines/, PART_1 = /^Section 1: 4 machines/;
+        const PART_2 = /^Section 2: (?:3 copies, )?3 machines/, PART_1 = /^Section 1: (?:4 copies, )?4 machines/;
         const radio = (dialog: HTMLElement, name: string | RegExp) => within(dialog).getByRole<HTMLInputElement>('radio', { name });
         /** The answers that leave a pick with no open question */
         const answersOf = (selection: number[]) => {
@@ -2214,11 +2214,83 @@ describe('a pasted blueprint', () => {
         };
         const answersOfPart2 = answersOf([100, 105, 110]), answersOfPart1 = answersOf([63, 68, 73, 78]);
         const selectionsAsked = () => asked('pasted-blueprint').map(query => (query as Extract<EngineQuery, { kind: 'pasted-blueprint' }>).inputs.selection);
+        const copySection = () => {
+            const entities = [
+                { entity_number: 10, name: 'assembling-machine-2', position: { x: 1.5, y: 1.5 }, recipe: 'copper-cable' },
+                { entity_number: 20, name: 'assembling-machine-2', position: { x: 6.5, y: 1.5 }, recipe: 'copper-cable' },
+                { entity_number: 30, name: 'assembling-machine-2', position: { x: 11.5, y: 1.5 }, recipe: 'electronic-circuit' },
+            ];
+            return encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities } } as never);
+        };
+        const COPY_SECTION = /^Section 1: 2 copies, 2 machines/;
         beforeEach(() => {
             // the profile of the made build's own numbers, so its cut asks what its own research gives
             window.localStorage.clear();
             window.localStorage.setItem(PROFILES_KEY, JSON.stringify({ version: 1, profiles: [], lastUsed: 'all-finite-research' }));
             validate.mockImplementation(async (query: EngineQuery) => query.kind === 'pasted-blueprint' ? cutBlueprintAnswer(query) : incoming);
+        });
+
+        it('defaults an exact copy section to the checked split and imports its Copies count', async () => {
+            answerWithSplits([2]);
+            const check = validate.getMockImplementation()!;
+            let release!: () => void;
+            const held = new Promise<void>(resolve => { release = resolve; });
+            validate.mockImplementation(async (query: EngineQuery) => {
+                if (query.kind === 'repeated-unit-conversion' && query.config.machines.length === 2) await held;
+                return check(query);
+            });
+            const { user } = Render();
+            await pasteText(copySection());
+            const dialog = await dialogOpen();
+            await user.click(radio(dialog, COPY_SECTION));
+            await within(dialog).findByText('Checking this section for import as copies…');
+            await typeInto(user, within(dialog).getByRole('textbox', { name: 'Copies' }), '2');
+            await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint?.copies).toBe(2));
+            expect(apply().disabled).toBe(true);
+            tryApply();
+            expect(props.onApplyPaste).not.toHaveBeenCalled();
+            await act(async () => { release(); await held; });
+            await vi.waitFor(() => {
+                expect(within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Copies' }).value).toBe('4');
+                expect(apply().disabled).toBe(false);
+            });
+            expect(radio(dialog, /^1 group × 4 copies/).checked).toBe(true);
+            expect(within(dialog).getByText(/^Copies 2 → 4\. Machines 2 → 1\./)).toBeDefined();
+            await user.click(apply());
+            const [next] = vi.mocked(props.onApplyPaste).mock.calls[0];
+            expect(next.setpoint.copies).toBe(4);
+            expect(next.machines.map(machine => machine.recipe)).toEqual(['copper-cable']);
+        });
+
+        it.each([true, false])('imports a refused copy section as drawn with Setpoint checked %s', async (withSetpoint) => {
+            validate.mockImplementation(async (query: EngineQuery) => {
+                if (query.kind === 'pasted-blueprint') return blueprintAnswer(query);
+                if (query.kind === 'repeated-unit-conversion') {
+                    return { kind: 'unavailable', stage: 'check', repeatedGroups: 2,
+                        reason: { code: 'candidate-check-failed', message: 'The checked split cannot hold the setpoint.' } };
+                }
+                return incoming;
+            });
+            props.target = { ...props.target, copies: 2 };
+            props.currentForm.setpoint.copies = 2;
+            const { user } = Render();
+            await pasteText(copySection());
+            const dialog = await dialogOpen();
+            await user.click(radio(dialog, COPY_SECTION));
+            const panel = within(dialog);
+            await panel.findByText('The copies split did not pass Check. This section will import with all its machines.');
+            expect(panel.getByText(/^Copies 2 → 2\. Machines 2 → 2\./)).toBeDefined();
+            if (!withSetpoint) {
+                await user.click(panel.getByRole('checkbox', { name: 'Setpoint' }));
+                await panel.findByText('Select the Setpoint box to check the copies split. This section will import with all its machines.');
+            }
+            expect(panel.getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(withSetpoint);
+            expect(panel.getByRole<HTMLInputElement>('textbox', { name: 'Copies' }).value).toBe('2');
+            expect(apply().disabled).toBe(false);
+            await user.click(apply());
+            const [next] = vi.mocked(props.onApplyPaste).mock.calls[0];
+            expect(next.setpoint.copies).toBe(2);
+            expect(next.machines.map(machine => machine.recipe)).toEqual(['copper-cable', 'copper-cable']);
         });
 
         it('starts with no selection, asks the import again with the unit keys of a picked part, and shows only the engine\'s selection', async () => {
@@ -2453,7 +2525,7 @@ describe('a pasted blueprint', () => {
             const dialog = await dialogOpen();
             const panel = within(dialog);
             const radioInput = { selector: 'input[type="radio"]' };
-            const splitLabel = /units? × 2 copies/;
+            const splitLabel = /groups? × 2 copies/;
             vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
             onTestFinished(() => { vi.useRealTimers(); });
             // Run the existing Plan as debounce for each cut, then flush its real reply.
@@ -2535,7 +2607,7 @@ describe('a pasted blueprint', () => {
         const speedFields = (dialog: HTMLElement) => within(within(dialog).getByRole('group', { name: 'Machine values' })).getAllByRole<HTMLInputElement>('textbox', { name: /^Speed, / });
         /** The machine name a row's fields carry after "Speed, " or "Productivity, " */
         const rowOf = (field: string) => field.replace(/^(Speed|Productivity), /, '');
-        const UNIT_VALUES_NOTE = 'Values of the kept unit, numbered as after import. A change applies to that machine in every copy.';
+        const UNIT_VALUES_NOTE = 'Machine values after import. A change applies to that machine in every copy.';
 
         it('list only the kept unit\'s machines when a split is chosen, and the whole build\'s again on Whole build', async () => {
             answerWithSplits([2]);
@@ -2544,7 +2616,7 @@ describe('a pasted blueprint', () => {
             const dialog = await dialogOpen();
             const whole = await within(dialog).findByRole('radio', { name: 'Whole build: 2 machines' });
             expect(speedFields(dialog)).toHaveLength(2);
-            await user.click(within(dialog).getByRole('radio', { name: '1 unit × 2 copies: 1 machines' }));
+            await user.click(within(dialog).getByRole('radio', { name: '1 group × 2 copies: 1 machines' }));
             expect(dialog.textContent).toContain('Copies 1 → 2.');
             expect(speedFields(dialog).map(field => field.getAttribute('aria-label'))).toEqual(['Speed, Machine 1']);
             expect(dialog.textContent).toContain(UNIT_VALUES_NOTE);
@@ -2554,7 +2626,7 @@ describe('a pasted blueprint', () => {
         });
 
         describe('of two copies of a unit of two machines', () => {
-            const unitPlan = '1 unit × 2 copies: 2 machines';
+            const unitPlan = '1 group × 2 copies: 2 machines';
 
             it('list the 2 machines of the kept unit, numbered as the List numbers them after import', async () => {
                 answerWithSplits([2]);
@@ -2637,7 +2709,7 @@ describe('a pasted blueprint', () => {
             await pasteText(twoUnitScaffold.trim());
             const dialog = await dialogOpen();
             const whole = await within(dialog).findByRole<HTMLInputElement>('radio', { name: 'Whole build: 2 machines' });
-            const split = within(dialog).getByRole<HTMLInputElement>('radio', { name: '1 unit × 2 copies: 1 machines' });
+            const split = within(dialog).getByRole<HTMLInputElement>('radio', { name: '1 group × 2 copies: 1 machines' });
             await user.click(split);
             expect([whole.checked, split.checked]).toEqual([false, true]);
             const [only] = speedFields(dialog);
@@ -2645,7 +2717,7 @@ describe('a pasted blueprint', () => {
             await typeInto(user, only, '7.5');
             expect(only.value).toBe('7.5');
             const radio = (name: string) => within(dialog).getByRole<HTMLInputElement>('radio', { name }).checked;
-            expect([radio('Whole build: 2 machines'), radio('1 unit × 2 copies: 1 machines')]).toEqual([false, true]);
+            expect([radio('Whole build: 2 machines'), radio('1 group × 2 copies: 1 machines')]).toEqual([false, true]);
             // no new ask of the paste: the change is the unit's
             expect(asked('pasted-blueprint')).toHaveLength(asks);
             await user.click(apply());
@@ -2863,7 +2935,7 @@ describe('a pasted blueprint', () => {
                 const { user } = Render();
                 await pasteText(twoUnitScaffold.trim());
                 const dialog = await dialogOpen();
-                await user.click(await within(dialog).findByRole('radio', { name: '1 unit × 2 copies: 1 machines' }));
+                await user.click(await within(dialog).findByRole('radio', { name: '1 group × 2 copies: 1 machines' }));
                 await vi.waitFor(() => expect(refusals.configs.length).toBeGreaterThan(0));
                 await vi.waitFor(() => expect((refusals.configs.at(-1) as Recorded).inserters).toHaveLength(3));
             });
@@ -2929,7 +3001,7 @@ describe('a pasted blueprint', () => {
                 const { user } = Render();
                 await pasteText(twoUnitScaffold.trim());
                 const dialog = await dialogOpen();
-                await user.click(await within(dialog).findByRole('radio', { name: '1 unit × 2 copies: 1 machines' }));
+                await user.click(await within(dialog).findByRole('radio', { name: '1 group × 2 copies: 1 machines' }));
                 expect(dialog.textContent).toContain('Machines 2 → 1.');
                 expect(within(row(dialog, 'machines')).queryByText(/read are not imported/)).toBeNull();
                 cleanup();

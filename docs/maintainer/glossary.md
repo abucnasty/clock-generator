@@ -33,7 +33,7 @@ A person who makes clocks with the clock generator.
 _Avoid_: player
 
 **Build**:
-A group of entities in the game, of any number, that together make one product. One build is one unit. A noun only
+A group of entities in the game, of any number, that together make one product. **Copies** counts identical builds. A noun only
 (STE rule 1.7). The game uses "build" only as a verb. STE does not approve build (n), and its alternative, STRUCTURE,
 is the game's item **Low density structure**. Control theory: the controlled system (IEC 351-49-01).
 _Avoid_: module (the game's module items), blueprint (for a build), setup, structure, cell, build (as a verb), plant
@@ -100,10 +100,17 @@ _Avoid_: zone, area, section (a **Section** is a different thing)
 
 **Section**:
 One piece of a pasted blueprint, cut at every belt the pieces share, that the user picks to clock alone. The paste dialog
-lists the sections and the **Layout** tints each one; a box drawn on the layout takes units from one or more sections.
+lists the sections and the **Layout** tints each one. A box drawn on the layout takes groups or copies from one or more sections.
 Not a **Region**: a region is a copy the generator finds, a section is what the user picks. Not the "parts" of the
 paste dialog's first line, which are the kinds of entity (machines, inserters, belts, chests).
 _Avoid_: part (for this meaning), piece (of a paste)
+
+**Group**:
+One or more machines that the user can select together within a section. Inserters join machines in a group.
+A belt does not join groups. The group can also contain buffer chests and mining drills. The paste dialog calls
+identical groups in one section copies. Not a **Region**. Not a machine group used to calculate **Utilization**.
+STE: GROUP (n), approved.
+_Avoid_: unit
 
 **Check**:
 A test of a configuration that shows whether it can be clocked, without making any clocks. A noun only: "do a check of

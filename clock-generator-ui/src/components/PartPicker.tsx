@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { Box, Button, Checkbox, Chip, FormControlLabel, Radio, RadioGroup, Typography } from '@mui/material';
 import type { ImportCutLane, ImportPart, ImportUnit } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
+import { idList } from '../utils/bulkEdit';
 import { entityLabel } from '../utils/entityLabel';
 import { regionColour } from '../utils/layoutColours';
 import { IMPORT_CAUSE_WORDS, PLEASE_CHECK, PRODUCT_UNAVAILABLE } from '../utils/blueprintPaste';
@@ -27,6 +28,8 @@ type PartCutLane = ImportCutLane & {
 
 const WHOLE = 'whole';
 const machinesText = (count: number) => `${count} ${count === 1 ? 'machine' : 'machines'}`;
+const machineNames = (ids: number[]) => ids.length === 0 ? 'No clocked machines'
+    : ids.length === 1 ? entityLabel('machine', ids[0]) : `Machines ${idList(ids)}`;
 const sameSet = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every(value => b.includes(value));
 const listed = (words: string[]) => words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
 const laneText = (lane: ImportCutLane) => `Belt ${lane.place}, lane ${lane.lane}`;
@@ -123,12 +126,14 @@ export function PartPicker({ pasted, answers, onAnswer, onSelect, counted = null
     const { parts, units, selection } = pasted;
     const machineRows = new Map(picture.entities.flatMap(entity =>
         entity.row?.list === 'machines' ? [[entity.entity_number, entity.row.id] as const] : []));
-    const wholeId = (number: number) => machineRows.get(number) ?? number;
     const machineOf = (number: number) => picture.machines.find(machine => machine.id === machineRows.get(number));
     const unitsOf = (part: ImportPart): ImportUnit[] => units.filter(unit => part.units.includes(unit.key)).sort((a, b) => a.key - b.key);
-    // a machine of a unit that is in no list (it is not clocked) is not counted
-    const inLists = (number: number) => machineRows.has(number);
-    const machineCount = (keys: readonly number[]) => units.filter(unit => keys.includes(unit.key)).reduce((sum, unit) => sum + unit.machines.filter(inLists).length, 0);
+    // Only clocked machines have a number on the layout and in the list.
+    const machineIds = (unit: ImportUnit) => unit.machines.flatMap(number => {
+        const id = machineRows.get(number);
+        return id === undefined ? [] : [id];
+    });
+    const machineCount = (keys: readonly number[]) => units.filter(unit => keys.includes(unit.key)).reduce((sum, unit) => sum + machineIds(unit).length, 0);
     const total = machineCount(units.map(unit => unit.key));
     const taken = productScope ?? selection?.units ?? [];
     const takenParts = [...new Set(units.filter(unit => taken.includes(unit.key)).map(unit => unit.part))];
@@ -136,16 +141,27 @@ export function PartPicker({ pasted, answers, onAnswer, onSelect, counted = null
     const value = taken.length === 0 ? WHOLE : pickedPart >= 0 ? `part:${parts[pickedPart].key}` : '';
     const partName = (part: ImportPart) => {
         const recipes = [...new Set(unitsOf(part).flatMap(unit => unit.machines.map(number => machineOf(number)?.recipe ?? '')).filter(recipe => recipe !== ''))];
-        return `Section ${parts.indexOf(part) + 1}: ${machinesText(machineCount(part.units))}${recipes.length > 0 ? `, ${recipes.map(recipeLabel).join(', ')}` : ''}`;
+        const copies = part.copies === undefined ? '' : `${part.copies} copies, `;
+        return `Section ${parts.indexOf(part) + 1}: ${copies}${machinesText(machineCount(part.units))}${recipes.length > 0 ? `, ${recipes.map(recipeLabel).join(', ')}` : ''}`;
     };
+    const onlyPart = takenParts.length === 1 ? parts.find(part => part.key === takenParts[0]) : undefined;
+    const selectionCount = onlyPart?.copies !== undefined ? `${taken.length} of ${onlyPart.copies} copies, `
+        : parts.some(part => part.copies !== undefined) ? '' : `${taken.length} of ${units.length} groups, `;
     const status = taken.length === 0 ? `The whole paste: ${machinesText(total)}`
         : pickedPart >= 0 ? `Section ${pickedPart + 1} picked: ${machinesText(machineCount(taken))}`
-            : `Custom selection: ${taken.length} of ${units.length} units, ${machineCount(taken)} of ${total} machines, from ${listed(takenParts.map(key => `section ${parts.findIndex(part => part.key === key) + 1}`))}`;
+            : `Custom selection: ${selectionCount}${machineCount(taken)} of ${total} machines, from ${listed(takenParts.map(key => `section ${parts.findIndex(part => part.key === key) + 1}`))}`;
+    const boxCount = counted === null ? '' : (() => {
+        const containing = parts.find(part => counted.every(key => part.units.includes(key)));
+        const noun = containing?.copies !== undefined ? (counted.length === 1 ? 'copy' : 'copies')
+            : parts.some(part => part.copies !== undefined && counted.some(key => part.units.includes(key))) ? null
+            : (counted.length === 1 ? 'group' : 'groups');
+        return noun === null ? '' : ` (${counted.length} ${noun})`;
+    })();
     const toggle = (key: number) => onSelect(taken.includes(key) ? taken.filter(unit => unit !== key) : [...taken, key].sort((a, b) => a - b));
     const clearable = taken.length > 0;
     return <Box data-part-picker="" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         <Typography variant="subtitle2">Section to clock</Typography>
-        <Typography variant="caption" color="text.secondary">The paste is cut at its belts. Pick a section on the layout or here, or draw a box on the layout: a unit with a machine whose centre is in the box is taken whole.</Typography>
+        <Typography variant="caption" color="text.secondary">Pick a section here or on the layout. A box takes each group or copy with a machine centre inside.</Typography>
         <RadioGroup aria-label="Section to clock" value={value} onChange={(_, next) => onSelect(next === WHOLE ? [] : parts.find(part => `part:${part.key}` === next)?.units ?? [])}>
             <FormControlLabel value={WHOLE} control={<Radio size="small" />} label={`The whole paste (${machinesText(total)})`} />
             {parts.map((part, index) => <FormControlLabel key={part.key} value={`part:${part.key}`} control={<Radio size="small" />}
@@ -157,13 +173,14 @@ export function PartPicker({ pasted, answers, onAnswer, onSelect, counted = null
         </Box>
         {/* the line always takes its room, so that the count appearing while a box is drawn moves nothing under the pointer */}
         <Typography variant="body2" aria-live="polite" data-box-count="" sx={{ minHeight: '1.5em' }}>
-            {counted !== null && counted.length > 0 && `The selection takes ${machineCount(counted)} of ${total} machines (${counted.length} ${counted.length === 1 ? 'unit' : 'units'})`}
+            {counted !== null && counted.length > 0 && `The selection takes ${machineCount(counted)} of ${total} machines${boxCount}`}
         </Typography>
+        <Typography variant="caption" color="text.secondary">Inserters join machines in a group. A belt does not join groups.</Typography>
         {parts.map((part, index) => <Box key={part.key} component="details">
-            <Typography component="summary" variant="body2" sx={{ cursor: 'pointer' }}>Units of section {index + 1}</Typography>
+            <Typography component="summary" variant="body2" sx={{ cursor: 'pointer' }}>{part.copies === undefined ? 'Groups' : 'Copies'} in section {index + 1}</Typography>
             {unitsOf(part).map((unit, ordinal) => <Box key={unit.key} data-unit-key={unit.key}>
                 <FormControlLabel control={<Checkbox size="small" checked={taken.includes(unit.key)} onChange={() => toggle(unit.key)} />}
-                    label={`Unit ${ordinal + 1} (${unit.machines.map(number => entityLabel('machine', wholeId(number))).join(', ')})`} />
+                    label={part.copies === undefined ? `Group ${ordinal + 1}: ${machineNames(machineIds(unit))}` : `Copy ${ordinal + 1} of ${part.copies}`} />
             </Box>)}
         </Box>)}
         {productScope === undefined && selection !== null && <CutLanes lanes={selection.lanes} questions={pasted.questions} answers={answers} onAnswer={onAnswer} />}

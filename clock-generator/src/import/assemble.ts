@@ -1335,7 +1335,7 @@ function assemble(
         whole: null,
     };
     if (cut !== undefined) return { build, geometry, allUnits: [], products, outsideFeedKeys: flows.outside_feed_keys };
-    const { units, parts } = partsOf(build, world, geometry, flows);
+    const { units, parts } = partsOf(build, world, geometry, flows, data);
     const offered = new Set(parts.flatMap(part => part.units));
     build.products = productSections(products, units);
     if (build.products.length > 1) for (const product of build.products) for (const unit of product.units) offered.add(unit);

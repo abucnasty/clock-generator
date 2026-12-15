@@ -1,4 +1,5 @@
 import { FactorioDataService } from "../data/factorio-data-service";
+import type { FactorioData } from "../data/factorio-data-types";
 import { infinityBeltVerdict, type BeltBufferConfig } from "./belt-buffer";
 import type { ChestConfig, Config } from "./schema";
 
@@ -10,10 +11,10 @@ const INFINITY_CHEST = "infinity-chest";
  * chest of the infinity chest's slots of that item; any other chest is itself. The config keeps the infinity chest as
  * the user set it; only the model's readers and the core handoff see this row.
  */
-export function chestAsModelled(config: BeltBufferConfig, chest: ChestConfig): ChestConfig {
+export function chestAsModelled(config: BeltBufferConfig, chest: ChestConfig, data?: Pick<FactorioData, "chest">): ChestConfig {
     const verdict = infinityBeltVerdict(config, chest);
     if (verdict?.kind !== "buffer") return chest;
-    const slots = FactorioDataService.findChest(INFINITY_CHEST)?.inventory_size;
+    const slots = data === undefined ? FactorioDataService.findChest(INFINITY_CHEST)?.inventory_size : data.chest?.[INFINITY_CHEST]?.inventory_size;
     if (slots === undefined) throw new Error(`the game data has no ${INFINITY_CHEST}`);
     const position = "position" in chest ? chest.position : undefined;
     return { type: "buffer-chest", id: chest.id, storage_size: slots, item_filter: verdict.item, prototype: INFINITY_CHEST,

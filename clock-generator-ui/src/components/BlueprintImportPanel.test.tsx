@@ -73,12 +73,12 @@ it('shows the proof numbered unit and named config belt on its layout line place
     const { container } = show(<BlueprintImportPanel pasted={pasted} profiles={PROFILES} profileId="none" onProfileChange={() => {}}
         answers={{}} onAnswer={() => {}} itemNames={ITEMS} showLayout unitOutline={{
             of: new Map([['machine:25', 3]]), twins: new Map(), count: 1,
-            frames: [{ unit: 3, kept: null, label: 'Unit 3: a different near lane' }], namedBelts: new Set([1]),
-            beltLabel: 'Belt 1: filled from chests, no unit takes from it',
+            frames: [{ unit: 3, kept: null, label: 'Group 3: a different near lane' }], namedBelts: new Set([1]),
+            beltLabel: 'Belt 1: filled from chests, no group takes from it',
         }} />);
     expect(within(container).getByRole('group', { name: 'The layout of the build' })).toBeDefined();
     expect(container.querySelector('[data-unit-frame="3"]')).not.toBeNull();
-    expect(container.querySelector('[data-layout-legend]')!.textContent).toContain('Unit 3: a different near lane: machines 25');
+    expect(container.querySelector('[data-layout-legend]')!.textContent).toContain('Group 3: a different near lane: machines 25');
     expect(container.querySelectorAll('[data-named-belt="7"]')).toHaveLength(1);
     expect(container.querySelector('[data-named-belt="1"]')).toBeNull();
 });
@@ -262,7 +262,7 @@ describe('a paste cut into parts', () => {
         expect(drawParts(cut).container.querySelector('[data-layout-legend]')!.textContent).toContain('Section 2: machines 5, 6, 7 (picked)');
     });
 
-    it('labels the machine rows by the whole id too, so the picture, the rows and the unit boxes say the same number, and typing still goes by the entity number', async () => {
+    it('uses the whole machine number in the picture and rows, and the entity number for edits', async () => {
         const onOverride = vi.fn();
         const { container, user } = show(<BlueprintMachineValues pasted={cut} machines={cut.machines} onOverride={onOverride} />);
         const rows = [...container.querySelectorAll('[data-machine-values]')];
@@ -315,7 +315,7 @@ describe('a paste cut into parts', () => {
         // the legend marks a unit by its outline, not by a colour that a part's fill already has
         const legend = container.querySelector('[data-layout-legend]')!;
         expect(legend.querySelectorAll('[data-outline-mark]')).toHaveLength(3);
-        expect(legend.textContent).not.toContain('Not in a unit');
+        expect(legend.textContent).not.toContain('Outside the groups');
         // and not on a machine of the first part
         const other = container.querySelectorAll('g[role="button"][aria-label="Machine 1"] rect')[1];
         expect(Number(frame.getAttribute('x'))).toBeGreaterThan(Number(other.getAttribute('x')) + Number(other.getAttribute('width')));
@@ -347,7 +347,7 @@ describe('a paste cut into parts', () => {
             pointer('pointerDown', { x: at.x - 6, y: at.y - 6 });
             pointer('pointerMove', { x: at.x + 6, y: at.y + 6 });
             const count = () => view.container.querySelector('[data-box-count]')!.textContent;
-            expect(count()).toBe('The selection takes 1 of 7 machines (1 unit)');
+            expect(count()).toBe('The selection takes 1 of 7 machines (1 copy)');
             expect(view.container.querySelector('[data-box-count]')!.getAttribute('aria-live')).toBe('polite');
             // the units that would be taken carry a stroke on the picture, and the box is drawn
             expect(view.container.querySelectorAll('[data-taken-unit]')).toHaveLength(1);
@@ -357,10 +357,10 @@ describe('a paste cut into parts', () => {
             expect(count()).toBe('');
             // the engine's answer for that set: the count stays, from the engine's selection, with the stroke on the unit and the box gone
             view.rerender(<BlueprintImportPanel pasted={settledMadeBuild({ selection: [100] })} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS} onSelectUnits={onSelectUnits} />);
-            expect(count()).toBe('The selection takes 1 of 7 machines (1 unit)');
+            expect(count()).toBe('The selection takes 1 of 7 machines (1 copy)');
             expect(view.container.querySelectorAll('[data-taken-unit]')).toHaveLength(1);
             expect(view.container.querySelector('[data-layout-box]')).toBeNull();
-            expect(within(view.container).getByRole('status').textContent).toContain('Custom selection: 1 of 7 units, 1 of 7 machines, from section 2');
+            expect(within(view.container).getByRole('status').textContent).toContain('Custom selection: 1 of 3 copies, 1 of 7 machines, from section 2');
             expect(within(view.container).getAllByRole('button', { name: 'Clear selection' })).toHaveLength(1);
         });
 

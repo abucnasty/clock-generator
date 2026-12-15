@@ -14,6 +14,7 @@ import type { BuildGeometry, InserterEnds } from "./geometry";
 import type { ImportBuild, ImportPart, ImportProduct, ImportUnit } from "./outcome";
 import type { BeltPiece, BuildWorld } from "./world";
 import { isBeltBuffer } from "../config/belt-buffer";
+import { findRepeatedUnits } from "../config/copies-validator";
 
 const sorted = (values: Iterable<number>) => [...new Set(values)].sort((a, b) => a - b);
 const members = (unit: ImportUnit) => [...unit.machines, ...unit.drills, ...unit.chests, ...unit.inserters];
@@ -218,7 +219,7 @@ export function terminalProductsOf(
 }
 
 /** All physical units for cutting, and the parts that have at least one machine row. */
-export function partsOf(build: ImportBuild, world: BuildWorld, geometry: BuildGeometry, flows: BuildFlows): { units: ImportUnit[]; parts: ImportPart[] } {
+export function partsOf(build: ImportBuild, world: BuildWorld, geometry: BuildGeometry, flows: BuildFlows, data: FactorioData): { units: ImportUnit[]; parts: ImportPart[] } {
     const numberOf = new Map<string, number>(build.entities.flatMap(e => e.row ? [[`${e.row.list}:${e.row.id}`, e.entity_number] as const] : []));
     for (const i of build.layout.inserter_lines) if (i.held_back) numberOf.set(`held:${i.id}`, i.entity_number);
     for (const d of build.layout.drills) if (d.drill === null) numberOf.set(`held-drill:${d.place}`, d.entity_number);
@@ -296,10 +297,24 @@ export function partsOf(build: ImportBuild, world: BuildWorld, geometry: BuildGe
     const partGroups = new Map<number, ImportUnit[]>();
     for (const unit of units) partGroups.set(rootOf(unit.key), [...(partGroups.get(rootOf(unit.key)) ?? []), unit]);
     const clocked = clockedNumbers(build);
-    const parts = [...partGroups.values()].filter(group => group.some(unit => unit.machines.some(n => clocked.has(n)))).map(group => {
+    const offered = [...partGroups.values()].filter(group => group.some(unit => unit.machines.some(n => clocked.has(n))));
+    const rows = new Map(build.entities.flatMap(entity => entity.row ? [[entity.entity_number, entity.row] as const] : []));
+    const signatures = new Map<string, string>();
+    if (offered.length >= 2 && offered.some(group => group.length > 1)) {
+        const modeled = findRepeatedUnits({ ...build, drills: { configs: build.drills } }, 'with-speed', data);
+        for (const unit of modeled.units) signatures.set(unit.machine_ids.join(','), unit.signature);
+    }
+    const signatureOf = (unit: ImportUnit): string | undefined => {
+        if (members(unit).some(number => !rows.has(number))) return undefined;
+        const ids = sorted(unit.machines.map(number => rows.get(number)!.id));
+        return signatures.get(ids.join(','));
+    };
+    const parts = offered.map(group => {
         const keys = sorted(group.map(u => u.key));
         for (const unit of group) unit.part = keys[0];
-        return { key: keys[0], units: keys };
+        const signature = group.length > 1 ? signatureOf(group[0]) : undefined;
+        const copies = signature !== undefined && group.every(unit => signatureOf(unit) === signature) ? keys.length : undefined;
+        return { key: keys[0], units: keys, ...(copies !== undefined && { copies }) };
     }).sort((a, b) => a.key - b.key);
     return { units, parts: parts.length < 2 ? [] : parts };
 }

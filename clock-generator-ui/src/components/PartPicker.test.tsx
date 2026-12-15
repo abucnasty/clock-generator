@@ -30,7 +30,7 @@ describe('the part picker', () => {
         expect(controls.getAllByRole('checkbox')).toHaveLength(2);
         await user.click(controls.getByRole('radio', { name: /^Section 2: 1 machine/ }));
         expect(onSelect).toHaveBeenLastCalledWith([2]);
-        await user.click(controls.getByRole('checkbox', { name: 'Unit 1 (Machine 1)' }));
+        await user.click(controls.getByRole('checkbox', { name: 'Group 1: Machine 1' }));
         expect(onSelect).toHaveBeenLastCalledWith([1]);
     });
 
@@ -49,23 +49,71 @@ describe('the part picker', () => {
         const { container, user, onSelect } = draw(madeBuild({ selection: [73, 78, 100] }));
         expect(checkedNames(container)).toEqual([]);
         const status = within(container).getByRole('status');
-        expect(status.textContent).toContain('Custom selection: 3 of 7 units, 3 of 7 machines, from section 1 and section 2');
+        expect(status.textContent).toContain('Custom selection: 3 of 7 groups, 3 of 7 machines, from section 1 and section 2');
         expect(status.getAttribute('aria-live')).toBe('polite');
         await user.click(within(container).getByRole('button', { name: 'Clear selection' }));
         expect(onSelect).toHaveBeenLastCalledWith([]);
     });
 
-    it('lists the units of each part by their order, checked as the selection holds them, and toggles one into a new set', async () => {
+    it('lists the groups of each section in order and toggles one into a new selection', async () => {
         const { container, user, onSelect } = draw(madeBuild({ selection: [73, 78, 100] }));
         const boxes = within(container).getAllByRole<HTMLInputElement>('checkbox');
-        expect(boxes.map(box => box.closest('label')?.textContent)).toEqual(['Unit 1 (Machine 1)', 'Unit 2 (Machine 2)', 'Unit 3 (Machine 3)', 'Unit 4 (Machine 4)',
-            'Unit 1 (Machine 5)', 'Unit 2 (Machine 6)', 'Unit 3 (Machine 7)']);
+        expect(boxes.map(box => box.closest('label')?.textContent)).toEqual(['Group 1: Machine 1', 'Group 2: Machine 2', 'Group 3: Machine 3', 'Group 4: Machine 4',
+            'Group 1: Machine 5', 'Group 2: Machine 6', 'Group 3: Machine 7']);
         expect(boxes.map(box => box.checked)).toEqual([false, false, true, true, true, false, false]);
         expect(boxes[2].closest('[data-unit-key]')?.getAttribute('data-unit-key')).toBe('73');
         await user.click(boxes[0]);
         expect(onSelect).toHaveBeenLastCalledWith([63, 73, 78, 100]);
         await user.click(boxes[3]);
         expect(onSelect).toHaveBeenLastCalledWith([73, 100]);
+    });
+
+    it('explains groups and compacts the machine numbers without hiding gaps', async () => {
+        const pasted = workerAnswerOfEntities([
+            { entity_number: 10, name: 'assembling-machine-2', position: { x: 1.5, y: 1.5 }, recipe: 'iron-gear-wheel' },
+            { entity_number: 20, name: 'assembling-machine-2', position: { x: 6.5, y: 1.5 }, recipe: 'iron-gear-wheel' },
+            { entity_number: 30, name: 'assembling-machine-2', position: { x: 11.5, y: 1.5 }, recipe: 'copper-cable' },
+            { entity_number: 40, name: 'assembling-machine-2', position: { x: 16.5, y: 1.5 }, recipe: 'iron-gear-wheel' },
+        ]);
+        const group = { ...pasted.units[0], machines: [40, 10, 20] };
+        const { container, user, onSelect } = draw({
+            ...pasted,
+            parts: [{ key: 10, units: [10] }, { key: 30, units: [30] }],
+            units: [group, pasted.units[2]],
+        });
+        const picker = within(container);
+        expect(picker.getByText('Groups in section 1')).toBeDefined();
+        expect(picker.getByText('Inserters join machines in a group. A belt does not join groups.')).toBeDefined();
+        await user.click(picker.getByRole('checkbox', { name: 'Group 1: Machines 1–2, 4' }));
+        expect(onSelect).toHaveBeenLastCalledWith([10]);
+    });
+
+    it('shows the number of identical copies and selects them by their original keys', async () => {
+        const pasted = workerAnswerOfEntities([
+            { entity_number: 10, name: 'assembling-machine-2', position: { x: 1.5, y: 1.5 }, recipe: 'iron-gear-wheel' },
+            { entity_number: 20, name: 'assembling-machine-2', position: { x: 6.5, y: 1.5 }, recipe: 'iron-gear-wheel' },
+            { entity_number: 30, name: 'assembling-machine-2', position: { x: 11.5, y: 1.5 }, recipe: 'copper-cable' },
+        ]);
+        const { container, user, onSelect } = draw(pasted);
+        const picker = within(container);
+        expect(picker.getByRole('radio', { name: /Section 1: 2 copies, 2 machines/ })).toBeDefined();
+        expect(picker.getByText('Copies in section 1')).toBeDefined();
+        await user.click(picker.getByRole('checkbox', { name: 'Copy 2 of 2' }));
+        expect(onSelect).toHaveBeenLastCalledWith([20]);
+    });
+
+    it('labels a group with no machine number without using blueprint entity numbers', () => {
+        const pasted = workerAnswerOfEntities([
+            { entity_number: 10, name: 'assembling-machine-2', position: { x: 1.5, y: 1.5 }, recipe: 'iron-gear-wheel' },
+            { entity_number: 20, name: 'assembling-machine-2', position: { x: 6.5, y: 1.5 } },
+            { entity_number: 30, name: 'assembling-machine-2', position: { x: 11.5, y: 1.5 }, recipe: 'copper-cable' },
+        ]);
+        const { container } = draw({
+            ...pasted,
+            parts: [{ key: 10, units: [10, 20] }, { key: 30, units: [30] }],
+            units: [...pasted.units, { key: 20, part: 10, machines: [20], drills: [], chests: [], inserters: [] }],
+        });
+        expect(within(container).getByRole('checkbox', { name: 'Group 2: No clocked machines' })).toBeDefined();
     });
 
     it('shows the lanes where the selection is cut: a taken lane with a supply field that defaults to its capacity, until a value is typed', async () => {
@@ -180,7 +228,8 @@ describe('a unit with a machine that is not clocked', () => {
 
     it('counts only the machines of the lists, in the box line and for the whole paste', () => {
         const { container } = show(<PartPicker pasted={pasted} answers={{}} onAnswer={vi.fn()} onSelect={vi.fn()} counted={[1]} />, { names: NAMES });
-        expect(container.querySelector('[data-box-count]')?.textContent).toBe('The selection takes 1 of 2 machines (1 unit)');
+        expect(container.querySelector('[data-box-count]')?.textContent).toBe('The selection takes 1 of 2 machines (1 group)');
+        expect(within(container).getByRole('checkbox', { name: 'Group 1: Machine 1' })).toBeDefined();
         expect(radios(container)[0].closest('label')?.textContent).toBe('The whole paste (2 machines)');
         expect(within(container).getByRole('status').textContent).toBe('The whole paste: 2 machines');
     });

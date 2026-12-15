@@ -258,6 +258,8 @@ export interface ImportUnit {
 export interface ImportPart {
     key: number;
     units: number[];
+    /** Present when all the groups in this section have the same modeled signature. */
+    copies?: number;
 }
 
 /** A terminal item and the whole units needed for its production and route. */
