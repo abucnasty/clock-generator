@@ -55,6 +55,12 @@ function readRate(text: string): ReadRate {
     return value > 0 ? { value } : { error: 'Rate must be more than 0.' };
 }
 
+/** The precision problem of an exact rate at a number of copies: a tick's share needs a denominator past the exact limit. Null for a decimal or a bad count, which Copies explains */
+export function ratePrecisionProblem(value: SetpointRate, copies: number): string | null {
+    if (typeof value === 'number' || copiesProblem(copies)) return null;
+    try { exactRateUnits(value, copies); return null; } catch { return RATE_PRECISION_ERROR; }
+}
+
 /** The draft stays in the field. The form holds its parsed value or its existing incomplete value, zero. */
 export function SetpointRateField({ value, copies, onChange, onCommit, capacity_problem, fluid = false, id = ELEMENT_IDS.targetRate }: {
     value: SetpointRate; copies: number; onChange: (value: SetpointRate) => void; capacity_problem: string | null;
@@ -69,10 +75,7 @@ export function SetpointRateField({ value, copies, onChange, onCommit, capacity_
     const text = current?.text ?? (typeof value === 'number' ? format.format(value) : rateText(value));
     const parsed = readRate(text);
     let problem = (!current || current.committed) && 'error' in parsed ? parsed.error : null;
-    if (typeof value !== 'number' && !copiesProblem(copies)) {
-        try { exactRateUnits(value, copies); } catch { problem = RATE_PRECISION_ERROR; }
-    }
-    problem ??= capacity_problem;
+    problem = ratePrecisionProblem(value, copies) ?? problem ?? capacity_problem;
     const update = (next: string, commit: boolean) => {
         const result = readRate(next);
         const rate = 'value' in result ? result.value : 0;

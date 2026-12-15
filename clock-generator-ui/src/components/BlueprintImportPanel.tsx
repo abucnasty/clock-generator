@@ -25,7 +25,8 @@ import { partTintsOf } from '../utils/partTints';
 import { entityAtPicture, outlineToWhole, pictureKeyOf, toWholeRow } from '../utils/selectionIds';
 import { LayoutView } from './LayoutView';
 import { NumberField } from './NumberField';
-import { SetpointRateField } from './SetpointRateField';
+import { MINED_NO_QUALITY } from '../utils/minedItems';
+import { ratePrecisionProblem, SetpointRateField } from './SetpointRateField';
 import { CopiesField } from './CopiesField';
 import { copiesProblem } from '../utils/copiesProblem';
 import { ResearchProfileSelect } from './ResearchProfileSelect';
@@ -49,6 +50,8 @@ interface BlueprintImportPanelProps {
     filterEdits?: ImportInputs['inserterFilters'];
     onFilterEdit?: (entity: number, items: string[]) => void;
     itemNames: readonly string[];
+    /** What a drill can mine: the solid resources, offered to a question of what a drill mines */
+    minedItemNames?: readonly string[];
     unitOutline?: UnitOutline | null;
     showLayout?: boolean;
     groundInserters?: readonly GroundInserter[];
@@ -76,7 +79,7 @@ const isLaneQuestion = (question: ImportQuestion) => question.kind === 'lane-ite
  * question. A lane question that is answered keeps its row, marked, while the panel is shown. The rows under it (the
  * setpoint, each category with its machine values, and the notes) are the dialog's own, in the order of the dialog.
  */
-export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileChange, answers, onAnswer, filterEdits, onFilterEdit, itemNames, unitOutline = null, showLayout = false, groundInserters,
+export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileChange, answers, onAnswer, filterEdits, onFilterEdit, itemNames, minedItemNames = [], unitOutline = null, showLayout = false, groundInserters,
     onSelectUnits, onSelectProduct, requestedProduct, productScope }: BlueprintImportPanelProps) {
     const { itemLabel } = useGameNames();
     const entityOf = entitiesOf(pasted);
@@ -187,7 +190,7 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
         {choosingProduct && <ProductPicker pasted={pasted} answers={answers} onAnswer={onAnswer} onSelect={onSelectProduct} requested={requestedProduct ?? null} withinSection={productScope !== undefined} />}
         {rows.length > 0 && <Box role="group" aria-label="Questions" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             {rows.map(question => <QuestionRow key={question.key} question={question} entity={entityOf.get(question.subject.entity_number)}
-                answer={answers[question.key]} onAnswer={value => onAnswer(question.key, value)} itemNames={itemNames}
+                answer={answers[question.key]} onAnswer={value => onAnswer(question.key, value)} itemNames={question.kind === 'drill-ore' ? minedItemNames : itemNames}
                 marked={marked(question)} open={asked.has(question.key)}
                 answered={isLaneQuestion(question) && answers[question.key] !== undefined} onSelect={() => select(question)} />)}
         </Box>}
@@ -231,13 +234,13 @@ function PasteRateField({ setpoint, fluid, onSetpointChange, onBad }: { setpoint
     // the rate typed over the held one; it lapses when the held rate changes
     const [typed, setTyped] = useState<{ over: string; rate: SetpointRate } | null>(null);
     const shown = typed?.over === held ? typed.rate : setpoint.items_per_second;
-    // a rate the field cannot read is 0: it stays in sight and is not passed on
-    const bad = shown === 0;
+    // a rate the field cannot read is 0, and one past the exact precision at these copies is refused: either stays in sight and is not passed on
+    const bad = shown === 0 || ratePrecisionProblem(shown, setpoint.copies) !== null;
     useEffect(() => onBad(bad), [bad, onBad]);
     return <Box sx={{ width: 150 }}>
         <SetpointRateField id={`paste-rate-${id}`} value={shown} copies={setpoint.copies} capacity_problem={null} fluid={fluid}
             onChange={rate => setTyped({ over: held, rate })}
-            onCommit={rate => { if (rate !== 0 && rateText(rate) !== held) onSetpointChange({ ...setpoint, items_per_second: rate }); }} />
+            onCommit={rate => { if (rate !== 0 && ratePrecisionProblem(rate, setpoint.copies) === null && rateText(rate) !== held) onSetpointChange({ ...setpoint, items_per_second: rate }); }} />
     </Box>;
 }
 
@@ -454,7 +457,7 @@ function QuestionRow({ question, entity, answer, onAnswer, itemNames, marked, op
         {/* the question is said once, on the row; the field's own name still says whose it is */}
         <ItemPickerField label={outside === undefined ? ANOTHER_ITEM : PICK_AN_ITEM} inputAriaLabel={text} value={refOfKey(answer ?? '')} sx={{ width: 240, minWidth: 220 }}
             priority={{ label: question.reason === 'fuel' ? POSSIBLE_ITEMS : FOUND_IN_BLUEPRINT, items: question.candidates.flatMap(item => refOfKey(item) ?? []) }}
-            options={[...new Set([...question.candidates, ...itemNames])]} clearable={false}
+            options={[...new Set([...question.candidates, ...itemNames])]} clearable={false} noQuality={question.kind === 'drill-ore' ? MINED_NO_QUALITY : undefined}
             onChange={value => { if (value !== null) onAnswer(keyOfRef(value)); }} />
         {answered && !conflict && <Typography variant="caption" color="text.secondary">{ANSWERED}</Typography>}
         {conflict && <Typography role="alert" variant="body2" color="error" sx={{ flexBasis: '100%' }}>

@@ -18,8 +18,9 @@ import {
 } from '@mui/material';
 import { Abc, Code, FullscreenExit, LocalCafe } from '@mui/icons-material';
 import type { ChestType, Config, InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
-import { fluidSetpointProductOf, modeledFluidProducts, rateText, refusalOfPickIn, type SetpointOutput } from 'clock-generator/light';
+import { modeledFluidProducts, rateText, refusalOfPickIn, type SetpointOutput } from 'clock-generator/light';
 import { minedItemNamesOf } from './utils/minedItems';
+import { FLUIDS } from './utils/fluids';
 import { useSimulationWorker } from './hooks/useSimulationWorker';
 import { useStartupTimeout } from './hooks/useStartupTimeout';
 import { useConfigForm, type BuildMutationSnapshot } from './hooks/useConfigForm';
@@ -406,14 +407,11 @@ function App() {
 
     // Extract IDs for dropdown population
 
-    // All item ids (from recipes and resources), in the order of their in-game names
+    // The items, in the order of their in-game names: no resource that is not an item (a vent, a geyser), as nothing carries one
     const itemNamesComposite = useMemo(() => {
-        const names = new Set<string>();
-        itemNames.forEach((name) => names.add(name));
-        resourceNames.forEach((name) => names.add(name));
         const nameOf = (id: string) => itemName(gameNames, id);
-        return Array.from(names).sort((a, b) => nameOf(a).localeCompare(nameOf(b)) || a.localeCompare(b));
-    }, [itemNames, resourceNames, gameNames]);
+        return [...new Set(itemNames)].sort((a, b) => nameOf(a).localeCompare(nameOf(b)) || a.localeCompare(b));
+    }, [itemNames, gameNames]);
 
     // the clocks on screen are for the build as it was when Generate was pressed
     const resultsAreStale = isStale(generatedFor, configKey);
@@ -606,8 +604,8 @@ function App() {
         };
     }, [config.machines, getRecipeInfo]);
     const recipeOutputOf = useCallback((recipe: string) => configuredOutputs.get(recipe) ?? null, [configuredOutputs]);
-    const fluidSetpoint = targetCounts === 'made' && machineRecipes.some(recipe =>
-        fluidSetpointProductOf(recipeOutputOf(recipe)) === config.setpoint.item);
+    // the unit is the product's own: a fluid's, whether or not a machine of the build makes it
+    const fluidSetpoint = targetCounts === 'made' && FLUIDS.has(config.setpoint.item);
     // a setpoint item the machines make, but not as the output the engine counts, is refused with the one it counts
     const setpointReason = targetCounts === 'made' ? refusalOfPickIn(config.setpoint.item, machineRecipes, recipeOutputOf) : null;
     // what a drill can mine: the resources that are items
@@ -1250,6 +1248,7 @@ function App() {
                             checkDisabled={busy || invalid_rate}
                             onOpenResearchProfiles={() => setResearchProfilesOpen(true)}
                             itemNames={itemNamesComposite}
+                            minedItemNames={minedItemNames}
                             renderControls={(paste, menu) => (
                                 <WorkflowBar
                                     entryAction={paste}
@@ -1383,7 +1382,11 @@ function App() {
                                 modeledFluid={modeledFluidProducts(engineConfig.fluid_topology).includes(engineConfig.setpoint.item)}
                                 onItemChange={(item) => updateSetpoint('item', item)}
                                 onItemsPerSecondChange={(value) => updateSetpoint('items_per_second', value)}
-                                onCountsChange={(counts) => updateSetpoint('counts', counts === 'made' ? undefined : counts)}
+                                onCountsChange={(counts) => {
+                                    updateSetpoint('counts', counts === 'made' ? undefined : counts);
+                                    // an item destroyed is never a fluid: the field asks for an item again
+                                    if (counts === 'destroyed' && FLUIDS.has(config.setpoint.item)) updateSetpoint('item', '');
+                                }}
                                 onCopiesChange={(value) => updateSetpoint('copies', value)}
                                 copyOffset={config.setpoint.copy_offset}
                                 showCopyOffset={asksCopyOffset(config.setpoint)}

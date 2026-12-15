@@ -1,12 +1,12 @@
 import { Check, Close, DeleteOutline, Search } from '@mui/icons-material';
 import { Box, Typography, Popover, TextField, Button, ButtonBase, IconButton, InputAdornment, Tab, Tabs, Tooltip } from '@mui/material';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { parseItemKey } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
 import { FactorioIcon } from './FactorioIcon';
 import { ItemIcon } from './ItemIcon';
 import { QualityPip } from './QualityBadge';
-import { keyOfRef, type ItemQuality, type ItemRef } from '../utils/itemBridge';
+import { keyOfRef, refOfKey, type ItemQuality, type ItemRef } from '../utils/itemBridge';
+import { FLUIDS } from '../utils/fluids';
 import { MACHINE_QUALITIES, qualityLabel } from '../utils/machinePrototype';
 import { searchIds } from '../utils/gameNames';
 import recipePickerGroups from '../data/recipePickerGroups.json';
@@ -49,7 +49,6 @@ interface FilterItemPickerProps {
 interface PickerGroup { id: string; label: string; icon: string; items: string[]; /** The game's subgroups, one row each */ rows?: string[][] }
 
 const MACHINE_GROUPS: PickerGroup[] = machinePickerGroups.map(group => ({ ...group, items: group.rows.flat() }));
-const FLUIDS = new Set(itemPickerGroups.find(group => group.id === 'fluids')?.items ?? []);
 const SUGGESTED = 'suggested';
 
 /** The words of the picker for what it picks */
@@ -73,13 +72,17 @@ export function FilterItemPicker({ anchor, label, initialItem, initialQuantity =
     const [quantity, setQuantity] = useState(String(initialQuantity));
     const [query, setQuery] = useState('');
     // a fluid, a block marker and an entry of a list with no quality are normal, whatever the row says
-    const lockOf = (name: string | null): string | null => !items || name === null ? null
-        : noQuality ?? (FLUIDS.has(name) ? 'Fluids have no quality' : lockedNames.includes(name) ? 'Block markers have no quality' : null);
+    // a list with no quality is locked before anything is chosen too
+    const lockOf = (name: string | null): string | null => !items ? null : noQuality ?? (name === null ? null
+        : FLUIDS.has(name) ? 'Fluids have no quality' : lockedNames.includes(name) ? 'Block markers have no quality' : null);
     const qualityOf = (name: string | null): ItemQuality => lockOf(name) === null ? quality : 'normal';
     const groups = useMemo(() => {
-        const bare = (id: string) => items ? parseItemKey(id)?.name ?? id : id;
-        const named = [...new Set([...(initialName ? [initialName] : []), ...itemNames.map(bare), ...(items && allowFluids ? FLUIDS : [])])];
-        const offeredNames = named.filter(name => !items || allowFluids || !FLUIDS.has(name) || name === initialName);
+        // an item key offers its item once, read through the format-1 bridge as the first item is
+        const bare = (id: string) => items ? refOfKey(id)?.name ?? id : id;
+        // a saved item the list no longer offers (a drill's fluid resource) stays in the field, and is not offered again here
+        const saved = !items && initialName ? [initialName] : [];
+        const named = [...new Set([...saved, ...itemNames.map(bare), ...(items && allowFluids ? FLUIDS : [])])];
+        const offeredNames = named.filter(name => !items || allowFluids || !FLUIDS.has(name));
         const offered = new Set(offeredNames);
         const known = new Set(groupData.flatMap(group => group.items));
         const rowsOffered = (group: PickerGroup) => group.rows?.map(row => row.filter(name => offered.has(name))).filter(row => row.length > 0);
@@ -88,7 +91,7 @@ export function FilterItemPicker({ anchor, label, initialItem, initialQuantity =
         const unknown = kind === 'machine' ? offeredNames.filter(name => !known.has(name)) : [];
         if (unknown.length > 0) catalog.push({ id: 'other', label: 'Other', icon: unknown[0], items: unknown, rows: [unknown] });
         const suggested = priority?.items.filter(entry => offered.has(entry.name)) ?? [];
-        return { catalog, suggested, all: suggested.length ? [{ id: SUGGESTED, label: priority!.label, icon: suggested[0].name, items: [...new Set(suggested.map(entry => entry.name))] }, ...catalog] : catalog };
+        return { offered, catalog, suggested, all: suggested.length ? [{ id: SUGGESTED, label: priority!.label, icon: suggested[0].name, items: [...new Set(suggested.map(entry => entry.name))] }, ...catalog] : catalog };
     }, [itemNames, initialName, priority, groupData, kind, items, allowFluids]);
     const isSuggested = (entry: ItemRef) => groups.suggested.some(suggested => suggested.name === entry.name && suggested.quality === entry.quality);
     const [category, setCategory] = useState(() => initialItem && isSuggested(initialItem) ? SUGGESTED
@@ -109,7 +112,8 @@ export function FilterItemPicker({ anchor, label, initialItem, initialQuantity =
     useEffect(() => {
         selectedRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }, [shownItems]);
-    const chosen: ItemRef | null = item === null ? null : { name: item, quality: qualityOf(item) };
+    // the saved item is chosen only while the list offers it
+    const chosen: ItemRef | null = item === null || !groups.offered.has(item) ? null : { name: item, quality: qualityOf(item) };
     const validQuantity = Number.isSafeInteger(Number(quantity)) && Number(quantity) >= minQuantity;
     const apply = () => { if (chosen && (!quantityLabel || validQuantity)) onApply(chosen, Number(quantity)); };
     const slotStyles = (open: boolean, width: number | string = 36) => {
@@ -123,7 +127,7 @@ export function FilterItemPicker({ anchor, label, initialItem, initialQuantity =
                 : <FactorioIcon name={entry.name} recipe={kind === 'recipe'} size={28} alt="" fallback={<Typography variant="caption">{name.slice(0, 2)}</Typography>} />}
         </ButtonBase>
     </Tooltip>;
-    const lock = lockOf(item);
+    const lock = lockOf(chosen?.name ?? null);
     return (
         <Popover open anchorEl={anchor} onClose={close} transitionDuration={{ enter: 120, exit: 80 }}
             anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} transformOrigin={{ vertical: 'top', horizontal: 'left' }}

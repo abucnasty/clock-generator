@@ -15,5 +15,5 @@ it('reads the keys it offers through the format-1 bridge, as it reads its first 
         initialItem={{ name: 'iron-ore', quality: 'uncommon' }} onClose={() => {}} onApply={() => {}} />,
     { names: names({ 'iron-ore': 'Iron ore', 'iron-plate': 'Iron plate' }) });
     expect(vi.mocked(bridge.refOfKey).mock.calls.map(([key]) => key)).toEqual(expect.arrayContaining(['iron-ore/uncommon', 'iron-plate']));
-    expect(within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Uncommon iron ore' })).toHaveLength(1);
+    expect(within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Iron ore' })).toHaveLength(1);
 });

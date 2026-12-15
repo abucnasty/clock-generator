@@ -224,6 +224,8 @@ interface ConfigImportExportProps {
     onOpenResearchProfiles?: () => void;
     /** The items a question of a pasted blueprint and its setpoint can name */
     itemNames?: string[];
+    /** What a drill can mine, for the question of what a pasted drill mines */
+    minedItemNames?: readonly string[];
 }
 
 /** A share link made when the ⋮ menu opens, so a click can copy it at once; tagged with the build it was made for */
@@ -257,7 +259,7 @@ export function ConfigImportExport({
     buildName,
     buildTitle,
     toolsMenuItems = [],
-    renderControls, onInstall, onCheckOnly, checkDisabled, onOpenResearchProfiles, itemNames = [],
+    renderControls, onInstall, onCheckOnly, checkDisabled, onOpenResearchProfiles, itemNames = [], minedItemNames,
 }: ConfigImportExportProps) {
     const fileInputRef = useRef<HTMLInputElement>(null);
     // below 600px the app bar's Paste button says only "Paste", so the title keeps its room
@@ -1288,7 +1290,7 @@ export function ConfigImportExport({
                         onAnswer={(key, value) => changeBlueprint({ answers: { ...pendingImport.blueprint!.answers, [key]: value } })}
                         filterEdits={pendingImport.blueprint.inserterFilters}
                         onFilterEdit={(entity, items) => changeBlueprint({ inserterFilters: { ...pendingImport.blueprint!.inserterFilters, [entity]: items } })}
-                        itemNames={pasteItemNames} showLayout={planAs !== null || structure !== null} unitOutline={unitOutline}
+                        itemNames={pasteItemNames} minedItemNames={minedItemNames} showLayout={planAs !== null || structure !== null} unitOutline={unitOutline}
                         onSelectUnits={productMode && !sectionProductMode ? undefined : units => changeBlueprint({ selection: units })}
                         productScope={sectionProductMode ? blueprint.selection : undefined}
                         onSelectProduct={productMode ? product => changeBlueprint({ product }) : undefined}

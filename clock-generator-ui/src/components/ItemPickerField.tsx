@@ -76,7 +76,8 @@ export function ItemPickerField(props: ItemFieldProps | NameFieldProps) {
     const shown = value === null ? '' : named?.kind === 'recipe' ? recipeLabel(value.name) : named ? itemLabel(value.name) : itemLabel(keyOfRef(value));
     // the name the field shows after the icon, whose pip gives the quality ("Iron ore")
     const text = value === null ? '' : named ? shown : itemLabel(value.name);
-    const describedBy = [value && !iconOnly ? `${id}-value` : null, errorText ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
+    // the whole name with its quality describes the control, in an icon-only field too, whose text is empty
+    const describedBy = [value ? `${id}-value` : null, errorText ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
     const clearable = named ? named.kind !== 'machine' : itemProps!.clearable ?? true;
     const offered = named && named.value && !options.includes(named.value) ? [named.value, ...options] : options;
     const change = (next: ItemRef | null) => { if (named) named.onChange(next?.name ?? null); else itemProps!.onChange(next); };
@@ -93,7 +94,7 @@ export function ItemPickerField(props: ItemFieldProps | NameFieldProps) {
             startAdornment={startIcon ? <InputAdornment position="start">{startIcon}</InputAdornment> : undefined}
             endAdornment={!readOnly ? <InputAdornment position="end"><ArrowDropDown fontSize="small" /></InputAdornment> : undefined}
             sx={{ '& textarea': { cursor: readOnly ? 'default' : 'pointer', resize: 'none' }, cursor: readOnly ? 'default' : 'pointer' }} />
-        {value && !iconOnly && <Box component="span" id={`${id}-value`} sx={VISUALLY_HIDDEN}>{shown}</Box>}
+        {value && <Box component="span" id={`${id}-value`} sx={VISUALLY_HIDDEN}>{shown}</Box>}
         {errorText && <FormHelperText id={`${id}-error`}>{errorText}</FormHelperText>}
     </FormControl>;
     return <>

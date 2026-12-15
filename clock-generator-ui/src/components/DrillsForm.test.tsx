@@ -68,7 +68,7 @@ describe('the drills offer the solid resources only', () => {
         }
         expect(tiles.sort()).toEqual(SOLID);
         await user.type(within(picker).getByRole('textbox', { name: 'Search items' }), 'fluorine');
-        expect(offered(picker)).not.toContain('fluorine-vent');
+        expect(within(picker).getByText('No matching items.')).toBeDefined();
         // nothing is chosen until a solid resource is: Apply cannot put the vent back
         expect(within(picker).getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(true);
         expect(onUpdate).not.toHaveBeenCalled();
