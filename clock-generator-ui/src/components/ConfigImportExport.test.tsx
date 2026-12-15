@@ -1223,7 +1223,7 @@ describe('a pasted blueprint', () => {
             props.itemNames = [...(props.itemNames ?? []), 'electronic-circuit'];
             const { user, dialog, setpoint } = await openRepeat({ item: 'electronic-circuit', items_per_second: 1, copies: 1 }, repeatedPair(true));
             await pickItem(user, setpoint.getByRole('button', { name: 'Setpoint item' }), 'electronic', /^electronic.circuit$/i);
-            const split = () => within(dialog).getByRole<HTMLInputElement>('radio', { name: /^1 unit × / });
+            const split = () => within(dialog).getByRole<HTMLInputElement>('radio', { name: /^1 group × / });
             const whole = () => within(dialog).getByRole<HTMLInputElement>('radio', { name: /^Whole build/ });
             await vi.waitFor(() => expect(split().disabled).toBe(false));
             const rate = () => setpoint.getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' });
@@ -2422,6 +2422,34 @@ describe('a pasted blueprint', () => {
             window.localStorage.clear();
             window.localStorage.setItem(PROFILES_KEY, JSON.stringify({ version: 1, profiles: [], lastUsed: 'all-finite-research' }));
             validate.mockImplementation(async (query: EngineQuery) => query.kind === 'pasted-blueprint' ? cutBlueprintAnswer(query) : incoming);
+        });
+
+        it("checks a paste rate against the copy section's split Copies it imports with, and against the whole section's once Whole build is chosen", async () => {
+            answerWithSplits([2]);
+            const { user } = Render();
+            await pasteText(copySection());
+            const dialog = await dialogOpen();
+            await user.click(radio(dialog, COPY_SECTION));
+            const row = () => within(within(dialog).getByRole('group', { name: 'Setpoint' }));
+            // the section imports as 1 group × 2 copies: Copies is the split's, and fixed
+            await vi.waitFor(() => expect(radio(dialog, /^1 group × 2 copies/).checked).toBe(true));
+            expect(row().getByRole<HTMLInputElement>('textbox', { name: 'Copies' }).value).toBe('2');
+            // exact at 1 copy, past the precision at the 2 copies it would import with
+            await typeInto(user, row().getByRole('textbox', { name: 'Items per Second' }), '1/150000000000000');
+            expect(row().getByText('This rate exceeds the supported precision. Change the rate or Copies.')).toBeDefined();
+            await act(async () => { await new Promise(resolve => setTimeout(resolve, 200)); });
+            expect(JSON.stringify(lastBlueprintQuery().inputs)).not.toContain('150000000000000');
+            expect(radio(dialog, /^1 group × 2 copies/).checked).toBe(true);
+            expect(apply().disabled).toBe(true);
+            expect(within(dialog).getAllByText("Correct the setpoint's rate.").length).toBeGreaterThan(0);
+            // Whole build imports the section at its own 1 copy, where the rate is exact: it is committed for that build
+            await user.click(radio(dialog, /^Whole build/));
+            await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toMatchObject({ items_per_second: { numerator: 1, denominator: 150000000000000 } }));
+            await vi.waitFor(() => expect(apply().disabled).toBe(false));
+            expect(radio(dialog, /^Whole build/).checked).toBe(true);
+            await user.click(apply());
+            const [next] = vi.mocked(props.onApplyPaste).mock.calls[0];
+            expect(next.setpoint).toMatchObject({ items_per_second: { numerator: 1, denominator: 150000000000000 }, copies: 1 });
         });
 
         it('defaults an exact copy section to the checked split and imports its Copies count', async () => {
