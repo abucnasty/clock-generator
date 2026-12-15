@@ -107,9 +107,9 @@ export type DrillNodeData = {
     minedItem: ItemRef | null;
 };
 
-/** The entity of the config a node of the flow graph stands for */
-export type FlowEdge = Edge<{ outputItems?: FlowOutputItem[]; [key: string]: unknown }>;
+type FlowEdge = Edge<{ outputItems?: FlowOutputItem[]; [key: string]: unknown }>;
 
+/** The entity of the config a node of the flow graph stands for */
 export type FlowNodeEntity = { type: 'machine' | 'belt' | 'chest' | 'inserter' | 'drill'; id: number };
 
 type EntityEnd = Pick<InserterFormData['source'], 'type' | 'id'>;
