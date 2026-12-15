@@ -162,7 +162,8 @@ local BLOCKING_FILTERS = { ["no-item"] = true, ["deconstruction-planner"] = true
 ---@param inventory LuaInventory
 ---@return ({slot: number, item: string}|{slot: number, blocked: true})[] filters, {slot: number, item: string, count: number}[] contents
 local function slots_of(inventory)
-    local filters, contents = {}, {}
+    local filters, contents, warnings = {}, {}, {}
+    if not inventory then return filters, contents, warnings end
     for slot = 1, #inventory do
         local filter = inventory.supports_filters() and inventory.get_filter(slot) or nil
         if filter then
@@ -170,15 +171,21 @@ local function slots_of(inventory)
             if BLOCKING_FILTERS[name] then
                 table.insert(filters, { slot = slot, blocked = true })
             else
-                table.insert(filters, { slot = slot, item = name })
+                local exact, warning = helpers.exact_item_filter(filter)
+                if exact then
+                    table.insert(filters, { slot = slot, item = exact.name, quality = exact.quality })
+                elseif warning then
+                    warning.slot = slot
+                    table.insert(warnings, warning)
+                end
             end
         end
         local stack = inventory[slot]
         if stack.valid_for_read then
-            table.insert(contents, { slot = slot, item = stack.name, count = stack.count })
+            table.insert(contents, { slot = slot, item = stack.name, quality = stack.quality.name, count = stack.count })
         end
     end
-    return filters, contents
+    return filters, contents, warnings
 end
 
 ---A car, a tank, a cargo wagon or a rocket silo, taken as a chest
@@ -209,7 +216,7 @@ local function extract_vehicle_or_silo_data(entity)
     local index = entity.type == "car" and defines.inventory.car_trunk or defines.inventory.cargo_wagon
     -- Its slot filters are part of the build; its contents are not exported (decided 2026-10-21), as a silo's: they are a
     -- snapshot of a running build, so the build starts empty
-    local filters = slots_of(entity.get_inventory(index))
+    local filters, _, warnings = slots_of(entity.get_inventory(index))
     local contents = {}
     return {
         -- the car's and the tank's prototype names are their chest types
@@ -218,13 +225,14 @@ local function extract_vehicle_or_silo_data(entity)
         position = { x = entity.position.x, y = entity.position.y },
         quality = entity.quality and entity.quality.name or "normal",
         slot_filters = filters,
+        filter_warnings = warnings,
         contents = contents,
     }
 end
 
 ---Extract data from a chest (buffer chest or infinity chest)
 ---@param entity LuaEntity
----@param inferred_item string|nil The item of an empty buffer chest, worked out from the inserters around it (infer_empty_chest_items)
+---@param inferred_item { name: string, quality: string }|nil The item of an empty buffer chest, worked out from the inserters around it (infer_empty_chest_items)
 ---@return ChestData|nil
 local function extract_chest_data(entity, inferred_item)
     if not entity or not entity.valid then
@@ -245,10 +253,11 @@ local function extract_chest_data(entity, inferred_item)
         for _, filter in pairs(entity.infinity_container_filters or {}) do
             table.insert(filters, {
                 item_name = filter.name,
+                quality = filter.quality or "normal",
                 request_count = filter.count or 0
             })
         end
-        table.sort(filters, function(a, b) return a.item_name < b.item_name end)
+        table.sort(filters, function(a, b) return helpers.item_names_order(a.item_name, a.quality, b.item_name, b.quality) end)
         return {
             chest_type = "infinity-chest",
             unit_number = entity.unit_number,
@@ -265,7 +274,7 @@ local function extract_chest_data(entity, inferred_item)
         -- it say (inferred_item); a chest that has neither is left out.
         local first_item = contents and contents[1]
         if not first_item and inferred_item then
-            first_item = { name = inferred_item }
+            first_item = inferred_item
         end
         if not first_item then
             return nil
@@ -278,7 +287,8 @@ local function extract_chest_data(entity, inferred_item)
             position = { x = entity.position.x, y = entity.position.y },
             name = entity.name,
             storage_size = storage_size,
-            item_filter = first_item.name
+            item_filter = first_item.name,
+            item_filter_quality = first_item.quality or "normal"
         }
     end
 end
@@ -287,7 +297,7 @@ end
 ---@param recipe_name string|nil
 ---@param field "products"|"ingredients"
 ---@return table<string, true>|nil nil when the recipe is unknown or names no item
-local function recipe_items(recipe_name, field)
+local function recipe_items(recipe_name, field, quality)
     local recipe = recipe_name and prototypes.recipe[recipe_name]
     if not recipe then
         return nil
@@ -296,7 +306,7 @@ local function recipe_items(recipe_name, field)
     local any = false
     for _, entry in pairs(recipe[field]) do
         if entry.type == "item" then
-            items[entry.name] = true
+            helpers.item_set_add(items, entry.name, quality)
             any = true
         end
     end
@@ -324,7 +334,7 @@ local function infer_empty_chest_items(result, empty_chests, known)
         end
         if target.type == "machine" then
             local machine = result.machines[result.unit_number_to_id[target.unit_number] or 0]
-            return machine and recipe_items(machine.recipe, as_source and "products" or "ingredients") or nil
+            return machine and recipe_items(machine.recipe, as_source and "products" or "ingredients", machine.recipe_quality or "normal") or nil
         elseif target.type == "belt" then
             local belt = result.belts[result.belt_unit_number_to_id[target.unit_number] or 0]
             if not belt then
@@ -333,7 +343,7 @@ local function infer_empty_chest_items(result, empty_chests, known)
             local items, any = {}, false
             for _, lane in ipairs(belt.lanes) do
                 if lane.ingredient then
-                    items[lane.ingredient] = true
+                    helpers.item_set_add(items, lane.ingredient, lane.ingredient_quality)
                     any = true
                 end
             end
@@ -348,8 +358,8 @@ local function infer_empty_chest_items(result, empty_chests, known)
     local function items_of_inserter(inserter, other_end, other_is_source)
         if inserter.filter_mode == "whitelist" and #inserter.filters > 0 then
             local items = {}
-            for _, name in ipairs(inserter.filters) do
-                items[name] = true
+            for _, filter in ipairs(inserter.filters) do
+                helpers.item_set_add(items, filter.name, filter.quality)
             end
             return items
         end
@@ -367,18 +377,7 @@ local function infer_empty_chest_items(result, empty_chests, known)
                     if not items then
                         return
                     end
-                    if not candidates then
-                        candidates = {}
-                        for name in pairs(items) do
-                            candidates[name] = true
-                        end
-                    else
-                        for name in pairs(candidates) do
-                            if not items[name] then
-                                candidates[name] = nil
-                            end
-                        end
-                    end
+                    candidates = helpers.item_set_narrow(candidates, items)
                 end
                 for _, inserter in ipairs(result.inserters) do
                     if inserter.sink and inserter.sink.type == "chest" and inserter.sink.unit_number == unit_number then
@@ -390,17 +389,18 @@ local function infer_empty_chest_items(result, empty_chests, known)
                 end
                 for _, drill in ipairs(result.drills) do
                     if drill.drop_target_unit_number == unit_number and drill.mined_item_name then
-                        narrow({ [drill.mined_item_name] = true })
+                        local items = {}
+                        helpers.item_set_add(items, drill.mined_item_name, "normal")
+                        narrow(items)
                     end
                 end
                 if candidates then
-                    local only, count = nil, 0
-                    for name in pairs(candidates) do
-                        only, count = name, count + 1
-                    end
-                    if count == 1 then
-                        inferred[unit_number] = only
-                        known[unit_number] = { [only] = true }
+                    local name, quality = helpers.item_set_only(candidates)
+                    if name then
+                        inferred[unit_number] = { name = name, quality = quality }
+                        local items = {}
+                        helpers.item_set_add(items, name, quality)
+                        known[unit_number] = items
                         changed = true
                     end
                 end
@@ -408,6 +408,22 @@ local function infer_empty_chest_items(result, empty_chests, known)
         end
     end
     return inferred
+end
+
+---The enabled filters and export diagnostics of an inserter, in slot order.
+local function inserter_filters_of(entity)
+    local filters, warnings = {}, {}
+    if not entity.use_filters then return filters, nil, warnings end
+    for slot = 1, entity.filter_slot_count or 0 do
+        local exact, warning = helpers.exact_item_filter(entity.get_filter(slot))
+        if exact then
+            table.insert(filters, exact)
+        elseif warning then
+            warning.slot = slot
+            table.insert(warnings, warning)
+        end
+    end
+    return filters, entity.inserter_filter_mode, warnings
 end
 
 ---Extract data from an inserter
@@ -432,18 +448,7 @@ local function extract_inserter_data(entity)
     -- Get filters, only while they are switched on: an inserter whose filters are set but switched off moves whatever
     -- it is given, as one without filters does. Its mode says whether they name the items to move (a whitelist) or the
     -- items to leave (a blacklist).
-    local filters = {}
-    local filter_mode = nil
-    local filter_slot_count = entity.filter_slot_count or 0
-    if filter_slot_count > 0 and entity.use_filters then
-        for i = 1, filter_slot_count do
-            local filter = entity.get_filter(i)
-            if filter and filter.name then
-                table.insert(filters, filter.name)
-            end
-        end
-        filter_mode = entity.inserter_filter_mode
-    end
+    local filters, filter_mode, filter_warnings = inserter_filters_of(entity)
 
     -- Get source (pickup target)
     local source = nil
@@ -490,6 +495,7 @@ local function extract_inserter_data(entity)
         stack_size = stack_size,
         filters = filters,
         filter_mode = filter_mode,
+        filter_warnings = filter_warnings,
         source = source,
         sink = sink
     }
@@ -659,29 +665,27 @@ local function drop_line_item(inserter, result)
         return nil
     end
     local machine = result.machines[result.unit_number_to_id[source.unit_number] or 0]
-    local products = machine and recipe_items(machine.recipe, "products")
+    local products = machine and recipe_items(machine.recipe, "products", machine.recipe_quality or "normal")
     if not products then
         return nil
     end
-    -- the filters as the export reads them (extract_inserter_data): only while they are switched on
-    local filters, mode = {}, nil
-    if (inserter.filter_slot_count or 0) > 0 and inserter.use_filters then
-        for index = 1, inserter.filter_slot_count do
-            local filter = inserter.get_filter(index)
-            if filter and filter.name then filters[filter.name] = true end
-        end
-        if next(filters) then mode = inserter.inserter_filter_mode end
+    local exact, mode = inserter_filters_of(inserter)
+    local filters, eligible = {}, {}
+    for _, filter in ipairs(exact) do
+        helpers.item_set_add(filters, filter.name, filter.quality)
     end
-    local only, count = nil, 0
-    for name in pairs(products) do
-        if mode ~= "whitelist" or filters[name] then
-            only, count = name, count + 1
+    for name, qualities in pairs(products) do
+        for quality in pairs(qualities) do
+            if mode ~= "whitelist" or #exact == 0 or helpers.item_set_has(filters, name, quality) then
+                helpers.item_set_add(eligible, name, quality)
+            end
         end
     end
-    if count ~= 1 or (mode == "blacklist" and filters[only]) then
+    local only, quality = helpers.item_set_only(eligible)
+    if not only or (mode == "blacklist" and helpers.item_set_has(filters, only, quality)) then
         return nil
     end
-    return only
+    return only, quality
 end
 
 ---Points read along a splitter's transport line to find the line nearest a drop position
@@ -959,13 +963,14 @@ function extraction.extract_all_entities(entities, force)
         local sink = inserter.valid and inserter.type == "inserter" and extraction.inserter_end(inserter, "drop")
         if sink and sink.valid and sink.unit_number and pieces[sink.unit_number] then
             local root = find(sink.unit_number)
-            local item = DROP_PIECE_TYPES[sink.type] and drop_line_item(inserter, result)
+            local item, quality
+            if DROP_PIECE_TYPES[sink.type] then item, quality = drop_line_item(inserter, result) end
             local line = item and extraction.drop_line(inserter, sink)
             if not line then
                 belt_unknown_drops[root] = true
             else
                 inferred_belt_items[root] = inferred_belt_items[root] or {}
-                inferred_belt_items[root][item] = true
+                helpers.item_set_add(inferred_belt_items[root], item, quality)
                 inferred_belt_lines[root] = inferred_belt_lines[root] or {}
                 for key in pairs(lines_reached(sink, line, pieces)) do
                     inferred_belt_lines[root][key] = true
@@ -980,7 +985,7 @@ function extraction.extract_all_entities(entities, force)
         -- lanes 1 and 2 as the first piece that carries something on them says, the pieces the selected inserters pick
         -- up from before the others (what lies on a lane upstream of the pickup, or after a merge, is not what the
         -- inserter takes); every line counts for the items
-        local lane_ingredient = { nil, nil }
+        local lane_ingredient, lane_quality = {}, {}
         local lane_stack_size = { default_belt_stack_size, default_belt_stack_size }
         local ingredient_set = {}
         local reading_order = {}
@@ -993,13 +998,13 @@ function extraction.extract_all_entities(entities, force)
         for _, piece in ipairs(reading_order) do
             local max_lines = piece.get_max_transport_line_index()
             for line_index = 1, max_lines do
-                local ingredient, stack_size = helpers.get_lane_info(piece.get_transport_line(line_index), default_belt_stack_size)
+                local ingredient, stack_size, quality = helpers.get_lane_info(piece.get_transport_line(line_index), default_belt_stack_size)
                 if ingredient then
-                    ingredient_set[ingredient] = true
+                    helpers.item_set_add(ingredient_set, ingredient, quality)
                     local lane = (line_index % 2 == 1) and 1 or 2
                     if piece.type == "transport-belt" or piece.type == "underground-belt" then
                         if not lane_ingredient[lane] then
-                            lane_ingredient[lane] = ingredient
+                            lane_ingredient[lane], lane_quality[lane] = ingredient, quality
                         end
                         lane_stack_size[lane] = math.max(lane_stack_size[lane], stack_size)
                     end
@@ -1010,23 +1015,24 @@ function extraction.extract_all_entities(entities, force)
         local inference = inferred_belt_items[root]
         if inference and next(ingredient_set) == nil and not lane_ingredient[1] and not lane_ingredient[2]
             and not belt_has_pickups[root] and not belt_unknown_drops[root] then
-            local item, count = nil, 0
-            for name in pairs(inference) do item, count = name, count + 1 end
-            if count == 1 then
+            local item, quality = helpers.item_set_only(inference)
+            if item then
                 -- as the lanes read below: a lane of a transport belt or an underground belt the drops reach carries
                 -- the item; lines of splitters only name it
-                ingredient_set[item] = true
+                helpers.item_set_add(ingredient_set, item, quality)
                 for lane = 1, 2 do
-                    if inferred_belt_lines[root][lane] then lane_ingredient[lane] = item end
+                    if inferred_belt_lines[root][lane] then lane_ingredient[lane], lane_quality[lane] = item, quality end
                 end
             end
         end
 
         local ingredients = {}
-        for ingredient, _ in pairs(ingredient_set) do
-            table.insert(ingredients, ingredient)
+        for name, qualities in pairs(ingredient_set) do
+            for quality in pairs(qualities) do
+                table.insert(ingredients, { name = name, quality = quality })
+            end
         end
-        table.sort(ingredients)
+        table.sort(ingredients, function(a, b) return helpers.item_names_order(a.name, a.quality, b.name, b.quality) end)
         -- a belt with nothing on it, and no item from the inserters that drop onto it, is not described: an inserter that
         -- takes from it or drops onto it is left out of the export (see resolve_target_id in export.lua)
         if #ingredients > 0 then
@@ -1034,14 +1040,19 @@ function extraction.extract_all_entities(entities, force)
             if not lane_ingredient[1] and not lane_ingredient[2] then
                 -- items only on the lines of a splitter or loader: one lane per item (export.config_lanes makes it two)
                 for _, ingredient in ipairs(ingredients) do
-                    table.insert(lanes, { ingredient = ingredient, stack_size = default_belt_stack_size })
+                    table.insert(lanes, { ingredient = ingredient.name, ingredient_quality = ingredient.quality, stack_size = default_belt_stack_size })
                 end
             else
                 -- a transport line with no item is an empty lane
-                table.insert(lanes, { ingredient = lane_ingredient[1], stack_size = lane_stack_size[1] })
-                table.insert(lanes, { ingredient = lane_ingredient[2], stack_size = lane_stack_size[2] })
+                table.insert(lanes, { ingredient = lane_ingredient[1], ingredient_quality = lane_quality[1], stack_size = lane_stack_size[1] })
+                table.insert(lanes, { ingredient = lane_ingredient[2], ingredient_quality = lane_quality[2], stack_size = lane_stack_size[2] })
             end
-            local signature = table.concat(ingredients, "|") .. "#" .. (lane_ingredient[1] or "") .. "|" .. (lane_ingredient[2] or "")
+            -- Stack sizes are merged as before, so only the item and quality of each lane belong in its signature.
+            local pairs = {}
+            for _, item in ipairs(ingredients) do
+                table.insert(pairs, { item.name, item.quality })
+            end
+            local signature = helpers.item_lane_signature(pairs, lane_ingredient, lane_quality)
             local existing = ingredient_signature_to_belt[signature]
             local id, data
             if existing then
@@ -1140,11 +1151,12 @@ function extraction.extract_all_entities(entities, force)
         if is_chest_entity(entity) and entity.unit_number then
             local data = extract_chest_data(entity)
             if data and data.chest_type == "buffer-chest" then
-                known[entity.unit_number] = { [data.item_filter] = true }
+                known[entity.unit_number] = {}
+                helpers.item_set_add(known[entity.unit_number], data.item_filter, data.item_filter_quality)
             elseif data and data.chest_type == "infinity-chest" and #data.item_filters > 0 then
                 known[entity.unit_number] = {}
                 for _, filter in ipairs(data.item_filters) do
-                    known[entity.unit_number][filter.item_name] = true
+                    helpers.item_set_add(known[entity.unit_number], filter.item_name, filter.quality)
                 end
             elseif not data and (entity.type == "container" or entity.type == "logistic-container") then
                 table.insert(empty_chests, entity)

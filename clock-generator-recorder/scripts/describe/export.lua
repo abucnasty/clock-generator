@@ -6,6 +6,18 @@ local suggested_target = require("__clock-generator-recorder__.scripts.describe.
 
 local export = {}
 
+local function item(name, quality)
+    return name and { name = name, quality = quality } or nil
+end
+
+local function item_rows(rows)
+    local exported = {}
+    for _, row in ipairs(rows or {}) do
+        table.insert(exported, { slot = row.slot, item = item(row.item, row.quality), count = row.count, blocked = row.blocked })
+    end
+    return #exported > 0 and exported or nil
+end
+
 -- Helper Functions
 
 ---Resolve a target reference to its ID using the unit_number mappings
@@ -99,7 +111,7 @@ function export.config_lanes(belt, belt_id, exported)
             return { lane, { ingredient = nil, stack_size = lane.stack_size } }
         end
     end
-    return { lane, { ingredient = lane.ingredient, stack_size = lane.stack_size } }
+    return { lane, { ingredient = lane.ingredient, ingredient_quality = lane.ingredient_quality, stack_size = lane.stack_size } }
 end
 
 ---Inserters that end up in the exported config, paired with their config id (index + 1 in export order)
@@ -215,7 +227,7 @@ function export.suggested_target(result)
     end
     local machines = {}
     for i, machine in ipairs(result.machines) do
-        table.insert(machines, { id = i, recipe = machine.recipe, places_results = export.result_target(machine, result) ~= nil })
+        table.insert(machines, { id = i, recipe = machine.recipe, recipe_quality = machine.recipe_quality, places_results = export.result_target(machine, result) ~= nil })
     end
     local inserters = {}
     local exported_inserters = export.exported_inserters(result)
@@ -226,7 +238,7 @@ function export.suggested_target(result)
     for i, belt in ipairs(result.belts) do
         belts[i] = { belt_type = belt.belt_type, lanes = export.config_lanes(belt, i, exported_inserters) }
     end
-    return suggested_target.held_to_belt(found, suggested_target.output_belt(found.recipe, machines, inserters, belts))
+    return suggested_target.held_to_belt(found, suggested_target.output_belt(found.item.name, found.item.quality, machines, inserters, belts))
 end
 
 ---Convert extraction result to a clock-generator compatible config table
@@ -292,7 +304,7 @@ function export.to_table(result, options)
                 lane_end = line and belt.line_ends[line] or { kind = "unknown" }
             end
             table.insert(lanes, {
-                ingredient = lane.ingredient or "",
+                ingredient = item(lane.ingredient, lane.ingredient_quality),
                 stack_size = lane.stack_size,
                 lane_end = lane_end and { kind = lane_end.kind } or nil
             })
@@ -317,7 +329,7 @@ function export.to_table(result, options)
             table.insert(output.drills.configs, {
                 id = #output.drills.configs + 1,
                 type = drill.drill_type,
-                mined_item_name = drill.mined_item_name,
+                mined_item_name = item(drill.mined_item_name, "normal"),
                 speed_bonus = drill.speed_bonus,
                 productivity = drill.productivity,
                 target = target,
@@ -328,7 +340,13 @@ function export.to_table(result, options)
     end
     
     -- Capture diagnostics stay outside the simulator config and refer to exported inserter IDs.
-    local pickup_warnings = {}
+    local pickup_warnings, filter_warnings = {}, {}
+    local function warn_filters(kind, id, warnings)
+        for _, warning in ipairs(warnings or {}) do
+            table.insert(filter_warnings, { entity_type = kind, entity_id = id, slot = warning.slot,
+                item = warning.item, quality = warning.quality, comparator = warning.comparator, reason = warning.reason })
+        end
+    end
     -- Format inserters for clock-generator
     for _, exported in ipairs(export.exported_inserters(result, options)) do
         local inserter = exported.inserter
@@ -357,6 +375,7 @@ function export.to_table(result, options)
         end
 
         table.insert(output.inserters, inserter_export)
+        warn_filters("inserter", exported.id, inserter.filter_warnings)
         if exported.source.type == "belt" and (not exported.source.pickup_length or inserter.source.supply_problem) then
             table.insert(pickup_warnings, { inserter_id = exported.id,
                 reason = inserter.source.supply_problem or inserter.source.pickup_problem or "unsupported" })
@@ -366,12 +385,13 @@ function export.to_table(result, options)
     
     -- Format chests for clock-generator
     for i, chest in ipairs(result.chests) do
+        warn_filters("chest", i, chest.filter_warnings)
         if chest.chest_type == "infinity-chest" then
             -- Infinity chest format
             local filters = {}
             for _, filter in ipairs(chest.item_filters) do
                 table.insert(filters, {
-                    item_name = filter.item_name,
+                    item_name = item(filter.item_name, filter.quality),
                     request_count = filter.request_count
                 })
             end
@@ -390,7 +410,7 @@ function export.to_table(result, options)
                 recipe_quality = chest.recipe_quality,
                 crafting_speed = chest.crafting_speed,
                 productivity = chest.productivity,
-                contents = #chest.contents > 0 and chest.contents or nil,
+                contents = item_rows(chest.contents),
                 position = chest.position,
             })
         elseif chest.chest_type == "car" or chest.chest_type == "tank" or chest.chest_type == "cargo-wagon" then
@@ -399,8 +419,8 @@ function export.to_table(result, options)
                 type = chest.chest_type,
                 id = i,
                 quality = chest.chest_type == "cargo-wagon" and chest.quality or nil,
-                slot_filters = #chest.slot_filters > 0 and chest.slot_filters or nil,
-                contents = #chest.contents > 0 and chest.contents or nil,
+                slot_filters = item_rows(chest.slot_filters),
+                contents = item_rows(chest.contents),
                 position = chest.position,
             })
         else
@@ -409,13 +429,14 @@ function export.to_table(result, options)
                 type = "buffer-chest",
                 id = i,
                 storage_size = chest.storage_size,
-                item_filter = chest.item_filter,
+                item_filter = item(chest.item_filter, chest.item_filter_quality),
                 prototype = chest.name,
                 position = chest.position
             })
         end
     end
 
+    if #filter_warnings > 0 then output.filter_warnings = filter_warnings end
     return output
 end
 
