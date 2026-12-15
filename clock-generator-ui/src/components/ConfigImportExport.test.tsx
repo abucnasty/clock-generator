@@ -1226,7 +1226,7 @@ describe('a pasted blueprint', () => {
                 return { ...checked, splits: [{ ...checked, split: 2 }] };
             });
             props.itemNames = [...(props.itemNames ?? []), 'electronic-circuit'];
-            const { user, dialog, setpoint } = await openRepeat({ item: 'electronic-circuit', items_per_second: 1, copies: 1 }, repeatedPair(true));
+            const { user, dialog, setpoint } = await openRepeat({ item: fixtureItem('electronic-circuit'), items_per_second: 1, copies: 1 }, repeatedPair(true));
             await pickItem(user, setpoint.getByRole('button', { name: 'Setpoint item' }), 'electronic', /^electronic.circuit$/i);
             const split = () => within(dialog).queryByRole<HTMLInputElement>('radio', { name: /^1 group × / });
             const whole = () => within(dialog).getByRole<HTMLInputElement>('radio', { name: /^Whole build/ });

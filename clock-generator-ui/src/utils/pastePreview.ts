@@ -132,7 +132,7 @@ function outputLinesAfterPaste(current: ConfigFormData, incoming: PastedEntities
     // the section states no item: a saved graph carries the item of the belt lanes its ends name
     const items = itemsOfSection(saved, belts);
     const lines = items.length <= 1 ? outputLinesAtSetpoint(saved, items[0] ?? null, setpoint)
-        : refusedOutputLines(saved, `The output lines carry ${items.map(item => itemLabel(item)).join(' and ')}. The output lines must carry the setpoint item (rule graph-refused).`);
+        : refusedOutputLines(saved, `The output lines carry ${items.map(item => itemLabel(item)).join(' and ')}. The output lines must carry the setpoint item.`, 'item-mismatch');
     return { ...kept, ...section(lines) };
 }
 

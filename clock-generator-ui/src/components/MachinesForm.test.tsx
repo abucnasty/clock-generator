@@ -181,7 +181,7 @@ describe("Machine fields", () => {
 it('applies a search-only recipe, such as a recycling recipe, picked from its tile in a row with no machine', async () => {
     vi.mocked(askEngine).mockImplementation(() => new Promise(() => {}));
     const onPatch = vi.fn();
-    const form = configToFormData(ConfigSchema.parse({ setpoint: { item: 'iron-plate', items_per_second: 1, copies: 1 },
+    const form = configToFormData(ConfigSchema.parse({ setpoint: { item: { name: 'iron-plate', quality: 'normal' }, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: 'iron-plate', productivity: 0, crafting_speed: 1 }], inserters: [], belts: [], chests: [] }));
     const game = JSON.parse(data) as { names: Parameters<typeof show>[1] extends infer O ? O extends { names?: infer N } ? N : never : never };
     const { user } = show(<SearchOnlyRecipesContext.Provider value={['processing-unit-recycling']}>{rowsOf(form, onPatch)}</SearchOnlyRecipesContext.Provider>,

@@ -7,7 +7,7 @@ const row: TimingRow = {
     kind: 'inserter',
     number: 1,
     label: 'Inserter 1',
-    items: ['iron-gear-wheel'],
+    items: [{ name: 'iron-gear-wheel', quality: 'normal' }],
     bars: [],
     repeats: false,
     windowsKey: '[]',

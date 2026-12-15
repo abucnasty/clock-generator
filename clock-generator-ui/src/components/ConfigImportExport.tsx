@@ -353,9 +353,9 @@ export function ConfigImportExport({
                 const settings = currentForm.overrides === undefined ? {} : { overrides: currentForm.overrides };
                 structureSource = { ...rows, ...settings,
                     ...(pendingImport.output_lines != null && { output_lines: pendingImport.output_lines }) };
-                if (writesTarget && pendingImport.fill) {
+                if (writesTarget && pendingImport.fill && prospectiveTarget.item !== null) {
                     // A split has its own output lines. The whole paste's graph spans the original rows.
-                    simplificationConfig = { ...rows, ...settings, setpoint: prospectiveTarget };
+                    simplificationConfig = { ...rows, ...settings, setpoint: { ...prospectiveTarget, item: prospectiveTarget.item } };
                 }
             }
         } else if (pendingImport.fill && prospectiveTarget.item !== null) {
