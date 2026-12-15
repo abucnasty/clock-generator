@@ -18,6 +18,9 @@ import {
     NO_CONFLICT,
     openLibrary,
     readIndex,
+    REFUSED_BUILD_LABELS,
+    refusedOpenNotice,
+    refusedStartNotice,
     removeBuild,
     renameBuild,
     setBuildItem,
@@ -30,6 +33,16 @@ import {
     type LibraryIndex,
     type StorageLike,
 } from './buildLibrary';
+
+describe('older saved build messages', () => {
+    it.each([
+        ['listed build label', REFUSED_BUILD_LABELS.old],
+        ['startup notice', refusedStartNotice('old')],
+        ['open notice', refusedOpenNotice('old')],
+    ])('names the 0.34.0 cutoff in the %s', (_, message) => {
+        expect(message).toContain('before 0.34.0');
+    });
+});
 
 /** A Map-backed storage that records its writes; `setItem` throws when `full` */
 function fakeStorage(entries: Record<string, string> = {}, { full = false } = {}) {
