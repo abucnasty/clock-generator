@@ -447,6 +447,18 @@ it('offers receiver removal in Other options and invokes the existing chest upda
     expect(other.hasAttribute('aria-controls')).toBe(false);
 });
 
+it('keeps a belt repair labeled by belt number when its contents have quality', () => {
+    const item = fixtureItem('iron-plate', 'uncommon');
+    const issue: InserterCoverageIssue = { kind: 'missing_input_inserter', machine_id: 7, recipe: 'iron-gear-wheel',
+        item_name: item, fix_options: [{ type: 'existing_connection', endpoint_type: 'belt', endpoint_id: 2, item_name: item }] };
+    show(<MissingInserterAlert issues={[issue]} onApplyFix={() => {}}
+        belts={[belt(2, { lanes: [{ ingredient: item, stack_size: 1 }, { ingredient: null, stack_size: 1 }] })]} />,
+        { names: names({ 'iron-plate': 'Iron plate' }) });
+    const action = screen.getByRole('button', { name: /Connect Belt 2.*Uncommon iron plate/i });
+    expect(within(action).getByText('Belt 2')).toBeDefined();
+    expect(action.querySelector('img[src$="/badge-uncommon.png"]')).not.toBeNull();
+});
+
 it('offers to put a missing ingredient on the empty lane of a belt that feeds the machine', async () => {
     const fix = { type: 'fill_empty_lane', belt_id: 2, item_name: fixtureItem('copper-cable') };
     const issue = { kind: 'missing_input_inserter', machine_id: 7, recipe: 'electronic-circuit', item_name: fixtureItem('copper-cable'),

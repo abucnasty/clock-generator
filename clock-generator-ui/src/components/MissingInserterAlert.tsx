@@ -102,12 +102,15 @@ const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, 
     };
     const actionContent = (repair: Repair) => {
         const endpoint = endpointOf(repair);
-        return endpoint ? <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+        if (!endpoint) return repairLabel(repair);
+        const label = endpoint.type === 'belt' ? endpoint.label
+            : entitySelectorDetail(endpoint, item => itemLabel(isItemRef(item) ? item.name : item)) ?? endpoint.label;
+        return <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
             <Typography component="span" variant="body2" sx={{ flexShrink: 0 }}>Connect {input ? 'from' : 'to'}</Typography>
             <RouteBadge option={endpoint} />
             <ContentIcons option={endpoint} size={18} />
-            <Typography component="span" variant="body2" sx={{ textAlign: 'left', overflowWrap: 'anywhere' }}>{entitySelectorDetail(endpoint, item => itemLabel(isItemRef(item) ? item.name : item)) ?? endpoint.label}</Typography>
-        </Box> : repairLabel(repair);
+            <Typography component="span" variant="body2" sx={{ textAlign: 'left', overflowWrap: 'anywhere' }}>{label}</Typography>
+        </Box>;
     };
     const apply = (repair: Repair) => {
         if (fixUnavailable?.(repair.fix, repair.issue)) return;
