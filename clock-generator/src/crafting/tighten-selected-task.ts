@@ -18,6 +18,8 @@ export interface TightenSelectedInput extends Pick<ClockAlternative, "id" | "mak
     as_built_holds: boolean;
     beside_sources?: StrategyRef;
     wired_inserters: number[];
+    /** Combinators in the blueprint offered first, including its shared modulo combinators. */
+    exported_combinators?: number;
 }
 
 /** Protocols with their own clock controls keep the windows their maker checked. */

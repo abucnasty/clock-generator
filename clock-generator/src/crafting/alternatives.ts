@@ -2420,17 +2420,21 @@ export function tightenSelectedInputOf(alternative: ClockAlternative, output_swi
         disturbance_trial: assessment.disturbance_trial, shared_lane_losses: assessment.shared_lane_losses,
         beside_sources: alternative.beside_sources,
         ...(output_swing_wait === undefined ? {} : { output_swing_wait }),
+        exported_combinators: (result.modulo_blueprint ?? result.blueprint)?.entities.length,
         wired_inserters: result.schedule.inserter_combinators.flatMap(decider => decider.inserter_ids) };
 }
 
 /**
  * A tightened clock is taken only when it is no worse than the clock it was tightened from on any count, and keeps that clock's
  * window deciders: inserters that shared one still share one, with no more deciders and no more signals a minute from them.
+ * The first exported blueprint also keeps its total combinator count, including modulo arithmetic.
  * `counted_before` are the counters of the clock it was tightened from, on the same kind of run as the clock's own.
  */
 export function acceptsTightenedClock(selected: TightenSelectedInput, clock: ClockAlternative, needs_sampled_starts: boolean,
     counted_before: InserterCounters | undefined): boolean {
     const { assessment } = clock;
+    const { blueprint, modulo_blueprint } = clock.result;
+    const combinators = (modulo_blueprint ?? blueprint)?.entities.length;
     const loss = assessment.disturbance_trial;
     const baseline = selected.disturbance_trial;
     const copies = loss?.on_copies;
@@ -2447,6 +2451,8 @@ export function acceptsTightenedClock(selected: TightenSelectedInput, clock: Clo
         && (copies?.not_tried === undefined || copies.not_tried === baseline_copies?.not_tried)
         && recoversAsBefore(baseline_copies?.recovered_after_window_cycles, copies?.recovered_after_window_cycles)
         && (assessment.shared_lane_losses?.length ?? 0) <= (selected.shared_lane_losses?.length ?? 0)
+        && (selected.exported_combinators === undefined ? modulo_blueprint === undefined
+            : combinators !== undefined && combinators <= selected.exported_combinators)
         && keepsDecidersOf(selected, clock, counted_before);
 }
 

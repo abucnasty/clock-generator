@@ -182,35 +182,60 @@ function slackSignature(member: Member, group: Group): string {
     }));
 }
 
-/**
- * For each window of a group, the windows at the same place in every service interval: the period split into the most equal
- * intervals that the windows repeat over, with the same length. Each window is alone where the windows do not repeat.
- */
-export function repeatClassesOf(windows: readonly ClockWindow[], period: number): number[][] {
+/** Shortest shift that maps each window to one of the same length, including across the cycle boundary. */
+function repeatPeriodOf(windows: readonly ClockWindow[], period: number): number {
+    const repeatsAt = repeatsAtOf(windows, period);
     const count = windows.length;
     for (let intervals = count; intervals >= 2; intervals--) {
         if (count % intervals !== 0 || period % intervals !== 0) continue;
         const shift = period / intervals;
-        const next = windows.map(window =>
-            windows.findIndex(it => it.start === mod(window.start + shift, period) && it.ticks === window.ticks));
-        if (next.some(index => index < 0)) continue;
-        return windows.map((_, index) => {
-            const members = [index];
-            for (let other = next[index]; other !== index; other = next[other]) members.push(other);
-            return members.sort((a, b) => a - b);
-        });
+        if (repeatsAt(shift)) return shift;
     }
-    return windows.map((_, index) => [index]);
+    return period;
 }
 
-/**
- * `per_window`: also propose edits of one window at a time. `uniform`: such an edit is made alike on the windows at the same
- * place in every service interval, so windows that repeat each interval still do after it.
- */
-function proposalsOf(group: Group, period: number, ghost_windows: SerializableClockWindows, per_window: boolean,
-    uniform = false): TighteningGroupProposal {
+function repeatsAtOf(windows: readonly ClockWindow[], period: number): (shift: number) => boolean {
+    const by_start = new Map(windows.map(window => [window.start, window.ticks]));
+    return shift => windows.every(window => by_start.get(mod(window.start + shift, period)) === window.ticks);
+}
+
+/** The indices in the same position of each repeat, or each index on its own for a whole-cycle repeat. */
+export function repeatClassesOf(windows: readonly ClockWindow[], period: number, repeat = repeatPeriodOf(windows, period)): number[][] {
+    const by_phase = new Map<number, number[]>();
+    windows.forEach(({ start }, index) => {
+        const phase = start % repeat;
+        const members = by_phase.get(phase) ?? [];
+        members.push(index);
+        by_phase.set(phase, members);
+    });
+    return windows.map(({ start }) => by_phase.get(start % repeat)!);
+}
+
+/** The service periods still recorded for an inserter after a metering or staggering step took its proposal. */
+function recordedServicePeriods(selected: TightenSelectedInput, id: string): number[] {
+    const input = selected.metered_input_windows?.[id];
+    const output = selected.metered_output_windows?.[id];
+    const staggered = selected.staggered_input_windows?.[id];
+    return [input?.kind === "bounded" ? input.service_ticks : selected.period,
+        output?.kind === "bounded" ? output.service_ticks : selected.period,
+        staggered?.kind === "staggered" ? staggered.service_ticks : selected.period].filter(ticks => ticks !== selected.period);
+}
+
+function proposalsOf(group: Group, period: number, ghost_windows: SerializableClockWindows,
+    per_window?: { uniform: boolean; must_repeat: boolean; metered: boolean; service_periods: readonly number[] }): TighteningGroupProposal {
     const ids = group.members.map(it => it.id);
     const windows = clockWindowsOf(group.windows, period);
+    const can_edit_windows = per_window !== undefined && windows.length > 1 && windows.length <= 24;
+    const service_periods = per_window?.service_periods ?? [];
+    const repeat = service_periods.length > 0 || per_window?.metered || (can_edit_windows && per_window.uniform)
+        ? repeatPeriodOf(windows, period) : period;
+    if (service_periods.some(service => service <= 0 || period % service !== 0 || service % repeat !== 0)) {
+        return { ids, cands: [] };
+    }
+    const keep_periods = per_window?.metered && repeat < period ? [...service_periods, repeat] : service_periods;
+    const separate = can_edit_windows && (!per_window.must_repeat || repeat < period)
+        ? windows.map(() => new Map<string, WindowRange[]>()) : [];
+    const classes = separate.length > 0 ? repeatClassesOf(windows, period, repeat) : [];
     const occurrences = windows.map(window => group.members.flatMap(member => member.occurrences.get(endsAt(window, period)) ?? []));
     const opening = occurrences.map(list => list.map(openingCut));
     const closing = occurrences.map(list => list.map(it => closingCut(it, group.room)));
@@ -245,9 +270,6 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
     const carry_backoffs = [64, 48, 32, 16].map(step => max_close.map((cut, index) => has_carry[index] && cut > step ? step : 0));
     const seen = new Set([JSON.stringify(rangesOf(windows, period))]);
     const cands: WindowRange[][] = [];
-    const separate = per_window && windows.length > 1 && windows.length <= 24
-        ? windows.map(() => new Map<string, WindowRange[]>()) : [];
-    const classes = uniform ? repeatClassesOf(windows, period) : windows.map((_, index) => [index]);
     // the opening delays of each window, screened after its usual per-window cuts so they never push one of those out
     const delays = separate.map(() => new Map<string, WindowRange[]>());
     const sleep_first = new Set<WindowRange[]>();
@@ -256,7 +278,7 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
         const ranges = rangesOf(edited, period);
         if (ranges.length === 0 || clockWindowsOf(ranges, period).length !== windows.length) return;
         const key = JSON.stringify(ranges);
-        if (!seen.has(key)) {
+        if (!seen.has(key) && (keep_periods.length === 0 || keep_periods.every(repeatsAtOf(edited, period)))) {
             seen.add(key);
             cands.push(ranges);
             if (gentle) sleep_first.add(ranges);
@@ -444,12 +466,17 @@ export function proposeTightenedWindows({ config, selected, stock, check }: Prop
         first - (check.clock_tick_at_first_judged ?? first));
     const ghost_windows = windowRangesOf(shaped?.windows ?? original);
     const can_ungroup = (check.long_run_cycle_window_cycles ?? 1) <= 1;
+    const metered_takers = new Set(selected.metered_takers);
+    const service_by_id = new Map([...groups.values()].flatMap(group =>
+        group.members.map(({ id }) => [id, recordedServicePeriods(selected, id)] as const)));
+    const keepsGroup = (group: Group) => lifted_windows.has(JSON.stringify(group.windows))
+        || group.members.some(({ id }) => metered_takers.has(id) || service_by_id.get(id)!.length > 0);
     const split = [...groups.values()].flatMap(group => {
         const shared = lifted_windows.has(JSON.stringify(group.windows));
         if (shared && [...lifted].some(id => JSON.stringify(clock_windows[id]) === JSON.stringify(group.windows)
             && !group.members.some(member => member.id === id))) return [];
         if (!group.members.some(member => member.wakes > 0)) return [];
-        if (!can_ungroup || shared || group.members.length === 1) return [group];
+        if (!can_ungroup || group.members.length === 1 || keepsGroup(group)) return [group];
         const by_slack = new Map<string, Member[]>();
         for (const member of group.members) {
             const key = slackSignature(member, group);
@@ -461,12 +488,15 @@ export function proposeTightenedWindows({ config, selected, stock, check }: Prop
     });
     const wakesOf = ({ members }: Group) => members.reduce((total, member) => total + member.wakes, 0);
     return split.sort((a, b) => wakesOf(b) - wakesOf(a)).flatMap(group => {
-        // per-window edits for every group; on a multi-cycle orbit alike in every service interval the windows repeat over
-        // (metered turns, staggered inputs, copied regions); only a group of a one-cycle orbit splits per inserter
-        const proposal = proposalsOf(group, period, ghost_windows, true, !can_ungroup);
-        if (can_ungroup && proposal.ids.length > 1 && !lifted_windows.has(JSON.stringify(group.windows))) {
+        const must_repeat = keepsGroup(group);
+        const proposal = proposalsOf(group, period, ghost_windows, {
+            uniform: must_repeat || !can_ungroup, must_repeat,
+            metered: group.members.some(({ id }) => metered_takers.has(id)),
+            service_periods: [...new Set(group.members.flatMap(({ id }) => service_by_id.get(id)!))],
+        });
+        if (can_ungroup && proposal.ids.length > 1 && !must_repeat) {
             const individuals = group.members.map(member =>
-                proposalsOf({ ...group, members: [member] }, period, ghost_windows, false));
+                proposalsOf({ ...group, members: [member] }, period, ghost_windows));
             proposal.fallback = [...(proposal.fallback ?? []), ...individuals];
         }
         return proposal.cands.length > 0 || proposal.fallback?.length || proposal.late_open_cands?.length ? [proposal] : [];
@@ -540,12 +570,17 @@ export function screenTightening(baseline: SerializableClockWindows, groups: rea
         return { cost, checkpoints, first_single, joint };
     };
     const usual = branch(groups, true);
-    const found = [...usual.checkpoints, ...(usual.joint === undefined ? [] : [usual.joint])];
     const late = groups.filter(group => group.late_open_cands !== undefined && group.late_open_cands.length > 0);
-    if (usual.cost > 0 && late.length >= 2) {
-        found.push(...branch([...late.map(group => ({ ids: group.ids, cands: group.late_open_cands! })),
-            ...groups.map(group => ({ ids: group.ids, cands: group.cands }))], false).checkpoints);
+    if (usual.cost === 0 || late.length < 2) {
+        const ranked = usual.checkpoints.slice(-2).reverse();
+        if (usual.joint !== undefined) ranked.push(usual.joint);
+        ranked.sort((a, b) => a.cost - b.cost);
+        return [...new Set([ranked[0]?.windows, ranked[1]?.windows, usual.first_single ?? usual.joint?.windows])]
+            .filter(checkpoint => checkpoint !== undefined);
     }
+    const found = [...usual.checkpoints, ...(usual.joint === undefined ? [] : [usual.joint]),
+        ...branch([...late.map(group => ({ ids: group.ids, cands: group.late_open_cands! })),
+            ...groups.map(group => ({ ids: group.ids, cands: group.cands }))], false).checkpoints];
     const cheapest = new Map<string, (typeof found)[number]>();
     for (const checkpoint of found) {
         const key = JSON.stringify(checkpoint.windows);

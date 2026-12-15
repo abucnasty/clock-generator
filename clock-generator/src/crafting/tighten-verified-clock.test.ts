@@ -6,6 +6,8 @@ import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { fuelRoomTicks, laneHandRoomTicks, type SerializableClockWindows } from "./clock";
 import { TestConfigPaths } from "../../tests/configs/paths";
 import { quiet } from "./generate-blueprint-test-helpers";
+import { splitRepeatingRanges } from "./blueprint";
+import { OpenRange } from "../data-types";
 import { FactorioInserterState as State } from "../state/factorio-state-names";
 import * as trials from "./trial";
 import * as wakeLedger from "./wake-ledger";
@@ -179,6 +181,21 @@ it("keeps an independent group that ties a combined edit for confirmation", () =
     expect(checkpoints).toEqual([{ "inserter:2": ranges }, { "inserter:1": ranges, "inserter:2": ranges }]);
 });
 
+it.each([false, true])("keeps the base shortlist when the late sweep cannot run (late proposals: %s)", late => {
+    const a = "inserter:1";
+    const b = "inserter:2";
+    const first = [{ start: 2, end: 9 }];
+    const second = [{ start: 3, end: 9 }];
+    const other = [{ start: 18, end: 25 }];
+    const baseline = { [a]: [{ start: 1, end: 9 }], [b]: [{ start: 17, end: 25 }] };
+    const groups = [{ ids: [a], cands: [first, second], ...(late && { late_open_cands: [second] }) }, { ids: [b], cands: [other] }];
+    const checkpoints = screenTightening(baseline, groups, 10, windows => {
+        if (windows[b] === other) return 9;
+        return windows[a] === second ? 6 : 8;
+    });
+    expect(checkpoints).toEqual([{ ...baseline, [a]: second }, { ...baseline, [a]: first }]);
+});
+
 it("tightens only the edges that moved when proving the zero-wake margin", () => {
     const baseline = { "inserter:1": [{ start: 2, end: 9 }, { start: 12, end: 19 }, { start: 22, end: 30 }] };
     const edited = { "inserter:1": [{ start: 4, end: 9 }, { start: 12, end: 18 }, { start: 23, end: 29 }] };
@@ -301,6 +318,7 @@ describe("stock-guided proposals", () => {
     const proposals = async (opts: {
         lifted?: boolean; cycles?: number; drill?: boolean; wrapped?: boolean; sleep_at_close?: boolean;
         window_count?: number; mixed_closes?: boolean; metered?: boolean; ranges?: typeof windows;
+        staggered?: boolean; metered_input?: boolean; metered_output?: boolean;
     } = {}) => {
         const base = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
         const chest_id = 1;
@@ -327,6 +345,15 @@ describe("stock-guided proposals", () => {
                 ...(opts.lifted && { region_layer: { lifted: [ids[0]] } }),
                 ...(opts.drill && { chest_drills: [{ planned: true, enabled_ticks: 1, chest_id }] }),
                 ...(opts.metered && { metered_takers: ids }),
+                ...(opts.staggered && { staggered_input_windows: {
+                    [ids[0]]: { kind: "staggered", role: "input", reference: ids[0], shift_ticks: 0, service_ticks: 16 },
+                } }),
+                ...(opts.metered_input && { metered_input_windows: {
+                    [ids[0]]: { kind: "bounded", form: "padded", service_ticks: 16, observed_ticks: 6, items_taken: 4 },
+                } }),
+                ...(opts.metered_output && { metered_output_windows: {
+                    [ids[0]]: { kind: "bounded", service_ticks: 16, observed_ticks: 6, items_taken: 4 },
+                } }),
             } as unknown as TightenSelectedInput, check: {
                 holds: true, actual_output_items: 16, start_phases_checked: 1, first_judged_tick: span,
                 long_run_cycle_window_cycles: opts.cycles,
@@ -354,6 +381,23 @@ describe("stock-guided proposals", () => {
         const groups = await proposals({ lifted: true });
         expect(groups.map(group => group.ids)).toEqual([ids]);
         expect(groups[0].fallback?.every(group => group.ids.length === 2)).toBe(true);
+    });
+
+    it.each(["lifted", "metered", "staggered", "metered_input", "metered_output"] as const)(
+        "keeps the per-window edits of a one-cycle %s group uniform across service intervals", async flag => {
+            const [group] = await proposals({ [flag]: true });
+            const fallback = group.fallback?.filter(proposal => proposal.replace !== undefined) ?? [];
+            expect(fallback.map(proposal => proposal.replace)).toEqual([windows]);
+            const candidates = flag === "lifted" ? fallback[0].cands : [...group.cands, ...fallback[0].cands];
+            for (const candidate of candidates) {
+                expect(candidate).toHaveLength(2);
+                expect([candidate[1].start - candidate[0].start, candidate[1].end - candidate[0].end]).toEqual([16, 16]);
+            }
+        });
+
+    it("skips per-window edits where a staggered group lacks its recorded repeat", async () => {
+        const groups = await proposals({ staggered: true, ranges: [{ start: 1, end: 13 }, { start: 17, end: 28 }] });
+        expect(groups.find(group => group.ids.includes(ids[0]))?.fallback?.some(it => it.replace !== undefined) ?? false).toBe(false);
     });
 
     it.each([24, 25])("limits per-window fallback for a group with %s windows", async window_count => {
@@ -409,10 +453,10 @@ describe("stock-guided proposals", () => {
     });
 
     it("makes each per-window edit alike in every service interval on a multi-cycle clock, with or without metered turns", async () => {
-        expect(await proposals({ cycles: 2 })).toEqual(await proposals({ cycles: 2, metered: true }));
         const groups = await proposals({ cycles: 2 });
         expect(groups.map(group => group.ids)).toEqual([ids]);
         const fallback = groups[0].fallback ?? [];
+        expect((await proposals({ cycles: 2, metered: true }))[0].fallback).toEqual(fallback);
         // the two windows repeat every 16 ticks: one per-window proposal replaces both
         expect(fallback.map(proposal => proposal.replace)).toEqual([windows]);
         for (const cand of fallback[0].cands) {
@@ -420,8 +464,8 @@ describe("stock-guided proposals", () => {
             expect([cand[1].start - cand[0].start, cand[1].end - cand[0].end]).toEqual([16, 16]);
         }
         expect(fallback[0].cands).toContainEqual([{ start: 9, end: 13 }, { start: 25, end: 29 }]);
-        // a one-cycle orbit keeps its per-window edits one window at a time
-        const one_cycle = (await proposals({ metered: true }))[0].fallback?.filter(proposal => proposal.replace !== undefined) ?? [];
+        // A one-cycle group with no service decisions can edit one window at a time.
+        const one_cycle = (await proposals())[0].fallback?.filter(proposal => proposal.replace !== undefined) ?? [];
         expect(one_cycle.map(proposal => proposal.replace)).toEqual([[windows[0]], [windows[1]]]);
     });
 
@@ -577,18 +621,19 @@ describe("late openings and carry backoff", () => {
         expect(screen.mock.calls.map(([windows]) => windows)).toEqual([{ [a]: [{ start: 0, end: 5 }] }]);
     });
 
-    // two windows of 90 ticks: one hand picked up 2 ticks after each opens, and a second hand 40 ticks before each closes
+    // two windows of 90 ticks: one hand picked up 2 ticks after each opens, and a second hand 72 ticks before each closes
     // that is still in the hand at switch-off
     const carry_windows = [{ start: 1, end: 90 }, { start: 101, end: 190 }];
     const carried = (held: number[], open: number, off: number) => {
         held.fill(1, open + 2, open + 4);
-        held.fill(1, off - 40, off + 3);
+        held.fill(1, off - 72, off + 3);
     };
 
     it("backs a long carried closing cut off in steps of 64, 48, 32 and 16 ticks", async () => {
         const [{ cands }] = await propose("inserter:6", 200, carry_windows, carried);
-        expect(cands).toContainEqual([{ start: 1, end: 58 }, { start: 101, end: 158 }]);
-        expect(cands).toContainEqual([{ start: 1, end: 74 }, { start: 101, end: 174 }]);
+        for (const step of [64, 48, 32, 16]) {
+            expect(cands).toContainEqual(carry_windows.map(({ start, end }) => ({ start, end: end - step })));
+        }
     });
 
     it("keeps eight per-window cuts when a hand is carried more than 16 ticks", async () => {
@@ -902,7 +947,7 @@ describe("late openings in the passes", () => {
     const period = 32;
     const original: SerializableClockWindows = { "inserter:6": [{ start: 1, end: 13 }], "inserter:8": [{ start: 17, end: 29 }] };
 
-    it("runs the passes again with late openings on two groups, from the same capture, and keeps the clock with fewer wake-ups", async () => {
+    it("runs both branches from the same capture and keeps the usual branch on a tie", async () => {
         const config = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
         const ids = Object.keys(original);
         const stockFor = (windows: SerializableClockWindows): StockRecording => ({ ticks: 3 * period, machines: [], inserters: ids.map(id => {
@@ -917,12 +962,13 @@ describe("late openings in the passes", () => {
             return series;
         }) });
         const enabled = (windows: SerializableClockWindows) => ids.reduce((sum, id) => sum + enabledOf(windows[id]), 0);
+        const costOf = (windows: SerializableClockWindows) => Math.max(50, 5 * enabled(windows));
         const checkOf = (windows: SerializableClockWindows) => ({ holds: true, actual_output_items: 16, start_phases_checked: 1,
-            first_judged_tick: period, wake_ups: { ticks: period, wake_ups_per_minute: 5 * enabled(windows), uncounted_per_minute: { "arm away": 0 },
+            first_judged_tick: period, wake_ups: { ticks: period, wake_ups_per_minute: costOf(windows), uncounted_per_minute: { "arm away": 0 },
                 inserters: [], true_starts_unknown: [] } });
         const selectedOf = (windows: SerializableClockWindows): TightenSelectedInput => ({
             id: "coordinated_sources", maker: "coordinated-sources", label: "", description: "", verdict: "stable", belt: null,
-            period, clock_windows: structuredClone(windows), wake_ups: 5 * enabled(windows), as_built_holds: true,
+            period, clock_windows: structuredClone(windows), wake_ups: costOf(windows), as_built_holds: true,
             used_lcm: 1, used_terminal_swing_count: 1, fuel_hand_room_ticks: {}, wired_inserters: [6, 8],
             disturbance_trial: null, shared_lane_losses: undefined,
             strategy: {
@@ -947,19 +993,23 @@ describe("late openings in the passes", () => {
         const exported = vi.spyOn(unclocked, "exportClock").mockImplementation((_plan, _clock, windows) => ({
             clock_windows: windowRangesOf(windows), schedule: { inserter_combinators: [{ inserter_ids: [6] }, { inserter_ids: [8] }] },
         }) as unknown as ReturnType<typeof unclocked.exportClock>);
-        const accepted: { clock_windows: SerializableClockWindows }[] = [];
+        const accepted = new Map<boolean, { clock_windows: SerializableClockWindows }>();
         try {
             const result = tightenInPasses({ config, selected: selectedOf(original), options: {}, logger: quiet }, made => {
-                accepted.push({ clock_windows: made.clock_windows });
-                return accepted.at(-1)!;
+                const value = { clock_windows: made.clock_windows };
+                accepted.set(ledger.mock.calls.length > 2, value);
+                return value;
             }, value => selectedOf(value.clock_windows));
             expect(replay.mock.calls.filter(args => args.at(-1) === "long-run")).toHaveLength(1);
             // two passes without the late openings, two with them
             expect(ledger.mock.calls).toHaveLength(4);
-            const fewest = Math.min(...accepted.map(it => enabled(it.clock_windows)));
-            expect(enabled(result!.clock_windows)).toBe(fewest);
-            // a tie keeps the clock without the late openings, accepted first
-            expect(result).toBe(accepted.find(it => enabled(it.clock_windows) === fewest));
+            const usual = accepted.get(false)!;
+            const late = accepted.get(true)!;
+            expect(usual).toBeDefined();
+            expect(late).toBeDefined();
+            expect(costOf(usual.clock_windows)).toBe(50);
+            expect(costOf(late.clock_windows)).toBe(50);
+            expect(result).toBe(usual);
         } finally {
             for (const spy of [replay, margin, plan, clock, exported, ledger]) spy.mockRestore();
         }
@@ -1082,6 +1132,38 @@ describe("decider grouping", () => {
     it("accepts a tightened clock that keeps or joins the selected clock's deciders without more signals", () => {
         expect(accepts([[a, b], [c]], { [id(a)]: 100, [id(b)]: 100, [id(c)]: 100 })).toBe(true);
         expect(accepts([[a, b, c]], { [id(a)]: 100, [id(b)]: 100, [id(c)]: 100 })).toBe(true);
+    });
+
+    it("rejects an extra modulo combinator with the same planned deciders and switch-ons", () => {
+        const before = { [id(a)]: [{ start: 8, end: 13 }, { start: 26, end: 29 }] };
+        const edited = { [id(a)]: [{ start: 10, end: 13 }, { start: 26, end: 29 }] };
+        const repeating = { [id(c)]: [2, 10, 18, 26].map(tick => ({ start: tick, end: tick })) };
+        const schedule = { inserter_combinators: [[a], [c]].map((inserter_ids, index) => ({ entity_number: index + 4, inserter_ids })) };
+        const counters = countsOf({ [id(a)]: 100, [id(c)]: 100 });
+        const clockOf = (clock_windows: SerializableClockWindows) => {
+            const moduli = new Set(Object.values(clock_windows).map(ranges =>
+                splitRepeatingRanges(ranges.map(({ start, end }) => OpenRange.from(start, end)), period)?.modulus)
+                .filter(modulus => modulus !== undefined));
+            const plain_count = 3 + schedule.inserter_combinators.length;
+            return {
+                verdict: "stable", ranking: { wake_ups_per_minute: 200 },
+                assessment: { holds: true, wake_ups_per_minute: 200, disturbance_trial: null },
+                result: {
+                    clock_windows, simulation_duration: { ticks: period }, output_cycle_plan: {}, schedule,
+                    blueprint: { entities: Array.from({ length: plain_count }) },
+                    modulo_blueprint: { entities: Array.from({ length: plain_count + moduli.size }) },
+                    stability_check: { as_built: { holds: true, counters } },
+                },
+            } as unknown as ClockAlternative;
+        };
+        const original = clockOf({ ...before, ...repeating });
+        original.assessment.wake_ups_per_minute = 300;
+        const tightened = clockOf({ ...edited, ...repeating });
+        expect(original.result.modulo_blueprint?.entities).toHaveLength(6);
+        expect(tightened.result.modulo_blueprint?.entities).toHaveLength(7);
+        const selected = tightenSelectedInputOf(original)!;
+        expect(acceptsTightenedClock(selected, original, false, counters)).toBe(true);
+        expect(acceptsTightenedClock(selected, tightened, false, counters)).toBe(false);
     });
 
     it.each([
