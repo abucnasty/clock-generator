@@ -1,4 +1,5 @@
 import { canonicalRate, configFormatProblem, modeledFluidProducts, rateText, withConfigFormat } from 'clock-generator/light';
+import { FLUIDS } from '../utils/fluids';
 import { refOfKey } from '../utils/itemBridge';
 import { Check, Download, Upload, ContentPaste, MoreVert, RestartAlt, Science, MenuBook, Link, DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined, Tune } from '@mui/icons-material';
 import { Box, Button, Alert, Tooltip, FormControlLabel, Checkbox, Typography, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Divider, TextField, useMediaQuery, useTheme } from '@mui/material';
@@ -474,7 +475,8 @@ export function ConfigImportExport({
     ].flatMap(key => refOfKey(key) ?? []);
     const pasteItemNames = [...new Set([...itemNames, ...fileItems.map(item => item.name)])];
     const pasteSetpointItems = [...new Set([...pasteItemNames, ...fluidProducts])];
-    const fluidSelected = displayedSetpoint !== undefined && fluidProducts.includes(displayedSetpoint.item);
+    // the unit is the product's own: a fluid's, whether or not a pasted machine makes it
+    const fluidSelected = displayedSetpoint !== undefined && FLUIDS.has(displayedSetpoint.item);
     const modeledFluid = displayedSetpoint !== undefined && modeledFluidProducts(candidate?.fluid_topology
         ?? pendingImport?.blueprint?.pasted.fluid_topology).includes(displayedSetpoint.item);
     const selectedInserters = candidate?.inserters ?? prospectiveInserters;
