@@ -1503,6 +1503,19 @@ describe('a pasted blueprint', () => {
         expect(clock?.ranking).toMatchObject({ meets_target_rate: true, holds_expected_output: true, rate_off_target: 0 });
     });
 
+    it("gives the paste dialog's setpoint rate the unit of the product picked, a fluid's even when no pasted machine makes it", async () => {
+        await answerWithRealWorker();
+        seedProfiles('lava-melting', [{ id: 'lava-melting', name: lava.research.profile, template: null, bonuses: lava.research.bonuses }]);
+        const user = userEvent.setup();
+        render(<GameNamesContext.Provider value={data.names!}><ConfigImportExport {...props} /></GameNamesContext.Provider>);
+        await pasteText(encodeBlueprintFileBrowser({ blueprint: lava.blueprint } as never));
+        const dialog = await dialogOpen();
+        const row = () => within(within(dialog).getByRole('group', { name: 'Setpoint' }));
+        await pickItem(user, row().getByRole<HTMLInputElement>('button', { name: 'Setpoint item' }), 'molten copper', /^Molten copper$/);
+        await vi.waitFor(() => expect(row().getByRole<HTMLInputElement>('button', { name: 'Setpoint item' }).value).toBe('Molten copper'));
+        expect(row().getByRole('textbox', { name: 'Fluid per Second' })).toBeDefined();
+    });
+
     it("takes 2.5 and 16/7 in the paste dialog's setpoint rate, and imports the fraction exactly", async () => {
         await answerWithRealWorker();
         seedProfiles('lava-melting', [{ id: 'lava-melting', name: lava.research.profile, template: null, bonuses: lava.research.bonuses }]);
@@ -1555,6 +1568,7 @@ describe('a pasted blueprint', () => {
         await typeInto(user, copies(), '2');
         expect(row().getByText(precision)).toBeDefined();
         await vi.waitFor(() => expect(apply().disabled).toBe(true));
+        expect(within(dialog).getAllByText("Correct the setpoint's rate.").length).toBeGreaterThan(0);
         await typeInto(user, copies(), '1');
         await vi.waitFor(() => expect(apply().disabled).toBe(false));
         expect(row().queryByText(precision)).toBeNull();
