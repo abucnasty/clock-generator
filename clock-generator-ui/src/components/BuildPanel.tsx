@@ -1,5 +1,5 @@
 import { AccountTree, GridView, List } from '@mui/icons-material';
-import { Box, ButtonBase, Paper, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Box, Paper, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 
@@ -52,23 +52,22 @@ export function BuildPanel({ view, onViewChange, docked, section, onSectionChang
                 position: 'sticky', top: 'var(--app-header-height)', zIndex: 3,
             }}>
                 <Box component="nav" aria-label="Build sections" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.25 }}>
-                    {sections.map(([key, label]) => {
-                        const active = view === 'list' && section === key;
-                        return <ButtonBase key={key} aria-label={key === 'advanced' ? 'Show Advanced settings' : undefined} aria-pressed={active} onClick={event => {
-                            onSectionChange(key);
-                            const panel = event.currentTarget.closest('section');
-                            const bar = event.currentTarget.closest('header');
-                            if (panel && bar && panel.getBoundingClientRect().top < bar.getBoundingClientRect().top - 1) {
-                                panel.scrollIntoView({ block: 'start' });
-                            }
-                        }} sx={{
-                            minHeight: 30, px: 1.25, fontSize: 13.5, fontWeight: 700, borderRadius: '3px',
-                            color: active ? 'var(--studio-title)' : 'var(--studio-label)',
-                            bgcolor: active ? 'var(--studio-panel)' : undefined,
-                            boxShadow: active ? 'inset 0 -3px var(--studio-pulse)' : undefined,
-                            '&:hover': { bgcolor: 'var(--studio-hover)' },
-                        }}>{label}</ButtonBase>;
-                    })}
+                    {sections.map(([key, label]) => (
+                        <ToggleButton key={key} value={key} selected={view === 'list' && section === key}
+                            aria-label={key === 'advanced' ? 'Show Advanced settings' : undefined}
+                            onClick={event => {
+                                onSectionChange(key);
+                                const panel = event.currentTarget.closest('section');
+                                const bar = event.currentTarget.closest('header');
+                                if (panel && bar && panel.getBoundingClientRect().top < bar.getBoundingClientRect().top - 1) {
+                                    panel.scrollIntoView({ block: 'start' });
+                                }
+                            }}
+                            sx={{ minHeight: 30, py: 0, px: 1.25, fontSize: 13.5 }}
+                        >
+                            {label}
+                        </ToggleButton>
+                    ))}
                 </Box>
                 <ToggleButtonGroup
                     sx={{ '& .MuiToggleButton-root': { py: 0.25, px: 1, fontSize: 12.5, minHeight: 28 } }}

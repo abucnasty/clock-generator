@@ -435,7 +435,7 @@ export function TimingResults(props: TimingResultsProps) {
         <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, value: TimingView | null) => value && setView(value)} aria-label="Timeline view"
             sx={{ [down]: { flexWrap: 'wrap', '& .MuiToggleButtonGroup-grouped': { borderLeft: '1px solid var(--studio-control)', ml: 0 } } }}>
             {(Object.keys(VIEW_NAMES) as TimingView[]).map(key => (
-                <ToggleButton key={key} value={key} sx={{ py: 0.2, px: 0.65, fontSize: wide ? 13 : 11.5, lineHeight: 1.35, whiteSpace: 'nowrap', '&.Mui-selected': { boxShadow: 'inset 0 -3px var(--studio-pulse)', fontWeight: 700 } }}>
+                <ToggleButton key={key} value={key} sx={{ py: 0.2, px: 0.65, fontSize: wide ? 13 : 11.5, lineHeight: 1.35, whiteSpace: 'nowrap' }}>
                     {VIEW_NAMES[key]}
                 </ToggleButton>
             ))}
