@@ -1,9 +1,9 @@
-import { productKindOf } from '../utils/fluids';
 import { useTheme } from '@mui/material/styles';
+import { Box, Chip, Typography } from '@mui/material';
+import { productKindOf } from '../utils/fluids';
 import { themeTokens } from '../theme/runtimeTokens';
 import { flowNodeTitleColor } from '../theme/flowDiagram';
 import type { NodeProps, Node } from '@xyflow/react';
-import { Box, Chip, Typography } from '@mui/material';
 import { FactorioIcon } from './FactorioIcon';
 import { FlowNodeHandles } from './FlowNodeHandles';
 import { GameName } from './GameName';

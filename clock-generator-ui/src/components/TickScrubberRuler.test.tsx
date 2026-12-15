@@ -70,8 +70,8 @@ it('has a finite stationary playhead for an empty standalone domain', () => {
     expect(onSeek).toHaveBeenCalledWith(12);
 });
 
-it('formats seconds on the ruler as a duration', () => {
+it('keeps seconds compact on the ruler', () => {
     const { container } = render(<TickScrubberRuler domain={{ start: 0, end: 60 }} tick={0} onSeek={() => {}} />);
     expect([...container.querySelectorAll('[data-axis-seconds]')].map(mark => mark.textContent))
-        .toContain('0.33\u00a0s');
+        .toContain('0.33s');
 });

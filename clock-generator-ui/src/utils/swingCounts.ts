@@ -7,24 +7,24 @@ type SwingSpan =
     | { kind: 'output cycle'; ticks?: number }
     | { kind: 'recording'; ticks: number; each?: boolean };
 
-const tickFigure = (ticks: number) => formatNumberText(ticks, { maxDecimals: TICK_DECIMALS });
+const tickFigure = (ticks: number, maxDecimals = TICK_DECIMALS) => formatNumberText(ticks, { maxDecimals });
 
 function ticksText(ticks: number): string {
     return `${tickFigure(ticks)} ${ticks === 1 ? 'tick' : 'ticks'}`;
 }
 
-function shortTicks(ticks: number): string {
-    return `${tickFigure(ticks)}t`;
+function shortTicks(ticks: number, maxDecimals?: number): string {
+    return `${tickFigure(ticks, maxDecimals)}t`;
 }
 
 export function swingQuantityText(count: number, unit: SwingUnit = 'swing'): string {
     return `${formatNumberText(count)} ${unit}${count === 1 ? '' : 's'}`;
 }
 
-function shortSpan(span: SwingSpan, compact = false): string {
+function shortSpan(span: SwingSpan): string {
     if (span.kind === 'recording') return `/${shortTicks(span.ticks)}`;
     if (span.ticks === undefined) return 'per output cycle';
-    return compact ? ` / ${shortTicks(span.ticks)}` : `per ${ticksText(span.ticks)}`;
+    return `per ${ticksText(span.ticks)}`;
 }
 
 /** Keep the count and span separate so a tile can emphasize the count. */
@@ -54,7 +54,7 @@ export function outputSwingText(clock: OutputCount): string | null {
 }
 
 export function outputSwingSpanText(clock: Pick<OutputCount, 'cycleTicks'>): string {
-    return shortSpan({ kind: 'output cycle', ticks: clock.cycleTicks }, true);
+    return ` / ${shortTicks(clock.cycleTicks, 2)}`;
 }
 
 export function outputSwingDetail(clock: OutputCount & OutputWindows): string | undefined {

@@ -1,7 +1,3 @@
-import { useCraftingMachines } from '../hooks/useCraftingMachines';
-import { InserterIcon } from './InserterIcon';
-import { EntitySettings } from './EntitySettings';
-import { effectiveInserterStackSize, inserterTimingLabels } from '../utils/inserterMetadata';
 import { ArrowDownward, ArrowUpward } from '@mui/icons-material';
 import {
     Box,
@@ -11,11 +7,15 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
+import type { Theme } from '@mui/material/styles';
+import { useCraftingMachines } from '../hooks/useCraftingMachines';
+import { InserterIcon } from './InserterIcon';
+import { EntitySettings } from './EntitySettings';
+import { effectiveInserterStackSize, inserterTimingLabels } from '../utils/inserterMetadata';
 import { useMemo, useState, useCallback, useEffect, useRef, memo, type MouseEvent } from 'react';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
 import { useEntityRows } from '../hooks/useEntityRows';
 import { themeTokens } from '../theme/runtimeTokens';
-import type { Theme } from '@mui/material/styles';
 import { PanelSection } from './Panel';
 import { EnableControlFormContent, type CopyFromOption } from './EnableControlModal';
 import { enableControlOverrideChanged } from '../utils/enableControlDraft';

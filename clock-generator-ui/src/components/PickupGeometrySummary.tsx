@@ -1,5 +1,5 @@
-import { entityLabel } from '../utils/entityLabel';
 import { Box, Button, Typography } from '@mui/material';
+import { entityLabel } from '../utils/entityLabel';
 import { OUT_OF_SCOPE_PICKUP_SCOPE, OUT_OF_SCOPE_PICKUPS, pickupGeometryOf, unsupportedPickupOf, type PickupBuild } from '../utils/pickupGeometry';
 
 /** Current builds default to straight belts; saved runs retain the assumptions they actually used. */

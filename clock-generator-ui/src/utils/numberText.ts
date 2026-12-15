@@ -163,16 +163,13 @@ export function itemsPerSecondHelper(itemsPerSecond: SetpointRate, copies: numbe
     return `Total for all ${copiesText(copies, locale)} (${formatNumberText(itemsPerSecond / copies, { locale })}/s each)`;
 }
 
-/** A non-breaking space: a duration's seconds never wrap inside their brackets */
-const NBSP = ' ';
-
-export function secondsText(ticks: number, locale?: Intl.LocalesArgument): string {
-    return `${formatNumberText(ticks / 60, { locale })}${NBSP}s`;
+export function secondsText(ticks: number, { locale, space = false }: { locale?: Intl.LocalesArgument; space?: boolean } = {}): string {
+    return `${formatNumberText(ticks / 60, { locale })}${space ? '\u00a0' : ''}s`;
 }
 
 /** A stretch of time as Results prints every one: "240 ticks (4 s)", "1.5 ticks (0.03 s)" */
 export function durationText(ticks: number, locale?: Intl.LocalesArgument): string {
-    return `${formatNumberText(ticks, { maxDecimals: TICK_DECIMALS, locale })} ticks (${secondsText(ticks, locale)})`;
+    return `${formatNumberText(ticks, { maxDecimals: TICK_DECIMALS, locale })} ticks (${secondsText(ticks, { locale, space: true })})`;
 }
 
 /** The diagram machine node's last line: "5.224t craft · insertion limit ×15", the ticks at the precision Machine Facts uses */

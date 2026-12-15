@@ -1,5 +1,5 @@
-import { formatNumberText, secondsText } from '../utils/numberText';
 import { Box, Typography, useTheme } from '@mui/material';
+import { formatNumberText, secondsText } from '../utils/numberText';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { clampTick, PLAYHEAD_KEYLINE_SX, tickGridStep, useTickScrub, type TickDomain } from '../utils/tickScrub';
 

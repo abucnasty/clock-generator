@@ -1,7 +1,7 @@
+import { Alert, Box, Tooltip, Typography } from '@mui/material';
 import type { NoteInserter } from './ClockNoteLine';
 import { InserterChipIcon } from './NoteLine';
 import { inserterNumbered } from '../utils/inserterMetadata';
-import { Alert, Box, Tooltip, Typography } from '@mui/material';
 import { memo, useId } from 'react';
 import type { FuelInserterPlan, FuelLevelSeries, FuelMachinePlan } from 'clock-generator/browser';
 import type { FuelRunView, FuelSwing, FuelViewData } from '../worker/types';

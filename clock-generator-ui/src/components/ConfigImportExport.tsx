@@ -1,10 +1,10 @@
+import { Check, Download, Upload, ContentPaste, MoreVert, RestartAlt, Science, MenuBook, Link, DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined, Tune } from '@mui/icons-material';
+import { Box, Button, Alert, Tooltip, FormControlLabel, Checkbox, Typography, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Divider, TextField, useMediaQuery, useTheme } from '@mui/material';
 import { copiesText, formatRateText } from '../utils/numberText';
 import { canonicalRate, configFormatProblem, modeledFluidProducts, withConfigFormat } from 'clock-generator/light';
 import { FLUIDS } from '../utils/fluids';
 import { refOfKey } from '../utils/itemBridge';
 import { ratePrecisionProblem } from '../utils/ratePrecision';
-import { Check, Download, Upload, ContentPaste, MoreVert, RestartAlt, Science, MenuBook, Link, DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined, Tune } from '@mui/icons-material';
-import { Box, Button, Alert, Tooltip, FormControlLabel, Checkbox, Typography, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Divider, TextField, useMediaQuery, useTheme } from '@mui/material';
 import { useRef, useState, useCallback, useEffect, useImperativeHandle, type ReactNode, type Ref } from 'react';
 import type { Config, ImportNote, PasteRefusal, RepeatedUnitConversionPlan, RepeatedUnitSource, SuggestedTarget } from 'clock-generator/browser';
 import { Option } from 'clock-generator/light';
@@ -1341,7 +1341,7 @@ export function ConfigImportExport({
                                 {pendingImport.fill && <>
                                     <Typography id={TARGET_CAPTION_ID} variant="body2" color="text.secondary" sx={{ ml: 4 }}>
                                         {fluidSelected ? (modeledFluid ? MODELED_FLUID_SETPOINT_CAPTION : FLUID_SETPOINT_CAPTION) : candidate
-                                            ? `Imports ${copiesText(candidate.setpoint.copies)} at ${formatRateText(candidate.setpoint.items_per_second)} ${nameInSentence(itemLabel(candidate.setpoint.item))} total.`
+                                            ? `Imports ${copiesText(candidate.setpoint.copies)} at ${formatRateText(candidate.setpoint.items_per_second)} total.`
                                             : targetRowCaption(pendingImport.fill.source, pendingImport.fill.beltLimit, pendingImport.fill.buildLimit)}
                                         {currentTarget.item !== '' && ` ${candidate ? 'The chosen split replaces your current target.' : replacesTargetNote(currentTarget, recipeLabel)}`}
                                     </Typography>

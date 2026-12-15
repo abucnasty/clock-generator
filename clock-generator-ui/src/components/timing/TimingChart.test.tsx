@@ -19,6 +19,7 @@ it('opens each clock’s recorded-swing tooltip with keyboard focus', async () =
     for (const count of [2, 3]) {
         const detail = `${count} swings recorded over 108 ticks`;
         const lane = screen.getByRole('img', { name: count === 2 ? /^Inserter 1:/ : /^#2, Inserter 1:/ });
+        expect(lane.getAttribute('aria-label')).toContain(detail);
         expect(lane.tabIndex).toBe(0);
         act(() => lane.focus());
         const tooltip = await screen.findByRole('tooltip');

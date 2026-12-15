@@ -24,7 +24,7 @@ export function idList(ids: readonly number[]): string {
     return parts.join(', ');
 }
 
-const PLURAL_LABELS: Record<LabelKind, string> = {
+export const PLURAL_LABELS: Record<LabelKind, string> = {
     machine: 'Machines', inserter: 'Inserters', belt: 'Belts', chest: 'Chests', drill: 'Drills',
 };
 

@@ -1,6 +1,3 @@
-import { formatNumberText } from '../utils/numberText';
-import { EntityBadge } from './EntityBadge';
-import { EntitySettings } from './EntitySettings';
 import {
     Box,
     Button,
@@ -9,6 +6,9 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
+import { formatNumberText } from '../utils/numberText';
+import { EntityBadge } from './EntityBadge';
+import { EntitySettings } from './EntitySettings';
 import { memo, useMemo, useState } from 'react';
 import type { Config, MachineTargetRate, OutputTransferGenerationIssue, OutputTransferSummary } from 'clock-generator/browser';
 import { prototypeTraitsOf } from 'clock-generator/light';

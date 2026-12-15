@@ -286,7 +286,7 @@ describe('the messages', () => {
     it('name a configuration file, a reset and an example in the words of the menu', () => {
         expect(UNDO_IMPORT_MESSAGE).toBe('Configuration file opened.');
         expect(UNDO_RESET_MESSAGE).toBe('Configuration reset.');
-        expect(exampleUndoMessage({ recipe: 'logistic-science-pack' }, (id) => id)).toBe('Example loaded: logistic-science-pack.');
+        expect(exampleUndoMessage({ recipe: 'logistic-science-pack' }, (id) => id)).toBe('Example loaded: Logistic science pack.');
     });
 });
 

@@ -1,5 +1,5 @@
-import { ticksText } from '../utils/ruleTiming';
 import { Alert, Box, Button, CircularProgress, Tooltip, Typography } from '@mui/material';
+import { ticksText } from '../utils/ruleTiming';
 import type { ConfigValidation } from 'clock-generator/browser';
 import { useState } from 'react';
 import type { ValidationState } from '../hooks/useSimulationWorker';
@@ -20,7 +20,6 @@ interface CheckPlanSectionProps {
     excludedIngredients: string[];
     onExcludeChange: (items: string[]) => void;
 }
-
 
 /**
  * The swing plan of the last check, in Advanced: how many swings each inserter makes each output cycle, and

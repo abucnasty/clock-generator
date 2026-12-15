@@ -1,5 +1,5 @@
-import type { ClockInsight } from 'clock-generator/browser';
 import { Box } from '@mui/material';
+import type { ClockInsight } from 'clock-generator/browser';
 import type { ReactNode } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';

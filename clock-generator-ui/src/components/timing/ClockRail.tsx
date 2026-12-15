@@ -1,6 +1,6 @@
-import { formatNumberText } from '../../utils/numberText';
 import { Box, IconButton, Popper, Tooltip, Typography, useTheme } from '@mui/material';
 import { CompareArrows } from '@mui/icons-material';
+import { formatNumberText } from '../../utils/numberText';
 import { timingColor } from '../../theme/timingPaint';
 import { memo, useId, useMemo, useRef, useState, type ReactNode, type KeyboardEvent } from 'react';
 import type { Config } from 'clock-generator/browser';
@@ -90,6 +90,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
     const all = useMemo(() => groups.flatMap(group => group.clocks), [groups]);
     const previews = useMemo(() => new Map(all.map(({ alternative }) => [alternative.id, rowsOf('windows', config, alternative, styles, null, itemLabel, known)])), [all, config, styles, itemLabel, known]);
     const [big, setBig] = useState<{ anchor: ReturnType<typeof anchorFor>; clock: RankedClock } | null>(null);
+    const [swingTooltip, setSwingTooltip] = useState<string | null>(null);
     const listRef = useRef<HTMLDivElement>(null);
     const onKeys = (event: KeyboardEvent) => {
         if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
@@ -114,6 +115,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
         const wakeups = perMinute(alternative.assessment.wake_ups_per_minute);
         const signals = perMinute(alternative.assessment.signals_per_minute);
         const rows = previews.get(alternative.id) ?? [];
+        const closeSwingTooltip = () => setSwingTooltip(open => open === alternative.id ? null : open);
         return <Box key={alternative.id} role="option" aria-selected={selected} tabIndex={selected ? 0 : -1} data-rail-clock={alternative.id}
             aria-label={`Rank ${rank}: ${[strategyNameOf(alternative), swingDetail].filter(Boolean).join(', ')}; ${status.text}; makes ${rate}; ${showWakeups ? `${wakeups} wakeups and ` : ''}${signals} signals a minute${other ? '; shown as the other clock' : ''}`}
             onClick={event => { setBig(null); if (event.shiftKey) onCompare(index === selectedIndex ? null : index); else onSelect(index); }}
@@ -122,7 +124,10 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
                 if (event.pointerType === 'mouse' && big?.clock !== clock) setBig({ anchor: anchorFor(event.currentTarget), clock });
             }}
             onPointerLeave={() => setBig(null)}
-            onBlur={() => setBig(null)}
+            onFocus={event => {
+                if (swingDetail && event.target === event.currentTarget && event.currentTarget.matches(':focus-visible')) setSwingTooltip(alternative.id);
+            }}
+            onBlur={() => { setBig(null); closeSwingTooltip(); }}
             sx={{
                 position: 'relative',
                 px: 1,
@@ -149,8 +154,9 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
                     {strategyNameOf(alternative)}
                 </Typography>
                 {index === recommendedIndex && <Typography component="span" sx={{ color: HOVER, fontSize: 12, lineHeight: 1, flexShrink: 0 }} title="Recommended">★</Typography>}
-                {swings ? <Tooltip title={swingDetail} describeChild>
-                    <Typography component="span" tabIndex={selected ? 0 : -1} sx={{ ml: 'auto', fontSize: 11, fontFamily: MONO, color: 'var(--studio-quiet)', whiteSpace: 'nowrap', flexShrink: 0 }} data-rail-swings="">
+                {swings ? <Tooltip title={swingDetail} describeChild open={swingTooltip === alternative.id}
+                    onOpen={() => setSwingTooltip(alternative.id)} onClose={closeSwingTooltip}>
+                    <Typography component="span" sx={{ ml: 'auto', fontSize: 11, fontFamily: MONO, color: 'var(--studio-quiet)', whiteSpace: 'nowrap', flexShrink: 0 }} data-rail-swings="">
                         {swings}<Box component="span" sx={{ fontFamily: (theme) => theme.typography.fontFamily }}>{outputSwingSpanText(alternative)}</Box>
                     </Typography>
                 </Tooltip> : <Box sx={{ ml: 'auto' }} />}
@@ -222,7 +228,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
                     </Typography>
                 </Box>
                 <Typography variant="caption" sx={{ color: 'var(--studio-quiet)', display: 'block', mt: 0.25, mb: 0.75 }}>
-                    Enable windows over the {big.clock.alternative.simulationDurationTicks}-tick window cycle · one row per inserter
+                    Enable windows over one window cycle · one row per inserter
                 </Typography>
                 <Box sx={{ border: '1px solid var(--studio-rule)', borderRadius: '4px', overflow: 'hidden' }}>
                     <Preview rows={bigRows} period={big.clock.alternative.simulationDurationTicks} height={Math.min(200, Math.max(64, bigRows.length * 9.5))} labels fixedWidth={370} />

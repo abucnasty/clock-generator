@@ -1,7 +1,7 @@
+import { Box, Button, Typography, useTheme } from '@mui/material';
 import { entityListLabel } from '../utils/entityLabel';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Box, Button, Typography, useTheme } from '@mui/material';
 import type { SwingComparison as SwingComparisonData } from 'clock-generator/browser';
 import { SCROLL_REGION_NAMES } from '../utils/a11yLabels';
 import { ScrollX } from './ScrollX';
