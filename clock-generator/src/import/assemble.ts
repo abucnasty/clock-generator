@@ -32,6 +32,7 @@ import { isPleaseCheck, NOT_CLOCKED_CODES, READ_KINDS, SHARING_ANSWERS } from ".
 import { placesOf, questionLayoutOf, type Places } from "./question-layout";
 import { cutLaneRoles, partsOf, productSections, removedEntities, selectedUnits, suppliedCutLanes, terminalProductsOf, type TerminalProduct } from "./parts";
 import { speedsOf, type SpeedData, type SpeedResult } from "./speeds";
+import { splitterFeedsOf } from "./splitter-feeds";
 import { throttlesOf } from "./throttles";
 import { admitWorldEntities, prototypeVectorOf, tileOf, turnedVector, worldOf, type BeltPiece, type BuildWorld, type Point, type PrototypeRow, type WorldData, type WorldProblemCode } from "./world";
 import { outputLinesProblems } from "../config/output-lines";
@@ -842,6 +843,7 @@ function assemble(
             }
         }
     }
+    const splitterFeeds = splitterFeedsOf(world, geometry, flows.drop_hands, ids.belts, keptInserters, entityOf);
     const inserterRow = (i: InserterId, notes: Notes): InserterConfig => {
         const e = entityOf.get(i.entity_number)!;
         let source: Record<string, unknown> = { type: i.source.type, id: i.source.id };
@@ -871,6 +873,7 @@ function assemble(
                 ? Object.fromEntries(physicalLines.map((line, index) => [index + 1, midpoint[line - 1]])) : undefined;
             source = {
                 ...source,
+                ...(splitterFeeds.has(i.entity_number) && { splitter_feeds: splitterFeeds.get(i.entity_number) }),
                 ...(path_position !== undefined && { path_position }),
                 ...(mapped_bend && refusal === null && lines !== null && { pickup_lane_lines: lines }),
                 ...(pickup?.near_lane.value != null && { near_lane: pickup.near_lane.value }),

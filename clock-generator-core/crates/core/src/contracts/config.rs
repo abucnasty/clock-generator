@@ -126,6 +126,15 @@ pub struct BeltPathPosition {
     pub lane_2: Option<f64>,
 }
 
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct SplitterFeed {
+    pub inserter: u64,
+    pub belt: u64,
+    pub lane: usize,
+    pub item: String,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct End {
@@ -135,6 +144,8 @@ pub struct End {
     pub near_lane: Option<u8>,
     pub pickup_layout: Option<String>,
     pub pickup_lane_lines: Option<Vec<u8>>,
+    #[serde(default)]
+    pub splitter_feeds: Vec<SplitterFeed>,
     pub pickup_length: Option<f64>,
     /// Pickup midpoints used by the host's shared-lane layout.
     pub path_position: Option<BeltPathPosition>,

@@ -50,6 +50,7 @@ const landOnEachOther = (insight: ClockInsight) => dropRows(insight).some(row =>
  * it names nothing. A kind not in the table is information.
  */
 const MARKS: Record<string, (insight: ClockInsight) => Mark> = {
+    'splitter-route-unchecked': () => 'caution',
     // choose a clock marked Stable, or restart the build by hand after a stop
     'backpressure-loss': () => 'caution',
     // choose another clock, or start the build the way that reached the target (the engine makes it only for a clock that depends on its start)

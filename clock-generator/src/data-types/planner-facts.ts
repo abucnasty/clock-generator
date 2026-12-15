@@ -299,6 +299,8 @@ export interface InserterEdge {
     readonly to: string;
     /** Every lane of its source belt that carries the item (`from` is one of them); empty for a machine or container source */
     readonly from_lanes: readonly string[];
+    /** Inserters whose drops of this item can reach the pickup through splitters. */
+    readonly splitter_feeders?: readonly string[];
     /** Where the item lands in the sink; null where the sink takes none of it */
     readonly lands_in: InserterLandsIn | null;
     readonly hand: EdgeHandFacts;

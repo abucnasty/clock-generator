@@ -1,5 +1,6 @@
 import assert from "../../common/assert";
 import { Config } from "../../config";
+import { remapSplitterFeeds } from "../../config/splitter-feeds";
 import { EntityId } from "../../entities";
 
 /**
@@ -54,7 +55,8 @@ export function copyEntriesOf(config: Config, copy: number, holds: "whole" | Rea
         inserters: config.inserters.flatMap((inserter, index) => {
             const id = inserter.id ?? index + 1;
             if (!has(EntityId.forInserter(id))) return [];
-            return [{ id: moved(id), entry: { ...inserter, id: moved(id), source: end(inserter.source), sink: end(inserter.sink) } as Config["inserters"][number] }];
+            const source = remapSplitterFeeds(end(inserter.source), (_, reference) => moved(reference));
+            return [{ id: moved(id), entry: { ...inserter, id: moved(id), source, sink: end(inserter.sink) } as Config["inserters"][number] }];
         }),
         drills: (config.drills?.configs ?? []).filter(drill => has(EntityId.forDrill(drill.id))).map(drill => ({ ...drill, id: moved(drill.id), target: end(drill.target) })),
     };

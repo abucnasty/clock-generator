@@ -20,6 +20,7 @@ export type Advisory =
     | { kind: 'ground-inserters'; inserters: readonly GroundInserterNote[] }
     | { kind: 'side-loaded-drop'; drops: readonly SideLoadedDropFact[] }
     | { kind: 'output-line-fallback' | 'output-line-blocked'; groups: readonly OutputLineAdvisoryGroup[] }
+    | { kind: 'splitter-route-unchecked'; text: string }
     | { kind: 'pickup-not-tested'; pickups: readonly UncalibratedBeltPickup[] }
     /** The engine's words, whole: they say what and what to do in one sentence for each lane */
     | { kind: 'lanes-shared-by-copies'; inserters: readonly number[]; text: string }
@@ -37,6 +38,7 @@ export const ADVISORY_COPY = {
         'side-loaded-drop': 'Drops onto a belt that side-loads',
         'output-line-fallback': 'Output belts simulated with less detail',
         'output-line-blocked': OUTPUT_LINE_ADVISORY_COPY['shut-lane'].title,
+        'splitter-route-unchecked': 'Clock unchecked across the splitter',
         'pickup-not-tested': 'Belt pickup not tested',
         'lanes-shared-by-copies': 'Copies drop more than a shared lane carries',
         'lanes-exactly-full': 'Lanes exactly full',

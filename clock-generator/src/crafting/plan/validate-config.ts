@@ -16,6 +16,7 @@ import { plannedOutputCycleOf, transferPlanOf, type PreparedCrafts } from "../pl
 import { withTickPurpose } from "../tick-ledger";
 import { coreFluidCheck, corePrepare } from "./core-check";
 import { isFluidSetpoint } from "../../config/setpoint-check";
+import { splitterRouteNoteOf } from "../../config/splitter-feeds";
 import type { FluidBalance, FluidTopology } from "../../config/fluid-topology";
 
 /** What validating a config finds out before any clock is generated */
@@ -35,6 +36,7 @@ export interface ConfigValidation {
     window_cycle_ticks: number;
     fluid_balance?: FluidBalance;
     fluid_topology?: FluidTopology;
+    splitter_route_note?: string;
 }
 
 /**
@@ -53,11 +55,13 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
     validateCopies(config);
     assertFlowAlongCopySpacing(config);
     assertFeasible(config);
+    const splitter_route_note = splitterRouteNoteOf(config);
+    const notes = splitter_route_note === undefined ? {} : { splitter_route_note };
 
     if (isFluidSetpoint(config)) {
         const plan = withTickPurpose("config_check", () => coreFluidCheck(config), { claim: true });
         assertLaneCapacity(config);
-        return plan;
+        return { ...plan, ...notes };
     }
     const { entity_registry, crafts } = preparedBuildOf(config);
 
@@ -94,6 +98,7 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
         .filter(([entity_id]) => output_ids.has(entity_id.id))
         .reduce((sum, [, planned]) => sum + planned.total_transfer_count.toDecimal(), 0) || 1;
     return {
+        ...notes,
         transfer_plan: serializable_transfer_plan,
         used_lcm: recipe_lcm,
         output_swings_per_cycle,

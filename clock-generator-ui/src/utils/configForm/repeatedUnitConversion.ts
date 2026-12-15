@@ -1,4 +1,5 @@
 import type { Config, ConversionEntityKind, RepeatedUnitConversionPlan } from 'clock-generator/browser';
+import { remapSplitterFeeds } from 'clock-generator/light';
 import { sanitizePickupPathPositions, type ConfigFormData, type GroundInserterNote } from './formData';
 import { formDataToConfig } from './configMapping';
 import { configKeyOf } from '../resultsStaleness';
@@ -67,7 +68,8 @@ export function applyRepeatedUnitConversion(form: ConfigFormData, plan: Repeated
             machines: plan.retained.machines.map(it => ({ ...form.machines[it.sourceIndex], id: it.resultId })),
             inserters: plan.retained.inserters.map(it => {
                 const row = form.inserters[it.sourceIndex];
-                return { ...row, id: it.resultId, source: endpoint(row.source), sink: endpoint(row.sink) };
+                const source = remapSplitterFeeds(endpoint(row.source), (kind, id) => maps[kind].get(id));
+                return { ...row, id: it.resultId, source, sink: endpoint(row.sink) };
             }),
             belts: plan.retained.belts.map(it => ({ ...form.belts[it.sourceIndex], id: it.resultId })),
             chests: plan.retained.chests.map(it => ({ ...form.chests[it.sourceIndex], id: it.resultId })),

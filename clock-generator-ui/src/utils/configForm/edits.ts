@@ -1,5 +1,5 @@
 import type { SerializableTransferPlan } from 'clock-generator/browser';
-import { ChestType, drillStopMarginForResearch } from 'clock-generator/light';
+import { ChestType, drillStopMarginForResearch, remapSplitterFeeds } from 'clock-generator/light';
 import { beltGeometryEditProblem, endpointEditProblem } from '../inserterMetadata';
 import { INSERTER_HANDS } from '../researchProfiles';
 import {
@@ -92,7 +92,9 @@ function followRenumber(prev: ConfigFormData, kind: EntityKind, idMap: Map<numbe
             const id = idMap.get(connected.id);
             return id === undefined ? ground : { ...ground, connected: { list: kind, id } };
         }) }),
-        inserters: prev.inserters.map((ins) => ({ ...ins, source: follow(ins.source), sink: follow(ins.sink) })),
+        inserters: prev.inserters.map(ins => ({
+            ...ins, source: remapSplitterFeeds(follow(ins.source), (list, id) => list === kind ? idMap.get(id) : id), sink: follow(ins.sink),
+        })),
         ...(prev.drills && {
             drills: { ...prev.drills, configs: prev.drills.configs.map((d) => ({
                 ...d,
@@ -254,7 +256,13 @@ export function updateInserters(prev: ConfigFormData, uuids: readonly string[], 
 export function removeInserter(prev: ConfigFormData, index: number): ConfigFormData {
     const removed = removeAndRenumber(prev.inserters, index);
     if (!removed) return prev;
-    return { ...prev, inserters: removed.items };
+    return followInserterRenumber(prev, removed);
+}
+
+function followInserterRenumber(prev: ConfigFormData, { items, idMap }: { items: InserterFormData[]; idMap: Map<number, number> }): ConfigFormData {
+    return { ...prev, inserters: items.map(arm => ({
+        ...arm, source: remapSplitterFeeds(arm.source, (list, id) => list === 'inserters' ? idMap.get(id) : id),
+    })) };
 }
 
 // Belts
@@ -556,8 +564,7 @@ export function reorderMachines(prev: ConfigFormData, fromIndex: number, toIndex
 }
 
 export function reorderInserters(prev: ConfigFormData, fromIndex: number, toIndex: number): ConfigFormData {
-    const { items } = reorderWithIdReassignment(prev.inserters, fromIndex, toIndex);
-    return { ...prev, inserters: items };
+    return followInserterRenumber(prev, reorderWithIdReassignment(prev.inserters, fromIndex, toIndex));
 }
 
 export function reorderBelts(prev: ConfigFormData, fromIndex: number, toIndex: number): ConfigFormData {

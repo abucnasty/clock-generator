@@ -342,7 +342,7 @@ const PHYSICAL_LANES = [1, 2] as const;
 type PhysicalLane = (typeof PHYSICAL_LANES)[number];
 type PieceAndLane = readonly [BeltPiece, PhysicalLane];
 
-function nextLanes(world: BuildWorld, piece: BeltPiece, lane: number): [BeltPiece, number][] {
+export function nextLanes(world: BuildWorld, piece: BeltPiece, lane: number): [BeltPiece, number][] {
     return world.lineAfter(piece).flatMap((next): [BeltPiece, number][] => {
         const side = piece.kind === "underground" && piece.end === "input" ? undefined
             : piece.side_loads.find(load => load.receiver === next.entity_number);

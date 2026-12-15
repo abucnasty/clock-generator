@@ -6,6 +6,8 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Added
 
+- planning: balance ingredient transfers across imported splitter routes
+
 - contracts: add narrow hand-items and hand-inputs stock detail modes, span-only run-length timetables and first-cycle stability checks
 - generation: count each item quality separately when generating clocks
 - build: apply static blacklist filters to supported belt pickups

@@ -105,6 +105,9 @@ it('lists each nonblocking advisory on one line', () => {
             'Lanes exactly full', { kind: 'lanes-exactly-full', inserters: [3], text: 'Full' }],
         ['the missing gap between copies', { copyGapNeeded: 'Gap' }, 'copy-gap-needed', 'info', 'drop',
             'Copies may drop onto the same belt', { kind: 'copy-gap-needed', text: 'Gap' }],
+        ['an unchecked splitter route', { splitterRouteNote: 'The simulator supplies the downstream belts independently.' },
+            'splitter-route-unchecked', 'warning', 'splitter', 'Clock unchecked across the splitter',
+            { kind: 'splitter-route-unchecked', text: 'The simulator supplies the downstream belts independently.' }],
     ] as const;
     for (const [, input, id, severity, source, text, advisory] of cases) {
         const advice: BuildValidationIssue = { id, text, severity, blocksGeneration: false, source, advisory, target: { kind: 'validation-issue', id } };

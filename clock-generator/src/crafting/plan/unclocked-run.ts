@@ -23,6 +23,7 @@ import { assertFeasible } from "../feasibility/assert-feasible";
 import { ignoredLcmItemsOf } from "../planner/composition";
 import { buildPlanOfConfig } from "../planner/plan-build";
 import { assertLaneCapacity } from "../../config/lane-capacity-validator";
+import { splitterRouteNoteOf } from "../../config/splitter-feeds";
 import { InserterClock, byProductOnlyInserters, clockWindowsOverWindowCycle, fuelOnlyInserters, isByProductOnlyInserter, alwaysEnabledInserters, unplannedInserterClocks } from "../sequence/unplanned-inserter-clock";
 import { fillsAreObserved } from "../fill-report";
 import type { ConfirmationCutEvent } from "../confirmation-cut";
@@ -217,6 +218,8 @@ export interface GuardedTaker {
 }
 
 export interface BlueprintGenerationResult {
+    /** The simulation treats belts on opposite sides of a planned splitter route independently. */
+    splitter_route_note?: string;
     /** Qualification of a clock that times the terminal outputs and leaves verified supply routes open. */
     output_witness?: WitnessSummary;
     /**
@@ -1338,6 +1341,7 @@ export function exportClock(
     }
     const { blueprint, schedule } = compact ?? blueprintForWindows(windows);
     const modulo = compact === null ? moduloBlueprintFor(windows) : undefined;
+    const splitter_route_note = splitterRouteNoteOf(plan.config);
     const histories: Pick<TrialRun, "simulation_duration" | "transfer_history" | "serializable_transfer_history" | "serializable_state_transition_history" | "machine_facts"> =
         extras.histories ?? {
             simulation_duration: duration,
@@ -1348,6 +1352,7 @@ export function exportClock(
         };
     return {
         ...histories,
+        ...(splitter_route_note !== undefined && { splitter_route_note }),
         blueprint,
         schedule,
         ...(compact === null && {

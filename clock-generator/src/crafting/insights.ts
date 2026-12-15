@@ -791,6 +791,10 @@ export function clockInsights(result: BlueprintGenerationResult, holds: boolean,
     const entities = [...run.entities, ...result.serializable_state_transition_history.entities];
     const nameOf = entityNamer(machines, build);
     const insights: (ClockInsight | null)[] = [
+        result.splitter_route_note === undefined ? null : {
+            id: "splitter-route-unchecked", scope: "build", title: "Clock unchecked across the splitter",
+            what: result.splitter_route_note, why: "", explanation: "",
+        },
         loopingRecipeInsight(result, entities, kick_start_items, nameOf),
         holds ? spareTimeInsight(result, run, nameOf) : null,
         insertionLimitsInsight(result, entities, nameOf),
