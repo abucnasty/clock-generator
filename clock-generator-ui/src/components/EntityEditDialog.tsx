@@ -44,13 +44,12 @@ import { MINED_NO_QUALITY } from '../utils/minedItems';
 import { useCraftingMachines, useMachineRecipeOptions } from '../hooks/useCraftingMachines';
 import { placesResults, recipePatch } from '../utils/machinePrototype';
 import { ResultTargetField } from './ResultTargetField';
-import { NumberField } from './NumberField';
+import { DrillSpeedField } from './DrillSpeedField';
 import { InserterConfigPanel } from './InserterConfigPanel';
 import { InserterIcon } from './InserterIcon';
 import { MachineFactsAccordion } from './MachineFactsAccordion';
 import { BELT_TYPES, DRILL_TYPES, entityTypeLabel } from './entityTypes';
 import { DROP_BELT_READ_ONLY, beltGeometryEditProblem, hasImportedBeltDrops } from '../utils/inserterMetadata';
-import { speedBonusOfPercent, speedBonusPercent } from '../utils/drillsSection';
 import type { OutputTransferGenerationIssue, OutputTransferSummary } from 'clock-generator/browser';
 import type { RecipeLookup } from '../worker/types';
 import { OutputTransferPanel } from './OutputTransferPanel';
@@ -129,15 +128,7 @@ function DrillEditSection({
                 inputAriaLabel={`Mined Resource, ${entityLabel('drill', drill.id)}`} clearable={false} noQuality={MINED_NO_QUALITY}
                 onChange={value => { if (value) onUpdate(entityIndex, { mined_item_name: keyOfRef(value) }); }} />
 
-            <NumberField
-                label="Mining speed bonus (%)"
-                value={speedBonusPercent(drill.speed_bonus)}
-                onValueChange={(val) => onUpdate(entityIndex, { speed_bonus: speedBonusOfPercent(val ?? 0) })}
-                min={0}
-                step={10}
-                defaultValue={0}
-                size="small"
-            />
+            <DrillSpeedField value={drill.speed_bonus} onChange={speed_bonus => onUpdate(entityIndex, { speed_bonus })} />
 
             <OutputTransferPanel summary={outputTransfer} chests={build.chests} inserters={build.inserters} belts={build.belts} fallbackItems={drill.mined_item_name ? [drill.mined_item_name] : []} loading={outputTransferLoading} onEditInserter={onEditInserter}
                 control={<DrillTargetField drill={drill} build={build} getRecipeInfo={getRecipeInfo} sx={{ width: '100%', mb: 1 }}

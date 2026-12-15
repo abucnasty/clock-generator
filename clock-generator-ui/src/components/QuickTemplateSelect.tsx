@@ -1,4 +1,5 @@
-import { Box, Button, TextField, Typography } from '@mui/material';
+import { NumberField } from './NumberField';
+import { Box, Button, Typography } from '@mui/material';
 import { OptionWithNote, SelectField } from './SelectField';
 import type { TargetType } from 'clock-generator/light';
 import { useEffect, useRef, useState } from 'react';
@@ -159,17 +160,15 @@ export function QuickTemplateSelect({
                             />
                         )}
                         {chosen.needsAmount && (
-                            <TextField
+                            <NumberField
                                 id={amountId}
                                 label={STEP_COPY.amount}
-                                type="number"
                                 size="small"
-                                value={amount}
-                                onChange={(e) => setAmount(e.target.value)}
+                                draft={{ text: amount, onChange: setAmount }}
                                 error={tried && amountProblem !== undefined}
                                 helperText={tried ? amountProblem : undefined}
                                 sx={{ width: 180 }}
-                                slotProps={{ htmlInput: { min: 1, inputMode: 'numeric' } }}
+                                min={1} inputMode="numeric"
                             />
                         )}
                     </Box>

@@ -1,3 +1,4 @@
+import { CraftingSpeedField, ProductivityField } from './MachineFields';
 import { Add, Delete } from '@mui/icons-material';
 import { Box, Button, IconButton, Typography } from '@mui/material';
 import { ChestType } from 'clock-generator/light';
@@ -91,9 +92,9 @@ function SiloFields({ chest, itemNames, onChange, name, fieldSx }: {
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
             <QualityField label="Recipe quality" value={chest.recipe_quality} inputAriaLabel={`Recipe quality, ${name}`} sx={fieldSx}
                 onChange={recipe_quality => set({ recipe_quality })} />
-            <NumberField label="Crafting Speed" value={chest.crafting_speed ?? null} min={0.01} step={0.1} size="small" placeholder="1"
+            <CraftingSpeedField value={chest.crafting_speed ?? null} placeholder="1"
                 onValueChange={value => set({ crafting_speed: value ?? undefined })} sx={fieldSx} />
-            <NumberField label="Productivity (%)" value={chest.productivity ?? null} min={0} step={1} size="small" placeholder="0"
+            <ProductivityField value={chest.productivity ?? null} placeholder="0"
                 onValueChange={value => set({ productivity: value ?? undefined })} sx={fieldSx} />
         </Box>
         <Typography variant="caption" color="text.secondary">

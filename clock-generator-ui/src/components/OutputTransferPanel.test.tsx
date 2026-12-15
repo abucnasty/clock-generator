@@ -96,7 +96,7 @@ it('starts a compact machine row with its physical target visible and route deta
         result('advanced-circuit', 'none', 'covered', { inserter_id: 5, target: { type: 'belt', id: 3 } }));
     const { user } = showPanel({ collapsible: true, summary, control: <ResultTargetField machine={{ id: 7 }} machineLabel="Machine 7"
         build={{ machines: [], chests: [], belts: [], inserters: [], drills: [] }} onChange={vi.fn()} /> });
-    expect(screen.getByRole('combobox', { name: resultTargetName('Machine 7') }).textContent).toBe(RESULT_TARGET_TEXT.none);
+    expect(screen.getByRole<HTMLInputElement>('combobox', { name: resultTargetName('Machine 7') }).value).toBe(RESULT_TARGET_TEXT.none);
     const routes = screen.getByRole('button', { name: 'Output routes (2)' });
     const details = document.getElementById(routes.getAttribute('aria-controls')!)!;
     expect(routes.getAttribute('aria-expanded')).toBe('false');

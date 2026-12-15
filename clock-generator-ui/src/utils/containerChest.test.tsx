@@ -168,7 +168,7 @@ describe('the fields of each type', () => {
         const chest = formChest(CONTAINERS.silo);
         showFields(chest, true);
         expect(screen.getByRole('combobox', { name: `Recipe quality, ${chestLabel(chest)}` }).textContent).toBe(qualityLabel('rare'));
-        expect(['Crafting Speed', 'Productivity (%)'].map(name => screen.getByRole<HTMLInputElement>('textbox', { name }).value)).toEqual(['2.5', '10']);
+        expect(['Crafting Speed', 'Productivity (%)'].map(name => screen.getByRole<HTMLInputElement>('spinbutton', { name }).value)).toEqual(['2.5', '10']);
         expect(screen.getByRole('button', { name: 'Add contents' })).toBeDefined();
         expect(screen.queryByText('Filtered slots')).toBeNull();
     });

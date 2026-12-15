@@ -9,7 +9,7 @@ import InputLabel from '@mui/material/InputLabel';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import type { SxProps, Theme } from '@mui/material/styles';
-import { FIELD_DECIMALS, NUMBER_FIELD_INPUT_FORMAT, isUneditedPrecisionLoss, shownNumberText } from '../utils/numberText';
+import { FIELD_DECIMALS, NUMBER_FIELD_INPUT_FORMAT, decimalInputToken, formatNumberInput, isUneditedPrecisionLoss, shownNumberText } from '../utils/numberText';
 
 /**
  * This component is a placeholder for FormControl to correctly set the shrink label state on SSR.
@@ -40,6 +40,19 @@ interface NumberFieldProps extends BaseNumberField.Root.Props {
     inputAriaLabel?: string;
     /** The label always above the field, so that the placeholder shows while the field is empty and not focused */
     shrinkLabel?: boolean;
+    /** A form that owns its text and validates it alongside other fields. */
+    draft?: { text: string; onChange: (text: string) => void };
+    /** Keep fractional quantities visible and report them without writing them to the model. */
+    whole?: boolean;
+    /** Extra control beside the stepper, such as field help. */
+    adornment?: React.ReactNode;
+    /** The id of help rendered outside the field. */
+    describedBy?: string;
+    onEnter?: () => void;
+    selectOnFocus?: boolean;
+    onInputFocus?: () => void;
+    /** Additional attributes for the input element. */
+    inputAttributes?: React.InputHTMLAttributes<HTMLInputElement> & { 'data-tick-input'?: string };
 }
 
 export function NumberField({
@@ -59,6 +72,15 @@ export function NumberField({
     preserveInputOnBlur = false,
     inputAriaLabel,
     shrinkLabel,
+    draft,
+    whole = false,
+    adornment,
+    describedBy: externalDescription,
+    onEnter,
+    onValueCommitted,
+    selectOnFocus = false,
+    onInputFocus,
+    inputAttributes,
     ...other
 }: NumberFieldProps) {
     let id = React.useId();
@@ -67,10 +89,13 @@ export function NumberField({
     }
 
     const effectiveFormat = format ?? NUMBER_FIELD_INPUT_FORMAT;
+    const draftNumber = draft ? Number(decimalInputToken(draft.text, other.locale)) : NaN;
+    const value = draft ? (draft.text.trim() && Number.isFinite(draftNumber) ? draftNumber : null) : other.value;
     const editedSinceFocus = React.useRef(false);
 
-    // Compute validation error message
     const [validationError, setValidationError] = React.useState<string | null>(null);
+    const [rejected, setRejected] = React.useState<{ text: string; value: typeof value } | null>(null);
+    const rejectedText = whole && rejected?.value === value ? rejected?.text : undefined;
     // the rounding is of the shown text only: the value and the text typed keep every decimal
     const [focused, setFocused] = React.useState(false);
     // Tab selects the whole rounded text; the full text that replaces it on focus is then selected too, so typing replaces it
@@ -83,47 +108,53 @@ export function NumberField({
     }, [focused]);
 
     const handleValueChange = React.useCallback<NonNullable<BaseNumberField.Root.Props['onValueChange']>>(
-        (value: number | null, eventDetails) => {
+        (next: number | null, eventDetails) => {
+            if (draft) {
+                draft.onChange(next === null ? '' : formatNumberInput(next, other.locale));
+                return;
+            }
             if (isUneditedPrecisionLoss({
-                value: other.value, nextValue: value, reason: eventDetails.reason,
+                value, nextValue: next, reason: eventDetails.reason,
                 edited: editedSinceFocus.current, customFormat: format !== undefined, min, max,
             })) {
                 // Cancel only Base UI's no-edit blur quantization; its controlled-value sync restores the full input text.
                 eventDetails.cancel();
                 return;
             }
-            // Validate against min/max
-            if (value !== null) {
-                if (min !== undefined && value < min) {
-                    setValidationError(`Minimum value is ${min}`);
-                } else if (max !== undefined && value > max) {
-                    setValidationError(`Maximum value is ${max}`);
-                } else {
-                    setValidationError(null);
-                }
-            } else {
-                setValidationError(null);
-            }
-
-            // Call original onValueChange if provided
-            onValueChange?.(value, eventDetails);
+            const rangeError = next !== null && min !== undefined && next < min ? `Minimum value is ${min}`
+                : next !== null && max !== undefined && next > max ? `Maximum value is ${max}` : null;
+            setRejected(null);
+            const wholeError = whole && next !== null && !Number.isSafeInteger(next);
+            setValidationError(wholeError ? 'Enter a whole number.' : rangeError);
+            if (!wholeError) onValueChange?.(next, eventDetails);
         },
-        [min, max, onValueChange, other.value, format]
+        [draft, min, max, onValueChange, value, format, whole, other.locale]
     );
 
-    const hasError = error || Boolean(validationError) || Boolean(problem);
-    const displayHelperText = validationError || helperText;
-    const describedBy = [displayHelperText && `${id}-helper`, problem && `${id}-problem`].filter(Boolean).join(' ') || undefined;
+    const rejectNonWholeText = (text: string): boolean => {
+        if (!whole) return false;
+        const token = decimalInputToken(text, other.locale);
+        if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(token) || Number.isSafeInteger(Number(token))) return false;
+        setRejected({ text, value });
+        return true;
+    };
+
+    const inputProblem = rejectedText === undefined ? validationError : 'Enter a whole number.';
+    const hasError = error || Boolean(inputProblem) || Boolean(problem);
+    const displayHelperText = inputProblem || helperText;
+    const describedBy = [externalDescription, displayHelperText && `${id}-helper`, problem && `${id}-problem`].filter(Boolean).join(' ') || undefined;
 
     return (
         <BaseNumberField.Root
             {...other}
+            value={value}
             // the steppers' aria-controls point at the input by this id
             id={id}
             min={min}
             max={max}
             format={effectiveFormat}
             onValueChange={handleValueChange}
+            onValueCommitted={onValueCommitted}
             render={(props, state) => (
                 <FormControl
                     size={size}
@@ -139,19 +170,23 @@ export function NumberField({
             )}
         >
             <SSRInitialFilled {...other} min={min} max={max} />
-            <InputLabel htmlFor={id} shrink={shrinkLabel || undefined}>{label}</InputLabel>
+            {label && <InputLabel htmlFor={id} shrink={shrinkLabel || undefined}>{label}</InputLabel>}
             <BaseNumberField.Input
                 id={id}
                 placeholder={placeholder}
                 render={(props, state) => {
-                    const shown = shownNumberText({
+                    const shown = draft?.text ?? rejectedText ?? shownNumberText({
                         focused,
-                        preserveInputOnBlur,
+                        preserveInputOnBlur: preserveInputOnBlur || (whole && Boolean(validationError)),
                         value: state.value,
                         inputValue: state.inputValue,
                         maxDecimals: displayDecimals,
                         locale: other.locale,
                     });
+                    const current = state.value;
+                    const valueNow = shown.trim() && !inputProblem && current !== null && Number.isFinite(current)
+                        && (min === undefined || current >= min) && (max === undefined || current <= max)
+                        ? current : undefined;
                     return (
                         <OutlinedInput
                             label={label}
@@ -160,38 +195,70 @@ export function NumberField({
                             value={shown}
                             onBlur={(e) => {
                                 // the base handler reads the full text, so it runs before the shown text is rounded again
-                                props.onBlur?.(e);
+                                if (!draft && rejectedText === undefined) props.onBlur?.(e);
                                 setFocused(false);
                             }}
                             onChange={(e) => {
                                 editedSinceFocus.current = true;
+                                const text = e.target.value;
+                                if (draft) {
+                                    draft.onChange(text);
+                                    return;
+                                }
+                                if (rejectNonWholeText(text)) return;
+                                setRejected(null);
                                 props.onChange?.(e);
                             }}
-                            onKeyUp={props.onKeyUp}
-                            onKeyDown={props.onKeyDown}
                             onFocus={(e) => {
                                 editedSinceFocus.current = false;
                                 props.onFocus?.(e);
+                                onInputFocus?.();
                                 const input = e.currentTarget;
                                 const allSelected = input.value !== ''
                                     && input.selectionStart === 0
                                     && input.selectionEnd === input.value.length;
-                                selectOnFocusRef.current = allSelected && input.value !== state.inputValue ? input : null;
+                                selectOnFocusRef.current = selectOnFocus || (allSelected && input.value !== state.inputValue) ? input : null;
                                 setFocused(true);
                             }}
                             slotProps={{
                                 input: {
                                     ...props,
+                                    onPaste: draft ? undefined : event => {
+                                        editedSinceFocus.current = true;
+                                        const text = event.clipboardData.getData('text/plain');
+                                        if (rejectNonWholeText(text)) event.preventDefault();
+                                        else {
+                                            setRejected(null);
+                                            props.onPaste?.(event);
+                                        }
+                                    },
+                                    onKeyDown: event => {
+                                        if (event.key === 'Enter' && !event.nativeEvent.isComposing && (onEnter || onValueCommitted)) {
+                                            event.preventDefault();
+                                            if (onEnter) onEnter();
+                                            else event.currentTarget.blur();
+                                        } else if (!draft || event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                                            props.onKeyDown?.(event);
+                                        }
+                                    },
                                     // the input slot's props are spread over the value above, so it is set again here
                                     value: shown,
                                     title: shown !== state.inputValue ? state.inputValue : undefined,
+                                    // Keep the editable text and expose the range semantics of the number control.
+                                    role: 'spinbutton',
+                                    'aria-roledescription': undefined,
+                                    'aria-valuemin': min,
+                                    'aria-valuemax': max,
+                                    'aria-valuenow': valueNow,
                                     'aria-label': inputAriaLabel,
                                     'aria-describedby': describedBy,
                                     // the input slot's props come from the number field, which does not say it is invalid
                                     'aria-invalid': hasError || undefined,
+                                    ...inputAttributes,
                                 },
                             }}
-                            endAdornment={
+                            endAdornment={<>
+                                {adornment}
                                 <InputAdornment
                                     position="end"
                                     sx={{
@@ -226,7 +293,7 @@ export function NumberField({
                                         />
                                     </BaseNumberField.Decrement>
                                 </InputAdornment>
-                            }
+                            </>}
                             sx={{ pr: 0 }}
                         />
                     );
@@ -236,7 +303,7 @@ export function NumberField({
                 <FormHelperText
                     id={`${id}-helper`}
                     // with a problem line of its own the helper text is not the problem: it keeps its colour
-                    error={problem && !error && !validationError ? false : undefined}
+                    error={problem && !error && !inputProblem ? false : undefined}
                     sx={{ ml: 0, '&:empty': { mt: 0 } }}
                 >
                     {displayHelperText}

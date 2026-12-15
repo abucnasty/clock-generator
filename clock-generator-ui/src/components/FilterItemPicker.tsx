@@ -1,3 +1,5 @@
+import { decimalInputToken } from '../utils/numberText';
+import { NumberField } from './NumberField';
 import { Check, Close, DeleteOutline, Search } from '@mui/icons-material';
 import { Box, Typography, Popover, TextField, Button, ButtonBase, IconButton, InputAdornment, Tab, Tabs, Tooltip } from '@mui/material';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
@@ -114,8 +116,11 @@ export function FilterItemPicker({ anchor, label, initialItem, initialQuantity =
     }, [shownItems]);
     // a saved item is chosen only while the list offers it; a recipe or machine tile, a search-only one included, always is
     const chosen: ItemRef | null = item === null || (items && !groups.offered.has(item)) ? null : { name: item, quality: qualityOf(item) };
-    const validQuantity = Number.isSafeInteger(Number(quantity)) && Number(quantity) >= minQuantity;
-    const apply = () => { if (chosen && (!quantityLabel || validQuantity)) onApply(chosen, Number(quantity)); };
+    const token = decimalInputToken(quantity.trim());
+    const count = Number(token);
+    const validQuantity = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(token)
+        && Number.isSafeInteger(count) && count >= minQuantity;
+    const apply = () => { if (chosen && (!quantityLabel || validQuantity)) onApply(chosen, count); };
     const slotStyles = (open: boolean, width: number | string = 36) => {
         const base = insetSlotSx({ open });
         return [...(Array.isArray(base) ? base : [base]), { width, height: 36 }];
@@ -187,10 +192,10 @@ export function FilterItemPicker({ anchor, label, initialItem, initialQuantity =
                         <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{chosen ? items ? itemLabel(keyOfRef(chosen)) : nameOf(chosen.name) : words.above}</Typography>
                         {item && detailOf?.(item) && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{detailOf(item)}</Typography>}
                     </Box>
-                    {quantityLabel && <TextField label={quantityLabel} type="number" size="small" value={quantity} onChange={event => setQuantity(event.target.value)}
+                    {quantityLabel && <NumberField label={quantityLabel} size="small" draft={{ text: quantity, onChange: setQuantity }}
                         error={!validQuantity} helperText={!validQuantity ? `Whole number, at least ${minQuantity}` : undefined}
-                        slotProps={{ htmlInput: { min: minQuantity, step: 1 } }} sx={{ width: 120, flexShrink: 0 }}
-                        onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); apply(); } }} />}
+                        min={minQuantity} inputMode="numeric" sx={{ width: 120, flexShrink: 0 }}
+                        onEnter={apply} />}
                 </Box>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
                     {kind === 'machine' && !onClear ? <span /> : <Button color="inherit" startIcon={<DeleteOutline />} disabled={!onClear}

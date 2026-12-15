@@ -77,7 +77,7 @@ describe('choosing an entity in the Layout view opens the Diagram\'s edit dialog
     it('saves an edit to the build through the page\'s change, as from the Diagram, and closes', async () => {
         const { user, entity, edit } = draw();
         await user.click(entity('Machine 1'));
-        const speed = within(dialog('Machine 1')!).getByRole('textbox', { name: 'Crafting Speed' });
+        const speed = within(dialog('Machine 1')!).getByRole('spinbutton', { name: 'Crafting Speed' });
         await user.clear(speed);
         await user.type(speed, '2');
         await user.click(within(dialog('Machine 1')!).getByRole('button', { name: 'Save' }));

@@ -1,3 +1,4 @@
+import { NumberField } from './NumberField';
 import { WarningAmber } from '@mui/icons-material';
 import { Box, ButtonBase, Tooltip, Typography } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
@@ -99,4 +100,16 @@ export function MachineQualityField({ machine, onPatch, inputAriaLabel, sx }: {
         <QualityField value={machine.quality} inputAriaLabel={inputAriaLabel} onChange={quality => onPatch({ quality })} sx={{ flex: 1, minWidth: 0 }} />
         <HelpButton label="About machine quality"><Typography variant="body2">{MACHINE_QUALITY_HELP}</Typography></HelpButton>
     </Box>;
+}
+
+type MachineNumberProps = Pick<React.ComponentProps<typeof NumberField>,
+    'label' | 'value' | 'defaultValue' | 'placeholder' | 'inputAriaLabel' | 'sx' | 'onValueChange' | 'onValueCommitted'>;
+
+/** Speed inputs share a tenth-step. Values read from blueprints may be smaller than the editor minimum. */
+export function CraftingSpeedField({ label = 'Crafting Speed', imported = false, ...props }: MachineNumberProps & { imported?: boolean }) {
+    return <NumberField label={label} min={imported ? 0 : 0.01} step={0.1} size="small" {...props} />;
+}
+
+export function ProductivityField({ label = 'Productivity (%)', step = 1, ...props }: MachineNumberProps & { step?: number }) {
+    return <NumberField label={label} min={0} step={step} size="small" {...props} />;
 }

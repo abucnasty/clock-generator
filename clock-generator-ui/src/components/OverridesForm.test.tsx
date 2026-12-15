@@ -40,3 +40,14 @@ describe('the cold start switch', () => {
         expect(document.getElementById(described!)?.textContent).toMatch(/cold start/i);
     });
 });
+
+it('keeps a fractional override visible without writing a truncated count (16)', async () => {
+    const { user, onUpdate } = showForm();
+    const field = screen.getByLabelText<HTMLInputElement>('LCM Override');
+    await user.click(field);
+    await user.paste('2.5');
+    await user.tab();
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(field.value).toBe('2.5');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+});

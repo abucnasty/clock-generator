@@ -4,28 +4,8 @@ import { fraction, rateText, type SetpointRate } from 'clock-generator/light';
 import { ratePrecisionProblem } from '../utils/ratePrecision';
 import { ELEMENT_IDS } from '../utils/firstProblem';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
-import { NUMBER_FIELD_INPUT_FORMAT } from '../utils/numberText';
+import { decimalInputToken, formatNumberInput, normalizeLocaleDigits } from '../utils/numberText';
 
-const format = new Intl.NumberFormat(undefined, NUMBER_FIELD_INPUT_FORMAT);
-const decimal = format.formatToParts(0.5).find(part => part.type === 'decimal')?.value ?? '.';
-const digits = Array.from({ length: 10 }, (_, index) => format.format(index));
-const numeric_digits = new Map(digits.map((digit, index) => [digit, String(index)]));
-for (const system of ['０１２３４５６７８９', '٠١٢٣٤٥٦٧٨٩', '۰۱۲۳۴۵۶۷۸۹', '零一二三四五六七八九']) {
-    [...system].forEach((digit, index) => numeric_digits.set(digit, String(index)));
-}
-numeric_digits.set('〇', '0');
-
-/** Accept the numeral systems and punctuation of the numeric field before checking the complete token. */
-function numericToken(text: string): string {
-    const token = [...text].map(digit => numeric_digits.get(digit) ?? digit).join('')
-        .replace(/\p{Cf}/gu, '').replace(/[−－‒–—﹣]/g, '-').replace(/[＋﹢]/g, '+')
-        .replace(/[٫．]/g, '.').replace(decimal, '.');
-    // Strip Arabic or fullwidth grouping only from a complete token with consistent three-digit groups.
-    if (/^[+-]?\d{1,3}([٬，])\d{3}(?:\1\d{3})*(?:\.\d*)?$/.test(token)) {
-        return token.replace(/[٬，]/g, '');
-    }
-    return token;
-}
 type ReadRate = { value: SetpointRate } | { error: string };
 
 function operand(text: string, name: string): number | string {
@@ -38,17 +18,16 @@ function operand(text: string, name: string): number | string {
 }
 
 function readRate(text: string): ReadRate {
-    const normalized = digits.reduce((s, digit, index) => s.split(digit).join(String(index)), text.trim());
-    const parts = normalized.split('/');
+    const parts = text.trim().split('/');
     if (parts.length > 2) return { error: 'Use one slash, as in 16/7.' };
     if (parts.length === 2) {
-        const n = operand(parts[0], 'Numerator'), d = operand(parts[1], 'Denominator');
+        const n = operand(normalizeLocaleDigits(parts[0]), 'Numerator'), d = operand(normalizeLocaleDigits(parts[1]), 'Denominator');
         if (typeof n === 'string') return { error: n };
         if (typeof d === 'string') return { error: d };
         const reduced = fraction(n, d);
         return { value: { numerator: reduced.getNumerator, denominator: reduced.getDenominator } };
     }
-    const token = numericToken(normalized);
+    const token = decimalInputToken(parts[0]);
     if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(token)) return { error: 'Enter a whole number, decimal or fraction.' };
     const value = Number(token);
     if (!Number.isFinite(value)) return { error: 'Enter a finite rate.' };
@@ -69,7 +48,7 @@ export function SetpointRateField({ value, copies, onChange, onCommit, capacity_
 }) {
     const [draft, setDraft] = useState<{ text: string; key: string; committed: boolean } | null>(null);
     const current = draft?.key === rateText(value) ? draft : null;
-    const text = current?.text ?? (typeof value === 'number' ? format.format(value) : rateText(value));
+    const text = current?.text ?? (typeof value === 'number' ? formatNumberInput(value) : rateText(value));
     const parsed = readRate(text);
     let problem = (!current || current.committed) && 'error' in parsed ? parsed.error : null;
     problem = (copies === undefined ? null : ratePrecisionProblem(value, copies)) ?? problem ?? capacity_problem;

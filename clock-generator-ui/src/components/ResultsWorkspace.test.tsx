@@ -328,6 +328,29 @@ describe('inline comparison', () => {
     const views = viewsOf(AUTOMATION_240);
     const index = AUTOMATION_240.selected_index;
     const other = views.find(view => view.id === 'euclidean_swings')!;
+    it('keeps the current tick while replacing its text and steps one tick with the numeric input (22)', async () => {
+        const { user } = results(views, index, index);
+        const tick = screen.getByLabelText<HTMLInputElement>('Tick');
+        await user.click(screen.getByRole('button', { name: 'Step forward one tick' }));
+        expect(tick.value).toBe('1');
+        await user.clear(tick);
+        await user.tab();
+        expect(tick.value).toBe('1');
+        await user.click(tick);
+        await user.keyboard('{ArrowUp}');
+        expect(tick.value).toBe('2');
+    });
+    it('seeks to a five-digit tick and rejects a fractional tick', async () => {
+        const { user } = results([{ ...views[index], simulationDurationTicks: 20_000 }], 0, 0);
+        const tick = screen.getByLabelText<HTMLInputElement>('Tick');
+        await user.clear(tick);
+        await user.type(tick, '12345');
+        expect(tick.value).toBe('12345');
+        expect(screen.getByRole('slider').getAttribute('aria-valuenow')).toBe('12345');
+        await user.type(tick, '.5');
+        expect(tick.getAttribute('aria-invalid')).toBe('true');
+        expect(screen.getByRole('slider').getAttribute('aria-valuenow')).toBe('12345');
+    });
     it('overlays a second clock, then clears it from the tick field with Escape', async () => {
         const { user } = results(views, index, index);
         await user.click(rowOf(other.id).querySelector('[data-rail-compare]')!);

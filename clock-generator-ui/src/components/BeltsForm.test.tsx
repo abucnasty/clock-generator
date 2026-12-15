@@ -90,6 +90,7 @@ describe('the Belts section', () => {
         const outputBelt = screen.getByRole('note');
         expect(outputBelt.textContent).toBe('Output belt: stated in the file.5 stretches, 1 splitter, 1 infinite end. The page keeps it as it is stated. Change it in the configuration file.');
         expect(within(outputBelt).queryByRole('textbox')).toBeNull();
+        expect(within(outputBelt).queryByRole('spinbutton')).toBeNull();
     });
 
     it('shows each taken lane\'s stated end, its capacity in grey, and the sharing of 9 copies; a lane the build only drops onto has no end or supply field', async () => {
@@ -97,11 +98,11 @@ describe('the Belts section', () => {
         await openLanes(user, 1);
         expect(combo('Lane end, Belt 1, lane 1')!.textContent).toBe('Dead end');
         expect(combo('Lane end, Belt 1, lane 2')!.textContent).toBe('Dead end');
-        expect(screen.getByRole('textbox', { name: 'Supply rate /s, Belt 1, lane 1' }).getAttribute('placeholder')).toBe('120');
+        expect(screen.getByRole('spinbutton', { name: 'Supply rate /s, Belt 1, lane 1' }).getAttribute('placeholder')).toBe('120');
         expect(combo('Sharing, Belt 1, lane 1')!.textContent).toBe('Shared, not stated');
         await openLanes(user, 2);
         expect(combo('Lane end, Belt 2, lane 1')).toBeNull();
-        expect(screen.queryByRole('textbox', { name: 'Supply rate /s, Belt 2, lane 1' })).toBeNull();
+        expect(screen.queryByRole('spinbutton', { name: 'Supply rate /s, Belt 2, lane 1' })).toBeNull();
         expect(combo('Sharing, Belt 2, lane 1')).not.toBeNull();
     });
 
@@ -144,8 +145,8 @@ describe('the Belts section', () => {
         expect(screen.queryByText('Input lanes')).toBeNull();
         await openLanes(user, 1);
         expect(combo('Lane end, Belt 1, lane 1')!.textContent).toBe('Dead end');
-        expect(screen.queryByRole('textbox', { name: 'Supply rate /s, Belt 1, lane 1' })).toBeNull();
-        expect(screen.getAllByRole('textbox', { name: 'Stack size' })).toHaveLength(2);
+        expect(screen.queryByRole('spinbutton', { name: 'Supply rate /s, Belt 1, lane 1' })).toBeNull();
+        expect(screen.getAllByRole('spinbutton', { name: 'Stack size' })).toHaveLength(2);
     });
 });
 
@@ -197,7 +198,7 @@ describe('the Supply rate and Sharing fields', () => {
         const form = exampleForm(AUTOMATION);
         const { user, onUpdate } = showBelts(form);
         await openLanes(user, 1);
-        const field = screen.getByRole('textbox', { name: 'Supply rate /s, Belt 1, lane 1' });
+        const field = screen.getByRole('spinbutton', { name: 'Supply rate /s, Belt 1, lane 1' });
         await user.click(field);
         await user.paste('45');
         await user.tab();
@@ -219,7 +220,7 @@ describe('a stated value is never hidden', () => {
         const { user, unmount } = showBelts(exampleForm(MILITARY));
         await openLanes(user, 1);
         expect(combo('Lane end, Belt 1, lane 1')!.textContent).toBe('Infinite');
-        expect(screen.queryByRole('textbox', { name: 'Supply rate /s, Belt 1, lane 1' })).toBeNull();
+        expect(screen.queryByRole('spinbutton', { name: 'Supply rate /s, Belt 1, lane 1' })).toBeNull();
         unmount();
         const { user: other } = showBelts(exampleForm(AUTOMATION));
         await openLanes(other, 2);
@@ -236,8 +237,8 @@ describe('a stated value is never hidden', () => {
         expect(screen.queryByText(/^input belt/)).toBeNull();
         await openLanes(user, 1);
         expect(combo('Lane end, Belt 1, lane 1')!.textContent).toBe('Dead end');
-        expect(screen.queryByRole('textbox', { name: 'Supply rate /s, Belt 1, lane 1' })).toBeNull();
-        const supply = screen.getByRole('textbox', { name: 'Supply rate /s, Belt 1, lane 2' }) as HTMLInputElement;
+        expect(screen.queryByRole('spinbutton', { name: 'Supply rate /s, Belt 1, lane 1' })).toBeNull();
+        const supply = screen.getByRole('spinbutton', { name: 'Supply rate /s, Belt 1, lane 2' }) as HTMLInputElement;
         expect([supply.value, supply.getAttribute('placeholder')]).toEqual(['30', null]);
         // a lane that states no sharing has no Sharing field, which would be empty
         expect(combo('Sharing, Belt 1, lane 1')).toBeNull();
@@ -249,7 +250,7 @@ describe('a stated value is never hidden', () => {
         const { user } = showBelts(form);
         await openLanes(user, 2);
         expect(combo('Lane end, Belt 2, lane 1')).toBeNull();
-        expect(screen.getAllByRole('textbox', { name: 'Consumed /s' })).toHaveLength(2);
+        expect(screen.getAllByRole('spinbutton', { name: 'Consumed /s' })).toHaveLength(2);
     });
 });
 
@@ -266,7 +267,7 @@ describe('a half-filled form', () => {
         await openLanes(user, 1);
         // no inserter takes this lane's item, or the engine cannot tell: no Lane end and no grey value
         expect(combo('Lane end, Belt 1, lane 1')).toBeNull();
-        expect(screen.queryByRole('textbox', { name: 'Supply rate /s, Belt 1, lane 1' })).toBeNull();
+        expect(screen.queryByRole('spinbutton', { name: 'Supply rate /s, Belt 1, lane 1' })).toBeNull();
     });
 });
 
@@ -291,7 +292,7 @@ describe('lane fields follow the engine across different belt setups', () => {
                     if (end !== null) {
                         expect(end.textContent).toBe(lane.lane_end !== undefined ? ENDS[lane.lane_end.kind] : `${ENDS[fact.lane_end.kind]}, not stated`);
                     }
-                    expect(screen.queryByRole('textbox', { name: `Supply rate /s, ${owner}` }) !== null).toBe(taken || lane.supply_rate !== undefined);
+                    expect(screen.queryByRole('spinbutton', { name: `Supply rate /s, ${owner}` }) !== null).toBe(taken || lane.supply_rate !== undefined);
                 });
                 unmount();
             }
@@ -314,9 +315,9 @@ describe('no control of the Lanes tab is empty', () => {
             for (const field of within(panel).getAllByRole('combobox')) {
                 expect(field.textContent!.trim(), field.getAttribute('aria-label')!).not.toBe('');
             }
-            for (const field of within(panel).getAllByRole('textbox')) {
+            for (const field of [...within(panel).getAllByRole('spinbutton'), ...within(panel).queryAllByRole('textbox')]) {
                 const input = field as HTMLInputElement;
-                expect(input.value !== '' || (input.getAttribute('placeholder') ?? '') !== '', input.getAttribute('aria-label') ?? 'textbox').toBe(true);
+                expect(input.value !== '' || (input.getAttribute('placeholder') ?? '') !== '', input.getAttribute('aria-label') ?? input.id).toBe(true);
             }
         }
         if (noRecipe) {

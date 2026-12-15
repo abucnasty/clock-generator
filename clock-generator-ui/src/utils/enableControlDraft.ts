@@ -1,6 +1,7 @@
 import { EnableControlMode } from 'clock-generator/light';
 import { createDefaultRuleSet } from '../components/ruleSetUtils';
 import type { EnableControlOverride, EnableControlRange, RuleSet } from './configForm/formData';
+import { decimalInputToken } from './numberText';
 
 /** A wake window's two fields, as typed */
 export interface DraftWindow {
@@ -55,8 +56,9 @@ export function enableControlDraftOf(current?: EnableControlOverride, planned?: 
 
 /** A whole number of 0 or more, as typed (spaces around it allowed); null for anything else */
 export function wholeTicksOf(text: string): number | null {
-    const trimmed = text.trim();
-    return /^\d+$/.test(trimmed) ? Number(trimmed) : null;
+    const token = decimalInputToken(text.trim());
+    const value = Number(token);
+    return /^\d+$/.test(token) && Number.isSafeInteger(value) ? value : null;
 }
 
 /** "Repeat every" as a number of ticks: a whole number of 1 or more, else null */

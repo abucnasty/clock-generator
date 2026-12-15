@@ -24,7 +24,7 @@ export interface ResultTargetBuild {
 }
 
 /** A choice of the direct output target picker: a container of the build */
-export interface ResultTargetOption extends EntityOption {
+interface ResultTargetOption extends EntityOption {
     type: 'chest' | 'machine';
 }
 

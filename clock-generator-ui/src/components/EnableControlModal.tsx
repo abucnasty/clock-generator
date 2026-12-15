@@ -1,3 +1,4 @@
+import { NumberField } from './NumberField';
 import { Add, Close, ContentCopy, Delete, Fullscreen, FullscreenExit, WarningAmber } from '@mui/icons-material';
 import {
     Box,
@@ -11,7 +12,6 @@ import {
     IconButton,
     Radio,
     RadioGroup,
-    TextField,
     Tooltip,
     Typography,
 } from '@mui/material';
@@ -479,31 +479,27 @@ export function EnableControlFormContent({
                             const fieldSx = { width: { xs: 104, sm: 130 } };
                             return (
                                 <Box key={index} sx={{ display: 'flex', gap: { xs: 1, sm: 1.5 }, alignItems: 'flex-start', flexWrap: 'wrap', mb: 1.5 }}>
-                                    <TextField
+                                    <NumberField
                                         id={startId}
                                         label="Start tick"
-                                        type="number"
-                                        value={range.start}
-                                        onChange={(e) => handleUpdateRange(index, 'start', e.target.value)}
+                                        draft={{ text: range.start, onChange: text => handleUpdateRange(index, 'start', text) }}
                                         size="small"
                                         sx={fieldSx}
                                         error={startProblem !== undefined}
                                         helperText={startProblem?.text}
-                                        slotProps={{ htmlInput: { min: 0, inputMode: 'numeric', 'aria-label': windowFieldName('start', n) } }}
+                                        min={0} inputMode="numeric" inputAriaLabel={windowFieldName('start', n)}
                                     />
                                     <Typography variant="body2" color="text.secondary" sx={{ pt: 1 }}>to</Typography>
                                     <Box sx={{ display: 'flex', gap: { xs: 0.5, sm: 1.5 }, alignItems: 'flex-start' }}>
-                                        <TextField
+                                        <NumberField
                                             id={endId}
                                             label="End tick"
-                                            type="number"
-                                            value={range.end}
-                                            onChange={(e) => handleUpdateRange(index, 'end', e.target.value)}
+                                            draft={{ text: range.end, onChange: text => handleUpdateRange(index, 'end', text) }}
                                             size="small"
                                             sx={fieldSx}
                                             error={endProblem !== undefined}
                                             helperText={endProblem?.text}
-                                            slotProps={{ htmlInput: { min: 0, inputMode: 'numeric', 'aria-label': windowFieldName('end', n) } }}
+                                            min={0} inputMode="numeric" inputAriaLabel={windowFieldName('end', n)}
                                         />
                                         <IconButton
                                             onClick={() => handleRemoveRange(index)}
@@ -544,17 +540,15 @@ export function EnableControlFormContent({
                         )}
 
                         <Box sx={{ mt: 3 }}>
-                            <TextField
+                            <NumberField
                                 id={ruleFieldId(idPrefix, 'repeat')}
                                 label={REPEAT_LABEL}
-                                type="number"
-                                value={windowCycleDuration}
-                                onChange={(e) => setWindowCycleDuration(e.target.value)}
+                                draft={{ text: windowCycleDuration, onChange: setWindowCycleDuration }}
                                 size="small"
                                 sx={{ width: 240, maxWidth: '100%' }}
                                 error={repeatProblem !== undefined}
                                 helperText={repeatProblem?.text ?? REPEAT_HELPER(timing.cycleTicks)}
-                                slotProps={{ htmlInput: { min: 1, inputMode: 'numeric' } }}
+                                min={1} inputMode="numeric"
                             />
                             {warnings.map((warning) => (
                                 <Box key={warning} sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', mt: 1 }} data-rule-warning="">

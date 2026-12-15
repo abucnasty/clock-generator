@@ -1,6 +1,6 @@
+import { NumberField } from './NumberField';
 import {
     Box,
-    TextField,
     ToggleButton,
     ToggleButtonGroup,
 } from '@mui/material';
@@ -156,14 +156,14 @@ export function ValueReferenceSelector({
             )}
 
             {value.type === ValueReferenceType.CONSTANT && (
-                <TextField
-                    type="number"
+                <NumberField
                     value={value.value}
-                    onChange={(e) => onChange({ ...value, value: parseFloat(e.target.value) || 0 })}
+                    onValueChange={next => { if (next !== null) onChange({ ...value, value: next }); }}
+                    onValueCommitted={next => { if (next === null) onChange({ ...value, value: 0 }); }}
                     size="small"
                     sx={{ width: constantFieldWidth }}
                     label="Value"
-                    slotProps={{ htmlInput: { 'aria-label': SELECT_NAMES.constantValue } }}
+                    inputAriaLabel={SELECT_NAMES.constantValue}
                 />
             )}
 

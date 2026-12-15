@@ -8,13 +8,13 @@ import { SELECT_NAMES } from '../utils/a11yLabels';
 import { BeltLaneFields, BeltStrategyField, ChestFields, MachineSettingsFields } from './EntityFields';
 
 const belt = beltRow(3, { strategy: 'export', lanes: [{ ingredient: 'iron-plate', stack_size: 8, consumption_per_second: 2 }, { ingredient: 'iron-plate', stack_size: 8 }] });
-const field = (name: string) => screen.getByRole('textbox', { name });
+const field = (name: string) => screen.getByRole('spinbutton', { name });
 
 it('keeps dialog machine edits within the draft whitelist and preserves numeric clear defaults', async () => {
     const machine = machineRow(1, { recipe: 'iron-plate', productivity: 25, crafting_speed: 3, prototype: 'biochamber' });
     const onChange = vi.fn();
     const { user, unmount } = show(<MachineSettingsFields machine={machine} dialog onChange={onChange} onPatch={vi.fn()} />);
-    expect(screen.queryByRole('textbox', { name: 'Energy Consumption (%)' })).toBeNull();
+    expect(screen.queryByRole('spinbutton', { name: 'Energy Consumption (%)' })).toBeNull();
     for (const name of ['Productivity (%)', 'Crafting Speed']) {
         await user.clear(field(name));
         await user.tab();
@@ -49,9 +49,10 @@ it('switches normal belts by removing external consumption without mutating the 
 it.each([false, true])('keeps imported lane geometry read-only while external consumption stays editable (dialog: %s)', async dialog => {
     const onChange = vi.fn();
     const { user } = show(<BeltLaneFields belt={belt} itemNames={[]} readOnly dialog={dialog} onChange={onChange} />);
-    const consumed = screen.getAllByRole('textbox', { name: 'Consumed /s' });
+    const consumed = screen.getAllByRole('spinbutton', { name: 'Consumed /s' });
     expect(consumed).toHaveLength(2);
-    expect(screen.getAllByRole('textbox')).toEqual(consumed);
+    expect(screen.getAllByRole('spinbutton')).toEqual(consumed);
+    expect(screen.queryAllByRole('textbox')).toHaveLength(0);
     expect(screen.queryByRole('button', { name: /lane/i })).toBeNull();
     await user.clear(consumed[0]);
     await user.tab();
@@ -77,7 +78,7 @@ it.each([false, true])('preserves infinity stock zero and delegates type convers
 
     await user.click(within(screen.getByRole('group', { name: 'Chest filters' })).getByRole('button', { name: /^Filter 1: iron-plate \(100\)/ }));
     const picker = screen.getByRole('dialog');
-    const quantity = within(picker).getByRole('spinbutton');
+    const quantity = within(picker).getByLabelText('Stock to maintain');
     await user.clear(quantity);
     await user.type(quantity, '0');
     await user.click(within(picker).getByRole('button', { name: 'Apply' }));
@@ -90,7 +91,7 @@ it('keeps buffer storage clear fallback and filter edits independent', async () 
     const chest = bufferChest(2, { item_filter: 'iron-plate', storage_size: 8 });
     const onChange = vi.fn();
     const { user } = show(<ChestFields chest={chest} itemNames={[]} onChange={onChange} onSwitchType={vi.fn()} />);
-    await user.clear(screen.getByRole('spinbutton'));
+    await user.clear(screen.getByLabelText('Storage Size'));
     expect(onChange).toHaveBeenCalledWith({ storage_size: 1 });
     expect(chest.item_filter).toBe('iron-plate');
 });
@@ -141,4 +142,44 @@ it.each([
     expect(screen.getByText('Lane 1:')).toBeDefined();
     expect(screen.getByText('Lane 2:')).toBeDefined();
     expect(screen.queryByRole('button', { name: /Add Second Lane|Add Lane|Remove lane|Delete lane/ })).toBeNull();
+});
+
+it('keeps a fractional storage size visible without applying it, and retains storage help (19)', async () => {
+    const onChange = vi.fn();
+    const { user } = show(<ChestFields chest={bufferChest(1)} itemNames={[]} onChange={onChange}
+        onSwitchType={vi.fn()} storageHelp="The most the buffer holds." />);
+    const input = screen.getByLabelText<HTMLInputElement>('Storage Size');
+    await user.click(input);
+    await user.keyboard('{Control>}a{/Control}');
+    await user.paste('3.5');
+    await user.tab();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input.value).toBe('3.5');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByRole('button', { name: 'About storage size' })).toBeDefined();
+});
+
+it('requires a stated infinity stock count, including when the minimum is zero (20)', async () => {
+    const chest = infinityChest(2, { item_filter: [{ item_name: 'iron-plate', request_count: 100 }] });
+    const onChange = vi.fn();
+    const { user } = show(<ChestFields chest={chest} itemNames={['iron-plate']} onChange={onChange} onSwitchType={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: /^Filter 1: iron-plate/ }));
+    const picker = within(screen.getByRole('dialog'));
+    const amount = picker.getByLabelText('Stock to maintain');
+    await user.clear(amount);
+    expect(picker.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(true);
+    await user.type(amount, '0{Enter}');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ item_filter: [{ item_name: 'iron-plate', request_count: 0 }] });
+});
+
+it('does not turn a fractional belt stack size into a whole one (21)', async () => {
+    const { user, changed } = editBelt();
+    const input = screen.getAllByLabelText<HTMLInputElement>('Stack size')[0];
+    await user.click(input);
+    await user.keyboard('{Control>}a{/Control}');
+    await user.paste('2.5');
+    await user.tab();
+    expect(changed).not.toHaveBeenCalled();
+    expect(input.value).toBe('2.5');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
 });

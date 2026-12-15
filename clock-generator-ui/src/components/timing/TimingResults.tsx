@@ -1,4 +1,5 @@
-import { Box, Button, ButtonBase, Chip, IconButton, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { Box, Button, ButtonBase, Chip, IconButton, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { NumberField } from '../NumberField';
 import { Cancel, CheckCircle, Close, ExpandLess, ExpandMore, Pause, PlayArrow, RemoveCircleOutline, SkipNext, SkipPrevious } from '@mui/icons-material';
 import { useHeldOrder } from '../../hooks/useHeldOrder';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -460,10 +461,14 @@ export function TimingResults(props: TimingResultsProps) {
             </Tooltip>
             <SelectField value={speed} options={[0.25, 0.5, 1, 2, 4]} onChange={setSpeed} inputAriaLabel="Speed" render={value => `${value}×`}
                 sx={{ width: 62, '& .MuiSelect-select': { py: 0.3, pl: 0.85, pr: '22px !important', fontSize: 12, fontFamily: MONO } }} />
-            <TextField size="small" type="number" label="Tick" value={tick} onFocus={event => { setPlaying(false); event.target.select(); }}
-                onChange={event => { const value = Number(event.target.value); if (Number.isFinite(value)) { setPlaying(false); setTick(value); } }}
-                slotProps={{ htmlInput: { min: 0, max: end - 1, 'data-tick-input': '' } }}
-                sx={{ width: 70, '& input': { py: 0.35, px: 0.75, fontSize: 12.5, fontFamily: MONO, fontWeight: 700 }, '& label': { fontSize: 16, fontWeight: 600 } }} />
+            <NumberField size="small" label="Tick" value={tick} min={0} max={end - 1} whole
+                onInputFocus={() => setPlaying(false)} selectOnFocus
+                onValueChange={value => { if (value !== null) seek(value); }}
+                inputAttributes={{ 'data-tick-input': '' }}
+                sx={{ width: `calc(${Math.max(5, String(end - 1).length)}ch + 44px)`, flexShrink: 0, fontSize: 12.5, fontFamily: MONO,
+                    '& input': { py: 0.35, px: 0.75, fontSize: 12.5, fontFamily: MONO, fontWeight: 700 },
+                    '& label': { fontSize: 16, fontWeight: 600 }, '& .MuiInputAdornment-root button': { px: 0, minHeight: 0 },
+                    '& .MuiInputAdornment-root svg': { fontSize: 11 } }} />
             <Typography variant="caption" sx={{ fontFamily: MONO, whiteSpace: 'nowrap', color: 'var(--studio-quiet)', fontSize: 11.5 }}>/ {end} · {n(tick / 60)}s</Typography>
         </Box>
 

@@ -6,30 +6,43 @@ import { ENTITY_TYPE_LABELS, entitySelectorKey, entitySelectorLabel, searchEntit
 import { ContentIcons, RouteBadge } from './RouteIdentity';
 
 /** One searchable picker and identity for route endpoints and timeline inspection. */
-export function EntitySelector<T extends EntitySelectorOption>({ options, value, onChange, label, ariaLabel = label, helperText, error = false, readOnly = false, rowFirst = false, showContentIcons = true, compactValue = false, disabledReason, sx }: {
+export function EntitySelector<T extends EntitySelectorOption>({ options, value, onChange, id, label, ariaLabel = label, helperText, error = false, readOnly = false, rowFirst = false, showContentIcons = true, compactValue = false, disabledReason, namedChoice, sx }: {
     options: readonly T[]; value: T | null | undefined; onChange(option: T): void;
-    label: string; ariaLabel?: string; helperText?: ReactNode; error?: boolean; readOnly?: boolean; rowFirst?: boolean;
+    id?: string; label: string; ariaLabel?: string; helperText?: ReactNode; error?: boolean; readOnly?: boolean; rowFirst?: boolean;
     /** Dense route rows already show their item filters alongside the endpoints. */
     showContentIcons?: boolean;
     /** Show the entity name with recipe/item icons instead of a long selected description. */
     compactValue?: boolean;
     /** Why an option cannot be picked now, shown in its place of the item list; none when it can */
     disabledReason?: (option: T) => string | undefined;
+    /** A choice that does not refer to any entity, such as a machine's own output. */
+    namedChoice?: { label: string; selected: boolean; onSelect: () => void };
     sx?: SxProps<Theme>;
 }) {
     const { itemLabel } = useGameNames();
     const [search, setSearch] = useState<string>();
     const title = value ? [entitySelectorLabel(value), value.belt?.lanes.map((lane, i) => `Lane ${i + 1}: ${lane.ingredient ? itemLabel(lane.ingredient) : 'empty'}`).join(' · ')].filter(Boolean).join(' — ') : undefined;
-    return <Autocomplete<T, false, boolean> size="small" sx={sx} options={[...options]} value={value ?? null} readOnly={readOnly}
+    const choiceLabel = (option: T | NonNullable<typeof namedChoice>) => 'type' in option ? entitySelectorLabel(option) : option.label;
+    const choiceKey = (option: T | NonNullable<typeof namedChoice>) => 'type' in option ? entitySelectorKey(option) : 'named-choice';
+    return <Autocomplete<T | NonNullable<typeof namedChoice>, false, boolean> id={id} size="small" sx={sx}
+        options={namedChoice ? [namedChoice, ...options] : [...options]} value={namedChoice?.selected ? namedChoice : value ?? null} readOnly={readOnly}
         onClose={() => setSearch(undefined)}
-        inputValue={search ?? (value ? compactValue ? value.label : entitySelectorLabel(value) : '')}
+        inputValue={search ?? (namedChoice?.selected ? namedChoice.label : value ? compactValue ? value.label : entitySelectorLabel(value) : '')}
         onInputChange={(_, text, reason) => setSearch(reason === 'input' ? text : undefined)}
-        onChange={(_, option) => { if (option) onChange(option); setSearch(undefined); }}
-        getOptionLabel={entitySelectorLabel} getOptionKey={entitySelectorKey}
-        groupBy={option => ENTITY_TYPE_LABELS[option.type]}
-        filterOptions={choices => searchEntityOptions(choices, search ?? '', itemLabel)}
-        isOptionEqualToValue={(a, b) => entitySelectorKey(a) === entitySelectorKey(b)}
-        getOptionDisabled={disabledReason && (option => disabledReason(option) !== undefined)}
+        onChange={(_, option) => {
+            if (option && 'type' in option) onChange(option);
+            else option?.onSelect();
+            setSearch(undefined);
+        }}
+        getOptionLabel={choiceLabel} getOptionKey={choiceKey}
+        groupBy={option => 'type' in option ? ENTITY_TYPE_LABELS[option.type] : ''}
+        filterOptions={choices => {
+            const query = search ?? '';
+            const matching = searchEntityOptions(choices.filter((option): option is T => 'type' in option), query, itemLabel);
+            return namedChoice && namedChoice.label.toLowerCase().includes(query.trim().toLowerCase()) ? [namedChoice, ...matching] : matching;
+        }}
+        isOptionEqualToValue={(a, b) => choiceKey(a) === choiceKey(b)}
+        getOptionDisabled={disabledReason && (option => 'type' in option && disabledReason(option) !== undefined)}
         autoHighlight disableClearable data-row-first={rowFirst ? '' : undefined}
         noOptionsText="No matching entities"
         slotProps={{ popper: { role: 'region', 'aria-label': `${label} options` } }}
@@ -39,6 +52,12 @@ export function EntitySelector<T extends EntitySelectorOption>({ options, value,
             } }} />}
         renderOption={(props, option, { selected }) => {
             const { key, ...rest } = props;
+            if (!('type' in option)) {
+                return <Box component="li" key={key} {...rest}>
+                    <Typography variant="body2" sx={{ flex: 1 }}>{option.label}</Typography>
+                    {selected && <Check aria-hidden sx={{ fontSize: 18, color: 'text.secondary' }} />}
+                </Box>;
+            }
             const disabled = disabledReason?.(option);
             return <Box component="li" key={key} {...rest} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <RouteBadge option={option} />

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import data from '../../../clock-generator/resources/data-filtered.json?raw';
-import { screen, within } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ConfigSchema, FactorioDataService } from 'clock-generator/browser';
 import exact from '../../../clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-exact-speed.json';
@@ -8,6 +8,7 @@ import { show } from '../test/fixtures';
 import { configToFormData } from './configForm/configMapping';
 import { patchMachine, removeChest } from './configForm/edits';
 import type { ConfigFormData, MachineFormData } from './configForm/formData';
+import { focusProblemTarget } from './firstProblem';
 import { machineChoicePatch, placesResults } from './machinePrototype';
 import { RESULT_TARGET_TEXT, resultTargetName, resultTargetOptions } from './resultTarget';
 import { ResultTargetField } from '../components/ResultTargetField';
@@ -76,15 +77,15 @@ describe('the direct output target picker', () => {
 
     const showField = (machine: Pick<MachineFormData, 'id' | 'result_target'>, of = build, onChange = vi.fn()) =>
         ({ ...show(<ResultTargetField machine={machine} machineLabel="Machine 1" build={of} onChange={onChange} />), onChange });
-    const field = () => screen.getByRole('combobox', { name: resultTargetName('Machine 1') });
+    const field = () => screen.getByRole<HTMLInputElement>('combobox', { name: resultTargetName('Machine 1') });
 
-    it('is a select of its own, with an explicit no-receiver ground choice', async () => {
+    it('can search receivers and has an explicit no-receiver ground choice (14)', async () => {
         const { user, onChange, unmount } = showField(form.machines[0]);
         expect(screen.getAllByText(RESULT_TARGET_TEXT.label)).not.toHaveLength(0);
-        expect(within(field()).getByText('Car 1 - No items inferred')).toBeDefined();
+        expect(field().value).toBe('Car 1 - No items inferred');
         // the icons are drawn for the eye; the field says what they show
         expect(screen.queryAllByRole('presentation', { hidden: true }).map(picture => picture.getAttribute('src'))).toContain('/icons/car.png');
-        expect(field().getAttribute('aria-invalid')).toBeNull();
+        expect(field().getAttribute('aria-invalid')).not.toBe('true');
         await user.click(field());
         // the machine itself is no target of its own
         expect(screen.queryByRole('option', { name: /^Machine 1/ })).toBeNull();
@@ -95,9 +96,11 @@ describe('the direct output target picker', () => {
         unmount();
 
         const none = showField({ id: 1 });
-        expect(field().textContent).toBe(RESULT_TARGET_TEXT.none);
-        expect(field().getAttribute('aria-invalid')).toBeNull();
-        await none.user.click(field());
+        expect(field().value).toBe(RESULT_TARGET_TEXT.none);
+        expect(field().getAttribute('aria-invalid')).not.toBe('true');
+        await none.user.clear(field());
+        await none.user.type(field(), 'car');
+        expect(screen.queryByRole('option', { name: RESULT_TARGET_TEXT.none })).toBeNull();
         await none.user.click(screen.getByRole('option', { name: /^Car 1/ }));
         expect(none.onChange).toHaveBeenCalledExactlyOnceWith({ type: 'chest', id: 1 });
     });
@@ -105,8 +108,18 @@ describe('the direct output target picker', () => {
     it('is empty, and marked, once the container is deleted', () => {
         const unset = removeChest(form, 0);
         showField(unset.machines[0], buildOf(unset));
+        expect(document.getElementById('machine-result-target-1')).toBe(field());
         expect(field().getAttribute('aria-invalid')).toBe('true');
-        expect(field().textContent).not.toMatch(/\w/);
+        expect(field().value).toBe('');
+    });
+
+    it('moves focus to the direct output target when going to its problem', () => {
+        const unset = removeChest(form, 0);
+        showField(unset.machines[0], buildOf(unset));
+        act(() => {
+            expect(focusProblemTarget({ kind: 'machine-result-target', machineId: 1 })).toBe(true);
+        });
+        expect(document.activeElement).toBe(field());
     });
 
     it('says in the words it was given', () => {

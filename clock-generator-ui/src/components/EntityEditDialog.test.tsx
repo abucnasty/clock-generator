@@ -32,7 +32,7 @@ function Render(overrides: Partial<Props> = {}) {
 }
 const discardPrompt = () => screen.queryByRole('dialog', { name: /^Discard changes/, hidden: true });
 async function dirtyMachineDraft(user: UserEvent) {
-    const speed = screen.getByRole('textbox', { name: 'Crafting Speed' });
+    const speed = screen.getByRole('spinbutton', { name: 'Crafting Speed' });
     await user.clear(speed);
     await user.type(speed, '2');
 }
@@ -190,7 +190,7 @@ describe('a belt edited from the diagram', () => {
         const dialog = screen.getByRole('dialog');
         expect(within(dialog).getByRole('combobox', { name: 'Lane end, Belt 1, lane 1' }).textContent).toBe('Dead end, not stated');
         expect(within(dialog).getByRole('combobox', { name: 'Lane end, Belt 1, lane 2' }).textContent).toBe('Infinite');
-        expect(within(dialog).getByRole('textbox', { name: 'Supply rate /s, Belt 1, lane 1' }).getAttribute('placeholder')).toBe('120');
+        expect(within(dialog).getByRole('spinbutton', { name: 'Supply rate /s, Belt 1, lane 1' }).getAttribute('placeholder')).toBe('120');
         expect(within(dialog).getByRole('combobox', { name: 'Sharing, Belt 1, lane 1' }).textContent).toBe('Shared, not stated');
         expect(within(dialog).getByRole('combobox', { name: 'Flow direction (the way items pass the copies), Belt 1' })).toBeDefined();
     });

@@ -1,4 +1,4 @@
-import { exactRateUnits } from 'clock-generator/light';
+import { exactRateUnits, rateText } from 'clock-generator/light';
 import type { SetpointRate } from 'clock-generator/light';
 import { copiesProblem } from './copiesProblem';
 
@@ -30,6 +30,34 @@ export const NUMBER_FIELD_INPUT_FORMAT: Intl.NumberFormatOptions = {
     maximumSignificantDigits: 21,
     useGrouping: false,
 };
+
+/** Full precision text for a numeric input. */
+export function formatNumberInput(value: number, locale?: Intl.LocalesArgument): string {
+    return new Intl.NumberFormat(locale, NUMBER_FIELD_INPUT_FORMAT).format(value);
+}
+
+export function normalizeLocaleDigits(text: string, locale?: Intl.LocalesArgument): string {
+    const format = new Intl.NumberFormat(locale, NUMBER_FIELD_INPUT_FORMAT);
+    const digits = new Map(Array.from({ length: 10 }, (_, index) => [format.format(index), String(index)]));
+    return [...text].map(digit => digits.get(digit) ?? digit).join('');
+}
+
+const decimalDigits = new Map<string, string>([['〇', '0']]);
+for (const system of ['０１２３４５６７８９', '٠١٢٣٤٥٦٧٨٩', '۰۱۲۳۴۵۶۷۸۹', '零一二三四五六七八九']) {
+    [...system].forEach((digit, index) => decimalDigits.set(digit, String(index)));
+}
+
+/** Normalize decimal numerals and punctuation. The caller checks the complete token against its grammar. */
+export function decimalInputToken(text: string, locale?: Intl.LocalesArgument): string {
+    const format = new Intl.NumberFormat(locale, NUMBER_FIELD_INPUT_FORMAT);
+    const decimal = format.formatToParts(0.5).find(part => part.type === 'decimal')?.value ?? '.';
+    const token = [...normalizeLocaleDigits(text, locale)].map(digit => decimalDigits.get(digit) ?? digit).join('')
+        .replace(/\p{Cf}/gu, '').replace(/[−－‒–—﹣]/g, '-').replace(/[＋﹢]/g, '+')
+        .replace(/[٫．]/g, '.').replace(decimal, '.');
+    // Arabic and fullwidth separators need complete groups of three digits.
+    return /^[+-]?\d{1,3}([٬，])\d{3}(?:\1\d{3})*(?:\.\d*)?$/.test(token)
+        ? token.replace(/[٬，]/g, '') : token;
+}
 
 /** Do not commit Base UI's blur-only precision rounding when the user has not edited a controlled value. */
 export function isUneditedPrecisionLoss(args: {
@@ -105,7 +133,7 @@ export function itemsPerSecondHelper(itemsPerSecond: SetpointRate, copies: numbe
         try {
             const per_copy = exactRateUnits(itemsPerSecond, copies).copy_second;
             if (copies === 1) return 'Total for the build';
-            const value = per_copy.getDenominator === 1 ? String(per_copy.getNumerator) : `${per_copy.getNumerator}/${per_copy.getDenominator}`;
+            const value = rateText({ numerator: per_copy.getNumerator, denominator: per_copy.getDenominator }, { whole: true });
             return `${value} items/s per copy`;
         } catch { return ''; }
     }

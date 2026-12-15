@@ -1,5 +1,6 @@
+import { CraftingSpeedField, ProductivityField } from './MachineFields';
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Box, Checkbox, Chip, FormControl, FormControlLabel, FormLabel, Radio, RadioGroup, Typography } from '@mui/material';
+import { Alert, Box, Checkbox, Chip, FormControl, FormControlLabel, FormLabel, Typography } from '@mui/material';
 import type { GroundInserter, ImportEntity, ImportInputs, ImportNote, ImportQuestion, ImportSpeed } from 'clock-generator/browser';
 import { rateText, type SetpointRate } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
@@ -24,7 +25,7 @@ import { PartPicker, ProductPicker } from './PartPicker';
 import { partTintsOf } from '../utils/partTints';
 import { entityAtPicture, outlineToWhole, pictureKeyOf, toWholeRow } from '../utils/selectionIds';
 import { LayoutView } from './LayoutView';
-import { NumberField } from './NumberField';
+import { LaneRateField, LaneSharingField } from './LaneFactFields';
 import { MINED_NO_QUALITY } from '../utils/minedItems';
 import { SetpointRateField } from './SetpointRateField';
 import { CopiesField } from './CopiesField';
@@ -337,9 +338,9 @@ const MachineValuesRow = memo(function MachineValuesRow({ id, prototype, quality
             {check && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" sx={{ ml: 1 }} />}
         </Typography>
         {number !== undefined && <>
-            <NumberField label="Speed" size="small" min={0} sx={{ width: 120 }} value={speed} inputAriaLabel={`Speed, ${label}`}
+            <CraftingSpeedField label="Speed" imported sx={{ width: 120 }} value={speed} inputAriaLabel={`Speed, ${label}`}
                 onValueCommitted={(value: number | null) => { if (value !== null && value > 0) onOverride(number, 'crafting_speed', value); }} />
-            <NumberField label="Productivity %" size="small" min={0} sx={{ width: 140 }} value={productivity} inputAriaLabel={`Productivity, ${label}`}
+            <ProductivityField label="Productivity %" sx={{ width: 140 }} value={productivity} inputAriaLabel={`Productivity, ${label}`}
                 onValueCommitted={(value: number | null) => { if (value !== null && value >= 0) onOverride(number, 'productivity', value); }} />
         </>}
     </Box>;
@@ -430,9 +431,8 @@ function QuestionRow({ question, entity, answer, onAnswer, itemNames, marked, op
     if (question.kind === 'lane-sharing') {
         return <FormControl {...link} sx={markSx}>
             <FormLabel sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>{icon}{text}</FormLabel>
-            <RadioGroup row value={answer ?? ''} onChange={(_, value) => onAnswer(value)}>
-                {(['shared', 'per_copy'] as const).map(value => <FormControlLabel key={value} value={value} control={<Radio size="small" />} label={SHARING_ANSWER_TEXT[value]} />)}
-            </RadioGroup>
+            <LaneSharingField value={answer === 'shared' || answer === 'per_copy' ? answer : undefined} ownerName={text}
+                confirmation={SHARING_ANSWER_TEXT} onChange={value => { if (value !== undefined) onAnswer(value); }} />
         </FormControl>;
     }
     if (question.kind === 'lane-export') {
@@ -440,8 +440,8 @@ function QuestionRow({ question, entity, answer, onAnswer, itemNames, marked, op
         return <Box {...link} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', ...markSx }}>
             {icon}
             <Typography variant="body2" sx={{ minWidth: 160 }}>{text}</Typography>
-            <NumberField label="Items a second" size="small" min={0} sx={{ width: 150 }} value={answer !== undefined && Number.isFinite(typed) && typed > 0 ? typed : null} inputAriaLabel={text}
-                onValueCommitted={(value: number | null) => { if (value !== null && value > 0) onAnswer(String(value)); }} />
+            <LaneRateField label="Items a second" mode="positive" sx={{ width: 150 }} inputAriaLabel={text}
+                value={Number.isFinite(typed) && typed > 0 ? typed : undefined} onChange={value => onAnswer(String(value))} />
             {answered && <Typography variant="caption" color="text.secondary">{ANSWERED}</Typography>}
         </Box>;
     }

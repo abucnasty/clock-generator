@@ -8,7 +8,7 @@ import type { LaneEditor, LaneEditorBelt, LaneEditorLane } from '../utils/layout
 import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { ItemIcon } from './ItemIcon';
 import { ItemPickerField, ItemPickerSuggestions } from './ItemPickerField';
-import { NumberField } from './NumberField';
+import { LaneRateField } from './LaneFactFields';
 
 interface LayoutLanePopoverProps {
     beltId: number;
@@ -43,8 +43,8 @@ function LaneEditorRow({ beltId, lane, marked, editor }: { beltId: number; lane:
                 </Box>
             )}
             {lane.rate !== undefined && (
-                <NumberField label="Items a second" size="small" min={0} sx={{ width: 150 }} value={lane.rate} inputAriaLabel={`Items a second for lane ${lane.id}`}
-                    onValueCommitted={(value: number | null) => { if (value !== null && value > 0) editor.onRate?.(beltId, lane.id, value); }} />
+                <LaneRateField label="Items a second" mode="positive" sx={{ width: 150 }} value={lane.rate ?? undefined} inputAriaLabel={`Items a second for lane ${lane.id}`}
+                    onChange={value => { if (value !== undefined) editor.onRate?.(beltId, lane.id, value); }} />
             )}
         </Box>
     );
