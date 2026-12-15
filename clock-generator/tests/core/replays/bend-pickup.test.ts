@@ -1,5 +1,5 @@
 import path from "path";
-import { itemRef } from "../../../src/data/item-ref";
+import { itemRef, type ItemRef } from "../../../src/data/item-ref";
 import { expect, test } from "vitest";
 import { askCorePart, type PartBuild, type PartHand, type PartStep, type PartStock } from "../core-part";
 import { callCorePart } from "../core-backend";
@@ -17,7 +17,7 @@ const BEND = path.join(__dirname, "../../game/mechanics/belt-bend");
 const native = readCommittedJson(path.join(BEND, "right-upstream-hands.json.zst")) as { line_lengths: number[]; clips: Clip[] };
 const INSERTER = "inserter:1";
 
-function config(item: string) {
+function config(item: string, inside: ItemRef | null = itemRef("superconductor")) {
     return {
         setpoint: { item: { name: "supercapacitor", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: "supercapacitor", crafting_speed: 89.625, productivity: 175 }],
@@ -25,15 +25,15 @@ function config(item: string) {
             source: { type: "belt", id: 1, pickup_layout: "bend-right-upstream", near_lane: 1 },
             sink: { type: "machine", id: 1 }, filters: [itemRef(item)] }],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: [
-            { ingredient: { name: "superconductor", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: { name: "holmium-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }] }],
+            { ingredient: inside, stack_size: 4, lane_end: { kind: "infinite" } },
+            { ingredient: itemRef("holmium-plate"), stack_size: 4, lane_end: { kind: "infinite" } }] }],
     };
 }
 const pickupOf = (build: PartBuild) => build.inserters.find(i => i.id === INSERTER)!.belt_pickup!;
 
 function rawLeftOpen(pickup_lane_lines: number[]) {
-    const raw = config("holmium-plate");
     // lane 1 is empty: the holmium plate is on the outer line only
-    raw.belts[0].lanes[0] = { ingredient: null, stack_size: 4, lane_end: { kind: "infinite" } };
+    const raw = config("holmium-plate", null);
     const source = {
         type: "belt", id: 1, pickup_layout: "bend-left-open-side", pickup_length: 1, near_lane: 1, pickup_lane_lines,
         pickup_capture: { status: "supported", model: "belt", model_version: 4, entity_type: "transport-belt" },

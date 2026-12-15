@@ -279,13 +279,13 @@ describe('complete repeated-unit conversion', () => {
             machines: Array.from({ length: 6 }, (_, i) => ({ id: i + 1, recipe: 'iron-plate', crafting_speed: i < 4 ? 1 : 2, productivity: 0, prototype: 'stone-furnace', fuel: { name: "coal", quality: "normal" } })),
             chests: [
                 ...Array.from({ length: 6 }, (_, i) => ({ id: i + 1, type: 'buffer-chest' as const, storage_size: 2, item_filter: { name: "iron-plate", quality: "normal" } })),
-                { id: 7, type: 'infinity-chest', item_filter: [{ item_name: { name: "coal", quality: "normal" }, request_count: 50 }] },
+                { id: 7, type: 'infinity-chest', item_filter: [{ item_name: { name: "coal", quality: "normal" as const }, request_count: 50 }] },
             ],
             drills: { configs: Array.from({ length: 6 }, (_, i) => ({ id: i + 1, type: 'electric-mining-drill' as const,
                 mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 0, productivity: 40, target: { type: 'machine' as const, id: i + 1 }, overrides: { enable_control: { mode: 'AUTO' as const } } })) },
             belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }] }],
             inserters: Array.from({ length: 6 }, (_, i) => [
-                { id: i * 3 + 1, source: { type: 'chest' as const, id: 7 }, sink: { type: 'machine' as const, id: i + 1 }, filters: [{ name: "coal", quality: "normal" }], overrides: { enable_control: { mode: 'ALWAYS' as const } } },
+                { id: i * 3 + 1, source: { type: 'chest' as const, id: 7 }, sink: { type: 'machine' as const, id: i + 1 }, filters: [{ name: "coal", quality: "normal" as const }], overrides: { enable_control: { mode: 'ALWAYS' as const } } },
                 { id: i * 3 + 2, source: { type: 'machine' as const, id: i + 1 }, sink: { type: 'chest' as const, id: i + 1 }, filters: [{ name: "iron-plate", quality: "normal" }] },
                 { id: i * 3 + 3, source: { type: 'chest' as const, id: i + 1 }, sink: { type: 'belt' as const, id: 1 }, filters: [{ name: "iron-plate", quality: "normal" }], overrides: { animation: { pickup_duration_ticks: 10 },
                     enable_control: { mode: 'CLOCKED' as const, ranges: [{ start: 0, end: 10 }, { start: 20, end: 30 }], window_cycle_ticks: 40 } } },
@@ -361,8 +361,8 @@ describe('complete repeated-unit conversion', () => {
     it('leaves out the inserters that fill a belt from a chest nothing drops into, with their chests', () => {
         const source = fedUnits();
         // every copy also takes coal from a chest of its own: an inserter from a chest into a machine is part of its copy
-        source.chests!.push(...Array.from({ length: 8 }, (_, i) => ({ id: 4 + i, type: 'infinity-chest' as const, item_filter: [{ item_name: { name: "coal", quality: "normal" }, request_count: 50 }] })));
-        source.inserters.push(...Array.from({ length: 8 }, (_, i) => ({ id: 20 + i, source: { type: 'chest' as const, id: 4 + i }, sink: { type: 'machine' as const, id: i + 1 }, stack_size: 1, filters: [{ name: "coal", quality: "normal" }] })));
+        source.chests!.push(...Array.from({ length: 8 }, (_, i) => ({ id: 4 + i, type: 'infinity-chest' as const, item_filter: [{ item_name: { name: "coal", quality: "normal" as const }, request_count: 50 }] })));
+        source.inserters.push(...Array.from({ length: 8 }, (_, i) => ({ id: 20 + i, source: { type: 'chest' as const, id: 4 + i }, sink: { type: 'machine' as const, id: i + 1 }, stack_size: 1, filters: [{ name: "coal", quality: "normal" as const }] })));
         // where the copies share the belt, the place an inserter from outside drops at couples no copies
         [16, 17, 18].forEach(index => { source.inserters[index].sink = { type: 'belt', id: 1, drop: { lane: 1, position: -0.5 } }; });
         const plan = planRepeatedUnitConversion(source);

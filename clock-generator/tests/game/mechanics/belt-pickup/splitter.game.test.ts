@@ -24,7 +24,7 @@ const stacks = (line: Line): Stack[] => Object.values(line.stacks);
 
 function ordinaryBeltHand(config: Config, backedUp: boolean, item = "iron-plate", startTick = 0): number[] {
     const candidate = withEveryLaneEnd(structuredClone(config), backedUp ? "dead_end" : "infinite");
-    candidate.inserters[1].filters = [item];
+    candidate.inserters[1].filters = [{ name: item, quality: "normal" }];
     return countsUntilFull(candidate, "inserter:2", startTick, 10, item);
 }
 

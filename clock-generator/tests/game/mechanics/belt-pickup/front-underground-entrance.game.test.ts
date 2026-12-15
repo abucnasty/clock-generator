@@ -44,7 +44,7 @@ for (const compactDestination of [false, true]) for (const speed of BELT_SPEEDS)
                 config.setpoint.item = { name: "electronic-circuit", quality: "normal" };
                 config.belts.find(belt => belt.id === 1)!.lanes[0].ingredient = { name: "electronic-circuit", quality: "normal" };
                 config.machines[0] = {...config.machines[0], recipe: "electronic-circuit", productivity: 0, crafting_speed: 1.25};
-                for (const lane of config.belts.find(belt => belt.id === 2)!.lanes) lane.ingredient = lane.ingredient === "accumulator" ? { name: "iron-plate", quality: "normal" } : { name: "copper-cable", quality: "normal" };
+                for (const lane of config.belts.find(belt => belt.id === 2)!.lanes) lane.ingredient = lane.ingredient?.name === "accumulator" ? { name: "iron-plate", quality: "normal" } : { name: "copper-cable", quality: "normal" };
             }
             const source = config.inserters[1].source;
             if (source.type !== "belt") throw new Error("expected belt input");

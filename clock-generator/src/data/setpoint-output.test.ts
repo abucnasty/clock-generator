@@ -71,8 +71,8 @@ describe("the output a setpoint counts for a recipe", () => {
     it("is what the engine counts, with nothing to choose, for the three asteroid reprocessings and the kovarex process", () => {
         for (const [recipe, item] of [["metallic-asteroid-reprocessing", "metallic-asteroid-chunk"], ["carbonic-asteroid-reprocessing", "carbonic-asteroid-chunk"],
             ["oxide-asteroid-reprocessing", "oxide-asteroid-chunk"], ["kovarex-enrichment-process", "uranium-235"]] as const) {
-            expect(outputOf(recipe)).toEqual({ kind: "output", item, choices: [] });
-            expect(RecipeMetadata.fromRecipeName(recipe).output.name).toBe(item);
+            expect(outputOf(recipe)).toEqual({ kind: "output", item: itemRef(item), choices: [] });
+            expect(RecipeMetadata.fromRecipeName(recipe).output.name).toEqual(itemRef(item));
         }
     });
 
@@ -90,7 +90,7 @@ describe("the output a setpoint counts for a recipe", () => {
         for (const name of without) {
             const fluid = fixedFluids.get(name);
             expect(outputOf(name), name).toEqual(fluid === undefined ? { kind: "none" }
-                : { kind: "output", item: fluid, choices: [fluid], product_kind: "fluid" });
+                : { kind: "output", item: itemRef(fluid), choices: [itemRef(fluid)], product_kind: "fluid" });
         }
         // 22 make a fluid only, 11 have no results at all
         expect(without.filter(name => Array.isArray(raw[name].results) && raw[name].results!.length > 0)).toHaveLength(22);

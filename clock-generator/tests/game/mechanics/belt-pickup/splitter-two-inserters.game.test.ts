@@ -251,7 +251,7 @@ for (const speed of BELT_SPEEDS) for (const {name, swapped, leftMirrored, rightM
                 const previous = report.samples[tick - 2];
                 steps.push({set: {machine, item: { name: "electronic-circuit", quality: "normal" }, quantity: 0}});
                 for (const item of [...Object.values(previous.inputs), ...Object.values(previous.output)]) {
-                    steps.push({set: {machine, item: item.name, quantity: item.count}});
+                    steps.push({set: {machine, item: { name: item.name, quality: "normal" }, quantity: item.count}});
                 }
                 steps.push({blocked: {machine, item: { name: "copper-cable", quality: "normal" }}});
                 pickups.push(steps.push({pickup: {inserter: "inserter:2", tick}}) - 1);

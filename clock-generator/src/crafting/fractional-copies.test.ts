@@ -12,7 +12,7 @@ beforeAll(() => {
     FactorioDataService.findRecipeOrThrow("iron-gear-wheel");
 });
 
-const target = (copies: number) => ({ item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 240, copies });
+const target = (copies: number) => ({ item: { name: "iron-gear-wheel", quality: "normal" as const }, items_per_second: 240, copies });
 
 /** The per-copy rate of a target of 240 a second, as the exact fraction it is stored in */
 const perCopy = (copies: number) => TargetProductionRate.fromConfig(target(copies)).machine_production_rate.amount_per_second;

@@ -47,13 +47,13 @@ describe("the deadlock risk of two inserters that bring the same item", () => {
     it("is not there when the item is brought by one inserter only", () => {
         // the low density structures of inserter 2 taken out of its filters: only inserter 1 brings them
         const one_bringer: Config = { ...utility_science, inserters: utility_science.inserters.map(inserter =>
-            inserter.id === 2 ? { ...inserter, filters: ["processing-unit"] } : inserter) as Config["inserters"] };
+            inserter.id === 2 ? { ...inserter, filters: [{ name: "processing-unit", quality: "normal" }] } : inserter) as Config["inserters"] };
         expect(risksOf(one_bringer)).toEqual([]);
     });
 
     it("is not there when neither of two inserters that bring the same item brings anything else", () => {
         const only_shared: Config = { ...utility_science, inserters: utility_science.inserters.map(inserter =>
-            inserter.id === 1 || inserter.id === 2 ? { ...inserter, filters: ["low-density-structure"] } : inserter) as Config["inserters"] };
+            inserter.id === 1 || inserter.id === 2 ? { ...inserter, filters: [{ name: "low-density-structure", quality: "normal" }] } : inserter) as Config["inserters"] };
         expect(risksOf(only_shared)).toEqual([]);
     });
 

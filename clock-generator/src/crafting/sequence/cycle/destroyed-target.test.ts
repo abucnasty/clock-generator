@@ -23,7 +23,7 @@ describe("a target that counts an item destroyed", () => {
     it("is counted at the inserters that bring it in from outside the build, into the machine that destroys it", async () => {
         const config = await loadConfigFromFile(FIXTURE);
         const registry = createEntityRegistryFromConfig(config);
-        const target = { item: "iron-ore", counts: "destroyed" as const };
+        const target = { item: { name: "iron-ore", quality: "normal" as const }, counts: "destroyed" as const };
         const machines = targetMachinesOf(target, registry);
         expect(machines.map(it => it.entity_id.id)).toEqual(["machine:1"]);
         // the four from the ore supply; the two from the car bring back what the recycler placed there

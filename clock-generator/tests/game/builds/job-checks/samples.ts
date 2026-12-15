@@ -8,6 +8,8 @@ import { disturbanceTrialOf, clockFromWindows, selectableAsStable, simulateClock
 import type { ClockAlternative, ClockAlternativesResult } from '../../../../src/crafting/generate-blueprint';
 import { windowDeciderCount } from '../../../../src/crafting/alternatives';
 import { decidersOf } from '../../../../src/crafting/candidates/region-copies';
+import { itemRef } from '../../../../src/data/item-ref';
+import { stockSeriesOf } from '../../../../src/crafting/machine-stock';
 import { lossId } from '../../../../src/crafting/disturbance-trial';
 import { excessLossOf } from '../../../../src/crafting/random-margins';
 import { clockIdentity } from '../../../../src/crafting/clock-identity';
@@ -114,8 +116,8 @@ const agriculturalScience: JobCheck[] = [
             const stock = simulateClockOnly(config, windows, 480, 3, { log() { }, warn() { }, error() { }, debug() { } });
             expect(stock.ticks).toBeGreaterThanOrEqual(3 * 480);
             const science = stock.machines.find(it => it.recipe === 'agricultural-science-pack')!;
-            expect(Object.keys(science.inputs).sort()).toEqual(['bioflux', 'pentapod-egg']);
-            expect(science.outputs['agricultural-science-pack']).toHaveLength(stock.ticks);
+            expect(science.inputs.map(({ item }) => item.name).sort()).toEqual(['bioflux', 'pentapod-egg']);
+            expect(stockSeriesOf(science.outputs, itemRef("agricultural-science-pack"))).toHaveLength(stock.ticks);
             expect(science.fuel).toHaveLength(stock.ticks);
             // the output inserter takes a hand of 16 a cycle: 25 hands in each window cycle of 480 ticks
             const held = stock.inserters.find(it => it.inserter_id === 'inserter:12')!.held;

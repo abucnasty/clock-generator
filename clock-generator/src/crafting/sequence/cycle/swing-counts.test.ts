@@ -7,12 +7,13 @@ import { EntityTransferCountMap, outputInsertersOf } from "./swing-counts";
 import { madeTargetBalance, transfersOfBalance } from "./cycle-transfers";
 import { loadConfigFromFile } from "../../../config/loader";
 import { ConfigPaths } from "../../../config/config-paths";
+import { itemLabel, itemRef, sameItem } from "../../../data/item-ref";
 import { createEntityRegistryFromConfig } from "../config-registry";
 
 /** The transfers of a cycle of `swings` output hands of 16 of each machine making `item` */
 function transfersOf(config: Config, item: string, swings: Fraction, cycle_ticks?: number): EntityTransferCountMap {
     const registry = createEntityRegistryFromConfig(config);
-    const machines = registry.getAll().filter(Entity.isMachine).filter(it => it.output.item_name === item);
+    const machines = registry.getAll().filter(Entity.isMachine).filter(it => sameItem(it.output.item_name, itemRef(item)));
     return transfersOfBalance(madeTargetBalance(machines, registry, config, swings, 16, cycle_ticks), registry);
 }
 
@@ -109,7 +110,7 @@ describe("a build where two machines feed each other", async () => {
     const swings = transfersOf(await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250), "agricultural-science-pack", fraction(7));
     const transfers = (inserter_id: number) => Object.fromEntries(
         Array.from(swings.values()).find(it => it.entity.entity_id.id === EntityId.forInserter(inserter_id).id)!
-            .item_transfers.map(it => [it.item_name, it.transfer_count.toString()]));
+            .item_transfers.map(it => [itemLabel(it.item_name), it.transfer_count.toString()]));
 
     it("splits the eggs of each egg machine between the science machine and the other egg machine", () => {
         // 44.8 eggs, half from each egg machine: 22.4 eggs are 7/5 of a hand
@@ -141,11 +142,11 @@ describe("an item needed at two levels of a chain", () => {
     it("is planned for each machine by what that machine uses", async () => {
         // the inserter machine takes 1 plate an inserter from two furnaces; the gear machine takes its own plates from two others
         const config = await loadConfigFromFile(ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK);
-        const inserter_machine = createEntityRegistryFromConfig(config).getAll().filter(Entity.isMachine).find(it => it.output.item_name === "inserter")!;
+        const inserter_machine = createEntityRegistryFromConfig(config).getAll().filter(Entity.isMachine).find(it => sameItem(it.output.item_name, itemRef("inserter")))!;
         const swings = transfersOf(config, "inserter", fraction(5));
         const plates_into_inserter_machine = Array.from(swings.values())
             .filter(it => Entity.isInserter(it.entity) && it.entity.sink.entity_id.id === inserter_machine.entity_id.id)
-            .filter(it => it.item_transfers.some(transfer => transfer.item_name === "iron-plate"))
+            .filter(it => it.item_transfers.some(transfer => sameItem(transfer.item_name, itemRef("iron-plate"))))
             .map(it => it.total_transfer_count.toString());
         // 80 inserters take 80 plates: 5 hands over two inserters
         expect(plates_into_inserter_machine).toEqual(["5/2", "5/2"]);
@@ -163,7 +164,7 @@ describe("output machines with several inserters taking from them", async () => 
     const swings = transfersOfBalance(madeTargetBalance(machines, registry, config, fraction(3), 16), registry);
     const transfers = (inserter_id: number) => Object.fromEntries(
         Array.from(swings.values()).find(it => it.entity.entity_id.id === EntityId.forInserter(inserter_id).id)!
-            .item_transfers.map(it => [it.item_name, it.transfer_count.toString()]));
+            .item_transfers.map(it => [itemLabel(it.item_name), it.transfer_count.toString()]));
 
     it("counts the inserters that take the product out of the build, not the one that hands it to another machine", () => {
         expect(ids(machines.find(it => it.entity_id.id === "machine:1")!)).toEqual([1, 3]);

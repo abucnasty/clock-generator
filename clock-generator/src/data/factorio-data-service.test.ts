@@ -18,8 +18,8 @@ describe("the game data of Factorio 2.1.24", () => {
         for (const [name, fluid] of [["iron-ore-melting", "molten-iron"], ["copper-ore-melting", "molten-copper"]] as const) {
             const recipe = FactorioDataService.findRecipeOrThrow(name);
             expect(recipe.results).toEqual([]);
-            expect(recipe.fluid_results.map(it => it.name)).toEqual([fluid]);
-            expect(recipe.ingredients.map(it => it.name)).toEqual([`${fluid.replace("molten-", "")}-ore`, { name: "calcite", quality: "normal" }]);
+            expect(recipe.fluid_results.map(it => it.name)).toEqual([itemRef(fluid)]);
+            expect(recipe.ingredients.map(it => it.name)).toEqual([itemRef(`${fluid.replace("molten-", "")}-ore`), itemRef("calcite")]);
             expect(recipe.categories).toEqual(["metallurgy"]);
         }
         expect(() => FactorioDataService.findRecipeOrThrow("molten-iron")).toThrow("Recipe molten-iron was not found");
@@ -66,7 +66,7 @@ describe("a result's chance in the 2.1 data", () => {
         const uranium = RecipeMetadata.fromRecipeName("uranium-processing");
         expect(uranium.output.name).toEqual({ name: "uranium-238", quality: "normal" });
         const { expectedAmount } = await import("../entities/machine/recipe/recipe-metadata");
-        const expected = Object.fromEntries(uranium.outputs.map(it => [it.name, expectedAmount(it)]));
+        const expected = Object.fromEntries(uranium.outputs.map(it => [it.name.name, expectedAmount(it)]));
         expect(expected["uranium-235"]).toBeCloseTo(0.007, 9);
         expect(expected["uranium-238"]).toBeCloseTo(0.993, 9);
     });
@@ -82,11 +82,11 @@ describe("a result's chance in the 2.1 data", () => {
         // circuit an iron plate at 0.2527 and a copper cable at 0.7487 over 19,196; iron ore itself back at 0.2511
         const { RecipeMetadata, expectedAmount, amountVariance } = await import("../entities/machine/recipe/recipe-metadata");
         const gear = RecipeMetadata.fromRecipeName("iron-gear-wheel-recycling");
-        expect(gear.outputs.map(it => [it.name, expectedAmount(it)])).toEqual([["iron-plate", 0.5]]);
+        expect(gear.outputs.map(it => [it.name, expectedAmount(it)])).toEqual([[itemRef("iron-plate"), 0.5]]);
         expect(amountVariance(gear.output)).toBeCloseTo(0.25, 12);
         const circuit = RecipeMetadata.fromRecipeName("electronic-circuit-recycling");
         expect(circuit.output.name).toEqual({ name: "copper-cable", quality: "normal" });
-        expect(Object.fromEntries(circuit.outputs.map(it => [it.name, expectedAmount(it)]))).toEqual({ "copper-cable": 0.75, "iron-plate": 0.25 });
+        expect(Object.fromEntries(circuit.outputs.map(it => [it.name.name, expectedAmount(it)]))).toEqual({ "copper-cable": 0.75, "iron-plate": 0.25 });
         expect(amountVariance(circuit.output)).toBeCloseTo(0.1875, 12);
         const ore = RecipeMetadata.fromRecipeName("iron-ore-recycling");
         expect(expectedAmount(ore.output)).toBe(0.25);
@@ -115,7 +115,7 @@ describe("a result's chance in the 2.1 data", () => {
             energy_source: { type: "electric", usage_priority: "primary-input" }, energy_usage: "250kW", rocket_parts_required: 50,
         });
         expect(FactorioDataService.findRecipeOrThrow("rocket-part").ingredients.map(it => [it.name, it.amount]))
-            .toEqual([["processing-unit", 1], ["low-density-structure", 1], ["rocket-fuel", 1]]);
+            .toEqual([[itemRef("processing-unit"), 1], [itemRef("low-density-structure"), 1], [itemRef("rocket-fuel"), 1]]);
         // the game keeps weights in 1/65536 parts: a processing unit weighs 1,000,000 / 300 so held
         expect(FactorioDataService.itemWeightOrThrow({ name: "processing-unit", quality: "normal" })).toBe(218453333 / 65536);
         expect(FactorioDataService.itemWeightOrThrow({ name: "iron-plate", quality: "normal" })).toBe(1000);

@@ -124,8 +124,8 @@ describe("the cut of a group whose shared belt is also filled from outside the g
     beforeAll(async () => {
         build = await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
     });
-    const lanesOf = (config: Config, belt: number) => (config.belts.find(it => it.id === belt)!.lanes as { ingredient?: string; consumption_per_second?: number }[])
-        .map(it => [it.ingredient, it.consumption_per_second]);
+    const lanesOf = (config: Config, belt: number) => config.belts.find(it => it.id === belt)!.lanes
+        .map(it => [it.ingredient, "consumption_per_second" in it ? it.consumption_per_second : undefined]);
     /** The build with one more arm, a copy of inserter 16 with another id and source */
     const withArm = (config: Config, id: number, source: number): Config => ({ ...config,
         inserters: [...config.inserters, { ...config.inserters.find(it => it.id === 16)!, id, source: { type: "machine", id: source } }] });

@@ -48,7 +48,7 @@ it("checks and clocks the gear chain with cargo, and scores cargo separately fro
             return ranges ? { ...arm, overrides: { enable_control: { mode: "CLOCKED", ranges, window_cycle_ticks: cycle } } } : arm;
         }),
     };
-    const cargo = { container: "chest:3", item: plate };
+    const cargo = { container: "chest:3", item: { name: plate, quality: "normal" as const } };
     const steps: PartStep[] = [{ container: cargo }];
     for (let i = 0; i < Math.min(cycle * 2, 1200); i++) steps.push({ tick: {} });
     steps.push({ hand: { inserter: "inserter:7" } }, { container: cargo });

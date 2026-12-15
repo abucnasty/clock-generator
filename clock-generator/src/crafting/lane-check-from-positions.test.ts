@@ -63,7 +63,7 @@ describe("the input-lane check on a row of one copy, as the game measured it", (
     const judged = (machines: number, pitch: number, gears_each: number, window_cycle: number) =>
         judgeSharedLanes(coldRow(gearRow({ machines, pitch, items_per_second_each: gears_each })), windows(machines), window_cycle, quiet);
     const lost = (machines: number, pitch: number, gears_each: number, window_cycle: number) =>
-        judged(machines, pitch, gears_each, window_cycle).losses.map(loss => `${loss.inserter_id} ${loss.item} ${loss.swings}/${loss.alone_swings} copy ${loss.copy} of ${loss.copies}`);
+        judged(machines, pitch, gears_each, window_cycle).losses.map(loss => `${loss.inserter_id} ${loss.item.name} ${loss.swings}/${loss.alone_swings} copy ${loss.copy} of ${loss.copies}`);
     /** The word for a clock that holds its output where only the lanes are judged: unstable when the lanes lose swings */
     const verdictOf = (machines: number, pitch: number, gears_each: number, window_cycle: number) =>
         clockVerdictOf({ holds: true, start_dependence: null, shared_lane_losses: judged(machines, pitch, gears_each, window_cycle).losses } as ClockAssessment);

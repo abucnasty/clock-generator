@@ -31,7 +31,7 @@ const LANES: NonNullable<ImportInputs['answers']> = { "lane-item:1:1": { name: "
 const run = (second: object = {}): ImportBuild => {
     const entities = [...unit(1, 5, "iron-gear-wheel"), ...unit(11, 15, "copper-cable", second)];
     const text = encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: 562954250027018, entities } as unknown as FactorioBlueprint });
-    const answers: ImportInputs['answers'] = { ...LANES };
+    const answers: Record<string, ImportInputs['answers'][string]> = { ...LANES };
     for (let round = 0; round < 20; round++) {
         const build = importBlueprint(text, { research: RESEARCH, answers }, DATA);
         if (build.kind !== "build") throw new Error(build.problem);

@@ -143,7 +143,7 @@ function factsOf(nodes: readonly PlannerNode[], edges: readonly PlannerEdge[], t
     const groups = [...new Set(inserter_edges.map(edge => edge.group))];
     return {
         schema: 1,
-        target: { item: null, counts: "made", items_per_second: 1, copies: 1, per_copy: { numerator: 1, denominator: 1 }, ...target },
+        target: { item: fixtureItem("unused-target"), counts: "made", items_per_second: 1, copies: 1, per_copy: { numerator: 1, denominator: 1 }, ...target },
         nodes,
         edges,
         capacity_groups: groups.map(group => ({

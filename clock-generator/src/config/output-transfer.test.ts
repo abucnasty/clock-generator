@@ -103,7 +103,7 @@ describe('derived output transfers', () => {
     it('shares direct chest acceptance with coverage, including filtered and blocked slots', () => {
         const config = cell(); config.machines[0].result_target = { type: 'chest', id: 1 }; config.inserters = [];
         config.chests = [{ id: 1, type: 'car', slot_filters: Array.from({ length: 80 }, (_, index) =>
-            index === 0 ? { slot: 1, item: 'electronic-circuit' } : { slot: index + 1, blocked: true as const }) }];
+            index === 0 ? { slot: 1, item: { name: "electronic-circuit", quality: "normal" } } : { slot: index + 1, blocked: true as const }) }];
         expect(sourceOf(config).results.map(result => result.direct)).toEqual(['accepted', 'rejected']);
         expect(missingResults(config)).toEqual([{ name: "advanced-circuit", quality: "normal" }]);
     });

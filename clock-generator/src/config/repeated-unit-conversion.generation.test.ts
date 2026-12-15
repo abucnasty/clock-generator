@@ -11,12 +11,12 @@ import { quiet } from '../crafting/generate-blueprint-test-helpers';
 function gearUnits(fed: boolean): Config {
     const machines = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }));
     const inserters: Config['inserters'] = Array.from({ length: 8 }, (_, i) => [
-        { id: 2 * i + 1, source: { type: 'belt' as const, id: 1, near_lane: 1 as const }, sink: { type: 'machine' as const, id: i + 1 }, stack_size: 1, filters: [{ name: "iron-plate", quality: "normal" }] },
-        { id: 2 * i + 2, source: { type: 'machine' as const, id: i + 1 }, sink: { type: 'belt' as const, id: 2 }, stack_size: 1, filters: [{ name: "iron-gear-wheel", quality: "normal" }] },
+        { id: 2 * i + 1, source: { type: 'belt' as const, id: 1, near_lane: 1 as const }, sink: { type: 'machine' as const, id: i + 1 }, stack_size: 1, filters: [{ name: "iron-plate", quality: "normal" as const }] },
+        { id: 2 * i + 2, source: { type: 'machine' as const, id: i + 1 }, sink: { type: 'belt' as const, id: 2 }, stack_size: 1, filters: [{ name: "iron-gear-wheel", quality: "normal" as const }] },
     ]).flat();
     if (fed) inserters.push(
-        { id: 17, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 1 }, stack_size: 1, filters: [{ name: "iron-plate", quality: "normal" }] },
-        { id: 18, source: { type: 'chest', id: 2 }, sink: { type: 'belt', id: 1 }, stack_size: 1, filters: [{ name: "iron-plate", quality: "normal" }] },
+        { id: 17, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 1 }, stack_size: 1, filters: [{ name: "iron-plate", quality: "normal" as const }] },
+        { id: 18, source: { type: 'chest', id: 2 }, sink: { type: 'belt', id: 1 }, stack_size: 1, filters: [{ name: "iron-plate", quality: "normal" as const }] },
     );
     const chest = (id: number) => ({ id, type: 'infinity-chest' as const, item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] });
     return {

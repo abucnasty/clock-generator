@@ -31,7 +31,7 @@ describe("the trials on the lanes a build's inserters share of a clock that one 
         const { readings } = sharedLaneRunsOf(with_swings);
         const { under, layouts } = readings[0];
         const ranges = new Map([...inputs, ...outputs].map(([id, list]) => [id, list.map(range => OpenRange.from(range.start, range.end))] as const));
-        const loss = { kind: "supply", item: "copper-plate" } as const;
+        const loss = { kind: "supply", item: { name: "copper-plate", quality: "normal" } } as const;
         const runOf = (skipped_trials?: readonly SkippedTrial[]) => lossOutcomeOnSharedLanes(under, ranges, 72, layouts[0], 1, quiet,
             { loss, window_cycle_ticks: 72, expected_output_items: 288, ...(skipped_trials !== undefined && { skipped_trials }) });
         const first = runOf();

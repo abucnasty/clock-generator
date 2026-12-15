@@ -13,7 +13,7 @@ import { callCorePart } from './core-backend';
 /** A step of a part request, with its answer: see part.rs */
 export type PartStep =
     | { prepare: Record<string, never> }
-    | { fill: { held: ItemRef[]; orbit?: boolean } }
+    | { fill: { held: string[]; orbit?: boolean } }
     | { belt_phase: Record<string, never> }
     | { machine_outputs: { machine: string } }
     | { insert: { machine: string; item: ItemRef; quantity: number } }

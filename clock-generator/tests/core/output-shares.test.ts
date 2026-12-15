@@ -187,7 +187,7 @@ describe("Round-Robin Polling with output shares", () => {
 
 describe("equal output shares at the final repeating period", () => {
     it.each([typeScriptPlan, nativePlan])("%# keeps an explicit swing count and period when equal hands fit", plan => {
-        const config = { ...fourGearMachines(), setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 20, copies: 1 },
+        const config = { ...fourGearMachines(), setpoint: { item: itemRef("iron-gear-wheel"), items_per_second: 20, copies: 1 },
             overrides: { terminal_swing_count: 1, lcm: 11 } };
         expect(plan(config)).toEqual({ period: 528, requested: 1, hands: [12, 10, 10, 12] });
         expect(plan(config, true)).toEqual({ period: 528, requested: 1, hands: [11, 11, 11, 11] });
@@ -202,7 +202,7 @@ describe("equal output shares at the final repeating period", () => {
     it.each([typeScriptPlan, nativePlan])("%# declines a period with fractional upstream hands though all terminal caps fit", plan => {
         const config = roundedInputHands();
         expect(plan(config, true)).toEqual({ period: 288, requested: 2, hands: [6, 6] });
-        const forced = { ...config, overrides: { ...config.overrides, lcm: 1, ignored_lcm_ingredients: [{ name: "iron-plate", quality: "normal" }] } };
+        const forced = { ...config, overrides: { ...config.overrides, lcm: 1, ignored_lcm_ingredients: [itemRef("iron-plate")] } };
         expect(() => plan(forced, true)).toThrow(/Equal shares need whole transfers.*inserter:[13].*iron-plate/);
     });
 });

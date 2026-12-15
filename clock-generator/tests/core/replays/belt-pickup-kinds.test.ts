@@ -1,4 +1,5 @@
 import fs from "fs";
+import { itemRef } from "../../../src/data/item-ref";
 import { afterAll, describe, expect, test } from "vitest";
 import { askPartsOfConfig, type PartHand, type PartStep } from "../core-part";
 import { configOfKey, DEPARTURE_OFFSET, expectedSwings, heldOnProductLanes, KIND_SETS, keyText, kindTraces, productLanesGiveTheHands, recordedPhases, replayKindTrace, type KindKey, type KindSet, type KindTrace, type Replayed } from "./belt-pickup-kinds";
@@ -350,7 +351,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
             expect(items()).toEqual([[{ name: "copper-cable", quality: "normal" }, { name: "iron-plate", quality: "normal" }], [{ name: "copper-cable", quality: "normal" }, { name: "iron-plate", quality: "normal" }]]);
             arm.filter_mode = "blacklist";
             for (const filters of [["stone"], []]) {
-                arm.filters = filters;
+                arm.filters = filters.map(name => itemRef(name));
                 expect(items()).toEqual([[{ name: "copper-cable", quality: "normal" }, { name: "iron-plate", quality: "normal" }], [{ name: "copper-cable", quality: "normal" }, { name: "iron-plate", quality: "normal" }]]);
             }
             made.belts.push({ ...made.belts[0], id: 2 });

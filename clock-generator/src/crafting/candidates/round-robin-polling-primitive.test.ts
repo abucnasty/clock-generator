@@ -1,3 +1,4 @@
+import { compareItems, itemRef, sameItem } from "../../data/item-ref";
 import { rateDecimal } from "../../config/setpoint-rate";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfigFromFile } from "../../config/loader";
@@ -137,8 +138,8 @@ describe("pure primitive grouped construction", () => {
     it("keeps both mixed items on one arm and budgets their combined occupancy with the actual stacked-belt slack", () => {
         const artifact = constructPrimitiveRoundRobinPolling(config);
         const mixed = artifact.transfer_plan.entities.find(entity => entity.entity_number === 11)!;
-        expect(mixed.item_transfers.map(item => [item.item_name, item.numerator, item.denominator]).sort()).toEqual([
-            ["holmium-plate", 64, 121], ["superconductor", 64, 121],
+        expect(mixed.item_transfers.toSorted((a, b) => compareItems(a.item_name, b.item_name)).map(item => [item.item_name, item.numerator, item.denominator])).toEqual([
+            [itemRef("holmium-plate"), 64, 121], [itemRef("superconductor"), 64, 121],
         ]);
         for (const attempt of artifact.attempts) if (attempt.result.kind === "constructed") {
             expect(attempt.result.busy).not.toContain("inserter:11");
@@ -206,7 +207,7 @@ describe("pure primitive grouped construction", () => {
     it("preserves consecutive-hand room refusal and cannot exclude a planned loader as an unplanned clock", () => {
         const registry = createEntityRegistryFromConfig(config), target = TargetProductionRate.fromConfig(config.setpoint);
         const cycle = OutputCyclePlan.create(target, registry, config, fraction(1));
-        const paths = registry.getAll().filter(Entity.isMachine).filter(machine => machine.output.item_name === target.machine_production_rate.item).map(machine => outputPathOf(machine, registry));
+        const paths = registry.getAll().filter(Entity.isMachine).filter(machine => sameItem(machine.output.item_name, target.machine_production_rate.item)).map(machine => outputPathOf(machine, registry));
         const clocks = unplannedInserterClocks(registry, 40);
         const composition: RoundRobinPollingComposition = { retained_clocks: clocks, output_paths: paths, direct_sources: new Map([["machine:3", ["machine:4"]]]) };
         const overloaded = EntityTransferCountMap.fromEntries([...cycle.entity_transfer_map].map(([id, transfer]): [typeof id, typeof transfer] => [id,

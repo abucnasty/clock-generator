@@ -5,6 +5,7 @@
 // is given no grab tick, swing length, drop tick or delivered size: only the arrivals and the control.
 import fs from "fs";
 import path from "path";
+import { itemRef } from "../../../src/data/item-ref";
 import { ConfigSchema } from "../../../src/config/schema";
 import type { Config } from "../../../src/config";
 import { GameFixturePaths } from "../../game/helpers/fixture-paths";
@@ -44,8 +45,8 @@ export interface KindTrace {
  */
 export const DEPARTURE_OFFSET = 0;
 
-const IRON = "iron-plate";
-const OTHER = "copper-plate";
+const IRON = itemRef("iron-plate");
+const OTHER = itemRef("copper-plate");
 
 export function kindFiles(set: KindSet): string[] {
     const folder = path.join(GameFixturePaths.KINDS, set);

@@ -91,7 +91,7 @@ export function automationRow(options: AutomationRowOptions): Config {
         position: { x: 1.5 + index, y: -2.5 },
     }));
     const chests = options.feeders !== true ? [] : ['iron-gear-wheel', 'iron-gear-wheel', 'copper-plate', 'copper-plate'].map((item, index) => ({
-        type: 'infinity-chest' as const, id: index + 1, item_filter: [{ item_name: item, request_count: 100 }], remove_unfiltered_items: false,
+        type: 'infinity-chest' as const, id: index + 1, item_filter: [{ item_name: { name: item, quality: "normal" as const }, request_count: 100 }], remove_unfiltered_items: false,
         position: { x: 1.5 + index, y: -3.5 },
     }));
     const row = machines.flatMap(machine => [

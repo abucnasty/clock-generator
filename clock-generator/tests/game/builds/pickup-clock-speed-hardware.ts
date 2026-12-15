@@ -47,9 +47,9 @@ export function assertPickupClockHardware(recording: Recording, config: Config, 
         // Empty output belts are omitted by Sidecar; their sink id falls back to 1 and can alias the input.
         // Sidecar reports lane ends for pickup belts. An output-only belt reports the items and stack sizes.
         const nativeOutput = recording.config.belts.find(belt => belt.id === output[0].sink.id
-            && belt.lanes.some(lane => lane.ingredient?.name === config.setpoint.item.name && lane.ingredient.quality === config.setpoint.item.quality));
+            && belt.lanes.some(lane => lane.ingredient === config.setpoint.item.name));
         if (nativeOutput) {
-            const lanes = outputBelt.lanes.map(({ingredient, stack_size}) => ({ingredient, stack_size}));
+            const lanes = outputBelt.lanes.map(({ingredient, stack_size}) => ({ingredient: ingredient?.name ?? "", stack_size}));
             expect(nativeOutput).toMatchObject({type: outputBelt.type, lanes});
         }
     }

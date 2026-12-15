@@ -1,3 +1,4 @@
+import { itemRef } from "../data/item-ref";
 import { describe, it, expect } from "vitest";
 import { OpenRange } from "../data-types";
 import { lockWires, mergedClockTicks, splitRepeatingRanges, WIRE_REACH_TILES } from "./blueprint";
@@ -748,7 +749,7 @@ describe("lockWires", () => {
 
 describe("clocks for an electronic circuit chain with recipe quality", () => {
     function circuitChain(qualified: boolean) {
-        const key = (item: string) => qualified ? `${item}/uncommon` : item;
+        const key = (item: string) => itemRef(item, qualified ? "uncommon" : "normal");
         const stock = (id: number, item: string) => ({ id, type: "infinity-chest", item_filter: [{ item_name: key(item), request_count: 100 }] });
         const arm = (id: number, source: object, sink: object) => ({ id, source, sink, prototype: "fast-inserter", quality: "normal", stack_size: 2 });
         const config = ConfigSchema.parse({
@@ -774,7 +775,7 @@ describe("clocks for an electronic circuit chain with recipe quality", () => {
         const uncommon = circuitChain(true);
         const planning = (result: typeof normal) => result.alternatives.map(alternative => ({
             id: alternative.id,
-            windows: JSON.stringify(alternative.result.clock_windows).replace(/\/uncommon/g, ""),
+            windows: alternative.result.clock_windows,
             rate: alternative.assessment.items_per_second,
             insights: alternative.insights.map(insight => insight.id),
         }));

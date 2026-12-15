@@ -1,5 +1,6 @@
 import path from "path";
 import { readFileSync } from "node:fs";
+import { itemRef } from "../../src/data/item-ref";
 import { expect, test } from "vitest";
 import { loadCore, openCoreJob } from "../../src/core-node";
 import { CollectingLogger } from "../../src/common/logger";
@@ -19,10 +20,10 @@ import { coreAddonFile } from "./core-backend";
  */
 const chestFed = (stock: readonly string[], fuel?: string): Config => ConfigSchema.parse({
     setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 0.1, copies: 1 },
-    machines: [{ id: 1, recipe: "iron-plate", crafting_speed: 1, productivity: 0, prototype: "stone-furnace", ...(fuel && { fuel }) }],
+    machines: [{ id: 1, recipe: "iron-plate", crafting_speed: 1, productivity: 0, prototype: "stone-furnace", ...(fuel && { fuel: itemRef(fuel) }) }],
     belts: [],
     chests: [
-        { type: "infinity-chest", id: 1, item_filter: stock.map(item_name => ({ item_name, request_count: item_name === "iron-ore" ? 100 : 50 })) },
+        { type: "infinity-chest", id: 1, item_filter: stock.map(name => ({ item_name: itemRef(name), request_count: item_name === "iron-ore" ? 100 : 50 })) },
         { type: "infinity-chest", id: 2, item_filter: [], remove_unfiltered_items: true },
     ],
     inserters: [
@@ -33,7 +34,7 @@ const chestFed = (stock: readonly string[], fuel?: string): Config => ConfigSche
 /** A steel furnace on iron plates: ore from one belt, coal from another, the plates out on a third (src/crafting/burner-fuel.test.ts) */
 const beltFed = (fuel?: string, machine = 1): Config => ConfigSchema.parse({
     setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 0.3, copies: 1 },
-    machines: [{ id: machine, recipe: "iron-plate", productivity: 0, crafting_speed: 2, prototype: "steel-furnace", ...(fuel && { fuel }) }],
+    machines: [{ id: machine, recipe: "iron-plate", productivity: 0, crafting_speed: 2, prototype: "steel-furnace", ...(fuel && { fuel: itemRef(fuel) }) }],
     inserters: [
         { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: machine }, stack_size: 1 },
         { id: 2, source: { type: "machine", id: machine }, sink: { type: "belt", id: 2 }, stack_size: 1 },

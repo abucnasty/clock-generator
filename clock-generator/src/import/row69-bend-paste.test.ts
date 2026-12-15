@@ -180,7 +180,7 @@ it.skipIf(coreMissing() !== undefined)("takes the witnessed moving line-2 stack 
         ]);
         // the empty physical line 1 is listed too, at its inner arc
         expect(build.inserters.find(arm => arm.id === inserter)?.belt_pickup?.lengths).toEqual([106, 295]);
-        expect(answers.slice(2)).toEqual([[[231, 4]], { item: "iron-plate", quantity: 4 }, []]);
+        expect(answers.slice(2)).toEqual([[[231, 4]], { item: { name: "iron-plate", quality: "normal" }, quantity: 4 }, []]);
     } finally {
         core.close();
     }

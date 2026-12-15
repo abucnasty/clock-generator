@@ -26,7 +26,7 @@ test("compact normal entrance naturally crafts and transfers circuits onto its c
         config.machines[0] = {...config.machines[0], recipe: "electronic-circuit", productivity: 0, crafting_speed: 1.25};
         config.belts.find(belt => belt.id === 1)!.lanes[0].ingredient = { name: "electronic-circuit", quality: "normal" };
         for (const lane of config.belts.find(belt => belt.id === 2)!.lanes)
-            lane.ingredient = lane.ingredient === "accumulator" ? { name: "iron-plate", quality: "normal" } : { name: "copper-cable", quality: "normal" };
+            lane.ingredient = lane.ingredient?.name === "accumulator" ? { name: "iron-plate", quality: "normal" } : { name: "copper-cable", quality: "normal" };
         const blueprint = compactFrontEntranceAtSpeed(
             fs.readFileSync(path.join(fixture, "compact-normal.scaffold"), "utf8"), speed);
         fs.writeFileSync(path.join(capture.directory, "scaffold.txt"), blueprint);

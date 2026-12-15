@@ -192,12 +192,12 @@ function describeBuild(blueprint, config) {
     const belts = [], belt_ids = new Map(), chests = [], chest_ids = new Map();
     const closestBelt = entity => {
         const carried = [...(items.get(entity) ?? [])];
-        const key = lanes => lanes.map(lane => lane.ingredient).filter(Boolean);
+        const key = lanes => lanes.map(lane => lane.ingredient?.name).filter(Boolean);
         let best = null;
         for (const belt of config.belts) {
             const given = key(belt.lanes);
             const apart = given.filter(item => !carried.includes(item)).length + carried.filter(item => !given.includes(item)).length;
-            if (best === null || apart < best.apart) best = { apart, lanes: belt.lanes.map(lane => ({ ingredient: lane.ingredient ?? "" })) };
+            if (best === null || apart < best.apart) best = { apart, lanes: belt.lanes.map(lane => ({ ingredient: lane.ingredient?.name ?? "" })) };
         }
         return best !== null && carried.length > 0 ? best.lanes : carried.map(ingredient => ({ ingredient }));
     };

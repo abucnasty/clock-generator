@@ -73,7 +73,7 @@ interface Tick {n: number; p: number; b: number; hold: number; enabled: boolean;
  * was not disabled in row k - 1. Game row k is the simulator's k-th tick.
  */
 export function replayChest(config: Config, log: Row[], room: number): Tick[] {
-    const drill = "drill:1", container = "chest:1", item = "iron-ore";
+    const drill = "drill:1", container = "chest:1", item = { name: "iron-ore", quality: "normal" as const };
     const steps: PartStep[] = [];
     if (log[0].n > 0) steps.push({container_add: {container, item, quantity: log[0].n}});
     const reads = log.slice(1).map((_, i) => {

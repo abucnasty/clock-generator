@@ -34,7 +34,7 @@ describe("the lane load of a job, from the config alone", () => {
 });
 
 describe("the lane load of a clock, from the run of one copy alone", () => {
-    const pickups = (ticks: number[], items = 4) => ticks.map(tick => ({ tick, item: "advanced-circuit", items }));
+    const pickups = (ticks: number[], items = 4) => ticks.map(tick => ({ tick, item: { name: "advanced-circuit", quality: "normal" as const }, items }));
 
     it("averages the items one copy took over the whole window cycles of the span, against what the supply brings in one", () => {
         // a window cycle of 60 ticks; one copy takes 8 items in each of window cycles 2 and 3 (ticks 120 to 239); 3 copies; 30 a second bring 30 a window cycle

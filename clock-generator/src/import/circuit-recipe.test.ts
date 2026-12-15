@@ -11,6 +11,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { itemRef } from "../data/item-ref";
 import { describe, expect, it } from "vitest";
 import type { FactorioBlueprintFile } from "../blueprints/blueprint";
 import { encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
@@ -30,7 +31,7 @@ const wired = (wires: number[][], file = mock()): Mock => ({ blueprint: { ...fil
 /** The mock without some entities */
 const without = (numbers: number[], file = mock()): Mock => ({ blueprint: { ...file.blueprint, entities: file.blueprint.entities.filter(e => !numbers.includes(e.entity_number)) } });
 
-const run = (file: Mock, inputs: { selection?: number[]; answers?: Record<string, string> } = {}): ImportBuild => {
+const run = (file: Mock, inputs: { selection?: number[]; answers?: ImportInputs["answers"] } = {}): ImportBuild => {
     const text = encodeBlueprintFileBrowser(file as unknown as FactorioBlueprintFile);
     const build = importBlueprint(text, { research: RESEARCH, answers: {}, ...inputs }, DATA);
     if (build.kind !== "build") throw new Error(build.problem);
@@ -58,7 +59,7 @@ describe("a machine whose recipe a circuit sets, with no wire", () => {
     });
     it("lets the lane both foundries drop on be answered: its question has their results", () => {
         const asked = run(mock()).questions.find(q => q.key === "lane-item:10:2");
-        expect(asked?.candidates).toEqual(["iron-gear-wheel", "steel-plate"]);
+        expect(asked?.candidates).toEqual([itemRef("iron-gear-wheel"), itemRef("steel-plate")]);
     });
     it("keeps its arm: with one foundry on the lane, no question is open and the arm has an inserter row", () => {
         const build = run(without([1, 3]));
@@ -109,7 +110,7 @@ describe("a machine whose recipe a circuit wire sets", () => {
             expect(run(wired(ONE), { selection: [2] }).machines.map(m => m.recipe)).toEqual(["casting-steel"]);
         });
         it("asks the lane both drop on: the other foundry's drop does not settle it beside the wired drop", () => {
-            expect(run(wired(ONE)).questions.filter(q => q.key.startsWith("lane-item:10:")).map(q => [q.key, q.candidates])).toEqual([["lane-item:10:2", ["iron-gear-wheel", "pipe", "steel-plate"]]]);
+            expect(run(wired(ONE)).questions.filter(q => q.key.startsWith("lane-item:10:")).map(q => [q.key, q.candidates])).toEqual([["lane-item:10:2", [itemRef("iron-gear-wheel"), itemRef("pipe"), itemRef("steel-plate")]]]);
         });
         it("asks no lane once that lane is answered", () => {
             expect(laneQuestions(run(wired(ONE), { answers: { "lane-item:10:2": { name: "steel-plate", quality: "normal" } } }))).toEqual([]);
