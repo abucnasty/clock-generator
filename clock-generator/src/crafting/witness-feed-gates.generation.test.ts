@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem, sameItem } from '../data/item-ref';
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { beforeAll, expect, it, vi } from "vitest";
@@ -342,7 +343,7 @@ it("preserves separate arm offsets in the seeded Lithium replay", async () => {
                     reference.some(range => range.contains(phaseOf(tick + advance, period)))));
         }
     }
-    const plates = stocks.map(stock => stock.machines.find(row => row.machine_id === "machine:7")!.outputs["lithium-plate"]);
+    const plates = stocks.map(stock => stock.machines.find(row => row.machine_id === "machine:7")!.outputs.find(({ item }) => sameItem(item, fixtureItem('lithium-plate')))!.series);
     expect(plates[0].slice(0, fixture.game.samples)).toEqual(fixture.game["machine:7 lithium-plate"]);
     const sample = 2145;
     const figures = stocks.map((stock, i) => ({

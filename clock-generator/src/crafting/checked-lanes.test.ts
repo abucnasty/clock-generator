@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from '../data/item-ref';
 import { describe, expect, it } from "vitest";
 import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
@@ -16,7 +17,7 @@ function configOf(parts: Parts): Config {
     }) as Config;
 }
 
-const lane = (ingredient: string, more: object = {}) => ({ ingredient, stack_size: 4, ...more });
+const lane = (name: string, more: object = {}) => ({ ingredient: name ? fixtureItem(name) : null, stack_size: 4, ...more });
 const take = (id: number, belt_id: number) => ({ id, source: { type: "belt" as const, id: belt_id }, sink: { type: "machine" as const, id: 1 } });
 const put = (id: number, belt_id: number) => ({ id, source: { type: "machine" as const, id: 1 }, sink: { type: "belt" as const, id: belt_id } });
 
@@ -232,7 +233,7 @@ describe("the parts of the cause", () => {
     });
 
     it("write the cause only where the run shows it: the copy before's gap, the full output, both, with their counts", () => {
-        const stops = { missed: 6, lane_empty: 3, gap_from_copy_before: 3, machine_full: 5, both: 2, neither: 0, lane_items: ["iron-plate"], gap_items: ["iron-plate"] };
+        const stops = { missed: 6, lane_empty: 3, gap_from_copy_before: 3, machine_full: 5, both: 2, neither: 0, lane_items: [fixtureItem('iron-plate')], gap_items: [fixtureItem('iron-plate')] };
         const lanes = checked({ config: gears(), judged: judged([lossOf(2, 6, 130)], { loss_facts: [{ ...facts, stops }] }) });
         expect(lanes.cause!.cause!.text).toBe("In 3 of the 6 missed swings, the gap that copy 1 leaves on the iron plate lane reaches copy 2 when its inserter must pick up. "
             + "In 5 of the 6 missed swings, the machine of copy 2 that makes iron gear wheel has its output full and takes no more items. 2 of the 6 show both.");
@@ -246,7 +247,7 @@ describe("the parts of the cause", () => {
     });
 
     it("give the reason code of belt gaps where a missed swing shows the copy before's gap, unknown where none shows the gap or a full output", () => {
-        const stops = { missed: 6, lane_empty: 3, gap_from_copy_before: 3, machine_full: 5, both: 2, neither: 0, lane_items: ["iron-plate"], gap_items: ["iron-plate"] };
+        const stops = { missed: 6, lane_empty: 3, gap_from_copy_before: 3, machine_full: 5, both: 2, neither: 0, lane_items: [fixtureItem('iron-plate')], gap_items: [fixtureItem('iron-plate')] };
         const gaps = checked({ config: gears(), judged: judged([lossOf(2, 6, 130)], { loss_facts: [{ ...facts, stops }] }) });
         expect(gaps.cause!.reason).toEqual({ code: "belt_gaps", data: { missed: 6, with_gap: 3 } });
         // the run shows the missed swings, and none of them shows the gap: no reason

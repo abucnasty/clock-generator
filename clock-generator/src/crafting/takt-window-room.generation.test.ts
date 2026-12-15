@@ -1,3 +1,4 @@
+import { itemLabel, itemRef as fixtureItem, sameItem, type ItemRef } from '../data/item-ref';
 import path from "path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ConfigPaths } from "../config/config-paths";
@@ -71,17 +72,17 @@ const rangesOf = (serialized: Record<string, { start: number; end: number }[]>):
 
 // ---------- hands counted from what each inserter held (one cycle bin) ----------
 
-interface Hand { inserter: string; item: string; items: number; drop: number }
+interface Hand { inserter: string; item: ItemRef; items: number; drop: number }
 
 /** Every completed hand of the inserters named: a hand starts when the hand rises from empty and ends at the index its drop empties it */
 function handsOf(stock: StockRecording, only: ReadonlySet<string>): Hand[] {
     const hands: Hand[] = [];
     for (const series of stock.inserters) {
         if (!only.has(series.inserter_id)) continue;
-        let open: { item: string; items: number } | null = null;
+        let open: { item: ItemRef; items: number } | null = null;
         let previous = 0;
         series.held.forEach((held, index) => {
-            if (held > 0 && open === null) open = { item: series.held_item[index], items: held };
+            if (held > 0 && open === null) open = { item: series.held_item[index]!, items: held };
             if (held > 0 && open !== null) open.items = Math.max(open.items, held);
             if (previous > 0 && held === 0 && open !== null) {
                 hands.push({ inserter: series.inserter_id, item: open.item, items: open.items, drop: index });
@@ -103,7 +104,7 @@ function cellsByCycle(hands: Hand[], window_cycle: number): Map<number, Cells> {
     for (const hand of hands) {
         const cycle = cycleOfDrop(hand.drop, window_cycle);
         const cells = out.get(cycle) ?? new Map();
-        const key = `${hand.inserter}|${hand.item}`;
+        const key = `${hand.inserter}|${itemLabel(hand.item)}`;
         const cell = cells.get(key) ?? { hands: 0, items: 0 };
         cell.hands += 1; cell.items += hand.items;
         cells.set(key, cell); out.set(cycle, cells);
@@ -268,7 +269,7 @@ describe("a Takt reference with an aggregate hold and carry across the edge", ()
             { simulate_window_cycles: 3, machine_stock: true, factorio_states: false });
         for (const id of ["inserter:2", "inserter:9"]) {
             const arm = replay.machine_stock!.inserters.find(series => series.inserter_id === id)!;
-            const held = arm.held.map((quantity, index) => arm.held_item[index] === "advanced-circuit" ? quantity : 0);
+            const held = arm.held.map((quantity, index) => sameItem(arm.held_item[index], fixtureItem('advanced-circuit')) ? quantity : 0);
             for (const cycle of [1, 2]) {
                 const begin = cycle * T, end = begin + T;
                 let starts = 0, picked = 0, dropped = 0;
@@ -465,9 +466,9 @@ describe("Keep's check on the windows a clock exports", () => {
 });
 
 describe("the export amounts of a window cycle", () => {
-    const amountOf = (span: RecordedSpan, filler: string, item: string) => {
+    const amountOf = (span: RecordedSpan, filler: string, item: ItemRef) => {
         let sum = 0;
-        for (const [id, transfers] of span.final.entries()) if (id.id === filler) for (const t of transfers) if (t.item_name === item) sum += t.amount;
+        for (const [id, transfers] of span.final.entries()) if (id.id === filler) for (const t of transfers) if (sameItem(t.item_name, item)) sum += t.amount;
         return sum;
     };
     it("equal the difference of the final histories of runs one window cycle apart", async () => {
@@ -485,15 +486,15 @@ describe("the export amounts of a window cycle", () => {
             const measured = cycleAmountsOf(shorter, longer, T, pairs);
             expect(measured.lost, `cycle ${k}`).toBeUndefined();
             for (const { filler, item } of pairs) {
-                expect(measured.amounts!.get(`${filler}|${item}`), `${filler} in cycle ${k}`).toBe(amountOf(longer, filler, item) - amountOf(shorter, filler, item));
+                expect(measured.amounts!.get(filler)?.get(item), `${filler} in cycle ${k}`).toBe(amountOf(longer, filler, item) - amountOf(shorter, filler, item));
             }
         }
     }, 300_000);
 
     // hand-written records and final histories, laid out as the core returns them; window cycles of 10 ticks
-    const record = (start: number, end: number, amount: number) => ({ item: "x", start, end, amount });
-    const history = (amounts: number[]) => ({ entries: () => new Map([[{ id: "inserter:1" }, amounts.map(amount => ({ item_name: "x", amount }))]]).entries() }) as unknown as RecordedSpan["final"];
-    const only = [{ filler: "inserter:1", item: "x" }];
+    const record = (start: number, end: number, amount: number) => ({ item: fixtureItem('x'), start, end, amount });
+    const history = (amounts: number[]) => ({ entries: () => new Map([[{ id: "inserter:1" }, amounts.map(amount => ({ item_name: fixtureItem('x'), amount }))]]).entries() }) as unknown as RecordedSpan["final"];
+    const only = [{ filler: "inserter:1", item: fixtureItem('x') }];
     it("are refused where the trim drops a record of the shorter run that the longer run merges into a window it keeps", () => {
         const shorter: RecordedSpan = { window_cycles: 1, raw: new Map([["inserter:1", [record(8, 9, 2)]]]), final: history([]) };
         const longer: RecordedSpan = { window_cycles: 2, raw: new Map([["inserter:1", [record(8, 9, 2), record(10, 15, 4)]]]), final: history([6]) };
@@ -502,7 +503,7 @@ describe("the export amounts of a window cycle", () => {
     it("are the longer run's records that end in the cycle where both runs keep every amount", () => {
         const shorter: RecordedSpan = { window_cycles: 1, raw: new Map([["inserter:1", [record(2, 5, 3)]]]), final: history([3]) };
         const longer: RecordedSpan = { window_cycles: 2, raw: new Map([["inserter:1", [record(2, 5, 3), record(12, 16, 4), record(14, 20, 5)]]]), final: history([3, 9]) };
-        expect(cycleAmountsOf(shorter, longer, 10, only).amounts?.get("inserter:1|x")).toBe(9);
+        expect(cycleAmountsOf(shorter, longer, 10, only).amounts?.get("inserter:1")?.get(fixtureItem('x'))).toBe(9);
     });
 });
 

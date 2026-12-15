@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from '../../../src/data/item-ref';
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { zstdDecompressSync } from "node:zlib";
@@ -16,9 +17,9 @@ const configOf = (item: string, recipe_quality: string, filters = [item], second
     setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
     machines: [],
     belts: [{ id: 1, type: "turbo-transport-belt", lanes: [item, second ?? ""]
-        .map(ingredient => ingredient === "" ? { ingredient, stack_size: 4 } : { ingredient, stack_size: 4, lane_end: { kind: "dead_end" } }) }],
+        .map(name => name ? { ingredient: fixtureItem(name), stack_size: 4, lane_end: { kind: "dead_end" } } : { ingredient: null, stack_size: 4 }) }],
     inserters: [{ id: 7, source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" },
-        sink: { type: "chest", id: 3 }, prototype: "stack-inserter", quality: "legendary", stack_size: 16, filters,
+        sink: { type: "chest", id: 3 }, prototype: "stack-inserter", quality: "legendary", stack_size: 16, filters: filters.map(name => fixtureItem(name)),
         overrides: { enable_control: { mode: "ALWAYS" } } }],
     chests: [{ id: 3, type: "rocket-silo", recipe_quality }],
 });
@@ -31,15 +32,15 @@ function native(config: ReturnType<typeof configOf>, steps: PartStep[] = []) {
 
 it.each([{ filters: [plate] }, { filters: [plate, fuel] }])("builds and deposits only reachable cargo with whitelist $filters", ({ filters }) => {
     const steps = Array.from({ length: 12 }, (): PartStep => ({ tick: {} }));
-    steps.push({ container: { container, item: plate } });
+    steps.push({ container: { container, item: fixtureItem(plate) } });
     const result = native(configOf(plate, "normal", filters), steps);
-    expect(result, result.refused).toMatchObject({ ok: true, build: { inserters: [{ id: inserter, hands: [{ item: plate, hand: 16 }] }] } });
+    expect(result, result.refused).toMatchObject({ ok: true, build: { inserters: [{ id: inserter, hands: [{ item: fixtureItem(plate), hand: 16 }] }] } });
     expect(result.answers?.at(-1)).toBe(16);
 });
 
 it("refuses matching fuel on a reachable lane before stepping", () => {
     expect(native(configOf(plate, "normal", [plate, fuel], fuel))).toMatchObject({
-        ok: false, refused: expect.stringContaining("chest:3: rocket-fuel into a rocket silo's input slots"),
+        ok: false, refused: expect.stringContaining("chest:3: Item \"Rocket fuel\" (normal quality) into a rocket silo's input slots"),
     });
 });
 
@@ -60,7 +61,7 @@ it("keeps the chest-fed rare-recipe silo loading normal rocket fuel", () => {
         ...arm, overrides: { enable_control: { mode: "ALWAYS" } },
     })) };
     const steps = Array.from({ length: 12 }, (): PartStep => ({ tick: {} }));
-    steps.push({ container: { container: "chest:1", item: fuel } });
+    steps.push({ container: { container: "chest:1", item: fixtureItem(fuel) } });
     expect(askCorePart(controlled, steps, options).answers.at(-1)).toBeGreaterThan(0);
 });
 
@@ -79,7 +80,7 @@ const traces = JSON.parse(zstdDecompressSync(readFileSync(path.join(__dirname, "
 function replay(item: string, quality: string, ticks: number, seed = 0) {
     const gate = (enabled: boolean): PartStep => ({ control: { inserter, enabled, looks_ahead: false, game_clock: false } });
     const steps: PartStep[] = [gate(false)];
-    if (seed > 0) steps.push({ container_add: { container, item, quantity: seed } });
+    if (seed > 0) steps.push({ container_add: { container, item: fixtureItem(item), quantity: seed } });
     steps.push({ pickup_stock: { inserter, lane: 0, tick: 0 } });
     const stockStep = steps.length - 1;
     const samples: number[] = [];
@@ -87,7 +88,7 @@ function replay(item: string, quality: string, ticks: number, seed = 0) {
         if (at === 1) steps.push(gate(true));
         if (at > 0) steps.push({ tick: {} });
         samples.push(steps.length);
-        steps.push({ hand: { inserter, swing: true } }, { container: { container, item } });
+        steps.push({ hand: { inserter, swing: true } }, { container: { container, item: fixtureItem(item) } });
     }
     let result: ReturnType<typeof askCorePart> | undefined;
     expect(() => { result = askCorePart(configOf(item, quality), steps, options); }).not.toThrow();
@@ -117,7 +118,7 @@ it("shares silo weight between chest-fed plates and fuel from a single belt lane
     const plateFeeder = "inserter:8";
     const build = ConfigSchema.parse({
         ...config,
-        chests: [...(config.chests ?? []), { id: 4, type: "infinity-chest", item_filter: [{ item_name: plate, request_count: 100 }] }],
+        chests: [...(config.chests ?? []), { id: 4, type: "infinity-chest", item_filter: [{ item_name: fixtureItem(plate), request_count: 100 }] }],
         inserters: [...config.inserters, {
             id: 8, source: { type: "chest", id: 4 }, sink: { type: "chest", id: 3 },
             prototype: "stack-inserter", quality: "legendary", stack_size: 16,
@@ -126,14 +127,14 @@ it("shares silo weight between chest-fed plates and fuel from a single belt lane
     });
     const steps: PartStep[] = [
         { control: { inserter: plateFeeder, enabled: false, looks_ahead: false, game_clock: false } },
-        { container_add: { container, item: plate, quantity: 950 } },
+        { container_add: { container, item: fixtureItem(plate), quantity: 950 } },
         ...Array.from({ length: 32 }, (): PartStep => ({ tick: {} })),
-        { container: { container, item: plate } },
-        { container: { container, item: fuel } },
+        { container: { container, item: fixtureItem(plate) } },
+        { container: { container, item: fixtureItem(fuel) } },
         { hand: { inserter } },
     ];
     // 950 plates leave 50,000 weight, enough for five rocket fuel.
     expect(askCorePart(build, steps, options).answers.slice(-3)).toEqual([
-        950, 5, expect.objectContaining({ item: fuel, quantity: 11, picked: 16, dropped: 5 }),
+        950, 5, expect.objectContaining({ item: fixtureItem(fuel), quantity: 11, picked: 16, dropped: 5 }),
     ]);
 });

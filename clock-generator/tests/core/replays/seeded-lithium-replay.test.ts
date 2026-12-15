@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem, sameItem } from '../../../src/data/item-ref';
 import fs from "fs";
 import path from "path";
 import zlib from "zlib";
@@ -42,6 +43,6 @@ describe("the output belt in the run of one copy, on the lithium plate build's p
             expect({ id, first_parting: held.findIndex((value, tick) => value !== game[tick]) }).toEqual({ id, first_parting: -1 });
         }
         const furnace = stock.machines.find(it => it.machine_id === "machine:7")!;
-        expect(furnace.outputs["lithium-plate"].slice(0, samples)).toEqual(REPLAY.game["machine:7 lithium-plate"]);
+        expect(furnace.outputs.find(({ item }) => sameItem(item, fixtureItem('lithium-plate')))!.series.slice(0, samples)).toEqual(REPLAY.game["machine:7 lithium-plate"]);
     });
 });

@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from '../data/item-ref';
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -16,12 +17,12 @@ import * as tickLedger from "./tick-ledger";
 import * as trial from "./trial";
 import { firstClockSpan } from "./trial";
 
-const item = "iron-gear-wheel";
+const item = fixtureItem('iron-gear-wheel');
 const first = "inserter:2", other = "inserter:3";
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };
 const short = OpenRange.from(5, 9), wide = OpenRange.from(5, 26);
 const stock = (quantity: number) => ({
-    start_stock: { "machine:1": { items: { [item]: quantity, "iron-plate": 0 }, crafting_progress: 0, bonus_progress: 0 } },
+    start_stock: { "machine:1": { items: [{ item, quantity }, { item: fixtureItem('iron-plate'), quantity: 0 }], crafting_progress: 0, bonus_progress: 0 } },
     warmup_window_cycles: 0,
 });
 
@@ -84,7 +85,7 @@ describe("Takt generation checks the final export ranges", () => {
         events.length = 0;
 
         const build = withFinalOutputRange("inserter:9", ticks => OpenRange.from(0, ticks / 2 - 1), {
-            start_stock: { "machine:1": { items: { supercapacitor: 1600 }, crafting_progress: 0, bonus_progress: 0 } },
+            start_stock: { "machine:1": { items: [{ item: fixtureItem('supercapacitor'), quantity: 1600 }], crafting_progress: 0, bonus_progress: 0 } },
             warmup_window_cycles: 0,
         }, list);
         expect(events).toContainEqual(expect.objectContaining({ event: "takt_step", kept: false,
@@ -222,7 +223,7 @@ describe("the Takt allowance of a stocked output arm", () => {
             const arm = recording.machine_stock!.inserters.find(series => series.inserter_id === first)!;
             const signals = recording.timeline_recording!.entities.find(entity => entity.id === first)!.signals;
             signals.find(signal => signal.id === "hand")!.values[0] = opening;
-            signals.find(signal => signal.id === "hand-item")!.values[0] = opening > 0 ? item : "";
+            signals.find(signal => signal.id === "hand-item")!.values[0] = opening > 0 ? item : null;
 
             // The values are successive hand amounts. Hold the last amount through the end of each bin.
             const bins = options?.simulate_window_cycles === 2 ? [continuedFirstBin, secondBin] : [firstBin];
@@ -316,7 +317,7 @@ describe("the Takt allowance of a stocked output arm", () => {
         const recording = trial.runClockOnBuild(single.config, windows, 2 * T, quiet, { ...stock(3),
             machine_stock: true, stock_detail: "loop-windows", timeline_recording: { window_cycle_ticks: 2 * T, max_ticks: 0 },
         });
-        const span = { stage: "replay", period: T, firstCycle: 0, recording, roster: [{ inserter: first, item }], target: { [item]: 2 } } as const;
+        const span = { stage: "replay", period: T, firstCycle: 0, recording, roster: [{ inserter: first, item }], target: [{ item, count: 2 }] } as const;
         expect(checkTaktRecordedAllowance({ ...span, cycles: 1, actualOutput: 2 })).toEqual([
             { item, limit: 2, opening: 0, closing: 1, picked: 3, dropped: 2, needsCarryCheck: true },
         ]);

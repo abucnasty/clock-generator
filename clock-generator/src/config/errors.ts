@@ -891,7 +891,8 @@ export interface SharedHandTarget {
  */
 export function sharedHandText(inserter: number, items: readonly ItemRef[], target: SharedHandTarget, chests: BuildToName["chests"] = []): string {
     const where = target.type === 'chest' ? placedChestInSentence(target.number, chests) : `machine ${target.number}`;
-    return `Inserter ${inserter} takes ${items.slice(0, -1).map(item => itemLabel(item)).join(", ")} and ${itemLabel(items[items.length - 1])} out of ${where}. `
+    const { item: describeItem } = textWords();
+    return `Inserter ${inserter} takes ${items.slice(0, -1).map(describeItem).join(", ")} and ${describeItem(items[items.length - 1])} out of ${where}. `
         + "An inserter that holds part of a hand of one of them takes only more of that one, so the others pile up in "
         + `${where}, and once it is full the one it waits for cannot come in: the build stops for good. Give each result an `
         + "inserter of its own. An inserter whose filters the clock sets by signal would not wait; such a clock is not planned yet.";

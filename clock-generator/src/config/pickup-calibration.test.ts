@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem, type ItemRef } from '../data/item-ref';
 import { describe, expect, it } from "vitest";
 import { buildToNameOf } from "../crafting/build-names";
 import { ConfigSchema } from "./schema";
@@ -8,10 +9,10 @@ import { modelLanesOf } from "../crafting/shared-lane-lanes";
 import { beltPickupNotTestedNote, describeUncalibratedPickup, uncalibratedBeltPickups } from "./pickup-calibration";
 
 /** One item on lane 1 of an input belt: lane 2 is empty, at the same belt stack */
-const withEmptyLane = (lanes: { ingredient: string; stack_size: number }[]) => lanes.length === 1 ? [...lanes, { ingredient: null, stack_size: lanes[0].stack_size }] : lanes;
+const withEmptyLane = (lanes: { ingredient: ItemRef | null; stack_size: number }[]) => lanes.length === 1 ? [...lanes, { ingredient: null, stack_size: lanes[0].stack_size }] : lanes;
 
 /** A gear assembler fed from a belt by inserter 1, emptied into a chest by inserter 2 */
-const gears = (fields: { lanes?: { ingredient: string; stack_size: number }[]; feeder?: object; output?: object } = {}): Config => ConfigSchema.parse({
+const gears = (fields: { lanes?: { ingredient: ItemRef | null; stack_size: number }[]; feeder?: object; output?: object } = {}): Config => ConfigSchema.parse({
     setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
     machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
     inserters: [
@@ -19,7 +20,7 @@ const gears = (fields: { lanes?: { ingredient: string; stack_size: number }[]; f
         { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, ...fields.output },
     ],
     // the belt moves on past the build: each lane with an item has an infinite end
-    belts: [{ id: 1, type: "turbo-transport-belt", lanes: withEmptyLane(fields.lanes ?? [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }])
+    belts: [{ id: 1, type: "turbo-transport-belt", lanes: withEmptyLane(fields.lanes ?? [{ ingredient: fixtureItem('iron-plate'), stack_size: 4 }])
         .map(lane => lane.ingredient === "" ? lane : { ...lane, lane_end: { kind: "infinite" } }) }],
     chests: [{ id: 1, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
 });
@@ -36,21 +37,21 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
     });
 
     it.each([1, 2, 3])("include an item taken in %i-item belt stacks", stack_size => {
-        expect(uncalibratedBeltPickups(gears({ lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size }] }))).toEqual([
-            { inserter_id: 1, belt_id: 1, item: { name: "iron-plate", quality: "normal" }, lane_stack_sizes: [stack_size], hand_size: null, item_stack_size: null },
+        expect(uncalibratedBeltPickups(gears({ lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size }] }))).toEqual([
+            { inserter_id: 1, belt_id: 1, item: fixtureItem('iron-plate'), lane_stack_sizes: [stack_size], hand_size: null, item_stack_size: null },
         ]);
     });
 
     it.each([1, 8, 12, 20])("include an item taken with a hand of %i", stack_size => {
         expect(uncalibratedBeltPickups(gears({ feeder: { stack_size } }))).toEqual([
-            { inserter_id: 1, belt_id: 1, item: { name: "iron-plate", quality: "normal" }, lane_stack_sizes: [], hand_size: stack_size, item_stack_size: null },
+            { inserter_id: 1, belt_id: 1, item: fixtureItem('iron-plate'), lane_stack_sizes: [], hand_size: stack_size, item_stack_size: null },
         ]);
     });
 
     it("read the hand the simulator picks up with: an item that stacks to less than 16 cuts it", () => {
         const barrels = ConfigSchema.parse({
             ...gears(),
-            setpoint: { item: { name: "empty-water-barrel", quality: "normal" }, items_per_second: 1, copies: 1 },
+            setpoint: { item: fixtureItem('barrel'), items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe: "empty-water-barrel", crafting_speed: 1, productivity: 0 }],
             belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "water-barrel", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
         });
@@ -61,13 +62,13 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
 
     it("name each lane of the item that is off, and both the stacks and the hand", () => {
         const both_lanes = gears({
-            lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 3 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 2 }],
+            lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 3 }, { ingredient: fixtureItem('iron-plate'), stack_size: 2 }],
             feeder: { stack_size: 8 },
         });
         expect(uncalibratedBeltPickups(both_lanes).map(pickup => describeUncalibratedPickup(pickup))).toEqual([
             "Inserter 1 picks up iron plate from belt 1 in 2- and 3-item belt stacks with an 8-item hand.",
         ]);
-        const one_lane_off = gears({ lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }] });
+        const one_lane_off = gears({ lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 4 }, { ingredient: fixtureItem('iron-plate'), stack_size: 1 }] });
         expect(uncalibratedBeltPickups(one_lane_off).map(pickup => describeUncalibratedPickup(pickup))).toEqual([
             "Inserter 1 picks up iron plate from belt 1 in 1-item belt stacks.",
         ]);
@@ -75,17 +76,17 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
 
     it("leave out a lane of an item the inserter does not take: its sink does not, or its filters leave it", () => {
         expect(uncalibratedBeltPickups(gears({
-            lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 2 }],
+            lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 4 }, { ingredient: fixtureItem('copper-plate'), stack_size: 2 }],
         }))).toEqual([]);
         expect(uncalibratedBeltPickups(gears({
-            lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 2 }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4 }],
-            feeder: { filters: ["copper-plate"] },
+            lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 2 }, { ingredient: fixtureItem('copper-plate'), stack_size: 4 }],
+            feeder: { filters: [fixtureItem('copper-plate')] },
         }))).toEqual([]);
     });
 
     it("include a burner machine's fuel taken off a belt", () => {
         const fuel = ConfigSchema.parse({
-            setpoint: { item: { name: "yumako-processing", quality: "normal" }, items_per_second: 1, copies: 1 },
+            setpoint: { item: fixtureItem('yumako-mash'), items_per_second: 1, copies: 1 },
             machines: [{ id: 1, prototype: "biochamber", recipe: "yumako-processing", crafting_speed: 1, productivity: 0 }],
             inserters: [
                 { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 } },
@@ -109,17 +110,17 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
                 { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, stack_size: 8 },
             ],
             belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 2 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 2 }] }],
-            chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] }],
+            chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: fixtureItem('iron-plate'), request_count: 100 }] }],
         });
         expect(uncalibratedBeltPickups(drop)).toEqual([]);
     });
 
     it("leave out a belt pickup by another inserter that is refused, and one that the game recordings hold", () => {
-        const refused = gears({ lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 2 }], feeder: { prototype: "bulk-inserter", quality: "rare" } });
+        const refused = gears({ lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 2 }], feeder: { prototype: "bulk-inserter", quality: "rare" } });
         expect(uncalibratedBeltPickups(refused)).toEqual([]);
         expect(insertersScopeProblem(refused)).toContain("Inserter 1: picking up from a belt with a rare bulk-inserter (hand 12, belt stack 2, turbo-transport-belt) is not supported yet");
         // a recorded hand on recorded belt stacks: no warning, whatever the belt stack size
-        const both = (stack_size: number) => [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size }];
+        const both = (stack_size: number) => [{ ingredient: fixtureItem('iron-plate'), stack_size }, { ingredient: fixtureItem('iron-plate'), stack_size }];
         for (const feeder of [{ prototype: "bulk-inserter" }, { prototype: "bulk-inserter", quality: "normal", stack_size: 10 }, { prototype: "inserter", quality: "uncommon", stack_size: 1 }]) {
             expect(uncalibratedBeltPickups(gears({ lanes: both(2), feeder }))).toEqual([]);
             expect(insertersScopeProblem(gears({ lanes: both(2), feeder }))).toBeNull();
@@ -127,23 +128,23 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
     });
 
     it("include another inserter's hand that was not recorded, with the hands that were", () => {
-        const both = [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }];
+        const both = [{ ingredient: fixtureItem('iron-plate'), stack_size: 4 }, { ingredient: fixtureItem('iron-plate'), stack_size: 4 }];
         for (const stack_size of [11, 6, 20]) {
             const pickups = uncalibratedBeltPickups(gears({ lanes: both, feeder: { prototype: "bulk-inserter", quality: "normal", stack_size } }));
-            expect(pickups).toEqual([{ inserter_id: 1, belt_id: 1, item: { name: "iron-plate", quality: "normal" }, lane_stack_sizes: [], hand_size: stack_size, item_stack_size: null, recorded_hands: [10, 12] }]);
+            expect(pickups).toEqual([{ inserter_id: 1, belt_id: 1, item: fixtureItem('iron-plate'), lane_stack_sizes: [], hand_size: stack_size, item_stack_size: null, recorded_hands: [10, 12] }]);
         }
         expect(beltPickupNotTestedNote(uncalibratedBeltPickups(gears({ lanes: both, feeder: { prototype: "bulk-inserter", stack_size: 11 } })))).toBe(
             "Not tested: Inserter 1 picks up iron plate from belt 1 with an 11-item hand. Belt pickup by another inserter than the legendary stack inserter is compared with the game for one inserter on a full lane. The hands compared are 1 and 4 (bulk inserter: 10 and 12; stack inserter: 4, 15 and 16). In other builds the clock may not match the game.");
     });
 
     it("include another inserter on a lane that the copies share, or that is not full", () => {
-        const both = (more: object = {}) => [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, ...more }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, ...more }];
+        const both = (more: object = {}) => [{ ingredient: fixtureItem('iron-plate'), stack_size: 4, ...more }, { ingredient: fixtureItem('iron-plate'), stack_size: 4, ...more }];
         const shared = { ...gears({ lanes: both(), feeder: { prototype: "bulk-inserter" } }) };
         shared.setpoint = { ...shared.setpoint, copies: 2 };
-        expect(uncalibratedBeltPickups(shared)).toEqual([{ inserter_id: 1, belt_id: 1, item: { name: "iron-plate", quality: "normal" }, lane_stack_sizes: [], hand_size: null, item_stack_size: null, recorded_hands: [12], lane_supply: "shared" }]);
+        expect(uncalibratedBeltPickups(shared)).toEqual([{ inserter_id: 1, belt_id: 1, item: fixtureItem('iron-plate'), lane_stack_sizes: [], hand_size: null, item_stack_size: null, recorded_hands: [12], lane_supply: "shared" }]);
         expect(describeUncalibratedPickup(uncalibratedBeltPickups(shared)[0])).toBe("Inserter 1 picks up iron plate from belt 1 on a lane that the copies share.");
         // one copy with two takers of the belt shares its lanes as two copies do
-        const taker = { source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" }, sink: { type: "machine", id: 1 }, prototype: "bulk-inserter", filters: [{ name: "iron-plate", quality: "normal" }] };
+        const taker = { source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" }, sink: { type: "machine", id: 1 }, prototype: "bulk-inserter", filters: [fixtureItem('iron-plate')] };
         const two_takers = { ...gears({ lanes: both(), feeder: { prototype: "bulk-inserter" } }) };
         two_takers.inserters = [{ ...taker, id: 1, position: { x: 0.5, y: 1.5 } }, { ...taker, id: 2, position: { x: 1.5, y: 1.5 } }, ...two_takers.inserters.slice(1).map((it, k) => ({ ...it, id: k + 3 }))] as typeof two_takers.inserters;
         expect(two_takers.setpoint.copies).toBe(1);
@@ -166,7 +167,7 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
 
     it("tell both kinds in one note, each with what it was compared on", () => {
         const config = ConfigSchema.parse({
-            ...gears({ lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }], feeder: { stack_size: 12 } }),
+            ...gears({ lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 4 }, { ingredient: fixtureItem('iron-plate'), stack_size: 4 }], feeder: { stack_size: 12 } }),
         });
         config.inserters.push({ ...config.inserters[0], id: 3, prototype: "bulk-inserter", stack_size: 11 });
         expect(beltPickupNotTestedNote(uncalibratedBeltPickups(config))).toBe(
@@ -176,16 +177,16 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
     });
 
     it("never throw on a half-made build: an unknown recipe or belt takes nothing", () => {
-        const unknown_recipe = { ...gears({ lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 2 }] }) };
+        const unknown_recipe = { ...gears({ lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 2 }] }) };
         unknown_recipe.machines = [{ ...unknown_recipe.machines[0], recipe: "no-such-recipe" }];
         expect(uncalibratedBeltPickups(unknown_recipe)).toEqual([]);
-        const missing_belt = { ...gears({ lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 2 }] }) };
+        const missing_belt = { ...gears({ lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 2 }] }) };
         missing_belt.belts = [];
         expect(uncalibratedBeltPickups(missing_belt)).toEqual([]);
     });
 
     it("are told in one note: what is not tested, what is calibrated, and that the clock may not match the game", () => {
-        expect(beltPickupNotTestedNote(uncalibratedBeltPickups(gears({ lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 2 }], feeder: { stack_size: 12 } })))).toBe(
+        expect(beltPickupNotTestedNote(uncalibratedBeltPickups(gears({ lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 2 }], feeder: { stack_size: 12 } })))).toBe(
             "Not tested: Inserter 1 picks up iron plate from belt 1 in 2-item belt stacks with a 12-item hand. Belt pickup timing is "
             + "calibrated with 16-item hands on 4-item belt stacks only; at other belt stack sizes and hand sizes it has not been "
             + "compared with the game, so the clock may not match the game.");
@@ -195,7 +196,7 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
 describe("a generation with a belt pickup outside the calibration", () => {
     it("is generated, with a build insight on every clock and one warning in the log", () => {
         const { warned, logger } = warnings();
-        const { alternatives } = generateClockAlternatives(gears({ lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 2 }] }), { logger });
+        const { alternatives } = generateClockAlternatives(gears({ lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 2 }] }), { logger });
         expect(alternatives.length).toBeGreaterThan(0);
         for (const alternative of alternatives) {
             expect(alternative.insights.filter(it => it.id === "belt-pickup-not-tested")).toEqual([{
@@ -210,14 +211,14 @@ describe("a generation with a belt pickup outside the calibration", () => {
             }]);
         }
         // the log says it as the form does: the inserter and the belt by their items, with their numbers
-        const config = gears({ lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 2 }] });
+        const config = gears({ lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 2 }] });
         expect(warned).toEqual([beltPickupNotTestedNote(uncalibratedBeltPickups(config), buildToNameOf(config))]);
         expect(warned[0]).toContain("Not tested: The inserter (inserter 1) that takes iron plate picks up iron plate from the iron plate belt (belt 1) in 2-item belt stacks.");
     });
 
     it.each([11, 6])("by a bulk inserter with a hand of %i that was not recorded: a clock, an insight of its own and one warning", stack_size => {
         const { warned, logger } = warnings();
-        const both = [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }];
+        const both = [{ ingredient: fixtureItem('iron-plate'), stack_size: 4 }, { ingredient: fixtureItem('iron-plate'), stack_size: 4 }];
         const { alternatives } = generateClockAlternatives(gears({ lanes: both, feeder: { prototype: "bulk-inserter", stack_size } }), { logger });
         expect(alternatives.length).toBeGreaterThan(0);
         for (const alternative of alternatives) {
@@ -236,7 +237,7 @@ describe("a generation with a belt pickup outside the calibration", () => {
 
     it("by a legendary bulk inserter with its recorded hand of 12 on a turbo belt of 4-item stacks: a clock and no warning", () => {
         const { warned, logger } = warnings();
-        const both = [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }];
+        const both = [{ ingredient: fixtureItem('iron-plate'), stack_size: 4 }, { ingredient: fixtureItem('iron-plate'), stack_size: 4 }];
         const { alternatives } = generateClockAlternatives(gears({ lanes: both, feeder: { prototype: "bulk-inserter", stack_size: 12 } }), { logger });
         expect(alternatives.length).toBeGreaterThan(0);
         expect(alternatives.flatMap(it => it.insights).filter(it => it.id.startsWith("belt-pickup-not-"))).toEqual([]);
@@ -245,7 +246,7 @@ describe("a generation with a belt pickup outside the calibration", () => {
 
     it("by a bulk inserter in two copies that share the belt's lanes: a clock, with the warning that such a lane was not recorded", () => {
         const { warned, logger } = warnings();
-        const both = [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }];
+        const both = [{ ingredient: fixtureItem('iron-plate'), stack_size: 4 }, { ingredient: fixtureItem('iron-plate'), stack_size: 4 }];
         const config = { ...gears({ lanes: both, feeder: { prototype: "bulk-inserter" } }) };
         config.setpoint = { ...config.setpoint, copies: 2 };
         const { alternatives } = generateClockAlternatives(config, { logger });

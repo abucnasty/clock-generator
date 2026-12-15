@@ -1,3 +1,4 @@
+import { ItemSet, itemRef as fixtureItem, type ItemRef } from '../../../../src/data/item-ref';
 import { strict as assert } from "node:assert";
 import path from "node:path";
 import type { Config } from "../../../../src/config";
@@ -22,14 +23,14 @@ interface ContainerMechanicCase {
     warmup_ticks?: number;
 }
 
-const supply = (id: number, item: string) => ({type: "infinity-chest", id, item_filter: [{item_name: item, request_count: 100}]});
+const supply = (id: number, item: string) => ({type: "infinity-chest", id, item_filter: [{item_name: fixtureItem(item), request_count: 100}]});
 const disposal = (id: number) => ({type: "infinity-chest", id, item_filter: [], remove_unfiltered_items: true});
 const chestEntity = (x: number, y: number, item?: string) => ({name: "infinity-chest", position: {x, y}, infinity_settings: item
     ? {remove_unfiltered_items: true, filters: [{name: item, count: 100, mode: "exactly", index: 1}]} : {remove_unfiltered_items: true, filters: []}});
 const inserterEntity = (x: number, y: number, direction: number, filter?: string) => ({name: "stack-inserter", position: {x, y}, direction,
     quality: "legendary", ...(filter ? {use_filters: true, filters: [{index: 1, name: filter}]} : {})});
 /** A machine for the config to have; it is not built and nothing feeds it */
-const idle = {setpoint: {item: "iron-gear-wheel", items_per_second: 1, copies: 1},
+const idle = {setpoint: {item: fixtureItem('iron-gear-wheel'), items_per_second: 1, copies: 1},
     machines: [{id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0}], belts: []};
 
 /** Inserters into a silo stand on its north edge (the silo spans -4 to 5), their supplies north of them */
@@ -57,7 +58,7 @@ function drillInto(name: string, container: Record<string, unknown>, chest: Reco
         entities: [{name: "big-mining-drill", position: {x: 0.5, y: 0.5}, direction: 4, items: modules}, container,
             inserterEntity(taker_x, 0.5, 12), chestEntity(taker_x + 1, 0.5)],
         // the harness save's research: mining productivity 3 at level 8000 is 7,999 levels, +79,990%
-        config: {...idle, drills: {configs: [{id: 1, type: "big-mining-drill", mined_item_name: "iron-ore",
+        config: {...idle, drills: {configs: [{id: 1, type: "big-mining-drill", mined_item_name: fixtureItem('iron-ore'),
             speed_bonus: 5, productivity: 79990, target: {type: "chest", id: 1}}]},
             chests: [chest, disposal(10)],
             inserters: [{id: 1, source: {type: "chest", id: 1}, sink: {type: "chest", id: 10}, stack_size: 16}]},
@@ -72,17 +73,17 @@ function infinitySource(name: string, items: string[]): ContainerMechanicCase {
         entities: [{name: "infinity-chest", position: {x: 0.5, y: -2.5}, infinity_settings: {remove_unfiltered_items: false,
             filters: items.map((item, index) => ({name: item, count: 100, mode: "exactly", index: index + 1}))}},
         inserterEntity(0.5, -1.5, 0), {name: "assembling-machine-3", position: {x: 0.5, y: 0.5}, recipe: "advanced-circuit"}],
-        config: {setpoint: {item: "advanced-circuit", items_per_second: 1, copies: 1}, belts: [],
+        config: {setpoint: {item: fixtureItem('advanced-circuit'), items_per_second: 1, copies: 1}, belts: [],
             machines: [{id: 1, recipe: "advanced-circuit", crafting_speed: 1.25, productivity: 0}],
-            chests: [{type: "infinity-chest", id: 10, item_filter: items.map(item_name => ({item_name, request_count: 100}))}],
+            chests: [{type: "infinity-chest", id: 10, item_filter: items.map(name => ({item_name: fixtureItem(name), request_count: 100}))}],
             inserters: [{id: 1, source: {type: "chest", id: 10}, sink: {type: "machine", id: 1}, stack_size: 16}]},
         probe: {infinity: true},
     };
 }
 
 export function containerMechanicCases(): ContainerMechanicCase[] {
-    const silo_contents = {rocket: [["iron-plate", 100], ["copper-plate", 40], ["iron-gear-wheel", 20]], input: [["processing-unit", 10], ["low-density-structure", 10]]};
-    const car_contents = [[1, "iron-plate", 40], [2, "copper-plate", 100], [5, "iron-gear-wheel", 30], [9, "iron-plate", 100]];
+    const silo_contents = {rocket: [["iron-plate", 100], ["copper-plate", 40], ["iron-gear-wheel", 20]], input: [["processing-unit", 10], ["low-density-structure", 10]]} as const;
+    const car_contents = [[1, "iron-plate", 40], [2, "copper-plate", 100], [5, "iron-gear-wheel", 30], [9, "iron-plate", 100]] as const;
     // the game blocks a slot with a no-item or deconstruction planner filter; the config marks it blocked
     const blocked_markers = Array.from({length: 39}, (_, index) => ({index: index + 2, name: index % 2 ? "no-item" : "deconstruction-planner"}));
     return [
@@ -95,10 +96,10 @@ export function containerMechanicCases(): ContainerMechanicCase[] {
             name: "silo-source", ticks: 400,
             entities: [{name: "rocket-silo", position: {x: 0.5, y: 0.5}}, chestEntity(-0.5, -5.5), inserterEntity(-0.5, -4.5, 8),
                 chestEntity(1.5, -5.5), inserterEntity(1.5, -4.5, 8, "processing-unit")],
-            config: {...idle, chests: [{type: "rocket-silo", id: 1, contents: [...silo_contents.rocket, ...silo_contents.input].map(([item, count]) => ({item, count}))},
+            config: {...idle, chests: [{type: "rocket-silo", id: 1, contents: [...silo_contents.rocket, ...silo_contents.input].map(([item, count]) => ({item: fixtureItem(item), count}))},
                 disposal(10), disposal(11)],
                 inserters: [{id: 1, source: {type: "chest", id: 1}, sink: {type: "chest", id: 10}, stack_size: 16},
-                    {id: 2, source: {type: "chest", id: 1}, sink: {type: "chest", id: 11}, stack_size: 16, filters: ["processing-unit"]}]},
+                    {id: 2, source: {type: "chest", id: 1}, sink: {type: "chest", id: 11}, stack_size: 16, filters: [fixtureItem('processing-unit')]}]},
             probe: {silo: silo_contents},
         },
         {
@@ -108,7 +109,7 @@ export function containerMechanicCases(): ContainerMechanicCase[] {
                 {name: "cargo-wagon", position: {x: 1, y: 0.5}, orientation: 0,
                     inventory: {filters: [1, 2, 3, 4, 5].map(index => ({index, name: "copper-plate"}))}},
                 chestEntity(-1.5, 0.5, "iron-plate"), inserterEntity(-0.5, 0.5, 12), chestEntity(-1.5, 1.5, "copper-plate"), inserterEntity(-0.5, 1.5, 12)],
-            config: {...idle, chests: [{type: "cargo-wagon", id: 1, slot_filters: [1, 2, 3, 4, 5].map(slot => ({slot, item: "copper-plate"}))},
+            config: {...idle, chests: [{type: "cargo-wagon", id: 1, slot_filters: [1, 2, 3, 4, 5].map(slot => ({slot, item: fixtureItem('copper-plate')}))},
                 supply(10, "iron-plate"), supply(11, "copper-plate")],
                 inserters: [{id: 1, source: {type: "chest", id: 10}, sink: {type: "chest", id: 1}, stack_size: 16},
                     {id: 2, source: {type: "chest", id: 11}, sink: {type: "chest", id: 1}, stack_size: 16}]},
@@ -122,11 +123,11 @@ export function containerMechanicCases(): ContainerMechanicCase[] {
         // free slots only: the five slots filtered to copper plates stay empty
         drillInto("drill-into-filtered-car", {name: "car", position: {x: 4.668, y: 1.008}, orientation: 0.25,
             trunk_inventory: {filters: [1, 2, 3, 4, 5].map(index => ({index, name: "copper-plate"}))}},
-        {type: "car", id: 1, slot_filters: [1, 2, 3, 4, 5].map(slot => ({slot, item: "copper-plate"}))}, 6.5),
+        {type: "car", id: 1, slot_filters: [1, 2, 3, 4, 5].map(slot => ({slot, item: fixtureItem('copper-plate')}))}, 6.5),
         // a steel chest of 48 slots, the config's buffer chest of iron ore; an empty chest is not exported, so its
         // recording starts once the drill has filled it, and its first ticks are not followed
         {...drillInto("drill-into-chest", {name: "steel-chest", position: {x: 3.5, y: 0.5}},
-            {type: "buffer-chest", id: 1, storage_size: 48, item_filter: "iron-ore"}, 4.5), warmup_ticks: 60, probe: {}},
+            {type: "buffer-chest", id: 1, storage_size: 48, item_filter: fixtureItem('iron-ore')}, 4.5), warmup_ticks: 60, probe: {}},
         // a rocket silo east of the drill: what the drill gives it, by weight into the rocket inventory if anything
         drillInto("drill-into-silo", {name: "rocket-silo", position: {x: 7.5, y: 0.5}}, {type: "rocket-silo", id: 1}, 12.5),
         {
@@ -149,7 +150,7 @@ export function containerMechanicCases(): ContainerMechanicCase[] {
             // a car of mixed items emptied by an unfiltered inserter: the last slot's item first, a hand across stacks
             name: "car-source", ticks: 400,
             entities: [{name: "car", position: {x: 0, y: 0.5}, orientation: 0}, inserterEntity(1.5, 0.5, 12), chestEntity(2.5, 0.5)],
-            config: {...idle, chests: [{type: "car", id: 1, contents: car_contents.map(([slot, item, count]) => ({slot, item, count}))}, disposal(10)],
+            config: {...idle, chests: [{type: "car", id: 1, contents: car_contents.map(([slot, item, count]) => ({slot, item: fixtureItem(item), count}))}, disposal(10)],
                 inserters: [{id: 1, source: {type: "chest", id: 1}, sink: {type: "chest", id: 10}, stack_size: 16}]},
             probe: {car: car_contents},
         },
@@ -225,21 +226,21 @@ export function simulateContainerMechanic(config: Config, ticks: number, fill_ti
     const slotRead = slots ? steps.push({slots: {container: `chest:${slots.id}`}}) - 1 : undefined;
     const bufferRead = buffer ? steps.push({container: {container: `chest:${buffer.id}`, item: buffer.item_filter}}) - 1 : undefined;
     // The supported weight-only silo has no recipe input inventory. Read every item its supplies can deliver.
-    const supplied = new Set(chests.flatMap(c => c.type === "infinity-chest" ? c.item_filter.map(i => i.item_name) : []));
+    const supplied = new ItemSet(chests.flatMap(c => c.type === "infinity-chest" ? c.item_filter.map(i => i.item_name) : []));
     const rocketReads = silo ? [...supplied].map(item => ({item, read: steps.push({container: {container: `chest:${silo.id}`, item}}) - 1})) : undefined;
     const {answers} = askCorePart(config, steps);
     const changes = ids.map(() => [] as string[]), held = ids.map(() => ""), fill: number[] = [];
     for (const row of reads) {
         row.hands.forEach((at, i) => {
             const hand = answers[at] as PartHand;
-            const now = hand.item === null ? "" : `${hand.item}:${hand.quantity}`;
+            const now = hand.item === null ? "" : `${hand.item.name}:${hand.quantity}`;
             if (held[i] !== now) changes[i].push(now);
             held[i] = now;
         });
         if (row.fill !== undefined) fill.push(answers[row.fill] as number);
     }
     return {hands: changes.map(handsOf), held, ...(fill_ticks > 0 && {fill}),
-        ...(buffer && bufferRead !== undefined && {chest: answers[bufferRead] ? {[buffer.item_filter]: answers[bufferRead] as number} : {}}),
-        ...(slotRead !== undefined && {slots: (answers[slotRead] as [string | null, number][]).map(([item, count]) => item === null ? "" : `${item}:${count}`)}),
-        ...(rocketReads && {rocket: Object.fromEntries(rocketReads.filter(({read}) => Number(answers[read]) > 0).map(({item, read}) => [item, answers[read] as number])), input: {}})};
+        ...(buffer && bufferRead !== undefined && {chest: answers[bufferRead] ? {[buffer.item_filter.name]: answers[bufferRead] as number} : {}}),
+        ...(slotRead !== undefined && {slots: (answers[slotRead] as [ItemRef | null, number][]).map(([item, count]) => item === null ? "" : `${item.name}:${count}`)}),
+        ...(rocketReads && {rocket: Object.fromEntries(rocketReads.filter(({read}) => Number(answers[read]) > 0).map(({item, read}) => [item.name, answers[read] as number])), input: {}})};
 }
