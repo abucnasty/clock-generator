@@ -230,7 +230,7 @@ describe('the Setpoint item picker', () => {
 
     it('shows the item the build makes at its quality, with its pip, labelled Item; no Recipe field and no Output choice', () => {
         show(<SetpointForm {...props} {...uncommonCircuit} />, { names: gameNames });
-        expect(itemField().value).toBe('Uncommon advanced circuit');
+        expect([itemField().value, itemField().closest('[title]')?.getAttribute('title')]).toEqual(['Advanced circuit', 'Uncommon advanced circuit']);
         expect(itemField().closest('.MuiInputBase-root')!.querySelector('img[src$="badge-uncommon.png"]')).not.toBeNull();
         expect(screen.getByText('Item', { selector: 'label' })).toBeDefined();
         expect(screen.queryByText('Recipe', { selector: 'label' })).toBeNull();

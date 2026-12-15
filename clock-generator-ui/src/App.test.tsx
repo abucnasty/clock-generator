@@ -470,7 +470,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
         });
         const setpoint = within(container.querySelector<HTMLElement>('[data-build-anchor="target"]')!);
         const itemField = () => setpoint.getByRole<HTMLInputElement>('button', { name: TARGET_ITEM_NAME });
-        expect(itemField().value).toBe('Uncommon iron plate');
+        expect([itemField().value, itemField().closest('[title]')?.getAttribute('title')]).toEqual(['Iron plate', 'Uncommon iron plate']);
         expect(setpoint.queryByRole('combobox', { name: 'Output' })).toBeNull();
         expect(setpoint.queryByText('Recipe', { selector: 'label' })).toBeNull();
         const saved = () => JSON.parse(localStorage.getItem(buildKey(sessionStorage.getItem(TAB_BUILD_KEY)!))!);

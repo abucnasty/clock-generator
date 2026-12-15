@@ -1799,7 +1799,7 @@ describe('a pasted blueprint', () => {
         fireEvent.click(gearTile);
         fireEvent.click(within(within(choices).getByRole('radiogroup', { name: 'Quality' })).getByRole('radio', { name: 'Uncommon' }));
         fireEvent.click(within(choices).getByRole('button', { name: 'Apply' }));
-        expect(picker.value).toBe('Uncommon iron gear wheel');
+        expect([picker.value, picker.closest('[title]')?.getAttribute('title')]).toEqual(['Iron gear wheel', 'Uncommon iron gear wheel']);
         const target = within(dialog).getByRole('checkbox', { name: /setpoint/i });
         if (!(target as HTMLInputElement).checked) await user.click(target);
         await vi.waitFor(() => expect(apply().disabled).toBe(false));
@@ -1845,7 +1845,7 @@ describe('a pasted blueprint', () => {
         }
         render(<GameNamesContext.Provider value={data.names!}><ReopenedSetpoint /></GameNamesContext.Provider>);
         const itemField = () => screen.getByRole<HTMLInputElement>('button', { name: TARGET_ITEM_NAME });
-        expect(itemField().value).toBe('Uncommon iron gear wheel');
+        expect([itemField().value, itemField().closest('[title]')?.getAttribute('title')]).toEqual(['Iron gear wheel', 'Uncommon iron gear wheel']);
         for (const label of ['Iron gear wheel', 'Uncommon iron gear wheel']) {
             fireEvent.click(itemField());
             const picker = screen.getByRole('dialog');
@@ -2118,7 +2118,7 @@ describe('a pasted blueprint', () => {
             expect(importSelected(dialog).disabled).toBe(true);
             await answerLane(dialog, 2, 'jellynut');
             expect(importSelected(dialog).disabled).toBe(false);
-            expect(fuelQuestion(dialog, 1).querySelector('input[aria-haspopup="dialog"]')).toHaveProperty('disabled', false);
+            expect(fuelQuestion(dialog, 1).querySelector('[aria-haspopup="dialog"]')).toHaveProperty('disabled', false);
             fireEvent.click(importSelected(dialog));
             expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].belts[0].lanes.map(lane => lane.ingredient)).toEqual(['nutrients', 'jellynut']);
         });

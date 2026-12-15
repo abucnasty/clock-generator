@@ -121,7 +121,7 @@ describe('the layout view of the import dialog', () => {
 
     it.each([
         ['an item button', (r: HTMLElement) => within(r).getByRole('button', { name: 'inserter' })],
-        ['the item field', (r: HTMLElement) => r.querySelector<HTMLElement>('input[aria-haspopup="dialog"]')!],
+        ['the item field', (r: HTMLElement) => r.querySelector<HTMLElement>('[aria-haspopup="dialog"]')!],
     ])('focusing %s of a lane row selects its belt and marks its lane, and only that lane\'s row', (_, control) => {
         const { container } = draw(pastedOf({ questions: LANES() }));
         const target = row(container, 'lane-item:38:2')!;
@@ -190,7 +190,7 @@ describe('the layout view of the import dialog', () => {
     it('shows the view for a build whose only question is a drill question, and marks that drill', () => {
         const { container, again } = draw(pastedOf({ drill: true, questions: [drillQuestion()] }));
         expect(view(container)).not.toBeNull();
-        fireEvent.focus(row(container, 'drill-ore:300')!.querySelector<HTMLElement>('input[aria-haspopup="dialog"]')!);
+        fireEvent.focus(row(container, 'drill-ore:300')!.querySelector<HTMLElement>('[aria-haspopup="dialog"]')!);
         expect(container.textContent).toContain('Selected: Drill 2.');
         expect(row(container, 'drill-ore:300')!.getAttribute('data-marked')).toBe('');
         // the answer takes the question away, as before, and the view stays

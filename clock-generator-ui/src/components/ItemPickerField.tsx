@@ -1,5 +1,6 @@
 import { ArrowDropDown } from '@mui/icons-material';
 import { Box, FormControl, FormHelperText, InputAdornment, InputLabel, OutlinedInput, Tooltip } from '@mui/material';
+import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { useContext, useId, useState, type ReactNode } from 'react';
 import { SearchOnlyRecipesContext, useGameNames } from '../hooks/useGameNames';
 import { keyOfRef, type ItemRef } from '../utils/itemBridge';
@@ -73,7 +74,11 @@ export function ItemPickerField(props: ItemFieldProps | NameFieldProps) {
     // the entry as the picker holds it: a recipe or a machine at normal quality
     const value: ItemRef | null = named ? named.value ? { name: named.value, quality: 'normal' } : null : itemProps!.value;
     const choose = named ? CHOOSE[named.kind] : itemProps!.allowFluids ? CHOOSE.fluid : CHOOSE.item;
+    // the entry's whole name, with its quality ("Uncommon iron ore"): the tooltip and what a screen reader says
     const shown = value === null ? '' : named?.kind === 'recipe' ? recipeLabel(value.name) : named ? itemLabel(value.name) : itemLabel(keyOfRef(value));
+    // the name the field shows after the icon, whose pip gives the quality ("Iron ore")
+    const text = value === null ? '' : named ? shown : itemLabel(value.name);
+    const describedBy = [value && !iconOnly ? `${id}-value` : null, errorText ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
     const clearable = named ? named.kind !== 'machine' : itemProps!.clearable ?? true;
     const offered = named && named.value && !options.includes(named.value) ? [named.value, ...options] : options;
     const change = (next: ItemRef | null) => { if (named) named.onChange(next?.name ?? null); else itemProps!.onChange(next); };
@@ -81,14 +86,16 @@ export function ItemPickerField(props: ItemFieldProps | NameFieldProps) {
         : <ItemIcon item={value} size={20} alt={iconOnly ? shown : ''} />);
     const field = <FormControl size={size} required={required} error={Boolean(errorText)} sx={{ minWidth: 0, width: '100%', ...sx }}>
         <InputLabel htmlFor={id} shrink>{label}</InputLabel>
-        <OutlinedInput aria-describedby={errorText ? `${id}-error` : undefined} id={id} readOnly notched label={label} value={value && !iconOnly ? shown : ''} placeholder={iconOnly ? '' : placeholder ?? choose} title={value && !iconOnly ? shown : undefined}
+        {/* the field grows to more lines rather than cut the name off */}
+        <OutlinedInput aria-describedby={describedBy} id={id} readOnly notched label={label} multiline value={value && !iconOnly ? text : ''} placeholder={iconOnly ? '' : placeholder ?? choose} title={value && !iconOnly ? shown : undefined}
             inputProps={{ role: readOnly ? undefined : 'button', 'aria-label': inputAriaLabel, 'aria-haspopup': readOnly ? undefined : 'dialog', 'aria-expanded': readOnly ? undefined : Boolean(anchor) }}
             onClick={event => { if (!readOnly) setAnchor(event.currentTarget); }}
             onKeyDown={event => { if (!readOnly && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setAnchor(event.currentTarget); } }}
             onContextMenu={event => { if (!readOnly && value && clearable) { event.preventDefault(); change(null); } }}
             startAdornment={startIcon ? <InputAdornment position="start">{startIcon}</InputAdornment> : undefined}
             endAdornment={!readOnly ? <InputAdornment position="end"><ArrowDropDown fontSize="small" /></InputAdornment> : undefined}
-            sx={{ '& input': { cursor: readOnly ? 'default' : 'pointer', textOverflow: 'ellipsis' }, cursor: readOnly ? 'default' : 'pointer' }} />
+            sx={{ '& textarea': { cursor: readOnly ? 'default' : 'pointer', resize: 'none' }, cursor: readOnly ? 'default' : 'pointer' }} />
+        {value && !iconOnly && <Box component="span" id={`${id}-value`} sx={VISUALLY_HIDDEN}>{shown}</Box>}
         {errorText && <FormHelperText id={`${id}-error`}>{errorText}</FormHelperText>}
     </FormControl>;
     return <>

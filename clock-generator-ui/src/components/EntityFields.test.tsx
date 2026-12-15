@@ -117,12 +117,12 @@ it('picks the belt ingredient with its quality and stores its key', async () => 
     await user.click(within(picker).getByRole('radio', { name: 'Uncommon' }));
     await user.click(within(picker).getByRole('button', { name: 'Apply' }));
     expect(changed).toHaveBeenLastCalledWith({ lanes: [{ ...belt.lanes[0], ingredient: key }, belt.lanes[1]] });
-    expect(ingredient().value).toBe('Uncommon iron plate');
+    expect([ingredient().value, ingredient().closest('[title]')?.getAttribute('title')]).toEqual(['Iron plate', 'Uncommon iron plate']);
 });
 
 it('reopens a qualified belt ingredient with its name, the base icon and its quality pip', () => {
     const { container } = editBelt(key);
-    expect(ingredient().value).toBe('Uncommon iron plate');
+    expect([ingredient().value, ingredient().closest('[title]')?.getAttribute('title')]).toEqual(['Iron plate', 'Uncommon iron plate']);
     const field = ingredient().closest('.MuiInputBase-root')!;
     expect(field.querySelector('img[src="/icons/iron-plate.png"]')).not.toBeNull();
     expect(field.querySelector('img[src$="badge-uncommon.png"]')).not.toBeNull();
