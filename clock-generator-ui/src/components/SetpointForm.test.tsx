@@ -17,7 +17,7 @@ const countsField = () => screen.getByRole('combobox', { name: COUNTS_TEXT.label
 
 describe('what the rate counts', () => {
     it('labels the fluid rate and shows the product and flow assumption for a made fluid', () => {
-        show(<SetpointForm {...props} item={ name: "molten-iron", quality: "normal" } itemsPerSecond={75} copies={1} fluid />, {
+        show(<SetpointForm {...props} item={{ name: "molten-iron", quality: "normal" }} itemsPerSecond={75} copies={1} fluid />, {
             names: names({ 'molten-iron': 'Molten iron' }),
         });
         expect.soft(screen.queryByText('Fluid per Second', { selector: 'label' })).not.toBeNull();
@@ -28,7 +28,7 @@ describe('what the rate counts', () => {
 
     it('chooses the item destroyed from every item, the items the machines take in first, and offers no fluids', async () => {
         const gameNames = names({ scrap: 'Scrap', 'iron-gear-wheel': 'Iron gear wheel' });
-        const { user } = show(<SetpointForm {...props} item={ name: "scrap", quality: "normal" } itemsPerSecond={2} copies={1} counts="destroyed"
+        const { user } = show(<SetpointForm {...props} item={{ name: "scrap", quality: "normal" }} itemsPerSecond={2} copies={1} counts="destroyed"
             itemNames={['scrap', 'iron-gear-wheel']} usedItems={[{ name: "scrap", quality: "normal" }]} />, { names: gameNames });
         await user.click(screen.getByRole('button', { name: TARGET_ITEM_NAME }));
         const picker = screen.getByRole('dialog', { name: `Choose an item for ${TARGET_ITEM_NAME}` });
@@ -257,13 +257,13 @@ describe('the Setpoint item picker', () => {
     });
 
     it('shows an empty Item field for no item', () => {
-        show(<SetpointForm {...props} item=null />, { names: gameNames });
+        show(<SetpointForm {...props} item={null} />, { names: gameNames });
         expect(itemField().value).toBe('');
         expect(itemField().placeholder).toBe('Choose an item or fluid');
     });
 
     it('says what the engine does not count yet for an item of the build that is not the one it counts', () => {
-        show(<SetpointForm {...props} item={ name: "jellynut-seed", quality: "normal" } reason={{ code: 'not-counted-yet', item: { name: "jellynut-seed", quality: "normal" }, choice: { name: "jelly", quality: "normal" } }} />, { names: gameNames });
+        show(<SetpointForm {...props} item={{ name: "jellynut-seed", quality: "normal" }} reason={{ code: 'not-counted-yet', item: { name: "jellynut-seed", quality: "normal" }, choice: { name: "jelly", quality: "normal" } }} />, { names: gameNames });
         expect(screen.getByText('jellynut-seed is not counted yet; choose jelly')).toBeDefined();
         expect(itemField().value).toBe('Jellynut seed');
     });
