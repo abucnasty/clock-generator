@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from 'clock-generator/browser';
@@ -185,6 +185,55 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
         results([withStatus(0, 'No recovery')[0], { ...withStatus(0, 'Start-dependent')[0], id: 'start' }], 0, 0);
         const groups = within(screen.getByRole('listbox', { name: 'Clocks' })).getAllByRole('group');
         expect(groups.map(group => group.getAttribute('aria-label'))).toEqual(['Holds rate · caveats']);
+    });
+
+    it('shows the selected clock without a preview when browsing with the keyboard', async () => {
+        const { user } = results(military, recommended, recommended);
+        const rail = screen.getByRole('listbox', { name: 'Clocks' });
+        const [first, second] = within(rail).getAllByRole('option');
+
+        await user.tab();
+        expect(document.activeElement).toBe(first);
+        const previewOnFocus = document.querySelector('[data-rail-preview]');
+        await user.keyboard('{ArrowDown}');
+        await waitFor(() => expect(document.activeElement).toBe(second));
+
+        expect(within(rail).getByRole('option', { selected: true, name: /^Rank 2:/ })).toBe(second);
+        const timing = screen.getByRole('region', { name: 'Selected clock timing' });
+        expect(within(timing).getByRole('heading', { level: 2 }).textContent).toBe(second.querySelector('[data-rail-name]')!.textContent);
+        expect(document.querySelector('[data-rail-preview]')).toBeNull();
+        expect(previewOnFocus).toBeNull();
+    });
+
+    it('shows a preview on mouse hover and closes it on leave or arrow navigation', async () => {
+        const { user } = results(military, recommended, recommended);
+        const first = rowOf(military[recommended].id);
+        const preview = () => document.querySelector('[data-rail-preview]');
+        await user.tab();
+
+        await user.hover(first);
+        expect(preview()?.textContent).toContain(strategyNameOf(military[recommended]));
+        await user.unhover(first);
+        expect(preview()).toBeNull();
+
+        await user.hover(first);
+        expect(preview()).not.toBeNull();
+        await user.keyboard('{ArrowUp}');
+        expect(document.activeElement).toBe(first);
+        expect(preview()).toBeNull();
+
+        await user.unhover(first);
+        await user.hover(first);
+        expect(preview()).not.toBeNull();
+        await user.keyboard('{ArrowDown}');
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('option', { selected: true })));
+        expect(document.activeElement).not.toBe(first);
+        expect(preview()).toBeNull();
+
+        // Scrolling the rail with the keys can put a different card under a stationary pointer.
+        const selected = screen.getByRole('option', { selected: true });
+        fireEvent.pointerOut(first, { pointerType: 'mouse', relatedTarget: selected });
+        expect(preview()).toBeNull();
     });
 
     it.each(['summary', 'a'])('leaves Space to the focused %s', tag => {

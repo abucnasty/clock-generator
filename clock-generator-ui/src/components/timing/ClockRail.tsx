@@ -93,6 +93,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
     const onKeys = (event: KeyboardEvent) => {
         if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
         event.preventDefault();
+        setBig(null);
         const at = all.findIndex(clock => clock.index === selectedIndex);
         const next = all[Math.max(0, Math.min(all.length - 1, at + (event.key === 'ArrowDown' ? 1 : -1)))];
         if (!next) return;
@@ -114,8 +115,12 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
         return <Box key={alternative.id} role="option" aria-selected={selected} tabIndex={selected ? 0 : -1} data-rail-clock={alternative.id}
             aria-label={`Rank ${rank}: ${strategyNameOf(alternative)}${outputSwings ? `, ${swingsText(alternative.terminalSwingCount)}` : ''}; ${status.text}; makes ${rate}; ${showWakeups ? `${wakeups} wakeups and ` : ''}${signals} signals a minute${other ? '; shown as the other clock' : ''}`}
             onClick={event => { setBig(null); if (event.shiftKey) onCompare(index === selectedIndex ? null : index); else onSelect(index); }}
-            onMouseEnter={event => setBig({ anchor: anchorFor(event.currentTarget), clock })} onMouseLeave={() => setBig(null)}
-            onFocus={event => { if (event.target === event.currentTarget) setBig({ anchor: anchorFor(event.currentTarget), clock }); }} onBlur={() => setBig(null)}
+            onPointerMove={event => {
+                // Keyboard scrolling can move a card under the mouse without moving the pointer.
+                if (event.pointerType === 'mouse' && big?.clock !== clock) setBig({ anchor: anchorFor(event.currentTarget), clock });
+            }}
+            onPointerLeave={() => setBig(null)}
+            onBlur={() => setBig(null)}
             sx={{
                 position: 'relative',
                 px: 1,
