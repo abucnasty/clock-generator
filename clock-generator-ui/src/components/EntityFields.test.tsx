@@ -87,7 +87,8 @@ it.each([false, true])('names a read-only lane with no item as having no item (d
     const lanes = [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }];
     show(<BeltLaneFields belt={beltRow(5, { lanes: lanes as never })} itemNames={[]} readOnly dialog={dialog} onChange={vi.fn()} />);
     expect(screen.getByText('No item. Stack size: 4 (read-only).')).toBeDefined();
-    expect(screen.queryByText(/Ingredient: \./)).toBeNull();
+    const ingredientLines = screen.queryAllByText((_, element) => element?.tagName === 'P' && /^Ingredient:/.test(element.textContent ?? ''));
+    expect(ingredientLines.map(line => line.textContent)).toEqual(['Ingredient: iron-plate. Stack size: 4 (read-only).']);
 });
 
 it.each([false, true])('preserves infinity stock zero and delegates type conversion to the caller (dialog: %s)', async dialog => {
