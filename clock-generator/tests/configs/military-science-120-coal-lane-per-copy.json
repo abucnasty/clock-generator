@@ -114,6 +114,10 @@
         {
           "ingredient": "military-science-pack",
           "stack_size": 4
+        },
+        {
+          "ingredient": "military-science-pack",
+          "stack_size": 4
         }
       ]
     },
@@ -126,6 +130,10 @@
           "stack_size": 4,
           "sharing": "per_copy",
           "lane_end": {"kind": "infinite"}
+        },
+        {
+          "ingredient": "",
+          "stack_size": 4
         }
       ]
     },

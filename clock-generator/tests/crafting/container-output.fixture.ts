@@ -24,7 +24,7 @@ export function steelHub(items_per_second = 26): Config {
             stack({ type: 'machine', id: 2 }, { type: 'chest', id: 2 }, ['iron-plate']),
             stack({ type: 'chest', id: 2 }, { type: 'machine', id: 2 }, ['iron-ore']),
         ],
-        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'steel-plate', stack_size: 4 }] }],
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'steel-plate', stack_size: 4 }, { ingredient: 'steel-plate', stack_size: 4 }] }],
         chests: [
             { type: 'infinity-chest', id: 1, item_filter: [], remove_unfiltered_items: true },
             { type: 'cargo-wagon', id: 2, slot_filters: [

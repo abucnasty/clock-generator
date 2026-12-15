@@ -7,6 +7,7 @@ import { filtersExclude } from './inserter-filters';
 import { machineFuelOf } from './supplied-fuel';
 import { filterRowsOf } from './belt-buffer';
 import { chestAsModelled } from './modelled-chest';
+import { dropSpotLaneOf } from '../entities/inserter/inserter';
 
 export interface OutputTransferTarget { type: 'machine' | 'belt' | 'chest'; id: number }
 export interface OutputTransferResult {
@@ -74,11 +75,12 @@ function targetAcceptsItem(target: OutputTransferTarget, item: string, config: T
 
 export function outputInserterAcceptsItem(inserter: InserterConfig, item: string, config: Topology): boolean | undefined {
     if (filtersExclude(inserter, item)) return false;
-    if (inserter.sink.type === 'belt' && inserter.sink.drop !== undefined) {
-        const belt = config.belts.find(belt => belt.id === inserter.sink.id);
-        if (belt === undefined || inserter.sink.drop.lane > belt.lanes.length) return undefined;
+    const { sink } = inserter;
+    if (sink.type === 'belt' && sink.drop !== undefined) {
+        const belt = config.belts.find(belt => belt.id === sink.id);
+        if (belt === undefined || dropSpotLaneOf(sink.drop) > belt.lanes.length) return undefined;
     }
-    return targetAcceptsItem(inserter.sink, item, config, false);
+    return targetAcceptsItem(sink, item, config, false);
 }
 
 /**

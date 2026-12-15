@@ -383,6 +383,10 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
+          "ingredient": "",
+          "stack_size": 4
+        },
+        {
           "ingredient": "advanced-circuit",
           "stack_size": 4
         }

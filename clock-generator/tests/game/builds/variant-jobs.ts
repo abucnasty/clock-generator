@@ -28,7 +28,7 @@ export interface VariantJob {
     options?: Pick<GenerateClockOptions, 'prove_start_phases'>;
 }
 
-/** The sample with its belts backed up: a dead end on each lane that states no end and no consumption */
+/** The sample with its belts backed up: a dead end on each item lane that states no end and no consumption; an empty lane stays unstated and takes the other lane's end */
 const backedUp = (config: Config): Config => withUnstatedLaneEnds(config, 'dead_end');
 const sample = (path: string, change: (config: Config) => Config) => async () => change(await loadConfigFromFile(path));
 

@@ -7,8 +7,7 @@ entity. Nothing in a generation calls it yet. The types are in `src/data-types/p
 light entry, and each sample's facts are kept in `src/crafting/facts/__snapshots__/<KEY>.facts.json`.
 
 - **Nodes**, in the entity registry's order (`src/crafting/sequence/simulation-context.ts`) with the inserters, which
-  are edges, left out: the two sides of every belt, belt by belt (`belt:2/lane:1`, `belt:2/lane:2`; a belt that lists
-  one lane has a second side at the first lane's stack), machines (`machine:3`), containers (`chest:4`: chests,
+  are edges, left out: the two sides of every belt, belt by belt (`belt:2/lane:1`, `belt:2/lane:2`), machines (`machine:3`), containers (`chest:4`: chests,
   infinity chests, cars, tanks, wagons and silos) and drills (`drill:1`). Ties are broken by this order. A node carries
   its traits field for field: production (with the most crafts a second, `speed / energy_required`, exact in the
   configured float), yield, input limits, output block, recipe selection, placement, energy, spoilage and loop for a

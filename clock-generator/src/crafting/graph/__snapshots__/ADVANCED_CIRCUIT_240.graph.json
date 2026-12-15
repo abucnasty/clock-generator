@@ -32,7 +32,9 @@
     {
       "key": "belt:2/lane:2",
       "kind": "lane",
-      "ports": []
+      "ports": [
+        "belt:2/lane:2#advanced-circuit"
+      ]
     },
     {
       "key": "belt:3/lane:1",
@@ -70,7 +72,9 @@
     {
       "key": "belt:5/lane:2",
       "kind": "lane",
-      "ports": []
+      "ports": [
+        "belt:5/lane:2#advanced-circuit"
+      ]
     },
     {
       "key": "machine:1",
@@ -289,9 +293,11 @@
   "components": [],
   "order": [
     "belt:1/lane:1#electronic-circuit",
+    "belt:2/lane:2#advanced-circuit",
     "belt:3/lane:1#coal",
     "belt:3/lane:2#coal",
     "belt:4/lane:1#electronic-circuit",
+    "belt:5/lane:2#advanced-circuit",
     "machine:1",
     "machine:3",
     "machine:2",

@@ -15,8 +15,8 @@ const fuel = "rocket-fuel";
 const configOf = (item: string, recipe_quality: string, filters = [item], second?: string) => ConfigSchema.parse({
     setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
     machines: [],
-    belts: [{ id: 1, type: "turbo-transport-belt", lanes: [item, ...(second ? [second] : [])]
-        .map(ingredient => ({ ingredient, stack_size: 4, lane_end: { kind: "dead_end" } })) }],
+    belts: [{ id: 1, type: "turbo-transport-belt", lanes: [item, second ?? ""]
+        .map(ingredient => ingredient === "" ? { ingredient, stack_size: 4 } : { ingredient, stack_size: 4, lane_end: { kind: "dead_end" } }) }],
     inserters: [{ id: 7, source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" },
         sink: { type: "chest", id: 3 }, prototype: "stack-inserter", quality: "legendary", stack_size: 16, filters,
         overrides: { enable_control: { mode: "ALWAYS" } } }],

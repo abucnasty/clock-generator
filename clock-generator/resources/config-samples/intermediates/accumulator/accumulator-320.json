@@ -191,6 +191,10 @@
         {
           "ingredient": "accumulator",
           "stack_size": 4
+        },
+        {
+          "ingredient": "accumulator",
+          "stack_size": 4
         }
       ]
     },
@@ -198,6 +202,10 @@
       "id": 2,
       "type": "turbo-transport-belt",
       "lanes": [
+        {
+          "ingredient": "accumulator",
+          "stack_size": 4
+        },
         {
           "ingredient": "accumulator",
           "stack_size": 4

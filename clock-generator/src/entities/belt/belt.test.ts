@@ -331,7 +331,7 @@ describe("Belt", () => {
 
 describe("Belt.fromConfig", () => {
     // a name outside the schema's list is only possible for a config the schema did not read
-    const beltOf = (type: string) => Belt.fromConfig({ id: 1, type, lanes: [{ ingredient: "iron-plate", stack_size: 4 }] } as BeltConfig)
+    const beltOf = (type: string) => Belt.fromConfig({ id: 1, type, lanes: [{ ingredient: "iron-plate", stack_size: 4 }, { ingredient: "", stack_size: 4 }] } as BeltConfig)
 
     // the prototype's speed (belt-speed.ts, which belt-speed.test.ts ties to the game data), in tiles a tick, times 480
     test.each([

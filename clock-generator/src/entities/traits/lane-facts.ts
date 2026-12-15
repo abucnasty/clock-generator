@@ -54,7 +54,7 @@ export interface BeltLaneFacts extends LaneFacts {
 export interface LaneFactsOfBuild {
     /** The facts of lane 1 or 2 of a belt of the config; a lane the belt does not state is refused */
     of(belt_id: number, lane: 1 | 2): LaneFacts;
-    /** The facts of the lanes a belt of the config states, in its order: one for a belt that states one lane */
+    /** The facts of the two lanes of a belt of the config, lane 1 first */
     lanesOf(belt_id: number): readonly LaneFacts[];
 }
 
@@ -103,8 +103,7 @@ function defaultEndOf(stated: LaneConfig, role: LaneRole | null): LaneEnd {
  * end has the end its role gives it (defaultEndOf). A lane with no item that states no end and no consumption has the end
  * of the other lane of its belt, as it has its role. An infinite end takes as much as the lane carries. A supply rate
  * that is not stated is the lane's capacity (half the belt's speed times the lane's stack size), and the copies share a
- * lane that does not say otherwise. A belt that states one lane has one lane: there is no fact of a lane it does not
- * state, so nothing reads that lane's end, supply or sharing. Both lanes of a belt move the way the belt states
+ * lane that does not say otherwise. Both lanes of a belt move the way the belt states
  * (`flow_direction`), and no way where it states none. Each lane carries its role, as `roles` gives it (laneRolesOf,
  * lane-role.ts).
  */

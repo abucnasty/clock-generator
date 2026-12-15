@@ -60,7 +60,7 @@ describe("the fuel a burner machine burns", () => {
         const base = furnaceBuild(["iron-ore"]);
         const onBelt: Config = {
             ...base,
-            belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: "coal", stack_size: 1, lane_end: { kind: "infinite" } }] }],
+            belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: "coal", stack_size: 1, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 1 }] }],
             inserters: [...base.inserters, { id: 3, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 } }],
         };
         expect(fuelOf(onBelt)).toBe("coal");
@@ -96,7 +96,7 @@ describe("the fuel a burner machine burns", () => {
         const base = furnaceBuild(["iron-ore"]);
         const config = ConfigSchema.parse({
             ...base,
-            belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: "iron-ore", stack_size: 1 }] }],
+            belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: "iron-ore", stack_size: 1 }, { ingredient: "", stack_size: 1 }] }],
             chests: [...base.chests!, { id: 3, type: "car", contents: [{ slot: 2, item: "coal", count: 10 }],
                 slot_filters: filter === "slot" ? [{ slot: 1, item: "wood" }] : [] }],
             inserters: [

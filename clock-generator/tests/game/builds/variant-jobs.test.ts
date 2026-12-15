@@ -1,6 +1,7 @@
 import {describe, expect, test} from "vitest";
 import {ConfigPaths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
+import {laneFactsOfConfig} from "../../../src/entities/traits/build-traits";
 import {variantJobs} from "./variant-jobs";
 
 describe("the variants of the blast (variant-jobs.ts)", () => {
@@ -14,19 +15,27 @@ describe("the variants of the blast (variant-jobs.ts)", () => {
         }
     });
 
-    test("each variant's config is a build of its own: a backed-up one states a dead end on each lane its sample leaves without an end", async () => {
+    test("backed-up variants default unstated lanes to dead ends and preserve empty-lane inheritance", async () => {
         for (const job of jobs) {
             const config = await job.config();
             expect(config.machines.length, job.name).toBeGreaterThan(0);
             expect(Object.keys(config.overrides ?? {}), job.name).not.toContain("backed_up_belts");
             if (!job.name.endsWith("_BACKED_UP")) continue;
             const sample = await loadConfigFromFile(ConfigPaths[job.name.replace(/_BACKED_UP$/, "").replace(/_JELLY_HANDS_15$/, "") as keyof typeof ConfigPaths]);
-            const unstated = sample.belts.flatMap(belt => belt.lanes.map((lane, index) => ({ belt: belt.id, index, lane: lane as { lane_end?: unknown; consumption_per_second?: number } })))
-                .filter(({ lane }) => lane.lane_end === undefined && lane.consumption_per_second === undefined);
+            const unstated = sample.belts.flatMap(belt => belt.lanes.map((lane, index) => ({ belt: belt.id, index, lane, other: belt.lanes[1 - index] })))
+                .filter(({ lane }) => lane.lane_end === undefined && !("consumption_per_second" in lane && lane.consumption_per_second !== undefined));
             expect(unstated.length, job.name).toBeGreaterThan(0);
-            for (const { belt, index } of unstated) {
-                const lane = config.belts.find(it => it.id === belt)!.lanes[index] as { lane_end?: { kind: string } };
-                expect(lane.lane_end?.kind, `${job.name} belt ${belt} lane ${index + 1}`).toBe("dead_end");
+            const facts = laneFactsOfConfig(config);
+            for (const { belt, index, lane, other } of unstated) {
+                const variantLane = config.belts.find(it => it.id === belt)!.lanes[index];
+                const label = `${job.name} belt ${belt} lane ${index + 1}`;
+                if (lane.ingredient === "" && other.ingredient !== "") {
+                    expect(variantLane.lane_end, label).toBeUndefined();
+                    const ends = facts.lanesOf(belt);
+                    expect(ends[index].lane_end, label).toEqual(ends[1 - index].lane_end);
+                } else {
+                    expect(variantLane.lane_end?.kind, label).toBe("dead_end");
+                }
             }
         }
     });

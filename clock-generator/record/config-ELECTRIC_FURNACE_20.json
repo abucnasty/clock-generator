@@ -3,7 +3,7 @@
   "job": "config-ELECTRIC_FURNACE_20",
   "group": "config",
   "name": "ELECTRIC_FURNACE_20",
-  "config_sha256": "f8c04322fdac58dcc1e983fbbfd21adbfa75b4eea3eddd410e2b1c88d7cdc9d1",
+  "config_sha256": "8c6e792f529ef419446a67119c438a21b79776e4b58da4d542a3fbe69a1eb68e",
   "job_results_sha256": "5475497d0f1112f13a1781113cb3737738051906fcc8d38c4f10383de5b7b52c",
   "selected": "takt_batches_observed",
   "selected_windows": {

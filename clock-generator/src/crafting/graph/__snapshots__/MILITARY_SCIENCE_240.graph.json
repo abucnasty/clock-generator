@@ -20,7 +20,9 @@
     {
       "key": "belt:1/lane:2",
       "kind": "lane",
-      "ports": []
+      "ports": [
+        "belt:1/lane:2#military-science-pack"
+      ]
     },
     {
       "key": "belt:2/lane:1",
@@ -32,7 +34,9 @@
     {
       "key": "belt:2/lane:2",
       "kind": "lane",
-      "ports": []
+      "ports": [
+        "belt:2/lane:2#military-science-pack"
+      ]
     },
     {
       "key": "belt:3/lane:1",
@@ -367,6 +371,8 @@
   ],
   "components": [],
   "order": [
+    "belt:1/lane:2#military-science-pack",
+    "belt:2/lane:2#military-science-pack",
     "belt:3/lane:1#stone-wall",
     "belt:3/lane:2#piercing-rounds-magazine",
     "belt:4/lane:1#piercing-rounds-magazine",

@@ -147,7 +147,7 @@ describe("parseConfig", () => {
             expect(config.inserters[0].overrides?.animation?.pickup_duration_ticks).toBe(10);
         });
 
-        it("should parse a config with belts (single lane)", async () => {
+        it("should refuse a config with a belt of one lane", async () => {
             const json = `{
                 "belts": [
                     {
@@ -170,13 +170,8 @@ describe("parseConfig", () => {
                 }
             }`;
 
-            const config = await parseConfig(json);
-
-            expect(config.belts).toHaveLength(1);
-            expect(config.belts[0].id).toBe(1);
-            expect(config.belts[0].type).toBe("express-transport-belt");
-            expect(config.belts[0].lanes).toHaveLength(1);
-            expect(config.belts[0].lanes[0]).toEqual({ ingredient: "iron-plate", stack_size: 4 });
+            // every belt lists two lanes; a lane with no item has ingredient ""
+            await expect(parseConfig(json)).rejects.toThrow(ConfigValidationError);
         });
 
         it("should parse a config with belts (two lanes)", async () => {
@@ -379,6 +374,10 @@ describe("parseConfig", () => {
                             {
                                 "ingredient": "iron-plate",
                                 "stack_size": 1
+                            },
+                            {
+                                "ingredient": "",
+                                "stack_size": 1
                             }
                         ],
                         "type": "${beltType}"
@@ -470,6 +469,10 @@ describe("parseConfig", () => {
                         "lanes": [
                             {
                                 "ingredient": "iron-plate",
+                                "stack_size": 1
+                            },
+                            {
+                                "ingredient": "",
                                 "stack_size": 1
                             }
                         ],
@@ -762,7 +765,7 @@ describe("a drop spot on a belt", () => {
     const inserter = (id: number, sink: object, source: object = { type: "machine", id: 1 }) =>
         ({ id, source, sink });
     const config = (inserters: object[]) => JSON.stringify({
-        belts: [{ id: 3, type: "turbo-transport-belt", lanes: [{ ingredient: "utility-science-pack", stack_size: 4 }] }],
+        belts: [{ id: 3, type: "turbo-transport-belt", lanes: [{ ingredient: "utility-science-pack", stack_size: 4 }, { ingredient: "", stack_size: 4 }] }],
         inserters,
         machines: [],
         setpoint: { copies: 1, items_per_second: 1, item: "utility-science-pack" }

@@ -120,7 +120,7 @@ export function automationRow(options: AutomationRowOptions): Config {
                 { ingredient: 'iron-gear-wheel', stack_size: 4, lane_end: { kind: options.input?.lane_end ?? 'dead_end' } },
                 { ingredient: 'copper-plate', stack_size: 4, lane_end: { kind: options.input?.lane_end ?? 'dead_end' } },
             ] },
-            { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: 'automation-science-pack', stack_size: 4 }] },
+            { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: 'automation-science-pack', stack_size: 4 }, { ingredient: 'automation-science-pack', stack_size: 4 }] },
         ],
         chests,
         overrides: {},

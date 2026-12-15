@@ -59,8 +59,9 @@ pub(crate) fn output_swing_limit(config: &Config, build: &PlanBuild, setpoint: &
     let sender = config_inserter(config, downstream.inserter)?;
     let belt = &config.belts[0];
     // Factorio 2.1.24 straight-buffer check set (turbo, stack 4).
-    if belt.kind != "turbo-transport-belt" || belt.id != sender.sink.id || belt.lanes.len() != 1
-        || belt.lanes[0].stack_size != 4.0 || belt.lanes[0].ingredient != setpoint.item
+    // the output belt carries the item on both lanes alike (a converted one-lane output belt)
+    if belt.kind != "turbo-transport-belt" || belt.id != sender.sink.id || belt.lanes.len() != 2
+        || belt.lanes.iter().any(|lane| lane.stack_size != 4.0 || lane.ingredient != setpoint.item)
         || sender.sink.drop.is_some() {
         return None;
     }

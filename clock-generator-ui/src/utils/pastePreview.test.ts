@@ -26,7 +26,7 @@ describe('selective Paste preview', () => {
     it('refuses to reuse imported drop geometry across a category replacement while allowing a complete related import', () => {
         const form = current(), incoming = empty();
         form.inserters = [formInserter(3, { sink: { type: 'belt', id: 1, drop: { lane: 1, position: 0.5 } } })];
-        incoming.belts = [{ id: 1, type: 'fast-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }] }];
+        incoming.belts = [{ id: 1, type: 'fast-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] }];
         expect(pastePreview(form, incoming, { ...none, belts: true }).geometryProblem).toContain('Inserter 3');
         expect(pastePreview(form, incoming, none).geometryProblem).toBeNull();
         incoming.inserters = [{ id: 3, source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1, drop: { lane: 1, position: 0.75 } } }];
@@ -114,7 +114,7 @@ describe('atomic selective Paste', () => {
         drills: [drill(8, 7)],
         inserters: [{ source: { type: 'machine', id: 7 }, sink: { type: 'belt', id: 9, drop: { lane: 2, position: 0.75 } },
             prototype: 'bulk-inserter', quality: 'rare', filters: ['iron-plate'] }, inserter(12, 'machine')],
-        belts: [{ id: 9, type: 'fast-transport-belt', strategy: 'export', lanes: [{ ingredient: 'iron-plate', stack_size: 4, consumption_per_second: 2 }] }],
+        belts: [{ id: 9, type: 'fast-transport-belt', strategy: 'export', lanes: [{ ingredient: 'iron-plate', stack_size: 4, consumption_per_second: 2 }, { ingredient: 'iron-plate', stack_size: 4 }] }],
         chests: [{ id: 10, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
     });
     const rows = (form: ConfigFormData, category: PasteCategory) => category === 'drills' ? form.drills?.configs ?? [] : form[category];
@@ -122,7 +122,7 @@ describe('atomic selective Paste', () => {
     it('matches the preview replacement policy for every category selection without mutating the raw destination', () => {
         const incoming = populated(), form: ConfigFormData = {
             ...current(), machines: [formMachine(1, { recipe: '' })], inserters: [formInserter(2, { _forced_always: true })],
-            belts: [belt(4, { lanes: [{ ingredient: '', stack_size: 1 }] })], drills: { configs: [formDrill(3)] },
+            belts: [belt(4, { lanes: [{ ingredient: '', stack_size: 1 }, { ingredient: '', stack_size: 1 }] })], drills: { configs: [formDrill(3)] },
             chests: [infinityChest(5, { _chest_settings: { buffer_filter: 'coal', storage_size: 2 } })],
             setpoint: { item: '', copies: 0, items_per_second: 0 }, overrides: { kick_start_items: 3 },
         };
@@ -202,7 +202,7 @@ describe('a pasted blueprint', () => {
             silos: [], inserters: [{ id: 1 }, { id: 2, stack_size: 3 }], belts: [{ id: 1 }] },
     };
     const pasted = (): PastedEntities => ({ ...empty(), machines: [machine(1), machine(2)], drills: [drill(1)], inserters: [inserter(1, 'machine'), inserter(2, 'machine')],
-        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }] }] });
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] }] });
 
     it('writes its research block, the step between copies and the machines as the blueprint\'s', () => {
         const next = applyPaste(current(), pasted(), all, { item: 'iron-gear-wheel', items_per_second: 2, copies: 3 }, { research, copy_offset: { x: 0, y: 7 } });
@@ -268,12 +268,12 @@ describe('the output lines on Apply', () => {
         terminal_lanes: [{ line: '1/2', belt: 1, lane: 1, physical: 2 as const }],
         copies: 1, fallbacks: [],
     });
-    const ironBelt: PastedEntities['belts'][number] = { id: 1, type: 'turbo-transport-belt', strategy: 'export', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }] };
+    const ironBelt: PastedEntities['belts'][number] = { id: 1, type: 'turbo-transport-belt', strategy: 'export', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] };
     const pasted = (): PastedEntities => ({ ...empty(), inserters: [inserter(1, 'chest')], belts: [ironBelt], output_lines: graph(), output_lines_item: 'iron-plate' });
     const iron = { item: 'iron-plate', items_per_second: 15, copies: 1 };
     const handSection = { side_belts: [] } as unknown as ConfigFormData['output_belt'];
     const formWith = (lines?: ConfigFormData['output_lines']): ConfigFormData => ({
-        ...current(), setpoint: { ...current().setpoint, ...iron }, inserters: [formInserter(1)], belts: [belt(1, { lanes: [{ ingredient: 'iron-plate', stack_size: 4 }] })],
+        ...current(), setpoint: { ...current().setpoint, ...iron }, inserters: [formInserter(1)], belts: [belt(1, { lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] })],
         ...(lines !== undefined && { output_lines: lines }), output_belt: handSection,
     });
 

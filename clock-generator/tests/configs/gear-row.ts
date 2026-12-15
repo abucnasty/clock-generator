@@ -67,6 +67,7 @@ export function gearRow(options: GearRowOptions): Config {
         belts: [
             { id: 1, type: 'turbo-transport-belt', flow_direction: 4, lanes: [
                 { ingredient: 'iron-plate', stack_size: 4, lane_end: { kind: 'dead_end' } },
+                { ingredient: '', stack_size: 4 },
             ] },
         ],
         chests: [...feeder_chests, ...output_chests],

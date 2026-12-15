@@ -3,7 +3,7 @@
   "job": "config-UTILITY_SCIENCE_120",
   "group": "config",
   "name": "UTILITY_SCIENCE_120",
-  "config_sha256": "296569051ad61976bdeba2babd5eeedf3ae3705c90655280af0f8ddf999dc20f",
+  "config_sha256": "f2686fddd826e9c8e612cdd66203abc390adb89cb4423b6cb0eb6e6ad4068493",
   "job_results_sha256": "0957b08a07d29ed26160b26991ad0ffcb6cdbc92076c07c34db881c3d891c5db",
   "selected": "takt_batches_observed",
   "selected_windows": {

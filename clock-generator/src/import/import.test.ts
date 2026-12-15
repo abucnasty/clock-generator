@@ -657,7 +657,7 @@ describe("input lane ends at the blueprint edge", () => {
         ]);
         expect(ends(build, 1)).toEqual([deadEnd, deadEnd]);
         expect(ends(build, 11)).toEqual([deadEnd, deadEnd]);
-        expect(ends(build, 6)).toEqual([undefined]);
+        expect(ends(build, 6)).toEqual([undefined, undefined]);
         expect(laneEndNotes(build)).toEqual([]);
     });
 

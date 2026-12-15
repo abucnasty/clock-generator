@@ -20,7 +20,7 @@ export function rowConfig(machines: number, pitch: number): Pick<Config, 'belts'
     return {
         belts: [
             { id: 1, type: 'turbo-transport-belt', flow_direction: 4, lanes: [{ ingredient: 'iron-gear-wheel' }, { ingredient: 'copper-plate' }] },
-            { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: 'automation-science-pack' }] },
+            { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: 'automation-science-pack' }, { ingredient: 'automation-science-pack' }] },
         ],
         inserters: Array.from({ length: machines }, (_, index) => [
             { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: index + 1 }, position: { x: 10 + index * pitch + 0.5, y: -1.5 } },

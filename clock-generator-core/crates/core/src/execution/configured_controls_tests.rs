@@ -9,7 +9,8 @@ fn proven_orbit_exports_count_transfers_at_the_end_of_each_bin() {
         "setpoint": {"item": "iron-gear-wheel", "items_per_second": 2.5, "copies": 1},
         "machines": [{"id": 1, "recipe": "iron-gear-wheel", "productivity": 0, "crafting_speed": 1.25}],
         "belts": [{"id": 1, "type": "turbo-transport-belt", "strategy": "export", "lanes": [
-            {"ingredient": "copper-plate", "stack_size": 4, "consumption_per_second": 4}
+            {"ingredient": "copper-plate", "stack_size": 4, "consumption_per_second": 4},
+            {"ingredient": "copper-plate", "stack_size": 4}
         ]}],
         "chests": [
             {"id": 1, "type": "infinity-chest", "item_filter": [{"item_name": "iron-plate", "request_count": 100}]},

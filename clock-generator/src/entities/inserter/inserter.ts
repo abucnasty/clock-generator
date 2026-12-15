@@ -40,8 +40,8 @@ export interface Inserter extends Entity {
     pickup_layout?: BeltPickupLayout;
     pickup_lane_lines?: readonly (1 | 2)[];
     /**
-     * The facts of each lane the source belt states, by lane (the first entry is lane 1; a belt that states one lane has
-     * one entry): the end of a lane decides what its pickup stock is. Belt availability is independent of geometry;
+     * The facts of the two lanes of the source belt, by lane (the first entry is lane 1): the end of a lane decides what
+     * its pickup stock is. Belt availability is independent of geometry;
      * absent only for non-belt sources.
      */
     belt_lane_facts?: readonly LaneFacts[];
@@ -49,10 +49,26 @@ export interface Inserter extends Entity {
     near_lane?: 1 | 2;
 }
 
-/** Of an inserter that drops on a belt: the lane and the tiles along the belt (see InserterConfig) */
+/**
+ * Of an inserter that drops on a belt: the lane and the tiles along the belt (see InserterConfig). A spot with no lane is
+ * an either-lane drop: the drops may land on either lane of the belt, which lists their item on lane 1.
+ */
 export interface BeltDropSpot {
-    lane: 1 | 2;
+    lane?: 1 | 2;
     position: number;
+}
+
+/** The lane of a drop spot: its `lane`, else lane 1, where an either-lane belt lists its item (schema.ts) */
+export function dropSpotLaneOf(drop: { lane?: 1 | 2 }): 1 | 2 {
+    return drop.lane ?? 1;
+}
+
+/**
+ * Whether a belt is an either-lane belt: the inserters drop onto it at spots that name no lane, so a drop may land on
+ * either lane. The schema holds such a belt to the old one-lane belt's shape (its item on lane 1, lane 2 empty).
+ */
+export function isEitherLaneBelt(inserters: readonly { sink: { type: string; id: number; drop?: { lane?: 1 | 2 } } }[], belt_id: number): boolean {
+    return inserters.some(({ sink }) => sink.type === "belt" && sink.id === belt_id && sink.drop !== undefined && sink.drop.lane === undefined);
 }
 
 /**
@@ -196,7 +212,7 @@ export class InserterFactory {
             const belt = this.entity_registry.getEntityByIdOrThrow(EntityId.forBelt(sink.id));
             assertIsBelt(belt);
             drop_spot = sink.drop;
-            if (drop_spot !== undefined) {
+            if (drop_spot?.lane !== undefined) {
                 assert(drop_spot.lane <= belt.lanes.length, `Inserter ${id} drops on lane ${drop_spot.lane} of belt ${sink.id}, which has ${belt.lanes.length}`);
             }
             const hands = inserterHands(stack_size, filtered_items, { lanes: belt.lanes, prototype });
@@ -324,7 +340,8 @@ export function inserterEndItems(
     const sink_items: Set<ItemName> = new Set()
 
     if (source.type === EntityType.BELT) {
-        view.beltLanes(source.id).forEach(lane => source_items.add(lane.ingredient_name))
+        // an empty lane ("") carries no item
+        view.beltLanes(source.id).forEach(lane => { if (lane.ingredient_name !== "") source_items.add(lane.ingredient_name); })
     }
     if (source.type === EntityType.MACHINE) {
         view.machineOutputs(source.id).forEach(item => source_items.add(item))

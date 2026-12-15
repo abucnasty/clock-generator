@@ -99,7 +99,7 @@ describe('rows of each kind', () => {
             { what: 'an inserter from machine 1 to belt 1', before: form(), add: edits.addInserter, rows: (c) => c.inserters,
                 added: { id: 4, source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1 } } },
             { what: 'a turbo belt with one empty lane', before: form(), add: edits.addBelt, rows: (c) => c.belts,
-                added: { id: 3, type: 'turbo-transport-belt', lanes: [{ ingredient: '', stack_size: 4 }] } },
+                added: { id: 3, type: 'turbo-transport-belt', lanes: [{ ingredient: '', stack_size: 4 }, { ingredient: '', stack_size: 4 }] } },
             { what: 'a buffer chest by default', before: form(), add: edits.addChest, rows: (c) => c.chests,
                 added: { id: 3, type: ChestType.BUFFER_CHEST, storage_size: 1, item_filter: '' } },
             { what: 'an infinity chest when asked', before: form(), add: (c) => edits.addChest(c, ChestType.INFINITY_CHEST), rows: (c) => c.chests,

@@ -31,6 +31,12 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: refusals and Check name the inserter, machine or lane at fault and the fix
 - ui: the paste dialog first names in red what stops it, such as quality modules
 - generation: clocks with enable windows rank first; one without reads No clock, with no blueprint
+- ui: belts always show two lanes; a lane with no item is empty
+- generation: an output belt with its item on one lane carries only that lane's items
+- ui: Check lists both output lanes and checks drops together when they carry the same item
+- ui: Check shows Rate fits when copies overfill one matching output lane, replacing Not checked
+- ui: Build check drops side warnings for output belts carrying the same item on both lanes
+- ui: pasting puts an item seen only on a belt's right lane on lane 2
 
 ### Fixed
 - ui: import notes show values you can check or change
@@ -46,6 +52,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - blueprint: subtick clocks open only on scheduled ticks, and fluid clocks drop unused combinators
 - ui: layout icons and numbers stay aligned with their boxes on Safari and mobile browsers
 - ui: the paste dialog's setpoint, splits and belt lane items follow the pasted blueprint
+
+### Removed
+- ui: config files, saved builds and share links with one-lane belts no longer load
 
 ## [0.33.0] - 2026-12-09
 

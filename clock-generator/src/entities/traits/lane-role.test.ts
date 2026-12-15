@@ -41,11 +41,11 @@ describe("the role of a lane", () => {
     it("is input where an inserter takes its item, output where one drops its item, buffer where both", () => {
         const config = configOf({
             machines,
-            belts: [belt(1, "iron-plate"), belt(2, "iron-gear-wheel"), belt(3, "iron-gear-wheel")] as Config["belts"],
+            belts: [belt(1, "iron-plate", ""), belt(2, "iron-gear-wheel", "iron-gear-wheel"), belt(3, "iron-gear-wheel", "")] as Config["belts"],
             // gears onto belt 2; gears onto belt 3 and off it again, into the belt assembler
             inserters: [take(1, 1, 1), put(2, 1, 2), put(3, 1, 3), take(4, 3, 3)],
         });
-        expect(rolesOf(config)).toEqual(["input", "output", "buffer"]);
+        expect(rolesOf(config)).toEqual(["input", "input", "output", "output", "buffer", "buffer"]);
     });
 
     it("is by item, per lane: an inserter without filters takes only what its sink takes, one with filters what they name", () => {
@@ -65,8 +65,8 @@ describe("the role of a lane", () => {
         const empty_beside = configOf({ machines, belts: [belt(1, "iron-plate", ""), belt(2, "", "iron-gear-wheel")] as Config["belts"],
             inserters: [take(1, 1, 1), put(2, 1, 2)] });
         expect(rolesOf(empty_beside)).toEqual(["input", "input", "output", "output"]);
-        const both_empty = configOf({ machines, belts: [belt(1, "iron-plate"), belt(2, "", "")] as Config["belts"], inserters: [take(1, 1, 1)] });
-        expect(rolesOf(both_empty)).toEqual(["input", null, null]);
+        const both_empty = configOf({ machines, belts: [belt(1, "iron-plate", ""), belt(2, "", "")] as Config["belts"], inserters: [take(1, 1, 1)] });
+        expect(rolesOf(both_empty)).toEqual(["input", "input", null, null]);
     });
 
     it("is none on a belt that no inserter takes from or drops onto", () => {
@@ -93,36 +93,36 @@ describe("the end of a lane that states none", () => {
     // belt 1 an input lane, belt 2 an output lane, belt 3 a buffer lane
     const roles = (overrides?: Config["overrides"], lanes: object = {}) => configOf({
         machines,
-        belts: [belt(1, "iron-plate"), belt(2, "iron-gear-wheel"), belt(3, "iron-gear-wheel")]
+        belts: [belt(1, "iron-plate", ""), belt(2, "iron-gear-wheel", "iron-gear-wheel"), belt(3, "iron-gear-wheel", "")]
             .map(it => ({ ...it, lanes: it.lanes.map(stated => ({ ...stated, ...lanes })) })) as Config["belts"],
         inserters: [take(1, 1, 1), put(2, 1, 2), put(3, 1, 3), take(4, 3, 3)],
         ...(overrides && { overrides }),
     });
 
     it("is a dead end on an input lane and on a buffer lane, an infinite end on an output lane", () => {
-        expect(rolesOf(roles())).toEqual(["input", "output", "buffer"]);
-        expect(endsOf(roles())).toEqual(["dead_end", "infinite", "dead_end"]);
+        expect(rolesOf(roles())).toEqual(["input", "input", "output", "output", "buffer", "buffer"]);
+        expect(endsOf(roles())).toEqual(["dead_end", "dead_end", "infinite", "infinite", "dead_end", "dead_end"]);
     });
 
     it("is never unknown, and the end a lane states wins over its role", () => {
         for (const kind of ["dead_end", "infinite", "unknown"] as const) {
-            expect(endsOf(roles(undefined, { lane_end: { kind } }))).toEqual([kind, kind, kind]);
+            expect(endsOf(roles(undefined, { lane_end: { kind } }))).toEqual([kind, kind, kind, kind, kind, kind]);
         }
         expect(endsOf(roles())).not.toContain("unknown");
-        expect(endsOf(roles({}))).toEqual(["dead_end", "infinite", "dead_end"]);
+        expect(endsOf(roles({}))).toEqual(["dead_end", "dead_end", "infinite", "infinite", "dead_end", "dead_end"]);
     });
 
     it("is an infinite end on an export lane, whatever end the other lanes state", () => {
         const exporting = configOf({
             machines,
-            belts: [belt(1, "iron-plate"),
-                { id: 2, type: "turbo-transport-belt", strategy: "export", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 4, consumption_per_second: 1 }] }] as Config["belts"],
+            belts: [belt(1, "iron-plate", ""),
+                { id: 2, type: "turbo-transport-belt", strategy: "export", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 4, consumption_per_second: 1 }, lane("iron-gear-wheel")] }] as Config["belts"],
             inserters: [take(1, 1, 1), put(2, 1, 2)],
         });
         for (const config of [exporting, withUnstatedLaneEnds(exporting, "dead_end"), withUnstatedLaneEnds(exporting, "infinite")]) {
             expect(laneFactsOfConfig(config).of(2, 1).lane_end).toEqual({ kind: "infinite" });
         }
-        expect(endsOf(withUnstatedLaneEnds(exporting, "dead_end"))).toEqual(["dead_end", "infinite"]);
+        expect(endsOf(withUnstatedLaneEnds(exporting, "dead_end"))).toEqual(["dead_end", "dead_end", "infinite", "dead_end"]);
     });
 
     it("is the end of the other lane of its belt on a lane with no item, and as without a role on a belt with two lanes without one", () => {
@@ -132,10 +132,10 @@ describe("the end of a lane that states none", () => {
         const stated_beside = configOf({ machines, belts: [{ ...belt(1, "iron-plate", ""), lanes: [{ ...lane("iron-plate"), lane_end: { kind: "infinite" } }, lane("")] }] as Config["belts"],
             inserters: [take(1, 1, 1)] });
         expect(endsOf(stated_beside)).toEqual(["infinite", "infinite"]);
-        const both_empty = configOf({ machines, belts: [belt(1, "iron-plate"), belt(2, "", "")] as Config["belts"],
+        const both_empty = configOf({ machines, belts: [belt(1, "iron-plate", ""), belt(2, "", "")] as Config["belts"],
             inserters: [take(1, 1, 1)] });
-        expect(endsOf(both_empty)).toEqual(["dead_end", "infinite", "infinite"]);
-        expect(endsOf(withUnstatedLaneEnds(both_empty, "dead_end"))).toEqual(["dead_end", "dead_end", "dead_end"]);
+        expect(endsOf(both_empty)).toEqual(["dead_end", "dead_end", "infinite", "infinite"]);
+        expect(endsOf(withUnstatedLaneEnds(both_empty, "dead_end"))).toEqual(["dead_end", "dead_end", "dead_end", "dead_end"]);
     });
 
     it("is a dead end on both lanes where one inserter takes the one item from both", () => {
@@ -173,11 +173,12 @@ describe("the end of a lane that states none", () => {
     it("on a mixed build: an input lane that states an infinite end keeps it, one that states nothing is a dead end, an output lane an infinite end", () => {
         const mixed = configOf({
             machines,
-            belts: [{ ...belt(1, "iron-plate"), lanes: [{ ...lane("iron-plate"), lane_end: { kind: "infinite" } }] }, belt(2, "copper-plate"), belt(3, "iron-gear-wheel")] as Config["belts"],
+            belts: [{ ...belt(1, "iron-plate", ""), lanes: [{ ...lane("iron-plate"), lane_end: { kind: "infinite" } }, lane("")] }, belt(2, "copper-plate", ""),
+                belt(3, "iron-gear-wheel", "iron-gear-wheel")] as Config["belts"],
             inserters: [take(1, 1, 1), take(2, 2, 2), put(3, 1, 3)],
         });
-        expect(rolesOf(mixed)).toEqual(["input", "input", "output"]);
-        expect(endsOf(mixed)).toEqual(["infinite", "dead_end", "infinite"]);
+        expect(rolesOf(mixed)).toEqual(["input", "input", "input", "input", "output", "output"]);
+        expect(endsOf(mixed)).toEqual(["infinite", "infinite", "dead_end", "dead_end", "infinite", "infinite"]);
     });
 });
 
@@ -185,35 +186,35 @@ describe("the roles of the lanes of the samples", () => {
     // every lane of each sample, lane 1 before lane 2, belt by belt in the config's order; "empty" is a lane with no item,
     // which has the role of the other lane of its belt
     const listed: Record<string, string> = {
-    ADVANCED_CIRCUIT_240: "input output input input input output",
-    ADVANCED_CIRCUIT_230: "input output input input input output",
-    CHEMICAL_SCIENCE_240_SHARED_FOUNDRY: "input input input input input input input input output output",
+    ADVANCED_CIRCUIT_240: "input empty output output input input input empty output output",
+    ADVANCED_CIRCUIT_230: "input empty output output input input input empty output output",
+    CHEMICAL_SCIENCE_240_SHARED_FOUNDRY: "input input input input input input input input output empty output empty",
     ELECTROMAGNETIC_SCIENCE_330: "input input",
     ELECTROMAGNETIC_SCIENCE_480: "input input input input output output output output",
-    ELECTRIC_FURNACE_20: "input output output",
+    ELECTRIC_FURNACE_20: "input empty output output",
     LOGISTIC_SCIENCE_240: "output output input input",
-    INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK: "input input input input output input input",
+    INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK: "input input input input output output input input",
     STONE_BRICK_120_DRILL_DIRECT_INSERT: "output empty",
     STONE_BRICK_HALF_DRILL_BELT: "empty buffer",
-    UTILITY_SCIENCE_120: "input input input input output",
-    MILITARY_SCIENCE_240: "output output input input input input input input input input",
-    LDS_240: "output input",
+    UTILITY_SCIENCE_120: "input input input input output output",
+    MILITARY_SCIENCE_240: "output output output output input input input input input input input input",
+    LDS_240: "output output input empty",
     METALLURGIC_SCIENCE_45: "input input input input",
-    UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT: "input input output input input",
+    UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT: "input input output output input input",
     PROCESSING_UNIT_15_CHEST_FED: "",
-    ACCUMULATOR_320: "output output",
-    AUTOMATION_SCIENCE_240: "input input output",
-    AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER: "buffer buffer output",
+    ACCUMULATOR_320: "output output output output",
+    AUTOMATION_SCIENCE_240: "input input output output",
+    AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER: "buffer buffer output output",
     PRODUCTION_SCIENCE_120_TWO_BELTS: "output empty input input",
     FLYING_ROBOT_FRAME_80: "output empty input input input input",
     LOGISTIC_SCIENCE_240_DIRECT_INSERT: "output empty output empty input empty empty input",
     ROCKET_FUEL_60: "input input output output input output",
     AGRICULTURAL_SCIENCE_250: "input input input input",
     IRON_BACTERIA_380_CULTIVATION: "input input",
-    PROCESSING_UNIT_80_CIRCUIT_EXPORT: "input input input input output output output output",
-    UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN: "input input input input output output input input",
-    UTILITY_SCIENCE_320_METERED_TAKERS: "input input input input output output empty input input",
-    ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: "input input input empty output input input input empty",
+    PROCESSING_UNIT_80_CIRCUIT_EXPORT: "input input input input output output output output output output",
+    UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN: "input input input input output empty output empty input input",
+    UTILITY_SCIENCE_320_METERED_TAKERS: "input input input input output output output empty input input",
+    ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: "input input input empty output output input input input empty",
     LITHIUM_PLATE_80_SILO_CHEST: "output output",
     IRON_PLATE_80_CAR_CHEST: "output output",
     // the turbo belt whose two lanes an inserter takes iron plates from into a steel chest
@@ -223,10 +224,10 @@ describe("the roles of the lanes of the samples", () => {
     COPPER_CABLE_FAST: "input input empty output",
     ELECTRONIC_CIRCUIT_LONG_HANDED: "input input empty output",
     GRENADE_240_FILLS_BELT_EXACTLY: "output output",
-    PRODUCTIVITY_MODULE_80_CHEST_CHAIN: "input output empty",
+    PRODUCTIVITY_MODULE_80_CHEST_CHAIN: "input empty output empty",
     IRON_ORE_VOIDER_400_EXACT_SPEED: "",
     IRON_ORE_VOIDER_400_OVERBEACONED: "",
-    STEEL_PLATE_26_WAGON_CHEST: "output",
+    STEEL_PLATE_26_WAGON_CHEST: "output output",
     };
 
     it("are the roles each sample's inserters give its lanes", async () => {
@@ -246,6 +247,6 @@ describe("the roles of the lanes of the samples", () => {
             }
             for (const role of expected ?? []) counts.set(role, (counts.get(role) ?? 0) + 1);
         }
-        expect(Object.fromEntries(counts)).toEqual({ input: 104, buffer: 3, output: 52, empty: 15 });
+        expect(Object.fromEntries(counts)).toEqual({ input: 104, buffer: 3, output: 71, empty: 26 });
     });
 });

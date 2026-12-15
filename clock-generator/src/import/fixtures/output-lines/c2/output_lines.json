@@ -12,7 +12,7 @@
   {"inserter":1,"copy":1,"entity":6,"line":"1/2","spot":0}
  ],
  "terminal_lanes": [
-  {"line":"4/2","belt":1,"lane":1,"physical":2}
+  {"line":"4/2","belt":1,"lane":2,"physical":2}
  ],
  "copies": 1,
  "fallbacks": []

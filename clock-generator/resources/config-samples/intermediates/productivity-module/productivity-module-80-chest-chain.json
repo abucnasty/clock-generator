@@ -457,6 +457,10 @@
             "kind": "dead_end"
           },
           "sharing": "per_copy"
+        },
+        {
+          "ingredient": "",
+          "stack_size": 4
         }
       ]
     },

@@ -13,7 +13,7 @@ const gears = (mark?: object): Config => ConfigSchema.parse({
         { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 } },
         { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1, ...(mark && { drop_capture: mark }) } },
     ],
-    belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 4 }] }],
+    belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 4 }, { ingredient: "iron-gear-wheel", stack_size: 4 }] }],
     chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: "iron-plate", request_count: 100 }] }],
 });
 const MARK = { status: "side-loaded", tiles: 3 };

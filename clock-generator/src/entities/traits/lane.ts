@@ -11,8 +11,7 @@ export interface LaneTrait {
     readonly belt: string;
     readonly lane: 1 | 2;
     /**
-     * Whether the config lists the lane. A belt that lists one lane is supplied on that lane only, but what is dropped on
-     * it can land on either side: its second side is a lane that carries no item, at the first lane's stack.
+     * Whether the config lists the lane. A belt of the config lists both lanes; a lane with no item carries nothing.
      */
     readonly listed: boolean;
     readonly item: string | null;
@@ -40,9 +39,7 @@ export function supplyOfLaneEnd(lane_end: LaneEnd): LaneTrait["supply"] {
 }
 
 /**
- * Both sides of a belt of the config, each lane it states supplied by that lane's own facts. A belt that states one lane
- * has one lane: its other side is kept only for what is dropped on it, carries no item and has no lane facts, and its
- * supply is the belt's, that of the lane the belt states.
+ * Both sides of a belt of the config, each lane supplied by that lane's own facts.
  */
 export function beltLanesOfFacts(config: BeltConfig, facts: LaneFactsOfBuild): LaneTrait[] {
     const stated = facts.lanesOf(config.id);

@@ -3,7 +3,7 @@
   "job": "config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT",
   "group": "config",
   "name": "UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT",
-  "config_sha256": "bad9aa9dfd385af5d0b102332294aa11485ac500433afce2881d09e2cde0a009",
+  "config_sha256": "1f120723e61c1c1e4ee51591f47b9a7a0bbe060c6d9cfe9a9bd565d7bf9df790",
   "job_results_sha256": "1a5031a9a9f1e8259e4dce757a121c71c88ac1ae52d5a240dedd5dcf7c1b7695",
   "selected": "time_study_windows",
   "selected_windows": {

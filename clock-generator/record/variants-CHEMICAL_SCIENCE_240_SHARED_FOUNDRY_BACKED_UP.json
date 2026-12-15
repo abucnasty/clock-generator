@@ -3,7 +3,7 @@
   "job": "variants-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP",
   "group": "variants",
   "name": "CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP",
-  "config_sha256": "b3c238fc912ded45e1a68e1ad07a63fac51c26289b006ae5f4afa523e043f5b6",
+  "config_sha256": "e9b89547152ceb55ae695d9f03a44427d3c926b8490a27f04a8e8f75576e0fb8",
   "job_results_sha256": "8a67200cf91e2fc4df188b8023cb3efa54f2d405617842480224bcf4d76612c2",
   "selected": "coordinated_sources",
   "selected_windows": {

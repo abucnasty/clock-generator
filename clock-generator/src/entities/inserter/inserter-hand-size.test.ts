@@ -66,7 +66,7 @@ describe("handSizeFor with a stack size set on the inserter", () => {
             ],
             inserters: [{ id: 1, source: { type: "machine", id: 1 }, sink: sink_config, stack_size, filters: [item] }],
             belts: sink.type === "belt"
-                ? [{ id: 1, type: "transport-belt", lanes: [{ ingredient: item, stack_size: sink.lane_stack_size }] }]
+                ? [{ id: 1, type: "transport-belt", lanes: [{ ingredient: item, stack_size: sink.lane_stack_size }, { ingredient: item, stack_size: sink.lane_stack_size }] }]
                 : [],
             chests: sink.type === "chest" ? [{ type: "buffer-chest", id: 1, storage_size: 100, item_filter: item }] : [],
         } as unknown as Config;
@@ -148,7 +148,7 @@ describe("an inserter in the simulation takes the hand size it is limited to", (
             setpoint: { item: "jellynut-seed", items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe: "jellynut-processing", productivity: 0, crafting_speed: 1 }],
             inserters: [{ id: 1, source: { type: "machine", id: 1 }, sink: { type: sink, id: 1 }, stack_size, filters: ["jellynut-seed"] }],
-            belts: sink === "belt" ? [{ id: 1, type: "transport-belt", lanes: [{ ingredient: "jellynut-seed", stack_size: 4 }] }] : [],
+            belts: sink === "belt" ? [{ id: 1, type: "transport-belt", lanes: [{ ingredient: "jellynut-seed", stack_size: 4 }, { ingredient: "jellynut-seed", stack_size: 4 }] }] : [],
             chests: sink === "chest" ? [{ type: "buffer-chest", id: 1, storage_size: 100, item_filter: "jellynut-seed" }] : [],
         } as unknown as Config;
         const steps: PartStep[] = [{set: {machine: "machine:1", item: "jellynut-seed", quantity: 30}}];

@@ -70,13 +70,13 @@ it.each([0, 1, 2, 3])("captures the recorded left open-side bend at rotation %i"
     expect(build.notes).not.toContainEqual(expect.objectContaining({ code: "pickup:bend", entity_number: 6 }));
 });
 
-it("assigns the sole configured lane to the recorded physical line 2", () => {
+it("puts the item of the recorded physical line 2 on config lane 2, beside an empty lane 1", () => {
     const { build, arm } = paste(0, [2]);
-    expect(arm?.source).toMatchObject({ pickup_layout: "bend-left-open-side", pickup_lane_lines: [2], near_lane: 1 });
-    expect(build.belts.find(belt => belt.id === arm?.source.id)?.lanes.map(lane => lane.ingredient)).toEqual(["iron-plate"]);
+    expect(arm?.source).toMatchObject({ pickup_layout: "bend-left-open-side", pickup_lane_lines: [1, 2], near_lane: 1 });
+    expect(build.belts.find(belt => belt.id === arm?.source.id)?.lanes.map(lane => lane.ingredient)).toEqual(["", "iron-plate"]);
 });
 
-it("plans config lane 1 with the physical outer arc and checks its supply minimum", () => {
+it("plans config lane 2 with the physical outer arc and checks its supply minimum", () => {
     const { build, arm } = paste(0, [2]);
     const belt = build.belts.find(belt => belt.id === arm?.source.id);
     if (!belt || !arm) throw new Error("Expected the pasted belt and arm");
@@ -84,15 +84,15 @@ it("plans config lane 1 with the physical outer arc and checks its supply minimu
     const configWithSupply = (supply_tiles: number) => ConfigSchema.safeParse({
         setpoint: { item: "iron-plate", items_per_second: 4, copies: 1 },
         machines: [],
-        belts: [{ ...belt, lanes: [{ ...belt.lanes[0], supply_tiles }] }],
+        belts: [{ ...belt, lanes: [belt.lanes[0], { ...belt.lanes[1], supply_tiles }] }],
         inserters: [arm],
         chests: build.chests,
     });
     const result = configWithSupply(minimum);
     expect(result).toMatchObject({ success: true });
     if (!result.success) return;
-    const { rows } = sharedLaneLayoutOf(result.data, [{ belt_id: belt.id, lane: 1, flow: { x: 0, y: 1 }, shared: false }]);
-    expect(rows).toMatchObject([{ lane: 1, takers: [{
+    const { rows } = sharedLaneLayoutOf(result.data, [{ belt_id: belt.id, lane: 2, flow: { x: 0, y: 1 }, shared: false }]);
+    expect(rows).toMatchObject([{ lane: 2, takers: [{
         inserter_id: `inserter:${arm.id}`, edge_tiles: 295 / 256, length_tiles: 295 / 256,
     }] }]);
     expect(configWithSupply(minimum - 1 / 256)).toMatchObject({ success: false });
@@ -125,7 +125,7 @@ it("keeps the right upstream capture readable as model 3", () => {
 it("refuses the unmirrored right upstream bend with only physical line 2", () => {
     const { build, arm } = paste(0, [2], undefined, { turn: "right", side: "north" });
     if (arm?.source.type !== "belt") throw new Error("Expected a pasted belt pickup");
-    expect(build.belts.find(belt => belt.id === arm.source.id)?.lanes).toHaveLength(1);
+    expect(build.belts.find(belt => belt.id === arm.source.id)?.lanes.map(lane => lane.ingredient)).toEqual(["", "iron-plate"]);
     expect(arm.source.pickup_capture).toEqual({
         status: "unsupported", reason: "bend", entity_type: "transport-belt", entity_name: "turbo-transport-belt",
     });
@@ -140,7 +140,7 @@ it("refuses the unmirrored right upstream bend with only physical line 2", () =>
 it("captures the mirrored right upstream bend with only physical line 2", () => {
     const { build, arm } = paste(0, [2], undefined, { turn: "right", side: "north", mirror: true });
     expect(arm?.source).toMatchObject({
-        pickup_layout: "bend-right-upstream", pickup_lane_lines: [2], near_lane: 1,
+        pickup_layout: "bend-right-upstream", pickup_lane_lines: [1, 2], near_lane: 1,
         pickup_capture: { status: "supported", model_version: 4 },
     });
     expect(build.notes).not.toContainEqual(expect.objectContaining({ code: "pickup:bend", entity_number: 6 }));
@@ -172,13 +172,14 @@ it.skipIf(coreMissing() !== undefined)("takes the witnessed moving line-2 stack 
         core.watch();
         // Full-03, left-west-u/moving-lane2, Factorio 2.1.24. The stack enters the bend at 263/256 tile.
         const { build, answers } = askCorePart(config, [
-            { seed_fed: { inserter, lane: 0, stacks: [[263, 4]], dead_end: false } },
+            { seed_fed: { inserter, lane: 1, stacks: [[263, 4]], dead_end: false } },
             { probe_tick: { tick: 1, inserters: false } },
-            { line: { inserter, lane: 0 } },
+            { line: { inserter, lane: 1 } },
             { pickup: { inserter, tick: 1 } },
-            { line: { inserter, lane: 0 } },
+            { line: { inserter, lane: 1 } },
         ]);
-        expect(build.inserters.find(arm => arm.id === inserter)?.belt_pickup?.lengths).toEqual([295]);
+        // the empty physical line 1 is listed too, at its inner arc
+        expect(build.inserters.find(arm => arm.id === inserter)?.belt_pickup?.lengths).toEqual([106, 295]);
         expect(answers.slice(2)).toEqual([[[231, 4]], { item: "iron-plate", quantity: 4 }, []]);
     } finally {
         core.close();

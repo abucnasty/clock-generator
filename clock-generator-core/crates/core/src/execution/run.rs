@@ -1502,7 +1502,8 @@ mod tests {
                     "overrides": {"enable_control": {"mode": "CLOCKED", "window_cycle_ticks": 240, "ranges": [{"start": 0, "end": 59}]}}}
             ],
             "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [
-                {"ingredient": "iron-plate", "stack_size": 4, "lane_end": {"kind": "infinite"}}
+                {"ingredient": "iron-plate", "stack_size": 4, "lane_end": {"kind": "infinite"}},
+                {"ingredient": "", "stack_size": 4}
             ]}],
             "chests": [{"id": 1, "type": "buffer-chest", "storage_size": 4800, "item_filter": "iron-gear-wheel"}]
         })
@@ -1579,7 +1580,8 @@ mod tests {
         let mut config = witness_build();
         config["belts"].as_array_mut().unwrap().push(json!({
             "id": 2, "type": "turbo-transport-belt", "lanes": [
-                {"ingredient": "iron-plate", "stack_size": 4, "consumption_per_second": 40}
+                {"ingredient": "iron-plate", "stack_size": 4, "consumption_per_second": 40},
+                {"ingredient": "iron-plate", "stack_size": 4}
             ]
         }));
         config["chests"].as_array_mut().unwrap().push(json!({

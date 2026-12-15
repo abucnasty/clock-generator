@@ -146,7 +146,6 @@
     "type": "belt",
     "id": 3,
     "drop": {
-     "lane": 1,
      "position": -94
     }
    },
@@ -165,7 +164,6 @@
     "type": "belt",
     "id": 4,
     "drop": {
-     "lane": 1,
      "position": -94
     }
    },
@@ -244,7 +242,6 @@
     "type": "belt",
     "id": 3,
     "drop": {
-     "lane": 1,
      "position": -88
     }
    },
@@ -308,7 +305,6 @@
     "type": "belt",
     "id": 4,
     "drop": {
-     "lane": 1,
      "position": -88
     }
    },
@@ -393,7 +389,6 @@
     "type": "belt",
     "id": 3,
     "drop": {
-     "lane": 1,
      "position": -82
     }
    },
@@ -442,7 +437,6 @@
     "type": "belt",
     "id": 4,
     "drop": {
-     "lane": 1,
      "position": -82
     }
    },
@@ -491,7 +485,6 @@
     "type": "belt",
     "id": 3,
     "drop": {
-     "lane": 1,
      "position": -77
     }
    },
@@ -540,7 +533,6 @@
     "type": "belt",
     "id": 4,
     "drop": {
-     "lane": 1,
      "position": -77
     }
    },
@@ -633,6 +625,10 @@
     {
      "ingredient": "utility-science-pack",
      "stack_size": 4
+    },
+    {
+     "ingredient": "",
+     "stack_size": 4
     }
    ]
   },
@@ -642,6 +638,10 @@
    "lanes": [
     {
      "ingredient": "utility-science-pack",
+     "stack_size": 4
+    },
+    {
+     "ingredient": "",
      "stack_size": 4
     }
    ]

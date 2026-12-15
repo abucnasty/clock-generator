@@ -102,9 +102,9 @@ describe("one rule for an unused parallel lane", () => {
         const lines = (section(build(fixture("k"))) as OutputLinesGraph).lines.map((l) => l.id);
         expect(lines).toEqual(expect.arrayContaining(["1/1", "2/1", "3/1", "4/1"]));
     });
-    it("leaves out fixture g's main-belt line 1, which ends on no config lane", () => {
+    it("keeps fixture g's unused main-belt lines 1/1 to 4/1, which end on its empty config lane 1", () => {
         const lines = (section(build(fixture("g"))) as OutputLinesGraph).lines.map((l) => l.id);
-        expect(lines.filter((id) => id.endsWith("/1") && ["1", "2", "3", "4"].includes(id.split("/")[0]))).toEqual([]);
+        expect(lines.filter((id) => id.endsWith("/1") && ["1", "2", "3", "4"].includes(id.split("/")[0]))).toEqual(["1/1", "2/1", "3/1", "4/1"]);
     });
 });
 
@@ -440,8 +440,8 @@ describe("the flying robot frame's two output lines", () => {
         const joined = [[128 + 256 + 295, "side", "downstream", "belt"], [256 + 106 + 295 + 128, "end", "loader"]];
         expect(routesOf(graph)).toEqual({ 1: straight, 2: joined, 3: straight, 4: joined });
         expect(graph.side_loads.map((s) => [s.side, s.onto])).toEqual([["upstream", "belt"], ["downstream", "belt"], ["upstream", "belt"], ["downstream", "belt"]]);
-        // three loader ends: the upper line's lane 2 is belt 2, the lower line's two lanes are belt 1 (the stub numbers it first)
-        expect(graph.terminal_lanes.map((t) => [t.belt, t.lane, t.physical])).toEqual([[2, 1, 2], [1, 1, 1], [1, 2, 2]]);
-        expect(graph.lines.filter((l) => l.end !== undefined).map((l) => l.end)).toEqual(["loader", "loader", "loader"]);
+        // four loader ends: the upper line's two lanes are belt 2 (its lane 1 empty), the lower line's two lanes are belt 1 (the stub numbers it first)
+        expect(graph.terminal_lanes.map((t) => [t.belt, t.lane, t.physical])).toEqual([[2, 1, 1], [2, 2, 2], [1, 1, 1], [1, 2, 2]]);
+        expect(graph.lines.filter((l) => l.end !== undefined).map((l) => l.end)).toEqual(["loader", "loader", "loader", "loader"]);
     });
 });

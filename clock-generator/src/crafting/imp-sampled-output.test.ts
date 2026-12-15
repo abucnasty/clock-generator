@@ -17,7 +17,7 @@ interface ImpFixture {
     clock_windows: Record<string, { start: number; end: number }[]>;
 }
 const fixture = JSON.parse(readFileSync(path.join(__dirname, "fixtures/imp-sampled-output.json"), "utf8")) as ImpFixture;
-/** The archived config with the infinite ends of its sulfur and coal lanes stated (belts 1 and 3); the file keeps its archived bytes, its setpoint in the current spelling */
+/** The archived config with the infinite ends of its sulfur and coal lanes stated (belts 1 and 3); the file keeps its archived bytes, its setpoint in the current spelling and its belts in two lanes */
 function archivedConfig(): unknown {
     const config = structuredClone(fixture.config) as { belts: { id: number; lanes: { lane_end?: { kind: string } }[] }[] };
     for (const belt of config.belts) if (belt.id === 1 || belt.id === 3) belt.lanes[0].lane_end = { kind: "infinite" };
@@ -47,7 +47,7 @@ describe("the archived imp plan's sampled output shortfall", () => {
     });
 
     it("preserves the recovered planning arithmetic and exact 96-tick clock", () => {
-        expect(sha(fixture.config)).toBe("021bf64bc32c008f4fecb2a93421d3ae55b1c4ca2a2efd2cc2bae5b35ef88f27");
+        expect(sha(fixture.config)).toBe("ab83b38f3c82579b90f585e1d4c28262145c5b3afec9607d5fb144eaac6cf09a");
         expect(sha(fixture.clock_windows)).toBe("ba6f0240839f99ff3f285ba6d4d8edbd7841292cf0b720b7f4bc023637d5f09d");
         expect(fixture.used_lcm).toBe(1);
         expect(fixture.used_terminal_swing_count).toBe(1);

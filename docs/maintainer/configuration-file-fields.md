@@ -154,7 +154,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `inserters[].source{type=belt}.pickup_capture{2}.entity_name` | string | no | The prototype name of the entity at the pickup. |
 | `inserters[].source{type=belt}.pickup_capture{2}.reason` | string | yes | Why the generator does not support the pickup. |
 | `inserters[].source{type=belt}.drop` | object | no | Not used on a source: the generator refuses it, because a drop belongs on the sink. |
-| `inserters[].source{type=belt}.drop.lane` | `1` or `2` | yes | The lane on which the inserter drops items: 1 or 2, by its place in the belt's lanes. |
+| `inserters[].source{type=belt}.drop.lane` | `1` or `2` | no | The lane on which the inserter drops items: 1 or 2, by its place in the belt's lanes. Without it the drop may land on either lane; then no drop onto the belt names a lane, and the belt lists the item on lane 1 and leaves lane 2 empty. |
 | `inserters[].source{type=belt}.drop.position` | number | yes | Where the inserter drops along the belt, in tiles in the direction of travel. |
 | `inserters[].source{type=belt}.drop.front_end_position` | number | no | The downstream edge of a straight turbo belt's last tile. The drop position must be 179 units of 1/256 tile before the edge after rounding each position to the nearest unit, with ties away from zero. An output_lines component claiming this drop falls back to the local lane. |
 | `inserters[].source{type=machine}.path_position` | not allowed | no |  |
@@ -165,7 +165,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `inserters[].sink{type=belt}.path_position` | not allowed | no |  |
 | `inserters[].sink{type=belt}.id` | integer > 0 | yes | The id of the belt. |
 | `inserters[].sink{type=belt}.drop` | object | no | Where the inserter drops on a shared lane; give it to all inserters that drop on the belt, or to none. |
-| `inserters[].sink{type=belt}.drop.lane` | `1` or `2` | yes | The lane on which the inserter drops items: 1 or 2, by its place in the belt's lanes. |
+| `inserters[].sink{type=belt}.drop.lane` | `1` or `2` | no | The lane on which the inserter drops items: 1 or 2, by its place in the belt's lanes. Without it the drop may land on either lane; then no drop onto the belt names a lane, and the belt lists the item on lane 1 and leaves lane 2 empty. |
 | `inserters[].sink{type=belt}.drop.position` | number | yes | Where the inserter drops along the belt, in tiles in the direction of travel. |
 | `inserters[].sink{type=belt}.drop.front_end_position` | number | no | The downstream edge of a straight turbo belt's last tile. The drop position must be 179 units of 1/256 tile before the edge after rounding each position to the nearest unit, with ties away from zero. An output_lines component claiming this drop falls back to the local lane. |
 | `inserters[].sink{type=belt}.drop_capture` | object | no | A note from the blueprint import that the drop side-loads onto another belt; it does not change the clock. |
@@ -207,7 +207,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `belts[]{strategy=normal}.id` | integer > 0 | yes | The number that identifies the belt in the configuration. |
 | `belts[]{strategy=normal}.type` | one of `transport-belt`, `fast-transport-belt`, `express-transport-belt`, `turbo-transport-belt` | yes | The prototype name of the belt. |
 | `belts[]{strategy=normal}.flow_direction` | `0` or `4` or `8` or `12` | no | The direction in which the belt flows along the row of copies: 0 north, 4 east, 8 south, 12 west. Without it, the check runs the items in the two directions along the copies. A direction across copy_offset, on a lane that the copies share, is refused. |
-| `belts[]{strategy=normal}.lanes` | array of exactly 1 or array of exactly 2 | yes | The lanes of the belt, one or two, the left lane in the direction of travel first. |
+| `belts[]{strategy=normal}.lanes` | array of exactly 2 | yes | The two lanes of the belt, the left lane in the direction of travel first. A lane with no item has ingredient "". |
 | `belts[]{strategy=normal}.lanes[0]` | object | yes |  |
 | `belts[]{strategy=normal}.lanes[0].ingredient` | string | yes | The name of the item on the lane. |
 | `belts[]{strategy=normal}.lanes[0].stack_size` | integer > 0 | yes | The number of items in each stack on the lane. |
@@ -227,7 +227,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `belts[]{strategy=export}.id` | integer > 0 | yes | The number that identifies the belt in the configuration. |
 | `belts[]{strategy=export}.type` | one of `transport-belt`, `fast-transport-belt`, `express-transport-belt`, `turbo-transport-belt` | yes | The prototype name of the belt. |
 | `belts[]{strategy=export}.flow_direction` | `0` or `4` or `8` or `12` | no | The direction in which the belt flows along the row of copies: 0 north, 4 east, 8 south, 12 west. Without it, the check runs the items in the two directions along the copies. A direction across copy_offset, on a lane that the copies share, is refused. |
-| `belts[]{strategy=export}.lanes` | array of exactly 1 or array of exactly 2 | yes | The lanes of the belt, one or two, the left lane in the direction of travel first. |
+| `belts[]{strategy=export}.lanes` | array of exactly 2 | yes | The two lanes of the belt, the left lane in the direction of travel first. A lane with no item has ingredient "". |
 | `belts[]{strategy=export}.lanes[0]` | object | yes |  |
 | `belts[]{strategy=export}.lanes[0].ingredient` | string | yes | The name of the item on the lane. |
 | `belts[]{strategy=export}.lanes[0].stack_size` | integer > 0 | yes | The number of items in each stack on the lane. |

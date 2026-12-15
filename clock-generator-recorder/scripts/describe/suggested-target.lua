@@ -218,19 +218,15 @@ function suggested_target.output_belt(product, machines, inserters, belts)
         return nil
     end
     local lanes = {}
-    if #belt.lanes == 1 then
-        lanes = { 1, 2 }
-    else
-        for index, lane in ipairs(belt.lanes) do
-            if lane.ingredient == product then table.insert(lanes, index) end
-        end
+    for index, lane in ipairs(belt.lanes) do
+        if lane.ingredient == product then table.insert(lanes, index) end
     end
     if #lanes == 0 then
         return nil
     end
     local total = 0
     for _, lane in ipairs(lanes) do
-        local capacity = lane_capacity(belt.belt_type, belt.lanes[math.min(lane, #belt.lanes)].stack_size)
+        local capacity = lane_capacity(belt.belt_type, belt.lanes[lane].stack_size)
         if not capacity then
             return nil
         end

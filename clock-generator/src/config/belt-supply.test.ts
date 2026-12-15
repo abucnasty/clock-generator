@@ -10,7 +10,7 @@ describe("the belt settings of the overrides before each lane stated its end", (
         format: 1,
         setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
         machines: [], inserters: [],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4 }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4 }, { ingredient: "", stack_size: 4 }] }],
         overrides,
     });
     const refusal = (key: string) => `\`overrides.${key}\` is not read. State the end of each lane instead: \`"lane_end": {"kind": "dead_end"}\` where the belt is backed up, \`{"kind": "infinite"}\` where it moves.`;
@@ -40,7 +40,7 @@ describe("lane facts in the configuration", () => {
     const configWith = (lane: Record<string, unknown>, strategy?: "export") => ({
         setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
         machines: [], inserters: [],
-        belts: [{ id: 1, type: "turbo-transport-belt", ...(strategy && { strategy }), lanes: [{ ingredient: "iron-plate", stack_size: 4, ...lane }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", ...(strategy && { strategy }), lanes: [{ ingredient: "iron-plate", stack_size: 4, ...lane }, { ingredient: "", stack_size: 4 }] }],
     });
 
     it.each<[string, Record<string, unknown>]>([
@@ -111,7 +111,7 @@ describe("the words of a lane end before the infinite end", () => {
     const configWith = (lane_end: Record<string, unknown>) => JSON.stringify({
         setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
         machines: [], inserters: [],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4, lane_end }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4, lane_end }, { ingredient: "", stack_size: 4 }] }],
     });
 
     it("refuses an end of kind outlet, and says to state an infinite end", async () => {

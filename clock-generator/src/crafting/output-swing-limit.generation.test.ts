@@ -18,7 +18,7 @@ async function isolatedPair() {
         machines: [{ id: 1, prototype: "assembling-machine-3", recipe: "copper-cable", crafting_speed: 7.5, productivity: 0, position: { x: 0, y: 0 } }],
         chests: [{ id: 1, type: "infinity-chest", position: { x: 0, y: -3 },
             item_filter: [{ item_name: "copper-plate", request_count: 100 }] }],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "copper-cable", stack_size: 4 }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "copper-cable", stack_size: 4 }, { ingredient: "copper-cable", stack_size: 4 }] }],
         inserters: [
             { id: 1, prototype: "stack-inserter", quality: "legendary", stack_size: 16, position: { x: 0, y: -2 },
                 overrides: { enable_control: { mode: "ALWAYS" } }, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 } },
@@ -145,7 +145,7 @@ it("leaves untrusted tiers, small stacks and upstream joins eligible", async () 
     const full = config.output_lines!;
     if (!("drops" in full)) throw new Error("Expected a graph");
     expect(outputSwingLimitOf({ ...config, belts: [{ ...config.belts[0], type: "express-transport-belt" }] })).toBeUndefined();
-    expect(outputSwingLimitOf({ ...config, belts: [{ ...config.belts[0], lanes: [{ ...config.belts[0].lanes[0], stack_size: 1 }] }] })).toBeUndefined();
+    expect(outputSwingLimitOf({ ...config, belts: [{ ...config.belts[0], lanes: [{ ...config.belts[0].lanes[0], stack_size: 1 }, config.belts[0].lanes[1]] }] })).toBeUndefined();
     expect(outputSwingLimitOf({ ...config, output_lines: { ...full,
         side_loads: full.side_loads.map(load => ({ ...load, side: "upstream" })) } })).toBeUndefined();
 });

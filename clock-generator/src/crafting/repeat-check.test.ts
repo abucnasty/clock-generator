@@ -18,7 +18,7 @@ function gearConfig(takers = 1): Config {
             ...Array.from({ length: takers }, (_, index) => ({ id: 2 + index, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 + index }, stack_size: 4,
                 position: { x: index - 0.5, y: -4 } })),
         ],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 4 }] }],
         chests: Array.from({ length: takers }, (_, index) => ({ type: "buffer-chest", id: 1 + index, storage_size: 4800, item_filter: "iron-gear-wheel" })),
     }) as Config;
 }

@@ -31,7 +31,7 @@ describe("the input-lane check from the positions of one copy's inserters", () =
         expect(clock.verdict).toBe("unstable");
         expect(clock.assessment.shared_lane_losses?.map(loss => "inserter_id" in loss ? `${loss.inserter_id} ${loss.item} ${loss.swings}/${loss.alone_swings} copy ${loss.copy} of ${loss.copies}` : loss.kind))
             .toEqual(["3 copper-plate 214/245 copy 1 of 1", "3 iron-gear-wheel 215/245 copy 1 of 1"]);
-        expect(clock.checked_lanes?.rows.map(row => `${row.belt_id}/${row.lane} ${row.state.kind}`)).toEqual(["1/1 short", "1/2 short", "2/1 rate_fits"]);
+        expect(clock.checked_lanes?.rows.map(row => `${row.belt_id}/${row.lane} ${row.state.kind}`)).toEqual(["1/1 short", "1/2 short", "2/1 rate_fits", "2/2 rate_fits"]);
         expect(nine.alternatives[nine.selected_index].id).not.toBe(TWO_SWINGS);
     });
 
@@ -45,7 +45,7 @@ describe("the input-lane check from the positions of one copy's inserters", () =
         expect(made.verdict).toBe("stable");
         const clock = clockOf(six, TWO_SWINGS);
         expect(clock.verdict).toBe("stable");
-        expect(clock.checked_lanes?.rows.map(row => `${row.belt_id}/${row.lane} ${row.state.kind}`)).toEqual(["1/1 holds", "1/2 holds", "2/1 rate_fits"]);
+        expect(clock.checked_lanes?.rows.map(row => `${row.belt_id}/${row.lane} ${row.state.kind}`)).toEqual(["1/1 holds", "1/2 holds", "2/1 rate_fits", "2/2 rate_fits"]);
         expect(six.alternatives[six.selected_index].id).toBe(TWO_SWINGS);
     });
 });

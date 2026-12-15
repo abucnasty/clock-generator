@@ -18,6 +18,7 @@ import { copiesLossRun, copiesTakesRun } from "./plan/run-backend";
 import type { RunOptions } from "./plan/unclocked-run";
 import { alongFlow, laneHasPathPositions, pathPositionOf } from "./shared-lane-lanes";
 import type { DisturbanceTrialOptions, LossOutcome } from "./disturbance-trial";
+import { dropSpotLaneOf } from "../entities/inserter/inserter";
 
 /** A hand that an inserter put down, at the tick it did */
 export interface HandDropped {
@@ -88,7 +89,8 @@ export function laneFeedersOfConfig(config: Config): LaneFeeders {
 export function laneFeedersOf(config: Config, belt_id: number, lane: 1 | 2): SharedLaneFeeder[] {
     const supply = outsideSupplyOf(config);
     const on_lane = config.inserters.flatMap((inserter, index) => supply.inserters.has(index) && inserter.sink.type === TargetType.BELT
-        && inserter.sink.id === belt_id && inserter.sink.drop?.lane === lane ? [{ inserter, position: inserter.sink.drop.position }] : []);
+        && inserter.sink.id === belt_id && inserter.sink.drop !== undefined && dropSpotLaneOf(inserter.sink.drop) === lane
+        ? [{ inserter, position: inserter.sink.drop.position }] : []);
     if (on_lane.length === 0) return [];
     const upstream = Math.min(...on_lane.map(it => it.position));
     return on_lane.sort((a, b) => a.position - b.position).map(({ inserter, position }) => {

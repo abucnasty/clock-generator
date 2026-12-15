@@ -11,10 +11,12 @@ type Inserter = Config['inserters'][number];
 
 const machine = (id: number, recipe: string): Machine => ({ id, recipe, productivity: 0, crafting_speed: 1 });
 
+// an input belt carries its item on lane 1 only; an output belt with no drop spots takes drops on both lanes
+const INPUTS = new Set(['iron-plate', 'copper-plate', 'coal']);
 const belt = (id: number, ingredient: string): Config['belts'][number] => ({
     id,
     type: 'transport-belt',
-    lanes: [{ ingredient, stack_size: 1 }],
+    lanes: [{ ingredient, stack_size: 1 }, { ingredient: INPUTS.has(ingredient) ? '' : ingredient, stack_size: 1 }],
 });
 
 const inserter = (source: Inserter['source'], sink: Inserter['sink']): Inserter => ({ source, sink, stack_size: 1 });

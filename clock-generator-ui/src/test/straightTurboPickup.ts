@@ -1,6 +1,6 @@
 import type { Config } from 'clock-generator/browser';
 
-/** One gear assembler fed by a single side pickup, with four iron plates per stack on each fed lane. */
+/** One gear assembler fed by a single side pickup, with four iron plates per stack on each fed lane; with one fed lane, lane 2 is empty. */
 export function straightTurboPickup(lanes: 1 | 2, feeder: Partial<Config['inserters'][number]> = {}): Config {
     const lane = { ingredient: 'iron-plate', stack_size: 4, lane_end: { kind: 'infinite' } } as const;
     return {
@@ -11,7 +11,7 @@ export function straightTurboPickup(lanes: 1 | 2, feeder: Partial<Config['insert
                 sink: { type: 'machine', id: 1 }, ...feeder },
             { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } },
         ],
-        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: lanes === 1 ? [lane] : [lane, { ...lane }] }],
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: lanes === 1 ? [lane, { ingredient: '', stack_size: 4 }] : [lane, { ...lane }] }],
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
     };
 }

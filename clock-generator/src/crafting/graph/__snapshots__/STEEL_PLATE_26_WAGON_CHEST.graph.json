@@ -20,7 +20,9 @@
     {
       "key": "belt:1/lane:2",
       "kind": "lane",
-      "ports": []
+      "ports": [
+        "belt:1/lane:2#steel-plate"
+      ]
     },
     {
       "key": "machine:1",
@@ -178,6 +180,7 @@
   ],
   "components": [],
   "order": [
+    "belt:1/lane:2#steel-plate",
     "drill:1",
     "chest:2#iron-ore",
     "machine:2",

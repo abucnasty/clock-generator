@@ -161,6 +161,10 @@
       "type": "turbo-transport-belt",
       "lanes": [
         {
+          "ingredient": "",
+          "stack_size": 4
+        },
+        {
           "ingredient": "steel-plate",
           "stack_size": 4
         }

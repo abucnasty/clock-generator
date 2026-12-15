@@ -198,8 +198,8 @@ function coverageForMachines(config: Config, checkedMachines: MachineConfigurati
                     }
                 }
 
-                // Next: add a lane to an existing belt that already feeds this
-                // machine and still has a free lane.
+                // Next: put the item on the empty lane of a belt that already
+                // feeds this machine.
                 for (const belt of belts) {
                     const feedsMachine = config.inserters.some(
                         (ins) =>
@@ -209,9 +209,9 @@ function coverageForMachines(config: Config, checkedMachines: MachineConfigurati
                             ins.sink.id === machine.id &&
                             !filtersExclude(ins, itemName),
                     );
-                    if (feedsMachine && belt.lanes.length < 2 && !beltCoversItem(belt, itemName)) {
+                    if (feedsMachine && belt.lanes.some(lane => lane.ingredient === '') && !beltCoversItem(belt, itemName)) {
                         fixOptions.push({
-                            type: 'add_lane_to_existing_belt',
+                            type: 'fill_empty_lane',
                             belt_id: belt.id,
                             item_name: itemName,
                         });

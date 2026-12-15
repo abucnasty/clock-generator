@@ -27,6 +27,7 @@ import { ResearchBlockSchema } from "./research-block";
 import { withoutOutletWords } from "./infinite-end";
 import { beltBufferItemsOf, isBeltChestOfNoItem } from "./belt-buffer";
 import { drillBeltProblems } from "./drill-belt";
+import { dropSpotLaneOf } from "../entities/inserter/inserter";
 
 /**
  * A machine's results are trapped in a silo's input slots when they match its fixed recipe's ingredient and quality.
@@ -442,9 +443,10 @@ export const DrillsConfigSchema = z.object({
 const InserterBeltDropConfigSchema = z.object({
     /**
      * The lane the inserter drops on, by its place in the belt's `lanes`, 1 or 2 (the left lane in the direction of
-     * travel first). It is 1 when the belt lists one lane, even when the inserter drops on the right lane of the belt.
+     * travel first). Without it the drop may land on either lane: the drops onto the belt then all leave it out, and the
+     * belt lists their item on lane 1 and leaves lane 2 empty.
      */
-    lane: z.union([z.literal(1), z.literal(2)]).describe("The lane on which the inserter drops items: 1 or 2, by its place in the belt's lanes."),
+    lane: z.union([z.literal(1), z.literal(2)]).optional().describe("The lane on which the inserter drops items: 1 or 2, by its place in the belt's lanes. Without it the drop may land on either lane; then no drop onto the belt names a lane, and the belt lists the item on lane 1 and leaves lane 2 empty."),
     /**
      * Tiles along the belt's path, increasing in the direction the belt runs. The origin is free but the same for
      * every inserter that drops on the belt, and a position may be negative or a fraction: only the distances
@@ -676,10 +678,8 @@ const NormalBeltConfigSchema = z.object({
     type: BeltTypeSchema.describe("The prototype name of the belt."),
     strategy: z.literal(BeltStrategy.NORMAL).optional().describe("normal (default): only the build takes items off the belt."),
     flow_direction: BeltFlowDirectionConfigSchema.optional().describe("The direction in which the belt flows along the row of copies: 0 north, 4 east, 8 south, 12 west. Without it, the check runs the items in the two directions along the copies. A direction across copy_offset, on a lane that the copies share, is refused."),
-    lanes: z.union([
-        z.tuple([BeltLaneConfigSchema]),
-        z.tuple([BeltLaneConfigSchema, BeltLaneConfigSchema])
-    ]).describe("The lanes of the belt, one or two, the left lane in the direction of travel first.")
+    lanes: z.tuple([BeltLaneConfigSchema, BeltLaneConfigSchema])
+        .describe("The two lanes of the belt, the left lane in the direction of travel first. A lane with no item has ingredient \"\".")
 });
 
 const ExportBeltConfigSchema = z.object({
@@ -687,10 +687,8 @@ const ExportBeltConfigSchema = z.object({
     type: BeltTypeSchema.describe("The prototype name of the belt."),
     strategy: z.literal(BeltStrategy.EXPORT).describe("export: entities outside the configuration also take items off the belt."),
     flow_direction: BeltFlowDirectionConfigSchema.optional().describe("The direction in which the belt flows along the row of copies: 0 north, 4 east, 8 south, 12 west. Without it, the check runs the items in the two directions along the copies. A direction across copy_offset, on a lane that the copies share, is refused."),
-    lanes: z.union([
-        z.tuple([ExportBeltLaneConfigSchema]),
-        z.tuple([ExportBeltLaneConfigSchema, ExportBeltLaneConfigSchema])
-    ]).describe("The lanes of the belt, one or two, the left lane in the direction of travel first.")
+    lanes: z.tuple([ExportBeltLaneConfigSchema, ExportBeltLaneConfigSchema])
+        .describe("The two lanes of the belt, the left lane in the direction of travel first. A lane with no item has ingredient \"\".")
 });
 
 export const BeltConfigSchema = z.union([NormalBeltConfigSchema, ExportBeltConfigSchema]);
@@ -1192,23 +1190,36 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
                 });
                 continue;
             }
-            const previous = front_ends.get(drop.lane);
+            const lane = dropSpotLaneOf(drop);
+            const previous = front_ends.get(lane);
             if (previous !== undefined && previous !== end) {
-                context.addIssue({ code: "custom", path, message: `Lane ${drop.lane} of belt ${belt_id} has conflicting front end positions.` });
+                context.addIssue({ code: "custom", path, message: `Lane ${lane} of belt ${belt_id} has conflicting front end positions.` });
             } else {
-                front_ends.set(drop.lane, end);
+                front_ends.set(lane, end);
             }
         }
         for (const { sink, index } of on_belt) {
             const drop = sink.drop;
             if (drop === undefined) continue;
-            const end = front_ends.get(drop.lane);
+            const lane = dropSpotLaneOf(drop);
+            const end = front_ends.get(lane);
             if (end !== undefined && drop.position > end) {
                 context.addIssue({
                     code: "custom", path: ["inserters", index, "sink", "drop", "position"],
-                    message: `The drop is beyond the end of lane ${drop.lane} of belt ${belt_id}.`
+                    message: `The drop is beyond the end of lane ${lane} of belt ${belt_id}.`
                 });
             }
+        }
+        // an either-lane belt: the drops onto it all name a lane or none does, and it lists their item on lane 1 only
+        const spots = on_belt.flatMap(it => it.sink.drop !== undefined ? [{ ...it, drop: it.sink.drop }] : []);
+        const unnamed = spots.filter(it => it.drop.lane === undefined);
+        if (unnamed.length > 0 && unnamed.length < spots.length) {
+            context.addIssue({ code: "custom", path: ["inserters", unnamed[0].index, "sink", "drop", "lane"],
+                message: `Give every drop onto belt ${belt_id} a lane, or none.` });
+        }
+        if (unnamed.length > 0 && belt !== undefined && (belt.lanes[0].ingredient === "" || belt.lanes[1].ingredient !== "")) {
+            context.addIssue({ code: "custom", path: ["belts", config.belts.indexOf(belt), "lanes"],
+                message: "A belt whose drops name no lane lists its item on lane 1 and leaves lane 2 empty." });
         }
         const without = on_belt.filter(it => it.sink.drop === undefined);
         if (without.length === on_belt.length || without.length === 0) {
@@ -1219,7 +1230,7 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
             code: "custom",
             path: ["inserters", without[0].index, "sink", "drop"],
             message: `Belt ${belt_id}: inserter ${names.join(", ")} drop(s) on it without \`drop\`, while others have it; ` +
-                "give every inserter that drops on a belt a `drop` (lane and position), or none"
+                "give every inserter that drops on a belt a `drop` (position, and lane where known), or none"
         });
     }
 })));

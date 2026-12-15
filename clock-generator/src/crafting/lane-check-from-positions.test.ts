@@ -19,7 +19,7 @@ describe("the input-lane check from the positions of the takers", () => {
     it("runs on a lane that two inserters of one copy take from", () => {
         expect(takenTogether(two, 1, 1)).toBe(true);
         expect(modelLanesOf(two).map(lane => `${lane.belt_id}/${lane.lane} ${lane.shared}`)).toEqual(["1/1 true", "1/2 true"]);
-        expect(sharedLanesOf(two).map(lane => `${lane.belt_id}/${lane.lane} ${lane.role}`)).toEqual(["1/1 input", "1/2 input", "2/1 output"]);
+        expect(sharedLanesOf(two).map(lane => `${lane.belt_id}/${lane.lane} ${lane.role}`)).toEqual(["1/1 input", "1/2 input", "2/1 output", "2/2 output"]);
     });
 
     it("lays the takers out where their positions put them, 9 tiles apart", () => {
@@ -123,8 +123,8 @@ describe("the input-lane check of a build of one copy whose takers have no posit
         const none = withoutPositions(two, input);
         expect(takerSpacingUnknown(none, 1, 1)).toBe(true);
         expect(modelLanesOf(none)).toEqual([]);
-        expect(sharedLanesOf(none).map(lane => `${lane.belt_id}/${lane.lane}`)).toEqual(["1/1", "1/2", "2/1"]);
-        expect(rowsOf(none)).toEqual(["1/1 not_checked taker_spacing_unknown", "1/2 not_checked taker_spacing_unknown", "2/1 rate_fits"]);
+        expect(sharedLanesOf(none).map(lane => `${lane.belt_id}/${lane.lane}`)).toEqual(["1/1", "1/2", "2/1", "2/2"]);
+        expect(rowsOf(none)).toEqual(["1/1 not_checked taker_spacing_unknown", "1/2 not_checked taker_spacing_unknown", "2/1 rate_fits", "2/2 rate_fits"]);
         const checked = checkedLanesOf({ config: none, holds: true, judged: judgeSharedLanes(none, {}, 72, quiet), window_cycle_ticks: 72, copies_trial: null })!;
         expect(checked.rows[0]).toMatchObject({ label: "Not checked", sentence: "Not every inserter on this lane has a position, so the distance between them is not known." });
         expect(checked.line.run_with_copies).toBe(false);
@@ -134,7 +134,7 @@ describe("the input-lane check of a build of one copy whose takers have no posit
         const mix = withoutPositions(two, index => index === 2);
         expect(takerSpacingUnknown(mix, 1, 2)).toBe(true);
         expect(modelLanesOf(mix)).toEqual([]);
-        expect(rowsOf(mix)).toEqual(["1/1 not_checked taker_spacing_unknown", "1/2 not_checked taker_spacing_unknown", "2/1 rate_fits"]);
+        expect(rowsOf(mix)).toEqual(["1/1 not_checked taker_spacing_unknown", "1/2 not_checked taker_spacing_unknown", "2/1 rate_fits", "2/2 rate_fits"]);
     });
 
     it("lays several copies out as before where their takers have no positions: a tile apart in the order of the config, the copies a copy's width apart", () => {

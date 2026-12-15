@@ -351,10 +351,10 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             let ticks_per_tile = 480.0 / b.speed;
             match a.drop_spot {
                 Some(spot) => {
-                    let lane = &mut parts[bi][spot.lane as usize - 1];
+                    let lane = &mut parts[bi][spot.lane.map_or(0, |l| l as usize - 1)];
                     if let Some(end) = spot.front_end_position {
                         if lane.front_end_position.is_some_and(|previous| previous != end) {
-                            return Err(format!("Lane {} of belt {} has conflicting front end positions", spot.lane, a.sink.1));
+                            return Err(format!("Lane {} of belt {} has conflicting front end positions", spot.lane.unwrap_or(1), a.sink.1));
                         }
                         lane.front_end_position = Some(end);
                     }
@@ -826,7 +826,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 let ticks_per_tile = 480.0 / belts[bi].1.speed;
                 match a.drop_spot {
                     Some(spot) => {
-                        let lane = belt_states[bi].lanes[spot.lane as usize - 1];
+                        let lane = belt_states[bi].lanes[spot.lane.map_or(0, |l| l as usize - 1)];
                         Drop::Belt { belt: bi, lanes: vec![lane], traffics: vec![shared_of[lane]], spot_ticks: ticks_per_tile * spot.position, at_spot: true, max_stack: a.max_belt_stack }
                     }
                     None => Drop::Belt {
@@ -1031,5 +1031,46 @@ mod tests {
     fn a_cargo_wagon_beside_an_empty_lane_builds_its_world() {
         let wagon = json!({"id": 3, "type": "cargo-wagon", "quality": "normal"});
         assert_eq!(world_error(empty_lane_build(wagon, &["copper-plate"])), None);
+    }
+
+    /// Four inserters drop at spots onto a turbo belt of iron plates: `lanes` its lanes, `lane` the lane each drop names
+    fn four_spot_drops(lanes: Value, lane: Option<u8>) -> Value {
+        json!({
+            "setpoint": {"item": "iron-plate", "items_per_second": 1, "copies": 1},
+            "machines": [],
+            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": lanes}],
+            "chests": [{"id": 1, "type": "infinity-chest", "item_filter": [{"item_name": "iron-plate", "request_count": 100}]}],
+            "inserters": (0..4).map(|k| {
+                let mut drop = json!({"position": -94.0 + 6.0 * k as f64});
+                if let Some(lane) = lane {
+                    drop["lane"] = json!(lane);
+                }
+                json!({"id": k + 1, "source": {"type": "chest", "id": 1}, "sink": {"type": "belt", "id": 1, "drop": drop},
+                    "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16})
+            }).collect::<Vec<_>>(),
+        })
+    }
+
+    /// The lanes and traffics each inserter's drop lands on
+    fn drop_lanes(value: Value) -> Vec<(Vec<usize>, Vec<usize>)> {
+        let data = game_data();
+        let config = config_of_value(value).expect("the build parses");
+        let build = build_of(&config, &data).expect("the build prepares");
+        let (world, _) = world_of(&build, &data, &RadiusTable::builtin(), false).expect("the world builds");
+        world.inserters.iter().map(|inserter| match &inserter.drop {
+            crate::world::inserter::Drop::Belt { lanes, traffics, at_spot: true, .. } => (lanes.clone(), traffics.clone()),
+            _ => panic!("a drop at a spot on the belt"),
+        }).collect()
+    }
+
+    /// An either-lane drop (a spot with no lane) on a belt that lists its item on lane 1 and leaves lane 2 empty lands on
+    /// lane 1's shared traffic, as the same four drops on lane 1 do, and as they did on a belt that listed one lane
+    #[test]
+    fn drops_that_name_no_lane_share_lane_ones_traffic() {
+        let lanes = json!([{"ingredient": "iron-plate", "stack_size": 4}, {"ingredient": "", "stack_size": 4}]);
+        let either = drop_lanes(four_spot_drops(lanes.clone(), None));
+        assert_eq!(either.len(), 4);
+        assert!(either.iter().all(|drop| *drop == either[0] && drop.0.len() == 1 && drop.1.len() == 1));
+        assert_eq!(either, drop_lanes(four_spot_drops(lanes, Some(1))));
     }
 }

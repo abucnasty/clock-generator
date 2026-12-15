@@ -434,7 +434,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
             const made = ConfigSchema.parse({
                 setpoint: { item: "jelly", items_per_second: 1, copies: 1 },
                 machines: [{ id: 1, recipe: "jellynut-processing", prototype: "biochamber", crafting_speed: 2, productivity: 0 }],
-                belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "nutrients", stack_size: 4, lane_end: { kind: "infinite" } }] }],
+                belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "nutrients", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 4 }] }],
                 chests: [
                     { id: 2, type: "infinity-chest", item_filter: [{ item_name: "jellynut", request_count: 100 }] },
                     { id: 9, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },

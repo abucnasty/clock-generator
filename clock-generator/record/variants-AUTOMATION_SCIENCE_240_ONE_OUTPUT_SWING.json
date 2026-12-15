@@ -3,7 +3,7 @@
   "job": "variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING",
   "group": "variants",
   "name": "AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING",
-  "config_sha256": "5c71e3f2dcc0788170721c05c41fe4c247d8c463b9dd98f18d64f13ca1730659",
+  "config_sha256": "5d16c68376ce956aaaef48c75eb9262d0c1f917c41bd1fe9b5c720a4d2d7224b",
   "job_results_sha256": "e32c4aebd71ef85ccc3e4f260c1bbe67169b5c7e4c55cee448ae281a110cf82d",
   "selected": "coordinated_sources",
   "selected_windows": {

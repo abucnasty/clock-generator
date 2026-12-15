@@ -92,7 +92,6 @@
         "type": "belt",
         "id": 5,
         "drop": {
-          "lane": 1,
           "position": 0
         }
       },
@@ -112,7 +111,6 @@
         "type": "belt",
         "id": 5,
         "drop": {
-          "lane": 1,
           "position": 10
         }
       },
@@ -132,7 +130,6 @@
         "type": "belt",
         "id": 6,
         "drop": {
-          "lane": 1,
           "position": 0
         }
       },
@@ -152,7 +149,6 @@
         "type": "belt",
         "id": 6,
         "drop": {
-          "lane": 1,
           "position": 10
         }
       },
@@ -472,6 +468,10 @@
         {
           "ingredient": "chemical-science-pack",
           "stack_size": 4
+        },
+        {
+          "ingredient": "",
+          "stack_size": 4
         }
       ]
     },
@@ -481,6 +481,10 @@
       "lanes": [
         {
           "ingredient": "chemical-science-pack",
+          "stack_size": 4
+        },
+        {
+          "ingredient": "",
           "stack_size": 4
         }
       ]

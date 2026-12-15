@@ -18,7 +18,7 @@ function gearCopies(plates_per_second: number, copies = 2): Config {
             { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 5, position: { x: 1.5, y: -4 } },
         ],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 2, lane_end: { kind: "dead_end" },
-            supply_rate: plates_per_second * copies }] }],
+            supply_rate: plates_per_second * copies }, { ingredient: "", stack_size: 2 }] }],
         chests: [{ type: "infinity-chest", id: 1, item_filter: [], remove_unfiltered_items: true }],
     }) as Config;
 }

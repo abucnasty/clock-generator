@@ -648,7 +648,9 @@ async function checkFurnace(browser, url) {
         ],
         belts: ['iron-ore', 'iron-plate', 'coal'].map((ingredient, i) => ({
             id: i + 1, type: 'transport-belt',
-            lanes: [{ingredient, stack_size: 1, ...(i !== 1 && {lane_end: {kind: 'infinite'}})}],
+            // the plate belt is dropped onto, on both lanes; ore and coal are taken from lane 1, beside an empty lane 2
+            lanes: i === 1 ? [{ingredient, stack_size: 1}, {ingredient, stack_size: 1}]
+                : [{ingredient, stack_size: 1, lane_end: {kind: 'infinite'}}, {ingredient: '', stack_size: 1}],
         })), chests: [],
     };
     const open = build => importBuildFile(page, 'furnace.json', build, /^Iron plate$/);

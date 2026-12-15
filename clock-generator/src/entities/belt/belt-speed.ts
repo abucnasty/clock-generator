@@ -60,10 +60,7 @@ export function laneItemsPerSecond(belt_speed: number, stack_size: number): Frac
     return fraction(belt_speed).divide(2).multiply(stack_size);
 }
 
-/**
- * The stack size of a lane of a belt of the config, 1 or 2: a belt that lists one lane has the second at the same stack
- * size, for the drops that land on it
- */
+/** The stack size of a lane of a belt of the config, 1 or 2 */
 export function laneStackFor(config: BeltConfig, lane: number): number {
-    return config.lanes[Math.min(lane, config.lanes.length) - 1].stack_size;
+    return config.lanes[lane - 1].stack_size;
 }

@@ -74,7 +74,7 @@ const chain = () => ConfigSchema.parse({
         // machine to chest
         { id: 4, source: { type: "machine", id: 2 }, sink: { type: "chest", id: 1 }, stack_size: 4 },
     ],
-    belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }] }],
+    belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 4 }] }],
     chests: [{ type: "buffer-chest", id: 1, storage_size: 100, item_filter: "transport-belt" }],
 });
 
@@ -144,7 +144,7 @@ describe("the items an inserter carries when its config names no filters", () =>
                 { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 4 },
                 { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, stack_size: 4 },
             ],
-            belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 4 }] }],
+            belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 4 }, { ingredient: "iron-gear-wheel", stack_size: 4 }] }],
             chests: [{ type: "infinity-chest", id: 1, item_filter: [{ item_name: "iron-plate", request_count: 100 }] }],
         });
         // a chest gives the items of its filter
@@ -191,7 +191,7 @@ it.each([
     const config = ConfigSchema.parse({
         setpoint: { item: recipe, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe, productivity: 0, crafting_speed: 1 }],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient, stack_size: 4 }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient, stack_size: 4 }, { ingredient: "", stack_size: 4 }] }],
         inserters: [{ id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 4, filters }],
     });
     expect(carriedBy(config, 1)).toEqual(carried);

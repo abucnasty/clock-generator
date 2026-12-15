@@ -19,7 +19,7 @@ const exporting = (consumed: number): Config => ({
         { id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1000 },
         { id: 2, recipe: "iron-stick", productivity: 0, crafting_speed: 1000 },
     ],
-    belts: [belt(3, [lane("iron-stick", { consumption_per_second: consumed })], { strategy: "export" })],
+    belts: [belt(3, [lane("iron-stick", { consumption_per_second: consumed }), lane("iron-stick")], { strategy: "export" })],
     chests: [infinityChest(1, ["iron-plate"]), infinityChest(2, ["iron-gear-wheel"]), infinityChest(4, ["iron-stick"])],
     inserters: [
         inserter(1, { type: "chest", id: 1 }, { type: "machine", id: 1 }),
@@ -66,7 +66,7 @@ describe("C6: an export an output inserter fills is not judged", () => {
         setpoint: { item: "jelly", items_per_second: 16, copies: 1 },
         machines: [{ id: 1, recipe: "jellynut-processing", productivity: 0, crafting_speed: 5 }],
         belts: [
-            belt(1, [lane("jellynut", { lane_end: { kind: "infinite" } })]),
+            belt(1, [lane("jellynut", { lane_end: { kind: "infinite" } }), lane("")]),
             belt(2, [lane("jelly"), lane("jellynut-seed", { consumption_per_second: 10 })], { strategy: "export" }),
         ],
         inserters: [

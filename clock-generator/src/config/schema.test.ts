@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { ConfigSchema } from './schema';
+
+/**
+ * Two gear assemblers take plates from belt 1 and drop gears onto belt 2: `output` the lanes of belt 2, `drops` the
+ * `drop` of each output inserter (none where it is undefined)
+ */
+const gears = (output: unknown[], drops: (Record<string, number> | undefined)[] = [undefined, undefined]) => ({
+    setpoint: { item: 'iron-gear-wheel', items_per_second: 10, copies: 1 },
+    machines: [1, 2].map(id => ({ id, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed: 1000 })),
+    belts: [
+        { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4, lane_end: { kind: 'infinite' } }, { ingredient: '', stack_size: 4 }] },
+        { id: 2, type: 'turbo-transport-belt', lanes: output },
+    ],
+    inserters: [1, 2].flatMap(id => [
+        { id: 2 * id - 1, source: { type: 'belt', id: 1 }, sink: { type: 'machine', id } },
+        { id: 2 * id, source: { type: 'machine', id }, sink: { type: 'belt', id: 2, ...(drops[id - 1] === undefined ? {} : { drop: drops[id - 1] }) } },
+    ]),
+});
+
+const lane = (ingredient: string) => ({ ingredient, stack_size: 4 });
+const messagesOf = (input: unknown): string[] => {
+    const parsed = ConfigSchema.safeParse(input);
+    return parsed.success ? [] : parsed.error.issues.map(issue => issue.message);
+};
+
+describe('every belt has two lanes', () => {
+    it('refuses a belt that lists one lane', () => {
+        expect(ConfigSchema.safeParse(gears([lane('iron-gear-wheel')])).success).toBe(false);
+        expect(ConfigSchema.safeParse(gears([lane('iron-gear-wheel'), lane('')])).success).toBe(true);
+    });
+});
+
+describe('a drop that names no lane (an either-lane drop)', () => {
+    it('parses on a belt that lists its item on lane 1 and leaves lane 2 empty', () => {
+        const parsed = ConfigSchema.parse(gears([lane('iron-gear-wheel'), lane('')], [{ position: 3 }, { position: 6 }]));
+        const sink = parsed.inserters[1].sink;
+        expect(sink.type === 'belt' && sink.drop).toEqual({ position: 3 });
+    });
+
+    it('refuses a belt where one drop names a lane and another does not', () => {
+        expect(messagesOf(gears([lane('iron-gear-wheel'), lane('')], [{ lane: 1, position: 3 }, { position: 6 }])))
+            .toEqual(['Give every drop onto belt 2 a lane, or none.']);
+    });
+
+    it('refuses an either-lane belt that lists an item on lane 2', () => {
+        const message = 'A belt whose drops name no lane lists its item on lane 1 and leaves lane 2 empty.';
+        expect(messagesOf(gears([lane(''), lane('iron-gear-wheel')], [{ position: 3 }, { position: 6 }]))).toEqual([message]);
+        expect(messagesOf(gears([lane('iron-gear-wheel'), lane('iron-gear-wheel')], [{ position: 3 }, { position: 6 }]))).toEqual([message]);
+    });
+
+    it('reads the front ends and the drops beyond them on lane 1', () => {
+        const end = (position: number) => position + 179 / 256;
+        const messages = messagesOf(gears([lane('iron-gear-wheel'), lane('')],
+            [{ position: 3, front_end_position: end(3) }, { position: 4, front_end_position: end(4) }]));
+        expect(messages).toEqual(['Lane 1 of belt 2 has conflicting front end positions.', 'The drop is beyond the end of lane 1 of belt 2.']);
+    });
+
+    it('keeps reading a drop that names its lane on a belt of two items as before', () => {
+        expect(messagesOf(gears([lane('iron-gear-wheel'), lane('iron-gear-wheel')], [{ lane: 2, position: 3 }, { lane: 1, position: 6 }]))).toEqual([]);
+    });
+});

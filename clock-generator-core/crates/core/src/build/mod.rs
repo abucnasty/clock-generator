@@ -456,7 +456,7 @@ fn belt_of(b: &BeltConfig, switch_stated: bool) -> Res<Belt> {
     if b.strategy.as_ref().is_some_and(|s| s != "normal" && s != "export") {
         return Err(format!("{id}: a belt strategy"));
     }
-    if b.lanes.is_empty() || b.lanes.len() > 2 {
+    if b.lanes.len() != 2 {
         return Err(format!("{id}: {} lanes", b.lanes.len()));
     }
     for l in &b.lanes {
@@ -783,8 +783,10 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
     let sink_belt = if c.sink.kind == "belt" { Some(belt(c.sink.id)?) } else { None };
     if let (Some(belt), Some(spot)) = (sink_belt, c.sink.drop) {
         let lanes = &belt.lanes;
-        if spot.lane as usize > lanes.len() || spot.lane == 0 {
-            return Err(format!("{id}: drops on lane {} of belt {}, which has {}", spot.lane, c.sink.id, lanes.len()));
+        if let Some(lane) = spot.lane {
+            if lane as usize > lanes.len() || lane == 0 {
+                return Err(format!("{id}: drops on lane {lane} of belt {}, which has {}", c.sink.id, lanes.len()));
+            }
         }
         if let Some(end) = spot.front_end_position {
             if !(end - 1.0 <= spot.position && spot.position < end) {
@@ -1246,6 +1248,26 @@ fn assert_front_end_pickups(config: &Config) -> Res<()> {
     Ok(())
 }
 
+/// The either-lane belt (schema.ts, as `ConfigSchema` refuses it): the drops onto one belt all name a lane or none does,
+/// and a belt whose drops name no lane lists their item on lane 1 and leaves lane 2 empty. Held here too, for a config
+/// that reaches the core without the TS schema.
+fn either_lane_rules(config: &Config) -> Res<()> {
+    for belt in &config.belts {
+        let spots: Vec<_> = config.inserters.iter().filter(|c| c.sink.kind == "belt" && c.sink.id == belt.id).filter_map(|c| c.sink.drop).collect();
+        let unnamed = spots.iter().filter(|spot| spot.lane.is_none()).count();
+        if unnamed == 0 {
+            continue;
+        }
+        if unnamed < spots.len() {
+            return Err(format!("Give every drop onto belt {} a lane, or none.", belt.id));
+        }
+        if belt.lanes.len() != 2 || belt.lanes[0].ingredient.is_empty() || !belt.lanes[1].ingredient.is_empty() {
+            return Err("A belt whose drops name no lane lists its item on lane 1 and leaves lane 2 empty.".into());
+        }
+    }
+    Ok(())
+}
+
 fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end: bool, original: Option<&Config>, admit_belt_pickups: bool) -> Res<Build> {
     crate::contracts::drill_belt::check(config)?;
     assert_front_end_pickups(config)?;
@@ -1257,6 +1279,7 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
     let drills = config.drills.iter().flat_map(|d| &d.configs).map(|d| drill_of(&data, d)).collect::<Res<Vec<_>>>()?;
     let switch_stated = config.overrides.as_ref().is_some_and(|o| o.get("backed_up_belts").is_some());
     let mut belts = config.belts.iter().map(|b| Ok((b.id, belt_of(b, switch_stated)?))).collect::<Res<Vec<_>>>()?;
+    either_lane_rules(config)?;
     if every_dead_end {
         // a belt with an export lane that an inserter other than the legendary stack inserter takes from stays as it is:
         // its export lane keeps its infinite end, and one lane backed up beside one that moves was not recorded
@@ -1546,7 +1569,8 @@ mod tests {
             "setpoint": {"item": "iron-gear-wheel", "items_per_second": 1, "copies": 1},
             "machines": [],
             "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": items.iter().map(|item|
-                json!({"ingredient": item, "stack_size": 4, "lane_end": {"kind": end}})).collect::<Vec<_>>()}],
+                json!({"ingredient": item, "stack_size": 4, "lane_end": {"kind": end}}))
+                .chain((items.len() < 2).then(|| json!({"ingredient": "", "stack_size": 4}))).collect::<Vec<_>>()}],
             "chests": [sink],
             "inserters": [{"id": 7, "source": {"type": "belt", "id": 1, "near_lane": 1, "pickup_length": 1, "pickup_layout": layout},
                 "sink": {"type": "chest", "id": 3}, "prototype": arm.0, "quality": arm.1, "stack_size": arm.2, "filters": filters}],
@@ -2219,7 +2243,8 @@ mod tests {
             "setpoint": {"item": "jelly", "items_per_second": 1, "copies": 1},
             "machines": [{"id": 1, "recipe": "jellynut-processing", "prototype": "biochamber", "crafting_speed": 2, "productivity": 0}],
             "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [
-                {"ingredient": "nutrients", "stack_size": 4, "lane_end": {"kind": "infinite"}}
+                {"ingredient": "nutrients", "stack_size": 4, "lane_end": {"kind": "infinite"}},
+                {"ingredient": "", "stack_size": 4}
             ]}],
             "chests": [{"id": 3, "type": "buffer-chest", "prototype": "steel-chest", "item_filter": "nutrients", "storage_size": 48}],
             "inserters": [
@@ -2299,5 +2324,58 @@ mod tests {
     fn a_burner_that_names_its_fuel_burns_it() {
         assert_eq!(furnace_fuel(Some("wood"), &["iron-ore", "coal"], None), Err(REFUSED.to_string()));
         assert_eq!(furnace_fuel(Some("coal"), &["iron-ore", "coal", "wood"], None), Ok("coal".to_string()));
+    }
+
+    /// Four inserters from chest 1 onto belt 1 at spots, each naming `lane` or not; belt 1 lists `lanes`
+    fn spot_drops(lanes: Value, spot_lanes: [Option<u8>; 4]) -> Value {
+        json!({
+            "setpoint": {"item": "iron-plate", "items_per_second": 1, "copies": 1},
+            "machines": [],
+            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": lanes}],
+            "chests": [{"id": 1, "type": "infinity-chest", "item_filter": [{"item_name": "iron-plate", "request_count": 100}]}],
+            "inserters": spot_lanes.iter().enumerate().map(|(k, lane)| {
+                let mut drop = json!({"position": -94.0 + 6.0 * k as f64});
+                if let Some(lane) = lane {
+                    drop["lane"] = json!(lane);
+                }
+                json!({"id": k + 1, "source": {"type": "chest", "id": 1}, "sink": {"type": "belt", "id": 1, "drop": drop},
+                    "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16})
+            }).collect::<Vec<_>>(),
+        })
+    }
+
+    fn build_error(value: Value) -> Option<String> {
+        let config = config_of_value(value).map_err(|e| e.to_string());
+        match config {
+            Err(e) => Some(e),
+            Ok(config) => build_of(&config, &game_data()).err(),
+        }
+    }
+
+    /// Every belt has two lanes: a belt that lists one is refused
+    #[test]
+    fn a_belt_with_one_lane_is_refused() {
+        let error = build_error(spot_drops(json!([{"ingredient": "iron-plate", "stack_size": 4}]), [Some(1); 4]));
+        assert_eq!(error.as_deref(), Some("belt:1: 1 lanes"));
+    }
+
+    /// The drops onto one belt all name a lane or none does
+    #[test]
+    fn drops_onto_one_belt_name_a_lane_all_or_none() {
+        let lanes = json!([{"ingredient": "iron-plate", "stack_size": 4}, {"ingredient": "", "stack_size": 4}]);
+        assert_eq!(build_error(spot_drops(lanes.clone(), [None; 4])), None);
+        assert_eq!(build_error(spot_drops(lanes, [Some(1), None, None, None])).as_deref(), Some("Give every drop onto belt 1 a lane, or none."));
+    }
+
+    /// A belt whose drops name no lane lists their item on lane 1 and leaves lane 2 empty
+    #[test]
+    fn an_either_lane_belt_lists_its_item_on_lane_one_only() {
+        let message = Some("A belt whose drops name no lane lists its item on lane 1 and leaves lane 2 empty.");
+        for lanes in [
+            json!([{"ingredient": "", "stack_size": 4}, {"ingredient": "iron-plate", "stack_size": 4}]),
+            json!([{"ingredient": "iron-plate", "stack_size": 4}, {"ingredient": "iron-plate", "stack_size": 4}]),
+        ] {
+            assert_eq!(build_error(spot_drops(lanes, [None; 4])).as_deref(), message);
+        }
     }
 }

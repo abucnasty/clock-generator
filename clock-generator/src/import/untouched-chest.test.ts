@@ -82,7 +82,7 @@ describe("a chest that no inserter touches", () => {
             "chest 4: buffer-chest at 2.5,2.5",
             "inserter 1: chest 3 to belt 1",
             "inserter 2: belt 1 to chest 4",
-            "belt 1: iron-plate infinite",
+            "belt 1:  infinite, iron-plate infinite",
             "rows 1=b1 2=b1 3=b1 4=b1 21=c3 22=i1 23=i2 24=c4",
         ]);
     });
@@ -95,7 +95,7 @@ describe("a chest that no inserter touches", () => {
             { type: "buffer-chest", id: 4, storage_size: 48, item_filter: "iron-plate", prototype: "steel-chest", position: { x: 2.5, y: 2.5 } },
         ]);
         expect(build.inserters.map((i) => `${i.id}: ${i.source.type} ${i.source.id} to ${i.sink.type} ${i.sink.id}`)).toEqual(["1: chest 3 to belt 1", "2: belt 1 to chest 4"]);
-        expect(build.belts.map((b) => b.lanes.map((l) => `${l.ingredient} ${l.lane_end?.kind ?? "none"}`))).toEqual([["iron-plate infinite"]]);
+        expect(build.belts.map((b) => b.lanes.map((l) => `${l.ingredient} ${l.lane_end?.kind ?? "none"}`))).toEqual([[" infinite", "iron-plate infinite"]]);
         expect(build.questions).toEqual([]);
         for (const [n, id] of [[21, 3], [24, 4]]) expect(build.entities.find((e) => e.entity_number === n)!.row).toEqual({ list: "chests", id });
     });

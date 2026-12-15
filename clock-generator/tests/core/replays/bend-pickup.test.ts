@@ -31,7 +31,8 @@ const pickupOf = (build: PartBuild) => build.inserters.find(i => i.id === INSERT
 
 function rawLeftOpen(pickup_lane_lines: number[]) {
     const raw = config("holmium-plate");
-    raw.belts[0].lanes.shift();
+    // lane 1 is empty: the holmium plate is on the outer line only
+    raw.belts[0].lanes[0] = { ingredient: "", stack_size: 4, lane_end: { kind: "infinite" } };
     const source = {
         type: "belt", id: 1, pickup_layout: "bend-left-open-side", pickup_length: 1, near_lane: 1, pickup_lane_lines,
         pickup_capture: { status: "supported", model: "belt", model_version: 4, entity_type: "transport-belt" },
@@ -41,16 +42,16 @@ function rawLeftOpen(pickup_lane_lines: number[]) {
     })));
 }
 
-test("the raw native config builds the outer line of a left bend in its sole config lane", () => {
-    const reply = rawLeftOpen([2]);
+test("the raw native config builds the outer line of a left bend in its second config lane", () => {
+    const reply = rawLeftOpen([1, 2]);
     expect(reply, reply.refused ?? "native part reply").toMatchObject({ ok: true, kind: "part" });
     const { lengths, radius } = pickupOf(reply.build as PartBuild);
-    expect(lengths).toEqual([295]);
-    expect(radius[0]).toHaveLength(295);
-    expect(radius[0][0]).toBeCloseTo(Math.hypot(196, 128));
+    expect(lengths).toEqual([106, 295]);
+    expect(radius[1]).toHaveLength(295);
+    expect(radius[1][0]).toBeCloseTo(Math.hypot(196, 128));
 });
 
-test.each([[2, 2], [1, 2], [3]])("the raw native config names malformed physical lines %j", (...lines) => {
+test.each([[2, 2], [2], [3]])("the raw native config names malformed physical lines %j", (...lines) => {
     expect(rawLeftOpen(lines)).toMatchObject({ ok: false, refused: expect.stringMatching(/physical.*line/i) });
 });
 
@@ -64,14 +65,15 @@ const row69 = readCommittedJson(path.join(BEND, "row69-first-grabs.json.zst")) a
 
 test.each(row69.trials)("replays the first grab in $case", clip => {
     const positioned = clip.case.includes("positioned");
-    const physical = clip.stock.flatMap((stacks, index) => stacks.length ? [index + 1] : []);
+    // both lines are configured lanes; a line the trial leaves without stock is an empty lane
+    const physical = [1, 2];
     const lengths = physical.map(line => clip.lengths[line - 1]);
     const layout = clip.case.startsWith("left-") ? "bend-left-open-side" : "bend-right-open-side";
     const config = {
         setpoint: { item: "iron-plate", items_per_second: 4, copies: 1 },
         machines: [],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: physical.map(() => ({
-            ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" },
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: physical.map(line => ({
+            ingredient: clip.stock[line - 1].length ? "iron-plate" : "", stack_size: 4, lane_end: { kind: "infinite" },
         })) }],
         inserters: [{ id: 1, prototype: "stack-inserter", quality: "legendary", stack_size: 16,
             source: { type: "belt", id: 1, pickup_layout: layout, pickup_lane_lines: physical, near_lane: 1 },
@@ -127,14 +129,15 @@ const full = readCommittedJson(path.join(BEND, "row69-grabs.json.zst")) as { ver
 test.each(full.trials)("replays all grabs in $case", clip => {
     const positioned = clip.case.includes("positioned");
     const dead_end = clip.case.includes("backed") || clip.case.includes("-south-");
-    const physical = clip.stock.flatMap((stacks, index) => stacks.length ? [index + 1] : []);
+    // both lines are configured lanes; a line the trial leaves without stock is an empty lane
+    const physical = [1, 2];
     const turn = clip.case.startsWith("left-") ? "left" : "right";
     const approach = clip.case.includes("-north-") ? "upstream" : clip.case.includes("-south-") ? "terminal" : "open-side";
     const config = {
         setpoint: { item: "iron-plate", items_per_second: 4, copies: 1 },
         machines: [],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: physical.map(() => ({
-            ingredient: "iron-plate", stack_size: 4, lane_end: { kind: dead_end ? "dead_end" : "infinite" },
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: physical.map(line => ({
+            ingredient: clip.stock[line - 1].length ? "iron-plate" : "", stack_size: 4, lane_end: { kind: dead_end ? "dead_end" : "infinite" },
         })) }],
         inserters: [{ id: 1, prototype: "stack-inserter", quality: "legendary", stack_size: 16,
             source: { type: "belt", id: 1, pickup_layout: `bend-${turn}-${approach}`, pickup_lane_lines: physical, near_lane: 1 },

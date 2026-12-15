@@ -4,7 +4,7 @@ import { ChestType, Option } from 'clock-generator/light';
 import { build, inserter } from '../../test/fixtures';
 import { parseFormConfig } from '../../worker/formConfig';
 import { configToFormData, formDataToConfig } from './configMapping';
-import { createDefaultConfig, laneFieldUpdate, machineIconName, type ConfigFormData, type BeltLaneFormData } from './formData';
+import { createDefaultConfig, laneFieldUpdate, machineIconName, type ConfigFormData } from './formData';
 import { applyRepeatedUnitConversion } from './repeatedUnitConversion';
 import { readSavedConfig, readConfigFile, serializeConfig } from '../../hooks/usePersistedConfigForm';
 import { decodeShareLink, encodeShareLink, readShareHash } from '../shareLink';
@@ -13,7 +13,7 @@ import type { PastedEntities } from '../../worker/types';
 import { applyPaste } from '../pastePreview';
 import { checkKeyOf } from '../checkThenGenerate';
 import { configKeyOf, generatedForOf, isStale } from '../resultsStaleness';
-import { updateBelt, updateSetpoint, removeChest, removeMachine, reorderChests, reorderMachines, updateMachine, patchMachine } from './edits';
+import { updateSetpoint, removeChest, removeMachine, reorderChests, reorderMachines, updateMachine, patchMachine } from './edits';
 import automation from '../../../../clock-generator/resources/config-samples/science/automation/automation-240.json?raw';
 import data from '../../../../clock-generator/resources/data-filtered.json?raw';
 import exact from '../../../../clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-exact-speed.json';
@@ -39,8 +39,8 @@ const imported = {
         },
     ],
     belts: [
-        { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }] },
-        { id: 2, type: 'turbo-transport-belt', strategy: 'export', lanes: [{ ingredient: 'electronic-circuit', stack_size: 4, consumption_per_second: 5 }] },
+        { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] },
+        { id: 2, type: 'turbo-transport-belt', strategy: 'export', lanes: [{ ingredient: 'electronic-circuit', stack_size: 4, consumption_per_second: 5 }, { ingredient: 'electronic-circuit', stack_size: 4 }] },
     ],
     chests: [
         { type: ChestType.BUFFER_CHEST, id: 1, storage_size: 2, item_filter: 'copper-plate' },
@@ -121,8 +121,8 @@ describe('canonical repeated-unit form application', () => {
             setpoint: { item: 'iron-gear-wheel', items_per_second: 2, copies: 1 },
             machines: Array.from({ length: 4 }, (_, i) => ({ id: i + 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 })),
             belts: [
-                { id: 1, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1, lane_end: { kind: 'dead_end' } }] },
-                { id: 2, type: 'transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 1 }] },
+                { id: 1, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1, lane_end: { kind: 'dead_end' } }, { ingredient: '', stack_size: 1 }] },
+                { id: 2, type: 'transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 1 }, { ingredient: 'iron-gear-wheel', stack_size: 1 }] },
             ],
             chests: [
                 { type: ChestType.INFINITY_CHEST, id: 1, item_filter: [{ item_name: 'iron-plate', request_count: 100 }] },
@@ -388,6 +388,7 @@ describe('what goes through the form and back as the config gave it', () => {
                     ] },
                     { id: 2, type: 'turbo-transport-belt', strategy: 'export', lanes: [
                         { ingredient: 'electronic-circuit', stack_size: 4, consumption_per_second: 5, sharing: 'shared' },
+                        { ingredient: 'electronic-circuit', stack_size: 4, sharing: 'shared' },
                     ] },
                 ],
             }, c => c.belts.map(belt => [belt.flow_direction, belt.lanes]), true],
@@ -546,19 +547,6 @@ describe('lane facts through edits and persistence', () => {
             expect(formDataToConfig(stale).inserters[index].source).not.toHaveProperty('path_position');
             expect(JSON.parse(serializeConfig(stale)).inserters[index].source).not.toHaveProperty('path_position');
             expect(restored(stale).setpoint.copies).toBe(2);
-        });
-
-        it('prunes removed lanes in the belt edit, mapper and saved build', () => {
-            const { form, index } = formWithPath();
-            const [belt, ...otherBelts] = form.belts;
-            const lanes: [BeltLaneFormData] = [belt.lanes[0]];
-            const stale = { ...form, belts: [{ ...belt, lanes }, ...otherBelts] };
-            expect(pickup(updateBelt(form, 0, { lanes }), index)).toHaveProperty('path_position', { 1: 0 });
-            expect(formDataToConfig(stale).inserters[index].source).toHaveProperty('path_position', { 1: 0 });
-            expect(restored(stale).inserters[index].source).toHaveProperty('path_position', { 1: 0 });
-            const row = form.inserters[index];
-            form.inserters[index] = { ...row, source: { ...row.source, path_position: { 2: 4.5 } } };
-            expect(pickup(updateBelt(form, 0, { lanes }), index)).not.toHaveProperty('path_position');
         });
 
         it('strips positions when only inserters are pasted into a build of several copies', () => {

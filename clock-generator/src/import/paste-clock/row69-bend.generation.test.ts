@@ -49,7 +49,7 @@ it("checks and clocks a pasted bend feeding an iron gear assembler", () => {
     const reopened = ConfigSchema.parse(JSON.parse(configText));
     expect(() => validateConfig(reopened, { logger: quiet })).not.toThrow();
     const arm = reopened.inserters.find(arm => arm.id === id);
-    expect(arm?.source).toMatchObject({ pickup_layout: "bend-left-open-side", pickup_lane_lines: [2] });
+    expect(arm?.source).toMatchObject({ pickup_layout: "bend-left-open-side", pickup_lane_lines: [1, 2] });
     expect(arm?.sink.type).toBe("machine");
 
     const clock = generateClockForConfig(reopened, { logger: quiet, verify_as_built: true });

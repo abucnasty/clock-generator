@@ -140,7 +140,7 @@ export interface SideDropLookup {
  */
 export function sideDropLookup(
     config: {belts?: {id: number; type?: string; lanes: {ingredient: string; stack_size: number}[]}[]},
-    inserter: {prototype?: string; quality?: string; stack_size?: number; sink: {type: string; id: number; drop?: {lane: number}}},
+    inserter: {prototype?: string; quality?: string; stack_size?: number; sink: {type: string; id: number; drop?: {lane?: number}}},
     item: string, item_stack_size: number, research_hand: (prototype: string) => number,
 ): SideDropLookup | null {
     const belt = inserter.sink.type === "belt" ? config.belts?.find(it => it.id === inserter.sink.id) : undefined;

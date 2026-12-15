@@ -31,7 +31,7 @@ describe("the transfers of a cycle", () => {
         ],
         belts: [
             { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "copper-plate", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }] },
-            { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: "electronic-circuit", stack_size: 4 }] },
+            { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: "electronic-circuit", stack_size: 4 }, { ingredient: "electronic-circuit", stack_size: 4 }] },
         ],
         inserters: [
             { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, filters: ["copper-plate"] },
@@ -64,8 +64,8 @@ describe("the transfers of a cycle through belts", () => {
         ],
         belts: [
             { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "copper-plate", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }] },
-            { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: "copper-cable", stack_size: 4, lane_end: { kind: "infinite" } }], ...cable_belt },
-            { id: 3, type: "turbo-transport-belt", lanes: [{ ingredient: "electronic-circuit", stack_size: 4 }] },
+            { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: "copper-cable", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "copper-cable", stack_size: 4, lane_end: { kind: "infinite" } }], ...cable_belt },
+            { id: 3, type: "turbo-transport-belt", lanes: [{ ingredient: "electronic-circuit", stack_size: 4 }, { ingredient: "electronic-circuit", stack_size: 4 }] },
         ],
         inserters: [
             { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, filters: ["copper-plate"] },
@@ -92,7 +92,7 @@ describe("the transfers of a cycle through belts", () => {
         // 30 cable/s over a 64 tick cycle is 32 more cable, from 16 more copper plates
         const swings = swingsForConfig(configWithCableBelt({
             strategy: "export",
-            lanes: [{ ingredient: "copper-cable", stack_size: 4, consumption_per_second: 30 }],
+            lanes: [{ ingredient: "copper-cable", stack_size: 4, consumption_per_second: 30 }, { ingredient: "copper-cable", stack_size: 4 }],
         }), 64);
 
         expect(swingsFor(swings, 3)).toBe(3);

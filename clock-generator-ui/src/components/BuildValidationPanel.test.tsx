@@ -417,6 +417,20 @@ it('offers receiver removal in Other options and invokes the existing chest upda
     expect(other.hasAttribute('aria-controls')).toBe(false);
 });
 
+it('offers to put a missing ingredient on the empty lane of a belt that feeds the machine', async () => {
+    const fix = { type: 'fill_empty_lane', belt_id: 2, item_name: 'copper-cable' };
+    const issue = { kind: 'missing_input_inserter', machine_id: 7, recipe: 'electronic-circuit', item_name: 'copper-cable',
+        fix_options: [fix] } as unknown as InserterCoverageIssue;
+    const onApplyFix = vi.fn();
+    render(<MissingInserterAlert issues={[issue]} onApplyFix={onApplyFix} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Add source…' }));
+    const choice = screen.getByRole('menuitem', { name: 'Put it on the empty lane of Belt 2' });
+    expect(within(choice).getByText(/Updates the belt/)).toBeTruthy();
+    await user.click(choice);
+    expect(onApplyFix).toHaveBeenCalledExactlyOnceWith(issue, fix);
+});
+
 describe("Output chest repairs", () => {
     const into = inserter(1, { sink: { type: 'chest', id: 7 } });
     const out = inserter(2, { source: { type: 'chest', id: 7 }, sink: { type: 'machine', id: 2 } });

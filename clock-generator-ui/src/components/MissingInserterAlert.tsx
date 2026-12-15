@@ -40,7 +40,7 @@ function repairKey(fix: InserterFixOption): string {
         case 'existing_connection': return `connect:${fix.endpoint_type}:${fix.endpoint_id}`;
         case 'machine_to_machine': return `connect:machine:${fix.source_machine_id}`;
         case 'review_filters': return `review:${fix.inserter_id}`;
-        case 'add_lane_to_existing_belt': return `lane:${fix.belt_id}:${fix.item_name}`;
+        case 'fill_empty_lane': return `lane:${fix.belt_id}:${fix.item_name}`;
         default: return `${fix.type}:${fix.item_name}`;
     }
 }
@@ -54,7 +54,7 @@ function repairLabel({ issue, fix }: Repair): string {
             return issue.kind === 'missing_input_inserter' ? `Connect ${endpoint} → ${machine}` : `Connect ${machine} → ${endpoint}`;
         }
         case 'machine_to_machine': return `Connect ${entityLabel('machine', fix.source_machine_id)} → ${machine}`;
-        case 'add_lane_to_existing_belt': return `Add a lane to ${entityLabel('belt', fix.belt_id)}`;
+        case 'fill_empty_lane': return `Put it on the empty lane of ${entityLabel('belt', fix.belt_id)}`;
         case 'new_belt': return 'Add a new belt + inserter';
         case 'infinity_chest': return 'Add an infinity chest + inserter';
     }
@@ -83,7 +83,7 @@ const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, 
     const itemText = (repair: Repair) => repair.items.map(item => nameInSentence(itemLabel(item))).join(', ');
     const detail = (repair: Repair) => repair.fix.type === 'review_filters'
         ? `Filters exclude ${itemText(repair)}`
-        : `${repair.fix.type === 'add_lane_to_existing_belt' ? 'Updates the belt' : 'Adds 1 inserter'} · connects ${itemText(repair)}`;
+        : `${repair.fix.type === 'fill_empty_lane' ? 'Updates the belt' : 'Adds 1 inserter'} · connects ${itemText(repair)}`;
     const endpointOf = ({ fix }: Repair) => fix.type === 'existing_connection'
         ? findOption(options, fix.endpoint_type, fix.endpoint_id)
         : fix.type === 'machine_to_machine' ? findOption(options, 'machine', fix.source_machine_id) : undefined;

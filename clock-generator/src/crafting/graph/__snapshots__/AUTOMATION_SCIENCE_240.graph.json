@@ -34,7 +34,9 @@
     {
       "key": "belt:2/lane:2",
       "kind": "lane",
-      "ports": []
+      "ports": [
+        "belt:2/lane:2#automation-science-pack"
+      ]
     },
     {
       "key": "machine:1",
@@ -205,6 +207,7 @@
   ],
   "components": [],
   "order": [
+    "belt:2/lane:2#automation-science-pack",
     "chest:1#copper-plate",
     "belt:1/lane:2#copper-plate",
     "chest:2#iron-gear-wheel",

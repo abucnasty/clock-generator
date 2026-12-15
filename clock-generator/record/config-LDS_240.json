@@ -3,7 +3,7 @@
   "job": "config-LDS_240",
   "group": "config",
   "name": "LDS_240",
-  "config_sha256": "4e431e9db8587f8a529636772faff365aac839130a6f1ac410e3c83fe8b4d583",
+  "config_sha256": "f8b23b6927fa6e55190800ea888c071a60d389c0931a37660bd69d1b20f78798",
   "job_results_sha256": "ee78d70830e14a3c36176952fbf2f8f267452ba1933864dd64625dcea937902d",
   "selected": "takt_batches_observed_swings_6",
   "selected_windows": {

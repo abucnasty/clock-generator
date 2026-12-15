@@ -3,7 +3,7 @@
   "job": "config-UTILITY_SCIENCE_320_METERED_TAKERS",
   "group": "config",
   "name": "UTILITY_SCIENCE_320_METERED_TAKERS",
-  "config_sha256": "9b365b1c5c06b0edd80761891a63978bfcbfe7bfd456bb681fa7470fc7e1e0c2",
+  "config_sha256": "990777ab69e08ca2ace98a666409e94d7510d14440c3fb881cfa6ee542e23fa0",
   "job_results_sha256": "4fd6d305e9c7c5c0a33c0a7c650df2a950c3a730535ec5e644dffb3bf99f83a4",
   "selected": "coordinated_sources_region",
   "selected_windows": {

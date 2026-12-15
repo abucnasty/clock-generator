@@ -6,7 +6,6 @@ import {
     BELT_FORM_DEFAULT_STACK_SIZE,
     BELT_FORM_DEFAULT_TYPE,
     type BeltFormData,
-    type BeltLaneFormData,
     type ChestFormData,
     type ConfigFormData,
     type DrillFormData,
@@ -268,7 +267,7 @@ export function addBelt(prev: ConfigFormData): ConfigFormData {
                 id: nextId(prev, 'belts'),
                 _uuid: crypto.randomUUID(),
                 type: BELT_FORM_DEFAULT_TYPE,
-                lanes: [{ ingredient: '', stack_size: BELT_FORM_DEFAULT_STACK_SIZE }] as [BeltLaneFormData],
+                lanes: [{ ingredient: '', stack_size: BELT_FORM_DEFAULT_STACK_SIZE }, { ingredient: '', stack_size: BELT_FORM_DEFAULT_STACK_SIZE }],
             },
         ],
     };

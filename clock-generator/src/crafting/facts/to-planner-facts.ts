@@ -28,6 +28,7 @@ import { ratioOf } from "../../entities/traits/ratio";
 import { stacksOf } from "../../entities/traits/timing";
 import { TRAIT_BASIS } from "../../entities/traits/trait-basis";
 import { beltOutputOf, fastestSingleItemHand } from "./belt-output";
+import { dropSpotLaneOf } from "../../entities/inserter/inserter";
 
 /** The standings, best first: a floor stands only from "measured" up (P3 2.2 item 4) */
 const STANDINGS: readonly FactsStanding[] = ["measured", "game-rule", "game-data", "config", "derived", "assumed", "label"];
@@ -117,7 +118,7 @@ function inserterEdges(config: InserterConfig, id: number, t: InserterTraits, tr
             : near !== null && timing.source_lanes.includes(near) ? near
                 : timing.source_lanes[0] ?? laneKey(source.id, source.near_lane ?? 1);
         const to = sink.type !== EntityType.BELT ? endKey(sink)
-            : sink.drop !== undefined ? laneKey(sink.id, sink.drop.lane)
+            : sink.drop !== undefined ? laneKey(sink.id, dropSpotLaneOf(sink.drop))
                 : timing.sink_lane ?? laneKey(sink.id, 1);
         // a drop spot on another lane than the one the trait times the drop on
         const moved = sink.type === EntityType.BELT && to !== timing.sink_lane;
