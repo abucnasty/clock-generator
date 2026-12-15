@@ -1,4 +1,3 @@
-import { sameItem } from "../data/item-ref";
 import { Config } from "../config";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { configuredHandSize, Entity, EntityId } from "../entities";

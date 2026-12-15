@@ -1,6 +1,6 @@
 import Fraction, { fraction } from "../../../data-types/fraction";
 import assert from "../../../common/assert"
-import { Ingredient, ItemName, EnrichedIngredient, EnrichedRecipe, FactorioDataService, Recipe } from "../../../data";
+import { Ingredient, EnrichedIngredient, EnrichedRecipe, FactorioDataService, Recipe } from "../../../data";
 import type { MachineConfiguration } from "../../../config/schema";
 import { isItemRef, ItemMap, itemRef, recipeItemQuality, sameItem, type ItemRef, type ItemQuality } from "../../../data/item-ref";
 

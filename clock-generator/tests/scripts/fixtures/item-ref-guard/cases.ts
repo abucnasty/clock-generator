@@ -8,18 +8,18 @@ declare const numbers: number[];
 declare const edges: { from: number; to: number; item: ItemRef }[];
 declare const text: string;
 
-items[0] === items[1]; // unsafe: identity
+void (items[0] === items[1]); // unsafe: identity
 new Set<ItemRef>(); // unsafe: collection
 new Map<ItemRef, number>(); // unsafe: collection
 items.includes(item); // unsafe: search
-`${item}#1`; // unsafe: text
+void `${item}#1`; // unsafe: text
 items.join(); // unsafe: text
 items.sort(); // unsafe: text
-typeof optional !== "string"; // unsafe: typeof
+void (typeof optional !== "string"); // unsafe: typeof
 switch (item) { default: break; } // unsafe: identity
-declare function consumeSet(items: ReadonlySet<ItemRef>): void; // unsafe: collection
+export declare function consumeSet(items: ReadonlySet<ItemRef>): void; // unsafe: collection
 items.map(String); // unsafe: text
-item !== extended; // unsafe: identity
+void (item !== extended); // unsafe: identity
 
 const unique = <T>(xs: readonly T[]) => [...new Set(xs)];
 const alike = <T>(xs: readonly T[]) => unique(xs).length === 1;
@@ -31,9 +31,9 @@ class Cache<K> {
 }
 new Cache<ItemRef>(); // unsafe: generic
 JSON.parse(text) as unknown as { item: ItemRef }; // unsafe: cast
-const record: { item: ItemRef } = JSON.parse(text); // unsafe: any
+export const record: { item: ItemRef } = JSON.parse(text); // unsafe: any
 
-optional === null;
+void (optional === null);
 sameItem(item, extended);
 new ItemSet(items);
 items.sort(compareItems);

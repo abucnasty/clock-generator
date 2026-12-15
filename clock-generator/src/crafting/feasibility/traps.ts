@@ -16,7 +16,6 @@ import { FeasibilityIssue } from "../../config/errors";
 import type { InserterEdge } from "../../data-types/planner-facts";
 import type { GraphEdge } from "../../data-types/planner-graph";
 import { BuildView, DemandResult, nodeKeyOf } from "./demand";
-import { textWords } from "../entity-name";
 
 /** The number of an entity key, "inserter:6" -> 6 */
 export const numberOf = (key: string): number => Number(key.split("/")[0].split(":")[1]);

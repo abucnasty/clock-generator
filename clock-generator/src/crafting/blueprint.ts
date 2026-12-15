@@ -19,7 +19,6 @@ import {
 import { GENERATOR } from "../generator";
 import { wholeBounds } from "../common/subtick-window-cycle";
 import { GROUP_GAP_TILES, placeByTurns, TurnGroup, turnTicks } from "./turn-groups";
-import { capitalized } from "./entity-name";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { combinatorKey, combinatorLetters, type CombinatorLetter } from "./combinator-letters";
 

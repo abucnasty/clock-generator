@@ -23,7 +23,7 @@ import { HandTrait, inserterHand } from "./hand";
 import { InputLimitsTrait, machineInputLimits } from "./input-limits";
 import { beltLanesOfFacts, laneKey, LaneTrait } from "./lane";
 import { LaneFactsOfBuild, laneFactsOf } from "./lane-facts";
-import { CarriedItemsOf, LaneRolesOfBuild, laneRolesOf } from "./lane-role";
+import { LaneRolesOfBuild, laneRolesOf } from "./lane-role";
 import { LoopTrait, machineLoop } from "./loop";
 import { machineOutputBlock, OutputBlockTrait } from "./output-block";
 import { drillPlacement, machinePlacement, PlacementTarget, PlacementTrait } from "./placement";
