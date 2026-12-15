@@ -382,7 +382,7 @@ describe('the Build check after an inserter edit', { timeout: 20_000 }, () => {
         await act(async () => { fireEvent.change(input, { target: { files: [new File([JSON.stringify(fallback)], 'fallback.json')] } }); });
         await advance(220);
         expect(issue('Drops onto a belt that side-loads')).toBeNull();
-        expect(issue('Drop outside the output lines')).not.toBeNull();
+        expect(issue('Output belts simulated with less detail')).not.toBeNull();
     });
 
     it('shows and clears the Epic long-handed pickup refusal and blocks Generate while it is present', async () => {

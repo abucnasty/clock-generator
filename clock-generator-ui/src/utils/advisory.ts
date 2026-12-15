@@ -22,6 +22,9 @@ export interface OutputLineFallbackFact {
     reason: string;
 }
 
+/** Stored on a drop when Apply has no entry for it in the output belt model and has no specific reason. */
+export const UNMAPPED_OUTPUT_DROP = 'The applied output lines do not name this drop.';
+
 declare module '../worker/types' {
     interface LiveCoverage {
         outputLineFallbacks?: OutputLineFallbackFact[];
@@ -31,7 +34,7 @@ declare module '../worker/types' {
 export type Advisory =
     | { kind: 'ground-inserters'; inserters: readonly GroundInserterNote[] }
     | { kind: 'side-loaded-drop'; drops: readonly SideLoadedDropFact[] }
-    | { kind: 'output-line-fallback'; inserters: readonly number[]; text: string }
+    | { kind: 'output-line-fallback'; drops: readonly OutputLineFallbackFact[] }
     | { kind: 'pickup-not-tested'; pickups: readonly UncalibratedBeltPickup[] }
     /** The engine's words, whole: they say what and what to do in one sentence for each lane */
     | { kind: 'lanes-shared-by-copies'; inserters: readonly number[]; text: string }
@@ -47,7 +50,7 @@ export const ADVISORY_COPY = {
     marks: { warning: 'Advisory, does not block generation', info: 'Note, does not block generation' },
     lines: {
         'side-loaded-drop': 'Drops onto a belt that side-loads',
-        'output-line-fallback': 'Drop outside the output lines',
+        'output-line-fallback': 'Output belts simulated with less detail',
         'pickup-not-tested': 'Belt pickup not tested',
         'lanes-shared-by-copies': 'Copies drop more than a shared lane carries',
         'lanes-exactly-full': 'Lanes exactly full',
@@ -78,6 +81,9 @@ export const ADVISORY_COPY = {
         cost: 'The clock may make less in the game than shown here. It is worst when these inserters are switched on at the same time as others that drop onto the other belt.',
         fix: 'Give each drop a belt of its own, or check the clock in the game.',
     },
+    outputLineFallback: {
+        fix: 'Check the output rate in Factorio. If items back up, move the drop to a belt lane that can carry them away.',
+    },
     pickupNotTested: {
         why: 'Belt pickup timing is calibrated with 16-item hands on 4-item belt stacks only. At other belt stack sizes and hand sizes it has not been compared with the game.',
         /** For a pickup by another inserter than the legendary stack inserter (the engine's `recorded_hands` marks it) */
@@ -104,7 +110,7 @@ export function advisoryInserters(advisory: Advisory): number[] {
     switch (advisory.kind) {
         case 'side-loaded-drop': return inOrder(advisory.drops.map(drop => drop.inserter_id));
         case 'pickup-not-tested': return inOrder(advisory.pickups.map(pickup => pickup.inserter_id));
-        case 'output-line-fallback':
+        case 'output-line-fallback': return inOrder(advisory.drops.map(drop => drop.inserter));
         case 'lanes-shared-by-copies':
         case 'lanes-exactly-full': return inOrder(advisory.inserters);
         default: return [];

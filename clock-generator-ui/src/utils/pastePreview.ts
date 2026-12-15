@@ -1,5 +1,6 @@
 import type { ResearchBlock } from 'clock-generator/browser';
 import { outputLinesAtSetpoint, refusedOutputLines } from 'clock-generator/light';
+import { UNMAPPED_OUTPUT_DROP } from './advisory';
 import { sanitizePickupPathPositions, type ConfigFormData } from './configForm/formData';
 import type { TargetValues } from './pasteTarget';
 import type { PastedEntities } from '../worker/types';
@@ -181,7 +182,7 @@ export function applyPaste(current: ConfigFormData, incoming: PastedEntities, se
         const refusal = saved?.fallbacks.find(row => row.rule === 'graph-refused')?.reason
             ?? (replacing('belts') && !replacing('inserters')
                 ? 'Apply kept the current inserters and replaced the belts. The kept drops have no output lines for the new belts.'
-                : 'The applied output lines do not name this drop.');
+                : UNMAPPED_OUTPUT_DROP);
         const missing = inserters.flatMap(row => {
             if (row.sink.type !== 'belt' || row.sink.drop_capture === undefined) return [];
             return Array.from({ length: Math.max(1, Math.ceil(setpoint.copies)) }, (_, index) => index + 1)

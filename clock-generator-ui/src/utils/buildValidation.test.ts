@@ -117,6 +117,13 @@ it('lists no advisory where the engine has nothing to say', () => {
         lanesExactlyFull: null, copyGapNeeded: null, machinePrototypes: [] })).toEqual([]);
 });
 
+it('omits drop notes that only report a missing belt mapping', () => {
+    const reason = 'The applied output lines do not name this drop.';
+    expect(buildValidationIssues({ ...none, outputLineFallbacks: [
+        { inserter: 1, copy: 1, reason }, { inserter: 1, copy: 2, reason }, { inserter: 2, copy: 1, reason },
+    ] })).toEqual([]);
+});
+
 it('lists the machines of one kind of prototype warning as one line, and each kind as its own', () => {
     const issue = (machine_id: number, kind: 'unknown-prototype' | 'recipe-not-made') => ({ machine_id, kind, message: `${kind} ${machine_id}` });
     const issues = buildValidationIssues({ ...none, machines: [{ id: 1 }, { id: 2 }, { id: 3 }],

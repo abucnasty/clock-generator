@@ -1274,7 +1274,7 @@ describe('live advice on a gear assembler, which does not block', () => {
         const advisories = listed(live, marked.machines);
         expect(advisories.find(issue => issue.advisory?.kind === 'side-loaded-drop')).toBeUndefined();
         expect(advisories.find(issue => issue.advisory?.kind === 'output-line-fallback')).toMatchObject({ severity: 'info', blocksGeneration: false,
-            advisory: { text: expect.stringContaining(reason) } });
+            advisory: { drops: [{ inserter: 2, copy: 1, reason }] } });
     });
 
     it('logs the untested belt pickup in generation, as it warns of it live, and makes the clock with it as an insight', async () => {

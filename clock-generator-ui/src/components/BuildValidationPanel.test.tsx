@@ -140,11 +140,37 @@ describe('an advisory as one line with a detail window', () => {
     function advisories(input: Partial<Parameters<typeof buildValidationIssues>[0]>) {
         const onReviewInserter = vi.fn();
         const onReview = vi.fn();
-        const view = show(<BuildValidationPanel issues={buildValidationIssues({ ...none, ...input })} machines={[]} belts={[]} chests={[]} inserters={[]}
+        const view = show(<BuildValidationPanel issues={buildValidationIssues({ ...none, ...input })} machines={[]} belts={[]} chests={[]} inserters={input.inserters ?? []}
             onApplyFix={vi.fn()} onSwitchType={vi.fn()} onEnableRemoval={vi.fn()} onReview={onReview} onReviewInserter={onReviewInserter} />,
             { names: names({ 'iron-plate': 'Iron plate' }) });
         return { ...view, onReview, onReviewInserter, panel: screen.getByRole('region', { name: 'Build check' }) };
     }
+
+    it('lists output belt limits together and shows where each inserter drops', async () => {
+        const reason = 'The underground hood shuts lane 1. No item passes.';
+        const { user, panel, onReviewInserter } = advisories({
+            inserters: [inserter(2, { sink: { type: 'belt', id: 4 } }), inserter(5, { sink: { type: 'belt', id: 6 } })],
+            outputLineFallbacks: [
+                { inserter: 1, copy: 1, reason: 'The applied output lines do not name this drop.' },
+                { inserter: 5, copy: 1, reason }, { inserter: 2, copy: 1, reason }, { inserter: 2, copy: 2, reason },
+            ],
+        });
+        const title = 'Output belts simulated with less detail';
+        const lines = within(panel).getAllByRole('group');
+        expect(lines).toHaveLength(1);
+        const [line] = lines;
+        expect(line.getAttribute('aria-label')).toBe(title);
+        expect(within(line).getAllByRole('button', { name: /Review inserter/ }).map(button => button.getAttribute('aria-label')))
+            .toEqual(['Review inserter 2', 'Review inserter 5']);
+        await user.click(within(line).getByRole('button', { name: 'Review inserter 2' }));
+        expect(onReviewInserter).toHaveBeenCalledExactlyOnceWith(2);
+        await user.click(within(line).getByRole('button', { name: 'Details' }));
+        const dialog = within(screen.getByRole('dialog', { name: title }));
+        expect(dialog.getByText(reason)).toBeDefined();
+        expect(dialog.getByText('Inserter 2 (copy 2) drops onto Belt 4.')).toBeDefined();
+        expect(dialog.getByText('Inserter 5 drops onto Belt 6.')).toBeDefined();
+        expect(dialog.getByText(/If items back up/)).toBeDefined();
+    });
 
     it('shows ground inserters with clickable machines and explains them in Details', async () => {
         const { user, panel, onReview } = advisories({ groundInserters: [
