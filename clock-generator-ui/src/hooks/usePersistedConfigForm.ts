@@ -1,8 +1,9 @@
-import { sameItem, type ItemRef } from 'clock-generator/light';
+import { isItemRef, sameItem, type ItemRef } from 'clock-generator/light';
 import { canonicalRate, configFormatProblem, isRatePair, withConfigFormat, type ConfigFormatProblem } from 'clock-generator/light';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { ChestType } from 'clock-generator/light';
 import { askEngine } from '../worker/engineClient';
+import { hasFormItemRefs, withFormItemQualities } from '../worker/formConfig';
 import {
     backupKey,
     buildKey,
@@ -32,57 +33,34 @@ import {
 } from '../utils/buildLibrary';
 import { useNotify } from './useMessages';
 import {
-    CONTAINER_CHEST_TYPES,
     createDefaultConfig,
     sanitizePickupPathPositions,
-    type BeltFormData,
-    type ChestFormData,
     type ConfigFormData,
-    type ContainerChestFormData,
-    type DrillFormData,
     type GroundInserterNote,
-    type InfinityChestFormData,
-    type InfinityFilterFormData,
-    type InserterFormData,
-    type MachineFormData,
 } from '../utils/configForm/formData';
 
-/** Each inserter row with its `_uuid` */
-function inserterRows(inserters: unknown[]): InserterFormData[] {
-    return inserters.map((ins: unknown) => {
-        const i = ins as InserterFormData & { _uuid?: string };
-        return i._uuid ? i : { ...i, _uuid: crypto.randomUUID() } as InserterFormData;
-    });
+function recordOf(value: unknown): Record<string, unknown> | null {
+    return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
 
-/** Each chest row with its `_uuid`, a buffer chest with its settings */
-function chestRows(chests: unknown[]): ChestFormData[] {
-    return chests.map((chest: unknown) => {
-        const c = chest as { type?: string; id: number; _uuid?: string; storage_size?: number; item_filter?: ItemRef | InfinityFilterFormData[];
-            prototype?: string; position?: { x: number; y: number } };
-        const uuid = c._uuid ?? crypto.randomUUID();
-        // If already has a valid type, return as-is (with uuid)
-        if (c.type === ChestType.INFINITY_CHEST) {
-            // a build saved without filters (an older paste) has none; a value that is there is kept for the check to judge
-            return { ...(c as InfinityChestFormData), ...(c.item_filter === undefined && { item_filter: [] }), _uuid: uuid };
-        }
-        // a car, a tank, a cargo wagon or a rocket silo is kept as it is
-        if (c.type !== undefined && (CONTAINER_CHEST_TYPES as string[]).includes(c.type)) {
-            return { ...(c as ContainerChestFormData), _uuid: uuid };
-        }
-        if (c.type !== ChestType.BUFFER_CHEST) {
-            return { ...(c as ChestFormData), _uuid: uuid };
-        }
-        return {
-            type: ChestType.BUFFER_CHEST,
-            id: c.id,
-            _uuid: uuid,
-            storage_size: c.storage_size ?? 1,
-            item_filter: (c as { item_filter?: ItemRef | null }).item_filter ?? null,
-            ...(c.prototype !== undefined && { prototype: c.prototype }),
-            ...(c.position !== undefined && { position: c.position }),
-        };
-    });
+function withUuid(value: unknown): unknown {
+    const row = recordOf(value);
+    return row && (typeof row._uuid !== 'string' || row._uuid === '') ? { ...row, _uuid: crypto.randomUUID() } : value;
+}
+
+function chestRow(value: unknown): unknown {
+    const row = recordOf(withUuid(value));
+    if (!row) return value;
+    if (row.type === ChestType.INFINITY_CHEST && row.item_filter === undefined) return { ...row, item_filter: [] };
+    if (row.type !== ChestType.BUFFER_CHEST) return row;
+    const { id, _uuid, prototype, position } = row;
+    return {
+        type: ChestType.BUFFER_CHEST, id, _uuid,
+        storage_size: row.storage_size ?? 1,
+        item_filter: row.item_filter ?? null,
+        ...(prototype !== undefined && { prototype }),
+        ...(position !== undefined && { position }),
+    };
 }
 
 /** The config in an imported file, not yet checked against the config schema */
@@ -119,61 +97,66 @@ function isSavedPoint(value: unknown): boolean {
         && Number.isFinite(value.x) && Number.isFinite(value.y);
 }
 
-/** The saved form state, each row with its UUID, or null if the required fields are missing */
-export function readSavedConfig(stored: string): ConfigFormData | null {
+/** Supplies UI row identities before the worker checks a saved build against the config schema. */
+function prepareSavedConfig(stored: string): Record<string, unknown> | null {
     try {
-        // a saved form is read by the shape it has, before any check
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const parsed = JSON.parse(stored) as any;
-        // Basic validation - check if it has the required fields
-        if (parsed && parsed.setpoint && parsed.machines && parsed.chests) {
-            parsed.chests = chestRows(parsed.chests);
-            if (!Array.isArray(parsed._ground_inserters) || !parsed._ground_inserters.every(isSavedGroundInserter)) {
-                delete parsed._ground_inserters;
-            } else {
-                parsed._ground_inserters = parsed._ground_inserters.map(({ position, pickup, drop, ...note }: GroundInserterNote) =>
-                    isSavedPoint(position) && isSavedPoint(pickup) && isSavedPoint(drop) ? { ...note, position, pickup, drop } : note);
-            }
-            if (Array.isArray(parsed.inserters)) {
-                parsed.inserters = inserterRows(parsed.inserters);
-            }
-            // machines, belts, drills: add _uuid if missing
-            if (Array.isArray(parsed.machines)) {
-                parsed.machines = parsed.machines.map((m: MachineFormData & { _uuid?: string }) =>
-                    m._uuid ? m : { ...m, _uuid: crypto.randomUUID() });
-            }
-            if (Array.isArray(parsed.belts)) {
-                parsed.belts = parsed.belts.map((b: BeltFormData & { _uuid?: string }) =>
-                    b._uuid ? b : { ...b, _uuid: crypto.randomUUID() });
-            }
-            if (parsed.drills && Array.isArray(parsed.drills.configs)) {
-                parsed.drills.configs = parsed.drills.configs.map((d: DrillFormData & { _uuid?: string }) =>
-                    d._uuid ? d : { ...d, _uuid: crypto.randomUUID() });
-            }
-            // forms saved before ids were renumbered on delete carry a UI-only `next_ids`; it is no longer used
-            delete parsed.next_ids;
-            // the format is of the saved text, tested at the door (`withSavedFormat`, the worker's check); the form has none
-            delete parsed.format;
-            if (typeof parsed.setpoint.items_per_second !== 'number' && !isRatePair(parsed.setpoint.items_per_second)) return null;
-            return canonicalRate(parsed) as ConfigFormData;
+        const parsed = recordOf(JSON.parse(stored));
+        const target = recordOf(parsed?.setpoint);
+        if (!parsed || !target || !Array.isArray(parsed.machines) || !Array.isArray(parsed.chests)
+            || (typeof target.items_per_second !== 'number' && !isRatePair(target.items_per_second))) return null;
+        parsed.chests = parsed.chests.map(chestRow);
+        parsed.machines = parsed.machines.map(withUuid);
+        if (Array.isArray(parsed.inserters)) parsed.inserters = parsed.inserters.map(withUuid);
+        if (Array.isArray(parsed.belts)) parsed.belts = parsed.belts.map(withUuid);
+        const drills = recordOf(parsed.drills);
+        if (drills && Array.isArray(drills.configs)) drills.configs = drills.configs.map(withUuid);
+        const notes = parsed._ground_inserters;
+        if (Array.isArray(notes) && notes.every(isSavedGroundInserter)) {
+            parsed._ground_inserters = notes.map(({ position, pickup, drop, ...note }) =>
+                isSavedPoint(position) && isSavedPoint(pickup) && isSavedPoint(drop) ? { ...note, position, pickup, drop } : note);
+        } else {
+            delete parsed._ground_inserters;
         }
-    } catch (e) {
-        console.warn('Failed to load config from localStorage:', e);
+        delete parsed.next_ids;
+        delete parsed.format;
+        return recordOf(canonicalRate(withFormItemQualities(parsed)));
+    } catch (error) {
+        console.warn('Failed to load config from localStorage:', error);
+        return null;
     }
-    return null;
+}
+
+/** The structure needed to display or download an editable saved form. The worker checks the config itself. */
+function isPreparedForm(value: unknown): value is ConfigFormData {
+    const form = recordOf(value);
+    if (!form) return false;
+    const target = recordOf(form.setpoint);
+    if (!target || (target.item !== null && !isItemRef(target.item))
+        || (typeof target.items_per_second !== 'number' && !isRatePair(target.items_per_second))
+        || typeof target.copies !== 'number') return false;
+    return Array.isArray(form.machines) && Array.isArray(form.inserters) && Array.isArray(form.belts)
+        && Array.isArray(form.chests) && hasFormItemRefs(form);
+}
+
+/** A saved form can be exported while the worker validates it. */
+export function readSavedConfig(stored: string): ConfigFormData | null {
+    const prepared = prepareSavedConfig(stored);
+    if (prepared && prepared.belts === undefined) prepared.belts = [];
+    if (prepared && prepared.inserters === undefined) prepared.inserters = [];
+    return isPreparedForm(prepared) ? prepared : null;
 }
 
 interface StoredConfig {
     /** As saved */
     text: string;
     /** Null when it cannot be read as the form state, or is refused */
-    config: ConfigFormData | null;
+    config: Record<string, unknown> | null;
     /** Not read for its format: kept as it is, listed, and never loaded or saved over */
     refused: ConfigFormatProblem | null;
 }
 
 /** `form`, read from the saved `text`, as the worker's 'saved-config' check takes it: with the `format` the text holds */
-export function withSavedFormat(text: string, form: ConfigFormData): unknown {
+export function withSavedFormat(text: string, form: object): unknown {
     let format: unknown;
     try {
         format = (JSON.parse(text) as { format?: unknown }).format;
@@ -220,7 +203,7 @@ function readConfigFromStorage(key: string): StoredConfig | null {
     const text = readItem(key);
     if (!text) return null;
     const refused = savedFormatProblem(text);
-    return { text, config: refused === null ? readSavedConfig(text) : null, refused };
+    return { text, config: refused === null ? prepareSavedConfig(text) : null, refused };
 }
 
 /**
@@ -479,9 +462,9 @@ export function usePersistedConfigForm() {
         };
         askEngine({ kind: 'saved-config', config: withSavedFormat(stored.text, savedConfig) }).then(
             ({ problem, form }) => complete(() => {
-                if (problem === null) {
+                if (problem === null && isPreparedForm(form)) {
                     // unless the config was replaced (imported or reset) in the meantime
-                    if (load.owner.form === defaultConfig) commitBuildReplacement(load.owner, form as ConfigFormData, () => {});
+                    if (load.owner.form === defaultConfig) commitBuildReplacement(load.owner, form, () => {});
                 } else {
                     console.warn('Saved config in localStorage is invalid, using defaults:', problem);
                     setLoadNotice(backUpSavedConfig(pageLocal, stored.text, backupKey(opened.activeId)));
@@ -595,7 +578,7 @@ export function usePersistedConfigForm() {
     const resetConfig = useCallback(() => setConfig(createDefaultConfig()), [setConfig]);
 
     // the saved config while it waits for the check, unless it was replaced in the meantime
-    const unchecked = !isLoaded && current.form === defaultConfig ? stored?.config ?? null : null;
+    const unchecked = !isLoaded && current.form === defaultConfig && isPreparedForm(stored?.config) ? stored.config : null;
 
     const dismissLoadNotice = useCallback(() => setLoadNotice(null), []);
 
@@ -612,17 +595,18 @@ export function usePersistedConfigForm() {
             if (current()) setLoadNotice(refusedOpenNotice(format));
             return null;
         }
-        let form = readSavedConfig(text);
-        let problem: string | null = form === null ? 'not the form state' : null;
-        if (form !== null) {
+        const prepared = prepareSavedConfig(text);
+        let form: ConfigFormData | null = null;
+        let problem: string | null = 'not the form state';
+        if (prepared !== null) {
             try {
-                const checked = await askEngine({ kind: 'saved-config', config: withSavedFormat(text, form) });
+                const checked = await askEngine({ kind: 'saved-config', config: withSavedFormat(text, prepared) });
                 if (checked.refused !== undefined) {
                     if (current()) setLoadNotice(refusedOpenNotice(checked.refused));
                     return null;
                 }
                 problem = checked.problem;
-                form = checked.form as ConfigFormData;
+                form = problem === null && isPreparedForm(checked.form) ? checked.form : null;
             } catch (e) {
                 problem = e instanceof Error ? e.message : 'the check failed';
             }
@@ -737,13 +721,14 @@ export function usePersistedConfigForm() {
         if (episode.status === 'none') return false;
         const load = beginLoad();
         const id = idRef.current;
-        let form = readSavedConfig(episode.text);
-        let problem: string | null = form === null ? 'It is not a build.' : null;
-        if (form !== null) {
+        const prepared = prepareSavedConfig(episode.text);
+        let form: ConfigFormData | null = null;
+        let problem: string | null = 'It is not a build.';
+        if (prepared !== null) {
             try {
-                const checked = await askEngine({ kind: 'saved-config', config: withSavedFormat(episode.text, form) });
+                const checked = await askEngine({ kind: 'saved-config', config: withSavedFormat(episode.text, prepared) });
                 problem = checked.problem;
-                form = checked.form as ConfigFormData;
+                form = problem === null && isPreparedForm(checked.form) ? checked.form : null;
             } catch (e) {
                 problem = e instanceof Error ? e.message : 'The check failed.';
             }

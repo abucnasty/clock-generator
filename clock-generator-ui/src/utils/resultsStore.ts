@@ -4,6 +4,7 @@
  * answered at once; a generation itself is read when it is shown.
  */
 
+import { isItemRef, isRatePair } from 'clock-generator/light';
 import {
     estimateKeptBytes,
     evictionOrder,
@@ -226,6 +227,19 @@ function openDatabase(factory: IDBFactory): Promise<IDBDatabase> {
     });
 }
 
+function isResultsRecord(row: unknown, key: string): row is { results: KeptResults } {
+    if (!row || typeof row !== 'object' || !('schema' in row) || row.schema !== RESULTS_SCHEMA_VERSION
+        || !('key' in row) || row.key !== key || !('results' in row)) return false;
+    const result = row.results;
+    if (!result || typeof result !== 'object' || !('generatedFor' in result) || !('alternatives' in result)
+        || !Array.isArray(result.alternatives)) return false;
+    const target = result.generatedFor;
+    return !!target && typeof target === 'object' && 'key' in target && target.key === key
+        && 'item' in target && isItemRef(target.item)
+        && 'itemsPerSecond' in target && (typeof target.itemsPerSecond === 'number' || isRatePair(target.itemsPerSecond))
+        && 'generatedAt' in target && typeof target.generatedAt === 'number';
+}
+
 function indexedDbBackend(db: IDBDatabase): StoreBackend {
     // another tab upgrading the database asks this one to let go of it: closed, later writes fail quietly, and the
     // entries read when the page opened stay in memory for this visit
@@ -233,12 +247,12 @@ function indexedDbBackend(db: IDBDatabase): StoreBackend {
     return {
         persistent: true,
         getRecord: async (key) => {
-            const row = await requestResult(db.transaction(RECORDS).objectStore(RECORDS).get(key)) as { key: string; results: KeptResults } | undefined;
-            return row?.results;
+            const row: unknown = await requestResult(db.transaction(RECORDS).objectStore(RECORDS).get(key));
+            return isResultsRecord(row, key) ? row.results : undefined;
         },
         write: (entry, record) => {
             const transaction = db.transaction([ENTRIES, RECORDS], 'readwrite');
-            transaction.objectStore(RECORDS).put({ key: entry.key, results: record });
+            transaction.objectStore(RECORDS).put({ key: entry.key, schema: entry.schema, results: record });
             transaction.objectStore(ENTRIES).put(entry);
             return transactionDone(transaction);
         },

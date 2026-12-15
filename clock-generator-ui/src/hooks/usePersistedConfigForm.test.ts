@@ -83,7 +83,7 @@ describe('readSavedConfig', () => {
     });
 
     it('keeps a slot filter that names a marker as its item as that item filter, in a saved build and a config', () => {
-        const slot_filters = [{ slot: 1, item: 'iron-plate' }, { slot: 2, item: 'deconstruction-planner' }, { slot: 3, item: 'no-item' }];
+        const slot_filters = ['iron-plate', 'deconstruction-planner', 'no-item'].map((name, index) => ({ slot: index + 1, item: { name, quality: 'normal' } }));
         const build = {
             setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed: 1 }],
