@@ -128,7 +128,7 @@ function DrillEditSection({
                 inputAriaLabel={`Mined Resource, ${entityLabel('drill', drill.id)}`} clearable={false} noQuality={MINED_NO_QUALITY}
                 onChange={value => { if (value) onUpdate(entityIndex, { mined_item_name: keyOfRef(value) }); }} />
 
-            <DrillSpeedField value={drill.speed_bonus} min={0} onChange={speed_bonus => onUpdate(entityIndex, { speed_bonus })} />
+            <DrillSpeedField value={drill.speed_bonus} onChange={speed_bonus => onUpdate(entityIndex, { speed_bonus })} />
 
             <OutputTransferPanel summary={outputTransfer} chests={build.chests} inserters={build.inserters} belts={build.belts} fallbackItems={drill.mined_item_name ? [drill.mined_item_name] : []} loading={outputTransferLoading} onEditInserter={onEditInserter}
                 control={<DrillTargetField drill={drill} build={build} getRecipeInfo={getRecipeInfo} sx={{ width: '100%', mb: 1 }}

@@ -158,7 +158,8 @@ export function ValueReferenceSelector({
             {value.type === ValueReferenceType.CONSTANT && (
                 <NumberField
                     value={value.value}
-                    onValueChange={next => onChange({ ...value, value: next ?? 0 })}
+                    onValueChange={next => { if (next !== null) onChange({ ...value, value: next }); }}
+                    onValueCommitted={next => { if (next === null) onChange({ ...value, value: 0 }); }}
                     size="small"
                     sx={{ width: constantFieldWidth }}
                     label="Value"

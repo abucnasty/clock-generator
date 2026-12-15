@@ -6,9 +6,9 @@ import { ENTITY_TYPE_LABELS, entitySelectorKey, entitySelectorLabel, searchEntit
 import { ContentIcons, RouteBadge } from './RouteIdentity';
 
 /** One searchable picker and identity for route endpoints and timeline inspection. */
-export function EntitySelector<T extends EntitySelectorOption>({ options, value, onChange, label, ariaLabel = label, helperText, error = false, readOnly = false, rowFirst = false, showContentIcons = true, compactValue = false, disabledReason, namedChoice, sx }: {
+export function EntitySelector<T extends EntitySelectorOption>({ options, value, onChange, id, label, ariaLabel = label, helperText, error = false, readOnly = false, rowFirst = false, showContentIcons = true, compactValue = false, disabledReason, namedChoice, sx }: {
     options: readonly T[]; value: T | null | undefined; onChange(option: T): void;
-    label: string; ariaLabel?: string; helperText?: ReactNode; error?: boolean; readOnly?: boolean; rowFirst?: boolean;
+    id?: string; label: string; ariaLabel?: string; helperText?: ReactNode; error?: boolean; readOnly?: boolean; rowFirst?: boolean;
     /** Dense route rows already show their item filters alongside the endpoints. */
     showContentIcons?: boolean;
     /** Show the entity name with recipe/item icons instead of a long selected description. */
@@ -24,7 +24,7 @@ export function EntitySelector<T extends EntitySelectorOption>({ options, value,
     const title = value ? [entitySelectorLabel(value), value.belt?.lanes.map((lane, i) => `Lane ${i + 1}: ${lane.ingredient ? itemLabel(lane.ingredient) : 'empty'}`).join(' · ')].filter(Boolean).join(' — ') : undefined;
     const choiceLabel = (option: T | NonNullable<typeof namedChoice>) => 'type' in option ? entitySelectorLabel(option) : option.label;
     const choiceKey = (option: T | NonNullable<typeof namedChoice>) => 'type' in option ? entitySelectorKey(option) : 'named-choice';
-    return <Autocomplete<T | NonNullable<typeof namedChoice>, false, boolean> size="small" sx={sx}
+    return <Autocomplete<T | NonNullable<typeof namedChoice>, false, boolean> id={id} size="small" sx={sx}
         options={namedChoice ? [namedChoice, ...options] : [...options]} value={namedChoice?.selected ? namedChoice : value ?? null} readOnly={readOnly}
         onClose={() => setSearch(undefined)}
         inputValue={search ?? (namedChoice?.selected ? namedChoice.label : value ? compactValue ? value.label : entitySelectorLabel(value) : '')}

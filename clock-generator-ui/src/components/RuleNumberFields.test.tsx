@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { screen, within } from '@testing-library/react';
 import { EnableControlMode, TargetType, ValueReferenceType } from 'clock-generator/light';
+import { useState, type ComponentProps } from 'react';
 import { expect, it, vi } from 'vitest';
 import { show } from '../test/fixtures';
 import { SELECT_NAMES, windowFieldName } from '../utils/a11yLabels';
@@ -35,6 +36,26 @@ it('steps a signed decimal rule constant without truncating it (18)', async () =
     const input = screen.getByLabelText(SELECT_NAMES.constantValue);
     await user.click(within(input.closest('.MuiFormControl-root')!).getByRole('button', { name: 'Increase' }));
     expect(onChange).toHaveBeenLastCalledWith({ type: ValueReferenceType.CONSTANT, value: -1.5 });
+});
+
+it('keeps a cleared rule constant empty while editing and uses zero when left blank (18)', async () => {
+    const onChange = vi.fn();
+    function RuleConstant() {
+        const [value, setValue] = useState<ComponentProps<typeof ValueReferenceSelector>['value']>({ type: ValueReferenceType.CONSTANT, value: 2.5 });
+        return <ValueReferenceSelector value={value} sourceType={TargetType.MACHINE} sinkType={TargetType.CHEST} availableItems={[]}
+            onChange={next => { onChange(next); setValue(next); }} />;
+    }
+    const { user } = show(<RuleConstant />);
+    const input = screen.getByLabelText<HTMLInputElement>(SELECT_NAMES.constantValue);
+    await user.clear(input);
+    expect(input.value).toBe('');
+    expect(onChange).not.toHaveBeenCalled();
+    await user.paste('-3.25');
+    expect(onChange).toHaveBeenLastCalledWith({ type: ValueReferenceType.CONSTANT, value: -3.25 });
+    await user.clear(input);
+    await user.tab();
+    expect(onChange).toHaveBeenLastCalledWith({ type: ValueReferenceType.CONSTANT, value: 0 });
+    expect(input.value).toBe('0');
 });
 
 it('steps the template amount and lets Apply report a fractional draft (18)', async () => {

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import data from '../../../clock-generator/resources/data-filtered.json?raw';
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ConfigSchema, FactorioDataService } from 'clock-generator/browser';
 import exact from '../../../clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-exact-speed.json';
@@ -8,6 +8,7 @@ import { show } from '../test/fixtures';
 import { configToFormData } from './configForm/configMapping';
 import { patchMachine, removeChest } from './configForm/edits';
 import type { ConfigFormData, MachineFormData } from './configForm/formData';
+import { focusProblemTarget } from './firstProblem';
 import { machineChoicePatch, placesResults } from './machinePrototype';
 import { RESULT_TARGET_TEXT, resultTargetName, resultTargetOptions } from './resultTarget';
 import { ResultTargetField } from '../components/ResultTargetField';
@@ -107,8 +108,18 @@ describe('the direct output target picker', () => {
     it('is empty, and marked, once the container is deleted', () => {
         const unset = removeChest(form, 0);
         showField(unset.machines[0], buildOf(unset));
+        expect(document.getElementById('machine-result-target-1')).toBe(field());
         expect(field().getAttribute('aria-invalid')).toBe('true');
         expect(field().value).toBe('');
+    });
+
+    it('moves focus to the direct output target when going to its problem', () => {
+        const unset = removeChest(form, 0);
+        showField(unset.machines[0], buildOf(unset));
+        act(() => {
+            expect(focusProblemTarget({ kind: 'machine-result-target', machineId: 1 })).toBe(true);
+        });
+        expect(document.activeElement).toBe(field());
     });
 
     it('says in the words it was given', () => {

@@ -340,6 +340,17 @@ describe('inline comparison', () => {
         await user.keyboard('{ArrowUp}');
         expect(tick.value).toBe('2');
     });
+    it('seeks to a five-digit tick and rejects a fractional tick', async () => {
+        const { user } = results([{ ...views[index], simulationDurationTicks: 20_000 }], 0, 0);
+        const tick = screen.getByLabelText<HTMLInputElement>('Tick');
+        await user.clear(tick);
+        await user.type(tick, '12345');
+        expect(tick.value).toBe('12345');
+        expect(screen.getByRole('slider').getAttribute('aria-valuenow')).toBe('12345');
+        await user.type(tick, '.5');
+        expect(tick.getAttribute('aria-invalid')).toBe('true');
+        expect(screen.getByRole('slider').getAttribute('aria-valuenow')).toBe('12345');
+    });
     it('overlays a second clock, then clears it from the tick field with Escape', async () => {
         const { user } = results(views, index, index);
         await user.click(rowOf(other.id).querySelector('[data-rail-compare]')!);

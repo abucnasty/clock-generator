@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
 import type { RecipeInfo } from '../hooks/useSimulationWorker';
 import type { MachineFormData } from '../utils/configForm/formData';
+import { focusIdOf } from '../utils/firstProblem';
 import { RESULT_TARGET_TEXT, resultTargetName, resultTargetOptions, type ResultTargetBuild } from '../utils/resultTarget';
 import { HelpButton } from './HelpButton';
 import { EntitySelector } from './EntitySelector';
@@ -26,7 +27,8 @@ export function ResultTargetField({ machine, machineLabel, build, getRecipeInfo,
     const named = machine.result_target;
     const chosen = named === undefined ? undefined : options.find(option => option.type === named.type && option.id === named.id);
     return <Box sx={[{ display: 'flex', alignItems: 'center', gap: 0.5 }, ...(Array.isArray(sx) ? sx : [sx])]}>
-        <EntitySelector label={RESULT_TARGET_TEXT.label} ariaLabel={resultTargetName(machineLabel)}
+        <EntitySelector id={focusIdOf({ kind: 'machine-result-target', machineId: machine.id })}
+            label={RESULT_TARGET_TEXT.label} ariaLabel={resultTargetName(machineLabel)}
             options={options} value={chosen} error={named !== undefined && !chosen}
             namedChoice={{ label: RESULT_TARGET_TEXT.none, selected: named === undefined, onSelect: () => onChange(undefined) }}
             sx={{ flex: 1, minWidth: 0 }}

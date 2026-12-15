@@ -94,12 +94,14 @@ describe('the drills offer the solid resources only', () => {
 
 it('steps both drill percentages by ten in the list (11)', async () => {
     const onUpdate = vi.fn();
-    const { user } = show(<DrillsForm drills={[drill(1, { speed_bonus: -0.25 })]} minedItemNames={minedItemNames} machines={[machine()]} belts={[]} chests={[]}
+    const { user } = show(<DrillsForm drills={[drill(1)]} minedItemNames={minedItemNames} machines={[machine()]} belts={[]} chests={[]}
         inserters={[]} onAdd={vi.fn()} onUpdate={onUpdate} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: 'Entity details for Drill 1' }));
-    for (const [label, patch] of [['Mining speed bonus (%)', { speed_bonus: -0.15 }], ['Productivity (%)', { productivity: 10 }]] as const) {
+    for (const [label, patch] of [['Mining speed bonus (%)', { speed_bonus: 0.1 }], ['Productivity (%)', { productivity: 10 }]] as const) {
         const input = screen.getByLabelText(label);
-        await user.click(within(input.closest('.MuiFormControl-root')!).getByRole('button', { name: 'Increase' }));
+        const field = within(input.closest('.MuiFormControl-root')!);
+        expect(field.getByRole('button', { name: 'Decrease' }).hasAttribute('disabled')).toBe(true);
+        await user.click(field.getByRole('button', { name: 'Increase' }));
         expect(onUpdate).toHaveBeenLastCalledWith(0, patch);
     }
 });
