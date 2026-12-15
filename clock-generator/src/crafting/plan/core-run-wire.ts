@@ -63,7 +63,7 @@ const FluidBalanceOf: z.ZodType<FluidBalance> = z.lazy(() => z.object({
     first: FluidPeriod, second: FluidPeriod,
     observation: z.array(z.object({
         id: z.string(), starts: WireNumber, completions: WireNumber, bonus_paid: WireNumber, craft_phase: Pair, bonus_phase: Pair,
-        opening_items: z.array(z.tuple([z.string(), WireNumber])), closing_items: z.array(z.tuple([z.string(), WireNumber])),
+        opening_items: z.array(z.tuple([WireItem, WireNumber])), closing_items: z.array(z.tuple([WireItem, WireNumber])),
     })).optional(),
     exhausted_buffer: FluidBalanceOf.optional(), draining_buffer: FluidBalanceOf.optional(),
     settling: z.object({ first_repeat_tick: WireNumber, startup_denied_pickups: WireNumber, repeat_denied_pickups: WireNumber }).optional(),

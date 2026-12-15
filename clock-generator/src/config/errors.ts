@@ -941,8 +941,8 @@ function limitText(limit: FeasibilityLimit): string {
     }
     const inserters = named('inserter', limit.carriers.inserters);
     const move = limit.kind === 'input'
-        ? `${verb(limit.carriers.inserters, 'brings', 'bring')} at most ${formatRate(limit.carriers.per_second)} a second of ${itemLabel(limit.item)} into ${machines}`
-        : `${verb(limit.carriers.inserters, 'takes', 'take')} at most ${formatRate(limit.carriers.per_second)} a second of ${itemLabel(limit.item)} out of ${machines}`;
+        ? `${verb(limit.carriers.inserters, 'brings', 'bring')} at most ${formatRate(limit.carriers.per_second)} a second of ${textWords().item(limit.item)} into ${machines}`
+        : `${verb(limit.carriers.inserters, 'takes', 'take')} at most ${formatRate(limit.carriers.per_second)} a second of ${textWords().item(limit.item)} out of ${machines}`;
     return `${inserters} ${move}${withHands(limit.carriers)}, and a craft ${limit.kind === 'input' ? 'takes' : 'makes'} ${formatRate(limit.per_craft)}`;
 }
 

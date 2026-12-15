@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isRatePair } from "./setpoint-rate";
+import type { ItemRef } from "../data/item-ref";
 
 const point = z.object({ x: z.number(), y: z.number() });
 const id = z.string().min(1);
@@ -152,8 +153,8 @@ export interface FluidBalance {
         bonus_paid: number;
         craft_phase: [number, number];
         bonus_phase: [number, number];
-        opening_items: [string, number][];
-        closing_items: [string, number][];
+        opening_items: [ItemRef, number][];
+        closing_items: [ItemRef, number][];
     }[];
     exhausted_buffer?: FluidBalance;
     draining_buffer?: FluidBalance;

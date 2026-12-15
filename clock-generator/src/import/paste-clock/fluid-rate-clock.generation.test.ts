@@ -15,6 +15,7 @@ import { clockOfPlan, exportClock, unclockedRun, type RunOptions } from "../../c
 import { exhaustiveStartPhases, loopWindowsMargin, runClockOnBuild, simulateClockOnly, withTrialWiring } from "../../crafting/trial";
 import { OpenRange } from "../../data-types";
 import type { FactorioData } from "../../data/factorio-data-types";
+import { ItemMap, itemRef } from "../../data/item-ref";
 import { importBlueprint, type ImportInputs } from "../index";
 import { pasteConfigOf } from "../../../tests/import/paste-clock/paste-clock-helpers";
 
@@ -46,7 +47,7 @@ function paste(metal: Metal, rate = 25, copies = 1, variant?: FixtureVariant) {
                 ({ entity_number: 100 + i, name: "pipe", position: { x: -0.5, y: -2.5 - i } })),
         ];
     }
-    const target = { item: `molten-${metal}`, items_per_second: rate, copies };
+    const target = { item: itemRef(`molten-${metal}`), items_per_second: rate, copies };
     const text = "0" + deflateSync(JSON.stringify(fixture)).toString("base64");
     const build = importBlueprint(text, { research, answers: {}, setpoint: target }, data);
     if (build.kind !== "build") throw new Error(build.problem);
@@ -451,8 +452,8 @@ describe("a molten setpoint through a passive caster pool", () => {
         const config = await parseConfig(JSON.stringify({
             ...raw,
             belts: [{ id: 1, type: "turbo-transport-belt", lanes: [
-                { ingredient: `${metal}-ore`, stack_size: 4, sharing: "shared" },
-                { ingredient: `${metal}-ore`, stack_size: 4, sharing: "per_copy" },
+                { ingredient: itemRef(`${metal}-ore`), stack_size: 4, sharing: "shared" },
+                { ingredient: itemRef(`${metal}-ore`), stack_size: 4, sharing: "per_copy" },
             ] }],
             inserters: raw.inserters.map(arm => arm.id === 1 ? { ...arm, prototype: "stack-inserter", quality: "legendary",
                 stack_size: 16, source: { type: "belt", id: 1 } } : arm),
@@ -462,7 +463,7 @@ describe("a molten setpoint through a passive caster pool", () => {
 
     it.each(["iron", "copper"] as const)("offers molten %s for the whole paste", metal => {
         const { build, target } = paste(metal);
-        expect(build.fluid_products ?? []).toContain(target.item);
+        expect(build.fluid_products ?? []).toContainEqual(target.item);
         expect(build.suggested_target).toMatchObject({ target: { item: target.item }, product_kind: "fluid" });
     });
 
@@ -541,8 +542,8 @@ describe("a molten setpoint through a passive caster pool", () => {
             expect(clock.stability_check).toMatchObject({ fluid_balance: { verdict: "Steady", period_ticks: period, first: expected, second: expected } });
             const observation = clock.stability_check.fluid_balance?.observation;
             const melter = observation?.find(machine => machine.id === "machine:1");
-            const stockChange = (item: string) => (new Map(melter?.closing_items).get(item) ?? 0)
-                - (new Map(melter?.opening_items).get(item) ?? 0);
+            const stockChange = (item: string) => (new ItemMap(melter?.closing_items).get(itemRef(item)) ?? 0)
+                - (new ItemMap(melter?.opening_items).get(itemRef(item)) ?? 0);
             expect(melter).toBeDefined();
             expect(transfersOf(clock, "inserter:1")! - stockChange(`${metal}-ore`)).toBeCloseTo(200 * ticks / 7200);
             expect(transfersOf(clock, "inserter:2")! - stockChange("calcite")).toBeCloseTo(4 * ticks / 7200);
