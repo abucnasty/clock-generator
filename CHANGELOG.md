@@ -33,6 +33,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: clocks with enable windows rank first; one without reads No clock, with no blueprint
 
 ### Fixed
+- ui: import notes show values you can check or change
 - ui: Check accepts builds that have an empty belt lane and a rocket silo or vehicle
 - ui: an item the game data lacks is named in the error, with its quality
 - ui: the paste dialog notes every dropped circuit condition in one line, with the inserter count

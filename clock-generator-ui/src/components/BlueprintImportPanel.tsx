@@ -4,9 +4,9 @@ import type { GroundInserter, ImportEntity, ImportInputs, ImportNote, ImportQues
 import { useGameNames } from '../hooks/useGameNames';
 import {
     ANOTHER_ITEM, ANSWERED, duplicateNoteText, entitiesByNumber, entityName, FOUND_IN_BLUEPRINT, GROUPED_NOTE, leftOutRows, noteText, NOTES_HEADING, notReadText, numbersUsedText, outsideFeedText, PICK_AN_ITEM, PLEASE_CHECK, productivityText, questionText,
-    readText, SHARING_ANSWER_TEXT, speedText, circuitEnableNote, circuitFilterCheck, circuitFilterLabel, laneFeedConflictText, POSSIBLE_ITEMS, SUGGESTED_FUEL,
+    readText, SHARING_ANSWER_TEXT, speedText, circuitEnableNote, circuitFilterCheck, circuitFilterLabel, laneFeedConflictText, POSSIBLE_ITEMS, SUGGESTED_FUEL, type BlueprintNoteValues,
 } from '../utils/blueprintPaste';
-import { entityLabel } from '../utils/entityLabel';
+import { entityLabel, sentenceStart } from '../utils/entityLabel';
 import { removeFilterSlot, setFilterSlot } from '../utils/inserterFilters';
 import type { LaneEditor } from '../utils/layoutLanes';
 import type { UnitOutline } from '../utils/layoutRegions';
@@ -297,15 +297,22 @@ const MachineValuesRow = memo(function MachineValuesRow({ id, prototype, speed, 
  * The last part of the confirm dialog of a pasted blueprint: the notes, each beside the entity it is about. A note the
  * dialog already gives as a cause at its top is not said again here.
  */
-export function BlueprintNotes({ pasted, shownAsCauses }: { pasted: PastedBlueprint; shownAsCauses?: ReadonlySet<ImportNote> }) {
-    const entityOf = entitiesOf(pasted);
-    const notes = pasted.notes.filter(note => note.code !== GROUPED_NOTE && !shownAsCauses?.has(note)
-        && !(note.code === 'circuit:filters' && entityOf.get(note.entity_number)?.circuit_filters !== undefined));
+export function BlueprintNotes({ pasted, shownAsCauses }: {
+    pasted: BlueprintNoteValues & { entities: readonly ImportEntity[]; notes: readonly ImportNote[] };
+    shownAsCauses?: ReadonlySet<ImportNote>;
+}) {
+    const entityOf = entitiesByNumber(pasted.entities);
+    const notes = pasted.notes.flatMap(note => {
+        const entity = entityOf.get(note.entity_number);
+        if (note.code === GROUPED_NOTE || shownAsCauses?.has(note) || (note.code === 'circuit:filters' && entity?.circuit_filters !== undefined)) return [];
+        const text = noteText(note, { pasted, row: entity?.row, entityNumber: note.entity_number });
+        return text === '' ? [] : [{ note, text }];
+    });
     if (notes.length === 0) return null;
     // the inserters whose circuit condition was dropped get one line, where the first of their notes stands
-    const enables = notes.filter(note => note.code === 'circuit:enable');
+    const enables = notes.flatMap(({ note }) => note.code === 'circuit:enable' ? [note] : []);
     const enabled = new Set(enables.map(note => note.entity_number)).size;
-    const shown = notes.filter(note => note.code !== 'circuit:enable' || note === enables[0]);
+    const shown = notes.filter(({ note }) => note.code !== 'circuit:enable' || note === enables[0]);
     // its icon is the inserters' own where they all share a type and quality, else a plain inserter
     const enableEntities = enables.map(note => entityOf.get(note.entity_number));
     const first = enableEntities[0];
@@ -315,14 +322,14 @@ export function BlueprintNotes({ pasted, shownAsCauses }: { pasted: PastedBluepr
     return <Alert severity="info" icon={false} role="region" aria-label={NOTES_HEADING}>
         <Typography variant="subtitle2">{NOTES_HEADING}</Typography>
         <Box component="ul" sx={{ pl: 2.5, my: 0 }}>
-            {shown.map((note, index) => <NoteLine key={`${index}|${note.entity_number}|${note.code}|${note.lane ?? ''}|${note.field ?? ''}`} note={note} enabled={enabled}
+            {shown.map(({ note, text }, index) => <NoteLine key={`${index}|${note.entity_number}|${note.code}|${note.lane ?? ''}|${note.field ?? ''}`} note={note} text={text} enabled={enabled}
                 entity={note.code === 'circuit:enable' ? enableIcon : note.subject_name === undefined ? entityOf.get(note.entity_number) : { entity_number: note.entity_number, name: note.subject_name }} />)}
         </Box>
     </Alert>;
 }
 
 /** `enabled`: how many inserters the one circuit-condition line stands for */
-function NoteLine({ note, entity, enabled }: { note: ImportNote; entity: ImportEntity | undefined; enabled: number }) {
+function NoteLine({ note, text, entity, enabled }: { note: ImportNote; text: string; entity: ImportEntity | undefined; enabled: number }) {
     const { itemLabel } = useGameNames();
     const { duplicate } = note;
     if (duplicate !== undefined) {
@@ -334,11 +341,13 @@ function NoteLine({ note, entity, enabled }: { note: ImportNote; entity: ImportE
             </Box>
         </Box>;
     }
+    const words = note.code === 'circuit:enable' ? circuitEnableNote(enabled)
+        : note.code === 'unread:copy-offset' ? sentenceStart(text) : `${entityName(entity, itemLabel)}: ${text}`;
     return <Box component="li" data-note={note.code} sx={{ mb: 0.25 }}>
         <Typography variant="body2" component="span">
             {entity && <Box component="span" sx={{ verticalAlign: 'middle', mr: 0.5, display: 'inline-flex' }}>
                 <WithQuality quality={entity.quality} size={18}><FactorioIcon name={entity.name} size={18} /></WithQuality></Box>}
-            {note.code === 'circuit:enable' ? circuitEnableNote(enabled) : `${entityName(entity, itemLabel)}: ${noteText(note)}`}
+            {words}
         </Typography>
         {note.please_check && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" sx={{ ml: 1 }} />}
     </Box>;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { NOTE_CODES, type ImportNote, type ImportProblem, type NoteCode, type ImportQuestion, type ImportSpeed } from 'clock-generator/browser';
 import {
     BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, entityName, isJsonText, leftOutRows, notClockedText, noteText, notReadText, numbersUsedText, productivityText,
-    questionText, readText, SHARING_ANSWER_TEXT, speedText,
+    questionText, readText, SHARING_ANSWER_TEXT, speedText, type BlueprintNoteValues,
 } from './blueprintPaste';
 import { TEMPLATES } from './researchProfiles';
 import { idsText } from './pasteText';
@@ -25,15 +25,57 @@ describe('the blueprint paste\'s words', () => {
         expect(BLUEPRINT_PROMPTS).toHaveProperty('labs', { severity: 'error', text: 'Labs are not supported yet. This build cannot be clocked.' });
     });
 
-    it('has words for every code a note can have, with no code and no coordinates in them', () => {
+    it('has words for every other code, with no code or coordinates in them', () => {
         for (const code of NOTE_CODES) {
             const text = noteText({ code, value: 3 });
+            if (code.startsWith('unread:')) {
+                expect(text, code).toBe('');
+                continue;
+            }
             expect(text, code).toMatch(/^[a-z].*\.$/);
             expect(text, code).not.toMatch(/undefined|:[a-z-]+:|\(-?\d+(\.\d+)?, -?\d+/);
             expect(text, code).not.toContain(code);
         }
         expect(noteText({ code: 'drop:side-loaded', value: 3 })).toMatch(/3 tile belt buffer/);
-        expect(noteText({ code: 'unread:lane-end', lane: 2 })).toMatch(/end of its lane \(lane 2\)/);
+    });
+
+    it('states imported flow directions, including north', () => {
+        const row = { list: 'belts', id: 2 } as const;
+        for (const [direction, word] of [[0, 'north'], [4, 'east'], [8, 'south'], [12, 'west']] as const) {
+            const pasted: BlueprintNoteValues = {
+                belts: [{ id: 2, lanes: [{ ingredient: '', stack_size: 1 }], flow_direction: direction }],
+                inserters: [], chests: [], copy_offset: null, layout: { lines: [] },
+            };
+            expect(noteText({ code: 'unread:flow-direction' }, { pasted, row })).toBe(
+                `items flow ${word}. Check Flow direction in the Layout view.`,
+            );
+        }
+    });
+
+    it('uses the displayed lane number for the imported end and sharing', () => {
+        const row = { list: 'belts', id: 2 } as const;
+        const pasted: BlueprintNoteValues = {
+            belts: [{ id: 2, lanes: [{ ingredient: 'iron-plate', stack_size: 1, lane_end: { kind: 'unknown' }, sharing: 'per_copy' }] }],
+            inserters: [], chests: [], copy_offset: null,
+            layout: { lines: [{ first: 9, place: 2, belt: 2, lane_lines: [2], pieces: [] }] },
+        };
+        const context = { pasted, row, entityNumber: 9 };
+        expect(noteText({ code: 'unread:lane-end', lane: 2 }, context)).toBe('lane 1 end is unknown. Set Lane end in the Layout view.');
+        expect(noteText({ code: 'unread:sharing', lane: 2 }, context)).toBe('each copy has its own lane 1. Check Sharing in the Layout view.');
+        expect(noteText({ code: 'unread:sharing', lane: 1 }, context)).toBe('');
+    });
+
+    it('states the copy spacing and the chosen inserter ends', () => {
+        const pasted: BlueprintNoteValues = {
+            belts: [], chests: [], layout: { lines: [] }, copy_offset: { x: -3, y: 2 },
+            inserters: [{ id: 5, source: { type: 'chest', id: 4 }, sink: { type: 'machine', id: 3 } }],
+        };
+        expect(noteText({ code: 'unread:copy-offset' }, { pasted })).toBe(
+            'the next copy stands 3 tiles west and 2 tiles south. Check Next copy stands in Configure.',
+        );
+        expect(noteText({ code: 'unread:inserter-ends' }, { pasted, row: { list: 'inserters', id: 5 } })).toBe(
+            'takes from Chest 4 and drops into Machine 3. Check Source and Destination in the Layout view.',
+        );
     });
 
 
