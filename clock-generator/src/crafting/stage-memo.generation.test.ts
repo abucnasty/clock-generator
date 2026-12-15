@@ -18,7 +18,8 @@ it("reuses the measured start when a strict confirmation sees the quick trial's 
         const shared: { requested: number; executed: number }[] = [];
         const watch = watchNativeTicks();
         RunMemo.prototype.run = function (configuration, options, simulate) {
-            const { logger, fractional_swings, ...read } = options;
+            // Match the same start in both generations even when the requested diagnostics differ.
+            const { logger, fractional_swings, without_output_lines: _unread, ...read } = options;
             if (read.window_cycle_ticks !== 216 || read.factorio_states !== false) return run.call(this, configuration, options, simulate);
             const key = canonicalKey([configuration, read, fractional_swings === true]);
             if (key === null || createHash("sha256").update(key).digest("hex") !== shared_start_key) {

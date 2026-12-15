@@ -118,7 +118,8 @@ export function membersAsked(options: RunOptions, unread = false, periodicStock 
         ...(options.fuel_levels === true && { fuel_levels: true }),
         ...(options.timeline_recording !== undefined && { timeline_recording: true }),
         ...(options.record_timetable === true && options.timetable_span_only === true && { timetable_runs: true }),
-        ...(options.raw_transfers === true && { transfers: true }) };
+        ...(options.raw_transfers === true && { transfers: true }),
+        ...(options.without_output_lines === true && { output_lines: false }) };
 }
 
 /** Why an answer cannot make the run's result (a member refused or missing); undefined where it can */
