@@ -1,5 +1,5 @@
 import fs from "fs";
-import { itemRef } from "../../../src/data/item-ref";
+import { itemRef, type ItemRef } from "../../../src/data/item-ref";
 import { afterAll, describe, expect, test } from "vitest";
 import { askPartsOfConfig, type PartHand, type PartStep } from "../core-part";
 import { configOfKey, DEPARTURE_OFFSET, expectedSwings, heldOnProductLanes, KIND_SETS, keyText, kindTraces, productLanesGiveTheHands, recordedPhases, replayKindTrace, type KindKey, type KindSet, type KindTrace, type Replayed } from "./belt-pickup-kinds";
@@ -365,7 +365,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
             arm.filter_mode = undefined;
             arm.filters = [{ name: "stone", quality: "normal" }];
             expect(() => createEntityRegistryFromConfig(made)).toThrow(/not a valid item/);
-            expect(() => askPartsOfConfig(made, [])).toThrow(/filter stone is not taken/);
+            expect(() => askPartsOfConfig(made, [])).toThrow('filter Item "Stone" (normal quality) is not taken');
         });
 
         test("a static blacklist lets only reachable cargo into a rocket silo", () => {
@@ -388,7 +388,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
             expect(result?.answers.at(-1)).toBe(16);
             made.inserters[0].filters = [{ name: "stone", quality: "normal" }];
             expect(() => validateConfig(made)).toThrow(/feeds the rocket silo's recipe/);
-            expect(() => askPartsOfConfig(made, [])).toThrow(/rocket-fuel into a rocket silo's input slots/);
+            expect(() => askPartsOfConfig(made, [])).toThrow("Item \"Rocket fuel\" (normal quality) into a rocket silo's input slots");
         });
 
         test.each(["steel-chest", "wooden-chest", "passive-provider-chest", "infinity-chest"] as const)(
@@ -426,7 +426,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
                     made.inserters[0].filters = [{ name: "iron-plate", quality: "normal" }];
                     expect(beltPickupSinkRefusal(made)?.inserters[0]).toMatchObject({ reason: "items", chest_item: { name: "iron-plate", quality: "normal" } });
                     expect(() => createEntityRegistryFromConfig(made)).toThrow(/holds iron plate/);
-                    expect(() => askPartsOfConfig(made, [])).toThrow(/inserter:1.*copper-plate.*iron-plate/);
+                    expect(() => askPartsOfConfig(made, [])).toThrow('inserter:1: Item "Copper plate" (normal quality) reaches chest:3, which holds Item "Iron plate" (normal quality)');
                 }
             },
         );
@@ -470,7 +470,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
             ["a hand that the item's stack size cuts to a recorded one", config({ hand: 20 }, made => {
                 made.belts[0].lanes.forEach(lane => { lane.ingredient = { name: "water-barrel", quality: "normal" }; });
                 made.inserters[0].filters = [{ name: "water-barrel", quality: "normal" }];
-                (made.chests![0] as { item_filter: unknown }).item_filter = "water-barrel";
+                (made.chests![0] as { item_filter: ItemRef }).item_filter = itemRef("water-barrel");
                 made.setpoint.item = { name: "water-barrel", quality: "normal" };
             }), true, "admitted"],
             ["a hand not recorded where no recorded hand is admitted", config({ quality: "rare", hand: 11, lanes: "near" }), false, "refused"],

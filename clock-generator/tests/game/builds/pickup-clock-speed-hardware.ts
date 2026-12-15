@@ -35,7 +35,8 @@ export function assertPickupClockHardware(recording: Recording, config: Config, 
     }
     const expectedBelt = config.belts.find(belt => belt.id === expectedInput.source.id)!;
     const inputBelt = recording.config.belts.find(belt => belt.id === input[0].source.id);
-    expect(inputBelt).toMatchObject({type: expectedBelt.type, lanes: expectedBelt.lanes});
+    expect(inputBelt).toMatchObject({type: expectedBelt.type,
+        lanes: expectedBelt.lanes.map(lane => ({...lane, ingredient: lane.ingredient?.name ?? ""}))});
     const heldItems = output[0].samples.held_item.map(([, item]) => item).filter(Boolean);
     expect(heldItems.every(item => item === config.setpoint.item.name)).toBe(true);
     if (expectedOutput.sink.type === "belt") {

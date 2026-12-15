@@ -78,8 +78,6 @@ const CoreTimelineSchema = z.object({
     events: z.array(z.tuple([z.string(), TimelineEventKind, TimelineNumber, TimelineNumber, TimelineItemIndex])),
 });
 
-export type CoreTimeline = z.infer<typeof CoreTimelineSchema>;
-
 /**
  * The run's `timeline_recording` (`TimelineRecorder.recording("clock", ...)`) from the core's values; throws where the core's
  * entities or signals are not the frame's (each signal recorded once, every one the core gave read)

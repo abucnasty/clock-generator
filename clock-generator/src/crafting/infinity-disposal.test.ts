@@ -7,7 +7,7 @@ import { ConfigPaths } from '../config/config-paths';
 import { Chest, Entity, EntityId } from '../entities';
 import { CraftingStatus } from '../../tests/state/phase-codes';
 import { PartScenario } from '../../tests/core/part-scenario';
-import { timelineOf, type CoreTimeline } from './plan/core-timeline';
+import { timelineOf } from './plan/core-timeline';
 import { decodeCorpus } from './plan/run-corpus';
 import { createInserterCoverageValidator, validateInserterCoverage } from '../config/inserter-coverage-validator';
 import { validateConfig } from './plan/validate-config';
@@ -56,7 +56,7 @@ it.each([false, true])('accepts output with explicit filters=%s, records deliver
     part.run();
     expect(delivered().dropped).toBeGreaterThan(first().dropped);
     expect(discarded()).toBe(0);
-    const recording = timelineOf(registry, options, 1, decodeCorpus(JSON.stringify(raw())) as CoreTimeline);
+    const recording = timelineOf(registry, options, 1, decodeCorpus(JSON.stringify(raw())));
     expect(recording.events.some(event => event.kind === 'drop' && sameItem(event.item, item) && event.amount > 0)).toBe(true);
     expect(recording.entities.find(entity => entity.id === container)).toMatchObject({items: [], note: 'All incoming items are removed. This chest supplies no items.'});
     expect(still().dropped).toBe(stopped().dropped);

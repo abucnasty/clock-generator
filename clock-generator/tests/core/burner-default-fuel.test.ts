@@ -134,12 +134,12 @@ test("a direct coal drill on a burner keeps the specific native placement refusa
 test("a generation run requires the inserted fuel even when a chest stocks it", () => {
     const config = chestFed(["iron-ore", "coal"], "coal");
     config.inserters[0].filters = [{ name: "iron-ore", quality: "normal" }];
-    expect(coreAnswer(config)).toEqual({ ok: false, refused: "Machine 1 (iron-plate): missing input inserter for 'coal'", panic: false });
+    expect(coreAnswer(config)).toEqual({ ok: false, refused: 'Machine 1 (iron-plate): missing input inserter for Item "Coal" (normal quality)', panic: false });
 });
 
 test("a burner supplied no fuel: the core refuses it by name and TypeScript's own error is thrown", () => {
     const config = chestFed(["iron-ore"]);
-    expect(coreAnswer(config)).toEqual({ ok: false, refused: REFUSAL, panic: false });
+    expect(coreAnswer(config)).toEqual({ ok: false, refused: 'Machine 1 (iron-plate): missing input inserter for Item "Wood" (normal quality)', panic: false });
 
     // Ordinary generation reports the coverage error before calling the native binding.
     const cored = thrownBy(() => runBuild(config, options()));
