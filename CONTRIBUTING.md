@@ -104,6 +104,17 @@ Changelogs and pull requests say "user", never "player".
 
 The [game verification guide](clock-generator/tests/game/README.md) explains setup, fixture conventions, capture commands and measured evidence.
 
+## Reuse shared UI components
+
+Use the shared component for a kind of input everywhere it appears, including dialogs. Add variants as props on the
+shared component. In review, treat a one-off duplicate as a defect.
+
+- Item, fluid and recipe: [ItemPickerField.tsx](clock-generator-ui/src/components/ItemPickerField.tsx) uses the picker in [FilterItemPicker.tsx](clock-generator-ui/src/components/FilterItemPicker.tsx).
+- Setpoint rate: [SetpointRateField.tsx](clock-generator-ui/src/components/SetpointRateField.tsx).
+- Copies and numbers with units: [NumberField.tsx](clock-generator-ui/src/components/NumberField.tsx), with [copiesProblem.ts](clock-generator-ui/src/utils/copiesProblem.ts) for copies validation.
+- Quality: `QualityField` and the quality icons in [QualityBadge.tsx](clock-generator-ui/src/components/QualityBadge.tsx).
+- Entity labels: [entityLabel.ts](clock-generator-ui/src/utils/entityLabel.ts) for text, [EntityBadge.tsx](clock-generator-ui/src/components/EntityBadge.tsx) for badges and [EntitySelector.tsx](clock-generator-ui/src/components/EntitySelector.tsx) for selection.
+
 ## Choose checks for the change
 
 Run commands from the package they belong to. Engine commands below run from `clock-generator/`.
