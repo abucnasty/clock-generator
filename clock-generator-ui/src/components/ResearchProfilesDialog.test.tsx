@@ -239,6 +239,7 @@ describe('the dialog', () => {
         await user.click(button('Add a recipe'));
         await user.click(screen.getByRole('button', { name: 'Recipe to add' }));
         const picker = screen.getByRole('dialog', { name: 'Choose a recipe for Recipe to add' });
+        expect(within(picker).queryByRole('radiogroup', { name: 'Quality' })).toBeNull();
         await user.click(within(picker).getByRole('button', { name: 'Plastic bar' }));
         await user.click(within(picker).getByRole('button', { name: 'Apply' }));
         expect(field('Plastic bar').value).toBe('0');

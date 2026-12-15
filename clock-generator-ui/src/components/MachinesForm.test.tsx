@@ -195,3 +195,17 @@ it('applies a search-only recipe, such as a recycling recipe, picked from its ti
     await user.click(apply);
     expect(onPatch).toHaveBeenCalledWith(0, expect.objectContaining({ recipe: 'processing-unit-recycling' }));
 });
+
+it('selects and previews an uncommon machine recipe', async () => {
+    vi.mocked(askEngine).mockImplementation(() => new Promise(() => {}));
+    const form = configToFormData(ConfigSchema.parse({ setpoint: { item: { name: 'iron-plate', quality: 'normal' }, items_per_second: 1, copies: 1 },
+        machines: [{ id: 1, recipe: 'iron-plate', productivity: 0, crafting_speed: 1 }], inserters: [], belts: [], chests: [] }));
+    const patch = vi.fn();
+    const { user } = show(rowsOf(form, patch), { names: { item: {}, recipe: { 'iron-plate': 'Iron plate' } } });
+    await user.click(screen.getByRole('button', { name: 'Recipe, Machine 1' }));
+    const picker = within(screen.getByRole('dialog'));
+    await user.click(picker.getByRole('radio', { name: 'Uncommon' }));
+    expect(picker.getByText('Uncommon iron plate')).toBeDefined();
+    await user.click(picker.getByRole('button', { name: 'Apply' }));
+    expect(patch).toHaveBeenCalledWith(0, expect.objectContaining({ recipe: { name: 'iron-plate', quality: 'uncommon' } }));
+});

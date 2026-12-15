@@ -56,3 +56,32 @@ impl<'de> Deserialize<'de> for ItemRef {
         Ok(Self { name, quality })
     }
 }
+
+#[cfg(test)]
+mod recipe_ref_tests {
+    use crate::contracts::config::MachineConfig;
+    use serde_json::json;
+
+    #[test]
+    fn machine_recipe_defaults_to_normal_and_serializes_quality() {
+        let raw = json!({"id": 1, "recipe": {"name": "iron-gear-wheel"}, "crafting_speed": 1, "productivity": 0});
+        let machine: MachineConfig = serde_json::from_value(raw).unwrap();
+        assert_eq!(serde_json::to_value(machine.recipe).unwrap(), json!({"name": "iron-gear-wheel", "quality": "normal"}));
+    }
+
+    #[test]
+    fn rejects_legacy_and_invalid_machine_recipes() {
+        let raw = json!({"id": 1, "recipe": {"name": "iron-gear-wheel"}, "crafting_speed": 1, "productivity": 0});
+        for recipe in [json!("iron-gear-wheel"), json!({"name": ""}), json!({"name": "a/b"}),
+            json!({"name": "a", "quality": "mythic"}), json!({"name": "a", "extra": 1})] {
+            let mut machine = raw.clone();
+            machine["recipe"] = recipe;
+            assert!(serde_json::from_value::<MachineConfig>(machine.clone()).is_err(), "{machine}");
+        }
+        for (field, value) in [("recipe_quality", json!("normal")), ("use_recipe_quality", json!(true))] {
+            let mut machine = raw.clone();
+            machine[field] = value;
+            assert!(serde_json::from_value::<MachineConfig>(machine.clone()).is_err(), "{machine}");
+        }
+    }
+}

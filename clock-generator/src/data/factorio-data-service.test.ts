@@ -157,3 +157,9 @@ describe("a result's chance in the 2.1 data", () => {
             .toThrow(`Item "my-mod-item" (epic quality) has no place in the item order`);
     });
 });
+
+it.each(["normal", "uncommon"] as const)("reports a missing recipe with %s quality", quality => {
+    expect(() => Reflect.apply(FactorioDataService.findRecipeOrThrow, FactorioDataService, [
+        { name: "my-mod-recipe", quality },
+    ])).toThrow(`Recipe "my-mod-recipe" (${quality} quality) is not in the game data`);
+});

@@ -367,3 +367,13 @@ describe("researchDifferences", () => {
         expect(researchDifferences({ ...(read as unknown as ResearchBuild), research: made.block }, DATA)).toMatchObject({ edited: [{ kind: "drill", id: 1 }] });
     });
 });
+
+it("applies prototype research to both qualities of the same machine recipe", () => {
+    const name = "iron-gear-wheel";
+    const result = applyResearch(build({ machines: [
+        { ...machine(1, name), recipe: { name, quality: "normal" } },
+        { ...machine(2, name), recipe: { name, quality: "uncommon" } },
+    ] }), baseOf({ machines: [{ id: 1, recipe: name, productivity: 0 }, { id: 2, recipe: name, productivity: 0 }] }),
+    choiceOf({ recipes: { [name]: 10 } }), DATA);
+    expect(result.build.machines.map(row => row.productivity)).toEqual([10, 10]);
+});

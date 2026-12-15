@@ -2555,7 +2555,8 @@ describe("qualified items in a pasted blueprint", () => {
         const cut = run(entities, { product: { name: "iron-gear-wheel", quality: "uncommon" } });
         expect(cut.selection?.product).toEqual({ name: "iron-gear-wheel", quality: "uncommon" });
         expect(cut.suggested_target?.target.item).toEqual({ name: "iron-gear-wheel", quality: "uncommon" });
-        expect(cut.machines).toEqual([expect.objectContaining({ recipe: "iron-gear-wheel", recipe_quality: "uncommon", use_recipe_quality: true })]);
+        expect(cut.machines).toEqual([expect.objectContaining({ recipe: { name: "iron-gear-wheel", quality: "uncommon" } })]);
+        expect(Object.keys(cut.machines[0]).filter(key => key.endsWith("recipe_quality"))).toEqual([]);
     });
 
     it("infers a furnace recipe at its unique input quality", () => {
@@ -2564,7 +2565,8 @@ describe("qualified items in a pasted blueprint", () => {
             at(2, "bulk-inserter", 0.5, 1.5, { direction: 0 }),
             at(3, "electric-furnace", 0.5, 3.5),
         ]);
-        expect(build.machines).toEqual([expect.objectContaining({ recipe: "iron-plate", recipe_quality: "uncommon", use_recipe_quality: true })]);
+        expect(build.machines).toEqual([expect.objectContaining({ recipe: { name: "iron-plate", quality: "uncommon" } })]);
+        expect(Object.keys(build.machines[0]).filter(key => key.endsWith("recipe_quality"))).toEqual([]);
     });
 
     it("leaves a furnace with alternative input recipes unresolved", () => {

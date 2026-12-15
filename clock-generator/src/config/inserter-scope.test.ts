@@ -281,16 +281,12 @@ describe("filters that are a blacklist", () => {
         expect(registry.getEntityById(EntityId.forInserter(1))).toMatchObject({ filtered_items: new ItemSet([itemRef("iron-plate", "uncommon")]) });
     });
 
-    it("refuses qualified exclusions in Check and generation until a machine opts in", () => {
+    it("admits qualified belt exclusions for a normal recipe", () => {
         const config = fed({ filters: [{ name: "iron-plate", quality: "uncommon" }], filter_mode: "blacklist",
             source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" } },
         [lane("iron-plate", 4, "dead_end"), lane("iron-plate", 4, "dead_end", "uncommon")]);
         config.setpoint.items_per_second = 4;
         config.machines[0].crafting_speed = 3.125;
-        const refusal = 'Inserter 1: `filter_mode` "blacklist" is refused: filters that are a blacklist, naming the items an inserter leaves, are out of scope';
-        expect(() => validateConfig(config)).toThrow(refusal);
-        expect(() => generateClockForConfig(config, { logger: quiet })).toThrow(refusal);
-        config.machines[0].use_recipe_quality = true;
         expect(() => validateConfig(config)).not.toThrow();
         const clock = generateClockForConfig(config, { logger: quiet });
         expect(clock.stability_check.actual_output_items).toBeGreaterThan(0);

@@ -9,7 +9,7 @@ import { inserter } from '../test/fixtures';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import * as edits from '../utils/configForm/edits';
 import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
-import { parseFormConfig } from './formConfig';
+import { hasFormItemRefs, parseFormConfig, withFormItemQualities } from './formConfig';
 
 /** A form whose inserter took from a machine that was then removed, set to make 0 items per second */
 function formWithUnsetEnd() {
@@ -184,4 +184,21 @@ it('keeps a valid pair through an editable precision failure and rejects a malfo
     expect(ConfigSchema.safeParse({ ...build, setpoint: { ...build.setpoint, copies: 1 } }).success).toBe(true);
     expect(parseFormConfig(ConfigSchema, { ...build, setpoint: { ...build.setpoint, copies: 0,
         items_per_second: { numerator: 2, denominator: 4 } } }).success).toBe(false);
+});
+
+it("defaults recipe quality only on top-level machine recipes and checks saved drafts", () => {
+    const draft = {
+        machines: [{ recipe: null }, { recipe: { name: 'iron-gear-wheel' } }],
+        fluid_topology: { machines: [{ recipe: 'casting-iron', recipe_quality: 'normal' }] },
+        research: { base: { machines: [{ recipe: 'iron-gear-wheel' }] } },
+    };
+    const withQuality = withFormItemQualities(draft);
+    expect(withQuality).toEqual({ ...draft, machines: [{ recipe: null }, { recipe: { name: 'iron-gear-wheel', quality: 'normal' } }] });
+    expect(hasFormItemRefs(withQuality)).toBe(true);
+    expect(hasFormItemRefs({ ...draft, machines: [{ recipe: 'iron-gear-wheel' }] })).toBe(false);
+
+    const config = formDataToConfig(createDefaultConfig());
+    const parsed = parseFormConfig(ConfigSchema, { ...config, machines: [{ ...config.machines[0], recipe: null }] });
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.machines[0].recipe).toBeNull();
 });

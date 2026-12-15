@@ -58,3 +58,12 @@ describe("the name of a machine by its id", () => {
         expect(machineNameOf("inserter:1", machines)).toBeUndefined();
     });
 });
+
+it('distinguishes machines of the same kind making different qualities of a recipe', () => {
+    const normal = plant(1, "accumulator");
+    const uncommon = plant(2, "accumulator");
+    Object.assign(normal, { recipe: { name: "accumulator", quality: "normal" } });
+    Object.assign(uncommon, { recipe: { name: "accumulator", quality: "uncommon" } });
+    expect(machineNameInText(normal, [normal, uncommon])).toBe("electromagnetic plant that makes accumulator");
+    expect(machineNameInText(uncommon, [normal, uncommon])).toBe("electromagnetic plant that makes uncommon accumulator");
+});

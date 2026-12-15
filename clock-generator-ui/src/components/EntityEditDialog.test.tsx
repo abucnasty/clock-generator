@@ -228,3 +228,12 @@ describe('EntityEditDialog of an infinity chest that a belt pickup fills', () =>
         expect(screen.queryByRole('group', { name: /needs output removal enabled/ })).toBeNull();
     });
 });
+
+it('opens the machine Recipe picker with the shared quality control', async () => {
+    const { user } = Render();
+    await user.click(screen.getByRole('button', { name: 'Recipe' }));
+    const picker = within(screen.getByRole('dialog', { name: 'Choose a recipe for Recipe' }));
+    expect(picker.getByRole('radiogroup', { name: 'Quality' })).toBeDefined();
+    await user.click(picker.getByRole('radio', { name: 'Uncommon' }));
+    expect(picker.getByText('Uncommon iron gear wheel')).toBeDefined();
+});
