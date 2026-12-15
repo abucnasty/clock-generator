@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ItemMap, isItemRef, itemRefOf, itemRefOrNullOf, sameItem, type ItemRef } from "../../data/item-ref";
+import { ItemMap, isItemRef, itemLabel, itemRefOf, itemRefOrNullOf, sameItem, type ItemRef } from "../../data/item-ref";
 import { timetableRecordsOf } from "../timetable";
 import { chestName } from "../../common/entity-types";
 import { textWords } from "../entity-name";
@@ -475,20 +475,20 @@ function verifiedStockOf(value: unknown): StockRecording {
     return { ticks, ...(detail !== undefined && { detail }), machines: machines.map(machineOf), inserters: inserters.map(inserterOf) };
 }
 
-/** A reason's text as TypeScript makes it at the change: the template's `{}` replaced in order, a number printed by String */
-function reasonTextOf(reason: { template: string; args: unknown[] }): string {
+/** The text of a state change with each template slot replaced by its argument. */
+function reasonTextOf(reason: z.infer<typeof WireTransitions>["reasons"][number]): string {
     const parts = reason.template.split("{}");
     let text = parts[0];
     for (let index = 1; index < parts.length; index++) {
         const arg = reason.args[index - 1];
-        text += String(arg) + parts[index];
+        text += (isItemRef(arg) ? itemLabel(arg) : String(arg)) + parts[index];
     }
     return text;
 }
 
 export function transitionsOf(registry: EntityRegistry, transitions: unknown): CompactStateTransitionHistory {
     const t = WireTransitions.parse(decoded(transitions));
-    const reason_ids: number[] = t.reasons.map((reason: { template: string; args: unknown[] }) => reasonId(reasonTextOf(reason)));
+    const reason_ids: number[] = t.reasons.map(reason => reasonId(reasonTextOf(reason)));
     const entities: CompactEntityStateTransitions[] = t.entities.map(e => {
         const entity_id = freshIdOf(registry, e.entity_id);
         const entity = registry.getEntityById(entity_id);

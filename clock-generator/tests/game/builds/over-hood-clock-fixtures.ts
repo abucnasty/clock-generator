@@ -3,6 +3,7 @@ import path from "path";
 import zlib from "zlib";
 import {expect} from "vitest";
 import {Config, ConfigSchema} from "../../../src/config";
+import {itemRef} from "../../../src/data/item-ref";
 import {FactorioBlueprintFile} from "../../../src/blueprints/blueprint";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";
 import {GameFixturePaths} from "../helpers/fixture-paths";
@@ -25,7 +26,7 @@ export function overHoodClockConfig(variant: OverHoodClockCase): Config {
     // every lane backed up, or every lane moving
     const lane_end = {kind: variant.backed ? "dead_end" : "infinite"};
     return ConfigSchema.parse({
-        setpoint: {item: product, items_per_second: 6, copies: 1},
+        setpoint: {item: itemRef(product), items_per_second: 6, copies: 1},
         machines: [{id: 1, prototype: product === "iron-gear-wheel" ? "assembling-machine-3" : "electromagnetic-plant", recipe: product, crafting_speed: 70.765625, productivity: 0}],
         inserters: [
             {id: 1, source: {type: "machine", id: 1}, sink: {type: "belt", id: 1}, stack_size: 16},
@@ -33,9 +34,9 @@ export function overHoodClockConfig(variant: OverHoodClockCase): Config {
                 pickup_layout: "over-hood-exit", pickup_length: 0.5}, sink: {type: "machine", id: 1}, stack_size: 16},
         ],
         belts: [
-            {id: 1, type, lanes: [{ingredient: product, stack_size: 4, lane_end}, {ingredient: "", stack_size: 4, lane_end}]},
-            {id: 2, type, lanes: [{ingredient: "iron-plate", stack_size: 4, lane_end},
-                {ingredient: variant.family === "different-items" ? "copper-cable" : "iron-plate", stack_size: 4, lane_end}]},
+            {id: 1, type, lanes: [{ingredient: itemRef(product), stack_size: 4, lane_end}, {ingredient: null, stack_size: 4, lane_end}]},
+            {id: 2, type, lanes: [{ingredient: itemRef("iron-plate"), stack_size: 4, lane_end},
+                {ingredient: itemRef(variant.family === "different-items" ? "copper-cable" : "iron-plate"), stack_size: 4, lane_end}]},
         ],
         chests: [],
     });

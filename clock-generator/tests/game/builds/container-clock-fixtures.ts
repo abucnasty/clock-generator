@@ -1,6 +1,7 @@
 import path from "path";
 import {expect} from "vitest";
 import {Config, ConfigSchema} from "../../../src/config";
+import {itemRef} from "../../../src/data/item-ref";
 import "../../../src/data/factorio-data-file";
 import {FactorioDataService} from "../../../src/data";
 import {FactorioBlueprintFile} from "../../../src/blueprints/blueprint";
@@ -43,7 +44,7 @@ export function containerDrainWindowCycles(variant: ContainerClockCase, item: st
     const slots = FactorioDataService.containerSlots(container.type as string, (container.quality as string | undefined) ?? "normal");
     const filters = (container.slot_filters ?? []) as {slot: number; item: string}[];
     const taking = slots - filters.filter(filter => filter.item !== item).length;
-    const stock = taking * FactorioDataService.findItemOrThrow(item).stack_size;
+    const stock = taking * FactorioDataService.findItemOrThrow(itemRef(item)).stack_size;
     const per_craft = INPUTS[variant.recipe].find(([name]) => name === item)![1];
     const per_window_cycle = CONTAINER_TARGET * WINDOW_CYCLE_TICKS[variant.recipe] / 60 * per_craft;
     return Math.ceil(stock / per_window_cycle);
@@ -70,19 +71,21 @@ export function containerClockCases(): ContainerClockCase[] {
 export function containerClockConfig(variant: ContainerClockCase): Config {
     const inputs = variant.recipe === "iron-gear-wheel" ? ["iron-plate"] : ["iron-plate", "copper-cable"];
     const supplies = inputs.map((item, index) => ({type: "infinity-chest", id: 10 + index,
-        item_filter: [{item_name: item, request_count: 200}]}));
+        item_filter: [{item_name: itemRef(item), request_count: 200}]}));
+    const slots = variant.container.slot_filters as {slot: number; item: string}[] | undefined;
+    const container = { ...variant.container, ...(slots && { slot_filters: slots.map(({ slot, item }) => ({ slot, item: itemRef(item) })) }) };
     return ConfigSchema.parse({
-        setpoint: {item: variant.recipe, items_per_second: CONTAINER_TARGET, copies: 1},
+        setpoint: {item: itemRef(variant.recipe), items_per_second: CONTAINER_TARGET, copies: 1},
         machines: [{id: 1, prototype: variant.recipe === "iron-gear-wheel" ? "assembling-machine-3" : "electromagnetic-plant", recipe: variant.recipe, crafting_speed: CONTAINER_CRAFTING_SPEED, productivity: 0}],
         inserters: [
             ...inputs.map((item, index) => ({id: 1 + index, source: {type: "chest", id: 10 + index}, sink: {type: "chest", id: 1},
-                stack_size: 16, filters: [item]})),
+                stack_size: 16, filters: [itemRef(item)]})),
             {id: 3, source: {type: "chest", id: 1}, sink: {type: "machine", id: 1}, stack_size: 16},
             {id: 4, source: {type: "machine", id: 1}, sink: {type: "chest", id: 2}, stack_size: 16},
         ],
         belts: [],
         chests: [
-            {id: 1, ...variant.container},
+            {id: 1, ...container},
             {type: "infinity-chest", id: 2, item_filter: [], remove_unfiltered_items: true},
             ...supplies,
         ],

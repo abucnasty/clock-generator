@@ -12,7 +12,7 @@ const Count = WireNumber.optional();
 
 export const WireTransitions = z.object({
     total_duration_ticks: WireNumber,
-    reasons: z.array(z.object({ template: z.string(), args: z.array(z.unknown()) })),
+    reasons: z.array(z.object({ template: z.string(), args: z.array(z.union([z.string(), WireNumber, WireItem])) })),
     entities: z.array(z.object({
         entity_id: z.string(), entity_type: z.enum(["inserter", "machine", "drill"]),
         initial_status: z.string(), initial_factorio_state: z.string(),
