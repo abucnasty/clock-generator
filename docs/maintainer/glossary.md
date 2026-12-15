@@ -100,10 +100,15 @@ _Avoid_: zone, area, section (a **Section** is a different thing)
 
 **Section**:
 One piece of a pasted blueprint, cut at every belt the pieces share, that the user picks to clock alone. The paste dialog
-lists the sections and the **Layout** tints each one; a box drawn on the layout takes units from one or more sections.
+lists the sections and the **Layout** tints each one. A box drawn on the layout takes groups from one or more sections.
 Not a **Region**: a region is a copy the generator finds, a section is what the user picks. Not the "parts" of the
 paste dialog's first line, which are the kinds of entity (machines, inserters, belts, chests).
 _Avoid_: part (for this meaning), piece (of a paste)
+
+**Group**:
+One or more machines that the paste dialog lets you select together within a section. Inserters join machines in a
+group. Belts separate groups. The group can also contain buffer chests and mining drills. STE: GROUP (n), approved.
+_Avoid_: unit (in the section picker)
 
 **Check**:
 A test of a configuration that shows whether it can be clocked, without making any clocks. A noun only: "do a check of

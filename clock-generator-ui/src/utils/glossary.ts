@@ -46,6 +46,7 @@ export type GlossaryId =
     | 'layout'
     | 'not-clocked'
     | 'region'
+    | 'group'
     | 'share-link'
     | 'clock'
     | 'rank'
@@ -184,6 +185,13 @@ const GLOSSARY: readonly GlossaryEntry[] = [
             + 'inserters and belts. The Layout view tints each region.',
         insteadOf: 'zone, area, section',
         provisional: true,
+    },
+    {
+        id: 'group',
+        term: 'group',
+        definition: 'One or more machines you can select together within a section of a pasted blueprint. '
+            + 'Inserters join machines in a group. Belts separate groups. A group can also contain buffer chests and mining drills.',
+        insteadOf: 'unit in the section picker',
     },
     {
         id: 'your-configurations',
