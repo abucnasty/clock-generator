@@ -3,11 +3,12 @@
 //! `<name>.json.zst`) holds its layout, its put-ons and end changes, and every stack's line and position in every tick
 //! of the game's recording.
 //!
-//! The replay builds the `OutputBelt` from the layout as join-model.ts's constructor does, and runs `model_tick` from
+//! The replay builds the `OutputBelt` from the layout as join-model.ts's constructor does, and advances it from
 //! tick 0. In tick t: the end changes recorded in t are its cuts (they act from t + 1); a script's insert is put on before
 //! the movement; an inserter's drop goes into `put` after it, as a drop of tick t does, and is on its line from the start
 //! of t + 1 before anything moves. The row of tick t is every stack on the lines and in `put`.
 use super::*;
+use super::differential_tests::Rng;
 use crate::contracts::output_lines::OutputLines;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -94,7 +95,6 @@ fn belt_of(f: &Fixture) -> OutputBelt {
             ups: vec![],
             senders: vec![],
             stacks: vec![],
-            stopped: false,
             cap: ((l.length as f64) / 64.0).ceil() as usize + 2,
         })
         .collect();
@@ -166,7 +166,7 @@ fn belt_of(f: &Fixture) -> OutputBelt {
         waiting = rest;
     }
     assert!(seen.iter().all(|&s| s), "{}: a line is reached from no end", f.name);
-    OutputBelt { done: 0, next_id: 1, put: vec![], put_cap: 1, order, lines, splitters, drops: vec![], ends: Ends::default(), hands: Default::default() }
+    OutputBelt { done: 0, resting: false, next_id: 1, put: vec![], put_cap: 1, order, lines, splitters, drops: vec![], ends: Ends::default(), hands: Default::default() }
 }
 
 /// The stacks of a row as `line@position`
@@ -185,8 +185,7 @@ fn first_difference(f: &Fixture, mut belt: OutputBelt) -> Option<String> {
             f.put_ons.iter().filter(|p| p.0 == t && p.3 == time).map(|p| (index[p.1.as_str()], p.2)).collect()
         };
         belt.put.extend(puts("before-movement"));
-        belt.model_tick();
-        belt.done += 1;
+        belt.advance_to(t + 1);
         for (line, position) in puts("after-movement") {
             // join-model.ts puts these on before an opening loader takes its front stacks; on a line with no end that
             // cleanup cannot reach them, so putting them on at the start of the next tick is the same
@@ -223,6 +222,86 @@ fn graph_difference(f: &Fixture) -> Option<String> {
     first_difference(f, belt)
 }
 
+fn fixture_paths() -> Vec<std::path::PathBuf> {
+    let mut files: Vec<_> = std::fs::read_dir(DIR).expect("the core fixtures").map(|e| e.unwrap().path()).collect();
+    files.sort();
+    assert_eq!(files.len(), 56, "all turbo fixtures in {DIR}");
+    files
+}
+
+fn read_fixture(file: &std::path::Path) -> Fixture {
+    assert!(file.to_string_lossy().ends_with(".json.zst"), "{} is not a .json.zst fixture", file.display());
+    let mut text = String::new();
+    ruzstd::decoding::StreamingDecoder::new(std::fs::File::open(file).unwrap())
+        .unwrap_or_else(|e| panic!("{}: {e}", file.display()))
+        .read_to_string(&mut text)
+        .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    let f: Fixture = serde_json::from_str(&text).unwrap();
+    assert_eq!(file.file_name().unwrap().to_str().unwrap(), format!("{}.json.zst", f.name));
+    f
+}
+
+/// Random put-ons and end changes on the recorded layouts. Leave some intervals quiet
+/// so the computed model can jump across multiple ticks before the next comparison.
+#[test]
+fn computed_movement_matches_the_tick_model_on_every_kept_layout() {
+    const ROUNDS: usize = 6;
+    const TICKS: i64 = 1200;
+    let files = fixture_paths();
+    let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
+    let mut queries = 0;
+    for file in &files {
+        let fixture = read_fixture(file);
+        for round in 0..ROUNDS {
+            let mut belt = belt_of(&fixture);
+            if round == 0 {
+                belt.record_evidence(&[]);
+            }
+            let mut oracle = belt.clone();
+            let n = belt.lines.len() as i64;
+            let ends: Vec<_> = belt.order.iter().copied().filter(|&l| {
+                let line = &belt.lines[l];
+                line.feeds.is_none() && line.side.is_none() && line.splitter_input.is_none()
+            }).collect();
+            let density = 1 + rng.below(6);
+            while belt.done < TICKS {
+                if !ends.is_empty() && rng.below(if round % 2 == 0 { 60 } else { 400 }) == 0 {
+                    let l = ends[rng.below(ends.len() as i64) as usize];
+                    let end = match rng.below(3) { 0 => End::Shut, 1 => End::Loader, _ => End::None };
+                    belt.ends.cuts.push((l, end));
+                    oracle.ends.cuts.push((l, end));
+                }
+                for _ in 0..rng.below(density + 1) {
+                    let l = rng.below(n) as usize;
+                    let length = belt.lines[l].length;
+                    if length > 0 {
+                        let put = (l, rng.below(length));
+                        for model in [&mut belt, &mut oracle] {
+                            model.put.push(put);
+                            if let Some(e) = model.hands.evidence.as_mut() {
+                                e.put_owner.push(None);
+                            }
+                        }
+                    }
+                }
+                let gap = if rng.below(8) == 0 { 1 + rng.below(32) } else { 1 };
+                let tick = (belt.done + gap).min(TICKS);
+                belt.advance_to(tick);
+                oracle.advance_tick_oracle(tick);
+                queries += 1;
+                for (l, (line, expected)) in belt.lines.iter().zip(&oracle.lines).enumerate() {
+                    assert_eq!(line.stacks, expected.stacks, "{} round {round} tick {tick} line {l}", fixture.name);
+                    assert_eq!(line.end, expected.end, "{} round {round} tick {tick} line {l}", fixture.name);
+                }
+                assert_eq!(belt.ends.pending, oracle.ends.pending, "{} round {round} tick {tick}", fixture.name);
+                assert_eq!(belt.next_id, oracle.next_id, "{} round {round} tick {tick}", fixture.name);
+                assert_eq!(belt.hands.evidence, oracle.hands.evidence, "{} round {round} tick {tick}", fixture.name);
+            }
+        }
+    }
+    eprintln!("{} layouts, {} ticks, {queries} queries", files.len(), files.len() * ROUNDS * TICKS as usize);
+}
+
 /// Every kept copy, every tick: the model's stacks are the game's, line and position.
 #[test]
 fn the_model_gives_the_game_rows_of_every_kept_belt_join_copy() {
@@ -234,21 +313,12 @@ fn the_model_gives_the_game_rows_of_every_kept_belt_join_copy() {
         "pck-r085-loader-void-full",
         "pck-shared-buffer-14-9-3-busy",
     ];
-    let mut files: Vec<_> = std::fs::read_dir(DIR).expect("the core fixtures").map(|e| e.unwrap().path()).collect();
-    files.sort();
-    assert_eq!(files.len(), 56, "all turbo fixtures in {DIR}");
+    let files = fixture_paths();
     let mut legacy = 0;
     let mut graph_copies = vec![];
     let mut differences = vec![];
     for file in &files {
-        assert!(file.to_string_lossy().ends_with(".json.zst"), "{} is not a .json.zst fixture", file.display());
-        let mut text = String::new();
-        ruzstd::decoding::StreamingDecoder::new(std::fs::File::open(file).unwrap())
-            .unwrap_or_else(|e| panic!("{}: {e}", file.display()))
-            .read_to_string(&mut text)
-            .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-        let f: Fixture = serde_json::from_str(&text).unwrap();
-        assert_eq!(file.file_name().unwrap().to_str().unwrap(), format!("{}.json.zst", f.name));
+        let f = read_fixture(file);
         let ticks = if f.name.starts_with("pck-") { f.ticks.expect("the fixture's last tick") } else {
             legacy += 1;
             720

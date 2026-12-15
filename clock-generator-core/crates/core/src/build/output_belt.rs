@@ -708,7 +708,7 @@ fn model_of(join: &Join, now: i64) -> Res<(OutputBelt, Vec<usize>, Vec<String>)>
         .iter()
         .map(|l| {
             let cap = ((l.length as f64) / 64.0).ceil() as usize + 2;
-            JoinLine { length: l.length, feeds: None, end: l.end.unwrap_or(End::None), side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: vec![], stopped: false, cap }
+            JoinLine { length: l.length, feeds: None, end: l.end.unwrap_or(End::None), side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: vec![], cap }
         })
         .collect();
     for (k, spec) in join.lines.iter().enumerate() {
@@ -801,7 +801,7 @@ fn model_of(join: &Join, now: i64) -> Res<(OutputBelt, Vec<usize>, Vec<String>)>
     let drops = join.drops.iter().map(|(at, line, spot)| Ok((*at, index(line)?, *spot))).collect::<Res<Vec<_>>>()?;
     let loaders = join.infinite_end_lines.iter().map(|id| index(id)).collect::<Res<Vec<_>>>()?;
     let ends = crate::output_belt::Ends { loaders: loaders.clone(), ..Default::default() };
-    let belt = OutputBelt { done: now, next_id: 1, put: vec![], put_cap: drops.len(), order, lines, splitters, drops, ends, hands: Default::default() };
+    let belt = OutputBelt { done: now, resting: false, next_id: 1, put: vec![], put_cap: drops.len(), order, lines, splitters, drops, ends, hands: Default::default() };
     Ok((belt, loaders, ids))
 }
 

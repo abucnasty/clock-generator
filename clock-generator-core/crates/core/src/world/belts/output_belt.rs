@@ -52,8 +52,6 @@ pub struct JoinLine {
     pub senders: Vec<usize>,
     /// Front (small position) first
     pub stacks: Vec<JoinStack>,
-    /// No stack moved or left on the last movement. An insertion invalidates this.
-    pub stopped: bool,
     /// Record slots for its stacks
     pub cap: usize,
 }
@@ -72,6 +70,8 @@ pub struct JoinSplitter {
 pub struct OutputBelt {
     /// The last tick whose movement the model has made
     pub done: i64,
+    /// A movement with unchanged positions and no pending input can be repeated without moving any stacks.
+    pub(crate) resting: bool,
     pub next_id: i64,
     /// Stacks put down in tick `done`, after its movement: (line, position)
     pub put: Vec<(usize, i64)>,
@@ -119,7 +119,6 @@ fn side_load_spot(point: i64, head: i64, near: &[i64]) -> Option<i64> {
 
 /// join-model.ts `insert`: after the stacks at smaller positions, and at an equal one after the smaller ids
 fn insert(line: &mut JoinLine, stack: JoinStack) {
-    line.stopped = false;
     let stacks = &mut line.stacks;
     let mut index = stacks.len();
     while index > 0
@@ -131,25 +130,19 @@ fn insert(line: &mut JoinLine, stack: JoinStack) {
 }
 
 impl OutputBelt {
-    /// JoinModel.tick with the stacks put down in tick `done`, given as put on before the next movement, and the cuts of
-    /// tick `done` as its end changes: the pending changes act first (a loader change on a shut end opens it), the cuts
-    /// are then the pending ones
-    fn model_tick(&mut self) {
+    /// Apply the events of the next movement in the layout's order. A transfer can change the gap that another
+    /// line sees in this same tick, so changes of membership are resolved at the event tick.
+    fn move_at_event(&mut self) {
         for (line, end) in std::mem::take(&mut self.ends.pending) {
             let l = &mut self.lines[line];
             l.end = if end == End::Loader && l.end == End::Shut { End::Opening } else { end };
         }
         self.ends.pending = std::mem::take(&mut self.ends.cuts);
         let put = std::mem::take(&mut self.put);
-        for &(line, position) in &put {
-            assert!(position >= 0 && position < self.lines[line].length, "a put-on at {position} is not on line {line}");
-        }
-        let owners = self.hands.evidence.as_mut().map(|e| {
-            e.now = self.done + 1;
-            e.held_now.clear();
-            std::mem::take(&mut e.put_owner)
-        });
+        self.begin_movement(1);
+        let owners = self.hands.evidence.as_mut().map(|e| std::mem::take(&mut e.put_owner));
         for (k, (line, position)) in put.into_iter().enumerate() {
+            assert!(position >= 0 && position < self.lines[line].length, "a put-on at {position} is not on line {line}");
             let id = self.next_id;
             self.next_id += 1;
             if let Some(Some(owner)) = owners.as_ref().map(|o| o[k]) {
@@ -157,91 +150,85 @@ impl OutputBelt {
             }
             insert(&mut self.lines[line], JoinStack { id, position });
         }
+
+        self.resting = true;
         for k in 0..self.order.len() {
-            let line = self.order[k];
-            self.move_line(line);
+            self.move_event_line(self.order[k]);
         }
         self.trace_new_holds();
         for l in 0..self.lines.len() {
             if self.lines[l].end == End::Opening {
+                self.resting = false;
                 let taken: Vec<i64> = self.lines[l].stacks.iter().filter(|s| s.position < LOADER_TAKE_POSITION).map(|s| s.id).collect();
                 taken.into_iter().for_each(|id| self.forget(id));
                 let line = &mut self.lines[l];
                 line.stacks.retain(|s| s.position >= LOADER_TAKE_POSITION);
-                line.stopped = false;
                 line.end = End::Loader;
             }
         }
+        self.done += 1;
     }
 
-    /// join-model.ts `move`
-    fn move_line(&mut self, l: usize) {
-        let (side, splitter_input, end, feeds, was_stopped) = {
-            let line = &self.lines[l];
-            (line.side, line.splitter_input, line.end, line.feeds, line.stopped && self.hands.evidence.is_none())
-        };
+    fn begin_movement(&mut self, ticks: i64) {
+        if let Some(e) = self.hands.evidence.as_mut() {
+            e.now = self.done + ticks;
+            e.held_now.clear();
+        }
+    }
+
+    fn move_event_line(&mut self, l: usize) {
         if self.lines[l].stacks.is_empty() {
             return;
         }
-        // Compact into the existing allocation while the line is detached for transfers to other lines.
         let mut stacks = std::mem::take(&mut self.lines[l].stacks);
+        let line = &self.lines[l];
+        let (side, splitter, end, feeds) = (line.side.is_some(), line.splitter_input.is_some(), line.end, line.feeds);
+        let mut ahead = self.ahead_on_path(l);
         let mut kept = 0;
-        let mut moved = false;
-        for index in 0..stacks.len() {
-            let stack = stacks[index];
-            if kept == 0 && stack.position - STEP < 0 && (side.is_some() || splitter_input.is_some()) {
-                // a side head lands or a splitter's head goes onto an output; else it stands at its line's end
-                let gone = if side.is_some() { self.land(l, stack) } else { self.hand_over(l, stack) };
-                if !gone {
-                    if was_stopped && index == 0 && stack.position == 0 {
-                        kept = stacks.len();
-                        break;
-                    }
-                    self.note_hold(l, stack.id);
-                    moved |= stack.position != 0;
-                    stacks[kept] = JoinStack { id: stack.id, position: 0 };
-                    kept += 1;
+        for i in 0..stacks.len() {
+            let stack = stacks[i];
+            let free = stack.position - STEP;
+            if kept == 0 && free < 0 && (side || splitter) {
+                let gone = if side { self.land(l, stack) } else { self.hand_over(l, stack) };
+                if gone {
+                    self.resting = false;
+                    continue;
                 }
+                self.note_hold(l, stack.id);
+                self.resting &= stack.position == 0;
+                stacks[kept] = JoinStack { id: stack.id, position: 0 };
+                kept += 1;
+                ahead = Some(0);
                 continue;
             }
-            let ahead = if kept == 0 {
-                self.ahead_on_path(l)
-            } else {
-                Some(stacks[kept - 1].position)
-            };
-            let mut position = stack.position - STEP;
-            if let Some(ahead) = ahead {
-                position = stack.position.min(position.max(ahead + GAP));
-            }
+            let mut position = ahead.map_or(free, |p| stack.position.min(free.max(p + GAP)));
             if end == End::Loader && position < LOADER_TAKE_POSITION {
                 self.forget(stack.id);
+                self.resting = false;
                 continue;
             }
             if position < 0 {
-                if position > stack.position - STEP {
+                if position > free {
                     self.note_slow(stack.id);
                 }
                 if let Some(next) = feeds {
                     let length = self.lines[next].length;
                     insert(&mut self.lines[next], JoinStack { id: stack.id, position: length + position });
+                    self.resting = false;
+                    // The next stack sees this transfer on the receiving line in this same tick.
+                    ahead = self.ahead_on_path(l);
                     continue;
                 }
                 position = 0;
             }
-            // Each following stack only reads its immediate predecessor. If the head still cannot move,
-            // the rest of a stopped line stays where it was. Evidence runs must still record each hold.
-            if was_stopped && index == 0 && position == stack.position {
-                kept = stacks.len();
-                break;
-            }
-            if position > stack.position - STEP {
+            if position > free {
                 self.note_hold(l, stack.id);
             }
-            moved |= position != stack.position;
+            self.resting &= position == stack.position;
             stacks[kept] = JoinStack { id: stack.id, position };
             kept += 1;
+            ahead = Some(position);
         }
-        self.lines[l].stopped = !moved && kept == stacks.len();
         stacks.truncate(kept);
         self.lines[l].stacks = stacks;
     }
@@ -283,19 +270,23 @@ impl OutputBelt {
     /// `receiving_lane` with each stack's id
     fn receiving_stacks(&self, receiver: usize, low: i64, high: i64) -> Vec<(i64, i64)> {
         let mut positions = Vec::new();
-        let add = |positions: &mut Vec<(i64, i64)>, line: usize, offset: i64| {
-            for s in &self.lines[line].stacks {
-                if s.position + offset >= low && s.position + offset <= high {
-                    positions.push((s.position + offset, s.id));
-                }
-            }
-        };
-        add(&mut positions, receiver, 0);
+        self.visit_receiving_lines(receiver, low, high, |line, offset| {
+            positions.extend(self.lines[line].stacks.iter().filter_map(|s| {
+                let position = s.position + offset;
+                (low..=high).contains(&position).then_some((position, s.id))
+            }));
+        });
+        positions.sort();
+        positions
+    }
+
+    fn visit_receiving_lines(&self, receiver: usize, low: i64, high: i64, mut visit: impl FnMut(usize, i64)) {
+        visit(receiver, 0);
         let (mut line, mut offset) = (receiver, 0);
         while !self.lines[line].ups.is_empty() && offset <= high {
             offset += self.lines[line].length;
             line = self.lines[line].ups[0];
-            add(&mut positions, line, offset);
+            visit(line, offset);
         }
         let (mut line, mut offset) = (receiver, 0);
         while let Some(next) = self.lines[line].feeds {
@@ -304,10 +295,8 @@ impl OutputBelt {
             }
             line = next;
             offset -= self.lines[line].length;
-            add(&mut positions, line, offset);
+            visit(line, offset);
         }
-        positions.sort();
-        positions
     }
 
     /// join-model.ts `handOver`
@@ -338,15 +327,6 @@ impl OutputBelt {
             }
         }
         false
-    }
-
-    /// OutputBeltRun.advanceTo
-    fn advance_to(&mut self, tick: i64) {
-        assert!(tick >= self.done, "The output belt cannot move backwards in time");
-        while self.done < tick {
-            self.model_tick();
-            self.done += 1;
-        }
     }
 
     /// OutputBeltRun.landing: where a stack put down on number `at`'s drop tile in this tick lands, or None
@@ -547,6 +527,7 @@ impl OutputBelt {
                 }
             }
         }
+        self.resting = false;
         self.hands.evidence = Some(Box::new(crate::output_belt_hands::Evidence {
             named: named.iter().map(|&(traffic, inserter, at)| (traffic, inserter, at, None)).collect(),
             merge_ahead,
@@ -746,6 +727,17 @@ impl OutputBelt {
     }
 }
 
+#[path = "output_belt_advance.rs"]
+mod advance;
+
+#[cfg(test)]
+#[path = "output_belt_tick_oracle.rs"]
+mod tick_oracle;
+
+#[cfg(test)]
+#[path = "output_belt_differential_tests.rs"]
+mod differential_tests;
+
 #[cfg(test)]
 #[path = "output_belt_join_replay.rs"]
 mod join_replay;
@@ -759,7 +751,7 @@ mod tests {
     use super::*;
 
     fn line(length: i64, feeds: Option<usize>, end: End) -> JoinLine {
-        JoinLine { length, feeds, end, side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: vec![], stopped: false, cap: 8 }
+        JoinLine { length, feeds, end, side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: vec![], cap: 8 }
     }
 
     /// One straight tile into a loader: a stack put down at the middle moves a step a tick, crosses onto the loader's
@@ -767,7 +759,7 @@ mod tests {
     #[test]
     fn a_stack_moves_a_step_a_tick_onto_the_loader_and_is_taken() {
         let mut belt = OutputBelt {
-            done: 0, next_id: 1, put: vec![], put_cap: 1, order: vec![1, 0],
+            done: 0, resting: false, next_id: 1, put: vec![], put_cap: 1, order: vec![1, 0],
             lines: vec![line(256, Some(1), End::None), line(128, None, End::Loader)],
             splitters: vec![], drops: vec![(1, 0, 128)], ends: Ends::default(), hands: Default::default(),
         };
@@ -797,7 +789,7 @@ mod tests {
     #[test]
     fn a_shut_end_holds_the_stacks_a_gap_apart() {
         let mut belt = OutputBelt {
-            done: 0, next_id: 1, put: vec![], put_cap: 1, order: vec![0],
+            done: 0, resting: false, next_id: 1, put: vec![], put_cap: 1, order: vec![0],
             lines: vec![line(256, None, End::Shut)], splitters: vec![], drops: vec![(1, 0, 128)], ends: Ends::default(), hands: Default::default(),
         };
         for tick in 0..12 {
@@ -809,39 +801,6 @@ mod tests {
         assert!(!belt.has_room(1, 40));
     }
 
-    #[test]
-    fn full_lines_at_a_shut_loader_stay_still_and_move_again_when_it_opens() {
-        const LINE_COUNT: usize = 24;
-        const STACKS: i64 = 512;
-        let mut lines = vec![line(STACKS * GAP, None, End::None); LINE_COUNT];
-        for (index, line) in lines.iter_mut().enumerate() {
-            line.feeds = (index > 0).then(|| index - 1);
-            line.stacks = (0..STACKS).map(|stack| JoinStack {
-                id: index as i64 * STACKS + stack,
-                position: stack * GAP,
-            }).collect();
-        }
-        lines[0].end = End::Shut;
-        let mut belt = OutputBelt {
-            done: 0, next_id: LINE_COUNT as i64 * STACKS, put: vec![], put_cap: 0,
-            order: (0..LINE_COUNT).collect(), lines, splitters: vec![], drops: vec![],
-            ends: Ends { loaders: vec![0], ..Ends::default() }, hands: Default::default(),
-        };
-        let start = std::time::Instant::now();
-        belt.advance_to(25_000);
-        assert!(start.elapsed() < std::time::Duration::from_secs(2),
-            "advancing full lines took {:?}", start.elapsed());
-        for (index, line) in belt.lines.iter().enumerate() {
-            assert_eq!(line.stacks.len(), STACKS as usize);
-            assert_eq!(line.stacks[0], JoinStack { id: index as i64 * STACKS, position: 0 });
-            assert_eq!(line.stacks.last().unwrap().position, (STACKS - 1) * GAP);
-        }
-        belt.open_infinite_end(25_000);
-        belt.advance_to(25_002);
-        assert_eq!(belt.lines[0].stacks[0], JoinStack { id: 1, position: STEP });
-        assert_eq!(belt.lines[1].stacks[0], JoinStack { id: STACKS + 1, position: STEP });
-    }
-
     /// output-belt-run.test.ts `JOIN`: one copy's side belt (551) side-loads onto an underground exit (128, its downstream
     /// point 67) that runs into the infinite end's loader (128)
     fn join() -> OutputBelt {
@@ -850,7 +809,42 @@ mod tests {
         lines[1].senders = vec![0];
         lines[2].ups = vec![1];
         let ends = Ends { loaders: vec![2], ..Ends::default() };
-        OutputBelt { done: 0, next_id: 1, put: vec![], put_cap: 1, order: vec![2, 1, 0], lines, splitters: vec![], drops: vec![(1, 0, 551 - 128)], ends, hands: Default::default() }
+        OutputBelt { done: 0, resting: false, next_id: 1, put: vec![], put_cap: 1, order: vec![2, 1, 0], lines, splitters: vec![], drops: vec![(1, 0, 551 - 128)], ends, hands: Default::default() }
+    }
+
+    #[test]
+    fn a_long_shift_keeps_a_blocked_side_load_held_while_another_line_moves() {
+        let mut belt = join();
+        belt.lines[0].side = Some((1, 60));
+        belt.lines[2].end = End::Shut;
+        for (l, positions) in [(2, &[0, 64][..]), (1, &[0, 64]), (0, &[0, 64, 128])] {
+            for &position in positions {
+                belt.lines[l].stacks.push(JoinStack { id: belt.next_id, position });
+                belt.next_id += 1;
+            }
+        }
+        let tick = 10_000;
+        let start = STEP * tick + 17;
+        let mut free = line(start + 256, None, End::Shut);
+        free.stacks.push(JoinStack { id: belt.next_id, position: start });
+        belt.order.push(belt.lines.len());
+        belt.lines.push(free);
+        belt.record_evidence(&[]);
+
+        let before = advance::ADVANCE_BATCHES.get();
+        belt.advance_to(tick);
+        assert_eq!(advance::ADVANCE_BATCHES.get() - before, 1, "one shift across the full interval");
+        assert_eq!(belt.lines[3].stacks[0].position, 17);
+        assert_eq!(belt.lines[0].stacks.iter().map(|s| s.position).collect::<Vec<_>>(), [0, 64, 128]);
+        let evidence = belt.hands.evidence.as_ref().expect("recorded");
+        assert_eq!(evidence.now, tick);
+        assert_eq!(evidence.held_now.len(), 7);
+        assert_eq!(evidence.held_now, evidence.slowed);
+
+        belt.advance_to(tick + 2);
+        assert_eq!(advance::ADVANCE_BATCHES.get() - before, 3, "the partial step and the first stationary tick");
+        assert_eq!(belt.lines[3].stacks[0].position, 0);
+        assert_eq!(belt.hands.evidence.as_ref().expect("recorded").held_now.len(), 8);
     }
 
     fn put_downs(belt: &mut OutputBelt, ticks: i64) -> Vec<i64> {
