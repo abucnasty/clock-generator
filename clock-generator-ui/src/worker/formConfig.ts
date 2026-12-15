@@ -3,6 +3,17 @@ import { COPIES_DECIMAL_ERROR } from 'clock-generator/light';
 import type { z } from 'zod';
 
 const DRAFT_ITEM_FIELDS = new Set<PropertyKey>(['item', 'mined_item_name', 'item_filter', 'item_name']);
+const ITEM_FIELDS = new Set([...DRAFT_ITEM_FIELDS, 'ingredient', 'fuel', 'filters', 'ignored_lcm_ingredients']);
+
+/** Applies the config schema's quality default to item references in editable drafts. */
+export function withFormItemQualities(value: unknown, atItem = false): unknown {
+    if (Array.isArray(value)) return value.map(entry => withFormItemQualities(entry, atItem));
+    if (typeof value !== 'object' || value === null) return value;
+    if (atItem && 'name' in value && typeof value.name === 'string' && !('quality' in value)) {
+        return { ...value, quality: 'normal' };
+    }
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, withFormItemQualities(entry, ITEM_FIELDS.has(key))]));
+}
 
 function valueAt(config: unknown, path: readonly PropertyKey[]): unknown {
     let value = config;
@@ -41,5 +52,5 @@ export function parseFormConfig<T>(schema: z.ZodType<T>, config: unknown): z.Zod
             && issue.path[3] === 'drop'))) {
         return result;
     }
-    return { success: true, data: canonicalRate(config) as T };
+    return { success: true, data: canonicalRate(withFormItemQualities(config)) as T };
 }

@@ -11,7 +11,7 @@ import { missingDataSections, type InternalError } from '../utils/internalError'
 import type { z } from 'zod';
 import type { SetpointReason } from 'clock-generator/light';
 import type { ClockAlternativeRun, ClockInsight, Config, ConfirmationCutEvent, FactorioData, FluidModelError, LogMessage, Logger, MachineToName, NotMadeClock, SearchRangeEdge } from 'clock-generator/browser';
-import { parseFormConfig } from './formConfig';
+import { parseFormConfig, withFormItemQualities } from './formConfig';
 import { laneRolesAnswer } from './laneRoles';
 import { laneTakersOf } from '../utils/laneTakers';
 import { installFactsOf } from './installFacts';
@@ -549,7 +549,7 @@ function savedConfig(config: unknown): EngineAnswers['saved-config'] {
     const { format: _format, ...form } = config as Record<string, unknown>;
     void _format;
     const result = parseFormConfig(clockGenerator.ConfigSchema, form);
-    return result.success ? { problem: null, form: canonicalRate(form) } : { problem: result.error.message, form };
+    return result.success ? { problem: null, form: canonicalRate(withFormItemQualities(form)) } : { problem: result.error.message, form };
 }
 
 /**
