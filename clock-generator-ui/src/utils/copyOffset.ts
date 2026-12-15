@@ -3,7 +3,7 @@
 export interface CopyOffset { x: number; y: number }
 
 export const SIDES = ['east', 'west', 'north', 'south'] as const;
-export type Side = typeof SIDES[number];
+type Side = typeof SIDES[number];
 
 /** The fewest tiles a gap can be: with none, the next copy stands where this one does, and the offset is left out */
 export const COPY_OFFSET_MIN_TILES = 1;
