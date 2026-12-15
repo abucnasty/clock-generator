@@ -53,6 +53,8 @@ export type FlowsInputs = {
     outsideFeedKeys?: ReadonlySet<string>;
     /** Known conflicts on lanes retained in a section. */
     feedConflicts?: ReadonlyMap<string, LaneFeedConflict>;
+    /** Find external supply inserters the section cannot use. */
+    findSectionSupplies?: true;
 };
 
 /** Where a lane's items come from. */
@@ -257,6 +259,8 @@ type DrillRule = {
     steps: OreStep[];
 };
 
+type SectionSupplies = { unused: number[]; unlinked: number[] };
+
 /**
  * What one run of the fixed point gives, with the answers applied. `fills`: by question key, the lane that no drop or
  * loader feeds and one item is left for, once the other lane of its line is answered
@@ -266,6 +270,7 @@ type Solved = {
     fills: ReadonlyMap<string, ItemRef>;
     conflicts: ReadonlyMap<string, LaneFeedConflict>;
     internalItems: () => ItemSet;
+    sectionSupplies: () => SectionSupplies;
     mixedLanes: MixedLaneCause[];
     siloFilterMismatch?: number;
 };
@@ -350,6 +355,13 @@ export function nextLanes(world: BuildWorld, piece: BeltPiece, lane: number): [B
         if (side === undefined) return [[next, lane]];
         return (lane === 1 || lane === 2) && side.passing.includes(lane) ? [[next, side.lane]] : [];
     });
+}
+
+/** The splitter routes the planner can link to upstream supply inserters. */
+export function allowsSplitterFeed(piece: BeltPiece, read: BlueprintEntityRead | undefined): boolean {
+    const splitter = piece.splitter;
+    return splitter === null || (piece.name === "turbo-splitter" && splitter.input_priority === "none"
+        && splitter.output_priority === "none" && read?.filter === undefined);
 }
 
 /** At a merge fed from both sides, the outlet's lanes give both branches a common order. */
@@ -551,6 +563,7 @@ export function flowsOf(
     outside_feed_keys: ReadonlySet<string>;
     mixed_lanes: MixedLaneCause[];
     silo_filter_mismatch?: number;
+    section_supplies?: SectionSupplies;
 } {
     const reads = new Map<number, BlueprintEntityRead>();
     for (const e of entities) if (!reads.has(e.entity_number)) reads.set(e.entity_number, e);
@@ -1681,7 +1694,59 @@ export function flowsOf(
             const bases = new Set(filter.items.map(item => item.name));
             return feeds.some(item => bases.has(item.name)) && !feeds.some(item => lets(ins, item));
         })?.n;
-        return { flows, fills, conflicts, internalItems, mixedLanes, siloFilterMismatch };
+        const sectionSupplies = (): SectionSupplies => {
+            const ends = new Map(geometry.ends.map(end => [end.inserter, end]));
+            const pickups = new Map<number, InserterEnds[]>();
+            for (const end of geometry.ends) {
+                if (end.source?.target !== "belt") continue;
+                const piece = end.source.entity_number;
+                const at = pickups.get(piece) ?? [];
+                at.push(end);
+                pickups.set(piece, at);
+            }
+            const mayTake = ({ inserter, sink }: InserterEnds, item: ItemRef): boolean => {
+                const filter = filters.get(inserter);
+                if (filter?.causes.length || filter?.missingItem) return true;
+                if (!filterLetsThrough(filter, item)) return false;
+                if (sink?.target !== "machine") return true;
+                const need = ingredients(sink.entity_number);
+                const fuels = listOf(own(data.crafting_machines, sink.name)?.burner_fuels);
+                return need === null || need.has(item) || fuels.some(fuel => sameItem(fuel, item));
+            };
+            const reachesTaker = (start: BeltPiece, lane: number, item: ItemRef, throughUnsupportedSplitters: boolean): boolean => {
+                let reached = false;
+                walkBeltLane(world, start, lane, new Set(), (_, piece, physicalLane) => {
+                    if (reached || (!throughUnsupportedSplitters && !allowsSplitterFeed(piece, reads.get(piece.entity_number)))) return false;
+                    const line = lineOfPiece.get(piece.entity_number);
+                    const answer = line === undefined ? undefined : own(answers, `lane-export:${line}:${physicalLane}`);
+                    const rate = isItemRef(answer) ? NaN : Number(answer);
+                    reached ||= piece.kind === "loader" || (Number.isFinite(rate) && rate > 0)
+                        || (pickups.get(piece.entity_number) ?? []).some(pickup => mayTake(pickup, item));
+                    if (reached) return false;
+                });
+                return reached;
+            };
+            const itemsOfDrop = new Map(drop_hands.map(hand => [hand.inserter, hand.items]));
+            const unused: number[] = [];
+            const unlinked: number[] = [];
+            for (const drop of geometry.drops) {
+                const end = ends.get(drop.inserter);
+                const source = end?.source;
+                const start = world.piece(drop.piece);
+                const items = itemsOfDrop.get(drop.inserter);
+                const { value: lane, basis } = drop.line;
+                // A chest filled in the build can carry a product. Only trim external supplies with a known item.
+                if (end?.basis !== "game" || source?.target !== "chest" || incoming.has(source.entity_number)
+                    || start === undefined || start.splitter !== null || items?.length !== 1) continue;
+                const possibleLanes = basis === "game" && lane !== null ? [lane] : PHYSICAL_LANES;
+                if (possibleLanes.some(lane => reachesTaker(start, lane, items[0], false))) continue;
+                // A possible taker beyond an unsupported splitter needs a different omission note.
+                if (possibleLanes.some(lane => reachesTaker(start, lane, items[0], true))) unlinked.push(drop.inserter);
+                else unused.push(drop.inserter);
+            }
+            return { unused, unlinked };
+        };
+        return { flows, fills, conflicts, internalItems, mixedLanes, siloFilterMismatch, sectionSupplies };
     }
 
     // an answer counts only for a key that is asked; one answer can make another key appear, so this repeats until none is added.
@@ -1722,6 +1787,7 @@ export function flowsOf(
                 outside_feed_keys: new Set([...answeredOutside, ...outside]),
                 mixed_lanes: solved.mixedLanes,
                 silo_filter_mismatch: solved.siloFilterMismatch,
+                ...(inputs.findSectionSupplies && { section_supplies: solved.sectionSupplies() }),
             };
         }
         seen.add(state);

@@ -97,7 +97,8 @@ export const NOTE_CODES = [
     // the ids: where the import differs from the Sidecar's export, what is left out, and its problems
     "ids:crusher", "ids:splitter-drop", "ids:splitter-or-loader-lane",
     "inserter-left-out:ground-drop", "inserter-left-out:ground-pickup", "inserter-left-out:ground-both",
-    "inserter-left-out:pickup", "inserter-left-out:drop", "inserter-left-out:throttle", "drill-left-out:no-ore", "drill-left-out:target-has-no-id",
+    "inserter-left-out:pickup", "inserter-left-out:drop", "inserter-left-out:throttle", "inserter-left-out:unused-supply",
+    "inserter-left-out:splitter-supply", "drill-left-out:no-ore", "drill-left-out:target-has-no-id",
     "ids-problem:bad-input", "ids-problem:bad-entry", "ids-problem:no-machine-data",
     // the belt pickups the generator refuses, and the drops whose items side-load onto another belt
     "pickup:bend", "pickup:splitter", "pickup:unsupported", "pickup:inline", "pickup:side-loaded",
@@ -121,7 +122,8 @@ export type NoteCode = (typeof NOTE_CODES)[number];
 
 /** The codes of a value that rests on no read of the game, or that the blueprint cannot show: the dialog marks them "please check" */
 export function isPleaseCheck(code: NoteCode): boolean {
-    return code === "circuit:filters" || code === "geometry:folded-lane-tie" || ["unread:", "default:", "flows:", "speeds:", "filter-no-item:"].some((prefix) => code.startsWith(prefix));
+    return code === "circuit:filters" || code === "geometry:folded-lane-tie" || code === "inserter-left-out:splitter-supply"
+        || ["unread:", "default:", "flows:", "speeds:", "filter-no-item:"].some((prefix) => code.startsWith(prefix));
 }
 
 export interface ImportNote {

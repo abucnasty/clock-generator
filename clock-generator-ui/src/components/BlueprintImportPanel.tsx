@@ -404,8 +404,10 @@ function NoteLine({ note, text, entity, enabled }: { note: ImportNote; text: str
             </Box>
         </Box>;
     }
+    const supplyOmission = note.code === 'inserter-left-out:unused-supply' || note.code === 'inserter-left-out:splitter-supply';
+    const name = supplyOmission ? `Inserter ${note.entity_number} in the blueprint` : entityName(entity, itemLabel);
     const words = note.code === 'circuit:enable' ? circuitEnableNote(enabled)
-        : note.code === 'unread:copy-offset' ? sentenceStart(text) : `${entityName(entity, itemLabel)}: ${text}`;
+        : note.code === 'unread:copy-offset' ? sentenceStart(text) : `${name}: ${text}`;
     return <Box component="li" data-note={note.code} sx={{ mb: 0.25 }}>
         <Typography variant="body2" component="span">
             {entity && <Box component="span" sx={{ verticalAlign: 'middle', mr: 0.5, display: 'inline-flex' }}>

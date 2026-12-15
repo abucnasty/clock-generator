@@ -1,7 +1,7 @@
 import type { SplitterFeed } from "../config/schema";
 import { sameItem } from "../data/item-ref";
 import type { BlueprintEntityRead } from "./blueprint-entities";
-import { nextLanes, type DropHand } from "./flows";
+import { allowsSplitterFeed, nextLanes, type DropHand } from "./flows";
 import type { BuildGeometry } from "./geometry";
 import type { BeltId, InserterId } from "./ids";
 import type { BeltPiece, BuildWorld } from "./world";
@@ -39,9 +39,7 @@ export function splitterFeedsOf(
             const key = `${piece.entity_number}:${physical}:${crossed}`;
             if (visited.has(key)) continue;
             visited.add(key);
-            const splitter = piece.splitter;
-            if (splitter !== null && (piece.name !== "turbo-splitter" || splitter.input_priority !== "none"
-                || splitter.output_priority !== "none" || entities.get(piece.entity_number)?.filter !== undefined)) continue;
+            if (!allowsSplitterFeed(piece, entities.get(piece.entity_number))) continue;
             if (crossed && (physical === 1 || physical === 2)) {
                 for (const taker of pickups.get(piece.entity_number) ?? []) {
                     if (taker.source.id === arm.sink.id) continue;

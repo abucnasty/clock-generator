@@ -606,7 +606,8 @@ function assemble(
 
     const answers = inputs.answers ?? {};
     const flowsInputs: FlowsInputs = { answers,
-        ...(cut && { supplyItems: cut.supplyItems, requesterBlockers: cut.requesterBlockers, outsideFeedKeys: cut.outsideFeedKeys, feedConflicts: cut.feedConflicts }),
+        ...(cut && { supplyItems: cut.supplyItems, requesterBlockers: cut.requesterBlockers, outsideFeedKeys: cut.outsideFeedKeys,
+            feedConflicts: cut.feedConflicts, findSectionSupplies: true }),
         ...(inputs.setpoint?.item !== undefined && { setpoint: { item: inputs.setpoint.item } }) };
     const geometry: BuildGeometry = geometryOf(world, entities, geometryData);
     const flows = flowsOf(world, geometry, entities, flowsInputs, flowsData, inserterFilters);
@@ -615,9 +616,12 @@ function assemble(
     }
     const speeds: SpeedResult = speedsOf(entities, world, speedData);
     const ids: BuildIds = idsOf(world, entities, geometry, flows, idsData);
-    const cutLanes = cut === undefined ? [] : cutLaneRoles(geometry, flows, entities, data, cut.selectedInserters, inserterFilters);
+    // The drop still describes the pasted lane. It does not become a config row or an export of the cut.
+    const omittedSupplies = new Set([...(flows.section_supplies?.unused ?? []), ...(flows.section_supplies?.unlinked ?? [])]);
+    const selectedInserters = new Set([...(cut?.selectedInserters ?? [])].filter(inserter => !omittedSupplies.has(inserter)));
+    const cutLanes = cut === undefined ? [] : cutLaneRoles(geometry, flows, entities, data, selectedInserters, inserterFilters);
     const suppliedLanes = cut === undefined ? new Set<string>()
-        : suppliedCutLanes(geometry, flows, entities, data, cut.selectedInserters, inserterFilters);
+        : suppliedCutLanes(geometry, flows, entities, data, selectedInserters, inserterFilters);
     // the inserters that empty a lane into a voiding chest: left out, and the lane they empty is asked the rate it exports at (a line whose item is still asked may give either lane)
     const throttles = throttlesOf(world, geometry, entities, (first) => {
         const line = ids.lines.find((l) => l.line === first);
@@ -813,22 +817,35 @@ function assemble(
         leaveOut("inserter-left-out:throttle", t.inserter);
         notes.add("chest:throttle", t.chest);
     }
+    for (const n of flows.section_supplies?.unused ?? []) leaveOut("inserter-left-out:unused-supply", n);
+    for (const n of flows.section_supplies?.unlinked ?? []) leaveOut("inserter-left-out:splitter-supply", n);
     const keptInserters = ids.inserters.filter((i) => {
+        if (omittedSupplies.has(i.entity_number)) return false;
         if (atNoSlots(i.source)) leaveOut(LEFT_OUT_INSERTER_NOTES.pickup, i.entity_number);
         else if (atNoSlots(i.sink)) leaveOut(LEFT_OUT_INSERTER_NOTES.drop, i.entity_number);
         return !atNoSlots(i.source) && !atNoSlots(i.sink) && !throttleInserters.has(i.entity_number);
     });
-    // a chest that no inserter touches (a sink that a loader fills, say), nor a drill or a machine's own results fill: the clock has no use for it
-    const touched = new Set(geometry.ends.flatMap((e) => [e.source, e.sink]).filter((end) => end?.target === "chest").map((end) => end!.entity_number));
+    // A chest used only by omitted supplies leaves with them. It still has a physical inserter at it.
+    const touched = new Set<number>();
+    const omittedSupplyChests = new Set<number>();
+    for (const { inserter, source, sink } of geometry.ends) {
+        const chests = omittedSupplies.has(inserter) ? omittedSupplyChests : touched;
+        if (source?.target === "chest") chests.add(source.entity_number);
+        if (sink?.target === "chest") chests.add(sink.entity_number);
+    }
     const filledIds = new Set([...ids.drills.map((d) => d.target), ...ids.machines.map((m) => m.result_target)].filter((t) => t?.type === "chest").map((t) => t!.id));
     const filled = new Set(ids.chests.filter((c) => filledIds.has(c.id)).map((c) => c.entity_number));
+    for (const chest of omittedSupplyChests) if (touched.has(chest) || filled.has(chest)) omittedSupplyChests.delete(chest);
+    // A chest with no inserter, drill or machine at it gets its own note.
     // a chest already left out keeps its one note
     const leftOut = new Set([...ids.chests.filter((c) => noSlots.has(c.id)).map((c) => c.entity_number), ...throttleChests]);
-    const untouched = new Set(world.entities.filter((e) => CHEST_TYPES.includes(e.prototype ?? "") && !touched.has(e.entity_number) && !filled.has(e.entity_number)
+    const untouched = new Set(world.entities.filter((e) => CHEST_TYPES.includes(e.prototype ?? "")
+        && !touched.has(e.entity_number) && !filled.has(e.entity_number) && !omittedSupplyChests.has(e.entity_number)
         && !leftOut.has(e.entity_number)).map((e) => e.entity_number));
     for (const n of untouched) notes.add("chest:untouched", n);
     const usedRequesterIds = new Set(keptInserters.flatMap(i => flows.requester_arms?.has(i.entity_number) ? [i.source.id] : []));
-    const keptChests = ids.chests.filter((c) => !noSlots.has(c.id) && !throttleChests.has(c.entity_number) && !untouched.has(c.entity_number)
+    const keptChests = ids.chests.filter((c) => !noSlots.has(c.id) && !throttleChests.has(c.entity_number)
+        && !untouched.has(c.entity_number) && !omittedSupplyChests.has(c.entity_number)
         && (c.name !== "requester-chest" || c.chest_type !== "infinity-chest" || usedRequesterIds.has(c.id)));
     // a chest an inserter touches that has no chest row is read, and left out: its flows give it no one item, or it is linked to others
     const chestRows = new Set(ids.chests.map((c) => c.entity_number));
@@ -1158,8 +1175,8 @@ function assemble(
     const notClockedNumbers = new Set(notClocked.map((m) => m.entity_number));
     for (const e of world.entities) {
         if (wiredRecipe.has(e.entity_number) || notClockedNumbers.has(e.entity_number)) continue;
-        // a chest left out as no inserter touches it: its note names it in the line of what is not read
-        if (untouched.has(e.entity_number)) continue;
+        // Count only chests read for this import.
+        if (untouched.has(e.entity_number) || omittedSupplyChests.has(e.entity_number)) continue;
         const kind = readKindOf(e.prototype);
         if (kind !== null) counts.set(kind, (counts.get(kind) ?? 0) + 1);
         else if (e.prototype === null || !BELT_TYPES.includes(e.prototype)) ignored.set(e.name, (ignored.get(e.name) ?? 0) + 1);
@@ -1172,7 +1189,7 @@ function assemble(
     const outputFirsts = [...new Set(geometry.drops.map((d) => lineOfPiece.get(d.piece)).filter((n): n is number => n !== undefined))].sort(byNumber);
     const output_lines: OutputLine[] = outputFirsts.map((first) => ({ first, pieces: [...lineOf.get(first)!.pieces] }));
     // the lines, the drills and the inserters by number, and the rows the open questions keep out of the lists: built by the code of the written rows, with notes of no list
-    const numbered = questionLayoutOf({ world, geometry, flows, ids, places, entityOf, keptInserters, keptChests });
+    const numbered = questionLayoutOf({ world, geometry, flows, ids, places, entityOf, keptInserters, keptChests, omittedInserters: omittedSupplies });
     // what the ids leave out gets its note at each ask, also while a question is open, unless an open question holds it back.
     // A drill can be waiting even when its target has no row to draw in the layout.
     const heldInserters = new Set(numbered.held.inserters.map((i) => i.entity_number));
