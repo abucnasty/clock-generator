@@ -109,7 +109,7 @@ export function CheckPlanSection({
                         , and the {plan.used_lcm === 1 ? 'window cycle time is' : 'clock repeats every'}{' '}
                         {formatTicks(plan.window_cycle_ticks)} ticks ({plan.used_lcm} output
                         cycle{plan.used_lcm === 1 ? '' : 's'}). Generating may still use fewer {plan.counts === 'destroyed' ? 'hands' : 'swings'}{' '}
-                        if this count does not hold the rate. Generate shows when each enable window opens.
+                        if this count does not hold the rate.
                     </Alert>
                 )}
                 <TransferPlanPanel

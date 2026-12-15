@@ -1,5 +1,5 @@
 import { formatNumberText } from '../../utils/numberText';
-import { swingCountText } from '../../utils/swingCounts';
+import { shortSwingCount, swingCountText } from '../../utils/swingCounts';
 import { timingKey, type Bar, type TimingRow, type TimingView } from './timingRows';
 
 const n = (value: number) => Number.isInteger(value) ? value.toLocaleString('en-US') : formatNumberText(value, { maxDecimals: 2 });
@@ -32,15 +32,19 @@ export interface CompareTags { a: string; b: string; periodA: number; periodB: n
 
 const isWhole = (value: number) => Math.abs(value - Math.round(value)) < 1e-9;
 
-export function recordedSwingText(row: TimingRow): string {
-    return row.recordedEnd === undefined ? '' : swingCountText(row.swingCount, { kind: 'recording', ticks: row.recordedEnd });
+export function recordedSwingText(row: TimingRow, compact = false): string {
+    if (row.recordedEnd === undefined) return '';
+    const span = { kind: 'recording', ticks: row.recordedEnd } as const;
+    if (!compact) return swingCountText(row.swingCount, span);
+    const parts = shortSwingCount(row.swingCount, span);
+    return parts.count + parts.span;
 }
 
 /**
  * What differs on a row between the selected clock (A) and the other (B), in words a reader can act on. Swings are
  * counted over each recording. Enable windows are compared over the longer window cycle.
  */
-export function compareNote(view: TimingView, a: TimingRow, b: TimingRow, tags: CompareTags): string {
+export function compareNote(view: TimingView, a: TimingRow, b: TimingRow, tags: CompareTags, detailed = false): string {
     const { a: A, b: B, periodA, periodB } = tags;
     const span = Math.max(periodA, periodB);
     if (view === 'activity') {
@@ -59,10 +63,12 @@ export function compareNote(view: TimingView, a: TimingRow, b: TimingRow, tags: 
         if (na === nb && a.recordedEnd === b.recordedEnd) {
             const shift = (b.bars[0]?.start ?? 0) - (a.bars[0]?.start ?? 0);
             const count = swingCountText(na, { kind: 'recording', ticks: a.recordedEnd, each: true });
-            if (timingKey(a) === timingKey(b)) return count;
-            return shift ? `${count}. ${B} starts ${Math.abs(shift)} ticks ${shift > 0 ? 'later' : 'earlier'}` : `${count}, with different spacing`;
+            if (timingKey(a) === timingKey(b)) return detailed ? count : 'Same swings';
+            const summary = shift ? `${B} starts ${Math.abs(shift)} ticks ${shift > 0 ? 'later' : 'earlier'}` : 'Different spacing';
+            return detailed ? `${count}. ${summary}.` : summary;
         }
-        const counts = `${B} ${recordedSwingText(b)} · ${A} ${recordedSwingText(a)}`;
+        const counts = `${B} ${recordedSwingText(b, !detailed)} · ${A} ${recordedSwingText(a, !detailed)}`;
+        if (!detailed) return counts;
         return na * b.recordedEnd === nb * a.recordedEnd ? `${counts}. Same swing rate.` : counts;
     }
     // windows and output cycles: programmed enable windows

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { outputEnableWindowsText, outputSwingText, swingCountText } from './swingCounts';
+import { outputEnableWindowsText, outputSwingDetail, outputSwingSpanText, outputSwingText, shortSwingCount, swingCountText } from './swingCounts';
 
 type OutputCount = Parameters<typeof outputSwingText>[0];
 type OutputWindows = Parameters<typeof outputEnableWindowsText>[0];
@@ -22,16 +22,22 @@ const clock: OutputWindows = {
 
 describe('swing counts', () => {
     it('names the output machine and the duration of its output cycle', () => {
-        expect(outputSwingText(count, true)).toBe('2 swings per 108-tick output cycle per output machine');
+        expect(shortSwingCount(2, { kind: 'output cycle', ticks: 108 })).toEqual({ count: '2', span: 'per 108 ticks' });
+        expect(outputSwingText(count)).toBe('2 swings');
+        expect(outputSwingSpanText(count)).toBe(' / 108t');
+        expect(outputSwingDetail({ ...clock, ...count }))
+            .toBe('2 swings per 108-tick output cycle per output machine. 2 enable windows per output inserter in each output cycle, one every 54 ticks.');
     });
 
     it('uses hands for an item brought in to be destroyed', () => {
-        expect(outputSwingText({ ...count, counts: 'destroyed', terminalSwingCount: 1 }, true))
-            .toBe('1 hand brought in per 108-tick output cycle per machine that destroys the item');
+        const destroyed = { ...count, counts: 'destroyed', terminalSwingCount: 1 } as const;
+        expect(outputSwingText(destroyed)).toBe('1 hand');
+        expect(outputSwingDetail({ ...clock, ...destroyed, outputInserterIds: undefined }))
+            .toBe('1 hand brought in per 108-tick output cycle per machine that destroys the item.');
     });
 
     it('omits the output swing count for fluids', () => {
-        expect(outputSwingText({ ...count, assessment: { ...count.assessment, product_kind: 'fluid' } }, true)).toBeNull();
+        expect(outputSwingText({ ...count, assessment: { ...count.assessment, product_kind: 'fluid' } })).toBeNull();
     });
 
     it('uses singular for one recorded swing', () => {

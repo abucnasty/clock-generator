@@ -7,7 +7,7 @@ import type { ClockAlternativeView } from '../../worker/types';
 import type { ItemChartStyle } from '../../theme/beltCharts';
 import { makesText, showsWakeUps, statusOf } from '../../utils/clockSummary';
 import { strategyNameOf } from '../../utils/strategyNames';
-import { outputEnableWindowsText, outputSwingText } from '../../utils/swingCounts';
+import { outputSwingDetail, outputSwingSpanText, outputSwingText } from '../../utils/swingCounts';
 import { ClockStatusMark } from '../ClockStatusMark';
 import { rowsOf, type TimingRow } from './timingRows';
 import { OTHER, HOVER } from './TimingChart';
@@ -108,13 +108,13 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
         const other = index === compareIndex;
         const rate = makesText(alternative, alternative.copies).value.replace(/^Makes /, '');
         const swings = outputSwingText(alternative);
-        const windows = outputEnableWindowsText(alternative);
+        const swingDetail = outputSwingDetail(alternative);
         const showWakeups = showsWakeUps(alternative);
         const wakeups = perMinute(alternative.assessment.wake_ups_per_minute);
         const signals = perMinute(alternative.assessment.signals_per_minute);
         const rows = previews.get(alternative.id) ?? [];
         return <Box key={alternative.id} role="option" aria-selected={selected} tabIndex={selected ? 0 : -1} data-rail-clock={alternative.id}
-            aria-label={`Rank ${rank}: ${[strategyNameOf(alternative), outputSwingText(alternative, true), windows].filter(Boolean).join(', ')}; ${status.text}; makes ${rate}; ${showWakeups ? `${wakeups} wakeups and ` : ''}${signals} signals a minute${other ? '; shown as the other clock' : ''}`}
+            aria-label={`Rank ${rank}: ${[strategyNameOf(alternative), swingDetail].filter(Boolean).join(', ')}; ${status.text}; makes ${rate}; ${showWakeups ? `${wakeups} wakeups and ` : ''}${signals} signals a minute${other ? '; shown as the other clock' : ''}`}
             onClick={event => { setBig(null); if (event.shiftKey) onCompare(index === selectedIndex ? null : index); else onSelect(index); }}
             onPointerMove={event => {
                 // Keyboard scrolling can move a card under the mouse without moving the pointer.
@@ -148,11 +148,14 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
                     {strategyNameOf(alternative)}
                 </Typography>
                 {index === recommendedIndex && <Typography component="span" sx={{ color: HOVER, fontSize: 12, lineHeight: 1, flexShrink: 0 }} title="Recommended">★</Typography>}
+                {swings ? <Typography component="span" title={swingDetail} sx={{ ml: 'auto', fontSize: 11, fontFamily: MONO, color: 'var(--studio-quiet)', whiteSpace: 'nowrap', flexShrink: 0 }} data-rail-swings="">
+                    {swings}<Box component="span" sx={{ fontFamily: (theme) => theme.typography.fontFamily }}>{outputSwingSpanText(alternative)}</Box>
+                </Typography> : <Box sx={{ ml: 'auto' }} />}
                 {!selected && <Tooltip title={other ? 'Stop comparing (Esc)' : 'Compare with the selected clock (or Shift-click)'} placement="left" disableInteractive>
                     <IconButton size="small" aria-label={other ? `Stop comparing ${strategyNameOf(alternative)}` : `Compare ${strategyNameOf(alternative)} with the selected clock`} data-rail-compare=""
                         onClick={event => { event.stopPropagation(); setBig(null); onCompare(other ? null : index); }}
                         sx={{
-                            p: 0.2, ml: 'auto', flexShrink: 0, borderRadius: '3px',
+                            p: 0.2, ml: 0.1, flexShrink: 0, borderRadius: '3px',
                             color: other ? OTHER : 'var(--studio-muted)',
                             bgcolor: other ? 'color-mix(in srgb, var(--studio-other) 16%, transparent)' : 'transparent',
                             '&:hover': { color: 'var(--studio-value)', bgcolor: 'color-mix(in srgb, var(--studio-other) 22%, transparent)' },
@@ -161,10 +164,6 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
                     </IconButton>
                 </Tooltip>}
             </Box>
-
-            {swings && <Typography component="div" noWrap title={swings} sx={{ fontSize: 11, color: 'var(--studio-quiet)' }} data-rail-swings="">
-                {swings}
-            </Typography>}
 
             {/* Status and rate on left, wakeups and signals on right */}
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.5, mt: compact ? 0.2 : 0.35, minWidth: 0 }} data-rail-facts="">
@@ -215,7 +214,9 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
             {big && <Box sx={{ width: 392, p: 1.25, bgcolor: 'var(--studio-rail)', border: '1px solid var(--studio-strong-edge)', borderTop: `2px solid ${big.clock.index === compareIndex ? OTHER : HOVER}`, borderRadius: '6px', boxShadow: '0 14px 36px color-mix(in srgb, var(--studio-shadow) 72%, transparent)' }} data-rail-preview="">
                 <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1 }}>
                     <Typography variant="body2" sx={{ fontWeight: 700, color: 'var(--studio-title)' }}>#{big.clock.rank} · {strategyNameOf(big.clock.alternative)}</Typography>
-                    <Typography variant="caption" sx={{ color: 'var(--studio-quiet)' }}>{outputSwingText(big.clock.alternative)}</Typography>
+                    <Typography variant="caption" sx={{ fontFamily: MONO, color: 'var(--studio-quiet)' }}>
+                        {[outputSwingText(big.clock.alternative), `${big.clock.alternative.simulationDurationTicks} ticks`].filter(Boolean).join(' · ')}
+                    </Typography>
                 </Box>
                 <Typography variant="caption" sx={{ color: 'var(--studio-quiet)', display: 'block', mt: 0.25, mb: 0.75 }}>
                     Enable windows over the {big.clock.alternative.simulationDurationTicks}-tick window cycle · one row per inserter

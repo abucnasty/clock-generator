@@ -11,11 +11,24 @@ function ticksText(ticks: number): string {
     return `${formatNumberText(ticks)} ${ticks === 1 ? 'tick' : 'ticks'}`;
 }
 
+function shortTicks(ticks: number): string {
+    return `${formatNumberText(ticks)}t`;
+}
+
 export function swingQuantityText(count: number, unit: SwingUnit = 'swing'): string {
     return `${formatNumberText(count)} ${unit}${count === 1 ? '' : 's'}`;
 }
 
-/** A swing count always names the span it covers. */
+/** Keep the count and span separate so a tile can emphasize the count. */
+export function shortSwingCount(count: number, span: SwingSpan): { count: string; span: string } {
+    return {
+        count: formatNumberText(count),
+        span: span.kind === 'recording' ? `/${shortTicks(span.ticks)}`
+            : `per ${span.ticks === undefined ? 'output cycle' : ticksText(span.ticks)}`,
+    };
+}
+
+/** The full wording names the span the swing count covers. */
 export function swingCountText(count: number, span: SwingSpan, unit: SwingUnit = 'swing'): string {
     const quantity = swingQuantityText(count, unit);
     const action = unit === 'hand' ? `${quantity} brought in` : quantity;
@@ -31,12 +44,23 @@ type OutputCount = Pick<ClockAlternativeView, 'counts' | 'terminalSwingCount' | 
     assessment: Pick<ClockAlternativeView['assessment'], 'product_kind'>;
 };
 
-export function outputSwingText(clock: OutputCount, withDuration = false): string | null {
+export function outputSwingText(clock: OutputCount): string | null {
     if (clock.assessment.product_kind === 'fluid') return null;
-    const span = { kind: 'output cycle', ticks: withDuration ? clock.cycleTicks : undefined } as const;
-    return clock.counts === 'destroyed'
+    return swingQuantityText(clock.terminalSwingCount, clock.counts === 'destroyed' ? 'hand' : 'swing');
+}
+
+export function outputSwingSpanText(clock: Pick<OutputCount, 'cycleTicks'>): string {
+    return ` / ${shortTicks(clock.cycleTicks)}`;
+}
+
+export function outputSwingDetail(clock: OutputCount & OutputWindows): string | undefined {
+    if (clock.assessment.product_kind === 'fluid') return undefined;
+    const span = { kind: 'output cycle', ticks: clock.cycleTicks } as const;
+    const count = clock.counts === 'destroyed'
         ? `${swingCountText(clock.terminalSwingCount, span, 'hand')} per machine that destroys the item`
         : `${swingCountText(clock.terminalSwingCount, span)} per output machine`;
+    const windows = outputEnableWindowsText(clock);
+    return windows ? `${count}. ${windows}.` : `${count}.`;
 }
 
 type OutputWindows = Pick<ClockAlternativeView,

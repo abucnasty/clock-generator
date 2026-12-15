@@ -33,7 +33,7 @@ import { DEFAULT_INSPECTION, type TimelineInspection } from '../../utils/timelin
 import { HOVER, MISS, OTHER, TimingChart, type Hover, type LaneChip } from './TimingChart';
 import { tiled, type CompareTags, type Missed } from './chartLogic';
 import { stateLabelOf, stateTone } from '../../utils/checkedLanes';
-import { outputEnableWindowsText, outputSwingText } from '../../utils/swingCounts';
+import { outputSwingDetail, outputSwingText, shortSwingCount } from '../../utils/swingCounts';
 import { groupRows, itemStylesOf, knownItemsOf, onAt, rangesText, rowsOf, spansText, VIEW_NAMES, type GroupBy, type TimingRow, type TimingView } from './timingRows';
 
 const n = (value: number) => formatNumberText(value, { maxDecimals: 2 });
@@ -79,9 +79,12 @@ function factValues(clock: ClockAlternativeView) {
     const status = statusOf(clock);
     const recovers = recoversOf(clock);
     const W = clock.roundedWindowCycleTicks ?? clock.simulationDurationTicks;
+    const swings = shortSwingCount(clock.terminalSwingCount, { kind: 'output cycle', ticks: clock.cycleTicks });
     return {
         verdict: <><ClockStatusMark kind={status.kind} /><span>{status.text}</span>{status.detail && <Box component="span" sx={{ fontWeight: 500, fontSize: 12.5, color: 'var(--studio-label)', ml: 0.25 }}>{status.detail}</Box>}</>,
-        swings: outputSwingText(clock, true),
+        swings: clock.assessment.product_kind === 'fluid' ? null : <>{swings.count}{' '}
+            <Box component="span" sx={{ fontFamily: (theme) => theme.typography.fontFamily, fontWeight: 500, fontSize: 12, color: 'var(--studio-quiet)' }}>{swings.span}</Box>
+        </>,
         rate: makesText(clock, clock.copies).value,
         period: <>{n(W)} ticks <Box component="span" sx={{ fontFamily: 'inherit', fontWeight: 500, fontSize: 12, color: 'var(--studio-quiet)' }}>{n(W / 60)}s</Box></>,
         wakeups: showsWakeUps(clock) ? wakeUpsText(clock).value.replace(' a minute', '/min') : null,
@@ -91,7 +94,7 @@ function factValues(clock: ClockAlternativeView) {
 }
 
 const FACTS: [keyof ReturnType<typeof factValues>, string][] = [
-    ['rate', 'Makes, all copies'], ['period', 'Window cycle'], ['wakeups', 'Wakeups, one copy'], ['signals', 'Signals, one copy'], ['recovery', 'Recovery'], ['swings', 'Swings per output cycle'],
+    ['rate', 'Makes, all copies'], ['period', 'Window cycle'], ['wakeups', 'Wakeups, one copy'], ['signals', 'Signals, one copy'], ['recovery', 'Recovery'], ['swings', 'Output swings'],
 ];
 
 const STATUS_PILL = {
@@ -107,7 +110,6 @@ function ClockHeader({ a, b, showText, onShowText, onInstall, onDiagnostics, dia
     diagnosticsAttention?: boolean; running: boolean;
 }) {
     const va = factValues(a.clock), vb = b ? factValues(b.clock) : null;
-    const aWindows = outputEnableWindowsText(a.clock), bWindows = b ? outputEnableWindowsText(b.clock) : null;
     const facts = FACTS.filter(([key]) => va[key] !== null || (vb && vb[key] !== null));
     const name = (side: Side, slot: 'A' | 'B', values: ReturnType<typeof factValues>) => {
         const status = statusOf(side.clock);
@@ -158,21 +160,24 @@ function ClockHeader({ a, b, showText, onShowText, onInstall, onDiagnostics, dia
                 '& > :nth-of-type(n+3)': { borderTop: '1px solid var(--studio-rule)' },
             },
         }}>
-            {facts.map(([key, label], i) => <Box key={key} sx={{ px: 1.15, py: 0.45, borderLeft: i ? '1px solid var(--studio-rule)' : undefined, minWidth: 0 }}>
-                <Box data-fact={va[key] !== null ? key : undefined} data-header-swings={key === 'swings' && va[key] !== null ? '' : undefined}>
-                    <Typography component="dt" sx={LABEL}>{key === 'swings' && a.clock.counts === 'destroyed' ? 'Hands per output cycle' : label}</Typography>
+            {facts.map(([key, label], i) => {
+                const aDetail = key === 'swings' ? outputSwingDetail(a.clock) : undefined;
+                const bDetail = key === 'swings' && b ? outputSwingDetail(b.clock) : undefined;
+                const primary = <Box data-fact={va[key] !== null ? key : undefined} data-header-swings={aDetail ? '' : undefined}
+                    tabIndex={aDetail ? 0 : undefined}>
+                    <Typography component="dt" sx={LABEL}>{key === 'swings' && a.clock.counts === 'destroyed' ? 'Hands in' : label}</Typography>
                     {va[key] !== null && <Typography component="dd" title={key === 'recovery' ? recoveryDetail(a.clock) : undefined}
-                        sx={{ ...VALUE, m: 0, mt: 0.1, ...(key === 'swings' && { fontSize: 12 }) }}>{b && tagOf(a)}{va[key]}</Typography>}
-                </Box>
-                {vb && b && vb[key] !== null && <Typography component="dd" data-fact-b={key}
-                    title={key === 'recovery' ? recoveryDetail(b.clock) : undefined}
-                    sx={{ ...VALUE, m: 0, mt: 0.1, fontSize: key === 'swings' ? 12 : 13.5, color: 'var(--studio-other-value)' }}>{tagOf(b)}{vb[key]}</Typography>}
-            </Box>)}
+                        sx={{ ...VALUE, m: 0, mt: 0.1 }}>{b && tagOf(a)}{va[key]}</Typography>}
+                </Box>;
+                const comparison = vb && b && vb[key] !== null && <Typography component="dd" data-fact-b={key}
+                    tabIndex={bDetail ? 0 : undefined} title={key === 'recovery' ? recoveryDetail(b.clock) : undefined}
+                    sx={{ ...VALUE, m: 0, mt: 0.1, fontSize: 13.5, color: 'var(--studio-other-value)' }}>{tagOf(b)}{vb[key]}</Typography>;
+                return <Box key={key} sx={{ px: 1.15, py: 0.45, borderLeft: i ? '1px solid var(--studio-rule)' : undefined, minWidth: 0 }}>
+                    {aDetail ? <Tooltip title={aDetail} describeChild>{primary}</Tooltip> : primary}
+                    {comparison && (bDetail ? <Tooltip title={bDetail} describeChild>{comparison}</Tooltip> : comparison)}
+                </Box>;
+            })}
         </Box>
-        {(aWindows || bWindows) && <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.25, px: 1.15, py: 0.4, borderTop: '1px solid var(--studio-rule)' }}>
-            {aWindows && <Typography variant="caption" sx={{ color: 'var(--studio-quiet)' }}>{b && tagOf(a)}{aWindows}</Typography>}
-            {b && bWindows && <Typography variant="caption" sx={{ color: 'var(--studio-quiet)' }}>{tagOf(b)}{bWindows}</Typography>}
-        </Box>}
     </Box>;
 }
 
@@ -373,8 +378,8 @@ export function TimingResults(props: TimingResultsProps) {
                         <b style={{ color: 'var(--studio-detail)' }}>Window</b>{split ? ': solid swing, striped idle' : ''} (repeats)
                     </Typography>
                 </Box>}
-                {view === 'transfers' && shownItems.length > 0 && <Box component="li" data-legend-recorded="">
-                    <Typography variant="caption" sx={{ color: 'var(--studio-quiet)', fontSize: 11.5 }}><b style={{ color: 'var(--studio-detail)' }}>Recorded swings</b> (pickup to drop across one window cycle)</Typography>
+                {view === 'transfers' && shownItems.length > 0 && <Box component="li" data-legend-recorded="" title="Pickup to drop across one window cycle">
+                    <Typography variant="caption" sx={{ color: 'var(--studio-quiet)', fontSize: 11.5 }}><b style={{ color: 'var(--studio-detail)' }}>Recorded swings</b> (1 window cycle)</Typography>
                 </Box>}
                 {rowsA.some(row => row.note === 'Always on') && sample && item('always', { ...sample, pattern: 'diagonal' }, 'Always on')}
             </>}
@@ -467,7 +472,7 @@ export function TimingResults(props: TimingResultsProps) {
                 sx={{ width: 124, '& .MuiSelect-select': { py: 0.3, pl: 0.85, fontSize: 11.5 }, '& label': { fontSize: 16, fontWeight: 600 } }}>
                 <MenuItem value="route">Source → sink</MenuItem><MenuItem value="item">Item</MenuItem><MenuItem value="none">None</MenuItem>
             </TextField>
-            {B && tags ? <Chip size="small" data-compare-chip="" title={[tags.b + ': ' + strategyNameOf(B), outputSwingText(B)].filter(Boolean).join(' · ')}
+            {B && tags ? <Chip size="small" data-compare-chip="" title={[tags.b + ': ' + strategyNameOf(B), outputSwingDetail(B)].filter(Boolean).join(' · ')}
                 sx={{ borderColor: OTHER, color: OTHER, bgcolor: 'color-mix(in srgb, var(--studio-other) 12%, transparent)', fontWeight: 600, height: 26, maxWidth: wide ? 178 : 100, '& .MuiChip-label': { px: 0.85, fontSize: 11.5 } }} variant="outlined"
                 label={wide ? `${tags.b}: ${strategyNameOf(B)}` : `vs ${tags.b}`}
                 onDelete={() => setCompareId(null)} deleteIcon={<Close aria-label="Stop comparing (Esc)" />} />
@@ -492,7 +497,7 @@ export function TimingResults(props: TimingResultsProps) {
         onToggle={toggle}
         onSeek={seek}
         lanes={lanes} rowHeight={short ? 20 : tall ? 36 : 26} stacked={narrow} labelWidth={wide ? 238 : 220}
-        noteWidth={B ? (wide ? 264 : 200) : missed.size || view === 'transfers' ? (wide ? 186 : 148) : 6} legend={legend} />;
+        noteWidth={B ? (wide ? 264 : 200) : missed.size ? (wide ? 186 : 148) : 6} legend={legend} />;
 
     const failLine = (box: (typeof tests)[number], clock: ClockAlternativeView, tag: string | undefined, color: string) => <Box key={`${tag}-${box.test}`} data-failing-test={box.test} data-clock={tag ? (color === OTHER ? 'B' : 'A') : 'A'}
         sx={{

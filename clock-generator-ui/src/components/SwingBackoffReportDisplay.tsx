@@ -33,8 +33,8 @@ export function SwingBackoffReportDisplay({ report, shows }: SwingBackoffReportD
     const initial = swingCountText(report.initial_terminal_swing_count, outputCycle, 'output swing');
     const stable = stableCount === null ? null : swingCountText(stableCount, outputCycle, 'output swing');
     const summaryText = stable
-        ? `The clock holds the rate at ${stable} per output machine, down from ${report.initial_terminal_swing_count}.`
-        : `No swing count held the rate. The clock uses the initial ${initial} per output machine.`;
+        ? `The rate holds at ${stable}, down from ${report.initial_terminal_swing_count}.`
+        : `No swing count held the rate. The clock uses its initial ${initial}.`;
 
     const details = (
         <Button color="inherit" size="small" onClick={() => setOpen(true)}>
@@ -78,7 +78,7 @@ export function SwingBackoffReportDisplay({ report, shows }: SwingBackoffReportD
                 </Typography>
                 <DataTable label="Swing counts tried" rows={allAttempts} rowKey={attempt => attempt.terminal_swing_count}
                     rowSx={attempt => attempt.holds ? { backgroundColor: 'action.selected' } : undefined} columns={[
-                        { header: 'Swings per output cycle', cell: (attempt, index) => <>
+                        { header: <span title="Swings per output cycle">Output swings</span>, cell: (attempt, index) => <>
                             {attempt.terminal_swing_count}
                             {index === 0 && <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>(initial)</Typography>}
                         </> },

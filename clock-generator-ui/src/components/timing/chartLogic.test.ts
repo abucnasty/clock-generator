@@ -20,18 +20,21 @@ describe('item swings compare notes', () => {
     it('compares each count over its recording even when the counts match', () => {
         const other = { ...row, recordedEnd: 216 };
         expect(compareNote('transfers', row, other, { a: '#1', b: '#2', periodA: 108, periodB: 216 }))
-            .toBe('#2 2 swings recorded over 216 ticks · #1 2 swings recorded over 108 ticks');
+            .toBe('#2 2/216t · #1 2/108t');
     });
 
     it('calls out equal swing rates over different recording lengths', () => {
         const other = { ...row, swingCount: 4, recordedEnd: 216 };
-        expect(compareNote('transfers', row, other, { a: '#1', b: '#2', periodA: 108, periodB: 216 }))
+        const tags = { a: '#1', b: '#2', periodA: 108, periodB: 216 };
+        expect(compareNote('transfers', row, other, tags)).toBe('#2 4/216t · #1 2/108t');
+        expect(compareNote('transfers', row, other, tags, true))
             .toBe('#2 4 swings recorded over 216 ticks · #1 2 swings recorded over 108 ticks. Same swing rate.');
     });
 
     it('gives the shared span when both recordings match', () => {
-        expect(compareNote('transfers', row, row, { a: '#1', b: '#2', periodA: 108, periodB: 108 }))
-            .toBe('2 swings in each 108-tick recording');
+        const tags = { a: '#1', b: '#2', periodA: 108, periodB: 108 };
+        expect(compareNote('transfers', row, row, tags)).toBe('Same swings');
+        expect(compareNote('transfers', row, row, tags, true)).toBe('2 swings in each 108-tick recording');
         expect(recordedSwingText({ ...row, recordedEnd: undefined })).toBe('');
     });
 });
