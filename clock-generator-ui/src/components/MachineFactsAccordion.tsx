@@ -14,7 +14,8 @@ import type { ReactNode } from 'react';
 import { FactorioIcon } from './FactorioIcon';
 import { GameName } from './GameName';
 import { useBuildSection } from '../hooks/useBuildViewContext';
-import { TICK_DECIMALS, formatNumberText, maxRateLabel } from '../utils/numberText';
+import { productKindOf } from '../utils/fluids';
+import { TICK_DECIMALS, formatNumberText, formatRateText, maxRateLabel } from '../utils/numberText';
 
 interface MachineFactsAccordionProps {
     machineId: number;
@@ -41,7 +42,7 @@ export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineI
 
     const share = targetRate?.crafting_share ?? 1;
     const outputRate = targetRate?.output_rate_per_second ?? facts.output_rate_per_second;
-    const outputUnit = facts.product_kind === 'fluid' ? ' fluid/s' : '/s';
+    const outputRateText = formatRateText(outputRate, { productKind: facts.product_kind });
     const rateContext = targetRate ? 'planned at target' : 'at maximum crafting speed';
     const details = (
             <AccordionDetails sx={{ pt: 0 }}>
@@ -68,8 +69,8 @@ export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineI
                         />
                         <FactItem
                             label={targetRate ? 'Rate at the setpoint' : 'Max rate'}
-                            value={`${formatNumberText(outputRate)}${outputUnit}`}
-                            tooltip={`${outputRate}${outputUnit} ${rateContext}`}
+                            value={outputRateText}
+                            tooltip={`${outputRateText} ${rateContext}`}
                         />
                         {targetRate && <FactItem
                             label="Capacity used"
@@ -166,11 +167,11 @@ export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineI
                                         <Typography variant="body2" sx={{ minWidth: 120 }}>
                                             <GameName id={input.item_name} />
                                         </Typography>
-                                        <Tooltip title={`${input.consumption_rate_per_second * share}/s ${rateContext}`} arrow describeChild>
+                                        <Tooltip title={`${formatRateText(input.consumption_rate_per_second * share, { productKind: productKindOf(input.item_name) })} ${rateContext}`} arrow describeChild>
                                             <span>
                                                 <Chip
                                                     size="small"
-                                                    label={`${formatNumberText(input.consumption_rate_per_second * share)}/s`}
+                                                    label={formatRateText(input.consumption_rate_per_second * share, { productKind: productKindOf(input.item_name) })}
                                                     variant="outlined"
                                                     sx={{ fontSize: '0.7rem' }}
                                                 />
@@ -234,10 +235,10 @@ export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineI
                 <Typography variant="body2" component="span" color="text.secondary">
                     Machine Facts
                 </Typography>
-                <Tooltip title={`${targetRate ? 'Planned output at target' : 'The most this machine can make'}: ${outputRate}${outputUnit}`} arrow describeChild>
+                <Tooltip title={`${targetRate ? 'Planned output at target' : 'The most this machine can make'}: ${outputRateText}`} arrow describeChild>
                     <Chip
                         size="small"
-                        label={targetRate ? `at target ${formatNumberText(outputRate)}${outputUnit}` : maxRateLabel(outputRate, undefined, outputUnit)}
+                        label={targetRate ? `at target ${outputRateText}` : maxRateLabel(outputRate, undefined, facts.product_kind)}
                         variant="outlined"
                         sx={{ fontSize: '0.7rem' }}
                     />

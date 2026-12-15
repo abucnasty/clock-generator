@@ -1,3 +1,4 @@
+import { formatNumberText } from '../utils/numberText';
 import { EntityBadge } from './EntityBadge';
 import { EntitySettings } from './EntitySettings';
 import {
@@ -271,9 +272,9 @@ function MachineRow({ machine, index, recipeNames, build, rowFuels, getRecipeInf
                         : facts && !error && <MachineProductionSummary facts={facts} targetRate={atTarget ? targetRate : undefined} atTarget={atTarget} />}
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.25, fontSize: 12, '& span': { minWidth: 56 }, fontVariantNumeric: 'tabular-nums',
                         '& strong': { display: 'block', color: 'text.primary', fontSize: 13.5, lineHeight: 1.2 } }}>
-                        <span>Speed <strong>{Number(machine.crafting_speed.toFixed(3))}×</strong></span>
-                        <span>Productivity <strong>{machine.productivity}%</strong></span>
-                        {burnsNutrients(machine, craftingMachines) && <span>Energy <strong>{Number((machine.energy_consumption_bonus ?? 0).toFixed(2))}%</strong></span>}
+                        <span>Speed <strong>{formatNumberText(machine.crafting_speed, { maxDecimals: 3 })}×</strong></span>
+                        <span>Productivity <strong>{formatNumberText(machine.productivity)}%</strong></span>
+                        {burnsNutrients(machine, craftingMachines) && <span>Energy <strong>{formatNumberText(machine.energy_consumption_bonus ?? 0)}%</strong></span>}
                     </Box>
                     {missingOutputs > 0 && <Button size="small" color="warning" onClick={() => openTab('Output Routes')}>
                         {missingOutputs} {missingOutputs === 1 ? 'output needs' : 'outputs need'} a route</Button>}

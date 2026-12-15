@@ -1,7 +1,7 @@
 import { machineCanMake, machineForRecipe, prototypeTraitsOf } from 'clock-generator/light';
 import type { CraftingMachineData, CraftingMachineInfo } from '../worker/types';
 import type { MachineFormData } from './configForm/formData';
-import { nameInSentence } from './entityLabel';
+import { nameInSentence, sentenceStart } from './entityLabel';
 
 /** Before the lookups arrive: no machine to pick yet */
 export const NO_CRAFTING_MACHINES: CraftingMachineData = { machines: [], recipeCategories: {} };
@@ -78,8 +78,8 @@ export const MACHINE_QUALITIES = ['normal', 'uncommon', 'rare', 'epic', 'legenda
 type MachineQuality = typeof MACHINE_QUALITIES[number];
 
 /** "Legendary" */
-export function qualityLabel(quality: MachineQuality): string {
-    return quality.charAt(0).toUpperCase() + quality.slice(1);
+export function qualityLabel(quality: string): string {
+    return sentenceStart(quality.replaceAll('-', ' '));
 }
 
 /** What the Quality field's help says: a label, never a speed */

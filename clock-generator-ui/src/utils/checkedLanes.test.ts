@@ -22,10 +22,10 @@ describe('the cells of a row, made from its data', () => {
     });
 
     it('say what the copies take or drop together, and the supply rate, or what an output lane carries', () => {
-        expect(togetherText(gears)).toEqual({ value: 'take 120 /s' });
-        expect(togetherText(output)).toEqual({ value: 'drop 240 /s', sub: 'on lanes 1 and 2' });
-        expect(supplyText(gears, laneOf(lanes, gears))).toEqual({ value: '120 /s', sub: 'lane capacity' });
-        expect(supplyText(output, laneOf(lanes, output))).toEqual({ value: '—', sub: 'carries 240 /s' });
+        expect(togetherText(gears)).toEqual({ value: 'take 120/s' });
+        expect(togetherText(output)).toEqual({ value: 'drop 240/s', sub: 'on lanes 1 and 2' });
+        expect(supplyText(gears, laneOf(lanes, gears))).toEqual({ value: '120/s', sub: 'lane capacity' });
+        expect(supplyText(output, laneOf(lanes, output))).toEqual({ value: '—', sub: 'carries 240/s' });
     });
 
     it('give every state a tone beside its label', () => {

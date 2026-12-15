@@ -1,4 +1,4 @@
-import { Box, ButtonBase, Typography, useTheme } from '@mui/material';
+import { Box, ButtonBase, Tooltip, Typography, useTheme } from '@mui/material';
 import { ChevronRight, ExpandMore } from '@mui/icons-material';
 import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { timingPaint, UNRECORDED_PAINT } from '../../theme/timingPaint';
@@ -38,7 +38,7 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
     const inset = mode === 'fill' ? 3 : 1;
     const scrub = useTickScrub(domain, onSeek);
     const down = useTheme().breakpoints.down('md');
-    return <Box role="img" aria-label={label} title={title} {...scrub}
+    const lane = <Box role="img" aria-label={label} tabIndex={title ? 0 : undefined} {...scrub}
         sx={{
             position: 'relative',
             height,
@@ -51,6 +51,7 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
             ...(onSeek && { [down]: { touchAction: 'pan-y' } }),
             outline: hovered ? `1.5px solid ${HOVER}` : undefined,
             outlineOffset: -1,
+            '&:focus-visible': { outline: `2px solid ${HOVER}`, outlineOffset: 1 },
         }}>
         {mode === 'fill' && <Grid domain={domain} step={step} />}
         {unrecordedFrom !== null && <Box data-unrecorded="" title={`Not recorded: the recording of this clock ends at tick ${row.recordedEnd}`}
@@ -76,6 +77,7 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
             zIndex: 1, ...PLAYHEAD_KEYLINE_SX,
         }} />
     </Box>;
+    return title ? <Tooltip title={title} describeChild>{lane}</Tooltip> : lane;
 }
 
 function EndIcon({ end }: { end: End }) {
@@ -285,12 +287,12 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
                                         <Box sx={{ position: 'relative' }}>
                                             <Lane row={row} domain={domain} height={rowHeight} mode="fill" missed={Boolean(miss)} hovered={isHovered} step={step}
                                                 onSeek={props.onSeek} title={recording || undefined}
-                                                label={`${item.rows.map(it => it.label).join(', ')}: ${[recording, row.note ?? row.bars.map(bar => barLabel(bar, bar.own)).join('; ')].filter(Boolean).join('. ')}`} />
+                                                label={`${item.rows.map(it => it.label).join(', ')}: ${row.note ?? row.bars.map(bar => barLabel(bar, bar.own)).join('; ')}`} />
                                             {row.note && row.note !== 'Always on' && row.note !== 'Not recorded' && <Typography variant="caption" sx={{ position: 'absolute', left: 8, top: 3, color: 'var(--studio-quiet)', pointerEvents: 'none', fontFamily: MONO, fontSize: 11 }}>{row.note}</Typography>}
                                             {row.note === 'Always on' && <Typography variant="caption" sx={{ position: 'absolute', left: 8, top: 3, color: 'var(--studio-track-label)', fontWeight: 700, fontSize: 11, pointerEvents: 'none', bgcolor: '#1a1a1a', px: 0.5, borderRadius: '2px' }}>Always on</Typography>}
                                             {otherRow && <Box sx={{ mt: '2px' }}><Lane row={otherRow} domain={domain} height={Math.round(rowHeight * 0.6)} mode={props.otherMode} step={step}
                                                 title={otherRecording || undefined}
-                                                label={`${tags?.b ?? 'Other clock'}, ${row.label}: ${[otherRecording, otherRow.note ?? otherRow.bars.map(bar => barLabel(bar, bar.own)).join('; ')].filter(Boolean).join('. ')}`} /></Box>}
+                                                label={`${tags?.b ?? 'Other clock'}, ${row.label}: ${otherRow.note ?? otherRow.bars.map(bar => barLabel(bar, bar.own)).join('; ')}`} /></Box>}
                                         </Box>
                                         <Box sx={{ minWidth: 0, pl: (miss || missB || note) ? 0.5 : 0, borderLeft: note ? '1px solid var(--studio-rule)' : undefined }}>
                                             {miss && <Typography variant="caption" sx={{ color: MISS, fontWeight: 700, display: 'block', lineHeight: 1.25, fontSize: 11.5 }} data-missed-mark="">{tags ? `${tags.a} ` : ''}{missedText(miss)}</Typography>}

@@ -18,7 +18,7 @@ import { CHART_MIN_WIDTH, ScrollX } from './ScrollX';
 import { DataTable } from './DataTable';
 import { Disclosure } from './Disclosure';
 import { fuelEventRows, fuelTraceSummary, type FuelEventRow } from '../utils/fuelAccessibility';
-import { durationText } from '../utils/numberText';
+import { durationText, formatNumberText, formatRateText } from '../utils/numberText';
 import { swingCountText } from '../utils/swingCounts';
 
 /** One line to a cell, the first (the entity's name) apart: the tables scroll sideways in their box instead of breaking a value over five lines */
@@ -30,7 +30,7 @@ const LEVEL_HEIGHT = 56;
 const ROW_HEIGHT = 20;
 
 const ticksAndSeconds = (ticks: number) => durationText(Math.round(ticks));
-const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
+const percent = (share: number) => `${formatNumberText(share * 100, { maxDecimals: 1 })}%`;
 
 interface FuelPanelProps {
     fuel: FuelViewData;
@@ -49,7 +49,7 @@ function exportedClockText(fuel: FuelViewData): string {
     }
     return `The blueprint has ${fuelClocks} next to the main clock, each with a counter of its own, because `
         + (plan.separate_clocks_reason === 'fractional_period'
-            ? `the window cycle time, ${plan.window_cycle_ticks.toFixed(3)} ticks, is not a whole number of ticks.`
+            ? `the window cycle time, ${formatNumberText(plan.window_cycle_ticks, { maxDecimals: 3 })} ticks, is not a whole number of ticks.`
             : 'one clock for all of them would count further than a signal can hold.');
 }
 
@@ -76,7 +76,7 @@ function RanOutAlert({ fuel, run }: { fuel: FuelViewData; run: FuelRunView }) {
     return (
         <Alert severity={run.fuelSwingsRecorded ? 'success' : 'warning'} sx={{ mb: 2 }}>
             {`No machine ran out of fuel over the ${span} simulated.`}
-            {lowest !== null && ` The lowest any machine got was ${lowest.toFixed(2)} items.`}
+            {lowest !== null && ` The lowest any machine got was ${formatNumberText(lowest)} items.`}
             {!run.fuelSwingsRecorded && ' No fuel inserter swung in that time, so the refills are not shown.'}
         </Alert>
     );
@@ -96,21 +96,21 @@ function MachineTable({ machines, run }: { machines: FuelMachinePlan[]; run: Fue
             <FactorioIcon name={machine.fuel_item} size={18} alt="" />
             <GameName id={machine.fuel_item} />
         </Box> },
-        { header: 'Burn while crafting', align: 'right', cell: machine => `${machine.burn_rate_per_second.toFixed(3)}/s` },
+        { header: 'Burn while crafting', align: 'right', cell: machine => formatRateText(machine.burn_rate_per_second, { maxDecimals: 3 }) },
         { header: 'Crafts', align: 'right', cell: machine => percent(machine.crafting_share) },
-        { header: 'Effective burn', align: 'right', cell: machine => `${machine.effective_burn_rate_per_second.toFixed(3)}/s` },
-        { header: 'Per window cycle', align: 'right', cell: machine => machine.burned_per_window_cycle.toFixed(2) },
+        { header: 'Effective burn', align: 'right', cell: machine => formatRateText(machine.effective_burn_rate_per_second, { maxDecimals: 3 }) },
+        { header: 'Per window cycle', align: 'right', cell: machine => formatNumberText(machine.burned_per_window_cycle) },
         { header: `Limit of ${machines[0]?.insertion_limit} lasts`, align: 'right', cell: machine => machine.insertion_limit_lasted_at_least_ticks === undefined
             ? ticksAndSeconds(machine.insertion_limit_lasts_ticks)
             : `at least ${ticksAndSeconds(machine.insertion_limit_lasted_at_least_ticks)}` },
-        { header: 'Energy use', align: 'right', cell: machine => `${machine.energy_consumption_bonus >= 0 ? '+' : ''}${machine.energy_consumption_bonus.toFixed(0)}%` },
+        { header: 'Energy use', align: 'right', cell: machine => `${machine.energy_consumption_bonus >= 0 ? '+' : ''}${formatNumberText(machine.energy_consumption_bonus, { maxDecimals: 0 })}%` },
         run !== null && { header: 'Simulated burn', align: 'right', cell: machine => {
             const levels = levelsOf(machine);
-            return levels ? `${(levels.burned / run.durationTicks * 60).toFixed(3)}/s` : '-';
+            return levels ? formatRateText(levels.burned / run.durationTicks * 60, { maxDecimals: 3 }) : '-';
         } },
         run !== null && { header: 'Lowest fuel', align: 'right', cell: machine => {
             const levels = levelsOf(machine);
-            return levels ? <Box component="span" sx={{ color: levels.empty_ticks > 0 ? 'error.light' : undefined }}>{levels.min_level.toFixed(2)}</Box> : '-';
+            return levels ? <Box component="span" sx={{ color: levels.empty_ticks > 0 ? 'error.light' : undefined }}>{formatNumberText(levels.min_level)}</Box> : '-';
         } },
     ]} />;
 }
@@ -121,14 +121,14 @@ function InserterTable({ inserters, run }: { inserters: FuelInserterPlan[]; run:
         { header: 'Feeds', cell: inserter => entityLabel('machine', inserter.machine_number) },
         { header: 'Switched on every', align: 'right', cell: inserter => `${inserter.modulus} ticks` },
         { header: 'Enable window (ticks)', align: 'right', cell: inserter => `${inserter.window.start} to ${inserter.window.end}` },
-        { header: 'Enable windows', align: 'right', cell: inserter => `${inserter.enables_per_minute.toFixed(1)}/min` },
+        { header: 'Enable windows', align: 'right', cell: inserter => `${formatNumberText(inserter.enables_per_minute, { maxDecimals: 1 })}/min` },
         { header: 'A hand lasts', align: 'right', cell: inserter => `${inserter.hand_size} for ${ticksAndSeconds(inserter.hand_lasts_ticks)}` },
-        { header: 'Expected swings', align: 'right', cell: inserter => `${inserter.expected_swings_per_minute.toFixed(1)}/min` },
+        { header: 'Expected swings', align: 'right', cell: inserter => `${formatNumberText(inserter.expected_swings_per_minute, { maxDecimals: 1 })}/min` },
         { header: 'Enable windows with a swing', align: 'right', cell: inserter => percent(inserter.swing_share) },
         run !== null && { header: 'Simulated swings', align: 'right', cell: inserter => {
             const swings = run.swings[inserter.inserter_id] ?? [];
             const enables = Math.ceil(run.durationTicks / inserter.modulus);
-            return `${swings.length} in ${enables} enable windows (${(swings.length / run.durationTicks * 3600).toFixed(1)}/min)`;
+            return `${swings.length} in ${enables} enable windows (${formatNumberText(swings.length / run.durationTicks * 3600, { maxDecimals: 1 })}/min)`;
         } },
     ]} />;
 }
@@ -282,8 +282,8 @@ function FuelTimeline({ fuel, run, inserters }: { fuel: FuelViewData; run: FuelR
                 {events.length === 0 ? (
                     <Typography variant="body2">No fuel inserter swings were recorded in this run.</Typography>
                 ) : <DataTable label={SCROLL_REGION_NAMES.fuelEvents} caption="Fuel inserter events" rows={events} rowKey={(_, index) => index} columns={[
-                    { header: 'Inserter', cell: event => `Inserter ${event.inserterNumber}` },
-                    { header: 'Feeds', cell: event => `Machine ${event.machineNumber}` },
+                    { header: 'Inserter', cell: event => entityLabel('inserter', event.inserterNumber) },
+                    { header: 'Feeds', cell: event => entityLabel('machine', event.machineNumber) },
                     { header: 'Start tick', cell: event => event.startTick },
                     { header: 'End tick', cell: event => event.endTick },
                     { header: 'Items', cell: event => event.amount },
@@ -333,7 +333,7 @@ function FuelTimeline({ fuel, run, inserters }: { fuel: FuelViewData; run: FuelR
                                         </Typography>
                                     </Box>
                                     <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block', fontSize: '0.65rem' }}>
-                                        <GameName id={machine.fuel_item} /> {levels.min_level.toFixed(1)} to {levels.max_level.toFixed(1)}
+                                        <GameName id={machine.fuel_item} /> {formatNumberText(levels.min_level, { maxDecimals: 1 })} to {formatNumberText(levels.max_level, { maxDecimals: 1 })}
                                     </Typography>
                                 </Box>
                                 <Box sx={{ flex: 1, minWidth: 0 }}>

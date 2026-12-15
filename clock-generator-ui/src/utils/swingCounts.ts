@@ -1,5 +1,5 @@
 import type { ClockAlternativeView } from '../worker/types';
-import { formatNumberText } from './numberText';
+import { formatNumberText, TICK_DECIMALS } from './numberText';
 import { normalizeWindows, type WakeWindow } from './wakeWindows';
 
 type SwingUnit = 'swing' | 'output swing' | 'hand';
@@ -7,25 +7,29 @@ type SwingSpan =
     | { kind: 'output cycle'; ticks?: number }
     | { kind: 'recording'; ticks: number; each?: boolean };
 
+const tickFigure = (ticks: number) => formatNumberText(ticks, { maxDecimals: TICK_DECIMALS });
+
 function ticksText(ticks: number): string {
-    return `${formatNumberText(ticks)} ${ticks === 1 ? 'tick' : 'ticks'}`;
+    return `${tickFigure(ticks)} ${ticks === 1 ? 'tick' : 'ticks'}`;
 }
 
 function shortTicks(ticks: number): string {
-    return `${formatNumberText(ticks)}t`;
+    return `${tickFigure(ticks)}t`;
 }
 
 export function swingQuantityText(count: number, unit: SwingUnit = 'swing'): string {
     return `${formatNumberText(count)} ${unit}${count === 1 ? '' : 's'}`;
 }
 
+function shortSpan(span: SwingSpan, compact = false): string {
+    if (span.kind === 'recording') return `/${shortTicks(span.ticks)}`;
+    if (span.ticks === undefined) return 'per output cycle';
+    return compact ? ` / ${shortTicks(span.ticks)}` : `per ${ticksText(span.ticks)}`;
+}
+
 /** Keep the count and span separate so a tile can emphasize the count. */
 export function shortSwingCount(count: number, span: SwingSpan): { count: string; span: string } {
-    return {
-        count: formatNumberText(count),
-        span: span.kind === 'recording' ? `/${shortTicks(span.ticks)}`
-            : `per ${span.ticks === undefined ? 'output cycle' : ticksText(span.ticks)}`,
-    };
+    return { count: formatNumberText(count), span: shortSpan(span) };
 }
 
 /** The full wording names the span the swing count covers. */
@@ -34,10 +38,10 @@ export function swingCountText(count: number, span: SwingSpan, unit: SwingUnit =
     const action = unit === 'hand' ? `${quantity} brought in` : quantity;
     if (span.kind === 'recording') {
         return span.each
-            ? `${action} in each ${formatNumberText(span.ticks)}-tick recording`
+            ? `${action} in each ${tickFigure(span.ticks)}-tick recording`
             : `${action} recorded over ${ticksText(span.ticks)}`;
     }
-    return `${action} per ${span.ticks === undefined ? '' : `${formatNumberText(span.ticks)}-tick `}output cycle`;
+    return `${action} per ${span.ticks === undefined ? '' : `${tickFigure(span.ticks)}-tick `}output cycle`;
 }
 
 type OutputCount = Pick<ClockAlternativeView, 'counts' | 'terminalSwingCount' | 'cycleTicks'> & {
@@ -50,7 +54,7 @@ export function outputSwingText(clock: OutputCount): string | null {
 }
 
 export function outputSwingSpanText(clock: Pick<OutputCount, 'cycleTicks'>): string {
-    return ` / ${shortTicks(clock.cycleTicks)}`;
+    return shortSpan({ kind: 'output cycle', ticks: clock.cycleTicks }, true);
 }
 
 export function outputSwingDetail(clock: OutputCount & OutputWindows): string | undefined {
@@ -65,6 +69,11 @@ export function outputSwingDetail(clock: OutputCount & OutputWindows): string | 
 
 type OutputWindows = Pick<ClockAlternativeView,
     'outputInserterIds' | 'counts' | 'clockWindows' | 'install' | 'cycleTicks' | 'simulationDurationTicks' | 'roundedWindowCycleTicks'>;
+
+/** The exported window cycle, or the original cycle if it needed no rounding. */
+export function windowCycleTicksOf(clock: Pick<OutputWindows, 'roundedWindowCycleTicks' | 'simulationDurationTicks'>): number {
+    return clock.roundedWindowCycleTicks ?? clock.simulationDurationTicks;
+}
 
 function openingCounts(windows: readonly WakeWindow[], outputCycles: number, windowCycleTicks: number): number[] {
     const counts = new Map<number, number>();
@@ -88,7 +97,7 @@ function evenSpacing(windows: readonly WakeWindow[], ticks: number): number | nu
 export function outputEnableWindowsText(clock: OutputWindows): string | null {
     if (!clock.outputInserterIds?.length || !(clock.cycleTicks > 0)) return null;
     const outputCycles = Math.round(clock.simulationDurationTicks / clock.cycleTicks);
-    const ticks = clock.roundedWindowCycleTicks ?? clock.simulationDurationTicks;
+    const ticks = windowCycleTicksOf(clock);
     if (!(outputCycles > 0) || !(ticks > 0)) return null;
 
     const wired = new Set(clock.install.wiring.flat().map(id => `inserter:${id}`));

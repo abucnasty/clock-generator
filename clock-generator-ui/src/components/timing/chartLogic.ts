@@ -2,7 +2,7 @@ import { formatNumberText } from '../../utils/numberText';
 import { shortSwingCount, swingCountText } from '../../utils/swingCounts';
 import { timingKey, type Bar, type TimingRow, type TimingView } from './timingRows';
 
-const n = (value: number) => Number.isInteger(value) ? value.toLocaleString('en-US') : formatNumberText(value, { maxDecimals: 2 });
+const n = (value: number) => formatNumberText(value, { useGrouping: Number.isInteger(value) });
 
 /** One copy's missed swings on one inserter, as the engine counts them */
 export interface MissedCopy { missed: number; swings: number; copy?: number }

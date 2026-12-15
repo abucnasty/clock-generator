@@ -5,7 +5,7 @@ import type { RecipeInfo } from '../hooks/useSimulationWorker';
 import { useGameNames } from '../hooks/useGameNames';
 import { sourceItemsOf } from '../utils/inferInserterItems';
 import type { ResultTargetBuild } from '../utils/resultTarget';
-import { chestLabel, entityLabel } from '../utils/entityLabel';
+import { entityLabel, entityLabelIn } from '../utils/entityLabel';
 import { FactorioIcon } from './FactorioIcon';
 
 interface InputRoutesPanelProps {
@@ -24,9 +24,7 @@ type Route = { item: string; label: string; detail: string; inserterId?: number;
 
 export function InputRoutesPanel({ machineId, build, getRecipeInfo, inputs, transfers, loading = false, onEditInserter }: InputRoutesPanelProps) {
     const { itemLabel } = useGameNames();
-    const labelTarget = (target: { type: 'machine' | 'belt' | 'chest'; id: number }) => target.type === 'chest'
-        ? chestLabel(build.chests.find(chest => chest.id === target.id) ?? { id: target.id })
-        : entityLabel(target.type, target.id);
+    const labelTarget = (target: { type: 'machine' | 'belt' | 'chest'; id: number }) => entityLabelIn(build.chests, target.type, target.id);
     const knownItems = new Set(inputs);
     const incomingInserters = build.inserters.filter(row => row.sink.type === 'machine' && row.sink.id === machineId);
     const missingMachineSourceSummary = incomingInserters.some(inserter => inserter.source.type === 'machine'

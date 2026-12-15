@@ -1,3 +1,4 @@
+import { ticksText } from '../utils/ruleTiming';
 import { Alert, Box, Button, CircularProgress, Tooltip, Typography } from '@mui/material';
 import type { ConfigValidation } from 'clock-generator/browser';
 import { useState } from 'react';
@@ -20,7 +21,6 @@ interface CheckPlanSectionProps {
     onExcludeChange: (items: string[]) => void;
 }
 
-const formatTicks = (ticks: number) => Number.isInteger(ticks) ? `${ticks}` : ticks.toFixed(3);
 
 /**
  * The swing plan of the last check, in Advanced: how many swings each inserter makes each output cycle, and
@@ -107,7 +107,7 @@ export function CheckPlanSection({
                                 Each output machine has {swingCountText(plan.output_swings_per_cycle, { kind: 'output cycle', ticks: plan.cycle_ticks }, 'output swing')},
                                 {' '}shared equally across its output inserters</>}
                         , and the {plan.used_lcm === 1 ? 'window cycle time is' : 'clock repeats every'}{' '}
-                        {formatTicks(plan.window_cycle_ticks)} ticks ({plan.used_lcm} output
+                        {ticksText(plan.window_cycle_ticks)} ticks ({plan.used_lcm} output
                         cycle{plan.used_lcm === 1 ? '' : 's'}). Generating may still use fewer {plan.counts === 'destroyed' ? 'hands' : 'swings'}{' '}
                         if this count does not hold the rate.
                     </Alert>

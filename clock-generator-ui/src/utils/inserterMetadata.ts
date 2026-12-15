@@ -1,3 +1,5 @@
+import { sentenceStart } from './entityLabel';
+import { qualityLabel } from './machinePrototype';
 import type { BeltFormData, InserterFormData } from './configForm/formData';
 import { reachOf } from './layoutSizes';
 
@@ -32,11 +34,13 @@ export function effectiveInserterStackSize(inserter: Pick<InserterFormData, 'pro
     return inserter.stack_size ?? CAPACITY[inserter.prototype ?? 'stack-inserter'] ?? Number.NaN;
 }
 
-const title = (value: string) => value.charAt(0).toUpperCase() + value.slice(1).replaceAll('-', ' ');
-
 /** Read-only timing labels; omission uses the engine's Stack/Legendary fallbacks. */
-export function inserterTimingLabels(inserter: { prototype?: string; quality?: string }): { type: string; quality: string } {
-    return { type: title(inserter.prototype ?? 'stack-inserter'), quality: `${title(inserter.quality ?? 'legendary')} quality` };
+export function inserterTimingLabels(inserter: { prototype?: string; quality?: string },
+    itemLabel: (id: string) => string): { type: string; quality: string } {
+    const prototype = inserter.prototype ?? 'stack-inserter';
+    const name = itemLabel(prototype);
+    const type = name === prototype ? sentenceStart(prototype.replace(/-inserter$/, ' inserter')) : name;
+    return { type, quality: `${qualityLabel(inserter.quality ?? 'legendary')} quality` };
 }
 
 /** Inserter `id` of a list: the row whose id it is, else the row at its place where ids were left out (`id ?? index + 1`) */

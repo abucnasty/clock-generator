@@ -1,3 +1,4 @@
+import { formatNumberText, secondsText } from '../utils/numberText';
 import { Box, Typography, useTheme } from '@mui/material';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { clampTick, PLAYHEAD_KEYLINE_SX, tickGridStep, useTickScrub, type TickDomain } from '../utils/tickScrub';
@@ -69,8 +70,8 @@ export function TickScrubberRuler({
                 return <Box key={mark} aria-hidden data-axis-mark="" sx={{ position: 'absolute', left: `${fraction * 100}%`, top: 1,
                     transform: fraction > 0.92 ? 'translateX(-100%)' : fraction > 0 ? 'translateX(-50%)' : undefined,
                     whiteSpace: 'nowrap', lineHeight: 1.15, pointerEvents: 'none', display: 'inline-flex', alignItems: 'baseline', gap: 0.4 }}>
-                    <Typography variant="caption" component="span" sx={{ fontFamily: MONO, fontSize: 11, lineHeight: 1.2, fontWeight: 700, color: 'var(--studio-label)' }}>{mark}{mark === 0 ? 't' : ''}</Typography>
-                    <Typography variant="caption" component="span" data-axis-seconds="" sx={{ fontFamily: MONO, fontSize: 11, lineHeight: 1.2, color: 'var(--studio-minor)', [down]: { display: 'none' } }}>{+(mark / 60).toFixed(2)}s</Typography>
+                    <Typography variant="caption" component="span" sx={{ fontFamily: MONO, fontSize: 11, lineHeight: 1.2, fontWeight: 700, color: 'var(--studio-label)' }}>{formatNumberText(mark, { useGrouping: true })}{mark === 0 ? 't' : ''}</Typography>
+                    <Typography variant="caption" component="span" data-axis-seconds="" sx={{ fontFamily: MONO, fontSize: 11, lineHeight: 1.2, color: 'var(--studio-minor)', [down]: { display: 'none' } }}>{secondsText(mark)}</Typography>
                 </Box>;
             })}
             <Box aria-hidden data-playhead-line="" sx={{ position: 'absolute', left, top: 18, bottom: 0, zIndex: 1, ...PLAYHEAD_KEYLINE_SX }} />

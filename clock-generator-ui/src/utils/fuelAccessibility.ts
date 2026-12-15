@@ -1,7 +1,7 @@
 import type { FuelLevelSeries } from 'clock-generator/browser';
 import type { FuelViewData } from '../worker/types';
 import { formatNumberText } from './numberText';
-import { sentenceStart } from './entityLabel';
+import { entityLabel, sentenceStart } from './entityLabel';
 
 export interface FuelEventRow {
     inserterNumber: number;
@@ -43,7 +43,7 @@ export function fuelSampledEmptyIntervals(levels: FuelLevelSeries, durationTicks
  * The fuel trace of one machine in words; `machine` names it as a sentence does ("the Biochamber that makes Rocket fuel
  * from jelly", machineInSentence), "Machine 1" without it
  */
-export function fuelTraceSummary(levels: FuelLevelSeries, durationTicks: number, machine = `Machine ${levels.machine_number}`): string {
+export function fuelTraceSummary(levels: FuelLevelSeries, durationTicks: number, machine = entityLabel('machine', levels.machine_number)): string {
     const intervals = fuelSampledEmptyIntervals(levels, durationTicks);
     const quantity = (value: number) => formatNumberText(value, { maxDecimals: 3 });
     return `${sentenceStart(machine)}, over ${durationTicks} ticks: fuel started at ${quantity(levels.start_level)} items and ended at ${quantity(levels.end_level)} items. `

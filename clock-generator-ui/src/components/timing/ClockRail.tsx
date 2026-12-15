@@ -1,3 +1,4 @@
+import { formatNumberText } from '../../utils/numberText';
 import { Box, IconButton, Popper, Tooltip, Typography, useTheme } from '@mui/material';
 import { CompareArrows } from '@mui/icons-material';
 import { timingColor } from '../../theme/timingPaint';
@@ -7,7 +8,7 @@ import type { ClockAlternativeView } from '../../worker/types';
 import type { ItemChartStyle } from '../../theme/beltCharts';
 import { makesText, showsWakeUps, statusOf } from '../../utils/clockSummary';
 import { strategyNameOf } from '../../utils/strategyNames';
-import { outputSwingDetail, outputSwingSpanText, outputSwingText } from '../../utils/swingCounts';
+import { outputSwingDetail, outputSwingSpanText, outputSwingText, windowCycleTicksOf } from '../../utils/swingCounts';
 import { ClockStatusMark } from '../ClockStatusMark';
 import { rowsOf, type TimingRow } from './timingRows';
 import { OTHER, HOVER } from './TimingChart';
@@ -148,9 +149,11 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
                     {strategyNameOf(alternative)}
                 </Typography>
                 {index === recommendedIndex && <Typography component="span" sx={{ color: HOVER, fontSize: 12, lineHeight: 1, flexShrink: 0 }} title="Recommended">★</Typography>}
-                {swings ? <Typography component="span" title={swingDetail} sx={{ ml: 'auto', fontSize: 11, fontFamily: MONO, color: 'var(--studio-quiet)', whiteSpace: 'nowrap', flexShrink: 0 }} data-rail-swings="">
-                    {swings}<Box component="span" sx={{ fontFamily: (theme) => theme.typography.fontFamily }}>{outputSwingSpanText(alternative)}</Box>
-                </Typography> : <Box sx={{ ml: 'auto' }} />}
+                {swings ? <Tooltip title={swingDetail} describeChild>
+                    <Typography component="span" tabIndex={selected ? 0 : -1} sx={{ ml: 'auto', fontSize: 11, fontFamily: MONO, color: 'var(--studio-quiet)', whiteSpace: 'nowrap', flexShrink: 0 }} data-rail-swings="">
+                        {swings}<Box component="span" sx={{ fontFamily: (theme) => theme.typography.fontFamily }}>{outputSwingSpanText(alternative)}</Box>
+                    </Typography>
+                </Tooltip> : <Box sx={{ ml: 'auto' }} />}
                 {!selected && <Tooltip title={other ? 'Stop comparing (Esc)' : 'Compare with the selected clock (or Shift-click)'} placement="left" disableInteractive>
                     <IconButton size="small" aria-label={other ? `Stop comparing ${strategyNameOf(alternative)}` : `Compare ${strategyNameOf(alternative)} with the selected clock`} data-rail-compare=""
                         onClick={event => { event.stopPropagation(); setBig(null); onCompare(other ? null : index); }}
@@ -215,7 +218,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
                 <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1 }}>
                     <Typography variant="body2" sx={{ fontWeight: 700, color: 'var(--studio-title)' }}>#{big.clock.rank} · {strategyNameOf(big.clock.alternative)}</Typography>
                     <Typography variant="caption" sx={{ fontFamily: MONO, color: 'var(--studio-quiet)' }}>
-                        {[outputSwingText(big.clock.alternative), `${big.clock.alternative.simulationDurationTicks} ticks`].filter(Boolean).join(' · ')}
+                        {[outputSwingText(big.clock.alternative), `${formatNumberText(windowCycleTicksOf(big.clock.alternative))} ticks`].filter(Boolean).join(' · ')}
                     </Typography>
                 </Box>
                 <Typography variant="caption" sx={{ color: 'var(--studio-quiet)', display: 'block', mt: 0.25, mb: 0.75 }}>

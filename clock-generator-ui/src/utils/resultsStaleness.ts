@@ -1,4 +1,6 @@
-import { canonicalRate, rateText } from 'clock-generator/light';
+import { formatRateText } from './numberText';
+import { productKindOf } from './fluids';
+import { canonicalRate } from 'clock-generator/light';
 import type { SetpointRate } from 'clock-generator/light';
 import type { Config } from 'clock-generator/browser';
 import type { TargetCounts } from './targetCounts';
@@ -57,8 +59,8 @@ export function isStale(generatedFor: GeneratedFor | null, currentKey: string): 
  * target that counts the item destroyed); `recipeLabel` gives the recipe's game name, which a sentence writes with its first
  * letter lower case
  */
-export function generatedForText({ recipe, itemsPerSecond, counts }: GeneratedFor, recipeLabel: (id: string) => string = (id) => id): string {
-    return `${nameInSentence(recipeLabel(recipe))} at ${typeof itemsPerSecond === 'number' ? Number(itemsPerSecond.toFixed(2)).toString() : rateText(itemsPerSecond)}/s${counts === 'destroyed' ? ' destroyed' : ''}`;
+export function generatedForText({ recipe, itemsPerSecond, counts }: GeneratedFor, recipeLabel: (id: string) => string = (id) => id, locale?: Intl.LocalesArgument): string {
+    return `${nameInSentence(recipeLabel(recipe))} at ${formatRateText(itemsPerSecond, { productKind: productKindOf(recipe), locale })}${counts === 'destroyed' ? ' destroyed' : ''}`;
 }
 
 /** "made at 14:02" for clocks made today, "made on 12 Oct" for clocks made before, in the player's own format */
@@ -92,7 +94,7 @@ interface StaleTextOptions {
 
 /** "{recipe} at {rate}/s, made at 14:02" */
 function madeForText(generatedFor: GeneratedFor, { now = Date.now(), recipeLabel = (id) => id, locale }: StaleTextOptions): string {
-    return `${generatedForText(generatedFor, recipeLabel)}, ${madeAtText(generatedFor.generatedAt, now, locale)}`;
+    return `${generatedForText(generatedFor, recipeLabel, locale)}, ${madeAtText(generatedFor.generatedAt, now, locale)}`;
 }
 
 /**

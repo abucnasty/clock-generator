@@ -1,6 +1,7 @@
 import { DrillSpeedField } from './DrillSpeedField';
 import { ProductivityField } from './MachineFields';
 import { Box, Button, Typography } from '@mui/material';
+import { formatNumberText } from '../utils/numberText';
 import { TargetType } from 'clock-generator/light';
 import { useState, memo, useMemo } from 'react';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
@@ -81,7 +82,7 @@ function DrillRow({ drill, index, count, minedItemNames, build, getRecipeInfo, o
                 onChange={target => onUpdate(index, { target })} />
             <EntitySettings label={label} actionContainerId={settingsSlotId('drill', drill.id)} summary={openTab => <Box>
                 <Typography variant="body2">
-                    Mining speed bonus {Number(speedBonusPercent(drill.speed_bonus).toFixed(2))}% · Productivity {Number(drill.productivity.toFixed(2))}% · {describeEnableRule(drill.overrides?.enable_control).chip}
+                    Mining speed bonus {formatNumberText(speedBonusPercent(drill.speed_bonus))}% · Productivity {formatNumberText(drill.productivity)}% · {describeEnableRule(drill.overrides?.enable_control).chip}
                 </Typography>
                 {outputTransfer?.results.some(result => result.coverage === 'missing') && <Button color="warning" size="small" onClick={() => openTab('Output Routes')}>Output needs a route</Button>}
                 {!outputTransfersLoading && (!outputTransfer || outputTransfer.status === 'unavailable') && <Button color="inherit" size="small" onClick={() => openTab('Output Routes')}>Output routes unavailable</Button>}
@@ -92,8 +93,8 @@ function DrillRow({ drill, index, count, minedItemNames, build, getRecipeInfo, o
                 { label: 'Machine Facts', content: <Box>
                     <Typography variant="body2">Drill type: {itemLabel(drill.type)}</Typography>
                     <Typography variant="body2">Mined resource: {itemLabel(drill.mined_item_name) || 'Not selected'}</Typography>
-                    <Typography variant="body2">Mining speed bonus: {Number(speedBonusPercent(drill.speed_bonus).toFixed(2))}%</Typography>
-                    <Typography variant="body2">Productivity: {Number(drill.productivity.toFixed(2))}%</Typography>
+                    <Typography variant="body2">Mining speed bonus: {formatNumberText(speedBonusPercent(drill.speed_bonus))}%</Typography>
+                    <Typography variant="body2">Productivity: {formatNumberText(drill.productivity)}%</Typography>
                 </Box> },
             ]}>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, minWidth: 0 }}>

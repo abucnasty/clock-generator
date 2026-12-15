@@ -1,6 +1,6 @@
 import { Box, CircularProgress, List, ListItemButton, ListItemIcon, ListItemText, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
-import { EXAMPLE_MANIFEST_URL, exampleSummary, exampleTitle, readExampleManifest, type ExampleBuild } from '../utils/exampleBuilds';
+import { EXAMPLE_MANIFEST_URL, exampleSummary, readExampleManifest, type ExampleBuild } from '../utils/exampleBuilds';
 import { AppDialog } from './AppDialog';
 import { FactorioIcon } from './FactorioIcon';
 import { useGameNames } from '../hooks/useGameNames';
@@ -64,7 +64,7 @@ export function ExamplesDialog({ onPick, onClose }: ExamplesDialogProps) {
                                 <FactorioIcon name={example.recipe} recipe size={28} alt="" />
                             </ListItemIcon>
                             {/* the space keeps the title and the summary two words apart in the row's text, as in its name */}
-                            <ListItemText primary={`${exampleTitle(example, recipeLabel)} `} secondary={exampleSummary(example)} />
+                            <ListItemText primary={`${recipeLabel(example.recipe)} `} secondary={exampleSummary(example)} />
                         </ListItemButton>
                     ))}
                 </List>

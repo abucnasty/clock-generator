@@ -1,11 +1,9 @@
-import { rateText, type SetpointRate } from 'clock-generator/light';
+import { formatCopies, formatRateText, formatRateValue } from './numberText';
+import { productKindOf } from './fluids';
 import type { Config } from 'clock-generator/browser';
 import type { ChestType } from 'clock-generator/light';
 import { entityLabelIn, nameInSentence, type LabelKind } from './entityLabel';
 import { COUNTS_TEXT, countsLabel, countsOf } from './targetCounts';
-
-/** A rate or count as the sentences print it: at most two decimals, no trailing zeros */
-const figure = (value: SetpointRate) => typeof value === 'number' ? Number(value.toFixed(2)).toString() : rateText(value);
 
 /** The same JSON for the same values, whatever order the keys were written in */
 function canonical(value: unknown): string {
@@ -99,10 +97,19 @@ export function buildChangesOf(generated: Config, current: Config, recipeLabel: 
         changes.push(`Recipe (${nameInSentence(recipeLabel(before.item))} → ${nameInSentence(recipeLabel(after.item))})`);
     }
     if (!same(before.items_per_second, after.items_per_second)) {
-        changes.push(`Items per second (${figure(before.items_per_second)} → ${figure(after.items_per_second)})`);
+        const oldKind = productKindOf(before.item);
+        const newKind = productKindOf(after.item);
+        if (oldKind === newKind) {
+            const label = newKind === 'fluid' ? 'Fluid per second' : 'Items per second';
+            changes.push(`${label} (${formatRateValue(before.items_per_second)} → ${formatRateValue(after.items_per_second)})`);
+        } else {
+            const oldRate = formatRateText(before.items_per_second, { productKind: oldKind });
+            const newRate = formatRateText(after.items_per_second, { productKind: newKind });
+            changes.push(`Rate (${oldRate} → ${newRate})`);
+        }
     }
     if (before.copies !== after.copies) {
-        changes.push(`Copies (${before.copies} → ${after.copies})`);
+        changes.push(`Copies (${formatCopies(before.copies)} → ${formatCopies(after.copies)})`);
     }
     if (countsOf(before) !== countsOf(after)) {
         changes.push(`${COUNTS_TEXT.label} (${countsLabel(countsOf(before))} → ${countsLabel(countsOf(after))})`);

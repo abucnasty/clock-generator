@@ -27,7 +27,7 @@ import { useFlowFitBounds } from '../hooks/useFlowFitBounds';
 import { useFlowPortUpdates } from '../hooks/useFlowPortUpdates';
 import { FlowTileBackground } from './FlowTileBackground';
 import { FlowFitButton } from './FlowFitButton';
-import { nameInSentence } from '../utils/entityLabel';
+import { entityLabel, nameInSentence } from '../utils/entityLabel';
 import { TickScrubberRuler } from './TickScrubberRuler';
 import { SelectField } from './SelectField';
 
@@ -47,7 +47,7 @@ function ReplayNode({ data }: NodeProps<Node<ReplayData>>) {
     const entity = 'entityType' in data ? data : null;
     const ins = 'inserterId' in data ? data : null;
     const drill = 'drillId' in data ? data : null;
-    const label = entity?.label ?? (ins ? `Inserter ${ins.inserterId}` : `Drill ${drill?.drillId}`);
+    const label = entity?.label ?? (ins ? entityLabel('inserter', ins.inserterId) : drill ? entityLabel('drill', drill.drillId) : undefined);
     const icon = entity?.iconName ?? drill?.drillType ?? '';
     const role = entity?.entityType === 'belt' ? 'blue' : entity?.entityType === 'chest' ? 'green' : 'orange';
     const color = ins ? tokens.control.border : tokens.role[role].main;

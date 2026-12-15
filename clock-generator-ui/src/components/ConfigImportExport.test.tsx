@@ -991,7 +991,7 @@ describe('a pasted blueprint', () => {
                 ...(options.unknownArm ? [{ entity_number: 101, name: 'fast-inserter', position: { x: 3.5, y: 0.5 }, direction: 2 }] : []),
             ] } } as never);
         };
-        const message = (number = 73) => `Machine ${number} holds quality modules. Quality chance is not modelled yet.`;
+        const message = (number = 73) => `Remove the quality modules from Machine ${number} in Factorio, then paste again.`;
         const causesOf = (dialog: HTMLElement) => within(dialog).getByRole('alert', { name: 'This paste cannot be imported yet:' });
 
         it('blocks whole Apply by original owner even when the owner is omitted from the section or has no recipe', { timeout: 20_000 }, async () => {

@@ -2,8 +2,9 @@ import { ArrowForward, LocalFireDepartmentOutlined } from '@mui/icons-material';
 import { Box, Tooltip, Typography } from '@mui/material';
 import type { MachineTargetRate, SerializableMachineFacts } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
-import { formatNumberText } from '../utils/numberText';
+import { formatNumberText, formatRateText } from '../utils/numberText';
 import { FactorioIcon } from './FactorioIcon';
+import { productKindOf } from '../utils/fluids';
 import { nameInSentence } from '../utils/entityLabel';
 
 /** Capacity or steady-state demand, always per machine in one copy of the build. */
@@ -31,7 +32,7 @@ export function MachineProductionSummary({ facts, targetRate, atTarget = false }
                 const label = `${itemLabel(input.item_name)}: ${mode} consumption ${formatNumberText(rate)} per second per machine (${formatNumberText(input.amount_per_craft)} per craft)`;
                 return <Tooltip key={input.item_name} title={label} arrow>
                     <Box component="span" tabIndex={0} role="img" aria-label={label} sx={{ display: 'inline-flex', borderRadius: 0.5 }}>
-                        <CountedIcon name={input.item_name} quantity={`${formatNumberText(rate)}/s`} />
+                        <CountedIcon name={input.item_name} quantity={formatRateText(rate, { productKind: productKindOf(input.item_name) })} />
                     </Box>
                 </Tooltip>;
             })}
@@ -46,7 +47,7 @@ export function MachineProductionSummary({ facts, targetRate, atTarget = false }
                         : undefined;
                     const showingCapacity = !atTarget || plannedRate === undefined;
                     const outputRate = showingCapacity ? output.rate_per_second : plannedRate;
-                    const quantity = outputRate === undefined ? '—' : `${formatNumberText(outputRate)}${output.product_kind === 'fluid' ? ' fluid/s' : '/s'}`;
+                    const quantity = outputRate === undefined ? '—' : formatRateText(outputRate, { productKind: output.product_kind });
                     const rateLabel = showingCapacity ? `${output.stochastic ? 'expected capacity' : 'capacity'} ${formatNumberText(outputRate)} per second` : `at target ${formatNumberText(outputRate)} per second`;
                     const label = `${itemLabel(output.item_name)}: ${rateLabel} per machine. ${formatNumberText(output.amount_per_craft)} per craft${output.stochastic ? ', expected' : ''}.`;
                     return <Tooltip key={output.item_name} title={label} arrow>

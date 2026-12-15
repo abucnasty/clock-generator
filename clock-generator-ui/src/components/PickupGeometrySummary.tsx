@@ -1,3 +1,4 @@
+import { entityLabel } from '../utils/entityLabel';
 import { Box, Button, Typography } from '@mui/material';
 import { OUT_OF_SCOPE_PICKUP_SCOPE, OUT_OF_SCOPE_PICKUPS, pickupGeometryOf, unsupportedPickupOf, type PickupBuild } from '../utils/pickupGeometry';
 
@@ -47,8 +48,8 @@ export function PickupGeometrySummary({ build, onEdit, busy = false, savedRun = 
             </Typography>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
                 {geometry.missing.map(id => onEdit
-                    ? <Button key={id} size="small" aria-disabled={busy || undefined} onClick={() => { if (!busy) onEdit(id); }}>Set pickup for Inserter {id}</Button>
-                    : <Typography key={id} variant="body2" color="text.secondary">Inserter {id}{id === geometry.missing.at(-1) ? '' : ','}</Typography>)}
+                    ? <Button key={id} size="small" aria-disabled={busy || undefined} onClick={() => { if (!busy) onEdit(id); }}>Set pickup for {entityLabel('inserter', id)}</Button>
+                    : <Typography key={id} variant="body2" color="text.secondary">{entityLabel('inserter', id)}{id === geometry.missing.at(-1) ? '' : ','}</Typography>)}
             </Box>
         </>}
     </Box>;

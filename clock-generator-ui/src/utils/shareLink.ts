@@ -1,7 +1,8 @@
-import { canonicalRate, rateText, withConfigFormat } from 'clock-generator/light';
+import { canonicalRate, withConfigFormat } from 'clock-generator/light';
 import type { Config } from 'clock-generator/browser';
 import { cleanName, itemTitle } from './buildLibrary';
-import { formatNumberText } from './numberText';
+import { copiesText, formatRateText } from './numberText';
+import { productKindOf } from './fluids';
 import { countOf } from './undoSnapshot';
 
 /**
@@ -148,10 +149,10 @@ export function sharedBuildSummary(config: Config, itemLabel: (id: string) => st
         [config.belts.length, 'belt', 'belts'],
         [config.chests?.length ?? 0, 'chest', 'chests'],
     ] as const;
-    const rate = `${typeof items_per_second === 'number' ? formatNumberText(items_per_second) + '/s' : rateText(items_per_second) + ' items/s'}${targetCounts === 'destroyed' ? ' destroyed' : ''}`;
+    const rate = `${formatRateText(items_per_second, { productKind: productKindOf(item) })}${targetCounts === 'destroyed' ? ' destroyed' : ''}`;
     const parts = [
         withItem ? `${item === '' ? 'No setpoint item' : itemTitle(item, itemLabel)} at ${rate}` : rate,
-        countOf(copies, 'copy', 'copies'),
+        copiesText(copies),
     ];
     const entities = counts.filter(([n]) => n > 0).map(([n, one, many]) => countOf(n, one, many));
     if (entities.length > 0) parts.push(entities.join(', '));

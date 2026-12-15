@@ -374,7 +374,7 @@ One complete sequence of all enable windows of a clock, after which the sequence
 _Avoid_: periodicity, clock period, period (bare), cycle (bare)
 
 **Output cycle**:
-The time in which each output inserter makes its set number of swings at your setpoint. A window cycle is a whole number of output cycles.
+Each output machine’s output inserters share a set number of swings in this time. A window cycle is a whole number of output cycles.
 _Avoid_: crafting cycle
 
 **Window cycle time**:

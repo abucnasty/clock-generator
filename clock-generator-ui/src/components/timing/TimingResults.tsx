@@ -1,6 +1,7 @@
 import { Box, Button, ButtonBase, Chip, IconButton, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { NumberField } from '../NumberField';
 import { Cancel, CheckCircle, Close, ExpandLess, ExpandMore, Pause, PlayArrow, RemoveCircleOutline, SkipNext, SkipPrevious } from '@mui/icons-material';
+import { HANDS_TEXT } from '../../utils/targetCounts';
 import { useHeldOrder } from '../../hooks/useHeldOrder';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Config, SharedLaneCause } from 'clock-generator/browser';
@@ -15,7 +16,7 @@ import { strategyNameOf } from '../../utils/strategyNames';
 import { partitionClockRows } from '../../utils/recommendedClock';
 import { testPipelineOf } from '../../utils/testPipeline';
 import { MISSED_SWINGS_COPY, textPartsOf } from '../../utils/missedSwings';
-import { formatNumberText } from '../../utils/numberText';
+import { formatNumberText, secondsText } from '../../utils/numberText';
 import { timelineStateLabel, timelineStateStyle } from '../../utils/timelinePresentation';
 import type { ItemChartStyle } from '../../theme/beltCharts';
 import { timingPaint, UNRECORDED_PAINT } from '../../theme/timingPaint';
@@ -35,7 +36,7 @@ import { DEFAULT_INSPECTION, type TimelineInspection } from '../../utils/timelin
 import { HOVER, MISS, OTHER, TimingChart, type Hover, type LaneChip } from './TimingChart';
 import { tiled, type CompareTags, type Missed } from './chartLogic';
 import { stateLabelOf, stateTone } from '../../utils/checkedLanes';
-import { outputSwingDetail, outputSwingText, shortSwingCount } from '../../utils/swingCounts';
+import { outputSwingDetail, outputSwingText, shortSwingCount, windowCycleTicksOf } from '../../utils/swingCounts';
 import { groupRows, itemStylesOf, knownItemsOf, onAt, rangesText, rowsOf, spansText, VIEW_NAMES, type GroupBy, type TimingRow, type TimingView } from './timingRows';
 
 const n = (value: number) => formatNumberText(value, { maxDecimals: 2 });
@@ -81,7 +82,7 @@ function recoveryDetail(clock: ClockAlternativeView) {
 function factValues(clock: ClockAlternativeView) {
     const status = statusOf(clock);
     const recovers = recoversOf(clock);
-    const W = clock.roundedWindowCycleTicks ?? clock.simulationDurationTicks;
+    const W = windowCycleTicksOf(clock);
     const swings = shortSwingCount(clock.terminalSwingCount, { kind: 'output cycle', ticks: clock.cycleTicks });
     return {
         verdict: <><ClockStatusMark kind={status.kind} /><span>{status.text}</span>{status.detail && <Box component="span" sx={{ fontWeight: 500, fontSize: 12.5, color: 'var(--studio-label)', ml: 0.25 }}>{status.detail}</Box>}</>,
@@ -89,7 +90,7 @@ function factValues(clock: ClockAlternativeView) {
             <Box component="span" sx={{ fontFamily: (theme) => theme.typography.fontFamily, fontWeight: 500, fontSize: 12, color: 'var(--studio-quiet)' }}>{swings.span}</Box>
         </>,
         rate: makesText(clock, clock.copies).value,
-        period: <>{n(W)} ticks <Box component="span" sx={{ fontFamily: 'inherit', fontWeight: 500, fontSize: 12, color: 'var(--studio-quiet)' }}>{n(W / 60)}s</Box></>,
+        period: <>{n(W)} ticks <Box component="span" sx={{ fontFamily: 'inherit', fontWeight: 500, fontSize: 12, color: 'var(--studio-quiet)' }}>{secondsText(W)}</Box></>,
         wakeups: showsWakeUps(clock) ? wakeUpsText(clock).value.replace(' a minute', '/min') : null,
         signals: signalsText(clock).value.replace(' a minute', '/min'),
         recovery: <>{RECOVERS_ICON[recovers.kind]}<span>{recovers.value}</span></>,
@@ -168,7 +169,7 @@ function ClockHeader({ a, b, showText, onShowText, onInstall, onDiagnostics, dia
                 const bDetail = key === 'swings' && b ? outputSwingDetail(b.clock) : undefined;
                 const primary = <Box data-fact={va[key] !== null ? key : undefined} data-header-swings={aDetail ? '' : undefined}
                     tabIndex={aDetail ? 0 : undefined}>
-                    <Typography component="dt" sx={LABEL}>{key === 'swings' && a.clock.counts === 'destroyed' ? 'Hands in' : label}</Typography>
+                    <Typography component="dt" sx={LABEL}>{key === 'swings' && a.clock.counts === 'destroyed' ? HANDS_TEXT.column : label}</Typography>
                     {va[key] !== null && <Typography component="dd" title={key === 'recovery' ? recoveryDetail(a.clock) : undefined}
                         sx={{ ...VALUE, m: 0, mt: 0.1 }}>{b && tagOf(a)}{va[key]}</Typography>}
                 </Box>;
@@ -469,7 +470,7 @@ export function TimingResults(props: TimingResultsProps) {
                     '& input': { py: 0.35, px: 0.75, fontSize: 12.5, fontFamily: MONO, fontWeight: 700 },
                     '& label': { fontSize: 16, fontWeight: 600 }, '& .MuiInputAdornment-root button': { px: 0, minHeight: 0 },
                     '& .MuiInputAdornment-root svg': { fontSize: 11 } }} />
-            <Typography variant="caption" sx={{ fontFamily: MONO, whiteSpace: 'nowrap', color: 'var(--studio-quiet)', fontSize: 11.5 }}>/ {end} · {n(tick / 60)}s</Typography>
+            <Typography variant="caption" sx={{ fontFamily: MONO, whiteSpace: 'nowrap', color: 'var(--studio-quiet)', fontSize: 11.5 }}>/ {end} · {secondsText(tick)}</Typography>
         </Box>
 
         <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.55, ml: 'auto', flexWrap: 'wrap' }}>

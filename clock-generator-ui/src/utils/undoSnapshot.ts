@@ -1,11 +1,11 @@
 import { canonicalRate } from 'clock-generator/light';
-import { idList, selectionLabel } from './bulkEdit';
+import { selectionLabel } from './bulkEdit';
 import { ChestType } from 'clock-generator/light';
 import * as edits from './configForm/edits';
 import { CHEST_TYPE_LABELS, type ConfigFormData, type EntityKind } from './configForm/formData';
-import { chestLabel, entityLabel, type LabelKind } from './entityLabel';
+import { chestLabel, entityLabel, entityListLabel, idList, type LabelKind } from './entityLabel';
 import type { MessageInput } from './messages';
-import { exampleTitle, type ExampleBuild } from './exampleBuilds';
+import type { ExampleBuild } from './exampleBuilds';
 
 // Every text of the Undo messages, so that the copy changes in one place. An Undo message has no timer: it stays until
 // the build is edited, another action offers Undo, or it is closed (decided 2026-10-14). The notice after it has one.
@@ -130,7 +130,7 @@ export function describeConfigEdit(before: ConfigFormData, after: ConfigFormData
 
 /** The Undo message after an example replaced the build: "Example loaded: Logistic science pack." */
 export function exampleUndoMessage(example: Pick<ExampleBuild, 'recipe'>, name: (id: string) => string): string {
-    return `Example loaded: ${exampleTitle(example, name)}.`;
+    return `Example loaded: ${name(example.recipe)}.`;
 }
 
 /** "3 machines", "1 machine" */
@@ -138,7 +138,7 @@ export const countOf = (n: number, one: string, many: string) => `${n} ${n === 1
 
 /** "Inserter 3", "Inserters 1–2", "Inserters 1, 3" */
 function named(kind: EntityKind, ids: number[]): string {
-    return ids.length === 1 ? entityLabel(KINDS[kind].one, ids[0]) : `${KINDS[kind].many} ${idList(ids)}`;
+    return entityListLabel(KINDS[kind].one, ids);
 }
 
 const hasOrHave = (ids: number[]) => (ids.length === 1 ? 'has' : 'have');

@@ -1,5 +1,5 @@
 import type { ImportBuild, ImportEntity, ImportNote, ImportProblem, ImportQuestion, ImportSpeed, NoteCode, ResearchBonuses } from 'clock-generator/browser';
-import { entityLabel, entityLabelIn } from './entityLabel';
+import { beltLaneLabel, entityLabel, entityLabelIn, nameInSentence } from './entityLabel';
 import { asksCopyOffset, copyOffsetShown } from './copyOffset';
 import { FLOW_DIRECTIONS } from './laneFacts';
 import { formatNumberText } from './numberText';
@@ -244,9 +244,9 @@ export const NOTES_HEADING = 'Notes';
 export const circuitEnableNote = (count: number) => count === 1
     ? 'Dropped the circuit condition from 1 inserter upon import. The generated clock controls it.'
     : `Dropped the circuit conditions from ${count} inserters upon import. The generated clock controls them.`;
-export const circuitFilterLabel = (number: number) => `Inserter ${number} filters`;
+export const circuitFilterLabel = (number: number) => `${entityLabel('inserter', number)} filters`;
 export const circuitFilterCheck = (number: number) =>
-    `Inserter ${number} gets its filters from the circuit network. Check the filters shown here and change them if needed.`;
+    `${entityLabel('inserter', number)} gets its filters from the circuit network. Check the filters shown here and change them if needed.`;
 
 /** What a value rests on, for notes about a default the blueprint cannot show */
 const FIELD_WORDS: Record<string, string> = {
@@ -397,16 +397,16 @@ export const IMPORT_CAUSE_WORDS = {
     paste: (cause: ImportBuild['paste_causes'][number], itemLabel: (item: string) => string): string => {
         switch (cause.code) {
             case 'quality-module':
-                return `Machine ${cause.entity_number} holds quality modules. Quality chance is not modelled yet.`;
+                return `Remove the quality modules from ${entityLabel('machine', cause.entity_number)} in Factorio, then paste again.`;
             case 'mixed-quality-lane': {
                 const items = new Intl.ListFormat('en', { type: 'conjunction' }).format(cause.items.map(itemLabel));
-                return `Belt ${cause.entity_number}, lane ${cause.lane} carries ${items}. Put each quality on a separate lane.`;
+                return `${beltLaneLabel(cause.entity_number, cause.lane)} carries ${items}. Put each quality on a separate lane.`;
             }
             case 'filter-quality':
-                return `The filter on Inserter ${cause.entity_number} names an unknown quality for ${itemLabel(cause.item)}. Choose an exact quality filter.`;
+                return `The filter on ${entityLabel('inserter', cause.entity_number)} names an unknown quality for ${itemLabel(cause.item)}. Choose an exact quality filter.`;
             case 'filter-comparator': {
                 const key = cause.quality === 'normal' ? cause.item : `${cause.item}/${cause.quality}`;
-                return `The filter on Inserter ${cause.entity_number} uses ${cause.comparator} for ${itemLabel(key)}. Choose an exact quality filter.`;
+                return `The filter on ${entityLabel('inserter', cause.entity_number)} uses ${cause.comparator} for ${itemLabel(key)}. Choose an exact quality filter.`;
             }
         }
     },
@@ -414,14 +414,14 @@ export const IMPORT_CAUSE_WORDS = {
         const prefix = `Requester chest ${blocker.entity_number} cannot supply this build because`;
         if (blocker.reason === 'quality') {
             const name = itemLabel(blocker.item);
-            const words = name === blocker.item ? name.replaceAll('-', ' ') : name.toLowerCase();
+            const words = name === blocker.item ? name.replaceAll('-', ' ') : nameInSentence(name);
             return `${prefix} it requests ${blocker.quality} ${words}.`;
         }
         const reasons = { circuit: 'a circuit sets its requests', inexact: 'a request does not name one item and quality', incoming: 'items also go into this chest' };
         return `${prefix} ${reasons[blocker.reason]}.`;
     },
     missingCircuitRecipe: (number: number) =>
-        `Machine ${number} gets its recipe from the circuit network. Turn off Set recipe, choose a recipe in Factorio, and paste again.`,
+        `${entityLabel('machine', number)} gets its recipe from the circuit network. Turn off Set recipe, choose a recipe in Factorio, and paste again.`,
     product: 'This blueprint has more than one product. Choose one as the setpoint.',
     sectionProduct: 'This section has more than one product. Choose one as the setpoint.',
     questions: (count: number) => `Answer the ${count} question${count === 1 ? '' : 's'} below.`,

@@ -1,4 +1,4 @@
-import { exampleTitle } from './exampleBuilds';
+import { sentenceStart } from './entityLabel';
 
 /**
  * Your builds: every build kept in this browser, each saved under its own localStorage key, and an index of them.
@@ -249,7 +249,8 @@ export function cleanName(input: string): string | null {
 
 /** "Uncommon advanced circuit": the game's name of the setpoint item, given by `itemLabel`, or the id in sentence case */
 export function itemTitle(item: string, itemLabel: (id: string) => string): string {
-    return exampleTitle({ recipe: item }, itemLabel);
+    const name = itemLabel(item);
+    return name === item ? sentenceStart(item.replaceAll('-', ' ')) : name;
 }
 
 /** What a build is called before two of them are told apart: its name, its setpoint item's name, or "Untitled build" */

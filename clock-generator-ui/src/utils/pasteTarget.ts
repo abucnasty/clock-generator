@@ -1,6 +1,7 @@
-import { rateText, type SetpointRate } from 'clock-generator/light';
+import type { SetpointRate } from 'clock-generator/light';
 import type { SuggestedTarget } from 'clock-generator/browser';
-import { formatNumberText } from './numberText';
+import { copiesText, formatNumberText, formatRateText } from './numberText';
+import { productKindOf } from './fluids';
 import { entityLabel, nameInSentence } from './entityLabel';
 
 export const FLUID_SETPOINT_CAPTION = 'The clock assumes fluid can always leave the machine.';
@@ -35,16 +36,13 @@ export function targetToFill(suggestion: SuggestedTarget): TargetValues<number> 
         ...(copy_offset !== undefined && { copy_offset: { x: copy_offset.x, y: copy_offset.y } }) };
 }
 
-/** "1 copy", "3 copies" */
-const copiesText = (copies: number) => `${copies} ${copies === 1 ? 'copy' : 'copies'}`;
-
 /**
  * The Target Output row of the paste's confirm dialog, with the recipe's name given by `name`: "Target Output: Logistic
  * science pack, up to 22.968/s, 1 copy"
  */
 export function targetRowLabel(target: TargetValues, name: (id: string) => string): string {
-    const rate = typeof target.items_per_second === 'number' ? formatNumberText(target.items_per_second, { maxDecimals: TARGET_DECIMALS }) : rateText(target.items_per_second);
-    return `Setpoint: ${name(target.item)}, up to ${rate}/s, ${copiesText(target.copies)}`;
+    const rate = formatRateText(target.items_per_second, { maxDecimals: TARGET_DECIMALS, productKind: productKindOf(target.item) });
+    return `Setpoint: ${name(target.item)}, up to ${rate}, ${copiesText(target.copies)}`;
 }
 
 /**
@@ -89,7 +87,7 @@ export function maximumTargetNote(source: SuggestedTarget['source']): string | n
 
 /** Said under the row when Target Output is already set, so the row starts unticked */
 export function replacesTargetNote(current: TargetValues, name: (id: string) => string): string {
-    return `Tick to replace your current target (${nameInSentence(name(current.item))} at ${typeof current.items_per_second === 'number' ? formatNumberText(current.items_per_second) : rateText(current.items_per_second)}/s).`;
+    return `Tick to replace your current target (${nameInSentence(name(current.item))} at ${formatRateText(current.items_per_second, { productKind: productKindOf(current.item) })}).`;
 }
 
 export const NO_TARGET_NOTE = 'Could not tell what the build makes. Set the setpoint after importing.';

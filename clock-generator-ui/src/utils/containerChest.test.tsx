@@ -20,6 +20,7 @@ import { type ChestFormData, type ConfigFormData, chestConfigItems } from './con
 import { readConfigFile, readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
 import { decodeShareLink, encodeShareLink, readShareHash } from './shareLink';
 import { containerChest, show, infinityChest, inserter, machine, bufferChest } from '../test/fixtures';
+import { ContainerChestSummary } from '../components/ContainerChestFields';
 import { ChestFields } from '../components/EntityFields';
 import { paintSlotFilters, slotCountsText, containerSlotCount, shownSlotFilter, slotCounts, slotRange } from './containerSlotFilters';
 import { chestLabel } from './entityLabel';
@@ -451,4 +452,10 @@ describe('infinity chests', () => {
         form.chests[0] = { ...form.chests[0], type: 'infinity-chest', item_filter: [{ item_name: '', request_count: 1 }] };
         expect(formDataToConfig(form).chests![0]).toEqual({ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true });
     });
+});
+
+it('keeps silo speed and productivity readable in the row summary', () => {
+    const chest = { type: ChestType.ROCKET_SILO, id: 1, _uuid: 'silo-1', crafting_speed: 2.500000001, productivity: 0.0001 } as const;
+    show(<ContainerChestSummary chest={chest} />);
+    expect(screen.getByText(/Speed 2\.5× · Productivity 0\.0001%/)).toBeTruthy();
 });

@@ -1,3 +1,4 @@
+import { entityListLabel } from '../utils/entityLabel';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Box, Button, Typography, useTheme } from '@mui/material';
@@ -57,7 +58,7 @@ function groupLanes(data: SwingComparisonData): Lane[] {
 function laneName(labels: string[]): string {
     const numbers = labels.map(it => it.replace(/^Inserter\s+/, ''));
     const name = numbers.every(it => /^\d+$/.test(it))
-        ? `Inserter ${[...numbers].sort((a, b) => Number(a) - Number(b)).join(', ')}`
+        ? entityListLabel('inserter', numbers.map(Number))
         : labels.join(', ');
     return name.length > 22 ? `${name.slice(0, 21)}…` : name;
 }

@@ -1,7 +1,7 @@
 import type { ClockAlternativeView } from '../worker/types';
 import { STALE_COPY_LABEL } from './resultsStaleness';
 import { shownRateOf } from './shownRate';
-import { sentenceFigure, sentencePercent } from './numberText';
+import { formatRateText, formatRateValue, sentencePercent } from './numberText';
 import { rateNotChecked } from './clockSummary';
 
 /**
@@ -93,8 +93,8 @@ function clockWarningOf(
     const items_per_second = shownRateOf(alternative);
     const { rate_off_target, runs_fast, stable_above_target } = alternative.ranking;
     const target = alternative.assessment.items_per_second - rate_off_target;
-    const unit = alternative.assessment.product_kind === 'fluid' ? ' fluid/s' : '/s';
-    const showRateComparison = !noClockCard || sentenceFigure(items_per_second) !== sentenceFigure(alternative.assessment.items_per_second);
+    const productKind = alternative.assessment.product_kind;
+    const showRateComparison = !noClockCard || formatRateValue(items_per_second) !== formatRateValue(alternative.assessment.items_per_second);
     // the rate of a clock with no enable windows whose run was not checked is the planning run's: not given
     if (rateNotChecked({ ranking: alternative.ranking, asBuilt: alternative.asBuilt })) {
         // no rate sentence
@@ -104,18 +104,18 @@ function clockWarningOf(
             : 'This clock’s window cycle time is rounded down to whole ticks, so it runs';
         warnings.push(`${rounding} ${sentencePercent(runs_fast)} fast: `
             // to three decimals: a rate 0.1% fast prints as the target at two
-            + `${Number(items_per_second.toFixed(3))}${unit} for the ${Number(target.toFixed(3))}${unit} requested, `
+            + `${formatRateText(items_per_second, { productKind, maxDecimals: 3 })} for the ${formatRateText(target, { productKind, maxDecimals: 3 })} requested, `
             + 'within the 0.1% a rounded clock may run and what the machines can make.');
     } else if (stable_above_target === true) {
         // The percentage still tells the reader about a gap that the summary prints as 0/s.
-        if (showRateComparison || sentenceFigure(rate_off_target) === '0') {
-            warnings.push(`${run} runs over the setpoint: ${sentenceFigure(items_per_second)}${unit} for the ${sentenceFigure(target)}${unit} requested, `
+        if (showRateComparison || Math.abs(rate_off_target) < MIN_SHORTFALL) {
+            warnings.push(`${run} runs over the setpoint: ${formatRateText(items_per_second, { productKind })} for the ${formatRateText(target, { productKind })} requested, `
                 + `${sentencePercent(rate_off_target / target)} over, in the simulator.`);
         }
     } else if (showRateComparison && Math.abs(rate_off_target) >= MIN_SHORTFALL) {
         const scope = noClockCard ? ' across all copies' : '';
-        warnings.push(`${run}’s output rate${scope} differs from the setpoint: it runs at ${sentenceFigure(items_per_second)}${unit}; requested `
-            + `${sentenceFigure(target)}${unit} in the simulator.`);
+        warnings.push(`${run}’s output rate${scope} differs from the setpoint: it runs at ${formatRateText(items_per_second, { productKind })}; requested `
+            + `${formatRateText(target, { productKind })} in the simulator.`);
     }
     if (alternative.assessment.holds === false) {
         // at the setpoint, a clock whose status is Oscillates (outputTermOf: the engine's reason `oscillation`) says what it means
@@ -153,8 +153,8 @@ export function copyBlueprintLabelOf(
     }
     const label = running ? COPY_CURRENT_BEST_LABEL : COPY_BLUEPRINT_LABEL;
     if (alternative && isBelowTarget(alternative)) {
-        const unit = alternative.assessment.product_kind === 'fluid' ? ' fluid/s' : '/s';
-        return `${label} (${sentenceFigure(shownRateOf(alternative))}${unit}, below setpoint)`;
+        const productKind = alternative.assessment.product_kind;
+        return `${label} (${formatRateText(shownRateOf(alternative), { productKind })}, below setpoint)`;
     }
     return label;
 }

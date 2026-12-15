@@ -1,3 +1,4 @@
+import { copiesText } from './numberText';
 import type { Config } from 'clock-generator/browser';
 import { beltLaneFactsOf, type LaneEnd, type LaneRole, type LaneSharing } from 'clock-generator/light';
 import type { LaneRoleOfLane } from '../worker/types';
@@ -147,5 +148,5 @@ export function beltRoleLine(lanes: readonly (Pick<FormLaneFact, 'role' | 'shari
     if (role === 'buffer') return 'buffer belt · inserters drop on it and take from it';
     if (copies <= 1) return 'input belt';
     return known.every(lane => lane.sharing === 'per_copy') ? 'input belt · each copy has its own'
-        : `input belt · the ${Number(copies.toFixed(2))} copies share it`;
+        : `input belt · the ${copiesText(copies)} share it`;
 }

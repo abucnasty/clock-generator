@@ -1,8 +1,9 @@
+import { qualityLabel } from './machinePrototype';
 import type { Config } from 'clock-generator/browser';
 import type { InserterFormData } from './configForm/formData';
 import { effectiveInserterStackSize } from './inserterMetadata';
 import { usesAutomaticFilters, usesBlacklist } from './inserterFilters';
-import { nameInSentence } from './entityLabel';
+import { entityListLabel, nameInSentence } from './entityLabel';
 
 /** What a player calls a chest of each type in the paste preview, singular and plural */
 const CHEST_KINDS: Record<string, [string, string]> = {
@@ -58,13 +59,11 @@ interface DetailedInserter extends Pick<InserterFormData, 'prototype' | 'quality
 }
 type Labeler = (id: string) => string;
 
-const sentenceCase = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-
 /** What one inserter is, as a player would say it: "Legendary stack inserter, 16 items at a time, no filter" */
 function inserterDescription(inserter: DetailedInserter, itemLabel: Labeler, plural: boolean): string {
     const type = inserter.prototype ?? 'stack-inserter';
-    const quality = (inserter.quality ?? 'legendary').replaceAll('-', ' ');
-    const name = itemLabel(type).toLowerCase();
+    const quality = qualityLabel(inserter.quality ?? 'legendary');
+    const name = nameInSentence(itemLabel(type));
     const missing = [inserter.prototype === undefined && 'type', inserter.quality === undefined && 'quality'].filter(Boolean);
     const assumed = missing.length ? ` (${missing.join(' and ')} not in the blueprint; assumed)` : '';
     const capacity = effectiveInserterStackSize(inserter);
@@ -78,7 +77,7 @@ function inserterDescription(inserter: DetailedInserter, itemLabel: Labeler, plu
         : `${verb} ${listed.map(id => nameInSentence(itemLabel(id))).join(', ')}`;
     const mode = inserter.overrides?.enable_control?.mode;
     const rule = mode !== undefined && mode !== 'AUTO' ? `, enable rule ${mode}` : '';
-    return `${sentenceCase(quality)} ${name}${plural ? 's' : ''}${assumed}, ${capacityText}, ${filters}${rule}`;
+    return `${quality} ${name}${plural ? 's' : ''}${assumed}, ${capacityText}, ${filters}${rule}`;
 }
 
 /** The import details' inserter lines: inserters with the same settings together, "Inserters 1 to 4: ..." */
@@ -91,7 +90,7 @@ export function inserterDetailLines(inserters: readonly DetailedInserter[], item
         groups.set(key, group);
     });
     return [...groups.values()].map(({ ids, sample }) =>
-        `${ids.length === 1 ? 'Inserter' : 'Inserters'} ${idsText(ids)}: ${inserterDescription(sample, itemLabel, ids.length > 1)}.`);
+        `${entityListLabel('inserter', ids, idsText)}: ${inserterDescription(sample, itemLabel, ids.length > 1)}.`);
 }
 
 /** The refusal the box gives for an export that holds several copies, what the conversion check answered */
@@ -101,7 +100,6 @@ interface UnavailableConversion {
     repeatedGroups: number;
 }
 
-const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 const withoutWindowCycle = (text: string) => text.trim().replace(/\.$/, '');
 
 /** Why the copies cannot be split, as the end of "They can't be split into copies yet ...": the clause, or null for the groups that only look alike */
@@ -114,7 +112,7 @@ function cannotSplitBecause(checked: UnavailableConversion, config: Config): str
         const chest = config.chests?.find(row => row.id === into.target.id);
         return `because a drill drops into ${withArticle(chestKindName(chest?.type))}`;
     }
-    return `because ${lowerFirst(withoutWindowCycle(message))}`;
+    return `because ${nameInSentence(withoutWindowCycle(message))}`;
 }
 
 /** The title of the box, and of the Build check note, for a build of several copies that is clocked as one build */

@@ -1,9 +1,9 @@
 import { withOtherClocks } from 'clock-generator/light';
 import type { BuildLane, CheckedLaneRow, CheckedLanes, CheckedLaneState, ClockInsight, LaneNotCheckedReason } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '../worker/types';
-import { entityLabel, nameInSentence } from './entityLabel';
+import { beltLaneLabel, chestLabel, nameInSentence } from './entityLabel';
 import type { InserterNamer } from './inserterNames';
-import { formatNumberText } from './numberText';
+import { copiesText, formatNumberText, formatRateText } from './numberText';
 
 /**
  * What the page shows of a clock's checked lanes (the engine's `checked_lanes`) and the build's lanes (`lanes`). Every
@@ -11,7 +11,7 @@ import { formatNumberText } from './numberText';
  * page adds the headings, the column names and the cells it makes from a row's data.
  */
 export const CHECKED_LANES_COPY = {
-    madeFor: (copies: number) => `Made for ${formatNumberText(copies)} ${copies === 1 ? 'copy' : 'copies'} of your build.`,
+    madeFor: (copies: number) => `Made for ${copiesText(copies)} of your build.`,
     /** The control that opens the table, and the table's heading where it is open without one */
     whatWasChecked: 'What was checked',
     heading: 'Shared lanes',
@@ -20,20 +20,18 @@ export const CHECKED_LANES_COPY = {
         role: 'Role',
         item: 'Item',
         end: 'End',
-        together: (copies: number) => copies === 1 ? 'Planned for all inserters' : `Planned for the ${formatNumberText(copies)} copies`,
+        together: (copies: number) => copies === 1 ? 'Planned for all inserters' : `Planned for the ${copiesText(copies)}`,
         supply: 'Supply rate',
         state: 'State',
     },
     laneCapacity: 'lane capacity',
     endFromRole: 'assumed from its role',
-    carries: (perSecond: number) => `carries ${rate(perSecond)}`,
+    carries: (perSecond: number) => `carries ${formatRateText(perSecond)}`,
     onLanes: (lanes: number[]) => `on lanes ${lanes.join(' and ')}`,
 };
 
-const rate = (perSecond: number) => `${formatNumberText(perSecond)} /s`;
-
 /** "Belt 1, lane 1": the numbers are kept */
-export const laneText = (row: Pick<CheckedLaneRow, 'belt_id' | 'lane'>) => `Belt ${row.belt_id}, lane ${row.lane}`;
+export const laneText = (row: Pick<CheckedLaneRow, 'belt_id' | 'lane'>) => beltLaneLabel(row.belt_id, row.lane);
 
 const ROLE_TEXT: Record<NonNullable<BuildLane['role']>, string> = { input: 'Input', output: 'Output', buffer: 'Buffer' };
 export const roleText = (lane: BuildLane | undefined) => lane?.role ? ROLE_TEXT[lane.role] : '—';
@@ -43,20 +41,20 @@ const END_TEXT: Record<BuildLane['end'], string> = { dead_end: 'Dead end', infin
 export const endText = (lane: BuildLane | undefined) => lane === undefined ? { value: '—' }
     : { value: END_TEXT[lane.end], ...(lane.end_given_by === 'role' && { sub: CHECKED_LANES_COPY.endFromRole }) };
 
-/** "take 120 /s" or "drop 240 /s", over both lanes where the figure is */
+/** "take 120/s" or "drop 240/s", over both lanes where the figure is */
 export function togetherText(row: CheckedLaneRow): { value: string; sub?: string } {
     if (row.together === null) return { value: '—' };
     const { kind, items_per_second, lanes } = row.together;
-    return { value: `${kind} ${rate(items_per_second)}`, ...(lanes.length > 1 && { sub: CHECKED_LANES_COPY.onLanes(lanes) }) };
+    return { value: `${kind} ${formatRateText(items_per_second)}`, ...(lanes.length > 1 && { sub: CHECKED_LANES_COPY.onLanes(lanes) }) };
 }
 
-/** "120 /s" with "lane capacity" where the lane states none; for an output lane a dash and what the lane carries */
+/** "120/s" with "lane capacity" where the lane states none; for an output lane a dash and what the lane carries */
 export function supplyText(row: CheckedLaneRow, lane: BuildLane | undefined): { value: string; sub?: string } {
     if (lane === undefined) return { value: '—' };
     if (lane.role === 'output') {
         return { value: '—', sub: CHECKED_LANES_COPY.carries(row.together?.carries_per_second ?? lane.capacity) };
     }
-    return { value: rate(lane.supply_rate), ...(lane.supply_rate_by_default && { sub: CHECKED_LANES_COPY.laneCapacity }) };
+    return { value: formatRateText(lane.supply_rate), ...(lane.supply_rate_by_default && { sub: CHECKED_LANES_COPY.laneCapacity }) };
 }
 
 /**
@@ -68,7 +66,7 @@ const LANE_REASON_WORDS: { [C in LaneNotCheckedReason['code']]: (reason: Extract
         : 'The clock does not hold its output on one copy, so the copies are not run.',
     drop_rate_unknown: () => "The build's drop rate onto this lane is not known.",
     drops_more_than_lane_carries: (reason, oneCopy) => oneCopy ? 'The inserters together drop more than this lane carries.'
-        : `The ${formatNumberText(reason.data.copies)} copies together drop more than this lane carries.`,
+        : `The ${copiesText(reason.data.copies)} together drop more than this lane carries.`,
     build_drops_onto_belt: () => 'The build drops items onto this belt, and the check of a shared lane does not run those drops yet.',
     check_stopped: (reason, oneCopy) => `The lanes ${oneCopy ? 'several inserters take from' : 'its copies share'} could not be checked: ${reason.data.message}${/[.!?]$/.test(reason.data.message) ? '' : '.'}`,
     missing_feature: (reason, oneCopy) => `The generator cannot do a check of the lanes ${oneCopy ? 'several inserters take from' : 'its copies share'} at this time: `
@@ -172,7 +170,7 @@ export function rowSentenceShown(row: Pick<CheckedLaneRow, 'state' | 'sentence'>
 export function lineShownText(line: CheckedLanes['line']): string | null {
     // a build of one copy: the chests by their labels, as the engine's text says "a chest of each copy"
     const chests = line.copies === 1 && line.output_chests.length > 0
-        ? `The output goes into ${listOf(line.output_chests.map(it => nameInSentence(entityLabel('chest', it.chest_id))))}.` : line.output_chests_text;
+        ? `The output goes into ${listOf(line.output_chests.map(it => nameInSentence(chestLabel({ id: it.chest_id, type: it.kind }))))}.` : line.output_chests_text;
     const parts = [chests, line.copies_trial_text].filter((part): part is string => part !== undefined);
     return parts.length === 0 ? null : parts.join(' ');
 }
