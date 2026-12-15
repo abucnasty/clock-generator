@@ -192,7 +192,7 @@ const belts: BeltFormData[] = [
 
 describe('nearLaneItems', () => {
     it('derives the candidate items only for a belt source', () => {
-        expect(nearLaneItems({ type: 'belt', id: 1 }, belts)).toEqual(['bioflux', 'nutrients']);
+        expect(nearLaneItems({ type: 'belt', id: 1 }, belts)).toEqual([{ name: "bioflux", quality: "normal" }, { name: "nutrients", quality: "normal" }]);
 
         expect(nearLaneItems({ type: 'machine', id: 1 }, belts)).toBeNull();
         expect(nearLaneItems({ type: 'chest', id: 1 }, belts)).toBeNull();

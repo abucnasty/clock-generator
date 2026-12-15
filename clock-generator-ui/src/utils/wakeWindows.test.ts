@@ -159,8 +159,8 @@ describe('buildWakeWindowRows', () => {
             { type: 'machine', id: 4, label: 'Machine 4', icon: 'electric-furnace', sublabel: 'Iron plate' },
         ]);
         // each end's word and number stay together when the row wraps
-        expect(inserter).toMatchObject({ items: ['iron-plate'], route: 'Belt\u00a01 to Machine\u00a02', source: { id: 1 }, sink: { sublabel: 'Iron gear wheel' } });
-        expect(drill).toMatchObject({ items: ['iron-ore'], route: 'into Machine\u00a04', sink: { sublabel: 'Iron plate' } });
+        expect(inserter).toMatchObject({ items: [{ name: "iron-plate", quality: "normal" }], route: 'Belt\u00a01 to Machine\u00a02', source: { id: 1 }, sink: { sublabel: 'Iron gear wheel' } });
+        expect(drill).toMatchObject({ items: [{ name: "iron-ore", quality: "normal" }], route: 'into Machine\u00a04', sink: { sublabel: 'Iron plate' } });
         expect(drill.source).toBeUndefined();
     });
 
@@ -201,7 +201,7 @@ describe('buildWakeWindowRows', () => {
             ['inserter:4', 'own-clock', 6 / 400],
             ['drill:1', 'always-on', 1],
         ]);
-        expect(rows[3].ownClock).toEqual({ windowTicks: 6, everyTicks: 400, perMinute: 9, item: 'coal' });
+        expect(rows[3].ownClock).toEqual({ windowTicks: 6, everyTicks: 400, perMinute: 9, item: { name: "coal", quality: "normal" } });
         expect(rows[0].onTicks).toBe(10);
     });
 

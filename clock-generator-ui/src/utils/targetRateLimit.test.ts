@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from "clock-generator/light";
 import { describe, expect, it } from 'vitest';
 import { itemRef } from 'clock-generator/light';
 import type { TargetCounts } from './targetCounts';
@@ -83,7 +84,7 @@ const voider = recycler(540, { numerator: 135, denominator: 1 });
 /** What the voider's recycler destroys, what it gives back taken back into it: 540 x (1 - 1/4) = 405 */
 const voiding: MachinesMax = { machineIds: [1], perCopy: 405, perCopyRatio: { numerator: 405, denominator: 1 } };
 const overbeaconed = { id: 1, facts: recycler(852.3), comesBack: true };
-const destroying = (...machines: Machines) => machinesMaxOf({ name: "iron-ore", quality: "normal" }, machines, 'destroyed');
+const destroying = (...machines: Machines) => machinesMaxOf(fixtureItem("iron-ore"), machines, 'destroyed');
 
 describe('machinesMaxOf for a target that counts the item destroyed', () => {
     it('computes net ceilings for targets counted as destroyed', () => {
@@ -92,14 +93,14 @@ describe('machinesMaxOf for a target that counts the item destroyed', () => {
             { why: 'is 639.2 for the overbeaconed recycler, 852.3 x 0.75', machines: [overbeaconed], max: { machineIds: [1], perCopy: expect.closeTo(639.225, 6) } },
             { why: 'takes off nothing when what it gives back is not taken back into it', machines: [{ id: 1, facts: voider }],
                 max: { machineIds: [1], perCopy: 540, perCopyRatio: { numerator: 540, denominator: 1 } } },
-            { why: 'takes off nothing when the machine\'s own output is another item', machines: [{ id: 1, facts: { ...recycler(10), output_item: { name: "copper-ore", quality: "normal" } }, comesBack: true }],
+            { why: 'takes off nothing when the machine\'s own output is another item', machines: [{ id: 1, facts: { ...recycler(10), output_item: fixtureItem("copper-ore") }, comesBack: true }],
                 max: { machineIds: [1], perCopy: 10 } },
             { why: 'counts the machines that take the item in, not the ones that make it', machines: [
                 { id: 1, facts: recycler(540), comesBack: true },
-                { id: 2, facts: { output_item: { name: "iron-ore", quality: "normal" }, output_rate_per_second: 99, output_per_craft: 1, inputs: [] } },
+                { id: 2, facts: { output_item: fixtureItem("iron-ore"), output_rate_per_second: 99, output_per_craft: 1, inputs: [] } },
                 { id: 3, facts: recycler(100), comesBack: true },
             ], max: { machineIds: [1, 3], perCopy: 405 + 75 } },
-            { why: 'is null when no machine takes the item in', machines: [{ id: 2, facts: { output_item: { name: "iron-ore", quality: "normal" }, output_rate_per_second: 99 } }], max: null },
+            { why: 'is null when no machine takes the item in', machines: [{ id: 2, facts: { output_item: fixtureItem("iron-ore"), output_rate_per_second: 99 } }], max: null },
             { why: 'leaves out a machine whose facts could not be worked out', machines: [{ id: 1, facts: recycler(540) }, { id: 2, facts: null }], max: { machineIds: [1], perCopy: 540 } },
             { why: 'is unknown while a machine\'s facts are', machines: [{ id: 1, facts: recycler(540) }, { id: 2, facts: undefined }], max: null },
             { why: 'is unknown when the facts do not say what a craft gives', machines: [{ id: 1, facts: { ...recycler(540), output_per_craft: undefined } }], max: null },
@@ -247,7 +248,7 @@ it('uses the lower exact worker bound even if its displayed value matches the ma
 it('checks the worker ceiling when the machines report only a matching decimal', () => {
     const bound = { numerator: 7, denominator: 6 };
     const above = { numerator: 8400000000000300, denominator: 7200000000000257 };
-    const machines = machinesMaxOf({ name: "iron-gear-wheel", quality: "normal" }, [gears(1, 7 / 6)]);
+    const machines = machinesMaxOf(fixtureItem("iron-gear-wheel"), [gears(1, 7 / 6)]);
     const worker = { current: true, max: { per_copy: bound, per_copy_per_second: 7 / 6, limit: null } };
     expect(above.numerator / above.denominator).toBe(7 / 6);
     expect(rateMaxOf(machines, worker, 7 / 6)).toBe(machines);
@@ -281,15 +282,15 @@ describe('agreement with the engine', () => {
      */
     function build(copies: number, items_per_second: number, crafting_speed: number, sharing: 'per_copy' | 'shared' = 'per_copy') {
         return ConfigSchema.parse({
-            setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, copies, items_per_second },
+            setpoint: { item: fixtureItem("iron-gear-wheel"), copies, items_per_second },
             machines: [{ id: 1, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed }],
             inserters: [
-                { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 4, filters: [{ name: "iron-plate", quality: "normal" }] },
-                { source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 2 }, stack_size: 4, filters: [{ name: "iron-gear-wheel", quality: "normal" }] },
+                { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 4, filters: [fixtureItem("iron-plate")] },
+                { source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 2 }, stack_size: 4, filters: [fixtureItem("iron-gear-wheel")] },
             ],
             belts: [
-                { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, sharing, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size: 1 }] },
-                { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }] },
+                { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem("iron-plate"), stack_size: 1, sharing, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size: 1 }] },
+                { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem("iron-gear-wheel"), stack_size: 1 }, { ingredient: fixtureItem("iron-gear-wheel"), stack_size: 1 }] },
             ],
         });
     }
@@ -344,7 +345,7 @@ describe('agreement with the engine', () => {
             const config = build(0.5, 5, 5);
             const facts = computeMachineFacts(config.machines[0]);
             expect(facts.output_rate_per_second).toBe(10);
-            const max = machinesMaxOf({ name: "iron-gear-wheel", quality: "normal" }, [{ id: 1, facts }])!;
+            const max = machinesMaxOf(fixtureItem("iron-gear-wheel"), [{ id: 1, facts }])!;
             expect(totalMachineCapacity(max, 0.5)).toBe(5);
             expect(isTargetAboveMax(5, 0.5, max)).toBe(false);
             expect(isTargetAboveMax(6, 0.5, max)).toBe(true);
@@ -365,7 +366,7 @@ describe('agreement with the engine', () => {
                 const config = build(copies, rate, 0.3);
                 const facts = computeMachineFacts(config.machines[0]);
                 expect(facts.output_rate_ratio).toEqual({ numerator: 3, denominator: 5 });
-                const max = machinesMaxOf({ name: "iron-gear-wheel", quality: "normal" }, [{ id: 1, facts }])!;
+                const max = machinesMaxOf(fixtureItem("iron-gear-wheel"), [{ id: 1, facts }])!;
                 expect(isTargetAboveMax(rate, copies, max)).toBe(refused);
                 if (refused) expectNoClockCanHold(refusalOf(config));
                 else expect(() => validateConfig(config)).not.toThrow();
@@ -375,7 +376,7 @@ describe('agreement with the engine', () => {
         it('defers a schema-valid tiny rate to the engine without changing it', () => {
             const config = build(2.25, 1e-23, 0.3);
             const facts = computeMachineFacts(config.machines[0]);
-            const max = machinesMaxOf({ name: "iron-gear-wheel", quality: "normal" }, [{ id: 1, facts }])!;
+            const max = machinesMaxOf(fixtureItem("iron-gear-wheel"), [{ id: 1, facts }])!;
             expect(isTargetAboveMax(config.setpoint.items_per_second, 2.25, max)).toBe(false);
             expect(() => validateConfig(config)).toThrow(/fraction: too many decimal places/);
             expect(config.setpoint.items_per_second).toBe(1e-23);
@@ -383,10 +384,10 @@ describe('agreement with the engine', () => {
 
         it('sums exact ratios before applying Copies and marks mixed legacy facts as approximate', () => {
             const facts = { output_item: itemRef('iron-gear-wheel'), output_rate_per_second: 1 / 3, output_rate_ratio: { numerator: 1, denominator: 3 } };
-            const max = machinesMaxOf({ name: "iron-gear-wheel", quality: "normal" }, [1, 2, 3].map(id => ({ id, facts })))!;
+            const max = machinesMaxOf(fixtureItem("iron-gear-wheel"), [1, 2, 3].map(id => ({ id, facts })))!;
             expect(max.perCopyRatio).toEqual({ numerator: 1, denominator: 1 });
             expect(totalMachineCapacity(max, 0.5)).toBe(0.5);
-            const legacy = machinesMaxOf({ name: "iron-gear-wheel", quality: "normal" }, [{ id: 1, facts }, { id: 2, facts: { output_item: { name: "iron-gear-wheel", quality: "normal" }, output_rate_per_second: 1 / 3 } }])!;
+            const legacy = machinesMaxOf(fixtureItem("iron-gear-wheel"), [{ id: 1, facts }, { id: 2, facts: { output_item: fixtureItem("iron-gear-wheel"), output_rate_per_second: 1 / 3 } }])!;
             expect(legacy.perCopyRatio).toBeUndefined();
             expect(totalMachineCapacity(legacy, 0.5)).toBe(legacy.perCopy * 0.5);
         });
@@ -400,8 +401,8 @@ describe('agreement with the engine', () => {
             const config = ConfigSchema.parse(sample);
             const form = configToFormData(config);
             const facts = computeMachineFacts(config.machines[0]);
-            const comesBack = resultComesBack(form.machines[0], form.inserters, { name: "iron-ore", quality: "normal" });
-            return { config, max: machinesMaxOf({ name: "iron-ore", quality: "normal" }, [{ id: 1, facts, comesBack }], 'destroyed')! };
+            const comesBack = resultComesBack(form.machines[0], form.inserters, fixtureItem("iron-ore"));
+            return { config, max: machinesMaxOf(fixtureItem("iron-ore"), [{ id: 1, facts, comesBack }], 'destroyed')! };
         };
 
         it('is 405 a second for the exact-speed recycler: 400 passes, and the engine refuses just above it', () => {
@@ -455,13 +456,13 @@ describe('agreement with the engine', () => {
     describe('what comes back into a recycler', () => {
         const form = configToFormData(ConfigSchema.parse(oreVoiderExact));
         it('is what an inserter takes from the result target into the machine, with the item or with no filter', () => {
-            expect(resultComesBack(form.machines[0], form.inserters, { name: "iron-ore", quality: "normal" })).toBe(true);
-            expect(resultComesBack(form.machines[0], form.inserters, { name: "copper-ore", quality: "normal" })).toBe(false);
-            expect(resultComesBack({ ...form.machines[0], result_target: undefined }, form.inserters, { name: "iron-ore", quality: "normal" })).toBe(false);
+            expect(resultComesBack(form.machines[0], form.inserters, fixtureItem("iron-ore"))).toBe(true);
+            expect(resultComesBack(form.machines[0], form.inserters, fixtureItem("copper-ore"))).toBe(false);
+            expect(resultComesBack({ ...form.machines[0], result_target: undefined }, form.inserters, fixtureItem("iron-ore"))).toBe(false);
             const unfiltered = form.inserters.map(inserter => ({ ...inserter, filters: undefined }));
-            expect(resultComesBack(form.machines[0], unfiltered, { name: "iron-ore", quality: "normal" })).toBe(true);
+            expect(resultComesBack(form.machines[0], unfiltered, fixtureItem("iron-ore"))).toBe(true);
             // the inserters that bring the ore in from the infinity chest do not count
-            expect(resultComesBack(form.machines[0], form.inserters.filter(inserter => inserter.source.id !== 1), { name: "iron-ore", quality: "normal" })).toBe(false);
+            expect(resultComesBack(form.machines[0], form.inserters.filter(inserter => inserter.source.id !== 1), fixtureItem("iron-ore"))).toBe(false);
         });
     });
 

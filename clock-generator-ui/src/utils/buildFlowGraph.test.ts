@@ -160,7 +160,7 @@ describe('buildFlowGraph', () => {
         const { edges } = graph(drillIntoChest(), { detail: false, transfers: [dropped('known', 'accepted', 'covered')] });
         const edge = edges.find(candidate => candidate.id.startsWith('output-transfer-drill-1-'))!;
         expect((edge.markerEnd as { type: MarkerType }).type).toBe(MarkerType.ArrowClosed);
-        expect(edge.data?.outputItems).toEqual([{ name: 'iron-ore', label: 'iron-ore' }]);
+        expect(edge.data?.outputItems).toEqual([{ name: { name: "iron-ore", quality: "normal" }, label: 'iron-ore' }]);
     });
 
     it('shows non-transfer routes as dashed references without arrows', () => {
@@ -217,7 +217,7 @@ describe('buildFlowGraph', () => {
                 ])],
             });
             expect(edges.filter(edge => edge.id.startsWith('output-transfer-machine-1-')).map(edge => edge.data?.outputItems)).toEqual([[
-                { name: 'advanced-circuit', label: 'Advanced circuit' }, { name: 'electronic-circuit', label: 'Electronic circuit' },
+                { name: { name: "advanced-circuit", quality: "normal" }, label: 'Advanced circuit' }, { name: { name: "electronic-circuit", quality: "normal" }, label: 'Electronic circuit' },
             ]]);
             expect(nodes.find(node => node.id === 'inserter-9')?.data.filterIcons).toEqual(['advanced-circuit']);
             expect(nodes.filter(node => node.id === 'machine-1')).toHaveLength(1);

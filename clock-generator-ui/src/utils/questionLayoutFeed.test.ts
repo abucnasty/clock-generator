@@ -71,9 +71,9 @@ describe('the lists the layout view is given while the import is asked', () => {
     it('a belt whose id spans two lines gives two rows, each with its lanes', () => {
         const feed = questionLayoutFeed(paste());
         const rows = feed.belts.filter(row => row.id === 2 || row.id === 4);
-        expect(rows.map(row => row.lanes.map(lane => lane.ingredient))).toEqual([['iron-plate', ''], ['iron-plate', '']]);
-        expect(feed.belts.find(row => row.id === 3)?.lanes.map(lane => lane.ingredient)).toEqual(['copper-plate']);
-        expect(feed.belts.find(row => row.id === 1)?.lanes.map(lane => lane.ingredient)).toEqual(['', '']);
+        expect(rows.map(row => row.lanes.map(lane => lane.ingredient))).toEqual([[{ name: "iron-plate", quality: "normal" }, null], [{ name: "iron-plate", quality: "normal" }, null]]);
+        expect(feed.belts.find(row => row.id === 3)?.lanes.map(lane => lane.ingredient)).toEqual([{ name: "copper-plate", quality: "normal" }]);
+        expect(feed.belts.find(row => row.id === 1)?.lanes.map(lane => lane.ingredient)).toEqual([null, null]);
     });
 
     it('a drill takes the place of its drill and the held-back drill keeps its own', () => {
@@ -109,7 +109,7 @@ describe('the lanes the layout view edits, from a paste, the questions the panel
     it('gives a lane that is answered, and no longer asked, its answer as the item and the candidates of its shown question', () => {
         const first = question(40, 1);
         const { belts } = questionLanes(asking(question(40, 2)), shownOf(first, question(40, 2)), { 'lane-item:40:1': { name: "copper-plate", quality: "normal" } });
-        expect(belts.get(1)?.lanes.map(lane => [lane.item, lane.candidates])).toEqual([['copper-plate', ['iron-plate', 'copper-plate']], [null, ['iron-plate', 'copper-plate']]]);
+        expect(belts.get(1)?.lanes.map(lane => [lane.item, lane.candidates])).toEqual([['copper-plate', [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }]], [null, [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }]]]);
     });
 
     it('gives a lane that the import filled its item with no control, though its question was shown and no answer was given', () => {

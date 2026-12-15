@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from "clock-generator/light";
 import { fireEvent, within, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { importBlueprint, type FactorioData, type ImportQuestion } from 'clock-generator/browser';
@@ -28,7 +29,7 @@ const laneQuestion = (first: number, place: number, lane: 1 | 2): ImportQuestion
 const sharingQuestion = (first: number, place: number): ImportQuestion =>
     ({ key: `lane-sharing:${first}`, kind: 'lane-sharing', subject: { label: `Belt ${place}`, entity_number: first }, candidates: ['shared', 'per_copy'] });
 const exportQuestion = (first: number, place: number, lane: 1 | 2): ImportQuestion =>
-    ({ key: `lane-export:${first}:${lane}`, kind: 'lane-export', subject: { label: `Belt ${place}`, entity_number: first, lane, item: { name: "iron-plate", quality: "normal" } }, candidates: [] });
+    ({ key: `lane-export:${first}:${lane}`, kind: 'lane-export', subject: { label: `Belt ${place}`, entity_number: first, lane, item: fixtureItem("iron-plate") }, candidates: [] });
 const drillQuestion = (): ImportQuestion =>
     ({ key: 'drill-ore:300', kind: 'drill-ore', subject: { label: 'Drill 2', entity_number: 300 }, candidates: ['iron-ore', 'copper-ore'] });
 
@@ -183,13 +184,13 @@ describe('the layout view of the import dialog', () => {
         await user.click(within(container).getByRole('button', { name: 'inserter for lane 1' }));
         expect(onAnswer).toHaveBeenCalledWith('lane-item:14:1', 'inserter');
         // the dialog gives the answer back
-        again(pastedOf({ questions: LANES().slice(1) }), { 'lane-item:14:1': { name: "inserter", quality: "normal" } });
+        again(pastedOf({ questions: LANES().slice(1) }), { 'lane-item:14:1': fixtureItem("inserter") });
         expect(within(row(container, 'lane-item:14:1')!).getByRole('button', { name: 'inserter' }).getAttribute('aria-pressed')).toBe('true');
     });
 
     it('keeps an answered lane row, marked answered with its answer, after the import is asked again and has dropped its question', () => {
         const { container, again } = draw(pastedOf({ questions: LANES() }));
-        again(pastedOf({ questions: LANES().slice(1) }), { 'lane-item:14:1': { name: "inserter", quality: "normal" } });
+        again(pastedOf({ questions: LANES().slice(1) }), { 'lane-item:14:1': fixtureItem("inserter") });
         const answered = row(container, 'lane-item:14:1')!;
         expect(answered).not.toBeNull();
         expect(answered.getAttribute('data-answered')).toBe('');
@@ -200,7 +201,7 @@ describe('the layout view of the import dialog', () => {
     it('shows a lane that the import filled with its item and no control, and gives it no row', () => {
         const { container, again } = draw(pastedOf({ questions: [laneQuestion(14, 1, 1), laneQuestion(14, 1, 2)] }));
         // lane 1 is answered and lane 2 is filled: the first line is a belt of the lists now
-        again(pastedOf({ written: true, questions: [] }), { 'lane-item:14:1': { name: "inserter", quality: "normal" } });
+        again(pastedOf({ written: true, questions: [] }), { 'lane-item:14:1': fixtureItem("inserter") });
         expect(row(container, 'lane-item:14:1')).not.toBeNull();
         expect(row(container, 'lane-item:14:2')).toBeNull();
         fireEvent.click(within(container).getByRole('button', { name: 'Belt 1' }));
@@ -215,7 +216,7 @@ describe('the layout view of the import dialog', () => {
         const before = view(container);
         fireEvent.focus(within(row(container, 'lane-item:14:1')!).getByRole('button', { name: 'transport-belt' }));
         await user.click(within(container).getByRole('button', { name: 'inserter for lane 1' }));
-        again(pastedOf({ questions: LANES().slice(1) }), { 'lane-item:14:1': { name: "inserter", quality: "normal" } });
+        again(pastedOf({ questions: LANES().slice(1) }), { 'lane-item:14:1': fixtureItem("inserter") });
         expect(view(container)).toBe(before);
     });
 
@@ -226,7 +227,7 @@ describe('the layout view of the import dialog', () => {
         expect(container.textContent).toContain('Selected: Drill 2.');
         expect(row(container, 'drill-ore:300')!.getAttribute('data-marked')).toBe('');
         // the answer takes the question away, as before, and the view stays
-        again(pastedOf({ drill: true, questions: [] }), { 'drill-ore:300': { name: "iron-ore", quality: "normal" } });
+        again(pastedOf({ drill: true, questions: [] }), { 'drill-ore:300': fixtureItem("iron-ore") });
         expect(row(container, 'drill-ore:300')).toBeNull();
         expect(view(container)).not.toBeNull();
     });

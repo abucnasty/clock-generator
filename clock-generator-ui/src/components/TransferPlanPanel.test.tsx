@@ -56,8 +56,8 @@ it('lists the swing plan of the circuit export build, whose export inserters fil
     const plan = validateConfig(ConfigSchema.parse(JSON.parse(circuitExport))).transfer_plan;
     const exports = plan.entities.filter(entity => ['inserter:16', 'inserter:17'].includes(entity.entity_id));
     expect(exports.map(entity => entity.item_transfers.map(transfer => transfer.item_name))).toEqual([
-        ['electronic-circuit', 'electronic-circuit'],
-        ['electronic-circuit', 'electronic-circuit'],
+        [{ name: "electronic-circuit", quality: "normal" }, { name: "electronic-circuit", quality: "normal" }],
+        [{ name: "electronic-circuit", quality: "normal" }, { name: "electronic-circuit", quality: "normal" }],
     ]);
     // React says in the console when two rows of a list have the same key
     const error = vi.spyOn(console, 'error');

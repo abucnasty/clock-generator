@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from "clock-generator/light";
 import { screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { isItemRef, itemRef, type ItemRef } from 'clock-generator/light';
@@ -43,12 +44,12 @@ it('admits an item when the source and sink report separately decoded references
 /** Inserter 1 puts machine 1's lithium into container 1, and inserter 2 takes it to machine 2's lithium plates; belt 1 carries copper plates */
 function build(type: 'car' | 'tank' | 'cargo-wagon' | 'rocket-silo' = 'rocket-silo') {
     return configToFormData({
-        setpoint: { item: { name: "lithium-plate", quality: "normal" }, items_per_second: 1, copies: 1 },
+        setpoint: { item: fixtureItem("lithium-plate"), items_per_second: 1, copies: 1 },
         machines: [
             { id: 1, recipe: 'lithium', crafting_speed: 1, productivity: 0 },
             { id: 2, recipe: 'lithium-plate', crafting_speed: 1, productivity: 0 },
         ],
-        belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 1 }, { ingredient: null, stack_size: 1 }] }],
+        belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: fixtureItem("copper-plate"), stack_size: 1 }, { ingredient: null, stack_size: 1 }] }],
         chests: [{ id: 1, type }],
         inserters: [
             { id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } },
@@ -81,7 +82,7 @@ describe('automatic filters through containers', () => {
         expect(offered('machine', 1)).toEqual(items('lithium'));
 
         form.chests[0] = containerChest(1, 'rocket-silo', { recipe_quality: 'uncommon', contents: [
-            { item: { name: "processing-unit", quality: "uncommon" }, count: 1 }, { item: { name: "processing-unit", quality: "normal" }, count: 1 },
+            { item: fixtureItem("processing-unit", "uncommon"), count: 1 }, { item: fixtureItem("processing-unit"), count: 1 },
         ] });
         expect(offered('chest', 1)).toEqual(items('processing-unit', 'lithium'));
     });
@@ -111,9 +112,9 @@ describe('automatic filters through containers', () => {
         const form = build();
         const silo = form.chests[0];
         if (silo.type !== 'rocket-silo') throw new Error('not a silo');
-        silo.contents = [{ item: { name: "lithium", quality: "normal" }, count: 10 }, { item: { name: "copper-plate", quality: "normal" }, count: 10 }];
+        silo.contents = [{ item: fixtureItem("lithium"), count: 10 }, { item: fixtureItem("copper-plate"), count: 10 }];
         form.inserters[0].source = { type: 'belt', id: 1 };
-        form.belts[0].lanes[0].ingredient = { name: "processing-unit", quality: "normal" };
+        form.belts[0].lanes[0].ingredient = fixtureItem("processing-unit");
         show(<>{form.inserters.map((value, index) => <InserterEditor key={value.id} value={value} label={`Inserter ${index + 1}`}
             layout="stacked" machines={form.machines} belts={form.belts} chests={form.chests} inserters={form.inserters}
             itemNames={['lithium', 'copper-plate', 'processing-unit']} getRecipeInfo={recipeInfo} onChange={vi.fn()} />)}</>);
@@ -124,7 +125,7 @@ describe('automatic filters through containers', () => {
 
     const silo = containerChest(1, 'rocket-silo');
     const blockedCar = containerChest(1, 'car', { slot_filters: [{ slot: 1, blocked: true, _marker: 'deconstruction-planner' }, { slot: 2, blocked: true }] });
-    const stockedCar = containerChest(1, 'car', { slot_filters: [{ slot: 1, item: { name: "lithium", quality: "normal" } }], contents: [{ slot: 2, item: { name: "copper-plate", quality: "normal" }, count: 10 }] });
+    const stockedCar = containerChest(1, 'car', { slot_filters: [{ slot: 1, item: fixtureItem("lithium") }], contents: [{ slot: 2, item: fixtureItem("copper-plate"), count: 10 }] });
     const rocketPartFilters = { filters: items('lithium', 'processing-unit') };
 
     // Each row puts in its own container 1 and changes inserter 1 as given; `routes` says whether the inserters (the incoming
@@ -136,8 +137,8 @@ describe('automatic filters through containers', () => {
             { why: 'does not invent supply from the destination when the container has no contents or incoming route', chest: silo, routes: false, supply: [], inferred: [] },
             { why: 'follows an incoming route from a belt', chest: silo, incoming: { source: { type: 'belt', id: 1 } }, routes: true, supply: ['copper-plate'], inferred: [] },
             { why: 'follows the cargo that survives an incoming blacklist', chest: silo, incoming: { source: { type: 'belt', id: 1 },
-                filters: [{ name: "iron-plate", quality: "normal" }], filter_mode: 'blacklist' }, routes: true, supply: ['copper-plate'], inferred: [] },
-            { why: 'follows the filters of the incoming inserter', chest: silo, incoming: { source: { type: 'belt', id: 1 }, filters: [{ name: "lithium", quality: "normal" }] }, routes: true,
+                filters: [fixtureItem("iron-plate")], filter_mode: 'blacklist' }, routes: true, supply: ['copper-plate'], inferred: [] },
+            { why: 'follows the filters of the incoming inserter', chest: silo, incoming: { source: { type: 'belt', id: 1 }, filters: [fixtureItem("lithium")] }, routes: true,
                 supply: ['lithium'], inferred: ['lithium'] },
             { why: 'keeps rocket-part ingredients in the input inventory at normal recipe quality', chest: silo, incoming: rocketPartFilters, routes: true,
                 supply: ['lithium'], inferred: ['lithium'] },
@@ -178,9 +179,9 @@ it('explains empty automatic slots without labelling explicit filters as uninfer
 describe('a container filled by drills', () => {
     // the car build: a big mining drill drops iron ore into a car, two inserters take it to two furnaces
     const car = () => configToFormData({
-        setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 },
+        setpoint: { item: fixtureItem("iron-plate"), items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: 'iron-plate', crafting_speed: 5, productivity: 0 }, { id: 2, recipe: 'iron-plate', crafting_speed: 5, productivity: 0 }],
-        drills: { configs: [{ id: 1, type: 'big-mining-drill', mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 0, productivity: 0, target: { type: 'chest', id: 1 } }] },
+        drills: { configs: [{ id: 1, type: 'big-mining-drill', mined_item_name: fixtureItem("iron-ore"), speed_bonus: 0, productivity: 0, target: { type: 'chest', id: 1 } }] },
         belts: [],
         inserters: [
             { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 } },
@@ -219,7 +220,7 @@ describe('a container filled by drills', () => {
         expect(into({ target: { type: 'chest', id: 2 } })).toEqual([]);
         expect(into({ mined_item_name: null })).toEqual([]);
         expect(into({ target: { type: 'machine', id: 1 } })).toEqual([]);
-        expect(into({ mined_item_name: { name: "copper-ore", quality: "normal" } })).toEqual(items('copper-ore'));
+        expect(into({ mined_item_name: fixtureItem("copper-ore") })).toEqual(items('copper-ore'));
     });
 
     it("draws the ore on the car's diagram node and on its takers", () => {
@@ -276,7 +277,7 @@ async function cutOut(): Promise<string> {
  */
 async function settled(): Promise<ImportBuild> {
     const text = await cutOut();
-    const answers: Record<string, ItemRef | string | null> = { 'lane-item:13:1': { name: "nutrients", quality: "normal" }, 'lane-item:13:2': { name: "jellynut-seed", quality: "normal" } };
+    const answers: Record<string, ItemRef | string | null> = { 'lane-item:13:1': fixtureItem("nutrients"), 'lane-item:13:2': fixtureItem("jellynut-seed") };
     for (let round = 0; round < 20; round++) {
         const outcome = importBlueprint(text, { research: ALL_RESEARCH, answers }, data);
         if (outcome.kind !== 'build') throw new Error('no build');
@@ -294,7 +295,7 @@ describe('the inserters that take a pasted belt\'s nutrients into biochambers', 
     it('move nutrients, each of the three, once the nutrients lane beside the dropped seeds is answered nutrients', async () => {
         const build = await settled();
         const config = ConfigSchema.parse({
-            setpoint: { item: { name: "rocket-fuel", quality: "normal" }, items_per_second: 60, copies: 1 },
+            setpoint: { item: fixtureItem("rocket-fuel"), items_per_second: 60, copies: 1 },
             machines: build.machines, drills: { configs: build.drills }, inserters: build.inserters, belts: build.belts, chests: build.chests,
         });
         const form = configToFormData(config);

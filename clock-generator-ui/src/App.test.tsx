@@ -545,11 +545,11 @@ describe('qualified items', { timeout: 20_000 }, () => {
         const params = { recipe, crafting_speed: 1, productivity: 0, recipe_quality: 'uncommon' as const };
         const qualified = await queryWorker({ kind: 'machine-facts', params: { ...params, use_recipe_quality: true } });
         const legacy = await queryWorker({ kind: 'machine-facts', params });
-        expect(qualified).toMatchObject({ recipe, output_item: uncommon, inputs: [{ item_name: 'iron-ore/uncommon' }] });
-        expect(legacy).toMatchObject({ recipe, output_item: normal, inputs: [{ item_name: 'iron-ore' }] });
+        expect(qualified).toMatchObject({ recipe, output_item: uncommon, inputs: [{ item_name: { name: "iron-ore", quality: "uncommon" } }] });
+        expect(legacy).toMatchObject({ recipe, output_item: normal, inputs: [{ item_name: { name: "iron-ore", quality: "normal" } }] });
         const { recipeVariants } = await queryWorker({ kind: 'lookups' });
         expect(recipeVariants.get('molten-iron-from-lava')?.get('uncommon')?.output).toMatchObject({
-            item: 'stone/uncommon', choices: ['molten-iron', 'stone/uncommon'], fluid_choice: 'molten-iron',
+            item: { name: "stone", quality: "uncommon" }, choices: [{ name: "molten-iron", quality: "normal" }, { name: "stone", quality: "uncommon" }], fluid_choice: { name: "molten-iron", quality: "normal" },
         });
     });
 

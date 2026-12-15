@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from "clock-generator/light";
 import { useState } from 'react';
 import { coreAssets } from '../test/coreWasm';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
@@ -274,11 +275,11 @@ describe('a pasted blueprint', () => {
             tryApply();
             const applied = formDataToConfig(vi.mocked(props.onApplyPaste).mock.calls[0][0]);
             const arm = applied.inserters.find(inserter => inserter.source.type === 'belt');
-            expect(arm).toMatchObject({ filters: [{ name: "copper-plate", quality: "normal" }], filter_mode: 'blacklist' });
+            expect(arm).toMatchObject({ filters: [fixtureItem("copper-plate")], filter_mode: 'blacklist' });
             const checked = await send({ type: 'validate', requestId: 62, config: applied });
             expect(checked).toMatchObject({ type: 'validated', requestId: 62 });
             expect(checked.type === 'validated' && checked.validation.transfer_plan.entities.find(entity => entity.entity_number === arm?.id)?.item_transfers)
-                .toEqual([expect.objectContaining({ item_name: 'iron-plate' })]);
+                .toEqual([expect.objectContaining({ item_name: { name: "iron-plate", quality: "normal" } })]);
         });
 
         function blueprint(settings: { filters?: 'empty' | 'stored'; recipe?: 'missing' | 'fixed' | 'saved'; singleProduct?: boolean; blacklist?: boolean; modules?: boolean } = {}) {
@@ -345,7 +346,7 @@ describe('a pasted blueprint', () => {
             clearSlot(dialog, /Filter 2: Stone/i);
             await settled();
             fireEvent.click(apply());
-            expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].inserters.map(i => i.filters)).toEqual([['iron-plate'], ['copper-ore']]);
+            expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].inserters.map(i => i.filters)).toEqual([[{ name: "iron-plate", quality: "normal" }], [{ name: "copper-ore", quality: "normal" }]]);
         });
 
         it('saves edited circuit blacklists and restores automatic when all filters are cleared', { timeout: 20_000 }, async () => {
@@ -376,7 +377,7 @@ describe('a pasted blueprint', () => {
                     expect(applied.filters).toBeUndefined();
                     expect(applied.filter_mode).toBeUndefined();
                 } else {
-                    expect(applied).toMatchObject({ filters: [{ name: "copper-ore", quality: "normal" }], filter_mode: 'blacklist' });
+                    expect(applied).toMatchObject({ filters: [fixtureItem("copper-ore")], filter_mode: 'blacklist' });
                 }
                 cleanup();
             }
@@ -399,9 +400,9 @@ describe('a pasted blueprint', () => {
             expect(within(dialog).getByRole('radio', { name: /copper.cable/i })).toBeDefined();
             await user.click(within(dialog).getByRole('radio', { name: /iron.gear.wheel/i }));
             await within(dialog).findByText(/Selected product: iron.gear.wheel/i);
-            expect(lastBlueprintQuery().inputs.product).toEqual({ name: "iron-gear-wheel", quality: "normal" });
+            expect(lastBlueprintQuery().inputs.product).toEqual(fixtureItem("iron-gear-wheel"));
             const reply = workerResponse.type === 'answer' && workerResponse.answer;
-            expect(reply).toMatchObject({ selection: { product: 'iron-gear-wheel', units: [13] }, layout: { not_clocked: [expect.objectContaining({ entity_number: 40, code: 'circuit:wired-recipe' })] } });
+            expect(reply).toMatchObject({ selection: { product: { name: "iron-gear-wheel", quality: "normal" }, units: [13] }, layout: { not_clocked: [expect.objectContaining({ entity_number: 40, code: 'circuit:wired-recipe' })] } });
             expect(cause()?.textContent).toContain(missingRecipe);
             expect(apply().disabled).toBe(true);
             tryApply();
@@ -451,7 +452,7 @@ describe('a pasted blueprint', () => {
             await settled();
             expect(slot(dialog, /Filter 1: iron-ore/, 1)).toBeDefined();
             fireEvent.click(apply());
-            expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].inserters.map(i => i.filters)).toEqual([['iron-ore']]);
+            expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].inserters.map(i => i.filters)).toEqual([[{ name: "iron-ore", quality: "normal" }]]);
 
             await pasteText(blueprint());
             const refreshed = within(await screen.findByRole('group', { name: 'Inserter 2 filters' }));
@@ -465,7 +466,7 @@ describe('a pasted blueprint', () => {
             for (const modules of cases) {
                 resetBuildEntry();
                 resetPastePreview();
-                props.currentForm.setpoint = { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 };
+                props.currentForm.setpoint = { item: fixtureItem("iron-plate"), items_per_second: 1, copies: 1 };
                 props.target = props.currentForm.setpoint;
                 const worker = validate.getMockImplementation()!;
                 validate.mockImplementation(async (query: EngineQuery) => {
@@ -487,7 +488,7 @@ describe('a pasted blueprint', () => {
                     await pickItem(dialog, /Filter 1: iron-plate/, /copper-ore/);
                 }
                 clearSlot(dialog, /Filter 2: Stone/i);
-                expect(lastBlueprintQuery().inputs.setpoint?.item).toEqual({ name: "iron-plate", quality: "normal" });
+                expect(lastBlueprintQuery().inputs.setpoint?.item).toEqual(fixtureItem("iron-plate"));
                 const first = modules ? 1 : 0;
                 expect(releases).toHaveLength(first + 1);
                 const setpoint = within(within(dialog).getByRole('group', { name: 'Setpoint' }));
@@ -496,7 +497,7 @@ describe('a pasted blueprint', () => {
                 expect(releases).toHaveLength(first + 1);
                 await act(async () => { releases[first](); });
                 expect(releases).toHaveLength(first + 2);
-                expect(lastBlueprintQuery().inputs.setpoint?.item).not.toBe('iron-plate');
+                expect(lastBlueprintQuery().inputs.setpoint?.item).not.toEqual({ name: "iron-plate", quality: "normal" });
                 expect(lastBlueprintQuery().inputs).toMatchObject({ inserterFilters: { 12: [modules ? 'copper-ore' : 'iron-plate'] } });
                 expect(apply().disabled).toBe(true);
                 tryApply();
@@ -513,7 +514,7 @@ describe('a pasted blueprint', () => {
                     continue;
                 }
                 await user.click(apply());
-                expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].inserters[1].filters).toEqual(['iron-plate']);
+                expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].inserters[1].filters).toEqual([{ name: "iron-plate", quality: "normal" }]);
                 cleanup();
             }
         });
@@ -623,7 +624,7 @@ describe('a pasted blueprint', () => {
         };
         beforeEach(() => {
             validate.mockImplementation(async (query: EngineQuery) => query.kind === 'pasted-blueprint' ? realAnswer(query) : incoming);
-            props.currentForm.setpoint = { item: { name: "stone", quality: "normal" }, items_per_second: 2, copies: 1 };
+            props.currentForm.setpoint = { item: fixtureItem("stone"), items_per_second: 2, copies: 1 };
             props.target = props.currentForm.setpoint;
         });
 
@@ -637,7 +638,7 @@ describe('a pasted blueprint', () => {
             await pasteText(engineSection);
             const dialog = await dialogOpen();
             const whole = realAnswer(lastBlueprintQuery());
-            expect(whole.products?.map(product => product.item)).toEqual(['steam-engine']);
+            expect(whole.products?.map(product => product.item)).toEqual([{ name: "steam-engine", quality: "normal" }]);
             expect(whole.parts.map(part => part.units)).toEqual([[1, 2], [3]]);
             await selectSection(user, dialog, /Section 1.*2 machines/);
             await within(dialog).findByText('Section 1 picked: 2 machines');
@@ -711,7 +712,7 @@ describe('a pasted blueprint', () => {
             await vi.waitFor(() => expect(apply().disabled).toBe(false));
             await user.click(apply());
             const form = vi.mocked(props.onApplyPaste).mock.calls[0][0];
-            expect(form.setpoint).toEqual({ item: { name: "pipe", quality: "normal" }, items_per_second: 1, copies: 1 });
+            expect(form.setpoint).toEqual({ item: fixtureItem("pipe"), items_per_second: 1, copies: 1 });
             expect(form.machines.map(machine => machine.recipe)).toEqual(['pipe']);
             expect(form.inserters).toHaveLength(2);
         });
@@ -759,7 +760,7 @@ describe('a pasted blueprint', () => {
             await vi.waitFor(() => expect(apply().disabled).toBe(false));
             await user.click(apply());
             const form = vi.mocked(props.onApplyPaste).mock.calls[0][0];
-            expect(form.setpoint).toEqual({ item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1.5, copies: 1 });
+            expect(form.setpoint).toEqual({ item: fixtureItem("iron-gear-wheel"), items_per_second: 1.5, copies: 1 });
             expect(form.machines.map(machine => machine.recipe)).toEqual(['iron-gear-wheel']);
         });
 
@@ -789,7 +790,7 @@ describe('a pasted blueprint', () => {
             await user.tab();
             await vi.waitFor(() => expect(apply().disabled).toBe(false));
             await user.click(apply());
-            expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].setpoint).toEqual({ item: { name: "pipe", quality: "normal" }, items_per_second: 0.75, copies: 2 });
+            expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].setpoint).toEqual({ item: fixtureItem("pipe"), items_per_second: 0.75, copies: 2 });
         });
 
         // Each case waits for a fresh blueprint read after each of three filter edits, slow on CI runners.
@@ -800,7 +801,7 @@ describe('a pasted blueprint', () => {
             validate.mockImplementation(async (query: EngineQuery) => {
                 if (query.kind !== 'pasted-blueprint') return incoming;
                 const answer = nutrientAnswer(query);
-                return count === 0 && query.inputs.inserterFilters?.[201]?.includes({ name: "nutrients", quality: "normal" })
+                return count === 0 && query.inputs.inserterFilters?.[201]?.includes(fixtureItem("nutrients"))
                     ? { ...answer, products: [], suggested_target: Option.none } : answer;
             });
             Render();
@@ -858,7 +859,7 @@ describe('a pasted blueprint', () => {
             });
             const layout = within(dialog).getByRole('group', { name: 'The layout of the build' });
             fireEvent.click(within(layout).getByRole('button', { name: /^Machine 2\b/i }));
-            expect(lastBlueprintQuery().inputs).toMatchObject({ product: 'copper-cable' });
+            expect(lastBlueprintQuery().inputs).toMatchObject({ product: { name: "copper-cable", quality: "normal" } });
             assertBlocked();
             await user.click(within(dialog).getByRole('button', { name: 'Clear selection' }));
             await act(async () => { release(); await held; });
@@ -870,7 +871,7 @@ describe('a pasted blueprint', () => {
             await user.click(apply());
             expect(props.onApplyPaste).toHaveBeenCalledTimes(1);
             const form = vi.mocked(props.onApplyPaste).mock.calls[0][0];
-            expect(form.setpoint).toEqual({ item: { name: "copper-cable", quality: "normal" }, items_per_second: 3, copies: 1 });
+            expect(form.setpoint).toEqual({ item: fixtureItem("copper-cable"), items_per_second: 3, copies: 1 });
             expect(form.machines.map(machine => machine.recipe)).toEqual(['copper-cable']);
             expect(form.inserters).toHaveLength(2);
         });
@@ -1091,7 +1092,7 @@ describe('a pasted blueprint', () => {
     });
 
     describe('exact repeats without a suggested setpoint', () => {
-        const openSetpoint = { item: { name: "iron-plate", quality: "normal" }, items_per_second: 2.5, copies: 3 };
+        const openSetpoint = { item: fixtureItem("iron-plate"), items_per_second: 2.5, copies: 3 };
         const splitName = '1 group × 6 copies: 2 machines';
         function repeatedPair(withBelts = false) {
             const entities = [1.5, 9.5].flatMap((x, index) => {
@@ -1189,7 +1190,7 @@ describe('a pasted blueprint', () => {
                     await vi.waitFor(() => expect(split.disabled).toBe(false));
                 }
                 expect(asked('repeated-unit-conversion')).toContainEqual(expect.objectContaining({
-                    config: expect.objectContaining({ setpoint: { item: { name: "stone", quality: "normal" }, items_per_second: 4, copies: 3 } }),
+                    config: expect.objectContaining({ setpoint: { item: fixtureItem("stone"), items_per_second: 4, copies: 3 } }),
                 }));
                 await user.click(box);
                 await vi.waitFor(() => {
@@ -1296,7 +1297,7 @@ describe('a pasted blueprint', () => {
                     return { ...checked, splits: [{ ...checked, split: 2 }] };
                 });
                 props.itemNames = [...(props.itemNames ?? []), 'electronic-circuit'];
-                const { user, dialog, setpoint } = await openRepeat({ item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 1, copies: 1 }, repeatedPair(true));
+                const { user, dialog, setpoint } = await openRepeat({ item: fixtureItem("electronic-circuit"), items_per_second: 1, copies: 1 }, repeatedPair(true));
                 const radio = await within(dialog).findByRole<HTMLInputElement>('radio', { name: '1 group × 2 copies: 2 machines' });
                 expect(radio.disabled).toBe(true);
                 expect(asked('repeated-unit-structure')).toContainEqual(expect.objectContaining({
@@ -1309,7 +1310,7 @@ describe('a pasted blueprint', () => {
                 const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
                 expect(next.output_lines).toEqual(choice === 'split' ? reduced : original);
                 expect(next.belts.map(belt => belt.type)).toEqual(choice === 'split' ? ['transport-belt'] : ['transport-belt', 'transport-belt']);
-                expect(next.setpoint).toMatchObject({ item: 'electronic-circuit', copies: choice === 'split' ? 2 : 1 });
+                expect(next.setpoint).toMatchObject({ item: { name: "electronic-circuit", quality: "normal" }, copies: choice === 'split' ? 2 : 1 });
                 expect(next.machines).toHaveLength(choice === 'split' ? 2 : 4);
                 cleanup();
             }
@@ -1371,7 +1372,7 @@ describe('a pasted blueprint', () => {
         await typeInto(user, rate!, '75');
         await user.click(apply());
         const accepted = vi.mocked(props.onApplyPaste).mock.calls[0]?.[0];
-        expect(accepted?.setpoint).toMatchObject({ item: 'molten-iron', items_per_second: 75 });
+        expect(accepted?.setpoint).toMatchObject({ item: { name: "molten-iron", quality: "normal" }, items_per_second: 75 });
         const config = formDataToConfig(accepted!);
         expect(config.output_lines).toBeUndefined();
         expect(await send({ type: 'query', requestId: 102, query: { kind: 'paste-refusals', config } })).toMatchObject({
@@ -1527,14 +1528,14 @@ describe('a pasted blueprint', () => {
         expect(dialog.textContent).toContain('The clock assumes fluid can always leave the machine.');
         await typeInto(user, fluidRate(), '75');
         await typeInto(user, within(dialog).getByRole('spinbutton', { name: 'Copies' }), '2');
-        await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toEqual({ item: 'molten-iron', copies: 2 }));
+        await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toEqual({ item: { name: "molten-iron", quality: "normal" }, copies: 2 }));
         await vi.waitFor(() => expect(apply().disabled).toBe(false));
         expect(item.value).toBe('Molten iron');
         expect(fluidRate().value).toBe('75');
         await user.click(apply());
         const config = formDataToConfig(vi.mocked(props.onApplyPaste).mock.calls[0]![0]);
         const reopened = parseConfigFromJson(JSON.stringify(config));
-        expect(reopened.setpoint).toMatchObject({ item: { name: "molten-iron", quality: "normal" }, items_per_second: 75, copies: 2 });
+        expect(reopened.setpoint).toMatchObject({ item: fixtureItem("molten-iron"), items_per_second: 75, copies: 2 });
         expect(await send({ type: 'validate', requestId: 100, config: reopened })).toMatchObject({ type: 'validated' });
         const result = await send({ type: 'plan', runId: 101, config: reopened, streamLogs: false });
         expect(result.type).toBe('primary-completed');
@@ -1689,7 +1690,7 @@ describe('a pasted blueprint', () => {
         const accepted = vi.mocked(props.onApplyPaste).mock.calls[0][0];
         const config = formDataToConfig(accepted);
         expect(config.chests).toContainEqual(expect.objectContaining({
-            type: 'infinity-chest', item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }],
+            type: 'infinity-chest', item_filter: [{ item_name: fixtureItem("iron-plate"), request_count: 100 }],
         }));
         expect(config.inserters).toContainEqual(expect.objectContaining({
             source: { type: 'chest', id: config.chests![0].id }, sink: { type: 'machine', id: config.machines[0].id },
@@ -1734,7 +1735,7 @@ describe('a pasted blueprint', () => {
 
     it('replaces an existing chest with the empty candidate and shows the same committed counts throughout', async () => {
         await answerWithRealWorker();
-        props.currentForm.chests = [{ id: 75, _uuid: 'previous', type: 'buffer-chest', item_filter: { name: "iron-plate", quality: "normal" }, storage_size: 16 }];
+        props.currentForm.chests = [{ id: 75, _uuid: 'previous', type: 'buffer-chest', item_filter: fixtureItem("iron-plate"), storage_size: 16 }];
         const { user } = Render();
         // the whole paste has chests and the unit none: a paste with no chest at all keeps the build's own
         await pasteText(twoUnitScaffold.trim());
@@ -1785,7 +1786,7 @@ describe('a pasted blueprint', () => {
 
     it('shows the split target as required, then restores original Copies when only its rate is edited', async () => {
         await answerWithRealWorker();
-        props.currentForm.setpoint = { item: { name: "utility-science-pack", quality: "normal" }, items_per_second: 0.1, copies: 1 };
+        props.currentForm.setpoint = { item: fixtureItem("utility-science-pack"), items_per_second: 0.1, copies: 1 };
         props.target = props.currentForm.setpoint;
         const { user } = Render();
         await pasteText(twoUnitScaffold.trim());
@@ -1871,7 +1872,7 @@ describe('a pasted blueprint', () => {
         fireEvent.click(await within(dialog).findByRole('button', { name: /^iron.plate$/i }));
         await user.click(await within(dialog).findByRole('radio', { name: '1 group × 2 copies: 1 machines' }));
         fireEvent.click(within(dialog).getByRole('button', { name: /^copper.ore$/i }));
-        expect(lastBlueprintQuery().inputs.answers?.[answerKey]).toEqual({ name: "copper-ore", quality: "normal" });
+        expect(lastBlueprintQuery().inputs.answers?.[answerKey]).toEqual(fixtureItem("copper-ore"));
         const whole = await within(dialog).findByRole<HTMLInputElement>('radio', { name: 'Whole build: 2 machines' });
         expect(whole.checked).toBe(true);
         await user.click(apply());
@@ -1938,7 +1939,7 @@ describe('a pasted blueprint', () => {
                 expect.objectContaining({ inserter: 2, piece: 3, line: 2 }),
                 expect.objectContaining({ inserter: 8, piece: 4, line: 2 }),
             ]) },
-            paste_causes: [expect.objectContaining({ code: 'mixed-quality-lane', entity_number: 3, lane: 2, items: ['iron-plate', 'iron-plate/uncommon'] })],
+            paste_causes: [expect.objectContaining({ code: 'mixed-quality-lane', entity_number: 3, lane: 2, items: [{ name: "iron-plate", quality: "normal" }, { name: "iron-plate", quality: "uncommon" }] })],
         } });
         const { rerender } = Render(data.names);
         await pasteText(text);
@@ -1950,7 +1951,7 @@ describe('a pasted blueprint', () => {
             const choice = within(lane).getByRole('button', { name });
             expect(choice.querySelector('img')?.getAttribute('src'), choice.outerHTML).toBe('/icons/iron-plate.png');
         }
-        const setpoint = { item: { name: "iron-gear-wheel", quality: "uncommon" }, copies: 2, items_per_second: 4 };
+        const setpoint = { item: fixtureItem("iron-gear-wheel", "uncommon"), copies: 2, items_per_second: 4 };
         rerender({ target: setpoint, currentForm: { ...props.currentForm, setpoint } });
         await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toMatchObject({ item: setpoint.item }));
         expect(within(within(dialog).getByRole('alert', { name: 'This paste cannot be imported yet:' })).queryByText(reason)).not.toBeNull();
@@ -1961,7 +1962,7 @@ describe('a pasted blueprint', () => {
 
     it('keeps both lane keys and the chosen qualified setpoint when applying and reopening the paste', async () => {
         const send = await answerWithRealWorker();
-        const setpoint = { item: { name: "iron-gear-wheel", quality: "uncommon" }, copies: 1, items_per_second: 4 };
+        const setpoint = { item: fixtureItem("iron-gear-wheel", "uncommon"), copies: 1, items_per_second: 4 };
         props.target = setpoint;
         const { user } = Render(data.names);
         await pasteText(qualityLaneText(false));
@@ -2093,15 +2094,15 @@ describe('a pasted blueprint', () => {
         // the machines wait on the ore their recipe comes from; once answered, each shows what its values are made of
         const values = within(dialog).getByRole('group', { name: 'Machine values' });
         expect(values.textContent).toMatch(/speed [\d.]+ \(\d+ beacons?, \d+ modules?\); productivity [\d.]+ % = base [\d.]+ \+ modules [\d.]+ \+ research [\d.]+, at most \d+/);
-        expect(lastBlueprintQuery().inputs.answers).toEqual({ 'drill-ore:1': { name: "iron-ore", quality: "normal" } });
+        expect(lastBlueprintQuery().inputs.answers).toEqual({ 'drill-ore:1': fixtureItem("iron-ore") });
         expect(within(dialog).queryByRole('button', { name: 'Drill 1 mines' })).toBeNull();
         expect(apply().disabled).toBe(false);
         await user.click(apply());
         const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
-        expect(next.drills!.configs.map(drill => drill.mined_item_name)).toEqual(['iron-ore']);
+        expect(next.drills!.configs.map(drill => drill.mined_item_name)).toEqual([{ name: "iron-ore", quality: "normal" }]);
         expect(next.research).toMatchObject({ profile: 'No research', template: 'no-research' });
         expect(next.machines.every(machine => machine._prototype_source === 'blueprint')).toBe(true);
-        expect(next.setpoint.item).toEqual({ name: "iron-plate", quality: "normal" });
+        expect(next.setpoint.item).toEqual(fixtureItem("iron-plate"));
     });
 
     it('keeps the generic unread wording out of the notes of a pasted build', async () => {
@@ -2131,7 +2132,7 @@ describe('a pasted blueprint', () => {
         await screen.findByRole('checkbox', { name: /^Drills \(1\)/ });
         await vi.waitFor(() => expect(apply().disabled).toBe(false));
         // the answer, then the suggested item
-        expect(lastBlueprintQuery().inputs.setpoint).toEqual({ item: 'iron-plate', copies: 1 });
+        expect(lastBlueprintQuery().inputs.setpoint).toEqual({ item: { name: "iron-plate", quality: "normal" }, copies: 1 });
         return dialog;
     }
 
@@ -2311,7 +2312,7 @@ describe('a pasted blueprint', () => {
             expect(importSelected(dialog).disabled).toBe(false);
             expect(fuelQuestion(dialog, 1).querySelector('[aria-haspopup="dialog"]')).toHaveProperty('disabled', false);
             fireEvent.click(importSelected(dialog));
-            expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].belts[0].lanes.map(lane => lane.ingredient)).toEqual(['nutrients', 'jellynut']);
+            expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].belts[0].lanes.map(lane => lane.ingredient)).toEqual([{ name: "nutrients", quality: "normal" }, { name: "jellynut", quality: "normal" }]);
         });
 
         it('blocks Apply and names a conflicting downstream dropper until the answer is corrected', async () => {
@@ -2358,11 +2359,11 @@ describe('a pasted blueprint', () => {
 
         await user.click(within(question(1)!).getByRole('button', { name: /^inserter$/i }));
         await vi.waitFor(() => expect(question(2)).toBeNull());
-        expect(lastBlueprintQuery().inputs.answers).toEqual({ 'lane-item:1:1': { name: "inserter", quality: "normal" } });
+        expect(lastBlueprintQuery().inputs.answers).toEqual({ 'lane-item:1:1': fixtureItem("inserter") });
         await vi.waitFor(() => expect(apply().disabled).toBe(false));
         await user.click(apply());
         const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
-        expect(next.belts.map(belt => belt.lanes.map(lane => lane.ingredient))).toEqual([['inserter', 'transport-belt']]);
+        expect(next.belts.map(belt => belt.lanes.map(lane => lane.ingredient))).toEqual([[{ name: "inserter", quality: "normal" }, { name: "transport-belt", quality: "normal" }]]);
     });
 
     it('asks the rate of a lane that a throttle empties, keeps Import Selected off until it is answered, and saves the lane as an export at that rate', async () => {
@@ -3654,7 +3655,7 @@ describe('a pasted blueprint', () => {
 });
 
 describe('a configuration of another format', () => {
-    const old = { setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 }, machines: [] };
+    const old = { setpoint: { item: fixtureItem("iron-plate"), items_per_second: 1, copies: 1 }, machines: [] };
     // the worker refuses it at its door, before any check, with the message its answer carries
     const refusing = (problem: 'old' | 'newer') => validate.mockImplementation(async (request: EngineQuery) => {
         if (request.kind === 'config-file') throw new Error(REFUSED_CONFIG_ERRORS[problem]);
@@ -3684,7 +3685,7 @@ describe('a configuration of another format', () => {
         const blobs: Blob[] = [];
         vi.stubGlobal('URL', Object.assign(Object.create(URL), { createObjectURL: (blob: Blob) => { blobs.push(blob); return 'blob:saved'; }, revokeObjectURL: vi.fn() }));
         try {
-            const build = { setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [], chests: [] };
+            const build = { setpoint: { item: fixtureItem("iron-plate"), items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [], chests: [] };
             props = { ...props, config: build as never };
             const { user } = Render();
             await user.click(screen.getByRole('button', { name: 'More options' }));

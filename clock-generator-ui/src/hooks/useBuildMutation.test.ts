@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from "clock-generator/light";
 import { act, renderHook, type RenderHookResult } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePersistedConfigForm, type BuildMutationSnapshot } from './usePersistedConfigForm';
@@ -45,13 +46,13 @@ function pendingCheck() {
 }
 
 /** A saved build making a gear wheel a second */
-const saved = { ...createDefaultConfig(), setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 } };
+const saved = { ...createDefaultConfig(), setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 } };
 const withCopies = (form: ConfigFormData, copies: number) => ({ ...form, setpoint: { ...form.setpoint, copies } });
 
 function savedBuilds() {
     const initial = mount(), snapshot = initial.captureBuildMutation(), meta = initial.library.currentMeta;
     const first = run(() => initial.library.addBuild(saved, 'First'));
-    const second = run(() => initial.library.addBuild({ ...createDefaultConfig(), setpoint: { item: { name: "copper-cable", quality: "normal" }, items_per_second: 2, copies: 1 } }, 'Second'));
+    const second = run(() => initial.library.addBuild({ ...createDefaultConfig(), setpoint: { item: fixtureItem("copper-cable"), items_per_second: 2, copies: 1 } }, 'Second'));
     run(() => initial.library.restore({ meta, form: snapshot.form }));
     return { hook: latest(), first: first.id, second: second.id };
 }
@@ -118,7 +119,7 @@ describe('async build loading ownership', () => {
         older.resolve('Old validation problem');
         expect(await settle(openFirst)).toBe(false);
         expect(latest().library.currentId).toBe(second);
-        expect(latest().config.setpoint.item).toEqual({ name: "copper-cable", quality: "normal" });
+        expect(latest().config.setpoint.item).toEqual(fixtureItem("copper-cable"));
         expect(latest().loadNotice).toBeNull();
         expect(localStorage.getItem(backupKey(first))).toBeNull();
     });

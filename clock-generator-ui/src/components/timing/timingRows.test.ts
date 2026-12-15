@@ -43,7 +43,7 @@ describe('timing rows for a saved build', () => {
             entity_id: 'inserter:1', entity_type: 'inserter' as const, label: 'Recorded transfers',
             transfers: [{ item_name: 'iron-plate', start_tick: 0, end_tick: 10, amount: 4 }],
         }] } };
-        expect(rowsOf('windows', build, withTransfers, new Map(), null, itemLabel)[0].items).toEqual(['iron-plate']);
+        expect(rowsOf('windows', build, withTransfers, new Map(), null, itemLabel)[0].items).toEqual([{ name: "iron-plate", quality: "normal" }]);
         expect(rowsOf('windows', build, { ...clock, transferHistory: { total_duration_ticks: 120, entities: [] } },
             new Map(), null, itemLabel)[0].items).toEqual([]);
     });
