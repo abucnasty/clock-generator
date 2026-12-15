@@ -11,7 +11,7 @@ import { Machine } from "../machine";
 for (const [speed, block, blocked] of [[42, 100, true], [42.5, 102, false]] as const) {
     it(`blocks at ${block} plastic bars at speed ${speed}`, () => {
         const machine = {id: 1, recipe: "plastic-bar", crafting_speed: speed, productivity: 0};
-        const config = {setpoint: {item: "plastic-bar", items_per_second: 1, copies: 1}, machines: [machine], belts: [], inserters: []};
+        const config = {setpoint: {item: { name: "plastic-bar", quality: "normal" }, items_per_second: 1, copies: 1}, machines: [machine], belts: [], inserters: []};
         expect(Machine.fromConfig(machine).output.outputBlock?.ingredients_blocked_at).toBe(block);
         const steps: PartStep[] = [{set: {machine: "machine:1", item: "plastic-bar", quantity: 100}}, {blocked: {machine: "machine:1", item: "coal"}}];
         const {build, answers} = askCorePart(config, steps);

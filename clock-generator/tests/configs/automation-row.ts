@@ -98,13 +98,13 @@ export function automationRow(options: AutomationRowOptions): Config {
         {
             source: { type: 'belt' as const, id: 1, near_lane: 2 },
             sink: { type: 'machine' as const, id: machine.id },
-            stack_size: 16, filters: ['copper-plate', 'iron-gear-wheel'],
+            stack_size: 16, filters: [{ name: "copper-plate", quality: "normal" }, { name: "iron-gear-wheel", quality: "normal" }],
             position: { x: machine.position.x, y: -1.5 },
         },
         {
             source: { type: 'machine' as const, id: machine.id },
             sink: { type: 'belt' as const, id: 2 },
-            stack_size: 16, filters: ['automation-science-pack'],
+            stack_size: 16, filters: [{ name: "automation-science-pack", quality: "normal" }],
             position: { x: machine.position.x, y: 2.5 },
         },
     ]);

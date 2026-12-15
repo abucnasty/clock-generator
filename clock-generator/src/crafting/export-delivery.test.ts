@@ -9,25 +9,25 @@ import { quiet } from "./generate-blueprint-test-helpers";
 // Gears are the target; a second machine makes copper cable, which two inserters put on belt 2, an export belt of two
 // lanes of cable that consumers outside the config take 3 a second each from
 const SMALL_BUILD = JSON.stringify({
-    setpoint: { item: "iron-gear-wheel", items_per_second: 4, copies: 1 },
+    setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 4, copies: 1 },
     machines: [
         { id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 2, prototype: "assembling-machine-3" },
         { id: 2, recipe: "copper-cable", productivity: 0, crafting_speed: 2, prototype: "electromagnetic-plant" },
     ],
     belts: [
-        { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "copper-plate", stack_size: 4, lane_end: { kind: "infinite" } }] },
+        { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }] },
         { id: 2, type: "turbo-transport-belt", strategy: "export", lanes: [
-            { ingredient: "copper-cable", stack_size: 4, consumption_per_second: 3 },
-            { ingredient: "copper-cable", stack_size: 4, consumption_per_second: 3 },
+            { ingredient: { name: "copper-cable", quality: "normal" }, stack_size: 4, consumption_per_second: 3 },
+            { ingredient: { name: "copper-cable", quality: "normal" }, stack_size: 4, consumption_per_second: 3 },
         ] },
-        { id: 3, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 4 }, { ingredient: "iron-gear-wheel", stack_size: 4 }] },
+        { id: 3, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }] },
     ],
     inserters: [
-        { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, filters: ["iron-plate"] },
-        { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 3 }, stack_size: 16, filters: ["iron-gear-wheel"] },
-        { id: 3, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 2 }, stack_size: 16, filters: ["copper-plate"] },
-        { id: 4, source: { type: "machine", id: 2 }, sink: { type: "belt", id: 2 }, stack_size: 16, filters: ["copper-cable"] },
-        { id: 5, source: { type: "machine", id: 2 }, sink: { type: "belt", id: 2 }, stack_size: 16, filters: ["copper-cable"] },
+        { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, filters: [{ name: "iron-plate", quality: "normal" }] },
+        { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 3 }, stack_size: 16, filters: [{ name: "iron-gear-wheel", quality: "normal" }] },
+        { id: 3, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 2 }, stack_size: 16, filters: [{ name: "copper-plate", quality: "normal" }] },
+        { id: 4, source: { type: "machine", id: 2 }, sink: { type: "belt", id: 2 }, stack_size: 16, filters: [{ name: "copper-cable", quality: "normal" }] },
+        { id: 5, source: { type: "machine", id: 2 }, sink: { type: "belt", id: 2 }, stack_size: 16, filters: [{ name: "copper-cable", quality: "normal" }] },
     ],
     chests: [],
 });

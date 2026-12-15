@@ -14,19 +14,19 @@ import {assertOutputTransferGenerationSupported} from '../config/output-transfer
 
 function cell(): Config {
     return ConfigSchema.parse({
-        setpoint: {item: 'supercapacitor', items_per_second: 0.1, copies: 1},
+        setpoint: {item: { name: "supercapacitor", quality: "normal" }, items_per_second: 0.1, copies: 1},
         machines: [
             {id: 1, recipe: 'processing-unit-recycling', prototype: 'recycler', crafting_speed: 1, productivity: 0, result_target: {type: 'machine', id: 2}},
             {id: 2, recipe: 'supercapacitor', prototype: 'electromagnetic-plant', crafting_speed: 1, productivity: 50},
         ], belts: [],
-        chests: [{id: 1, type: 'infinity-chest', item_filter: [{item_name: 'processing-unit', request_count: 100}]},
+        chests: [{id: 1, type: 'infinity-chest', item_filter: [{item_name: { name: "processing-unit", quality: "normal" }, request_count: 100}]},
             {id: 2, type: 'infinity-chest', remove_unfiltered_items: true},
             {id: 3, type: 'infinity-chest', item_filter: ['holmium-plate', 'superconductor', 'battery'].map(item_name => ({item_name, request_count: 100}))}],
         inserters: [
-            {id: 1, source: {type: 'chest', id: 1}, sink: {type: 'machine', id: 1}, filters: ['processing-unit']},
-            {id: 2, source: {type: 'machine', id: 1}, sink: {type: 'chest', id: 2}, filters: ['advanced-circuit']},
-            {id: 3, source: {type: 'chest', id: 3}, sink: {type: 'machine', id: 2}, filters: ['holmium-plate', 'superconductor', 'battery']},
-            {id: 4, source: {type: 'machine', id: 2}, sink: {type: 'chest', id: 2}, filters: ['supercapacitor']},
+            {id: 1, source: {type: 'chest', id: 1}, sink: {type: 'machine', id: 1}, filters: [{ name: "processing-unit", quality: "normal" }]},
+            {id: 2, source: {type: 'machine', id: 1}, sink: {type: 'chest', id: 2}, filters: [{ name: "advanced-circuit", quality: "normal" }]},
+            {id: 3, source: {type: 'chest', id: 3}, sink: {type: 'machine', id: 2}, filters: [{ name: "holmium-plate", quality: "normal" }, { name: "superconductor", quality: "normal" }, { name: "battery", quality: "normal" }]},
+            {id: 4, source: {type: 'machine', id: 2}, sink: {type: 'chest', id: 2}, filters: [{ name: "supercapacitor", quality: "normal" }]},
         ],
     }) as Config;
 }
@@ -97,7 +97,7 @@ describe('a recycler placing results into a machine', () => {
     it('refuses competing input sources rather than counting their supplies twice', () => {
         const config = cell();
         config.inserters.push({id: 5, source: {type: 'chest', id: 1}, sink: {type: 'machine', id: 2}, filters: [{ name: "electronic-circuit", quality: "normal" }]});
-        config.chests![0] = {...config.chests![0], item_filter: [{item_name: 'electronic-circuit', request_count: 100}]} as never;
+        config.chests![0] = {...config.chests![0], item_filter: [{item_name: { name: "electronic-circuit", quality: "normal" }, request_count: 100}]} as never;
         expect(() => createEntityRegistryFromConfig(config)).toThrow('and another source');
     });
     it('keeps zero-accepted placement idle while real inserters remove every result and resume after a full chest', () => {

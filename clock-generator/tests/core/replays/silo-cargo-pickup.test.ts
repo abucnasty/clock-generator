@@ -13,7 +13,7 @@ const container = "chest:3";
 const plate = "iron-plate";
 const fuel = "rocket-fuel";
 const configOf = (item: string, recipe_quality: string, filters = [item], second?: string) => ConfigSchema.parse({
-    setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+    setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
     machines: [],
     belts: [{ id: 1, type: "turbo-transport-belt", lanes: [item, second ?? ""]
         .map(ingredient => ingredient === "" ? { ingredient, stack_size: 4 } : { ingredient, stack_size: 4, lane_end: { kind: "dead_end" } }) }],

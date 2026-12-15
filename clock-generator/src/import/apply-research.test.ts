@@ -33,9 +33,9 @@ const build = (parts: { machines?: Row[]; drills?: Row[]; inserters?: Row[]; bel
 
 const machine = (id: number, recipe: string, productivity = 0): Row => ({ id, recipe, productivity, crafting_speed: 1 });
 const drill = (id: number, type = "big-mining-drill", productivity = 0): Row =>
-    ({ id, type, mined_item_name: "iron-ore", speed_bonus: 0, productivity, target: { type: "chest", id: 1 } });
+    ({ id, type, mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 0, productivity, target: { type: "chest", id: 1 } });
 const silo = (id: number, productivity?: number): Row => ({ type: "rocket-silo", id, ...(productivity !== undefined && { productivity }) });
-const chest = (id: number): Row => ({ type: "buffer-chest", id, storage_size: 1, item_filter: "iron-plate" });
+const chest = (id: number): Row => ({ type: "buffer-chest", id, storage_size: 1, item_filter: { name: "iron-plate", quality: "normal" } });
 const inserter = (id: number | undefined, prototype?: string, stack_size?: number): Row => ({
     ...(id !== undefined && { id }),
     source: { type: "machine", id: 1 },
@@ -44,7 +44,7 @@ const inserter = (id: number | undefined, prototype?: string, stack_size?: numbe
     ...(stack_size !== undefined && { stack_size }),
 });
 const belt = (id: number, stacks: [number] | [number, number] = [4, 4]): Row =>
-    ({ id, type: "turbo-transport-belt", lanes: stacks.map(stack_size => ({ ingredient: "iron-plate", stack_size })) });
+    ({ id, type: "turbo-transport-belt", lanes: stacks.map(stack_size => ({ ingredient: { name: "iron-plate", quality: "normal" }, stack_size })) });
 
 const machinesOf = (result: { build: ResearchBuild }) => result.build.machines as unknown as Row[];
 const drillsOf = (result: { build: ResearchBuild }) => (result.build.drills as unknown as { configs: Row[] }).configs;
@@ -213,7 +213,7 @@ describe("a row that is kept", () => {
     });
 
     it("keeps every other key of the build", () => {
-        const source = { ...build({ machines: [machine(1, "iron-gear-wheel")] }), setpoint: { item: "iron-gear-wheel" }, overrides: { copies: 2 } };
+        const source = { ...build({ machines: [machine(1, "iron-gear-wheel")] }), setpoint: { item: { name: "iron-gear-wheel", quality: "normal" } }, overrides: { copies: 2 } };
         const result = applyResearch(source, baseOf({ machines: [{ id: 1, recipe: "iron-gear-wheel", productivity: 0 }] }), choice, DATA);
         expect(result.build.setpoint).toEqual({ item: "iron-gear-wheel" });
         expect(result.build.overrides).toEqual({ copies: 2 });

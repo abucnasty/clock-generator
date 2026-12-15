@@ -341,7 +341,7 @@ describe("the most ticks one run in Factorio records", () => {
 describe("the resource the harness puts under a blueprint's drills", () => {
     const drills = (...mined: string[]) => ({ drills: { configs: mined.map((mined_item_name, index) => ({
         id: index + 1, type: "big-mining-drill" as const, mined_item_name, speed_bonus: 0, productivity: 10, target: { type: "chest" as const, id: 1 } })) } });
-    const config = (...mined: string[]) => ({ setpoint: { item: "iron-plate", items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [], ...drills(...mined) });
+    const config = (...mined: string[]) => ({ setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [], ...drills(...mined) });
 
     it("is what the config's drills mine, or what is asked", () => {
         expect(drillResourceOf({ config: config("iron-ore", "iron-ore") })).toBe("iron-ore");
@@ -406,29 +406,29 @@ describe("a build that holds the config more than once", () => {
     it("matches the drills of each copy to the config's, by the machine each drops into", () => {
         const drilled = {
             ...config,
-            drills: { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: "coal", speed_bonus: 0, productivity: 0, target: { type: "machine", id: 1 } }] },
+            drills: { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: { name: "coal", quality: "normal" }, speed_bonus: 0, productivity: 0, target: { type: "machine", id: 1 } }] },
         };
         // listed in the other order than the copies, and each with the recorder's machine id behind its target
         const build = { ...described(), drills: [
-            { id: 2, unit_number: 301, name: "electric-mining-drill", mined_item_name: "coal", target: { type: "machine", id: 3 } },
-            { id: 1, unit_number: 300, name: "electric-mining-drill", mined_item_name: "coal", target: { type: "machine", id: 1 } },
+            { id: 2, unit_number: 301, name: "electric-mining-drill", mined_item_name: { name: "coal", quality: "normal" }, target: { type: "machine", id: 3 } },
+            { id: 1, unit_number: 300, name: "electric-mining-drill", mined_item_name: { name: "coal", quality: "normal" }, target: { type: "machine", id: 1 } },
         ] };
         expect(matchBuiltDrills(build, drilled, 2)).toEqual([new Map([[1, 300]]), new Map([[1, 301]])]);
         // a drill into the machine the config's drill does not feed is left out
-        const other = { ...build, drills: [{ id: 3, unit_number: 302, name: "electric-mining-drill", mined_item_name: "coal", target: { type: "machine", id: 2 } }] };
+        const other = { ...build, drills: [{ id: 3, unit_number: 302, name: "electric-mining-drill", mined_item_name: { name: "coal", quality: "normal" }, target: { type: "machine", id: 2 } }] };
         expect(matchBuiltDrills(other, drilled, 2)).toEqual([new Map(), new Map()]);
     });
 
     it("tells where the drills of each copy stand, by config drill id, from the middle of the blueprint, for a staged start that builds the blueprint again", () => {
         const drilled = {
             ...config,
-            drills: { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: "coal", speed_bonus: 0, productivity: 0, target: { type: "machine", id: 1 } }] },
+            drills: { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: { name: "coal", quality: "normal" }, speed_bonus: 0, productivity: 0, target: { type: "machine", id: 1 } }] },
         };
         const build = {
             ...described(),
             drills: [
-                { id: 2, unit_number: 301, name: "electric-mining-drill", mined_item_name: "coal", target: { type: "machine", id: 3 } },
-                { id: 1, unit_number: 300, name: "electric-mining-drill", mined_item_name: "coal", target: { type: "machine", id: 1 } },
+                { id: 2, unit_number: 301, name: "electric-mining-drill", mined_item_name: { name: "coal", quality: "normal" }, target: { type: "machine", id: 3 } },
+                { id: 1, unit_number: 300, name: "electric-mining-drill", mined_item_name: { name: "coal", quality: "normal" }, target: { type: "machine", id: 1 } },
             ],
             movers: { ...described().movers, drills: [
                 { unit_number: 301, name: "electric-mining-drill", position: { x: 110, y: 12 } },
@@ -437,7 +437,7 @@ describe("a build that holds the config more than once", () => {
         };
         expect(stagedDrillPositions(build, drilled, [1], { x: 90, y: 10 }, 2)).toEqual({ 1: [{ x: 10, y: 2 }, { x: 20, y: 2 }] });
         // a drill that no drill of the build matches is refused in a build of several drills
-        const other = { ...build, drills: [{ id: 3, unit_number: 302, name: "electric-mining-drill", mined_item_name: "coal", target: { type: "machine", id: 2 } }] };
+        const other = { ...build, drills: [{ id: 3, unit_number: 302, name: "electric-mining-drill", mined_item_name: { name: "coal", quality: "normal" }, target: { type: "machine", id: 2 } }] };
         expect(() => stagedDrillPositions(other, drilled, [1], { x: 90, y: 10 }, 2)).toThrow("The clock names drills 1 of the config, which match no drill of the build (2 mining drills)");
         // a build with one drill needs no match: the mod wires its one drill
         const one = { ...other, movers: { ...build.movers, drills: [build.movers.drills[0]] } };
@@ -510,7 +510,7 @@ describe("a build whose drill drops into a chest", () => {
         ],
         belts: [],
         chests: [{ id: 1, type: "infinity-chest" }, { id: 2, type: "cargo-wagon" }],
-        drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: "iron-ore", speed_bonus: 0, productivity: 0, target: { type: "chest", id: 2 } }] },
+        drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 0, productivity: 0, target: { type: "chest", id: 2 } }] },
     } as any;
     // the build numbers its chests the other way round, and holds the config once per entry of `copies`
     const wagon = (copy: number) => 2 * copy + 1, supply = (copy: number) => 2 * copy + 2;
@@ -530,7 +530,7 @@ describe("a build whose drill drops into a chest", () => {
             machines: list.map(copy => ({ id: copy + 1, unit_number: 50 + copy, name: "electric-furnace", recipe: "iron-plate" })),
             inserters,
             // listed in the other order than the copies
-            drills: [...list].reverse().map(copy => ({ id: copy + 1, unit_number: 300 + copy, name: "big-mining-drill", mined_item_name: "iron-ore", target: { type: "chest", id: wagon(copy) } })),
+            drills: [...list].reverse().map(copy => ({ id: copy + 1, unit_number: 300 + copy, name: "big-mining-drill", mined_item_name: { name: "iron-ore", quality: "normal" }, target: { type: "chest", id: wagon(copy) } })),
         };
     };
 
@@ -543,7 +543,7 @@ describe("a build whose drill drops into a chest", () => {
     });
 
     it("leaves out a drill into a chest of another type than the config's drill feeds, or that no matched inserter moves items of", () => {
-        const into = (id: number) => ({ ...build(1), drills: [{ id: 1, unit_number: 302, name: "big-mining-drill", mined_item_name: "iron-ore", target: { type: "chest", id } }] });
+        const into = (id: number) => ({ ...build(1), drills: [{ id: 1, unit_number: 302, name: "big-mining-drill", mined_item_name: { name: "iron-ore", quality: "normal" }, target: { type: "chest", id } }] });
         expect(matchBuiltDrills(into(supply(0)), config)).toEqual([new Map()]);
         expect(matchBuiltDrills(into(9), config)).toEqual([new Map()]);
     });

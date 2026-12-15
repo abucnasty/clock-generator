@@ -50,7 +50,7 @@ describe("generateClockForConfig", () => {
         it("generates a blueprint, a crafting cycle plan of 144 ticks for stone bricks and a simulation duration", () => {
             expect(result.blueprint).toBeDefined();
             expect(result.output_cycle_plan.total_duration.ticks).toBe(144);
-            expect(result.output_cycle_plan.production_rate.machine_production_rate.item).toBe("stone-brick");
+            expect(result.output_cycle_plan.production_rate.machine_production_rate.item).toEqual({ name: "stone-brick", quality: "normal" });
             expect(result.simulation_duration.ticks).toBeGreaterThan(0);
         });
 
@@ -58,7 +58,7 @@ describe("generateClockForConfig", () => {
             const transferCounts = result.output_cycle_plan.entity_transfer_map.getOrThrow(inserterId);
             expect(transferCounts.total_transfer_count.toDecimal()).toBe(6);
             expect(transferCounts.item_transfers.length).toBe(1);
-            expect(transferCounts.item_transfers[0].item_name).toBe("stone-brick");
+            expect(transferCounts.item_transfers[0].item_name).toEqual({ name: "stone-brick", quality: "normal" });
             expect(transferCounts.item_transfers[0].transfer_count.toDecimal()).toBe(6);
             expect(transferCounts.stack_size).toBe(16);
         });
@@ -67,7 +67,7 @@ describe("generateClockForConfig", () => {
             const transferCounts = result.output_cycle_plan.entity_transfer_map.getOrThrow(drillId);
             expect(transferCounts.total_transfer_count.toDecimal()).toBeGreaterThan(0);
             expect(transferCounts.item_transfers.length).toBe(1);
-            expect(transferCounts.item_transfers[0].item_name).toBe("stone");
+            expect(transferCounts.item_transfers[0].item_name).toEqual({ name: "stone", quality: "normal" });
         });
 
         it("records the transfers of the output inserter and the drill, the inserter's from tick 1 to between 61 and 71", () => {
@@ -149,7 +149,7 @@ describe("generateClockForConfig", () => {
         });
 
         it("plans logistic science packs in a cycle of 192 ticks (48 ticks per swing × 4 swings), with 4 transfers for each output inserter", () => {
-            expect(result.output_cycle_plan.production_rate.machine_production_rate.item).toBe("logistic-science-pack");
+            expect(result.output_cycle_plan.production_rate.machine_production_rate.item).toEqual({ name: "logistic-science-pack", quality: "normal" });
             // With 2 output machines and a target rate of 240 items/sec over 6 copies,
             // each machine produces at 1/3 items/tick (240/6/60/2).
             // A stack of 16 items takes 48 ticks per machine.

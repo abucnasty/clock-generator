@@ -40,7 +40,7 @@ describe('a machine that places its results itself', () => {
     it('stops with a stack of its result waiting when its car is full, and goes on once there is room', async () => {
         // as recorded: stone in all but 2 slots of the car, 100 ore fill them, then 50 wait in its output and it stops
         const sample = await loadConfigFromFile(FIXTURE);
-        const stone = Array.from({ length: 78 }, (_, index) => ({ slot: index + 3, item: 'stone', count: 50 }));
+        const stone = Array.from({ length: 78 }, (_, index) => ({ slot: index + 3, item: { name: "stone", quality: "normal" }, count: 50 }));
         const config = ConfigSchema.parse({
             ...sample,
             inserters: sample.inserters.filter(it => it.source.id === 2),
@@ -84,7 +84,7 @@ describe('a result target in the config', () => {
     });
 
     it('reads a target without `counts` as the item made, as every config before it', async () => {
-        const parsed = await parseConfig(JSON.stringify({ setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+        const parsed = await parseConfig(JSON.stringify({ setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: [], inserters: [], belts: [] }));
         expect(parsed.setpoint.counts).toBeUndefined();
     });
@@ -170,15 +170,15 @@ async function scrapIntoSilo(recipe_quality?: string, productivity = 0): Promise
     const { RecipeMetadata } = await import('../entities/machine/recipe/recipe-metadata');
     const results = RecipeMetadata.fromRecipeName('scrap-recycling').outputs.map(it => it.name);
     return JSON.stringify({
-        setpoint: { item: 'scrap', items_per_second: 2, copies: 1, counts: 'destroyed' },
+        setpoint: { item: { name: "scrap", quality: "normal" }, items_per_second: 2, copies: 1, counts: 'destroyed' },
         machines: [{ id: 1, recipe: 'scrap-recycling', productivity, crafting_speed: 0.5, prototype: 'recycler', result_target: { type: 'chest', id: 2 } }],
         inserters: [
-            { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, filters: ['scrap'] },
+            { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, filters: [{ name: "scrap", quality: "normal" }] },
             ...results.map((item, index) => ({ id: index + 2, source: { type: 'chest', id: 2 }, sink: { type: 'chest', id: index + 3 }, filters: [item] })),
         ],
         belts: [],
         chests: [
-            { type: 'infinity-chest', id: 1, item_filter: [{ item_name: 'scrap', request_count: 100 }] },
+            { type: 'infinity-chest', id: 1, item_filter: [{ item_name: { name: "scrap", quality: "normal" }, request_count: 100 }] },
             { type: 'rocket-silo', id: 2, ...(recipe_quality !== undefined && { recipe_quality }) },
             ...results.map((_, index) => ({ type: 'infinity-chest', id: index + 3, item_filter: [], remove_unfiltered_items: true })),
         ],

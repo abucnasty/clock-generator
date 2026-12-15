@@ -6,10 +6,10 @@ import { ConfigSchema } from './schema';
  * `drop` of each output inserter (none where it is undefined)
  */
 const gears = (output: unknown[], drops: (Record<string, number> | undefined)[] = [undefined, undefined]) => ({
-    setpoint: { item: 'iron-gear-wheel', items_per_second: 10, copies: 1 },
+    setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 10, copies: 1 },
     machines: [1, 2].map(id => ({ id, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed: 1000 })),
     belts: [
-        { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4, lane_end: { kind: 'infinite' } }, { ingredient: '', stack_size: 4 }] },
+        { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size: 4 }] },
         { id: 2, type: 'turbo-transport-belt', lanes: output },
     ],
     inserters: [1, 2].flatMap(id => [

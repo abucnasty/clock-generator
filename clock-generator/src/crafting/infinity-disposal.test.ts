@@ -129,7 +129,7 @@ it('invalidates cached connection coverage when the removal switch changes', asy
 describe('an empty infinity chest that keeps what a belt pickup gives it', () => {
     const lane = (ingredient: string) => ({ ingredient, stack_size: 4, lane_end: { kind: 'dead_end' } });
     const fedBy = (lanes: string[], filters?: string[]) => ({
-        setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: 'iron-gear-wheel', prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 }],
         belts: [{ id: 1, type: 'turbo-transport-belt', lanes: lanes.map(lane) }],
         inserters: [

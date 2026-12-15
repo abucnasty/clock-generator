@@ -47,7 +47,7 @@ function check(config: unknown): unknown {
     }
 }
 
-const molten = { item: "molten-iron", items_per_second: 37.5, copies: 1 };
+const molten = { item: { name: "molten-iron", quality: "normal" }, items_per_second: 37.5, copies: 1 };
 
 it("accepts the terminal mixed molten-iron target and refuses it with a fluid consumer", () => {
     const terminal = check(paste("iron", molten));
@@ -118,7 +118,7 @@ it.each([["iron", 1, 30], ["copper", 1, 45], ["iron", 2, 30]] as const)(
 
 it("reports no recovery when an unemptied 48-slot stone chest fills", () => {
     const finite = ConfigSchema.parse(paste("iron", molten, { steelSink: true }));
-    expect(finite.chests).toContainEqual(expect.objectContaining({ type: "buffer-chest", item_filter: "stone", storage_size: 48 }));
+    expect(finite.chests).toContainEqual(expect.objectContaining({ type: "buffer-chest", item_filter: { name: "stone", quality: "normal" }, storage_size: 48 }));
     const plan = planClockAlternatives(finite, { logger: quiet });
     const clock = plan.primary?.alternatives[0];
     expect(clock).toMatchObject({

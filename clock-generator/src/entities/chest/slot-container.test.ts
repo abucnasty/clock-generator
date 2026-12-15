@@ -15,7 +15,7 @@ describe("a car, a tank or a cargo wagon from its config", () => {
         expect(chest.getCapacity({ name: "iron-plate", quality: "normal" })).toBe(100);
         expect(chest.getItemFilters()).toEqual(['iron-plate']);
         const config = ConfigSchema.parse({
-            setpoint: {item: 'iron-gear-wheel', items_per_second: 1, copies: 1},
+            setpoint: {item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1},
             machines: [{id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0}],
             belts: [], inserters: [], chests: [{type, id: 1, slot_filters}, {type: 'infinity-chest', id: 2,
                 item_filter: ['iron-plate','copper-plate'].map(item_name => ({item_name, request_count: 100}))}],
@@ -51,9 +51,9 @@ describe("a car, a tank or a cargo wagon from its config", () => {
 
     it('takes from a belt with an empty lane only the items on the belt, never the empty lane', () => {
         const config = ConfigSchema.parse({
-            setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+            setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: [],
-            belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] }],
+            belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
             inserters: [{ id: 7, source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 4 } }],
             chests: [{ type: 'car', id: 4 }],
         });
@@ -73,7 +73,7 @@ describe("a car, a tank or a cargo wagon from its config", () => {
         expect(SlotContainer.fromConfig({ type: "cargo-wagon", id: 1 }).slot_count).toBe(40);
         const wagon = SlotContainer.fromConfig({ type: "cargo-wagon", id: 1, quality: "legendary", slot_filters: [{ slot: 100, item: { name: "coal", quality: "normal" } }] });
         expect(wagon.slot_count).toBe(100);
-        expect(wagon.slot_filters[99]).toBe("coal");
+        expect(wagon.slot_filters[99]).toEqual({ name: "coal", quality: "normal" });
         expect(wagon.acceptsItem({ name: "coal", quality: "normal" })).toBe(true);
         expect(wagon.getItemFilters()).toEqual(["coal"]);
     });

@@ -50,7 +50,7 @@ describe('validateInserterCoverage', () => {
 
     describe('burner fuel', () => {
         const biochamberConfig = (extraInserters: object[]) => ({
-            setpoint: { item: 'nutrients-from-yumako-mash', items_per_second: 1, copies: 1 },
+            setpoint: { item: { name: "nutrients-from-yumako-mash", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: [
                 { id: 1, recipe: 'nutrients-from-yumako-mash', productivity: 0, crafting_speed: 2, prototype: 'biochamber' },
             ],
@@ -59,8 +59,8 @@ describe('validateInserterCoverage', () => {
                 { source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 2 },
                 ...extraInserters,
             ],
-            belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: 'yumako-mash', stack_size: 2 }] }],
-            chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: 'nutrients', request_count: 100 }] }],
+            belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: { name: "yumako-mash", quality: "normal" }, stack_size: 2 }] }],
+            chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: { name: "nutrients", quality: "normal" }, request_count: 100 }] }],
         }) as unknown as Config;
 
         it('reports a missing fuel inserter for a biochamber that is only fed its ingredients', () => {

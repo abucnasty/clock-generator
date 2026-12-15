@@ -63,7 +63,7 @@ describe("a result's chance in the 2.1 data", () => {
         // 2.0 said probability 0.007 and 0.993; 2.1 says shared_probability {0, 0.007} and {0.007, 1}
         const { RecipeMetadata } = await import("../entities/machine/recipe/recipe-metadata");
         const uranium = RecipeMetadata.fromRecipeName("uranium-processing");
-        expect(uranium.output.name).toBe("uranium-238");
+        expect(uranium.output.name).toEqual({ name: "uranium-238", quality: "normal" });
         const { expectedAmount } = await import("../entities/machine/recipe/recipe-metadata");
         const expected = Object.fromEntries(uranium.outputs.map(it => [it.name, expectedAmount(it)]));
         expect(expected["uranium-235"]).toBeCloseTo(0.007, 9);
@@ -84,7 +84,7 @@ describe("a result's chance in the 2.1 data", () => {
         expect(gear.outputs.map(it => [it.name, expectedAmount(it)])).toEqual([["iron-plate", 0.5]]);
         expect(amountVariance(gear.output)).toBeCloseTo(0.25, 12);
         const circuit = RecipeMetadata.fromRecipeName("electronic-circuit-recycling");
-        expect(circuit.output.name).toBe("copper-cable");
+        expect(circuit.output.name).toEqual({ name: "copper-cable", quality: "normal" });
         expect(Object.fromEntries(circuit.outputs.map(it => [it.name, expectedAmount(it)]))).toEqual({ "copper-cable": 0.75, "iron-plate": 0.25 });
         expect(amountVariance(circuit.output)).toBeCloseTo(0.1875, 12);
         const ore = RecipeMetadata.fromRecipeName("iron-ore-recycling");

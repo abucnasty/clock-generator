@@ -36,7 +36,7 @@ function pickups(chestItems: string[], recipe: string, carried: string[], count:
 
 it("keeps a partly filled mixed hand on copper while ten iron plates remain in the source car", () => {
     const items = ["iron-plate", "copper-plate"];
-    const config = ConfigSchema.parse({setpoint: {item: "iron-gear-wheel", items_per_second: 1, copies: 1},
+    const config = ConfigSchema.parse({setpoint: {item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1},
         machines: [{id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0}], belts: [],
         chests: [{id: 3, type: "car", contents: items.map((item, i) => ({slot: i + 1, item, count: 10}))},
             {id: 4, type: "car"}],
@@ -60,7 +60,7 @@ it("takes advanced circuits before electronic circuits for the processing-unit m
 });
 
 const chain = () => ConfigSchema.parse({
-    setpoint: { item: "transport-belt", items_per_second: 1, copies: 1 },
+    setpoint: { item: { name: "transport-belt", quality: "normal" }, items_per_second: 1, copies: 1 },
     machines: [
         { id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1 },
         { id: 2, recipe: "transport-belt", productivity: 0, crafting_speed: 1 },
@@ -74,8 +74,8 @@ const chain = () => ConfigSchema.parse({
         // machine to chest
         { id: 4, source: { type: "machine", id: 2 }, sink: { type: "chest", id: 1 }, stack_size: 4 },
     ],
-    belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 4 }] }],
-    chests: [{ type: "buffer-chest", id: 1, storage_size: 100, item_filter: "transport-belt" }],
+    belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 4 }] }],
+    chests: [{ type: "buffer-chest", id: 1, storage_size: 100, item_filter: { name: "transport-belt", quality: "normal" } }],
 });
 
 const carriedBy = (config: Config, id: number) => {
@@ -124,10 +124,10 @@ describe("the items an inserter carries when its config names no filters", () =>
 
     it("leave out a lane of the belt that the machine does not take", () => {
         const config = ConfigSchema.parse({
-            setpoint: { item: "copper-cable", items_per_second: 1, copies: 1 },
+            setpoint: { item: { name: "copper-cable", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe: "copper-cable", productivity: 0, crafting_speed: 1 }],
             inserters: [{ id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 4 }],
-            belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4 }, { ingredient: "copper-plate", stack_size: 4, lane_end: { kind: "infinite" } }] }],
+            belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }] }],
             chests: [],
         });
         expect(carriedBy(config, 1)).toEqual(["copper-plate"]);
@@ -138,14 +138,14 @@ describe("the items an inserter carries when its config names no filters", () =>
 
     it("are the product of a machine on a belt that has a lane for it, and the belt receives it", () => {
         const config = ConfigSchema.parse({
-            setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+            setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1 }],
             inserters: [
                 { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 4 },
                 { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, stack_size: 4 },
             ],
-            belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 4 }, { ingredient: "iron-gear-wheel", stack_size: 4 }] }],
-            chests: [{ type: "infinity-chest", id: 1, item_filter: [{ item_name: "iron-plate", request_count: 100 }] }],
+            belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }] }],
+            chests: [{ type: "infinity-chest", id: 1, item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] }],
         });
         // a chest gives the items of its filter
         expect(carriedBy(config, 1)).toEqual(["iron-plate"]);
@@ -157,7 +157,7 @@ describe("the items an inserter carries when its config names no filters", () =>
 
     it("are nothing for a chest that accepts none of what the machine makes, and nothing moves", () => {
         const config = ConfigSchema.parse({
-            setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+            setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1 }],
             inserters: [
                 { id: 1, source: { type: "chest", id: 2 }, sink: { type: "machine", id: 1 }, stack_size: 4 },
@@ -165,8 +165,8 @@ describe("the items an inserter carries when its config names no filters", () =>
             ],
             belts: [],
             chests: [
-                { type: "buffer-chest", id: 1, storage_size: 10, item_filter: "iron-plate" },
-                { type: "infinity-chest", id: 2, item_filter: [{ item_name: "iron-plate", request_count: 100 }] },
+                { type: "buffer-chest", id: 1, storage_size: 10, item_filter: { name: "iron-plate", quality: "normal" } },
+                { type: "infinity-chest", id: 2, item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] },
             ],
         });
         expect(carriedBy(config, 2)).toEqual([]);
@@ -191,7 +191,7 @@ it.each([
     const config = ConfigSchema.parse({
         setpoint: { item: recipe, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe, productivity: 0, crafting_speed: 1 }],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient, stack_size: 4 }, { ingredient: "", stack_size: 4 }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
         inserters: [{ id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 4, filters }],
     });
     expect(carriedBy(config, 1)).toEqual(carried);

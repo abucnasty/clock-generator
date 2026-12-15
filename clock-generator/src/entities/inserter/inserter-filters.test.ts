@@ -10,14 +10,14 @@ FactorioDataService.findRecipeOrThrow("iron-gear-wheel");
 /** A machine making gears with one inserter taking `filters` off it onto the sink */
 const inserterWithFilters = (filters: string[], sink: { type: "belt" } | { type: "chest" } | { type: "machine" }) => {
     const config = {
-        setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [
             { id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1 },
             ...(sink.type === "machine" ? [{ id: 2, recipe: "transport-belt", productivity: 0, crafting_speed: 1 }] : []),
         ],
         inserters: [{ id: 1, source: { type: "machine", id: 1 }, sink: { type: sink.type, id: sink.type === "machine" ? 2 : 1 }, stack_size: 4, filters }],
-        belts: sink.type === "belt" ? [{ id: 1, type: "transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 4 }] }] : [],
-        chests: sink.type === "chest" ? [{ type: "buffer-chest", id: 1, storage_size: 100, item_filter: "iron-gear-wheel" }] : [],
+        belts: sink.type === "belt" ? [{ id: 1, type: "transport-belt", lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }] }] : [],
+        chests: sink.type === "chest" ? [{ type: "buffer-chest", id: 1, storage_size: 100, item_filter: { name: "iron-gear-wheel", quality: "normal" } }] : [],
     } as unknown as Config;
     const inserter = createEntityRegistryFromConfig(config).getEntityByIdOrThrow(EntityId.forInserter(1));
     if (!Entity.isInserter(inserter)) {

@@ -23,11 +23,11 @@ const INSERTER = "inserter:3", CAR = "chest:1", MACHINE = "machine:2";
 test.each(fixture.initial)("Mechanics: the core's pickup from supplied inventories in native cell $cell $state / many=$many", cell => {
     const stocks = fixture.interventions.find(i => i.stocks)!.stocks!.find(s => s.cell === cell.cell)!.slots;
     const config = {
-        setpoint: { item: "engine-unit", items_per_second: 1, copies: 1 }, belts: [],
+        setpoint: { item: { name: "engine-unit", quality: "normal" }, items_per_second: 1, copies: 1 }, belts: [],
         machines: [{ id: 2, recipe: "engine-unit", crafting_speed: 1.25, productivity: 0 }],
         chests: [{ type: "car", id: 1, contents: stocks.map(s => ({ slot: s.slot, item: s.name, count: s.count })),
             slot_filters: Array.from({ length: 32 }, (_, k) => ({ slot: 49 + k, blocked: true })) }],
-        inserters: [{ id: 3, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 2 }, stack_size: 16, filters: ["iron-gear-wheel"] }],
+        inserters: [{ id: 3, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 2 }, stack_size: 16, filters: [{ name: "iron-gear-wheel", quality: "normal" }] }],
     };
     const accepted = cell.state === "accepting";
     const steps: PartStep[] = [...Object.values(cell.destination_input), ...Object.values(cell.destination_output)]

@@ -17,14 +17,14 @@ import { fraction } from '../data-types/fraction';
 
 function cell(recipe = 'supercapacitor'): Config {
     return ConfigSchema.parse({
-        setpoint: { item: 'supercapacitor', items_per_second: 0.1, copies: 1 },
+        setpoint: { item: { name: "supercapacitor", quality: "normal" }, items_per_second: 0.1, copies: 1 },
         machines: [
             { id: 1, recipe: 'processing-unit-recycling', prototype: 'recycler', crafting_speed: 1, productivity: 0, result_target: { type: 'machine', id: 2 } },
             { id: 2, recipe, prototype: 'electromagnetic-plant', crafting_speed: 1, productivity: 50 },
         ],
-        belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: 'advanced-circuit', stack_size: 1 }, { ingredient: 'advanced-circuit', stack_size: 1 }] }],
+        belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: { name: "advanced-circuit", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "advanced-circuit", quality: "normal" }, stack_size: 1 }] }],
         chests: [{ id: 1, type: 'infinity-chest', remove_unfiltered_items: true }],
-        inserters: [{ source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1 }, filters: ['advanced-circuit'] }],
+        inserters: [{ source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1 }, filters: [{ name: "advanced-circuit", quality: "normal" }] }],
     }) as Config;
 }
 const sourceOf = (config: Config) => deriveOutputTransfers(config)[0];

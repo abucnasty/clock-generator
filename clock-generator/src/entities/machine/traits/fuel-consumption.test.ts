@@ -11,7 +11,7 @@ const biochamber: BurnerEnergySource = { energy_usage_kw: 500, effectivity: 1, f
 describe("FuelConsumption", () => {
     it("burns 0.25 nutrients/s at 500kW with 2MJ nutrients", () => {
         const c = FuelConsumption.fromCraftingSpeed(biochamber, NUTRIENTS, 2, 4);
-        expect(c.item).toBe("nutrients");
+        expect(c.item).toEqual({ name: "nutrients", quality: "normal" });
         expect(c.rate_per_second).toBeCloseTo(0.25);
         expect(c.rate_per_tick).toBeCloseTo(0.25 / 60);
         // 4s recipe at speed 2 = 2s per craft
@@ -47,7 +47,7 @@ describe("FuelConsumption", () => {
             1,
             1,
         );
-        expect(c.item).toBe("coal");
+        expect(c.item).toEqual({ name: "coal", quality: "normal" });
         expect(c.rate_per_second).toBeCloseTo(0.0225);
     });
 });

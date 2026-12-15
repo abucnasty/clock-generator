@@ -98,7 +98,7 @@ describe("fluid topology read from a pasted blueprint", () => {
     it("reloads the cut build with its full fluid topology and cut marker", async () => {
         FactorioDataService.initialize(DATA);
         const { machines, inserters, belts, chests, research, fluid_topology } = paste(iron.blueprint, [10]);
-        const config = withConfigFormat({ setpoint: { item: "molten-iron", items_per_second: 1, copies: 1 },
+        const config = withConfigFormat({ setpoint: { item: { name: "molten-iron", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines, inserters, belts, chests, research, fluid_topology });
         const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), "fluid-cut-"));
         try {

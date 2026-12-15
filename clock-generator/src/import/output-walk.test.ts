@@ -188,7 +188,7 @@ describe("component fallbacks", () => {
     it("falls back for another feed: a drop of another item, and a loader that feeds the line", () => {
         const copper = build(edited(fixture("a"), "copper onto the main belt", (es) => added(es, [
             { name: "stack-inserter", position: { x: 2.5, y: 1.5 }, direction: 8 }, ironChest(2.5, 2.5, "copper-plate"),
-        ])), { ...IRON, answers: { "lane-item:1:1": "copper-plate" } });
+        ])), { ...IRON, answers: { "lane-item:1:1": { name: "copper-plate", quality: "normal" } } });
         expect(fallbacksOf(copper).map((f) => f.rule)).toEqual(["other-feed", "other-feed"]);
         for (const f of fallbacksOf(copper)) expect(f.reason).toBe("Only drops of iron plate are modelled there; an inserter drops copper plate onto this line.");
         const loader = build(edited(fixture("a"), "a loader onto the main belt", (es) => added(es, [

@@ -136,7 +136,7 @@ function twoLanesAsked(): string {
     ];
     return pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } });
 }
-const HAND_LANES: Record<string, string> = { "lane-item:1:1": "inserter", "lane-item:1:2": "transport-belt" };
+const HAND_LANES: Record<string, string> = { "lane-item:1:1": { name: "inserter", quality: "normal" }, "lane-item:1:2": { name: "transport-belt", quality: "normal" } };
 const byHand = (answers: Record<string, string>): ImportInputs => ({ research: TIER1[0].research, answers, setpoint: { copies: COPIES } });
 
 const ASKED = [
@@ -285,7 +285,7 @@ describe("the rows the questions hold back", () => {
         expect(asked.layout.held_back.belts.map((b) => b.id)).toEqual([1]);
         // the taker into the steel chest has no chest row to draw, so only the taker into the machine is held back
         expect(asked.layout.held_back.inserters.map((i) => i.id)).toEqual([1]);
-        const filled = buildOf(importBlueprint(text, byHand({ "lane-item:1:1": "inserter" }), DATA), "two lanes asked");
+        const filled = buildOf(importBlueprint(text, byHand({ "lane-item:1:1": { name: "inserter", quality: "normal" } }), DATA), "two lanes asked");
         expect(filled.questions.map((q) => q.key)).toEqual(["lane-sharing:1"]);
         expect(filled.layout.held_back).toEqual({ belts: [], inserters: [], drills: [] });
         expect(filled.layout.lines.map((l) => [l.place, l.belt, l.lane_lines])).toEqual([[1, 1, [1, 2]]]);
@@ -299,7 +299,7 @@ describe("the rows the questions hold back", () => {
                 const line = outcome.layout.lines.find((l) => l.first === q.subject.entity_number)!;
                 const row = outcome.layout.held_back.belts.find((b) => b.id === line.place);
                 expect(row, `${name} ${q.key}`).toBeDefined();
-                expect(row!.lanes[(q.subject.lane as number) - 1].ingredient, `${name} ${q.key}`).toBe("");
+                expect(row!.lanes[(q.subject.lane as number) - 1].ingredient, `${name} ${q.key}`).toBe(null);
                 expect(line.belt, `${name} ${q.key}`).toBeNull();
                 checked += 1;
             }
@@ -333,7 +333,7 @@ describe("the rows the questions hold back", () => {
                 const drill = outcome.layout.drills.find((d) => d.entity_number === q.subject.entity_number)!;
                 const row = outcome.layout.held_back.drills.find((d) => d.id === drill.place);
                 expect(row, `${name} ${q.key}`).toBeDefined();
-                expect(row!.mined_item_name, `${name} ${q.key}`).toBe("");
+                expect(row!.mined_item_name, `${name} ${q.key}`).toBe(null);
                 expect(drill.drill, `${name} ${q.key}`).toBeNull();
                 checked += 1;
             }

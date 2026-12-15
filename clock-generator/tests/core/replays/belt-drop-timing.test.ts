@@ -1,6 +1,7 @@
 import path from "path";
 import { describe, expect, test } from "vitest";
 import { ConfigSchema } from "../../../src/config";
+import { itemRef } from "../../../src/data/item-ref";
 import type { Config } from "../../../src/config/schema";
 import { configForSimulator } from "../../../src/crafting/plan/core-config";
 import { type Drop, type Hand, summarise } from "../../game/mechanics/belt-drop-timing/analysis";
@@ -48,17 +49,17 @@ const STREAM_UNTIL = 200;
 /** An inserter of the kind dropping onto a turbo belt whose lanes hold `belt_stack` items a stack */
 function beltConfig(prototype: string, quality: string | undefined, hand: number | undefined, belt_stack: number) {
     return {
-        setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: belt_stack }, { ingredient: "iron-gear-wheel", stack_size: belt_stack }] }],
-        inserters: [{ id: 1, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, prototype, quality, stack_size: hand, filters: ["iron-gear-wheel"] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: belt_stack }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: belt_stack }] }],
+        inserters: [{ id: 1, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, prototype, quality, stack_size: hand, filters: [{ name: "iron-gear-wheel", quality: "normal" }] }],
     };
 }
 
 /** The hand and swing the core gives the inserter of a case on a belt of that stack */
 function coreInserter(prototype: string, quality: string | undefined, hand: number | undefined, belt_stack: number): { hand: number; swing_ticks: number } {
     const { build } = askCorePart(beltConfig(prototype, quality, hand, belt_stack), []);
-    return { hand: handOf(build, INSERTER, "iron-gear-wheel"), swing_ticks: build.inserters.find(it => it.id === INSERTER)!.swing_ticks };
+    return { hand: handOf(build, INSERTER, itemRef("iron-gear-wheel")), swing_ticks: build.inserters.find(it => it.id === INSERTER)!.swing_ticks };
 }
 
 /** Tiles of the line where a hand drops, from the start of its first slot (probe.lua APPROACHES, and the drop positions the log holds) */

@@ -100,13 +100,13 @@ describe("a config whose setpoint names an output the engine does not count yet"
     });
 
     it("loads where the engine counts the item, where another machine of the build makes it, and where the setpoint counts an item destroyed", () => {
-        expect(itemOf(build({ item: "jelly" }, "jellynut-processing"))).toBe("jelly");
-        expect(itemOf(build({ item: "jellynut-seed" }, "jellynut-processing", "jellynut-seed-recycling"))).toBe("jellynut-seed");
-        expect(itemOf(build({ item: "jellynut-seed", counts: "destroyed" }, "jellynut-processing"))).toBe("jellynut-seed");
+        expect(itemOf(build({ item: "jelly" }, "jellynut-processing"))).toEqual({ name: "jelly", quality: "normal" });
+        expect(itemOf(build({ item: "jellynut-seed" }, "jellynut-processing", "jellynut-seed-recycling"))).toEqual({ name: "jellynut-seed", quality: "normal" });
+        expect(itemOf(build({ item: "jellynut-seed", counts: "destroyed" }, "jellynut-processing"))).toEqual({ name: "jellynut-seed", quality: "normal" });
     });
 
     it("loads the name of a recipe as the item it counts: the recipe's name is read, not refused", () => {
-        expect(itemOf(build({ item: "jellynut-processing" }, "jellynut-processing"))).toBe("jelly");
+        expect(itemOf(build({ item: "jellynut-processing" }, "jellynut-processing"))).toEqual({ name: "jelly", quality: "normal" });
     });
 });
 
@@ -119,35 +119,35 @@ describe("a config whose setpoint names a recipe with no item result", () => {
     });
 
     it("loads with `counts: destroyed`", () => {
-        expect(itemOf(build({ item: "sulfuric-acid", counts: "destroyed" }, "iron-gear-wheel"))).toBe("sulfuric-acid");
+        expect(itemOf(build({ item: "sulfuric-acid", counts: "destroyed" }, "iron-gear-wheel"))).toEqual({ name: "sulfuric-acid", quality: "normal" });
     });
 
     it("leaves a name that is no recipe and no item to the other checks, as before", () => {
-        expect(itemOf(build({ item: "no-such-thing" }, "iron-gear-wheel"))).toBe("no-such-thing");
+        expect(itemOf(build({ item: "no-such-thing" }, "iron-gear-wheel"))).toEqual({ name: "no-such-thing", quality: "normal" });
     });
 });
 
 describe("a config whose machines make an output with nothing to choose (counted as today)", () => {
     it("loads the own chunk of a reprocessing and finds a machine; another chunk loads and finds none, as before", () => {
-        expect(itemOf(build({ item: "metallic-asteroid-chunk" }, "metallic-asteroid-reprocessing"))).toBe("metallic-asteroid-chunk");
-        expect(itemOf(build({ item: "carbonic-asteroid-chunk" }, "metallic-asteroid-reprocessing"))).toBe("carbonic-asteroid-chunk");
+        expect(itemOf(build({ item: "metallic-asteroid-chunk" }, "metallic-asteroid-reprocessing"))).toEqual({ name: "metallic-asteroid-chunk", quality: "normal" });
+        expect(itemOf(build({ item: "carbonic-asteroid-chunk" }, "metallic-asteroid-reprocessing"))).toEqual({ name: "carbonic-asteroid-chunk", quality: "normal" });
     });
 
     it("reads the name of a reprocessing or the kovarex process as the item the engine counts, where a machine makes it", () => {
-        expect(itemOf(build({ item: "metallic-asteroid-reprocessing" }, "metallic-asteroid-reprocessing"))).toBe("metallic-asteroid-chunk");
-        expect(itemOf(build({ item: "kovarex-enrichment-process" }, "kovarex-enrichment-process"))).toBe("uranium-235");
+        expect(itemOf(build({ item: "metallic-asteroid-reprocessing" }, "metallic-asteroid-reprocessing"))).toEqual({ name: "metallic-asteroid-chunk", quality: "normal" });
+        expect(itemOf(build({ item: "kovarex-enrichment-process" }, "kovarex-enrichment-process"))).toEqual({ name: "uranium-235", quality: "normal" });
     });
 });
 
 describe("the two bacteria recipes (the engine counts spoilage)", () => {
     it("load `spoilage` as today, and read the recipe's name as spoilage", () => {
-        expect(itemOf(build({ item: "spoilage" }, "iron-bacteria"))).toBe("spoilage");
-        expect(itemOf(build({ item: "iron-bacteria" }, "iron-bacteria"))).toBe("spoilage");
-        expect(itemOf(build({ item: "copper-bacteria" }, "copper-bacteria"))).toBe("spoilage");
+        expect(itemOf(build({ item: "spoilage" }, "iron-bacteria"))).toEqual({ name: "spoilage", quality: "normal" });
+        expect(itemOf(build({ item: "iron-bacteria" }, "iron-bacteria"))).toEqual({ name: "spoilage", quality: "normal" });
+        expect(itemOf(build({ item: "copper-bacteria" }, "copper-bacteria"))).toEqual({ name: "spoilage", quality: "normal" });
     });
 
     it("keep the bacterium where a build of the cultivation recipe makes it", () => {
-        expect(itemOf(build({ item: "iron-bacteria" }, "iron-bacteria", "iron-bacteria-cultivation"))).toBe("iron-bacteria");
-        expect(itemOf(build({ item: "iron-bacteria" }, "iron-bacteria-cultivation"))).toBe("iron-bacteria");
+        expect(itemOf(build({ item: "iron-bacteria" }, "iron-bacteria", "iron-bacteria-cultivation"))).toEqual({ name: "iron-bacteria", quality: "normal" });
+        expect(itemOf(build({ item: "iron-bacteria" }, "iron-bacteria-cultivation"))).toEqual({ name: "iron-bacteria", quality: "normal" });
     });
 });

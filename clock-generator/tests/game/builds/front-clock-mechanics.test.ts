@@ -134,8 +134,8 @@ describe("the native setup audit of the front clocks: the input belt's lane ends
         expect(lanesEnd(config, "infinite")).toBe(true);
         const recording = sidecarRecording(config, "dead_end");
         expect(recording.config.belts[0].lanes).toEqual([
-            {ingredient: "accumulator", stack_size: 4, lane_end: {kind: "dead_end"}},
-            {ingredient: "supercapacitor", stack_size: 4, lane_end: {kind: "dead_end"}},
+            {ingredient: { name: "accumulator", quality: "normal" }, stack_size: 4, lane_end: {kind: "dead_end"}},
+            {ingredient: { name: "supercapacitor", quality: "normal" }, stack_size: 4, lane_end: {kind: "dead_end"}},
         ]);
         (scenario.assertHardware ?? assertPickupClockHardware)(recording, config, frontClockScaffold(variant));
         // the check leaves the moving config as it was

@@ -90,7 +90,7 @@ test("Sidecar exports a drill that has not mined or dropped yet", async context 
             expect(list(selection.left_out_drills)).toEqual([]);
             // the same drill as before, into the wagon, with its modules' and research's bonuses
             expect(list(selection.export.drills.configs)).toEqual([{...before, id: 1}]);
-            expect(before).toMatchObject({type: "big-mining-drill", mined_item_name: "iron-ore", target: {type: "chest"},
+            expect(before).toMatchObject({type: "big-mining-drill", mined_item_name: { name: "iron-ore", quality: "normal" }, target: {type: "chest"},
                 speed_bonus: report.before.drill.speed_bonus, productivity: report.before.drill.productivity_bonus * 100});
             const wagon = list(selection.export.chests).find(chest => chest.type === "cargo-wagon");
             expect(wagon).toMatchObject({id: before.target.id, quality: "legendary"});
@@ -149,7 +149,7 @@ test("Sidecar exports a drill that has not mined or dropped yet", async context 
                     expect(outcome.left_at_build, "chest: the drill is exported before the first tick").toEqual([]);
                     expect(outcome.at_build, "chest: the exported drill's target").toEqual([{type: "chest", id: 1}]);
                     expect(outcome.chests_at_build, "chest: the exported chest")
-                        .toMatchObject([{type: "buffer-chest", id: 1, prototype: "steel-chest", item_filter: "iron-ore"}]);
+                        .toMatchObject([{type: "buffer-chest", id: 1, prototype: "steel-chest", item_filter: { name: "iron-ore", quality: "normal" }}]);
                     expect(outcome.into, "chest: the one the game fills").toEqual({type: "chest", id: 1});
                 }
             }

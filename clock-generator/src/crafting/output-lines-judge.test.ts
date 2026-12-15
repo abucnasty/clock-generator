@@ -142,7 +142,7 @@ function twoCopies(shared_input: boolean, lines: OutputLines = outputLines, offs
     const on_belt = new Set(shared_input ? [config.machines[0].id] : []);
     const chests = config.machines.filter(machine => !on_belt.has(machine.id)).map(machine => ({ type: "infinity-chest" as const, id: machine.id,
         remove_unfiltered_items: false,
-        item_filter: [{ item_name: "iron-gear-wheel", request_count: 100 }, { item_name: "copper-plate", request_count: 100 }],
+        item_filter: [{ item_name: { name: "iron-gear-wheel", quality: "normal" }, request_count: 100 }, { item_name: { name: "copper-plate", quality: "normal" }, request_count: 100 }],
         position: { x: machine.position!.x, y: -2.5 } }));
     const inserters = config.inserters.map(inserter => inserter.source.type === "belt" && inserter.sink.type === "machine" && !on_belt.has(inserter.sink.id)
         ? { ...inserter, source: { type: "chest" as const, id: inserter.sink.id } } : inserter);
@@ -342,7 +342,7 @@ describe("the manager's rulings on the graph's losses, by a judged run of two co
         copies: 2,
         fallbacks: [],
     };
-    const config = { setpoint: { item: "iron-plate", copies: 2 }, inserters: [{ id: 2, sink: { type: "belt", id: 7 } }], belts: [{ id: 7, lanes: [{ ingredient: "iron-plate" }] }],
+    const config = { setpoint: { item: { name: "iron-plate", quality: "normal" }, copies: 2 }, inserters: [{ id: 2, sink: { type: "belt", id: 7 } }], belts: [{ id: 7, lanes: [{ ingredient: "iron-plate" }] }],
         output_lines: section } as unknown as Config;
     const join = (copy: number) => ({ kind: "side_load", sender: `buffer ${copy}`, receiver: "line" } as const);
     // ten hands of one stack of 4 a copy, one every 60 ticks; each held at its merge 10 ticks after its put and crossed 130 ticks
@@ -408,7 +408,7 @@ it("counts both misses of one copy at their terminal lanes, even at a rate judge
         drops: [1, 2].map(inserter => ({ inserter, copy: 1, entity: null, line: `drop ${inserter}`, spot: 448 })),
         terminal_lanes: [{ line: "end 1", belt: 7, lane: 1, physical: 1 }, { line: "end 2", belt: 8, lane: 2, physical: 2 }],
     };
-    const config = { setpoint: { item: "iron-plate", copies: 1 }, output_lines: section,
+    const config = { setpoint: { item: { name: "iron-plate", quality: "normal" }, copies: 1 }, output_lines: section,
         inserters: [1, 2].map(id => ({ id, sink: { type: "belt", id: 7 } })),
         belts: [7, 8].map(id => ({ id, lanes: [{ ingredient: "iron-plate" }] })) } as unknown as Config;
     const rates: TargetRates = { crafts_per_second: new Map(), takers: new Map(),
@@ -453,7 +453,7 @@ describe("a copy whose output inserter furthest behind is behind for another cau
         copies: 1,
         fallbacks: [],
     };
-    const config = { setpoint: { item: "iron-plate", copies: 1 }, inserters: [2, 4].map(id => ({ id, sink: { type: "belt", id: 7 } })),
+    const config = { setpoint: { item: { name: "iron-plate", quality: "normal" }, copies: 1 }, inserters: [2, 4].map(id => ({ id, sink: { type: "belt", id: 7 } })),
         belts: [{ id: 7, lanes: [{ ingredient: "iron-plate" }] }], output_lines: section } as unknown as Config;
     const join = { kind: "side_load", sender: "buffer", receiver: "line" } as const;
     // 4 items a second in hands of 4 each: ten hands over the 600 ticks. A puts down six (four hands short) in both runs; B puts

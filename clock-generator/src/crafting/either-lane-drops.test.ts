@@ -50,7 +50,7 @@ describe('a drop that names no lane on an either-lane belt', () => {
             setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: [],
             belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
-            chests: [1, 2, 3, 4].map(id => ({ id, type: 'infinity-chest' as const, item_filter: [{ item_name: 'iron-plate', request_count: 100 }] })),
+            chests: [1, 2, 3, 4].map(id => ({ id, type: 'infinity-chest' as const, item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] })),
             inserters: [1, 2, 3, 4].map(id => ({ id, source: { type: 'chest' as const, id }, sink: { type: 'belt' as const, id: 1, drop: { position: 6 * id } } })),
         };
         expect(laneFeedersOf(config, 1, 1).map(feeder => feeder.spot_tiles)).toEqual([0, 6, 12, 18]);

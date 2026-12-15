@@ -87,14 +87,14 @@ describe("the balance with inserters that carry nothing", () => {
         // stone bricks direct insert, and an inserter from the furnace into a buffer chest that takes only stone
         stone_bricks_and_an_empty_taker: () => {
             const it = rawOf(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
-            it.chests = [{ type: "buffer-chest", id: 1, storage_size: 10, item_filter: "stone" }];
+            it.chests = [{ type: "buffer-chest", id: 1, storage_size: 10, item_filter: { name: "stone", quality: "normal" } }];
             it.inserters.push({ source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16 });
             return it;
         },
         // the steel wagon, and an inserter into its cargo wagon from a belt of copper plate, which the wagon takes none of
         steel_wagon_and_an_empty_filler: () => {
             const it = rawOf(ConfigPaths.STEEL_PLATE_26_WAGON_CHEST);
-            it.belts.push({ id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: "copper-plate", stack_size: 4 }, { ingredient: "", stack_size: 4 }] });
+            it.belts.push({ id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] });
             it.inserters.push({ id: 6, source: { type: "belt", id: 2 }, sink: { type: "chest", id: 2 }, prototype: "stack-inserter", quality: "legendary", stack_size: 16 });
             return it;
         },

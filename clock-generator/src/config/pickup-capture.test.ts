@@ -3,13 +3,13 @@ import {ConfigSchema} from "./schema";
 import {createEntityRegistryFromConfig} from "../crafting/sequence/config-registry";
 
 const base = () => ({
-    setpoint: {item: "iron-gear-wheel", items_per_second: 1, copies: 1},
+    setpoint: {item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1},
     machines: [{id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0}],
     inserters: [
         {id: 1, source: {type: "belt", id: 1}, sink: {type: "machine", id: 1}, stack_size: 16},
         {id: 2, source: {type: "machine", id: 1}, sink: {type: "chest", id: 1}, stack_size: 16},
     ],
-    belts: [{id: 1, type: "turbo-transport-belt", lanes: [{ingredient: "iron-plate", stack_size: 4, lane_end: {kind: "infinite"}}, {ingredient: "", stack_size: 4}]}],
+    belts: [{id: 1, type: "turbo-transport-belt", lanes: [{ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: {kind: "infinite"}}, {ingredient: null, stack_size: 4}]}],
     chests: [{id: 1, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true}],
 });
 const supported = {status: "supported", model: "belt", model_version: 1, entity_type: "transport-belt"};

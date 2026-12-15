@@ -271,7 +271,7 @@ describe("a molten setpoint through a passive caster pool", () => {
         const config = await parseConfig(JSON.stringify({
             ...raw,
             chests: raw.chests.map(chest => chest.id === 2
-                ? { ...chest, item_filter: [{ item_name: "calcite", request_count: 1 }] } : chest),
+                ? { ...chest, item_filter: [{ item_name: { name: "calcite", quality: "normal" }, request_count: 1 }] } : chest),
             inserters: raw.inserters.map(arm => arm.id === 2
                 ? { ...arm, prototype: "stack-inserter", stack_size: 2 } : arm),
         }));
@@ -359,7 +359,7 @@ describe("a molten setpoint through a passive caster pool", () => {
         const config = await parseConfig(JSON.stringify({
             ...raw,
             chests: raw.chests.map(chest => chest.id === 3
-                ? { ...chest, type: "buffer-chest", storage_size: 1, item_filter: "iron-plate" } : chest),
+                ? { ...chest, type: "buffer-chest", storage_size: 1, item_filter: { name: "iron-plate", quality: "normal" } } : chest),
         }));
         const windows = new Map([
             ["inserter:1", [OpenRange.from(1, 7199)]],

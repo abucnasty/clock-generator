@@ -30,7 +30,7 @@ beforeAll(async () => {
         ...await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60),
         chests: [{ id: 1, type: "car" }],
         drills: { configs: [{
-            id: 1, type: "big-mining-drill", mined_item_name: "iron-ore",
+            id: 1, type: "big-mining-drill", mined_item_name: { name: "iron-ore", quality: "normal" },
             speed_bonus: 0, productivity: 0, target: { type: "chest", id: 1 },
         }] },
     });

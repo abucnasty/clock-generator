@@ -18,7 +18,7 @@ import { coreAddonFile } from "./core-backend";
  * The expected values were captured with the TypeScript simulator, including the planning fuel series.
  */
 const chestFed = (stock: readonly string[], fuel?: string): Config => ConfigSchema.parse({
-    setpoint: { item: "iron-plate", items_per_second: 0.1, copies: 1 },
+    setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 0.1, copies: 1 },
     machines: [{ id: 1, recipe: "iron-plate", crafting_speed: 1, productivity: 0, prototype: "stone-furnace", ...(fuel && { fuel }) }],
     belts: [],
     chests: [
@@ -32,7 +32,7 @@ const chestFed = (stock: readonly string[], fuel?: string): Config => ConfigSche
 });
 /** A steel furnace on iron plates: ore from one belt, coal from another, the plates out on a third (src/crafting/burner-fuel.test.ts) */
 const beltFed = (fuel?: string, machine = 1): Config => ConfigSchema.parse({
-    setpoint: { item: "iron-plate", items_per_second: 0.3, copies: 1 },
+    setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 0.3, copies: 1 },
     machines: [{ id: machine, recipe: "iron-plate", productivity: 0, crafting_speed: 2, prototype: "steel-furnace", ...(fuel && { fuel }) }],
     inserters: [
         { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: machine }, stack_size: 1 },
@@ -40,9 +40,9 @@ const beltFed = (fuel?: string, machine = 1): Config => ConfigSchema.parse({
         { id: 3, source: { type: "belt", id: 3 }, sink: { type: "machine", id: machine }, stack_size: 1 },
     ],
     belts: [
-        { id: 1, type: "transport-belt", lanes: [{ ingredient: "iron-ore", stack_size: 1, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 1 }] },
-        { id: 2, type: "transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 1 }, { ingredient: "iron-plate", stack_size: 1 }] },
-        { id: 3, type: "transport-belt", lanes: [{ ingredient: "coal", stack_size: 1, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 1 }] },
+        { id: 1, type: "transport-belt", lanes: [{ ingredient: { name: "iron-ore", quality: "normal" }, stack_size: 1, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 1 }] },
+        { id: 2, type: "transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }] },
+        { id: 3, type: "transport-belt", lanes: [{ ingredient: { name: "coal", quality: "normal" }, stack_size: 1, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 1 }] },
     ],
 });
 const options = (): RunOptions => ({ logger: new CollectingLogger() });

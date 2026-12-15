@@ -91,8 +91,8 @@ describe("a chest that no inserter touches", () => {
         const build = imported();
         const touched = build.chests.filter((c) => c.position?.x !== 5.5);
         expect(touched).toEqual([
-            { type: "infinity-chest", id: 3, item_filter: [{ item_name: "iron-plate", request_count: 50 }], remove_unfiltered_items: false, position: { x: 0.5, y: -1.5 } },
-            { type: "buffer-chest", id: 4, storage_size: 48, item_filter: "iron-plate", prototype: "steel-chest", position: { x: 2.5, y: 2.5 } },
+            { type: "infinity-chest", id: 3, item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 50 }], remove_unfiltered_items: false, position: { x: 0.5, y: -1.5 } },
+            { type: "buffer-chest", id: 4, storage_size: 48, item_filter: { name: "iron-plate", quality: "normal" }, prototype: "steel-chest", position: { x: 2.5, y: 2.5 } },
         ]);
         expect(build.inserters.map((i) => `${i.id}: ${i.source.type} ${i.source.id} to ${i.sink.type} ${i.sink.id}`)).toEqual(["1: chest 3 to belt 1", "2: belt 1 to chest 4"]);
         expect(build.belts.map((b) => b.lanes.map((l) => `${l.ingredient} ${l.lane_end?.kind ?? "none"}`))).toEqual([[" infinite", "iron-plate infinite"]]);

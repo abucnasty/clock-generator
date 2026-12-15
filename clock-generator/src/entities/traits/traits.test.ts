@@ -83,7 +83,7 @@ describe("the timing floors of an inserter at a belt (mechanics/belts.md B8, B10
 
     // one belt stack a tick: a hand of 16 off stacks of 3 takes 6 ticks, its last stack part used
     it("picks a hand up off a belt one stack a tick, the last stack rounded up", () => {
-        const inserter = fromBelt([{ ingredient: "iron-plate", stack_size: 3, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 3 }]);
+        const inserter = fromBelt([{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 3, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 3 }]);
         expect(inserter.timing.by_item).toEqual([{
             item: "iron-plate", source_lanes: ["belt:1/lane:1"], sink_lane: null, floor: { pickup: 6, drop: 1, cycle: 6 + 3 + 3 + 1 },
         }]);
@@ -91,13 +91,13 @@ describe("the timing floors of an inserter at a belt (mechanics/belts.md B8, B10
     });
 
     it("picks it up off the lane of the two that carries the item in larger stacks", () => {
-        const inserter = fromBelt([{ ingredient: "iron-plate", stack_size: 3, lane_end: { kind: "infinite" } }, { ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }]);
+        const inserter = fromBelt([{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 3, lane_end: { kind: "infinite" } }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }]);
         expect(inserter.timing.by_item[0].source_lanes).toEqual(["belt:1/lane:1", "belt:1/lane:2"]);
         expect(inserter.timing.by_item[0].floor.pickup).toBe(4);
     });
 
     it("has no floor off a belt for a kind not calibrated on belts, nor a ceiling", () => {
-        const inserter = fromBelt([{ ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 4 }], { prototype: "fast-inserter", quality: "normal" });
+        const inserter = fromBelt([{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 4 }], { prototype: "fast-inserter", quality: "normal" });
         expect(inserter.timing.by_item[0].floor).toEqual({ pickup: null, drop: 1, cycle: null });
         expect(inserter.throughput.by_item[0].items_per_second_ceiling).toBeNull();
     });

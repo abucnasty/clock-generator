@@ -82,7 +82,7 @@ it("plans config lane 2 with the physical outer arc and checks its supply minimu
     if (!belt || !arm) throw new Error("Expected the pasted belt and arm");
     const minimum = 295 / 512;
     const configWithSupply = (supply_tiles: number) => ConfigSchema.safeParse({
-        setpoint: { item: "iron-plate", items_per_second: 4, copies: 1 },
+        setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 4, copies: 1 },
         machines: [],
         belts: [{ ...belt, lanes: [belt.lanes[0], { ...belt.lanes[1], supply_tiles }] }],
         inserters: [arm],
@@ -163,7 +163,7 @@ it.skipIf(coreMissing() !== undefined)("takes the witnessed moving line-2 stack 
     const chest = build.chests.find(chest => chest.id === arm?.sink.id);
     if (!belt || !arm || !chest) throw new Error("Expected the pasted belt, arm and chest");
     const config = ConfigSchema.parse({
-        setpoint: { item: "iron-plate", items_per_second: 4, copies: 1 },
+        setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 4, copies: 1 },
         machines: [], belts: [belt], inserters: [arm], chests: [chest],
     });
     const inserter = `inserter:${arm.id}`;

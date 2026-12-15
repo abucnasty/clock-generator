@@ -88,7 +88,7 @@ describe("a machine whose recipe a circuit wire sets", () => {
     describe("beside one with no wire (foundry 1 wired, 2 not)", () => {
         const ONE = [[40, 1, 1, 1]];
         it("leaves out the wired one only, and its arm", () => {
-            const build = run(wired(ONE), { answers: { "lane-item:10:2": "steel-plate" } });
+            const build = run(wired(ONE), { answers: { "lane-item:10:2": { name: "steel-plate", quality: "normal" } } });
             expect(build.machines.map(m => m.recipe).sort()).toEqual(["casting-steel", "engine-unit"]);
             expect(rowOf(build, 1)).toBeUndefined();
             expect(rowOf(build, 2)?.list).toBe("machines");
@@ -112,7 +112,7 @@ describe("a machine whose recipe a circuit wire sets", () => {
             expect(run(wired(ONE)).questions.filter(q => q.key.startsWith("lane-item:10:")).map(q => [q.key, q.candidates])).toEqual([["lane-item:10:2", ["iron-gear-wheel", "pipe", "steel-plate"]]]);
         });
         it("asks no lane once that lane is answered", () => {
-            expect(laneQuestions(run(wired(ONE), { answers: { "lane-item:10:2": "steel-plate" } }))).toEqual([]);
+            expect(laneQuestions(run(wired(ONE), { answers: { "lane-item:10:2": { name: "steel-plate", quality: "normal" } } }))).toEqual([]);
         });
     });
 });

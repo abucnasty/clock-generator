@@ -33,7 +33,7 @@ function factsRate(machine: MachineInput): number {
 }
 
 describe("parseSuggestedTarget", () => {
-    const valid = { item: "transport-belt", items_per_second: 3, copies: 1 };
+    const valid = { item: { name: "transport-belt", quality: "normal" }, items_per_second: 3, copies: 1 };
 
     it("takes a valid target as it is", () => {
         expect(parseSuggestedTarget(valid)).toEqual(O.some(valid));
@@ -70,19 +70,19 @@ describe("parseSuggestedTarget, for the field the Sidecar writes (`recipe`) and 
     const pasted = { recipe: "transport-belt", items_per_second: 3, copies: 1 };
 
     it("gives a pasted `recipe` as the target's `item`, with the rest as it was", () => {
-        expect(parseSuggestedTarget(pasted)).toEqual(O.some({ item: "transport-belt", items_per_second: 3, copies: 1 }));
+        expect(parseSuggestedTarget(pasted)).toEqual(O.some({ item: { name: "transport-belt", quality: "normal" }, items_per_second: 3, copies: 1 }));
         expect(O.toNullable(parseSuggestedTarget(pasted))).not.toHaveProperty("recipe");
     });
 
     it("takes a pasted `item` as it is, and takes `item` where both are given", () => {
-        const item = { item: "transport-belt", items_per_second: 3, copies: 1 };
+        const item = { item: { name: "transport-belt", quality: "normal" }, items_per_second: 3, copies: 1 };
         expect(parseSuggestedTarget(item)).toEqual(O.some(item));
         expect(parseSuggestedTarget({ ...pasted, item: "iron-gear-wheel" })).toEqual(O.some({ ...item, item: "iron-gear-wheel" }));
     });
 
     it("gives None for an empty name under either key", () => {
         expect(parseSuggestedTarget({ ...pasted, recipe: "" })).toEqual(O.none);
-        expect(parseSuggestedTarget({ item: "", items_per_second: 3, copies: 1 })).toEqual(O.none);
+        expect(parseSuggestedTarget({ item: null, items_per_second: 3, copies: 1 })).toEqual(O.none);
     });
 
     it("names the item of a target worked out from the machines", () => {
@@ -111,7 +111,7 @@ describe("inferSuggestedTarget", () => {
     it("suggests the product of a single machine at its output rate", () => {
         const gear = assembler("iron-gear-wheel");
         expect(inferSuggestedTarget(machines(gear))).toEqual(
-            O.some({ item: "iron-gear-wheel", items_per_second: factsRate(gear), copies: 1 }),
+            O.some({ item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: factsRate(gear), copies: 1 }),
         );
         expect(factsRate(gear)).toBeCloseTo(1.5);
     });
@@ -126,7 +126,7 @@ describe("inferSuggestedTarget", () => {
     it("skips an intermediate product for the one that consumes it", () => {
         const belt = assembler("transport-belt");
         expect(inferSuggestedTarget(machines(assembler("iron-gear-wheel"), belt))).toEqual(
-            O.some({ item: "transport-belt", items_per_second: factsRate(belt), copies: 1 }),
+            O.some({ item: { name: "transport-belt", quality: "normal" }, items_per_second: factsRate(belt), copies: 1 }),
         );
         expect(factsRate(belt)).toBeCloseTo(3);
     });
@@ -136,7 +136,7 @@ describe("inferSuggestedTarget", () => {
         const cable = assembler("copper-cable");
         expect(factsRate(cable)).toBeGreaterThan(factsRate(gear));
         for (const order of [[gear, cable], [cable, gear]]) {
-            expect(O.toNullable(inferSuggestedTarget(machines(...order)))?.item).toBe("copper-cable");
+            expect(O.toNullable(inferSuggestedTarget(machines(...order)))?.item).toEqual({ name: "copper-cable", quality: "normal" });
         }
     });
 
@@ -145,18 +145,18 @@ describe("inferSuggestedTarget", () => {
         const cable = assembler("copper-cable", 0.75);
         expect(factsRate(gear)).toBe(factsRate(cable));
         for (const order of [[gear, cable], [cable, gear]]) {
-            expect(O.toNullable(inferSuggestedTarget(machines(...order)))?.item).toBe("copper-cable");
+            expect(O.toNullable(inferSuggestedTarget(machines(...order)))?.item).toEqual({ name: "copper-cable", quality: "normal" });
         }
     });
 
     it("names the main product, not the recipe", () => {
         const rocket_fuel = assembler("rocket-fuel-from-jelly", 2);
         expect(inferSuggestedTarget(machines(rocket_fuel))).toEqual(
-            O.some({ item: "rocket-fuel", items_per_second: factsRate(rocket_fuel), copies: 1 }),
+            O.some({ item: { name: "rocket-fuel", quality: "normal" }, items_per_second: factsRate(rocket_fuel), copies: 1 }),
         );
         const foundry = assembler("casting-iron", 4);
         expect(O.toNullable(inferSuggestedTarget(machines(foundry)))).toEqual(
-            { item: "iron-plate", items_per_second: factsRate(foundry), copies: 1 },
+            { item: { name: "iron-plate", quality: "normal" }, items_per_second: factsRate(foundry), copies: 1 },
         );
     });
 
@@ -169,7 +169,7 @@ describe("inferSuggestedTarget", () => {
     it("counts the part of a product productivity ignores as the machine facts do, and a recipe consuming its own product is final", () => {
         const egg: MachineInput = { recipe: "pentapod-egg", crafting_speed: 2, productivity: 50, prototype: "biochamber" };
         const suggested = O.toNullable(inferSuggestedTarget(machines(egg)));
-        expect(suggested).toEqual({ item: "pentapod-egg", items_per_second: factsRate(egg), copies: 1 });
+        expect(suggested).toEqual({ item: { name: "pentapod-egg", quality: "normal" }, items_per_second: factsRate(egg), copies: 1 });
         // (2 - 1) * 1.5 + 1 eggs per 15 s craft at speed 2
         expect(suggested?.items_per_second).toBeCloseTo(2.5 * 2 / 15);
     });
@@ -198,14 +198,14 @@ describe("inferSuggestedTarget", () => {
         const gear = assembler("iron-gear-wheel");
         expect(inferSuggestedTarget(machines(assembler("no-such-recipe")))).toEqual(O.none);
         expect(inferSuggestedTarget(machines(assembler("no-such-recipe"), gear))).toEqual(
-            O.some({ item: "iron-gear-wheel", items_per_second: factsRate(gear), copies: 1 }),
+            O.some({ item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: factsRate(gear), copies: 1 }),
         );
     });
 
     it("suggests nothing when the recipes consume each other's products", () => {
         // the speed module is made of advanced circuits, and recycling it gives advanced circuits back
-        expect(O.toNullable(inferSuggestedTarget(machines(assembler("speed-module"))))?.item).toBe("speed-module");
-        expect(O.toNullable(inferSuggestedTarget(machines(assembler("speed-module-recycling"))))?.item).toBe("advanced-circuit");
+        expect(O.toNullable(inferSuggestedTarget(machines(assembler("speed-module"))))?.item).toEqual({ name: "speed-module", quality: "normal" });
+        expect(O.toNullable(inferSuggestedTarget(machines(assembler("speed-module-recycling"))))?.item).toEqual({ name: "advanced-circuit", quality: "normal" });
         expect(inferSuggestedTarget(machines(assembler("speed-module"), assembler("speed-module-recycling")))).toEqual(O.none);
     });
 });
@@ -215,12 +215,12 @@ describe("suggestedTargetOf", () => {
 
     it("takes the mod's target over the machines", () => {
         const from_mod = { recipe: "transport-belt", items_per_second: 10, copies: 1 };
-        expect(suggestedTargetOf(from_mod, gear)).toEqual(O.some({ target: { item: "transport-belt", items_per_second: 10, copies: 1 }, source: "mod" }));
+        expect(suggestedTargetOf(from_mod, gear)).toEqual(O.some({ target: { item: { name: "transport-belt", quality: "normal" }, items_per_second: 10, copies: 1 }, source: "mod" }));
     });
 
     it("works it out from the machines when the mod's target is invalid or missing", () => {
         const inferred = O.some({
-            target: { item: "iron-gear-wheel", items_per_second: factsRate(gear[0]), copies: 1 },
+            target: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: factsRate(gear[0]), copies: 1 },
             source: "inferred",
         });
         expect(suggestedTargetOf({ recipe: "", items_per_second: -1 }, gear)).toEqual(inferred);
@@ -256,7 +256,7 @@ describe("suggestedTargetOf, held to the belt the product is put on", () => {
         expect(from_mod(machines).items_per_second).toBeCloseTo(248.006, 3);
         for (const raw of [from_mod(machines), undefined]) {
             const suggested = O.toNullable(suggestedTargetOf(raw, machines, outputs));
-            expect(suggested?.target).toEqual({ item: "automation-science-pack", items_per_second: 240, copies: 1 });
+            expect(suggested?.target).toEqual({ item: { name: "automation-science-pack", quality: "normal" }, items_per_second: 240, copies: 1 });
             expect(suggested?.belt_limit).toEqual({ belt_id: 2, machines_per_second: from_mod(machines).items_per_second });
         }
     });
@@ -270,7 +270,7 @@ describe("suggestedTargetOf, held to the belt the product is put on", () => {
             return { machines, outputs: { ...outputs, belts } };
         };
         const configAt = (items_per_second: number, machines: MachineConfiguration[], outputs: { inserters: InserterConfig[], belts: BeltConfig[] }) =>
-            ConfigSchema.parse({ setpoint: { item: "automation-science-pack", items_per_second, copies: 1 }, overrides: {}, machines,
+            ConfigSchema.parse({ setpoint: { item: { name: "automation-science-pack", quality: "normal" }, items_per_second, copies: 1 }, overrides: {}, machines,
                 inserters: outputs.inserters, belts: outputs.belts, chests: [] }) as Config;
 
         it("lowers it to an input lane that allows less than the output belt, and gives the engine's words for that limit", () => {
@@ -279,7 +279,7 @@ describe("suggestedTargetOf, held to the belt the product is put on", () => {
             const suggested = O.toNullable(suggestedTargetOf(from_mod(machines), machines, outputs, { chests: [], drills: [] }));
             const most = targetRateMaxOf(configAt(made, machines, outputs));
             expect(most?.cut).toMatch(/^C2 /);
-            expect(suggested).toEqual({ target: { item: "automation-science-pack", items_per_second: 120, copies: 1 }, source: "mod",
+            expect(suggested).toEqual({ target: { item: { name: "automation-science-pack", quality: "normal" }, items_per_second: 120, copies: 1 }, source: "mod",
                 build_limit: { machines_per_second: made, text: most!.limit } });
             expect(most!.limit).toMatch(/^At most 60 a second of (copper plate|iron gear wheel) reaches the machines/);
             // at the suggested rate the site's check finds nothing above the most
@@ -314,7 +314,7 @@ describe("suggestedTargetOf, held to the belt the product is put on", () => {
         const suggested = O.toNullable(suggestedTargetOf(from_mod(machines), machines, outputs));
         expect(suggested?.target.items_per_second).toBe(120);
         // the build as the paste gives it, with the suggestion as its setpoint
-        const config = { setpoint: { item: "automation-science-pack", items_per_second: 120, copies: 1 }, overrides: {}, machines,
+        const config = { setpoint: { item: { name: "automation-science-pack", quality: "normal" }, items_per_second: 120, copies: 1 }, overrides: {}, machines,
             inserters: outputs.inserters, belts: outputs.belts, chests: [] };
         const most = targetRateMaxOf(ConfigSchema.parse(config) as Config);
         expect(most?.cut).toBe("C3 automation-science-pack");
@@ -364,7 +364,7 @@ describe("a paste whose machines make a recipe with several outputs", () => {
         const copper = assembler("copper-bacteria");
         const both = machines(iron, copper);
         const best = Math.max(factsRate(both[0]), factsRate(both[1]));
-        expect(inferSuggestedTarget(both)).toEqual(O.some({ item: "spoilage", items_per_second: best, copies: 1 }));
+        expect(inferSuggestedTarget(both)).toEqual(O.some({ item: { name: "spoilage", quality: "normal" }, items_per_second: best, copies: 1 }));
     });
 
     it("keeps a pasted setpoint that names an item the engine does not count yet as pasted, without a build limit: the check of the build refuses it", () => {
@@ -372,7 +372,7 @@ describe("a paste whose machines make a recipe with several outputs", () => {
         const sample = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../resources/config-samples/science/automation/automation-240.json"), "utf8")) as Config;
         const build = machines(assembler("jellynut-processing"));
         const suggested = O.toNullable(suggestedTargetOf(pasted, build, { inserters: [], belts: [sample.belts[1]] }, { chests: [], drills: [] }));
-        expect(suggested).toEqual({ target: { item: "jellynut-seed", items_per_second: 1, copies: 1 }, source: "mod" });
+        expect(suggested).toEqual({ target: { item: { name: "jellynut-seed", quality: "normal" }, items_per_second: 1, copies: 1 }, source: "mod" });
         expect(suggested).not.toHaveProperty("build_limit");
         const refused = ConfigSchema.safeParse({ setpoint: suggested!.target, machines: build, inserters: [], belts: [] });
         expect(refused.success).toBe(false);

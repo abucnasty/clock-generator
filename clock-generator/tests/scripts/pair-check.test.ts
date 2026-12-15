@@ -70,7 +70,7 @@ describe('pair-check judge', () => {
         expect(pair(steady(360), steady(360), { window_ticks: 4000 }).reason).toContain('less than the timed window');
     });
     it('refuses a setpoint of another item and the same save twice', () => {
-        expect(judge({ today: steady(360), new: steady(360), setpoint: { ...setpoint, item: 'logistic' } }).reason).toContain('the setpoint is logistic');
+        expect(judge({ today: steady(360), new: steady(360), setpoint: { ...setpoint, item: { name: "logistic", quality: "normal" } } }).reason).toContain('the setpoint is logistic');
         expect(pair(steady(360), steady(360), { same_save: true }).reason).toContain('same file');
     });
     it('fails a copy that one save starves, and says which', () => {
@@ -118,14 +118,14 @@ describe('pair-check judge', () => {
 
 describe('pair-check setpointOf', () => {
     it('reads a reduced config pair for measurement and preserves the rate in metadata', () => {
-        const config = (rate: unknown) => ({ setpoint: { item: 'gear', items_per_second: rate } });
+        const config = (rate: unknown) => ({ setpoint: { item: { name: "gear", quality: "normal" }, items_per_second: rate } });
         const options = { amount: 1, builds_per_copy: 1 };
         expect(setpointOf(config({ denominator: 7, numerator: 16 }), options).rate).toEqual({ numerator: 16, denominator: 7 });
         expect(() => setpointOf(config({ numerator: 32, denominator: 14 }), options)).toThrow('reduced');
         expect(setpointOf(config({ denominator: 7, numerator: 16 }), { ...options, rate: 2 }).rate).toBe(2);
     });
     it('takes the item and rate of a config, and needs the amount and builds a copy stated', () => {
-        const config = { setpoint: { item: 'science', items_per_second: 240, copies: 9 } };
+        const config = { setpoint: { item: { name: "science", quality: "normal" }, items_per_second: 240, copies: 9 } };
         expect(() => setpointOf(config)).toThrow('--amount');
         expect(setpointOf(config, { amount: 1, builds_per_copy: 1 })).toMatchObject({ item: 'science', rate: 240, amount: 1, builds_per_copy: 1 });
     });

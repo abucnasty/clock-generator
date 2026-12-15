@@ -11,7 +11,7 @@ const item = 'automation-science-pack';
 it('fills a cargo wagon at the end of the line to its last free slot, then holds its output inserter at target full', async () => {
     const sample = withoutOutsideSupply(await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240));
     // 39 of its 40 slots hold wood: one slot, a stack of 200 packs, is left
-    const contents = Array.from({ length: 39 }, (_, index) => ({ slot: index + 2, item: 'wood', count: 100 }));
+    const contents = Array.from({ length: 39 }, (_, index) => ({ slot: index + 2, item: { name: "wood", quality: "normal" }, count: 100 }));
     const config = ConfigSchema.parse({ ...sample,
         chests: [{ id: 1, type: 'cargo-wagon', contents }],
         inserters: sample.inserters.map(inserter => inserter.source.type === 'machine' ? { ...inserter, sink: { type: 'chest', id: 1 } } : inserter),
@@ -39,7 +39,7 @@ it('gives a mixed car the item of its last slot first, across stacks, and waits 
     // as the game did: iron 40 in slot 1, copper 100 in 2, gears 30 in 5, iron 100 in 9; an unfiltered inserter into a
     // disposal chest took iron (16 from slot 9 at a time, then 4 of it and 12 from slot 1), then the gears of slot 5
     const config = ConfigSchema.parse({
-        setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }],
         inserters: [
             { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'chest', id: 2 } },
@@ -49,10 +49,10 @@ it('gives a mixed car the item of its last slot first, across stacks, and waits 
         belts: [],
         chests: [
             { id: 1, type: 'car', contents: [
-                { slot: 1, item: 'iron-plate', count: 40 }, { slot: 2, item: 'copper-plate', count: 100 },
-                { slot: 5, item: 'iron-gear-wheel', count: 30 }, { slot: 9, item: 'iron-plate', count: 100 }] },
+                { slot: 1, item: { name: "iron-plate", quality: "normal" }, count: 40 }, { slot: 2, item: { name: "copper-plate", quality: "normal" }, count: 100 },
+                { slot: 5, item: { name: "iron-gear-wheel", quality: "normal" }, count: 30 }, { slot: 9, item: { name: "iron-plate", quality: "normal" }, count: 100 }] },
             { id: 2, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
-            { id: 3, type: 'infinity-chest', item_filter: [{ item_name: 'iron-plate', request_count: 100 }] },
+            { id: 3, type: 'infinity-chest', item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] },
         ],
     });
     const probe = new PartScenario(config, {machines: false});

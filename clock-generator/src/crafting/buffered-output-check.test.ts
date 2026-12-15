@@ -52,7 +52,7 @@ describe("long-run output through finite buffers", () => {
     // nothing empties once it is a buffer of 5. At 120 a second over 5 copies, 24 a copy, machine 1 alone crafts enough
     // (8.73 crafts a second of its 8.96), so the build is not refused, and the long-run check finds chest 1 full
     const finite = (): Config => ({ ...config, chests: config.chests!.map(chest => chest.id === 1 ? {
-        type: "buffer-chest", id: 1, storage_size: 5, item_filter: "electromagnetic-science-pack",
+        type: "buffer-chest", id: 1, storage_size: 5, item_filter: { name: "electromagnetic-science-pack", quality: "normal" },
     } : chest) });
 
     it("rejects a final sink that fills after the first period, while the upstream buffers still accept packs", () => {

@@ -98,7 +98,7 @@ describe("the warm-up's stop on a repeated state", () => {
     it.each([
         ["constant true", {mode: "CONDITIONAL", rule_set: always_true}, 80, "2"],
         ["four packs at the source", {mode: "CONDITIONAL", rule_set: {operator:"AND", rules:[{
-            left:{type:"INVENTORY_ITEM", entity:"SOURCE", item_name:"metallurgic-science-pack"},
+            left:{type:"INVENTORY_ITEM", entity:"SOURCE", item_name:{ name: "metallurgic-science-pack", quality: "normal" }},
             operator:">=", right:{type:"CONSTANT", value:4}}]}}, 80, "3"],
         ["latch with false release", {mode:"CONDITIONAL",rule_set:always_true,latch:{release:never_true}}, 80, "4"],
         ["constant true over forty cycles", {mode: "CONDITIONAL", rule_set: always_true}, 40, undefined],

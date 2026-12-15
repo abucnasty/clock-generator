@@ -39,7 +39,7 @@ describe("the rules of the game", () => {
         const drillBuild = (recipe: string, stop_margin?: number, productivity = 440) => ConfigSchema.parse({
             setpoint: { item: recipe, items_per_second: 0.1, copies: 1 }, belts: [], inserters: [],
             machines: [{ id: 1, recipe, crafting_speed: 0.5, productivity: 0 }],
-            drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: "stone", speed_bonus: 5, productivity,
+            drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: { name: "stone", quality: "normal" }, speed_bonus: 5, productivity,
                 target: { type: "machine", id: 1, ...(stop_margin !== undefined && { stop_margin }) } }] } });
 
         // recorded in the game (the drills mechanics family, #308): a big mining drill on stone into an assembling
@@ -105,15 +105,15 @@ describe("the rules of the game", () => {
         // one inserter of a hand of `hand` that takes iron plates off lane 1 and copper cable off lane 2 of a turbo belt
         const roomOf = (lanes: { iron_stack: number; iron_end?: LaneEnd; cable_stack?: number; cable_end?: LaneEnd },
             hand = 16, backed = false) => laneHandRoomTicks(createEntityRegistryFromConfig(withUnstatedLaneEnds(ConfigSchema.parse({
-            setpoint: { item: "electronic-circuit", items_per_second: 1, copies: 1 },
+            setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe: "electronic-circuit", crafting_speed: 1, productivity: 0 }],
             inserters: [
                 { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: hand },
                 { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16 },
             ],
             belts: [{ id: 1, type: "turbo-transport-belt", lanes: [
-                { ingredient: "iron-plate", stack_size: lanes.iron_stack, ...(lanes.iron_end !== undefined && { lane_end: lanes.iron_end }) },
-                { ingredient: "copper-cable", stack_size: lanes.cable_stack ?? lanes.iron_stack, ...(lanes.cable_end !== undefined && { lane_end: lanes.cable_end }) },
+                { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: lanes.iron_stack, ...(lanes.iron_end !== undefined && { lane_end: lanes.iron_end }) },
+                { ingredient: { name: "copper-cable", quality: "normal" }, stack_size: lanes.cable_stack ?? lanes.iron_stack, ...(lanes.cable_end !== undefined && { lane_end: lanes.cable_end }) },
             ] }],
             chests: [{ id: 1, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
         }), backed ? "dead_end" : "infinite"))).get("inserter:1");
@@ -163,7 +163,7 @@ describe("the rules of the game", () => {
             // wheels (it takes iron plates only); a pickup with no layout named is a side pickup on a straight belt
             const roomOfLanes = (lanes: [string, string], pickup: { pickup_layout?: "front-exit"; pickup_length?: 0.5 } = {},
                 lane_end?: LaneEnd) => laneHandRoomTicks(createEntityRegistryFromConfig(ConfigSchema.parse({
-                setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+                setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
                 machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
                 inserters: [
                     { id: 1, source: { type: "belt", id: 1, ...pickup }, sink: { type: "machine", id: 1 }, stack_size: 16 },

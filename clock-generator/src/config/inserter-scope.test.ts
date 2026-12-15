@@ -20,13 +20,13 @@ import { beltPickupItemsOf } from "./belt-buffer";
 import { beltPickupNotTestedNote, uncalibratedBeltPickups } from "./pickup-calibration";
 
 const base = () => ({
-    setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+    setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
     machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
     inserters: [
         { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16 },
         { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16 },
     ],
-    belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 4 }] }],
+    belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 4 }] }],
     chests: [{ id: 1, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
 });
 /** The base build with the given fields set on its belt-fed inserter (1) or its machine-to-chest inserter (2) */
@@ -41,8 +41,8 @@ const chestFed = (fields: object): Config => ConfigSchema.parse({
         { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, ...fields },
         { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, stack_size: 16, ...fields },
     ],
-    belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 4 }, { ingredient: "iron-gear-wheel", stack_size: 4 }] }],
-    chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: "iron-plate", request_count: 100 }] }],
+    belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }] }],
+    chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] }],
 });
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };
 
@@ -254,13 +254,13 @@ describe("another inserter kind or quality away from a belt pickup", () => {
 
 describe("filters that are a blacklist", () => {
     it("are kept by the schema, never stripped and read as the items to move", () => {
-        const inserter = { source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, filters: ["iron-gear-wheel"], filter_mode: "blacklist" };
-        expect(InserterConfigSchema.parse(inserter)).toMatchObject({ filter_mode: "blacklist", filters: ["iron-gear-wheel"] });
+        const inserter = { source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, filters: [{ name: "iron-gear-wheel", quality: "normal" }], filter_mode: "blacklist" };
+        expect(InserterConfigSchema.parse(inserter)).toMatchObject({ filter_mode: "blacklist", filters: [{ name: "iron-gear-wheel", quality: "normal" }] });
         expect(() => InserterConfigSchema.parse({ ...inserter, filter_mode: "greylist" })).toThrow();
     });
 
     it("builds and checks the items left on a belt pickup", () => {
-        const config = fed({ filters: ["copper-plate"], filter_mode: "blacklist" }, [lane("copper-plate"), lane("iron-plate")]);
+        const config = fed({ filters: [{ name: "copper-plate", quality: "normal" }], filter_mode: "blacklist" }, [lane("copper-plate"), lane("iron-plate")]);
         expect(() => validateConfig(config)).not.toThrow();
         const registry = createEntityRegistryFromConfig(config);
         expect(registry.getEntityById(EntityId.forInserter(1))).toMatchObject({
@@ -269,7 +269,7 @@ describe("filters that are a blacklist", () => {
     });
 
     it("matches a belt blacklist and a quality-aware recipe by full item key", () => {
-        const config = fed({ prototype: "fast-inserter", quality: "normal", filters: ["iron-plate"], filter_mode: "blacklist" },
+        const config = fed({ prototype: "fast-inserter", quality: "normal", filters: [{ name: "iron-plate", quality: "normal" }], filter_mode: "blacklist" },
             [lane("iron-plate/uncommon"), lane("iron-plate")]);
         Object.assign(config.machines[0], { use_recipe_quality: true, recipe_quality: "uncommon" });
         config.setpoint.item = { name: "iron-gear-wheel", quality: "uncommon" };
@@ -279,7 +279,7 @@ describe("filters that are a blacklist", () => {
     });
 
     it("refuses qualified exclusions in Check and generation until a machine opts in", () => {
-        const config = fed({ filters: ["iron-plate/uncommon"], filter_mode: "blacklist",
+        const config = fed({ filters: [{ name: "iron-plate", quality: "uncommon" }], filter_mode: "blacklist",
             source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" } },
         [lane("iron-plate", 4, "dead_end"), lane("iron-plate/uncommon", 4, "dead_end")]);
         config.setpoint.items_per_second = 4;
@@ -297,15 +297,15 @@ describe("filters that are a blacklist", () => {
 
     it("keeps a nonempty blacklist refused away from belt pickups", () => {
         const says = (id: number) => `Inserter ${id}: \`filter_mode\` "blacklist" is refused: this inserter does not pick up from a belt`;
-        expect(() => validateConfig(chestFed({ filters: ["copper-plate"], filter_mode: "blacklist" }))).toThrow(says(1));
-        const fromMachine = withInserter(2, { filters: ["iron-plate"], filter_mode: "blacklist" });
+        expect(() => validateConfig(chestFed({ filters: [{ name: "copper-plate", quality: "normal" }], filter_mode: "blacklist" }))).toThrow(says(1));
+        const fromMachine = withInserter(2, { filters: [{ name: "iron-plate", quality: "normal" }], filter_mode: "blacklist" });
         expect(() => validateConfig(fromMachine)).toThrow(says(2));
         expect(() => generateClockAlternatives(fromMachine, { logger: quiet })).toThrow(says(2));
         expect(() => createEntityRegistryFromConfig(fromMachine)).toThrow(says(2));
     });
 
     it("are refused across save and reload of a Sidecar capture", () => {
-        let config = ConfigSchema.parse({ ...withInserter(2, { filters: ["iron-plate"], filter_mode: "blacklist" }) });
+        let config = ConfigSchema.parse({ ...withInserter(2, { filters: [{ name: "iron-plate", quality: "normal" }], filter_mode: "blacklist" }) });
         for (let reload = 0; reload < 3; reload++) {
             config = ConfigSchema.parse(JSON.parse(JSON.stringify(config)));
             expect(() => validateConfig(config)).toThrow(/Inserter 2: `filter_mode` "blacklist" is refused/);
@@ -315,13 +315,13 @@ describe("filters that are a blacklist", () => {
     it("are not refused when they name nothing, nor is a whitelist", () => {
         expect(() => validateConfig(withInserter(2, { filter_mode: "blacklist" }))).not.toThrow();
         expect(() => validateConfig(withInserter(2, { filter_mode: "blacklist", filters: [] }))).not.toThrow();
-        expect(() => validateConfig(withInserter(2, { filter_mode: "whitelist", filters: ["iron-gear-wheel"] }))).not.toThrow();
+        expect(() => validateConfig(withInserter(2, { filter_mode: "whitelist", filters: [{ name: "iron-gear-wheel", quality: "normal" }] }))).not.toThrow();
     });
 });
 
 describe("the live check of what is out of scope", () => {
     it("names the first inserter that is out of scope, or none", () => {
-        expect(insertersScopeProblem(withInserter(2, { filters: ["iron-plate"], filter_mode: "blacklist" })))
+        expect(insertersScopeProblem(withInserter(2, { filters: [{ name: "iron-plate", quality: "normal" }], filter_mode: "blacklist" })))
             .toMatch(/^Inserter 2: `filter_mode` "blacklist" is refused/);
         expect(insertersScopeProblem(withInserter(1, { prototype: "fast-inserter", quality: "epic", stack_size: 4 })))
             .toMatch(/^Inserter 1: picking up from a belt with an epic fast-inserter \(hand 4, belt stack 4, turbo-transport-belt\) is not supported yet/);
@@ -331,7 +331,7 @@ describe("the live check of what is out of scope", () => {
     });
 
     it("is what Check refuses with, word for word", () => {
-        const config = withInserter(2, { filters: ["iron-plate"], filter_mode: "blacklist" });
+        const config = withInserter(2, { filters: [{ name: "iron-plate", quality: "normal" }], filter_mode: "blacklist" });
         expect(() => validateConfig(config)).toThrow(insertersScopeProblem(config)!);
     });
 });
@@ -375,13 +375,13 @@ describe("a belt pickup that drops where a belt pickup cannot", () => {
             ],
             belts: [
                 ...config.belts,
-                { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: "steel-plate", stack_size: 4 }, { ingredient: "", stack_size: 4 }] },
-                { id: 3, type: "turbo-transport-belt", lanes: [{ ingredient: "stone", stack_size: 4 }, { ingredient: "", stack_size: 4 }] },
+                { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "steel-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] },
+                { id: 3, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "stone", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] },
             ],
             chests: [
                 ...config.chests,
-                { id: 2, type: "buffer-chest", storage_size: 1, item_filter: "steel-plate", prototype: "linked-chest" },
-                { id: 3, type: "buffer-chest", storage_size: 1, item_filter: "stone", prototype: "linked-chest" },
+                { id: 2, type: "buffer-chest", storage_size: 1, item_filter: { name: "steel-plate", quality: "normal" }, prototype: "linked-chest" },
+                { id: 3, type: "buffer-chest", storage_size: 1, item_filter: { name: "stone", quality: "normal" }, prototype: "linked-chest" },
             ],
         });
     };
@@ -462,7 +462,7 @@ describe("a belt pickup that drops where a belt pickup cannot", () => {
         const competing = ConfigSchema.parse({
             ...config,
             inserters: config.inserters.filter(inserter => inserter.id !== 2).reverse().map(inserter => inserter.id === 3
-                ? { ...inserter, prototype: "long-handed-inserter", filters: ["iron-plate"], filter_mode: "blacklist" }
+                ? { ...inserter, prototype: "long-handed-inserter", filters: [{ name: "iron-plate", quality: "normal" }], filter_mode: "blacklist" }
                 : inserter),
         });
         expect(() => validateConfig(competing)).toThrow(BeltPickupSinkError);
@@ -477,7 +477,7 @@ describe("a belt pickup that drops where a belt pickup cannot", () => {
 
     it("leaves one that carries nothing alone: its chest takes none of the belt's items, or its filters leave them out", () => {
         const config = beltIntoChests();
-        const none = ConfigSchema.parse({ ...config, belts: config.belts.map(belt => belt.id === 2 ? { ...belt, lanes: [{ ingredient: "copper-plate", stack_size: 4 }, { ingredient: "", stack_size: 4 }] } : belt) });
+        const none = ConfigSchema.parse({ ...config, belts: config.belts.map(belt => belt.id === 2 ? { ...belt, lanes: [{ ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] } : belt) });
         expect(insertersScopeProblem(none)).toMatch(/^Inserter 5 takes from Belt 3 /);
         const filtered = ConfigSchema.parse({ ...config, inserters: config.inserters.map(inserter => inserter.id === 5 ? { ...inserter, filters: ["iron-plate"] } : inserter) });
         expect(insertersScopeProblem(filtered)).toMatch(/^Inserter 3 takes from Belt 2 /);
@@ -491,11 +491,11 @@ describe("a belt pickup that drops where a belt pickup cannot", () => {
 });
 
 describe("a belt pickup into a chest", () => {
-    const lane = { ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "dead_end" } };
+    const lane = { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "dead_end" } };
     type Extra = { inserters?: object[]; belts?: object[]; chests?: object[]; lanes?: object[]; filters?: string[] | null };
     /** A machine fed from a belt through chest 1, which is `chest`, as written (not parsed) */
     const rawThroughChest = (chest: object, extra: Extra = {}) => ({
-        setpoint: { item: "electronic-circuit", items_per_second: 2, copies: 1 },
+        setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 2, copies: 1 },
         machines: [{ id: 1, recipe: "electronic-circuit", prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: extra.lanes ?? [lane, lane] }, ...(extra.belts ?? [])],
         inserters: [
@@ -504,20 +504,20 @@ describe("a belt pickup into a chest", () => {
                 ...(extra.filters === null ? {} : { filters: extra.filters ?? ["iron-plate"] }) },
             { id: 2, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "stack-inserter", quality: "legendary", stack_size: 16 },
             { id: 3, source: { type: "chest", id: 2 }, sink: { type: "machine", id: 1 }, prototype: "stack-inserter", quality: "legendary",
-                stack_size: 6, filters: ["copper-cable"] },
+                stack_size: 6, filters: [{ name: "copper-cable", quality: "normal" }] },
             { id: 4, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 3 }, prototype: "stack-inserter", quality: "legendary",
-                stack_size: 16, filters: ["electronic-circuit"] },
+                stack_size: 16, filters: [{ name: "electronic-circuit", quality: "normal" }] },
             ...(extra.inserters ?? []),
         ],
         chests: [
             { id: 1, ...chest },
-            { id: 2, type: "infinity-chest", item_filter: [{ item_name: "copper-cable", request_count: 192 }] },
+            { id: 2, type: "infinity-chest", item_filter: [{ item_name: { name: "copper-cable", quality: "normal" }, request_count: 192 }] },
             { id: 3, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
             ...(extra.chests ?? []),
         ],
     });
     const throughChest = (chest: object, extra: Extra = {}): Config => ConfigSchema.parse(rawThroughChest(chest, extra));
-    const steel48 = { type: "buffer-chest", storage_size: 48, item_filter: "iron-plate", prototype: "steel-chest" };
+    const steel48 = { type: "buffer-chest", storage_size: 48, item_filter: { name: "iron-plate", quality: "normal" }, prototype: "steel-chest" };
     /**
      * The build parsed with a plain steel chest at chest 1, then `chest` put in its place: an empty infinity chest fed by a
      * belt pickup does not pass the parse of an older build, so a reader is reached only this way there
@@ -527,9 +527,9 @@ describe("a belt pickup into a chest", () => {
         return { ...parsed, chests: parsed.chests!.map(it => it.id === 1 ? { id: 1, ...chest } as typeof it : it) };
     };
     const raw = (chest: object, extra: Extra = {}) => rawThroughChest(chest, extra) as unknown as Config;
-    const emptyLane = { ingredient: "", stack_size: 4, lane_end: { kind: "dead_end" } };
+    const emptyLane = { ingredient: null, stack_size: 4, lane_end: { kind: "dead_end" } };
     const idleBelt = { id: 2, type: "turbo-transport-belt", lanes: [emptyLane, emptyLane] };
-    const copper = { ingredient: "copper-plate", stack_size: 4, lane_end: { kind: "dead_end" } };
+    const copper = { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "dead_end" } };
     const copperBelt = { id: 2, type: "turbo-transport-belt", lanes: [copper, copper] };
     const movesOne = "A belt pickup into a chest moves one item, so this build cannot be clocked.";
     const armInto = (id: number, belt: number, chest: number) => ({ id, source: { type: "belt", id: belt, near_lane: 1, pickup_length: 1,
@@ -548,7 +548,7 @@ describe("a belt pickup into a chest", () => {
     const noBeltItem = (belt: number) => `Belt ${belt} has no item set`;
 
     describe("an idle belt pickup into an infinity chest that cannot buffer its items", () => {
-        const filtered = { ...empty, item_filter: [{ item_name: "iron-plate", request_count: 100 }] };
+        const filtered = { ...empty, item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] };
         const whitelist = ["copper-plate"];
         it.each([
             { name: "a removing chest and a fully blank belt", chest: removes, extra: { lanes: [emptyLane, emptyLane] }, why: noBeltItem(1), setting: "removes unfiltered items" },
@@ -571,7 +571,7 @@ describe("a belt pickup into a chest", () => {
         });
 
         it("keeps the put fix on a belt whose idle blacklisting pickup is being removed", () => {
-            const idle = { ...armInto(6, 2, 4), filter_mode: "blacklist", filters: ["copper-plate"] };
+            const idle = { ...armInto(6, 2, 4), filter_mode: "blacklist", filters: [{ name: "copper-plate", quality: "normal" }] };
             const config = raw(steel48, { inserters: [armInto(5, 2, 1), idle], belts: [copperBelt], chests: [{ id: 4, ...removes }] });
             expect(beltPickupSinkRefusal(config)).toMatchObject({ inserter_ids: [5, 6], message:
                 "Inserter 5 takes from Belt 2 and drops into Chest 1, which holds iron plate. "
@@ -623,7 +623,7 @@ describe("a belt pickup into a chest", () => {
         });
 
         it("refuses one that removes unfiltered items and makes another item, saying to turn removal off and clear its filters", () => {
-            const config = throughChest({ ...removes, item_filter: [{ item_name: "copper-plate", request_count: 10 }] });
+            const config = throughChest({ ...removes, item_filter: [{ item_name: { name: "copper-plate", quality: "normal" }, request_count: 10 }] });
             const says = "Inserter 1 takes from Belt 1 and drops into Chest 1, an infinity chest that removes unfiltered items and has filters. "
                 + "A belt pickup can drop into an infinity chest only when the chest keeps the items. A belt pickup can drop into an infinity "
                 + "chest only when the chest has no filters. This build cannot be clocked. Turn off \"Remove unfiltered items\" on Chest 1. "
@@ -645,10 +645,10 @@ describe("a belt pickup into a chest", () => {
         });
 
         it.each([
-            { name: "makes 100 of its item", filter: { item_name: "iron-plate", request_count: 100 } },
-            { name: "keeps 0 of its item", filter: { item_name: "iron-plate", request_count: 0 } },
-            { name: "keeps 0 of another item", filter: { item_name: "copper-plate", request_count: 0 } },
-            { name: "makes another item", filter: { item_name: "copper-plate", request_count: 10 } },
+            { name: "makes 100 of its item", filter: { item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 } },
+            { name: "keeps 0 of its item", filter: { item_name: { name: "iron-plate", quality: "normal" }, request_count: 0 } },
+            { name: "keeps 0 of another item", filter: { item_name: { name: "copper-plate", quality: "normal" }, request_count: 0 } },
+            { name: "makes another item", filter: { item_name: { name: "copper-plate", quality: "normal" }, request_count: 10 } },
         ])("refuses an infinity chest whose filter $name, saying to clear its filters", ({ filter }) => {
             const config = beltFed({ type: "infinity-chest", item_filter: [filter] });
             expect(beltPickupSinkRefusal(config)?.message).toBe(textB);
@@ -701,7 +701,7 @@ describe("a belt pickup into a chest", () => {
         { name: "a wooden chest of 16 slots", chest: { ...steel48, prototype: "wooden-chest", storage_size: 16 } },
         { name: "an iron chest of 32 slots", chest: { ...steel48, prototype: "iron-chest", storage_size: 32 } },
         { name: "a steel chest of 48 slots", chest: steel48 },
-        { name: "a chest of 48 slots that names no prototype", chest: { type: "buffer-chest", storage_size: 48, item_filter: "iron-plate" } },
+        { name: "a chest of 48 slots that names no prototype", chest: { type: "buffer-chest", storage_size: 48, item_filter: { name: "iron-plate", quality: "normal" } } },
         { name: "a steel chest limited to 10 slots", chest: { ...steel48, storage_size: 10 } },
         { name: "a passive provider chest of 48 slots", chest: { ...steel48, prototype: "passive-provider-chest" } },
         // the prototype sets no upper bound: a chest of better quality has more slots (a legendary steel chest has 120)
@@ -846,12 +846,12 @@ describe("a belt pickup into a chest", () => {
                 const config = blocked();
                 const ore = ConfigSchema.parse({
                     ...config,
-                    setpoint: { ...config.setpoint, item: "iron-plate" },
+                    setpoint: { ...config.setpoint, item: { name: "iron-plate", quality: "normal" } },
                     machines: [{ id: 1, recipe: "iron-plate", prototype: "electric-furnace", crafting_speed: 2, productivity: 0 }],
                     belts: [{ ...config.belts[0], lanes: [{ ...lane, ingredient: "iron-ore" }, { ...lane, ingredient: "iron-ore" }] }],
                     chests: [{ id: 1, ...steel48, item_filter: "iron-ore" }, config.chests![2]],
                     inserters: [{ ...config.inserters[0], filters: ["iron-ore"] }, config.inserters[1], { ...config.inserters[3], filters: ["iron-plate"] }],
-                    drills: { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: "iron-ore", speed_bonus: 0,
+                    drills: { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus: 0,
                         productivity: 0, target: { type: "chest", id: 1 } }] },
                 });
                 expect(() => assertInsertersInScope(ore)).not.toThrow();
@@ -939,7 +939,7 @@ describe("a belt pickup into a chest", () => {
             });
 
             it("asks to remove the idle arm into a chest with a filter row", () => {
-                const config = beltFed({ type: "infinity-chest", item_filter: [{ item_name: "iron-plate", request_count: 100 }] }, { filters: ["copper-plate"] });
+                const config = beltFed({ type: "infinity-chest", item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] }, { filters: ["copper-plate"] });
                 expect(beltPickupSinkRefusal(config)).toMatchObject({ inserter_ids: [1], message: idlePickup(1, 1, 1, filtersLeaveOut(1), "has filters set") });
             });
         });
@@ -1011,7 +1011,7 @@ describe("a belt pickup into a chest", () => {
             const rowsCleared = (config: Config, id: number) => chestOf(config, id, { item_filter: [] });
             const twoBelt = { id: 2, type: "turbo-transport-belt", lanes: [lane, copper] };
             const idleBelt3 = { ...idleBelt, id: 3 };
-            const ironRows = { type: "infinity-chest", item_filter: [{ item_name: "iron-plate", request_count: 100 }] };
+            const ironRows = { type: "infinity-chest", item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] };
             /** The item put on the belt: on its first lane, beside what it carries, or on every lane */
             const onBelt = (config: Config, id: number, item: string, every: boolean): Config => ({ ...config,
                 belts: config.belts!.map(it => it.id === id
@@ -1062,7 +1062,7 @@ describe("a belt pickup into a chest", () => {
                 { name: "a whitelist of copper plate off a belt of copper plate into a chest of iron plate",
                     build: () => throughChest(steel48, arm5({ filters: ["copper-plate"] })), says: supplyFix, repairs: supply5Repairs(false) },
                 { name: "a blacklist off a belt of copper plate into a chest of iron plate",
-                    build: () => throughChest(steel48, arm5({ filters: ["stone"], filter_mode: "blacklist" })),
+                    build: () => throughChest(steel48, arm5({ filters: [{ name: "stone", quality: "normal" }], filter_mode: "blacklist" })),
                     says: `${route(5, 2, 1, holdsIron)} ${movesOne} ${supply5("a whitelist of iron plate")}`, repairs: supply5Repairs(true) },
                 { name: "two wrong arms into two chests of iron plate",
                     build: () => throughChest(steel48, { filters: ["copper-plate"], inserters: [armInto(5, 2, 4)], belts: [copperBelt],
@@ -1290,7 +1290,7 @@ describe("a belt pickup into a chest", () => {
                         + "clocked. Clear the filters of Chest 1. Set the filters of Inserter 1 to iron plate only.",
                     repairs: { "iron plate": config => filtersOf(rowsCleared(config, 1), [1], ["iron-plate"]) }, checks: true },
                 { name: "an arm into an infinity chest that removes unfiltered items and has filters",
-                    build: () => throughChest({ ...removes, item_filter: [{ item_name: "copper-plate", request_count: 10 }] }),
+                    build: () => throughChest({ ...removes, item_filter: [{ item_name: { name: "copper-plate", quality: "normal" }, request_count: 10 }] }),
                     says: `${route(1, 1, 1, ", an infinity chest that removes unfiltered items and has filters")} ${removeText} ${rowsText} This build `
                         + `cannot be clocked. ${turnOff(1)} Clear the filters of Chest 1.`,
                     repairs: { "removal off, filters cleared": config => rowsCleared(removalOff(config, 1), 1) }, checks: true },
@@ -1405,21 +1405,21 @@ describe("a belt pickup into a chest", () => {
                 const gearLane = (ingredient: string) => ({ ingredient, stack_size: 4, lane_end: { kind: "dead_end" } });
                 /** Chest 1 fed unfiltered from a belt of iron and copper plate, feeding iron plate to a gear assembler */
                 const gears = (chest: object): Config => ConfigSchema.parse({
-                    setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+                    setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
                     machines: [{ id: 1, recipe: "iron-gear-wheel", prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }],
                     belts: [{ id: 1, type: "turbo-transport-belt", lanes: [gearLane("iron-plate"), gearLane("copper-plate")] }],
                     chests: [{ id: 1, type: "infinity-chest", ...chest }, { id: 2, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
                     inserters: [armInto(1, 1, 1),
                         { id: 2, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "stack-inserter", quality: "legendary", stack_size: 16 },
                         { id: 3, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, prototype: "stack-inserter", quality: "legendary",
-                            stack_size: 16, filters: ["iron-gear-wheel"] }],
+                            stack_size: 16, filters: [{ name: "iron-gear-wheel", quality: "normal" }] }],
                 });
                 const fixed = (config: Config) => filtersOf(rowsCleared(removalOff(config, 1), 1), [1], ["iron-plate"]);
 
                 it.each([
                     { name: "removes", chest: { item_filter: [], remove_unfiltered_items: true }, appositive: ", an infinity chest that removes unfiltered items",
                         rule: removeText, fix: turnOff(1) },
-                    { name: "has filters", chest: { item_filter: [{ item_name: "iron-plate", request_count: 192 }], remove_unfiltered_items: false },
+                    { name: "has filters", chest: { item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 192 }], remove_unfiltered_items: false },
                         appositive: ", an infinity chest with filters", rule: rowsText, fix: "Clear the filters of Chest 1." },
                 ])("names iron plate only when the chest $name", ({ chest, appositive, rule, fix }) => {
                     const says = `${route(1, 1, 1, appositive)} ${rule} A belt pickup into a chest moves one item. This build cannot be clocked. ${fix} `
@@ -1469,7 +1469,7 @@ describe("a belt pickup into a chest", () => {
                     left: () => filtersOf(rowsCleared(throughChest(steel48, { filters: ["iron-plate", "copper-plate"], inserters: [armInto(5, 2, 4)],
                         belts: [twoBelt], chests: [{ id: 4, ...ironRows }] }), 4), [1], ["iron-plate"]) },
                 { name: "a chest that removes and has filters, once removal is off",
-                    left: () => removalOff(throughChest({ ...removes, item_filter: [{ item_name: "copper-plate", request_count: 10 }] }), 1) },
+                    left: () => removalOff(throughChest({ ...removes, item_filter: [{ item_name: { name: "copper-plate", quality: "normal" }, request_count: 10 }] }), 1) },
                 { name: "a chest with no item set, once the empty belt carries the arm's item",
                     left: () => onBelt(offBelt2(throughChest(blank, { filters: ["copper-plate"], belts: [idleBelt] })), 2, "copper-plate", true) },
             ])("keeps the refusal for half a repair: $name", ({ left }) => {
@@ -1512,7 +1512,7 @@ describe("a belt pickup into a chest", () => {
     });
 
     describe("keeps a belt onto a belt refused", () => {
-        const belt = (id: number) => ({ id, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4 }, { ingredient: "", stack_size: 4 }] });
+        const belt = (id: number) => ({ id, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] });
         const ontoBelt = (id: number, from: number, to: number) => ({ id, source: { type: "belt", id: from }, sink: { type: "belt", id: to }, stack_size: 16 });
         const steel = steel48;
 
@@ -1538,7 +1538,7 @@ describe("a belt pickup into a chest", () => {
             const config = throughChest(steel, {
                 belts: [belt(2), belt(3)],
                 inserters: [ontoBelt(5, 2, 3), { id: 6, source: { type: "belt", id: 3 }, sink: { type: "chest", id: 4 }, stack_size: 16 }],
-                chests: [{ id: 4, type: "buffer-chest", storage_size: 16, item_filter: "iron-plate", prototype: "linked-chest" }],
+                chests: [{ id: 4, type: "buffer-chest", storage_size: 16, item_filter: { name: "iron-plate", quality: "normal" }, prototype: "linked-chest" }],
             });
             expect(beltPickupSinkRefusal(config)?.message).toBe("Inserters 5 and 6 take from a belt and drop into something a belt "
                 + "pickup cannot drop into: Inserter 5 takes from Belt 2 and drops onto Belt 3; Inserter 6 takes from Belt 3 and drops "
@@ -1550,7 +1550,7 @@ describe("a belt pickup into a chest", () => {
 
 describe("a belt pickup into rocket cargo", () => {
     const silo = (quality: "normal" | "uncommon" | "rare", items: string[], filters?: string[], pickup_layout = "side-straight") => ConfigSchema.parse({
-        setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: [...items.map(item => lane(item, 4, "dead_end")), ...(items.length < 2 ? [lane("", 4, null)] : [])] }],
         chests: [{ id: 3, type: "rocket-silo", recipe_quality: quality }],
@@ -1702,12 +1702,12 @@ describe("inserters loading a rocket silo from a machine or chest", () => {
 
 describe("the schema for a recycler placing results into a silo", () => {
     const recycler = (silo_quality: "normal" | "uncommon") => ConfigSchema.safeParse({
-        setpoint: { item: "scrap/uncommon", items_per_second: 0.1, copies: 1, counts: "destroyed" },
+        setpoint: { item: { name: "scrap", quality: "uncommon" }, items_per_second: 0.1, copies: 1, counts: "destroyed" },
         belts: [],
         machines: [{ id: 1, recipe: "scrap-recycling", prototype: "recycler", crafting_speed: 1, productivity: 0,
             recipe_quality: "uncommon", use_recipe_quality: true, result_target: { type: "chest", id: 2 } }],
         chests: [
-            { id: 1, type: "infinity-chest", item_filter: [{ item_name: "scrap/uncommon", request_count: 100 }] },
+            { id: 1, type: "infinity-chest", item_filter: [{ item_name: { name: "scrap", quality: "uncommon" }, request_count: 100 }] },
             { id: 2, type: "rocket-silo", recipe_quality: silo_quality },
             { id: 3, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
         ],

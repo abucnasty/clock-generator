@@ -24,21 +24,21 @@ function swingsFor(map: EntityTransferCountMap, inserter_id: number): number {
 describe("the transfers of a cycle", () => {
     // belt -> [1] cable machine -> [2], [3] -> circuit machine -> [5] belt; belt -> [4] circuit machine
     const config = {
-        setpoint: { item: "electronic-circuit", items_per_second: 10, copies: 1 },
+        setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 10, copies: 1 },
         machines: [
             { id: 1, recipe: "copper-cable", productivity: 0, crafting_speed: 1, prototype: "electromagnetic-plant" },
             { id: 2, recipe: "electronic-circuit", productivity: 0, crafting_speed: 1, prototype: "electromagnetic-plant" },
         ],
         belts: [
-            { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "copper-plate", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }] },
-            { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: "electronic-circuit", stack_size: 4 }, { ingredient: "electronic-circuit", stack_size: 4 }] },
+            { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }] },
+            { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "electronic-circuit", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "electronic-circuit", quality: "normal" }, stack_size: 4 }] },
         ],
         inserters: [
-            { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, filters: ["copper-plate"] },
-            { id: 2, source: { type: "machine", id: 1 }, sink: { type: "machine", id: 2 }, stack_size: 16, filters: ["copper-cable"] },
-            { id: 3, source: { type: "machine", id: 1 }, sink: { type: "machine", id: 2 }, stack_size: 16, filters: ["copper-cable"] },
-            { id: 4, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 2 }, stack_size: 16, filters: ["iron-plate"] },
-            { id: 5, source: { type: "machine", id: 2 }, sink: { type: "belt", id: 2 }, stack_size: 16, filters: ["electronic-circuit"] },
+            { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, filters: [{ name: "copper-plate", quality: "normal" }] },
+            { id: 2, source: { type: "machine", id: 1 }, sink: { type: "machine", id: 2 }, stack_size: 16, filters: [{ name: "copper-cable", quality: "normal" }] },
+            { id: 3, source: { type: "machine", id: 1 }, sink: { type: "machine", id: 2 }, stack_size: 16, filters: [{ name: "copper-cable", quality: "normal" }] },
+            { id: 4, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 2 }, stack_size: 16, filters: [{ name: "iron-plate", quality: "normal" }] },
+            { id: 5, source: { type: "machine", id: 2 }, sink: { type: "belt", id: 2 }, stack_size: 16, filters: [{ name: "electronic-circuit", quality: "normal" }] },
         ],
     };
 
@@ -57,22 +57,22 @@ describe("the transfers of a cycle", () => {
 describe("the transfers of a cycle through belts", () => {
     // belt 1 -> [1] cable machine -> [2] belt 2 -> [3] circuit machine -> [5] belt 3; belt 1 -> [4] circuit machine
     const configWithCableBelt = (cable_belt: object) => ({
-        setpoint: { item: "electronic-circuit", items_per_second: 10, copies: 1 },
+        setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 10, copies: 1 },
         machines: [
             { id: 1, recipe: "copper-cable", productivity: 0, crafting_speed: 1, prototype: "electromagnetic-plant" },
             { id: 2, recipe: "electronic-circuit", productivity: 0, crafting_speed: 1, prototype: "electromagnetic-plant" },
         ],
         belts: [
-            { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "copper-plate", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }] },
-            { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: "copper-cable", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "copper-cable", stack_size: 4, lane_end: { kind: "infinite" } }], ...cable_belt },
-            { id: 3, type: "turbo-transport-belt", lanes: [{ ingredient: "electronic-circuit", stack_size: 4 }, { ingredient: "electronic-circuit", stack_size: 4 }] },
+            { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }] },
+            { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "copper-cable", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: { name: "copper-cable", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }], ...cable_belt },
+            { id: 3, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "electronic-circuit", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "electronic-circuit", quality: "normal" }, stack_size: 4 }] },
         ],
         inserters: [
-            { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, filters: ["copper-plate"] },
-            { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 2 }, stack_size: 16, filters: ["copper-cable"] },
-            { id: 3, source: { type: "belt", id: 2 }, sink: { type: "machine", id: 2 }, stack_size: 16, filters: ["copper-cable"] },
-            { id: 4, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 2 }, stack_size: 16, filters: ["iron-plate"] },
-            { id: 5, source: { type: "machine", id: 2 }, sink: { type: "belt", id: 3 }, stack_size: 16, filters: ["electronic-circuit"] },
+            { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, filters: [{ name: "copper-plate", quality: "normal" }] },
+            { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 2 }, stack_size: 16, filters: [{ name: "copper-cable", quality: "normal" }] },
+            { id: 3, source: { type: "belt", id: 2 }, sink: { type: "machine", id: 2 }, stack_size: 16, filters: [{ name: "copper-cable", quality: "normal" }] },
+            { id: 4, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 2 }, stack_size: 16, filters: [{ name: "iron-plate", quality: "normal" }] },
+            { id: 5, source: { type: "machine", id: 2 }, sink: { type: "belt", id: 3 }, stack_size: 16, filters: [{ name: "electronic-circuit", quality: "normal" }] },
         ],
     });
 
@@ -92,7 +92,7 @@ describe("the transfers of a cycle through belts", () => {
         // 30 cable/s over a 64 tick cycle is 32 more cable, from 16 more copper plates
         const swings = swingsForConfig(configWithCableBelt({
             strategy: "export",
-            lanes: [{ ingredient: "copper-cable", stack_size: 4, consumption_per_second: 30 }, { ingredient: "copper-cable", stack_size: 4 }],
+            lanes: [{ ingredient: { name: "copper-cable", quality: "normal" }, stack_size: 4, consumption_per_second: 30 }, { ingredient: { name: "copper-cable", quality: "normal" }, stack_size: 4 }],
         }), 64);
 
         expect(swingsFor(swings, 3)).toBe(3);
@@ -186,9 +186,9 @@ describe("output machines with several inserters taking from them", async () => 
 describe("EntityTransferCountMap.divide", () => {
     it("divides the hands a machine needs along with the hands planned", () => {
         const config = {
-            setpoint: { item: "electronic-circuit", items_per_second: 10, copies: 1 },
+            setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 10, copies: 1 },
             machines: [{ id: 1, recipe: "electronic-circuit", productivity: 0, crafting_speed: 1, prototype: "electromagnetic-plant" }],
-            belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "copper-cable", stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" } }] }],
+            belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "copper-cable", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }] }],
             inserters: [{ id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16 }],
         };
         const inserter = Array.from(createEntityRegistryFromConfig(parseConfigFromObject(config)).getAll()).find(Entity.isInserter)!;

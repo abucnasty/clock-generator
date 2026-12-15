@@ -46,19 +46,19 @@ describe("an inserter taking several of a placed machine's results", () => {
         + "inserter of its own. An inserter whose filters the clock sets by signal would not wait; such a clock is not planned yet.";
 
     function recycler(type: "rocket-silo" | "cargo-wagon" | "car" | "tank", peer = false, combined = true) {
-        const supply = { type: "infinity-chest", id: 11, item_filter: [{ item_name: "scrap", request_count: 100 }] };
+        const supply = { type: "infinity-chest", id: 11, item_filter: [{ item_name: { name: "scrap", quality: "normal" }, request_count: 100 }] };
         const target = { type, id: 14, ...(type === "rocket-silo" && { recipe_quality: "uncommon" }) };
         const sink = { type: "infinity-chest", id: 15, item_filter: [], remove_unfiltered_items: true };
         const separate = (combined ? scrapResults.filter(item => !shared.includes(item)) : scrapResults)
             .map((item, index) => ({ id: 20 + index, source: { type: "chest", id: 14 }, sink: { type: "chest", id: 15 }, filters: [item] }));
         return ConfigSchema.parse({
-            setpoint: { item: "scrap", items_per_second: 2, copies: 1, counts: "destroyed" },
+            setpoint: { item: { name: "scrap", quality: "normal" }, items_per_second: 2, copies: 1, counts: "destroyed" },
             machines: [{ id: 1, recipe: "scrap-recycling", productivity: 0, crafting_speed: 0.5, prototype: "recycler",
                 result_target: { type: "chest", id: 14 } }],
             belts: [],
             chests: [supply, target, sink, ...(peer ? [{ ...target, id: 16 }] : [])],
             inserters: [
-                { id: 2, source: { type: "chest", id: 11 }, sink: { type: "machine", id: 1 }, filters: ["scrap"] },
+                { id: 2, source: { type: "chest", id: 11 }, sink: { type: "machine", id: 1 }, filters: [{ name: "scrap", quality: "normal" }] },
                 ...separate,
                 ...(combined ? [{ id: 7, source: { type: "chest", id: 14 }, sink: { type: "chest", id: 15 }, filters: shared }] : []),
             ],

@@ -15,7 +15,7 @@ import { phaseOf } from "./witness-feed-gates";
 
 const period = 240;
 const config = ConfigSchema.parse({
-    setpoint: { item: "electronic-circuit", items_per_second: 1, copies: 1 },
+    setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 1, copies: 1 },
     machines: [
         { id: 1, recipe: "electronic-circuit", productivity: 0, crafting_speed: 1, position: { x: 0, y: 0 } },
         { id: 2, recipe: "copper-cable", productivity: 0, crafting_speed: 1, position: { x: 0, y: -4 } },
@@ -27,9 +27,9 @@ const config = ConfigSchema.parse({
         { id: 4, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 1, position: { x: 0, y: 2 } },
     ],
     belts: ["iron-plate", "copper-plate"].map((ingredient, i) => ({
-        id: i + 1, type: "turbo-transport-belt", lanes: [{ ingredient, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: "", stack_size: 4 }],
+        id: i + 1, type: "turbo-transport-belt", lanes: [{ ingredient, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 4 }],
     })),
-    chests: [{ id: 1, type: "buffer-chest", storage_size: 4800, item_filter: "electronic-circuit" }],
+    chests: [{ id: 1, type: "buffer-chest", storage_size: 4800, item_filter: { name: "electronic-circuit", quality: "normal" } }],
 }) as Config;
 
 afterEach(() => vi.restoreAllMocks());

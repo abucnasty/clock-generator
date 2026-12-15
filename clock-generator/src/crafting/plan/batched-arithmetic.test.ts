@@ -72,15 +72,15 @@ describe("batched swings by arithmetic", () => {
 /** An arithmetic plan for one gear assembler, supplied by one chest, with the two transfer counts under test. */
 function gears({ window = 64, speed = 1, feed = fraction(2), output = fraction(1), takesOutput = true } = {}) {
     const config = ConfigSchema.parse({
-        setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [{ id: 3, recipe: "iron-gear-wheel", prototype: "assembling-machine-3", crafting_speed: speed, productivity: 0 }],
         belts: [],
         chests: [
-            { id: 1, type: "infinity-chest", item_filter: [{ item_name: "iron-plate", request_count: 100 }] },
+            { id: 1, type: "infinity-chest", item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] },
             { id: 2, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
         ],
         inserters: [
-            { id: 6, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 3 }, filters: ["iron-plate"], stack_size: 16 },
+            { id: 6, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 3 }, filters: [{ name: "iron-plate", quality: "normal" }], stack_size: 16 },
             ...(takesOutput ? [{ id: 7, source: { type: "machine", id: 3 }, sink: { type: "chest", id: 2 }, stack_size: 16 }] : []),
         ],
     });

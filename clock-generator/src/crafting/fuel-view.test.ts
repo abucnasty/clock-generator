@@ -30,7 +30,7 @@ describe("the fuel plan", () => {
             expect(plan.window_cycle_ticks).toBe(128);
             expect(plan.machines.map(machine => machine.machine_id)).toEqual(["machine:1", "machine:2", "machine:3"]);
             for (const machine of plan.machines) {
-                expect(machine.fuel_item).toBe("nutrients");
+                expect(machine.fuel_item).toEqual({ name: "nutrients", quality: "normal" });
                 expect(machine.crafting_share).toBeGreaterThan(0.5);
                 expect(machine.crafting_share).toBeLessThan(1);
                 expect(machine.effective_burn_rate_per_second).toBeCloseTo(machine.burn_rate_per_second * machine.crafting_share);

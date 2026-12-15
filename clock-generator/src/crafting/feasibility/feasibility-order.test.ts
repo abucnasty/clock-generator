@@ -75,19 +75,19 @@ describe("a refusal hands over its opening and each problem as the message is ma
 
 describe("an S2 refusal of a recycler placing both its results into a wagon", () => {
     const config = ConfigSchema.parse({
-        setpoint: { item: "electronic-circuit", items_per_second: 0.1, copies: 1 },
+        setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 0.1, copies: 1 },
         machines: [{ id: 1, recipe: "processing-unit-recycling", prototype: "recycler", crafting_speed: 1,
             productivity: 0, result_target: { type: "chest", id: 14 } }],
         belts: [],
         chests: [
-            { id: 11, type: "infinity-chest", item_filter: [{ item_name: "processing-unit", request_count: 100 }], remove_unfiltered_items: true },
+            { id: 11, type: "infinity-chest", item_filter: [{ item_name: { name: "processing-unit", quality: "normal" }, request_count: 100 }], remove_unfiltered_items: true },
             { id: 14, type: "cargo-wagon" },
             { id: 15, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
         ],
         inserters: [
             { id: 2, source: { type: "chest", id: 11 }, sink: { type: "machine", id: 1 }, prototype: "stack-inserter" },
             { id: 7, source: { type: "chest", id: 14 }, sink: { type: "chest", id: 15 }, prototype: "stack-inserter",
-                filters: ["electronic-circuit", "advanced-circuit"] },
+                filters: [{ name: "electronic-circuit", quality: "normal" }, { name: "advanced-circuit", quality: "normal" }] },
         ],
     });
     const says = (where: string) => `Inserter 7 takes electronic circuit and advanced circuit out of ${where}. `

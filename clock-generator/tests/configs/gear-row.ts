@@ -39,7 +39,7 @@ export function gearRow(options: GearRowOptions): Config {
         position: { x: 0.5 + index, y: -2.5 }, direction: 0,
     }));
     const feeder_chests = [0, 1, 2, 3].map(index => ({
-        type: 'infinity-chest' as const, id: index + 1, item_filter: [{ item_name: 'iron-plate', request_count: 100 }], remove_unfiltered_items: false,
+        type: 'infinity-chest' as const, id: index + 1, item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }], remove_unfiltered_items: false,
         position: { x: 0.5 + index, y: -3.5 },
     }));
     const row = machines.flatMap(machine => [

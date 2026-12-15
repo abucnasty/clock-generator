@@ -16,7 +16,7 @@ const RESEARCH = JSON.parse(fs.readFileSync(path.join(ENGINE, "src/import/fixtur
 const quiet = { log() {}, info() {}, warn() {}, error() {}, debug() {} };
 function settled(supply?: string): ImportBuild {
     const answers: Record<string, string> = {
-        "lane-item:83:1": "engine-unit", "lane-item:83:2": "sulfur",
+        "lane-item:83:1": { name: "engine-unit", quality: "normal" }, "lane-item:83:2": { name: "sulfur", quality: "normal" },
         ...(supply !== undefined && { "lane-supply:24:2": supply }),
     };
     for (let round = 0; round < 20; round++) {

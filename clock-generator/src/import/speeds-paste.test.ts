@@ -44,7 +44,7 @@ it.each(CASES)("pastes biochamber $entityNumber with its nutrient burn and witho
     expect(config.crafting_speed).toBe(3.5);
     expect(config.energy_consumption_bonus).toBe(energyBonus);
     const fuel = Machine.fromConfig(config).fuel_consumption;
-    expect(fuel?.item).toBe("nutrients");
+    expect(fuel?.item).toEqual({ name: "nutrients", quality: "normal" });
     expect(fuel?.rate_per_tick).toBeCloseTo(rate, 12);
 
     const notes = build.notes.filter(note => note.entity_number === entityNumber);

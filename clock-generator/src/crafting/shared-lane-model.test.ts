@@ -13,7 +13,7 @@ import { laneEndOf } from "../../tests/core/copies-trace";
 /** One copy: two takers of one belt lane, 12 tiles apart, and a machine for each */
 function rowConfig(setpoint: Partial<Config["setpoint"]>, lane: Record<string, unknown> = {}): Config {
     return ConfigSchema.parse({
-        setpoint: { item: "processing-unit", items_per_second: 1, copies: 1, ...setpoint },
+        setpoint: { item: { name: "processing-unit", quality: "normal" }, items_per_second: 1, copies: 1, ...setpoint },
         machines: [
             { id: 1, recipe: "processing-unit", productivity: 0, crafting_speed: 1, position: { x: 0.5, y: -2 } },
             { id: 2, recipe: "processing-unit", productivity: 0, crafting_speed: 1, position: { x: 12.5, y: -2 } },
@@ -22,7 +22,7 @@ function rowConfig(setpoint: Partial<Config["setpoint"]>, lane: Record<string, u
             { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, position: { x: 0.5, y: 0.5 } },
             { id: 2, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 2 }, position: { x: 12.5, y: 0.5 } },
         ],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "advanced-circuit", stack_size: 4, ...lane }, { ingredient: "", stack_size: 4 }] }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "advanced-circuit", quality: "normal" }, stack_size: 4, ...lane }, { ingredient: null, stack_size: 4 }] }],
         chests: [],
     }) as Config;
 }
@@ -116,14 +116,14 @@ describe("the lanes the copies share, laid out as rows", () => {
 /** One copy of a gear build: one taker of an iron plate lane into an assembler, its gears into a chest */
 function gearConfig(lane: Record<string, unknown>, copies = 1): Config {
     return ConfigSchema.parse({
-        setpoint: { item: "iron-gear-wheel", items_per_second: 2.5 * copies, copies, copy_offset: { x: 4, y: 0 } },
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 2.5 * copies, copies, copy_offset: { x: 4, y: 0 } },
         machines: [{ id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1.25, position: { x: 0.5, y: -2 } }],
         inserters: [
             { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, position: { x: 0.5, y: 0.5 } },
             { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16, position: { x: 1.5, y: -4 } },
         ],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4, ...lane }, { ingredient: "", stack_size: 4 }] }],
-        chests: [{ type: "buffer-chest", id: 1, storage_size: 48, item_filter: "iron-gear-wheel" }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, ...lane }, { ingredient: null, stack_size: 4 }] }],
+        chests: [{ type: "buffer-chest", id: 1, storage_size: 48, item_filter: { name: "iron-gear-wheel", quality: "normal" } }],
     }) as Config;
 }
 

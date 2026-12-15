@@ -305,7 +305,7 @@ describe("stock-guided proposals", () => {
         const base = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
         const chest_id = 1;
         const config = opts.drill ? { ...base,
-            chests: [{ id: chest_id, type: "infinity-chest" as const, item_filter: [{ item_name: "battery", request_count: 16 }] }],
+            chests: [{ id: chest_id, type: "infinity-chest" as const, item_filter: [{ item_name: { name: "battery", quality: "normal" }, request_count: 16 }] }],
             inserters: base.inserters.map(inserter =>
             ids.includes(`inserter:${inserter.id}`) ? { ...inserter, source: { type: "chest" as const, id: chest_id } } : inserter) } : base;
         const ranges = opts.window_count !== undefined

@@ -17,7 +17,7 @@ describe("a rocket silo with no rocket built or craft run", () => {
         const chest = silo({ recipe_quality: "uncommon" }, ["low-density-structure", "low-density-structure/uncommon", "iron-gear-wheel/uncommon"]);
         expect(chest.toInput({ name: "low-density-structure", quality: "normal" })).toBe(false);
         expect(chest.toInput({ name: "low-density-structure", quality: "uncommon" })).toBe(true);
-        expect(chest.input_limits.get({ name: "low-density-structure", quality: "uncommon" })?.item).toBe("low-density-structure/uncommon");
+        expect(chest.input_limits.get({ name: "low-density-structure", quality: "uncommon" })?.item).toEqual({ name: "low-density-structure", quality: "uncommon" });
         expect(chest.getItemFilters()).toEqual(["low-density-structure", "iron-gear-wheel/uncommon"]);
         expect(chest.getCapacity({ name: "iron-gear-wheel", quality: "uncommon" })).toBe(silo().getCapacity({ name: "iron-gear-wheel", quality: "normal" }));
     });
@@ -29,7 +29,7 @@ describe("a rocket silo with no rocket built or craft run", () => {
             {item: "processing-unit", count: 10}, {item: "low-density-structure", count: 10}, {item: "rocket-fuel", count: 10},
         ];
         expect(silo({contents}).getItemFilters()).toEqual(["iron-plate", "copper-plate", "iron-gear-wheel"]);
-        const config = {setpoint: {item: "iron-gear-wheel", items_per_second: 1, copies: 1},
+        const config = {setpoint: {item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1},
             machines: [{id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0}],
             belts: [], inserters: [], chests: [{type: "rocket-silo", id: 1, contents}]};
         expect(() => askCorePart(config, [])).toThrow("a rocket silo's contents");

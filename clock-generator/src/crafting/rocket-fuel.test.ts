@@ -95,7 +95,7 @@ describe("generateClockForConfig", () => {
                 const fuel_transfers = view.transfer_history.entities.find(entity => entity.entity_id === "inserter:3")!.transfers;
                 expect(fuel_transfers.length).toBeGreaterThan(0);
                 fuel_transfers.forEach(transfer => {
-                    expect(transfer.item_name).toBe("nutrients");
+                    expect(transfer.item_name).toEqual({ name: "nutrients", quality: "normal" });
                     expect(transfer.amount).toBe(16);
                 });
             });

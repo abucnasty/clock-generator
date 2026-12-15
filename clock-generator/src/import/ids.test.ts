@@ -1031,7 +1031,7 @@ describe("the ids of the 7 sample builds under their frame", () => {
 
     it("takes from the read the ore of iron's drill, and asks nothing of the others: logistic 240's row lanes hold one item each past the splitters", () => {
         const answers = (name: string) => RUNS.find((r) => r.name === name)!.answered.answers;
-        expect(answers("iron")).toEqual({ "drill-ore:1": "iron-ore" });
+        expect(answers("iron")).toEqual({ "drill-ore:1": { name: "iron-ore", quality: "normal" } });
         for (const name of ["lithium", "steel", "logistic-240", "stone-brick-120", "electromagnetic-240", "productivity-module-80"]) expect(answers(name), name).toEqual({});
     });
 });

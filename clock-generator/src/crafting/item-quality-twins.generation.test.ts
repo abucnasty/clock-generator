@@ -74,7 +74,7 @@ const arm = (source: { type: string; id: number }, sink: { type: string; id: num
 
 function bacteriaConfig(): Config {
     return ConfigSchema.parse({
-        setpoint: { item: "iron-bacteria", items_per_second: 2, copies: 1 },
+        setpoint: { item: { name: "iron-bacteria", quality: "normal" }, items_per_second: 2, copies: 1 },
         machines: [machine(1, "iron-bacteria-cultivation", 8)],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: ["iron-bacteria", "bioflux"].map(ingredient => ({ ingredient, stack_size: 4 })) }],
         chests: [disposal(2)],
@@ -87,7 +87,7 @@ function bacteriaConfig(): Config {
 
 function groupedConfig(): Config {
     return ConfigSchema.parse({
-        setpoint: { item: "inserter", items_per_second: 1, copies: 1 },
+        setpoint: { item: { name: "inserter", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [machine(1, "inserter", 2), machine(2, "copper-cable", 2), machine(3, "electronic-circuit", 2),
             machine(4, "copper-cable", 2), machine(5, "electronic-circuit", 2)],
         belts: [],
